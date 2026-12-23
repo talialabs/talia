@@ -201,7 +201,7 @@ fn a_new_worktree_starts_from_the_default_branch() {
 }
 
 /// The app, signed in to a real server that has the home's project.
-fn on_a_real_server(
+pub(crate) fn on_a_real_server(
     tokio: &tokio::runtime::Runtime,
     home: &Home,
 ) -> (Runtime<App>, Server, Session) {

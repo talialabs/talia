@@ -685,6 +685,7 @@ impl Main {
         self.reveal_thread();
         self.follow_diff();
         self.open_added_project();
+        self.open_scratch();
         self.load_linked_issues();
         self.open_fork();
         self.follow_checkout();

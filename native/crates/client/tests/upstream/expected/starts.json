@@ -1,0 +1,1749 @@
+{
+ "targets": [
+  {
+   "project": "/code/beacon",
+   "root": null,
+   "worktree": null,
+   "picked": {
+    "name": "topic",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": null
+   },
+   "checkoutCwd": "/code/beacon",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": false,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon",
+   "root": null,
+   "worktree": null,
+   "picked": {
+    "name": "main",
+    "isDefault": true,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": null
+   },
+   "checkoutCwd": "/code/beacon",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": false,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon",
+   "root": null,
+   "worktree": null,
+   "picked": {
+    "name": "lamp",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/trees/lamp"
+   },
+   "checkoutCwd": "/trees/lamp",
+   "nextWorktreePath": "/trees/lamp",
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon",
+   "root": null,
+   "worktree": null,
+   "picked": {
+    "name": "oil",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/trees/oil"
+   },
+   "checkoutCwd": "/trees/oil",
+   "nextWorktreePath": "/trees/oil",
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon",
+   "root": null,
+   "worktree": null,
+   "picked": {
+    "name": "main",
+    "isDefault": true,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/code/beacon"
+   },
+   "checkoutCwd": "/code/beacon",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon",
+   "root": null,
+   "worktree": null,
+   "picked": {
+    "name": "wick",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/code/beacon/"
+   },
+   "checkoutCwd": "/code/beacon/",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon",
+   "root": null,
+   "worktree": null,
+   "picked": {
+    "name": "sea",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/code"
+   },
+   "checkoutCwd": "/code",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon",
+   "root": null,
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "topic",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": null
+   },
+   "checkoutCwd": "/trees/lamp",
+   "nextWorktreePath": "/trees/lamp",
+   "reuseExistingWorktree": false,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon",
+   "root": null,
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "main",
+    "isDefault": true,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": null
+   },
+   "checkoutCwd": "/code/beacon",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": false,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon",
+   "root": null,
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "lamp",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/trees/lamp"
+   },
+   "checkoutCwd": "/trees/lamp",
+   "nextWorktreePath": "/trees/lamp",
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon",
+   "root": null,
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "oil",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/trees/oil"
+   },
+   "checkoutCwd": "/trees/oil",
+   "nextWorktreePath": "/trees/oil",
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon",
+   "root": null,
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "main",
+    "isDefault": true,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/code/beacon"
+   },
+   "checkoutCwd": "/code/beacon",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon",
+   "root": null,
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "wick",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/code/beacon/"
+   },
+   "checkoutCwd": "/code/beacon/",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon",
+   "root": null,
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "sea",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/code"
+   },
+   "checkoutCwd": "/code",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon",
+   "root": "/code/beacon",
+   "worktree": null,
+   "picked": {
+    "name": "topic",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": null
+   },
+   "checkoutCwd": "/code/beacon",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": false,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon",
+   "root": "/code/beacon",
+   "worktree": null,
+   "picked": {
+    "name": "main",
+    "isDefault": true,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": null
+   },
+   "checkoutCwd": "/code/beacon",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": false,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon",
+   "root": "/code/beacon",
+   "worktree": null,
+   "picked": {
+    "name": "lamp",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/trees/lamp"
+   },
+   "checkoutCwd": "/trees/lamp",
+   "nextWorktreePath": "/trees/lamp",
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon",
+   "root": "/code/beacon",
+   "worktree": null,
+   "picked": {
+    "name": "oil",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/trees/oil"
+   },
+   "checkoutCwd": "/trees/oil",
+   "nextWorktreePath": "/trees/oil",
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon",
+   "root": "/code/beacon",
+   "worktree": null,
+   "picked": {
+    "name": "main",
+    "isDefault": true,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/code/beacon"
+   },
+   "checkoutCwd": "/code/beacon",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon",
+   "root": "/code/beacon",
+   "worktree": null,
+   "picked": {
+    "name": "wick",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/code/beacon/"
+   },
+   "checkoutCwd": "/code/beacon/",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon",
+   "root": "/code/beacon",
+   "worktree": null,
+   "picked": {
+    "name": "sea",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/code"
+   },
+   "checkoutCwd": "/code",
+   "nextWorktreePath": "/code",
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon",
+   "root": "/code/beacon",
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "topic",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": null
+   },
+   "checkoutCwd": "/trees/lamp",
+   "nextWorktreePath": "/trees/lamp",
+   "reuseExistingWorktree": false,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon",
+   "root": "/code/beacon",
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "main",
+    "isDefault": true,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": null
+   },
+   "checkoutCwd": "/code/beacon",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": false,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon",
+   "root": "/code/beacon",
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "lamp",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/trees/lamp"
+   },
+   "checkoutCwd": "/trees/lamp",
+   "nextWorktreePath": "/trees/lamp",
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon",
+   "root": "/code/beacon",
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "oil",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/trees/oil"
+   },
+   "checkoutCwd": "/trees/oil",
+   "nextWorktreePath": "/trees/oil",
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon",
+   "root": "/code/beacon",
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "main",
+    "isDefault": true,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/code/beacon"
+   },
+   "checkoutCwd": "/code/beacon",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon",
+   "root": "/code/beacon",
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "wick",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/code/beacon/"
+   },
+   "checkoutCwd": "/code/beacon/",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon",
+   "root": "/code/beacon",
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "sea",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/code"
+   },
+   "checkoutCwd": "/code",
+   "nextWorktreePath": "/code",
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": null,
+   "worktree": null,
+   "picked": {
+    "name": "topic",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": null
+   },
+   "checkoutCwd": "/code/beacon/packages/app",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": false,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": null,
+   "worktree": null,
+   "picked": {
+    "name": "main",
+    "isDefault": true,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": null
+   },
+   "checkoutCwd": "/code/beacon/packages/app",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": false,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": null,
+   "worktree": null,
+   "picked": {
+    "name": "lamp",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/trees/lamp"
+   },
+   "checkoutCwd": "/trees/lamp",
+   "nextWorktreePath": "/trees/lamp",
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": null,
+   "worktree": null,
+   "picked": {
+    "name": "oil",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/trees/oil"
+   },
+   "checkoutCwd": "/trees/oil",
+   "nextWorktreePath": "/trees/oil",
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": null,
+   "worktree": null,
+   "picked": {
+    "name": "main",
+    "isDefault": true,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/code/beacon"
+   },
+   "checkoutCwd": "/code/beacon",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": null,
+   "worktree": null,
+   "picked": {
+    "name": "wick",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/code/beacon/"
+   },
+   "checkoutCwd": "/code/beacon/",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": null,
+   "worktree": null,
+   "picked": {
+    "name": "sea",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/code"
+   },
+   "checkoutCwd": "/code",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": null,
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "topic",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": null
+   },
+   "checkoutCwd": "/trees/lamp",
+   "nextWorktreePath": "/trees/lamp",
+   "reuseExistingWorktree": false,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": null,
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "main",
+    "isDefault": true,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": null
+   },
+   "checkoutCwd": "/code/beacon/packages/app",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": false,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": null,
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "lamp",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/trees/lamp"
+   },
+   "checkoutCwd": "/trees/lamp",
+   "nextWorktreePath": "/trees/lamp",
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": null,
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "oil",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/trees/oil"
+   },
+   "checkoutCwd": "/trees/oil",
+   "nextWorktreePath": "/trees/oil",
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": null,
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "main",
+    "isDefault": true,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/code/beacon"
+   },
+   "checkoutCwd": "/code/beacon",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": null,
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "wick",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/code/beacon/"
+   },
+   "checkoutCwd": "/code/beacon/",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": null,
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "sea",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/code"
+   },
+   "checkoutCwd": "/code",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": "/code/beacon",
+   "worktree": null,
+   "picked": {
+    "name": "topic",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": null
+   },
+   "checkoutCwd": "/code/beacon/packages/app",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": false,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": "/code/beacon",
+   "worktree": null,
+   "picked": {
+    "name": "main",
+    "isDefault": true,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": null
+   },
+   "checkoutCwd": "/code/beacon/packages/app",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": false,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": "/code/beacon",
+   "worktree": null,
+   "picked": {
+    "name": "lamp",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/trees/lamp"
+   },
+   "checkoutCwd": "/trees/lamp",
+   "nextWorktreePath": "/trees/lamp",
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": "/code/beacon",
+   "worktree": null,
+   "picked": {
+    "name": "oil",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/trees/oil"
+   },
+   "checkoutCwd": "/trees/oil",
+   "nextWorktreePath": "/trees/oil",
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": "/code/beacon",
+   "worktree": null,
+   "picked": {
+    "name": "main",
+    "isDefault": true,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/code/beacon"
+   },
+   "checkoutCwd": "/code/beacon",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": "/code/beacon",
+   "worktree": null,
+   "picked": {
+    "name": "wick",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/code/beacon/"
+   },
+   "checkoutCwd": "/code/beacon/",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": "/code/beacon",
+   "worktree": null,
+   "picked": {
+    "name": "sea",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/code"
+   },
+   "checkoutCwd": "/code",
+   "nextWorktreePath": "/code",
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": "/code/beacon",
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "topic",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": null
+   },
+   "checkoutCwd": "/trees/lamp",
+   "nextWorktreePath": "/trees/lamp",
+   "reuseExistingWorktree": false,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": "/code/beacon",
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "main",
+    "isDefault": true,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": null
+   },
+   "checkoutCwd": "/code/beacon/packages/app",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": false,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": "/code/beacon",
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "lamp",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/trees/lamp"
+   },
+   "checkoutCwd": "/trees/lamp",
+   "nextWorktreePath": "/trees/lamp",
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": true
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": "/code/beacon",
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "oil",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/trees/oil"
+   },
+   "checkoutCwd": "/trees/oil",
+   "nextWorktreePath": "/trees/oil",
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": "/code/beacon",
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "main",
+    "isDefault": true,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/code/beacon"
+   },
+   "checkoutCwd": "/code/beacon",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": "/code/beacon",
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "wick",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/code/beacon/"
+   },
+   "checkoutCwd": "/code/beacon/",
+   "nextWorktreePath": null,
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  },
+  {
+   "project": "/code/beacon/packages/app",
+   "root": "/code/beacon",
+   "worktree": "/trees/lamp",
+   "picked": {
+    "name": "sea",
+    "isDefault": false,
+    "current": false,
+    "isRemote": false,
+    "worktreePath": "/code"
+   },
+   "checkoutCwd": "/code",
+   "nextWorktreePath": "/code",
+   "reuseExistingWorktree": true,
+   "staysInActiveCheckout": false
+  }
+ ],
+ "modes": [
+  {
+   "next": null,
+   "current": null,
+   "effective": "local",
+   "mode": "local"
+  },
+  {
+   "next": null,
+   "current": null,
+   "effective": "worktree",
+   "mode": "worktree"
+  },
+  {
+   "next": null,
+   "current": "/trees/a",
+   "effective": "local",
+   "mode": "local"
+  },
+  {
+   "next": null,
+   "current": "/trees/a",
+   "effective": "worktree",
+   "mode": "local"
+  },
+  {
+   "next": null,
+   "current": "/trees/b",
+   "effective": "local",
+   "mode": "local"
+  },
+  {
+   "next": null,
+   "current": "/trees/b",
+   "effective": "worktree",
+   "mode": "local"
+  },
+  {
+   "next": "/trees/a",
+   "current": null,
+   "effective": "local",
+   "mode": "worktree"
+  },
+  {
+   "next": "/trees/a",
+   "current": null,
+   "effective": "worktree",
+   "mode": "worktree"
+  },
+  {
+   "next": "/trees/a",
+   "current": "/trees/a",
+   "effective": "local",
+   "mode": "worktree"
+  },
+  {
+   "next": "/trees/a",
+   "current": "/trees/a",
+   "effective": "worktree",
+   "mode": "worktree"
+  },
+  {
+   "next": "/trees/a",
+   "current": "/trees/b",
+   "effective": "local",
+   "mode": "worktree"
+  },
+  {
+   "next": "/trees/a",
+   "current": "/trees/b",
+   "effective": "worktree",
+   "mode": "worktree"
+  }
+ ],
+ "previous": [
+  {
+   "threads": [],
+   "current": null,
+   "found": null
+  },
+  {
+   "threads": [],
+   "current": "/trees/a",
+   "found": null
+  },
+  {
+   "threads": [],
+   "current": "/trees/b",
+   "found": null
+  },
+  {
+   "threads": [
+    {
+     "worktreePath": null,
+     "updatedAt": "2026-01-02T00:00:00.000Z",
+     "branch": null,
+     "archivedAt": null
+    }
+   ],
+   "current": null,
+   "found": null
+  },
+  {
+   "threads": [
+    {
+     "worktreePath": null,
+     "updatedAt": "2026-01-02T00:00:00.000Z",
+     "branch": null,
+     "archivedAt": null
+    }
+   ],
+   "current": "/trees/a",
+   "found": null
+  },
+  {
+   "threads": [
+    {
+     "worktreePath": null,
+     "updatedAt": "2026-01-02T00:00:00.000Z",
+     "branch": null,
+     "archivedAt": null
+    }
+   ],
+   "current": "/trees/b",
+   "found": null
+  },
+  {
+   "threads": [
+    {
+     "worktreePath": "/trees/a",
+     "updatedAt": "2026-01-02T00:00:00.000Z",
+     "branch": "a",
+     "archivedAt": null
+    },
+    {
+     "worktreePath": "/trees/b",
+     "updatedAt": "2026-01-03T00:00:00.000Z",
+     "branch": null,
+     "archivedAt": null
+    }
+   ],
+   "current": null,
+   "found": {
+    "branch": null,
+    "worktreePath": "/trees/b",
+    "updatedAt": "2026-01-03T00:00:00.000Z"
+   }
+  },
+  {
+   "threads": [
+    {
+     "worktreePath": "/trees/a",
+     "updatedAt": "2026-01-02T00:00:00.000Z",
+     "branch": "a",
+     "archivedAt": null
+    },
+    {
+     "worktreePath": "/trees/b",
+     "updatedAt": "2026-01-03T00:00:00.000Z",
+     "branch": null,
+     "archivedAt": null
+    }
+   ],
+   "current": "/trees/a",
+   "found": {
+    "branch": null,
+    "worktreePath": "/trees/b",
+    "updatedAt": "2026-01-03T00:00:00.000Z"
+   }
+  },
+  {
+   "threads": [
+    {
+     "worktreePath": "/trees/a",
+     "updatedAt": "2026-01-02T00:00:00.000Z",
+     "branch": "a",
+     "archivedAt": null
+    },
+    {
+     "worktreePath": "/trees/b",
+     "updatedAt": "2026-01-03T00:00:00.000Z",
+     "branch": null,
+     "archivedAt": null
+    }
+   ],
+   "current": "/trees/b",
+   "found": {
+    "branch": "a",
+    "worktreePath": "/trees/a",
+    "updatedAt": "2026-01-02T00:00:00.000Z"
+   }
+  },
+  {
+   "threads": [
+    {
+     "worktreePath": "/trees/a",
+     "updatedAt": "2026-01-02T00:00:00.000Z",
+     "branch": "a",
+     "archivedAt": null
+    },
+    {
+     "worktreePath": "/trees/b",
+     "updatedAt": "2026-01-02T00:00:00.000Z",
+     "branch": "b",
+     "archivedAt": null
+    }
+   ],
+   "current": null,
+   "found": {
+    "branch": "a",
+    "worktreePath": "/trees/a",
+    "updatedAt": "2026-01-02T00:00:00.000Z"
+   }
+  },
+  {
+   "threads": [
+    {
+     "worktreePath": "/trees/a",
+     "updatedAt": "2026-01-02T00:00:00.000Z",
+     "branch": "a",
+     "archivedAt": null
+    },
+    {
+     "worktreePath": "/trees/b",
+     "updatedAt": "2026-01-02T00:00:00.000Z",
+     "branch": "b",
+     "archivedAt": null
+    }
+   ],
+   "current": "/trees/a",
+   "found": {
+    "branch": "b",
+    "worktreePath": "/trees/b",
+    "updatedAt": "2026-01-02T00:00:00.000Z"
+   }
+  },
+  {
+   "threads": [
+    {
+     "worktreePath": "/trees/a",
+     "updatedAt": "2026-01-02T00:00:00.000Z",
+     "branch": "a",
+     "archivedAt": null
+    },
+    {
+     "worktreePath": "/trees/b",
+     "updatedAt": "2026-01-02T00:00:00.000Z",
+     "branch": "b",
+     "archivedAt": null
+    }
+   ],
+   "current": "/trees/b",
+   "found": {
+    "branch": "a",
+    "worktreePath": "/trees/a",
+    "updatedAt": "2026-01-02T00:00:00.000Z"
+   }
+  },
+  {
+   "threads": [
+    {
+     "worktreePath": "/trees/a",
+     "updatedAt": "not a time",
+     "branch": "a",
+     "archivedAt": null
+    },
+    {
+     "worktreePath": "/trees/b",
+     "updatedAt": "2026-01-01T00:00:00.000Z",
+     "branch": "b",
+     "archivedAt": null
+    }
+   ],
+   "current": null,
+   "found": {
+    "branch": "b",
+    "worktreePath": "/trees/b",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "threads": [
+    {
+     "worktreePath": "/trees/a",
+     "updatedAt": "not a time",
+     "branch": "a",
+     "archivedAt": null
+    },
+    {
+     "worktreePath": "/trees/b",
+     "updatedAt": "2026-01-01T00:00:00.000Z",
+     "branch": "b",
+     "archivedAt": null
+    }
+   ],
+   "current": "/trees/a",
+   "found": {
+    "branch": "b",
+    "worktreePath": "/trees/b",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "threads": [
+    {
+     "worktreePath": "/trees/a",
+     "updatedAt": "not a time",
+     "branch": "a",
+     "archivedAt": null
+    },
+    {
+     "worktreePath": "/trees/b",
+     "updatedAt": "2026-01-01T00:00:00.000Z",
+     "branch": "b",
+     "archivedAt": null
+    }
+   ],
+   "current": "/trees/b",
+   "found": null
+  }
+ ],
+ "names": [
+  {
+   "typed": "",
+   "name": ""
+  },
+  {
+   "typed": "  ",
+   "name": ""
+  },
+  {
+   "typed": "new lamp",
+   "name": "new-lamp"
+  },
+  {
+   "typed": " a  b\tc\n",
+   "name": "a-b-c"
+  },
+  {
+   "typed": "a b",
+   "name": "a b"
+  },
+  {
+   "typed": "x\u000by",
+   "name": "x-y"
+  },
+  {
+   "typed": "feature/lamp",
+   "name": "feature/lamp"
+  },
+  {
+   "typed": "-x-",
+   "name": "-x-"
+  },
+  {
+   "typed": "é é",
+   "name": "é-é"
+  }
+ ],
+ "locals": [
+  {
+   "name": "origin/main",
+   "remote": null,
+   "local": "main"
+  },
+  {
+   "name": "origin/main",
+   "remote": "origin",
+   "local": "main"
+  },
+  {
+   "name": "up/stream/topic",
+   "remote": "up/stream",
+   "local": "topic"
+  },
+  {
+   "name": "up/stream/topic",
+   "remote": null,
+   "local": "stream/topic"
+  },
+  {
+   "name": "main",
+   "remote": null,
+   "local": "main"
+  },
+  {
+   "name": "/x",
+   "remote": null,
+   "local": "/x"
+  },
+  {
+   "name": "x/",
+   "remote": null,
+   "local": "x/"
+  },
+  {
+   "name": "origin/a/b",
+   "remote": "other",
+   "local": "a/b"
+  },
+  {
+   "name": "origin/",
+   "remote": "origin",
+   "local": ""
+  }
+ ],
+ "defaults": [
+  {
+   "refs": [],
+   "base": null
+  },
+  {
+   "refs": [
+    {
+     "name": "a",
+     "isDefault": false,
+     "current": false,
+     "isRemote": false,
+     "worktreePath": null
+    }
+   ],
+   "base": null
+  },
+  {
+   "refs": [
+    {
+     "name": "a",
+     "isDefault": false,
+     "current": true,
+     "isRemote": false,
+     "worktreePath": null
+    },
+    {
+     "name": "b",
+     "isDefault": true,
+     "current": false,
+     "isRemote": false,
+     "worktreePath": null
+    }
+   ],
+   "base": "b"
+  },
+  {
+   "refs": [
+    {
+     "name": "a",
+     "isDefault": false,
+     "current": false,
+     "isRemote": false,
+     "worktreePath": null
+    },
+    {
+     "name": "b",
+     "isDefault": false,
+     "current": true,
+     "isRemote": false,
+     "worktreePath": null
+    }
+   ],
+   "base": "b"
+  }
+ ],
+ "launches": [
+  {
+   "envMode": "local",
+   "worktreePath": null,
+   "branch": null,
+   "isGitRepo": true,
+   "startFromOrigin": false,
+   "strategy": {
+    "type": "root"
+   }
+  },
+  {
+   "envMode": "local",
+   "worktreePath": null,
+   "branch": null,
+   "isGitRepo": true,
+   "startFromOrigin": true,
+   "strategy": {
+    "type": "root"
+   }
+  },
+  {
+   "envMode": "local",
+   "worktreePath": null,
+   "branch": null,
+   "isGitRepo": false,
+   "startFromOrigin": false,
+   "strategy": {
+    "type": "root"
+   }
+  },
+  {
+   "envMode": "local",
+   "worktreePath": null,
+   "branch": null,
+   "isGitRepo": false,
+   "startFromOrigin": true,
+   "strategy": {
+    "type": "root"
+   }
+  },
+  {
+   "envMode": "local",
+   "worktreePath": null,
+   "branch": "topic",
+   "isGitRepo": true,
+   "startFromOrigin": false,
+   "strategy": {
+    "type": "root",
+    "branch": "topic"
+   }
+  },
+  {
+   "envMode": "local",
+   "worktreePath": null,
+   "branch": "topic",
+   "isGitRepo": true,
+   "startFromOrigin": true,
+   "strategy": {
+    "type": "root",
+    "branch": "topic"
+   }
+  },
+  {
+   "envMode": "local",
+   "worktreePath": null,
+   "branch": "topic",
+   "isGitRepo": false,
+   "startFromOrigin": false,
+   "strategy": {
+    "type": "root",
+    "branch": "topic"
+   }
+  },
+  {
+   "envMode": "local",
+   "worktreePath": null,
+   "branch": "topic",
+   "isGitRepo": false,
+   "startFromOrigin": true,
+   "strategy": {
+    "type": "root",
+    "branch": "topic"
+   }
+  },
+  {
+   "envMode": "local",
+   "worktreePath": "/trees/a",
+   "branch": null,
+   "isGitRepo": true,
+   "startFromOrigin": false,
+   "strategy": {
+    "type": "existing_worktree",
+    "worktreePath": "/trees/a"
+   }
+  },
+  {
+   "envMode": "local",
+   "worktreePath": "/trees/a",
+   "branch": null,
+   "isGitRepo": true,
+   "startFromOrigin": true,
+   "strategy": {
+    "type": "existing_worktree",
+    "worktreePath": "/trees/a"
+   }
+  },
+  {
+   "envMode": "local",
+   "worktreePath": "/trees/a",
+   "branch": null,
+   "isGitRepo": false,
+   "startFromOrigin": false,
+   "strategy": {
+    "type": "existing_worktree",
+    "worktreePath": "/trees/a"
+   }
+  },
+  {
+   "envMode": "local",
+   "worktreePath": "/trees/a",
+   "branch": null,
+   "isGitRepo": false,
+   "startFromOrigin": true,
+   "strategy": {
+    "type": "existing_worktree",
+    "worktreePath": "/trees/a"
+   }
+  },
+  {
+   "envMode": "local",
+   "worktreePath": "/trees/a",
+   "branch": "topic",
+   "isGitRepo": true,
+   "startFromOrigin": false,
+   "strategy": {
+    "type": "existing_worktree",
+    "worktreePath": "/trees/a",
+    "branch": "topic"
+   }
+  },
+  {
+   "envMode": "local",
+   "worktreePath": "/trees/a",
+   "branch": "topic",
+   "isGitRepo": true,
+   "startFromOrigin": true,
+   "strategy": {
+    "type": "existing_worktree",
+    "worktreePath": "/trees/a",
+    "branch": "topic"
+   }
+  },
+  {
+   "envMode": "local",
+   "worktreePath": "/trees/a",
+   "branch": "topic",
+   "isGitRepo": false,
+   "startFromOrigin": false,
+   "strategy": {
+    "type": "existing_worktree",
+    "worktreePath": "/trees/a",
+    "branch": "topic"
+   }
+  },
+  {
+   "envMode": "local",
+   "worktreePath": "/trees/a",
+   "branch": "topic",
+   "isGitRepo": false,
+   "startFromOrigin": true,
+   "strategy": {
+    "type": "existing_worktree",
+    "worktreePath": "/trees/a",
+    "branch": "topic"
+   }
+  },
+  {
+   "envMode": "worktree",
+   "worktreePath": null,
+   "branch": null,
+   "isGitRepo": true,
+   "startFromOrigin": false,
+   "strategy": null
+  },
+  {
+   "envMode": "worktree",
+   "worktreePath": null,
+   "branch": null,
+   "isGitRepo": true,
+   "startFromOrigin": true,
+   "strategy": null
+  },
+  {
+   "envMode": "worktree",
+   "worktreePath": null,
+   "branch": null,
+   "isGitRepo": false,
+   "startFromOrigin": false,
+   "strategy": {
+    "type": "root"
+   }
+  },
+  {
+   "envMode": "worktree",
+   "worktreePath": null,
+   "branch": null,
+   "isGitRepo": false,
+   "startFromOrigin": true,
+   "strategy": {
+    "type": "root"
+   }
+  },
+  {
+   "envMode": "worktree",
+   "worktreePath": null,
+   "branch": "topic",
+   "isGitRepo": true,
+   "startFromOrigin": false,
+   "strategy": {
+    "type": "worktree",
+    "baseRef": "topic"
+   }
+  },
+  {
+   "envMode": "worktree",
+   "worktreePath": null,
+   "branch": "topic",
+   "isGitRepo": true,
+   "startFromOrigin": true,
+   "strategy": {
+    "type": "worktree",
+    "baseRef": "topic",
+    "startFromOrigin": true
+   }
+  },
+  {
+   "envMode": "worktree",
+   "worktreePath": null,
+   "branch": "topic",
+   "isGitRepo": false,
+   "startFromOrigin": false,
+   "strategy": {
+    "type": "root",
+    "branch": "topic"
+   }
+  },
+  {
+   "envMode": "worktree",
+   "worktreePath": null,
+   "branch": "topic",
+   "isGitRepo": false,
+   "startFromOrigin": true,
+   "strategy": {
+    "type": "root",
+    "branch": "topic"
+   }
+  },
+  {
+   "envMode": "worktree",
+   "worktreePath": "/trees/a",
+   "branch": null,
+   "isGitRepo": true,
+   "startFromOrigin": false,
+   "strategy": {
+    "type": "existing_worktree",
+    "worktreePath": "/trees/a"
+   }
+  },
+  {
+   "envMode": "worktree",
+   "worktreePath": "/trees/a",
+   "branch": null,
+   "isGitRepo": true,
+   "startFromOrigin": true,
+   "strategy": {
+    "type": "existing_worktree",
+    "worktreePath": "/trees/a"
+   }
+  },
+  {
+   "envMode": "worktree",
+   "worktreePath": "/trees/a",
+   "branch": null,
+   "isGitRepo": false,
+   "startFromOrigin": false,
+   "strategy": {
+    "type": "existing_worktree",
+    "worktreePath": "/trees/a"
+   }
+  },
+  {
+   "envMode": "worktree",
+   "worktreePath": "/trees/a",
+   "branch": null,
+   "isGitRepo": false,
+   "startFromOrigin": true,
+   "strategy": {
+    "type": "existing_worktree",
+    "worktreePath": "/trees/a"
+   }
+  },
+  {
+   "envMode": "worktree",
+   "worktreePath": "/trees/a",
+   "branch": "topic",
+   "isGitRepo": true,
+   "startFromOrigin": false,
+   "strategy": {
+    "type": "existing_worktree",
+    "worktreePath": "/trees/a",
+    "branch": "topic"
+   }
+  },
+  {
+   "envMode": "worktree",
+   "worktreePath": "/trees/a",
+   "branch": "topic",
+   "isGitRepo": true,
+   "startFromOrigin": true,
+   "strategy": {
+    "type": "existing_worktree",
+    "worktreePath": "/trees/a",
+    "branch": "topic"
+   }
+  },
+  {
+   "envMode": "worktree",
+   "worktreePath": "/trees/a",
+   "branch": "topic",
+   "isGitRepo": false,
+   "startFromOrigin": false,
+   "strategy": {
+    "type": "existing_worktree",
+    "worktreePath": "/trees/a",
+    "branch": "topic"
+   }
+  },
+  {
+   "envMode": "worktree",
+   "worktreePath": "/trees/a",
+   "branch": "topic",
+   "isGitRepo": false,
+   "startFromOrigin": true,
+   "strategy": {
+    "type": "existing_worktree",
+    "worktreePath": "/trees/a",
+    "branch": "topic"
+   }
+  }
+ ],
+ "order": [
+  {
+   "name": "origin/a",
+   "isDefault": false,
+   "current": false,
+   "isRemote": true,
+   "worktreePath": null
+  },
+  {
+   "name": "b",
+   "isDefault": false,
+   "current": false,
+   "isRemote": false,
+   "worktreePath": null
+  },
+  {
+   "name": "a",
+   "isDefault": false,
+   "current": false,
+   "isRemote": false,
+   "worktreePath": null
+  },
+  {
+   "name": "origin/b",
+   "isDefault": false,
+   "current": false,
+   "isRemote": true,
+   "worktreePath": null
+  }
+ ],
+ "ordered": [
+  "b",
+  "a",
+  "origin/a",
+  "origin/b"
+ ]
+}
