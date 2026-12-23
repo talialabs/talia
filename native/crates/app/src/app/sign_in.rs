@@ -350,6 +350,8 @@ impl Main {
         self.sign_in.answering.clear();
         self.sign_in.retype();
         self.sync_sign_in();
+        // "Set up all" of the welcome goes on to the next one.
+        self.welcome_next_setup();
     }
 
     /// Sends one call about the sign-in. The state comes from the stream alone: an answer can

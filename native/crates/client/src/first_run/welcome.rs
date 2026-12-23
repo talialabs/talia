@@ -3,12 +3,15 @@
 //! which agents are ready, and which folders of their history become projects.
 
 use std::collections::HashSet;
-use std::io;
+use std::io::{self, Write as _};
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::client::Call;
+use crate::providers;
+use crate::settings::{self, Config};
 use crate::store::Store;
 use crate::time::{Millis, millis};
 
@@ -22,6 +25,12 @@ const RECENT: Millis = 30 * 24 * 60 * 60 * 1000;
 const RECENT_THREADS: u64 = 3;
 /// The agents that head the page, whatever their state.
 const FIRST: [&str; 3] = ["claudeAgent", "codex", "antigravity"];
+/// The agents whose history is read, and what each is called.
+const SOURCES: [(&str, &str); 3] = [
+    ("claudeAgent", "Claude Code"),
+    ("codex", "Codex"),
+    ("pi", "Pi"),
+];
 
 /// Whether the welcome was gone through, or there was nothing to welcome to.
 #[must_use]
@@ -34,6 +43,94 @@ pub fn welcomed(store: &Store) -> bool {
 pub fn set_welcomed(store: &Store) -> io::Result<()> {
     store.make_folder()?;
     std::fs::write(store.folder().join("welcomed"), "")
+}
+
+/// What the person picked of the folders, as the web app's `WelcomeImportSelection`: a folder that
+/// was not listed when it was picked from is picked by the usual rule.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Selection {
+    pub known: Vec<String>,
+    pub picked: Vec<String>,
+    /// None of them: also not the ones that turn up later.
+    pub opted_out: bool,
+}
+
+impl Selection {
+    /// `picked` of what the scan has.
+    #[must_use]
+    pub fn of(scan: &Scan, picked: &HashSet<String>, opted_out: bool) -> Self {
+        let paths = || scan.candidates.iter().map(|one| one.path.clone());
+        Self {
+            known: paths().collect(),
+            picked: paths().filter(|path| picked.contains(path)).collect(),
+            opted_out,
+        }
+    }
+}
+
+/// The folders of `scan` that are picked.
+#[must_use]
+pub fn selected(
+    selection: Option<&Selection>,
+    scan: &Scan,
+    projects: &[(&str, &str)],
+    now: Millis,
+) -> HashSet<String> {
+    let mut usual = recent(scan, projects, now);
+    let Some(selection) = selection else {
+        return usual;
+    };
+    if selection.opted_out {
+        return HashSet::new();
+    }
+    usual.retain(|path| !selection.known.contains(path));
+    let paths = scan.candidates.iter().map(|one| &one.path);
+    usual.extend(
+        paths
+            .filter(|path| selection.picked.contains(path))
+            .cloned(),
+    );
+    usual
+}
+
+/// What is left of an import for another start of the app.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Kept {
+    /// Whose folders these are.
+    pub server: String,
+    pub selection: Option<Selection>,
+    /// "Start" was pressed and not all of it came.
+    pub started: bool,
+}
+
+const KEPT: &str = "import.json";
+
+/// What was kept. A file that cannot be read is none.
+#[must_use]
+pub fn kept(store: &Store) -> Option<Kept> {
+    serde_json::from_slice(&std::fs::read(store.folder().join(KEPT)).ok()?).ok()
+}
+
+/// # Errors
+/// When it cannot be written: another start offers the usual folders.
+pub fn keep(store: &Store, kept: &Kept) -> io::Result<()> {
+    store.make_folder()?;
+    let file = store.folder().join(KEPT);
+    let new = store
+        .folder()
+        .join(format!("{KEPT}.new-{}", std::process::id()));
+    let mut options = std::fs::File::options();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let bytes = serde_json::to_vec(kept).map_err(io::Error::other)?;
+    options.open(&new)?.write_all(&bytes)?;
+    std::fs::rename(new, file)
+}
+
+pub fn forget_kept(store: &Store) {
+    // One that stays only picks folders again.
+    let _ = std::fs::remove_file(store.folder().join(KEPT));
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,6 +155,8 @@ pub struct Agent {
     pub message: Option<String>,
     /// The app can sign it in ("Sign in" opens the dialog).
     pub signs_in: bool,
+    /// Its version is known not to work: an update is what helps.
+    pub broken: bool,
 }
 
 fn text(value: &Value) -> Option<String> {
@@ -86,11 +185,28 @@ fn state(one: &Value, settings: &Value) -> State {
         State::Install
     } else if auth == "unauthenticated" {
         State::SignIn
-    } else if status == "ready" && one["compatibilityAdvisory"]["status"] != "broken" {
+    } else if broken(one) {
+        State::Attention
+    } else if status == "ready" {
         State::Ready
+    } else if auth != "authenticated"
+        // These two say when the sign-in is missing; the others only find out when they are used.
+        && !matches!(one["driver"].as_str(), Some("claudeAgent" | "codex"))
+        && signs_in(one)
+    {
+        State::SignIn
     } else {
         State::Attention
     }
+}
+
+fn broken(one: &Value) -> bool {
+    one["installed"] == true && one["compatibilityAdvisory"]["status"] == "broken"
+}
+
+fn signs_in(one: &Value) -> bool {
+    let prepared = one["driver"] == "acpRegistry" && one["installed"] == true;
+    one["setup"]["canAuthenticate"] == true || prepared
 }
 
 /// The agents of a server's configuration: the first ones, one of each, and the others, those
@@ -106,10 +222,10 @@ pub fn agents(config: &Value) -> (Vec<Agent>, Vec<Agent>) {
         let driver = text(&one["driver"]).unwrap_or_default();
         let name = text(&one["displayName"])
             .unwrap_or_else(|| crate::limits::driver_name(&driver).to_owned());
-        let prepared = driver == "acpRegistry" && one["installed"] == true;
         Some(Agent {
             state: state(one, settings),
-            signs_in: one["setup"]["canAuthenticate"] == true || prepared,
+            signs_in: signs_in(one),
+            broken: broken(one),
             message: text(&one["message"]),
             instance,
             driver,
@@ -141,20 +257,90 @@ pub fn agents(config: &Value) -> (Vec<Agent>, Vec<Agent>) {
 }
 
 /// The command that signs a first agent in from a terminal, and the one of its vendor that
-/// installs it (`vendorCliInstall.ts`).
+/// installs it (`vendorCliInstall.ts`). A sign-in is of the agent's own program, where its
+/// settings name one (`resolveOnboardingProviderLoginCommand`).
 #[must_use]
-pub fn in_a_terminal(agent: &Agent) -> Option<&'static str> {
+pub fn in_a_terminal(agent: &Agent, config: &Value) -> Option<String> {
     let install = agent.state == State::Install;
+    let settings = &config["settings"]["providerInstances"][&agent.instance]["config"];
+    let program = |usual: &str| match text(&settings["binaryPath"]) {
+        Some(path) => quoted(&path, usual, &config["environment"]["platform"]["os"]),
+        None => usual.to_owned(),
+    };
     Some(match (agent.driver.as_str(), install) {
-        ("claudeAgent", true) => "curl -fsSL https://claude.ai/install.sh | bash",
+        ("claudeAgent", true) => "curl -fsSL https://claude.ai/install.sh | bash".to_owned(),
         ("codex", true) => {
             "curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh"
+                .to_owned()
         }
-        ("antigravity", true) => "curl -fsSL https://antigravity.google/cli/install.sh | bash",
-        ("claudeAgent", false) => "claude auth login",
-        ("codex", false) => "codex login",
+        ("antigravity", true) => {
+            "curl -fsSL https://antigravity.google/cli/install.sh | bash".to_owned()
+        }
+        ("claudeAgent", false) => format!("{} auth login", program("claude")),
+        ("codex", false) => format!("{} login", program("codex")),
         _ => return None,
     })
+}
+
+/// A program's path as a shell takes it (`quoteProviderBinary`).
+fn quoted(path: &str, usual: &str, platform: &Value) -> String {
+    let platform = platform.as_str().unwrap_or_default();
+    let plain = |c: char| c.is_ascii_alphanumeric() || "_./:\\-".contains(c);
+    if path.chars().all(plain) && (platform == "windows" || !path.contains('\\')) {
+        return path.to_owned();
+    }
+    match platform {
+        "windows" => {
+            let quote = |c| matches!(c, '\'' | '\u{2018}'..='\u{201b}');
+            let mut said = String::from("& '");
+            for c in path.chars() {
+                said.push(c);
+                if quote(c) {
+                    said.push(c);
+                }
+            }
+            said + "'"
+        }
+        "darwin" | "linux" => {
+            let escaped = |path: &str| path.replace('\'', "'\"'\"'");
+            match path.strip_prefix("~/").or_else(|| path.strip_prefix("~\\")) {
+                Some(rest) => format!("~/'{}'", escaped(rest)),
+                None => format!("'{}'", escaped(path)),
+            }
+        }
+        _ => usual.to_owned(),
+    }
+}
+
+/// Turns an agent on, also where older settings have it off inside its configuration
+/// (`turnedOnInstance`).
+#[must_use]
+pub fn turn_on(config: &Config, instance: &str, driver: &str) -> Call {
+    let mut entry = providers::entry(config, instance, driver);
+    entry.insert("enabled".to_owned(), true.into());
+    if let Some(own) = entry.get_mut("config").and_then(Value::as_object_mut)
+        && own.get("enabled") == Some(&false.into())
+    {
+        own.insert("enabled".to_owned(), true.into());
+    }
+    Call::change(settings::UPDATE, providers::upsert(instance, entry))
+}
+
+/// What "Set up all" goes through: the first agents that the app can bring further by itself.
+#[must_use]
+pub fn to_set_up(config: &Value) -> Vec<Agent> {
+    let (mut first, _) = agents(config);
+    first.retain(|one| {
+        one.state == State::Off || one.state == State::SignIn && one.signs_in && !one.broken
+    });
+    first
+}
+
+/// What the agent a folder was found in is called.
+#[must_use]
+pub fn source_name(driver: &str) -> &str {
+    let known = SOURCES.iter().find(|(known, _)| *known == driver);
+    known.map_or(driver, |(_, name)| name)
 }
 
 /// Whose history is looked through, in words: only agents that are on are read.
@@ -165,14 +351,9 @@ pub fn sources(config: &Value) -> Option<String> {
         let mut all = first.iter().chain(&others);
         all.any(|one| one.driver == driver && one.state != State::Off)
     };
-    let names: Vec<&str> = [
-        ("claudeAgent", "Claude Code"),
-        ("codex", "Codex"),
-        ("pi", "Pi"),
-    ]
-    .into_iter()
-    .filter_map(|(driver, name)| on(driver).then_some(name))
-    .collect();
+    let names: Vec<&str> = { SOURCES.into_iter() }
+        .filter_map(|(driver, name)| on(driver).then_some(name))
+        .collect();
     match names.as_slice() {
         [] => None,
         [one] => Some((*one).to_owned()),
@@ -366,14 +547,18 @@ pub fn create(command: &str, project: &str, candidate: &Candidate) -> Call {
         "createWorkspaceRootIfMissing": false,
         "defaultModelSelection": null,
     });
-    Call::change("projects.mutate", payload).within(LONG)
+    // The server knows the command by its id, so asking again makes no second project.
+    Call::change("projects.mutate", payload)
+        .within(LONG)
+        .repeatable()
 }
 
 /// The threads of a project's folder.
 #[must_use]
 pub fn import(project: &str, path: &str) -> Call {
     let payload = json!({"projectId": project, "expectedWorkspaceRoot": path});
-    Call::change(IMPORT, payload).within(LONG)
+    // The server leaves out the threads it has.
+    Call::change(IMPORT, payload).within(LONG).repeatable()
 }
 
 /// What one run of the import came to.
@@ -586,5 +771,68 @@ mod tests {
         assert!(!welcomed(&store));
         set_welcomed(&store).unwrap();
         assert!(welcomed(&store));
+    }
+
+    /// Review of 27c763351: `welcomeSetupStep`: only Claude and Codex report a missing sign-in;
+    /// another agent that is there and unverified gets one.
+    #[test]
+    fn review_an_unverified_agent_can_be_signed_in() {
+        let unverified = one(
+            "antigravity",
+            json!({"status": "warning", "auth": {"status": "unknown"},
+                "setup": {"canAuthenticate": true}}),
+        );
+        assert_eq!(state(&unverified, &json!({})), State::SignIn);
+    }
+
+    #[test]
+    fn a_folder_that_was_not_listed_is_picked_as_ever() {
+        let now = millis("2026-03-01T00:00:00Z").unwrap();
+        let list = |paths: &[&str]| {
+            let found: Vec<Value> = { paths.iter() }
+                .map(|path| found(path, 5, 1, Value::Null))
+                .map(|mut one| {
+                    one.as_object_mut().unwrap().remove("git");
+                    one
+                })
+                .collect();
+            scan(&json!({ "candidates": found }))
+        };
+        let before = list(&["/a", "/b"]);
+        let picks = Selection::of(&before, &HashSet::from(["/b".to_owned()]), false);
+        let mut picked: Vec<String> =
+            { selected(Some(&picks), &list(&["/a", "/b", "/c"]), &[], now) }
+                .into_iter()
+                .collect();
+        picked.sort();
+        assert_eq!(picked, ["/b", "/c"]);
+        let none = Selection::of(&before, &HashSet::new(), true);
+        assert!(selected(Some(&none), &list(&["/a", "/b", "/c"]), &[], now).is_empty());
+    }
+
+    #[test]
+    fn turning_on_and_signing_in_go_by_the_settings() {
+        let mut config = Config::default();
+        config.apply(&json!({"type": "snapshot", "config": {
+            "environment": {"platform": {"os": "linux"}},
+            "settings": {"providerInstances": {
+                "codex": {"driver": "codex", "enabled": false,
+                    "config": {"enabled": false, "binaryPath": "/opt/my tools/codex"}},
+                "claudeAgent": {"driver": "claudeAgent", "config": {"binaryPath": "~/bin/claude"}},
+            }},
+        }}));
+        let call = turn_on(&config, "codex", "codex");
+        let entry = &call.payload["providerInstanceMutation"]["instance"];
+        assert_eq!(entry["enabled"], true);
+        assert_eq!(entry["config"]["enabled"], true);
+        assert_eq!(entry["config"]["binaryPath"], "/opt/my tools/codex");
+        let command = |driver: &str| {
+            let provider = one(driver, json!({"auth": {"status": "unauthenticated"}}));
+            let agents = json!({"settings": {}, "providers": [provider]});
+            let (first, _) = super::agents(&agents);
+            in_a_terminal(&first[0], config.value()).unwrap()
+        };
+        assert_eq!(command("codex"), "'/opt/my tools/codex' login");
+        assert_eq!(command("claudeAgent"), "~/'bin/claude' auth login");
     }
 }

@@ -411,7 +411,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         }
         Screen::Main(main) => main,
     };
-    if let Some(welcome) = &main.first_run.welcome {
+    // The settings, when the welcome sent the user there, lie over the app as ever.
+    if let Some(welcome) = &main.first_run.welcome
+        && main.settings_page().is_none()
+    {
         let page = first_run_view::welcome(app, main, welcome, dark, cx.window_size()).grow(1.0);
         return (col().w_full().h_full().child(page))
             .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))

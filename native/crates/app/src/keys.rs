@@ -4,7 +4,7 @@
 use rune::{Key, KeyEvent, Tx};
 use talia_native_client::requests::{Decision, Reply};
 
-use crate::app::{App, shortcuts};
+use crate::app::{App, Main, shortcuts};
 use crate::{ask, composer, git_actions, right_panel, tabs_view, workflows_view};
 
 /// The one character of a key, in lower case. A keyboard gives a letter typed with ⌘ or Ctrl as a
@@ -30,6 +30,11 @@ pub(crate) fn new_thread(app: &mut App, tx: &mut Tx) {
 
 /// What nothing that has the keyboard has taken.
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    // Behind the welcome nothing is seen, so only the window's own keys do something there.
+    if app.main().is_some_and(Main::welcome_shown) {
+        let left = event.key == Key::Escape && !event.mods.cmd && app.leave_welcome();
+        return left || crate::app::window_frame::key(app, event);
+    }
     // The command palette has the keyboard to itself.
     if app.main().is_some_and(|main| main.palette().is_some()) {
         return shortcuts::press(app, event, tx, false);

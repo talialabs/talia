@@ -296,3 +296,202 @@ fn the_welcomes_scenes_show_it() {
         assert!(says(&runtime, words), "{name}");
     }
 }
+
+// ---- Review of 27c763351 ----
+
+use rune::{Key, KeyEvent, Mods};
+use serde_json::{Value, json};
+use talia_native::app::settings::Page;
+use talia_native_client::{Action, Event};
+
+use crate::window::{actions, main_of};
+use crate::{scene, settle};
+
+fn provider(driver: &str, name: &str, more: Value) -> Value {
+    let mut one = json!({"instanceId": driver, "driver": driver, "displayName": name,
+        "enabled": true, "installed": true, "status": "ready",
+        "auth": {"status": "authenticated"}, "models": []});
+    for (key, value) in more.as_object().into_iter().flatten() {
+        one[key] = value.clone();
+    }
+    one
+}
+
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    runtime.click(key);
+    settle(runtime);
+}
+
+/// The server's configuration changes to these agents.
+fn agents(runtime: &mut Runtime<App>, providers: Value) {
+    let mut config = main_of(runtime).server_config().value().clone();
+    config["providers"] = providers;
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_config(&config);
+    settle(runtime);
+}
+
+fn asked(runtime: &Runtime<App>, wanted: &str) -> Vec<u64> {
+    (actions(runtime).iter())
+        .filter_map(|action| match action {
+            Action::Call { number, call } if call.method == wanted => Some(*number),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The list goes away with the last ready agent; what was picked in it must not be imported
+/// (`selected` is empty while `projectsOpen` is false in `WelcomePage.tsx`).
+#[test]
+fn review_start_without_an_agent_imports_nothing() {
+    let mut runtime = scene("welcome-projects");
+    press(&mut runtime, "import-all");
+    let signed_out = json!({"status": "error", "auth": {"status": "unauthenticated"}});
+    agents(
+        &mut runtime,
+        json!([provider("claudeAgent", "Claude", signed_out)]),
+    );
+    assert!(!says(&runtime, "harbour-review"), "the list is hidden");
+    press(&mut runtime, "Start without an agent");
+    assert_eq!(asked(&runtime, "projects.mutate"), [] as [u64; 0]);
+}
+
+/// `onImportSourceEnabled`: the scan reads only agents that are on.
+#[test]
+fn review_an_agent_turned_on_after_the_search_is_searched_too() {
+    let mut runtime = scene("welcome-projects");
+    let before = asked(&runtime, welcome::SCAN).len();
+    let off = json!({"enabled": false, "status": "disabled"});
+    agents(
+        &mut runtime,
+        json!([
+            provider("claudeAgent", "Claude", json!({})),
+            provider("codex", "Codex", off)
+        ]),
+    );
+    press(&mut runtime, "Turn on");
+    let number = *asked(&runtime, "server.updateSettings")
+        .last()
+        .expect("it is turned on");
+    let settings = main_of(&runtime).server_config().value()["settings"].clone();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered {
+        number,
+        answer: Ok(settings),
+    });
+    settle(&mut runtime);
+    agents(
+        &mut runtime,
+        json!([
+            provider("claudeAgent", "Claude", json!({})),
+            provider("codex", "Codex", json!({}))
+        ]),
+    );
+    let searched = asked(&runtime, welcome::SCAN).len() > before;
+    assert!(searched || runtime.find("Find my projects").is_some());
+}
+
+/// `found` in `groupWelcomeAgents`: agents that are on this computer are listed at once.
+#[test]
+fn review_an_agent_that_is_there_is_not_behind_add_more() {
+    let mut runtime = scene("welcome");
+    let away = || json!({"installed": false, "status": "error"});
+    agents(
+        &mut runtime,
+        json!([
+            provider("claudeAgent", "Claude", away()),
+            provider("codex", "Codex", away()),
+            provider("antigravity", "Antigravity", away()),
+            provider("opencode", "OpenCode", json!({}))
+        ]),
+    );
+    assert!(says(&runtime, "1 agent ready"));
+    assert!(says(&runtime, "OpenCode"), "which one is ready is not said");
+}
+
+fn chord(runtime: &mut Runtime<App>, letter: char) {
+    let mods = Mods {
+        cmd: true,
+        ctrl: !cfg!(target_os = "macos"),
+        logo: cfg!(target_os = "macos"),
+        ..Mods::default()
+    };
+    runtime.key(KeyEvent {
+        key: Key::Command(letter),
+        mods,
+    });
+    settle(runtime);
+}
+
+/// The welcome is drawn alone, but the keys of the screen behind it go on working.
+#[test]
+fn review_no_palette_is_open_unseen_behind_the_welcome() {
+    let mut runtime = scene("welcome");
+    chord(&mut runtime, 'k');
+    let open = main_of(&runtime).palette().is_some();
+    assert!(!open || runtime.find("palette").is_some());
+}
+
+#[test]
+fn review_no_command_runs_unseen_behind_the_welcome() {
+    let seen = |runtime: &Runtime<App>| {
+        let main = main_of(runtime);
+        (
+            main.new_draft().is_some(),
+            main.settings_page(),
+            format!("{:?}", main.page()),
+        )
+    };
+    for letter in ['n', ','] {
+        let mut runtime = scene("welcome");
+        let before = seen(&runtime);
+        chord(&mut runtime, letter);
+        assert_eq!(seen(&runtime), before, "mod+{letter}");
+    }
+}
+
+/// `ImportProjectsSection`: the way back to the welcome's projects, and out of it again.
+#[test]
+fn settings_projects_opens_the_welcome_at_its_projects() {
+    let mut runtime = scene("tools");
+    agents(
+        &mut runtime,
+        json!([provider("claudeAgent", "Claude", json!({}))]),
+    );
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Projects);
+    settle(&mut runtime);
+    press(&mut runtime, "import-projects");
+    assert_eq!(main_of(&runtime).settings_page(), None);
+    assert!(says(&runtime, "Projects"));
+    assert_eq!(asked(&runtime, welcome::SCAN).len(), 1);
+    press(&mut runtime, "Back");
+    assert!(runtime.find("welcome").is_none());
+    assert_eq!(asked(&runtime, "projects.mutate"), [] as [u64; 0]);
+}
+
+/// A version that is known not to work is brought on from the providers' page.
+#[test]
+fn a_broken_agent_leads_to_its_update() {
+    let mut runtime = scene("welcome");
+    let broken = json!({"compatibilityAdvisory": {"status": "broken"}});
+    agents(&mut runtime, json!([provider("codex", "Codex", broken)]));
+    press(&mut runtime, "Update");
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Providers));
+    assert!(runtime.find("welcome").is_none(), "the page is seen");
+}
+
+#[test]
+fn set_up_all_turns_on_what_is_off() {
+    let mut runtime = scene("welcome");
+    let off = || json!({"enabled": false, "status": "disabled"});
+    agents(
+        &mut runtime,
+        json!([
+            provider("claudeAgent", "Claude", off()),
+            provider("codex", "Codex", off())
+        ]),
+    );
+    press(&mut runtime, "set-up-all");
+    assert_eq!(asked(&runtime, "server.updateSettings").len(), 2);
+}

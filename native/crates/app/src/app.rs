@@ -582,7 +582,11 @@ impl App {
 
     pub(crate) fn tell_menu_bar(&self) {
         if let Some(menu_bar) = &self.menu_bar {
-            menu_bar(self.main().is_some());
+            // The welcome is in front of what the entries are for.
+            menu_bar(
+                self.main()
+                    .is_some_and(|main| main.first_run.welcome.is_none()),
+            );
         }
     }
 

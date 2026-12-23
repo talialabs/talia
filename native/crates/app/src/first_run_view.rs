@@ -2,14 +2,16 @@
 
 use rune::{El, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize};
+use serde_json::Value;
 use talia_native_client::first_run::Status;
 use talia_native_client::first_run::welcome::{self, Agent, Candidate, Scan, State};
-use talia_native_client::time::Millis;
+use talia_native_client::time::{self, Millis};
 
 use crate::app::first_run::{Pick, Scanned, Welcome};
+use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::look::{HEADING, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{notices_view, offline_view, rows, sign_in_view};
+use crate::{notices_view, offline_view, rows, settings_page, sign_in_view};
 
 /// The width of the welcome's column, as the web app's (`max-w-3xl`).
 const WIDTH: f32 = 768.0;
@@ -72,20 +74,26 @@ pub(crate) fn welcome(
             .color(look.failed)
             .wrap()
     });
-    let more = (!others.is_empty()).then(|| {
+    // Those that are on this computer are shown; "more" is for the ones that are off or not here.
+    let found = |one: &&Agent| matches!(one.state, State::Ready | State::SignIn | State::Attention);
+    let hidden = others.iter().any(|one| !found(&one));
+    let more = hidden.then(|| {
         let words = if welcome.more {
             "Fewer agents"
         } else {
             "Add more agents"
         };
-        row().child(small(
-            look,
-            words,
-            ButtonVariant::Ghost,
-            on_main(Main::welcome_more),
-        ))
+        row().key("add").child(
+            small(
+                look,
+                words,
+                ButtonVariant::Ghost,
+                on_main(Main::welcome_more),
+            )
+            .key("more"),
+        )
     });
-    let shown = first.iter().chain(others.iter().filter(|_| welcome.more));
+    let shown = (first.iter()).chain((others.iter()).filter(|one| welcome.more || found(one)));
     let page = col()
         .key("welcome-page")
         .w_full()
@@ -105,12 +113,12 @@ pub(crate) fn welcome(
             col()
                 .key("agents")
                 .gap(8.0)
-                .child(heading(look, "Agents"))
-                .children(shown.map(|one| agent(look, one)))
+                .child(agents_head(look, welcome, config))
+                .children(shown.map(|one| agent(look, one, config)))
                 .children(more),
         )
         .children(
-            (ready > 0)
+            main.projects_open()
                 .then(|| welcome::sources(config))
                 .flatten()
                 .map(|sources| projects(app, look, main, welcome, &sources)),
@@ -158,7 +166,27 @@ fn card(look: &Look) -> El {
         .border(1.0, look.line)
 }
 
-fn agent(look: &Look, one: &Agent) -> El {
+/// "Agents", and "Set up all" where there is more than one to set up.
+fn agents_head(look: &Look, welcome: &Welcome, config: &Value) -> El {
+    let all = welcome::to_set_up(config);
+    let queued = (all.iter()).all(|one| welcome.setup.contains(&one.instance));
+    let set_up = (all.len() > 1).then(|| {
+        Button::new("Set up all")
+            .variant(ButtonVariant::Ghost)
+            .control_size(ControlSize::Small)
+            .disabled(queued)
+            .on_press(on_main(Main::welcome_set_up_all))
+            .build(&look.kit)
+            .key("set-up-all")
+    });
+    row()
+        .items_center()
+        .child(heading(look, "Agents"))
+        .child(el().grow(1.0))
+        .children(set_up)
+}
+
+fn agent(look: &Look, one: &Agent, config: &Value) -> El {
     let state = match one.state {
         State::Off => "Off",
         State::Checking => "Checking…",
@@ -181,6 +209,14 @@ fn agent(look: &Look, one: &Agent) -> El {
         }
     };
     let action = match one.state {
+        // Its version is known not to work: the update is on the providers' page.
+        state if one.broken && state != State::Off => {
+            let press = on_main(move |main| {
+                main.open_settings(Page::Providers);
+                main.show_provider(&id);
+            });
+            Some(small(look, "Update", ButtonVariant::Outline, press))
+        }
         State::Off => {
             let agent = one.clone();
             let press = on_main(move |main| main.welcome_turn_on(&agent));
@@ -199,12 +235,11 @@ fn agent(look: &Look, one: &Agent) -> El {
         .filter(|_| one.state == State::Attention)
         .map(|words| muted(look, words));
     let how = match one.state {
-        State::Install => Some(install(look, one)),
-        State::SignIn if !one.signs_in => Some(in_a_terminal(
-            look,
-            one,
-            format!("Sign {} in from a terminal, then check again.", one.name),
-        )),
+        State::Install => Some(install(look, one, config)),
+        State::SignIn if !one.signs_in && !one.broken => {
+            let words = format!("Sign {} in from a terminal, then check again.", one.name);
+            Some(in_a_terminal(look, one, config, words))
+        }
         _ => None,
     };
     card(look)
@@ -225,23 +260,23 @@ fn agent(look: &Look, one: &Agent) -> El {
 }
 
 /// How an agent that is not there is put on this computer. The one place for it.
-fn install(look: &Look, one: &Agent) -> El {
+fn install(look: &Look, one: &Agent, config: &Value) -> El {
     let words = format!("Install {} on this computer, then check again.", one.name);
-    in_a_terminal(look, one, words)
+    in_a_terminal(look, one, config, words)
 }
 
 /// What to do, and the command for it where there is a known one.
-fn in_a_terminal(look: &Look, one: &Agent, words: String) -> El {
+fn in_a_terminal(look: &Look, one: &Agent, config: &Value, words: String) -> El {
     col()
         .key("how")
         .gap(4.0)
         .child(muted(look, words))
-        .children(welcome::in_a_terminal(one).map(|command| {
+        .children(welcome::in_a_terminal(one, config).map(|command| {
             row()
                 .items_center()
                 .gap(8.0)
                 .child(
-                    text(command)
+                    text(command.clone())
                         .font(TINY.mono())
                         .color(look.text)
                         .wrap_anywhere(),
@@ -251,7 +286,7 @@ fn in_a_terminal(look: &Look, one: &Agent, words: String) -> El {
                     look.hover,
                     "copy",
                     "Copy command",
-                    command,
+                    &command,
                 ))
         }))
 }
@@ -310,6 +345,7 @@ fn projects(app: &App, look: &Look, main: &Main, welcome: &Welcome, sources: &st
                 on_main(Main::find_projects),
             ))),
         Scanned::Found(scan) => part
+            .children(welcome.searching.then(|| looking(look)))
             .children(scan.truncated.then(|| {
                 muted(
                     look,
@@ -416,6 +452,14 @@ fn folder(look: &Look, one: &Candidate, on: bool, busy: bool, now: Millis) -> El
     let path = one.path.clone();
     let threads = one.threads;
     let count = if threads == 1 { "thread" } else { "threads" };
+    let names: Vec<&str> = (one.sources.iter())
+        .map(|driver| welcome::source_name(driver))
+        .collect();
+    let mut about = vec![format!("{threads} {count}")];
+    if !names.is_empty() {
+        about.insert(0, names.join(", "));
+    }
+    about.extend(one.last_active.map(|then| time::age(then, now)));
     row()
         .key(format!("folder:{}", one.path))
         .items_center()
@@ -430,25 +474,41 @@ fn folder(look: &Look, one: &Candidate, on: bool, busy: bool, now: Millis) -> El
                 .key("pick"),
         )
         .child(el().grow(1.0))
-        .child(
-            text(format!("{threads} {count}"))
-                .font(TINY)
-                .color(look.muted),
-        )
+        .child(text(about.join(" · ")).font(TINY).color(look.muted))
 }
 
 fn footer(app: &App, main: &Main, look: &Look, welcome: &Welcome, ready: usize) -> El {
     let part = row().key("end").items_center().gap(12.0);
-    if ready == 0 {
-        return part
-            .child(muted(look, "Projects · after your first agent is ready"))
-            .child(el().grow(1.0))
-            .child(small(
-                look,
-                "Start without an agent",
-                ButtonVariant::Ghost,
-                |app: &mut App| app.start_welcome(),
-            ));
+    // "Back": it was opened from the settings, and leaves without importing.
+    let back = welcome.review.then(|| {
+        Button::new("Back")
+            .variant(ButtonVariant::Ghost)
+            .control_size(ControlSize::Small)
+            .disabled(welcome.importing)
+            .on_press(|app: &mut App| {
+                app.leave_welcome();
+            })
+            .build(&look.kit)
+            .key("Back")
+    });
+    let without = (ready == 0).then(|| {
+        Button::new("Start without an agent")
+            .variant(ButtonVariant::Ghost)
+            .control_size(ControlSize::Small)
+            .disabled(welcome.importing)
+            .on_press(|app: &mut App| app.start_welcome())
+            .build(&look.kit)
+            .key("Start without an agent")
+    });
+    let waiting = (ready == 0 && !welcome.review)
+        .then(|| muted(look, "Projects · after your first agent is ready"));
+    let part = part
+        .children(waiting)
+        .child(el().grow(1.0))
+        .children(back)
+        .children(without);
+    if ready == 0 && !welcome.review {
+        return part;
     }
     let folders = main.folders();
     let selected = welcome.selected(&folders, app.now);
@@ -464,13 +524,30 @@ fn footer(app: &App, main: &Main, look: &Look, welcome: &Welcome, ready: usize) 
         (true, false) => "Importing…".to_owned(),
         (false, _) => welcome::start_words(new, selected.len()),
     };
-    part.child(el().grow(1.0)).child(
+    part.child(
         Button::new(words)
             .variant(ButtonVariant::Contrast)
-            .disabled(welcome.importing)
+            .disabled(ready == 0 || welcome.importing)
             .on_press(|app: &mut App, _: &mut Tx| app.start_welcome())
             .build(&look.kit)
             .key("start"),
+    )
+}
+
+/// Settings, Projects: the way back to the welcome, at its projects.
+pub(crate) fn import_entry(app: &App, look: &Look) -> El {
+    let current = app.machines.current.as_ref();
+    let label = { app.machines.known.iter() }
+        .find(|one| Some(&one.environment_id) == current)
+        .map_or("", |one| one.label.as_str());
+    let open = small(look, "Open", ButtonVariant::Outline, |app: &mut App| {
+        app.import_projects();
+    })
+    .key("import-projects");
+    let title = "Import projects and their threads";
+    settings_page::card(
+        look,
+        vec![settings_page::setting(look, title, label, None, vec![open])],
     )
 }
 

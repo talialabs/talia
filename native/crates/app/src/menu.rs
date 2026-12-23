@@ -5,8 +5,8 @@
 
 use rune::{MenuItem, Tx};
 
-use crate::app::App;
 use crate::app::settings::Page;
+use crate::app::{App, Main};
 use crate::{keys, right_panel, terminal_view};
 
 /// The entries, for [`rune::App::menu_item`]. Without a server there is nothing for them to do,
@@ -15,7 +15,7 @@ use crate::{keys, right_panel, terminal_view};
 pub fn items(paired: bool) -> Vec<MenuItem<App>> {
     let items = [
         item("Settings…", "mod+,", settings),
-        item("New Thread", "mod+n", keys::new_thread).menu("File"),
+        item("New Thread", "mod+n", new_thread).menu("File"),
         item("Toggle Sidebar", "mod+b", sidebar).menu("View"),
         item("Toggle Right Panel", "mod+alt+b", panel).menu("View"),
         item("Toggle Diff", "mod+d", diff).menu("View"),
@@ -57,31 +57,45 @@ fn item(title: &str, key: &str, run: fn(&mut App, &mut Tx)) -> MenuItem<App> {
     }
 }
 
+/// The shown server, unless the welcome is in front of what these entries change.
+fn behind(app: &mut App) -> Option<&mut Main> {
+    app.main_mut()
+        .filter(|main| main.first_run.welcome.is_none())
+}
+
 fn settings(app: &mut App, _: &mut Tx) {
-    if let Some(main) = app.main_mut() {
+    if let Some(main) = behind(app) {
         main.open_settings(Page::Appearance);
     }
 }
 
+fn new_thread(app: &mut App, tx: &mut Tx) {
+    if behind(app).is_some() {
+        keys::new_thread(app, tx);
+    }
+}
+
 fn sidebar(app: &mut App, _: &mut Tx) {
-    if let Some(main) = app.main_mut() {
+    if let Some(main) = behind(app) {
         main.sidebar_hidden = !main.sidebar_hidden;
     }
 }
 
 /// The panel is behind the settings page: these three leave it alone, as their keys do.
 fn panel(app: &mut App, tx: &mut Tx) {
-    if let Some(main) = app.main_mut().filter(|main| main.settings_page().is_none()) {
+    if let Some(main) = behind(app).filter(|main| main.settings_page().is_none()) {
         right_panel::toggle(main, tx);
     }
 }
 
 fn diff(app: &mut App, _: &mut Tx) {
-    if let Some(main) = app.main_mut().filter(|main| main.settings_page().is_none()) {
+    if let Some(main) = behind(app).filter(|main| main.settings_page().is_none()) {
         right_panel::toggle_diff(main);
     }
 }
 
 fn terminal(app: &mut App, tx: &mut Tx) {
-    terminal_view::toggle(app, tx);
+    if behind(app).is_some() {
+        terminal_view::toggle(app, tx);
+    }
 }
