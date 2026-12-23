@@ -195,7 +195,7 @@ pub fn ranked<'a>(
         }
         let at = match order {
             Order::Created => row.created,
-            _ => row.used.activity_at,
+            _ => row.written,
         };
         let known = newest.entry((server, &row.project_id)).or_default();
         *known = (*known).max(at);

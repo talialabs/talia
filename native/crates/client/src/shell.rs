@@ -227,6 +227,8 @@ pub struct ThreadRow {
     pub(crate) sent: Millis,
     /// When it was made.
     pub(crate) created: Option<Millis>,
+    /// When the user last wrote in it, as a project is ranked by it.
+    pub(crate) written: Option<Millis>,
 }
 
 impl ThreadRow {
@@ -297,6 +299,7 @@ impl ThreadRow {
             made_sort: order::implied(at),
             sent: at,
             created: Some(at),
+            written: Some(at),
         }
     }
 
@@ -585,10 +588,29 @@ fn returned(thread: &Thread) -> Millis {
     dates.chain(created).max().unwrap_or_default()
 }
 
+fn authored(thread: &Thread) -> Option<&String> {
+    thread.latest_user_authored_message_at.as_ref()?.as_ref()
+}
+
+/// `getLatestUserMessageTimestamp`: what a project is ranked by in the order of the last message.
+fn written(thread: &Thread) -> Option<Millis> {
+    let created = || crate::time::millis(&thread.created_at);
+    let updated = || crate::time::millis(&thread.updated_at);
+    match &thread.latest_user_authored_message_at {
+        Some(wrote) => optional(wrote.as_ref()).or_else(created).or_else(updated),
+        None => (optional(thread.latest_user_message_at.as_ref()))
+            .or_else(updated)
+            .or_else(created),
+    }
+}
+
 /// What the "Working" shelf is in order of: when the user last sent to the thread.
 fn sent(thread: &Thread) -> Millis {
-    let wrote = optional(thread.latest_user_authored_message_at.as_ref())
-        .or_else(|| optional(thread.latest_run_requested_at.as_ref()));
+    // A server that says nothing of who wrote is taken by when a run was last asked for.
+    let wrote = match &thread.latest_user_authored_message_at {
+        Some(wrote) => optional(wrote.as_ref()),
+        None => optional(thread.latest_run_requested_at.as_ref()),
+    };
     crate::time::millis(&thread.created_at)
         .max(wrote)
         .unwrap_or_default()
@@ -788,6 +810,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         active_sort,
         made_sort,
         sent: sent(thread),
+        written: written(thread),
         created,
         snooze,
         may_be_snoozed: snooze::may_be_snoozed(thread),
@@ -799,7 +822,7 @@ fn used(thread: &Thread) -> Used {
     // A record this client cannot read ranks nothing.
     let opens = thread.opens.as_ref();
     let opens = opens.and_then(|one| Opens::deserialize(one).ok());
-    let wrote = optional(thread.latest_user_authored_message_at.as_ref());
+    let wrote = optional(authored(thread));
     Used {
         // Agents write in the user's role too; only what the user wrote counts.
         activity_at: wrote
@@ -807,7 +830,7 @@ fn used(thread: &Thread) -> Used {
             .or_else(|| crate::time::millis(&thread.updated_at)),
         automated: opens.is_none()
             && thread.latest_user_message_at.is_some()
-            && thread.latest_user_authored_message_at.is_none(),
+            && authored(thread).is_none(),
         opens,
     }
 }
