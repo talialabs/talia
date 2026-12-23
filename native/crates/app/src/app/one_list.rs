@@ -139,6 +139,15 @@ impl App {
         }
         act(there);
         self.switch_machine(server, tx);
+        // Unlike what a server merely had open, this was asked for: the filter ends if it hides it.
+        self.machines.revealed = None;
+    }
+
+    /// Going to a server opens nothing: what it had open leaves the filter as it is. Else the
+    /// filter ended or stayed by whether the list of the server that was left had arrived.
+    pub(super) fn seen_as_it_was(&mut self) {
+        let open = self.main().and_then(Main::thread_id).map(str::to_owned);
+        self.machines.revealed = open.map(|open| (self.shown_server().to_owned(), open));
     }
 
     /// The window's list stays as it is when another server is shown: its search, its open

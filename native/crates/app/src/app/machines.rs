@@ -301,6 +301,7 @@ impl App {
             self.carry_view(environment_id);
             self.park();
             self.show_parked(environment_id, Some(&mut *tx));
+            self.seen_as_it_was();
             // Which one is shown is remembered for the next start.
             self.keep(
                 Some(tx),
