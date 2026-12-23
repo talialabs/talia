@@ -8,7 +8,7 @@ use futures_util::future::BoxFuture;
 use serde_json::{Value, json};
 use talia_prims::{Clock, SystemClock};
 
-use crate::support::{Server, installed_browser, processes_under, site};
+use crate::support::{PATIENCE, Server, installed_browser, processes_under, site};
 
 fn controller(said: &Value) -> Option<&str> {
     (said["type"] == "control")
@@ -123,9 +123,14 @@ async fn a_small_viewer_does_not_shrink_the_page() -> anyhow::Result<()> {
     server.stop().await
 }
 
-/// The machine's clock, on which the half second for shrinking a still is over
-/// as soon as it starts.
+/// The machine's clock read at a quarter of its pace, so that motion, 4
+/// pictures in 300 ms of it, comes about on a busy machine too: without it no
+/// sharp picture is owed. The half second for shrinking a still, or what is
+/// left of it, is over as soon as it starts, and the two seconds for the still
+/// itself are as long as a test waits.
 struct Hasty(SystemClock);
+
+const SLOW: u32 = 4;
 
 impl Clock for Hasty {
     fn now_millis(&self) -> i64 {
@@ -133,13 +138,16 @@ impl Clock for Hasty {
     }
 
     fn monotonic(&self) -> Duration {
-        self.0.monotonic()
+        self.0.monotonic() / SLOW
     }
 
     fn sleep(&self, duration: Duration) -> BoxFuture<'static, ()> {
-        let shrinking = duration == Duration::from_millis(500);
-        self.0
-            .sleep(if shrinking { Duration::ZERO } else { duration })
+        self.0.sleep(match duration.as_millis() {
+            // Past what a page's motion is timed by, 200 ms.
+            201..=500 => Duration::ZERO,
+            2000 => PATIENCE,
+            _ => duration * SLOW,
+        })
     }
 }
 

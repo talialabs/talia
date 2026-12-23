@@ -201,6 +201,18 @@ pub(crate) fn editing_command(key: &str, modifiers: u64) -> Option<&'static str>
     }
 }
 
+impl State {
+    /// A live picture that is not the one before. Whether the screencast is to
+    /// change its size.
+    fn moved(&mut self, now: Duration) -> bool {
+        let resize = self.motion.arrived(now);
+        // Motion ended by a picture, which is still small, owes a sharp one,
+        // as upstream's.
+        self.may_have_dropped |= resize && !self.motion.active();
+        resize
+    }
+}
+
 /// A viewer on its tab. Dropping it takes the viewer off, whatever became of
 /// the socket.
 pub struct Attachment {
@@ -359,7 +371,7 @@ impl Viewer {
                 if !same {
                     state.last.clone_from(&data);
                 }
-                (same, !same && state.motion.arrived(now))
+                (same, !same && state.moved(now))
             }
         };
         if resize {
@@ -1112,4 +1124,21 @@ fn jpeg_size(jpeg: &[u8]) -> Option<(u32, u32)> {
         at += 2 + usize::from(u16::from_be_bytes([high, low]));
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn motion_that_slows_down_owes_a_sharp_picture() {
+        let at = Duration::from_millis;
+        let mut state = State::default();
+        let began: Vec<_> = (0..4).map(|n| state.moved(at(n * 50))).collect();
+        assert_eq!(began, [false, false, false, true]);
+        assert!(!state.may_have_dropped);
+        assert!(!state.moved(at(400)));
+        assert!(state.moved(at(900)), "motion ends");
+        assert!(state.may_have_dropped);
+    }
 }
