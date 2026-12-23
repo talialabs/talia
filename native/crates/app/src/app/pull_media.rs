@@ -127,7 +127,7 @@ impl Main {
     }
 
     fn get_pull_pictures(&mut self) {
-        while let Some(key) = self.pull_media.shelf.next() {
+        while let Some(key) = self.pull_media.shelf.next_key() {
             self.get_pull_picture(key);
         }
     }
