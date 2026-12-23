@@ -1277,6 +1277,10 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   Not built: installing the CLI for the existing way (`ProviderSetupSection`, `provider.install` for other drivers).
 - A session without `providers:manage` is told so ("Limited permissions"): "Add provider" and the sign-in card are
   not drawn, the switches and the fields of an instance are shown and off, and "Usage providers" has no buttons.
+  Text generators have no "Add generator" and no menu, their switch is shown and off. Models are not locked as a
+  block: favourites, order and what the picker shows need only `settings:write`; a model of one's own needs the
+  right. A dialog or question open when the "no" arrives is closed. The answer is asked again when the settings
+  page opens and after a reconnect; the old one holds until the new one is there.
 - "Usage providers": the hubs and HTTP sources of `usageLimitSources`, added in the web app's two dialogs and
   removed after a question (`client/src/usage_sources.rs`, the ids compared with the web app's code;
   `app/usage_sources.rs`, `usage_sources_view.rs`). The key is in a secure field, or read from a secret provider,
