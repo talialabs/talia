@@ -52,7 +52,7 @@ fn choose_two(runtime: &mut Runtime<App>) {
     settle(runtime);
 }
 
-fn writing() -> Runtime<App> {
+pub(crate) fn writing() -> Runtime<App> {
     let mut runtime = scene("tools");
     choose_two(&mut runtime);
     runtime
@@ -66,7 +66,7 @@ fn type_in(runtime: &mut Runtime<App>, text: &str) {
     settle(runtime);
 }
 
-fn press(runtime: &mut Runtime<App>, key: &str) {
+pub(crate) fn press(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
     runtime.click(key);
     settle(runtime);
@@ -93,7 +93,7 @@ fn press_in_notice(runtime: &mut Runtime<App>, title: &str, button: &str) {
     press(runtime, &path);
 }
 
-fn calls(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Call)> {
+pub(crate) fn calls(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Call)> {
     let of = |action: &Action| match action {
         Action::Call { number, call } if call.method == method => Some((*number, call.clone())),
         _ => None,
@@ -101,7 +101,7 @@ fn calls(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Call)> {
     actions(runtime).iter().filter_map(of).collect()
 }
 
-fn answer(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal>) {
+pub(crate) fn answer(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal>) {
     main_mut(runtime).heard(Event::Answered { number, answer });
     settle(runtime);
 }

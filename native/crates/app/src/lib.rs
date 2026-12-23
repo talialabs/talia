@@ -23,6 +23,7 @@ mod acp_registry_view;
 pub mod actions;
 pub mod actions_scenes;
 pub mod add_project;
+mod agent_sign;
 mod alerts_scenes;
 mod alerts_view;
 mod answer;
@@ -180,12 +181,15 @@ mod providers_scenes;
 mod providers_view;
 mod publish_scenes;
 mod publish_view;
+pub mod pull_branch_scenes;
+mod pull_branch_view;
 pub mod pull_code_scenes;
 mod pull_code_view;
 mod pull_edit_view;
 mod pull_lines_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
+mod pull_sharing_view;
 mod pull_talk_view;
 pub mod pull_timeline_scenes;
 mod pull_timeline_view;
@@ -272,6 +276,8 @@ mod upkeep_scenes;
 mod upkeep_view;
 mod usage_chart;
 mod usage_limits_view;
+pub mod usage_many_scenes;
+mod usage_many_view;
 mod usage_model_view;
 pub mod usage_rest_scenes;
 mod usage_rest_view;
@@ -450,6 +456,11 @@ fn host_in(
         handle.update(|app, tx| {
             tx.instant();
             app.notices.system = system;
+            app.snapshots = talia_native_client::snapshot::desktop().map(Into::into);
+            if app.snapshots.is_some() {
+                let now = std::time::SystemTime::now();
+                talia_native_client::snapshot::sweep(&std::env::temp_dir(), now);
+            }
             if cfg!(target_os = "macos") {
                 app.menu_bar = Some(Box::new(move |paired, rules| {
                     // Where the menu bar cannot be changed it stays as it is.
