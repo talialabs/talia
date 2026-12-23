@@ -240,7 +240,7 @@ fn weight(c: char) -> u32 {
 }
 
 /// `localeCompare` for the words here: letters first without their case, then small before large.
-fn collate(left: &str, right: &str) -> std::cmp::Ordering {
+pub(crate) fn collate(left: &str, right: &str) -> std::cmp::Ordering {
     let weights = |text: &str| text.chars().map(weight).collect::<Vec<_>>();
     let case = |text: &str| text.chars().map(char::is_uppercase).collect::<Vec<_>>();
     weights(left)

@@ -104,7 +104,7 @@ fn blocks(look: &Look, main: &Main, now: Millis, tray: impl Fn(El) -> El) -> Vec
             "openIn" => opens,
             "branch" => main.card_shows("branch"),
             "git" => git || changes.is_some(),
-            "repositories" => false,
+            "repositories" => !main.repositories().is_empty() || main.repositories_explained(),
             "scripts" => main.card_shows("scripts"),
             _ => true,
         })
@@ -182,6 +182,7 @@ fn blocks(look: &Look, main: &Main, now: Millis, tray: impl Fn(El) -> El) -> Vec
                 all.extend(changes.map(|changes| changed(look, changes)));
                 all
             }
+            "repositories" => git_actions::repositories::rows(look, main, now),
             "scripts" => actions::rows(look, main),
             // What follows is not a row of the tray.
             block => {

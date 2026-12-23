@@ -403,6 +403,11 @@ The rest of the details card (audit row 65; `app/details_card.rs`, `details_card
   on the card lists the parts, and a part moves by the grip in its left margin (drag, or Space, the arrows, Space).
   The redesigned web app starts with "Git actions" hidden, so the push and options buttons show once chosen.
 - The agent's latest task list (`client/details_card/tasks.rs`), where "Agent tasks" is chosen.
+- The repositories the thread changed (`client/details_card/repositories.rs`, `app/commits/repositories.rs`,
+  `git_actions/repositories.rs`): branch, changed lines, the change request's number; four and "Show more". With
+  "Git actions" on the card, a row opens its own list of them: each runs in that repository's folder and nowhere
+  else, the question about a default branch and the commit dialog name the repository, a branch made there is not
+  the thread's. The status of each drawn row is followed, local only until its list is opened.
 - "Automations" (`client/details_card/automations.rs`): the scheduled tasks whose runs go to the open thread,
   running first, then by next time; four and "Show more". A row opens the task's dialog on the settings page; run
   now and pause take `orchestration:operate`, one change at a time. The list is followed while the card has the
@@ -413,7 +418,7 @@ The rest of the details card (audit row 65; `app/details_card.rs`, `details_card
   ("18.0 / 64.0 GB") where both have one unit; the web app picks by the room there is.
 - Not verified: a forward between two real machines (tests forward to the test's own server without the question
   whose machine it is); the owner check of macOS; Windows has no owner check, as upstream.
-- Not built yet: several repositories; the menu does not offer them. The settings page has
+- Not built yet: adding and removing a repository by hand, and the worktrees of a task folder. The settings page has
   no row for the card's parts, the web app's has one. In the palette, a typed port is offered for the shown server only.
 
 ## The archive
