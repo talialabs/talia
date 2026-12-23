@@ -4,9 +4,11 @@
 use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::browser_settings::{self, CUSTOM_URL, VIEWPORT};
+use talia_native_client::client::NOT_REACHED;
 use talia_native_client::connection::State as Connection;
 
 use super::Main;
+use crate::app::notices::Notice;
 
 /// The longest custom search address the web app keeps.
 const URL_MAX: usize = 2048;
@@ -149,7 +151,7 @@ impl Main {
     }
 
     /// Tells a server with a browser the profiles and the frame rate, once for each value and
-    /// connection. A refusal is left alone: the next connection or change asks again.
+    /// connection. A refusal is said, and the next connection or change tries again.
     pub(crate) fn report_browser_settings(&mut self) {
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             self.browser_settings.reported = None;
@@ -161,7 +163,17 @@ impl Main {
         let call = browser_settings::report(self.device());
         if self.browser_settings.reported.as_ref() != Some(&call.payload) {
             self.browser_settings.reported = Some(call.payload.clone());
-            self.call(call, |_, _| {});
+            self.call(call, |main, answer| {
+                let Err(refusal) = answer else {
+                    return;
+                };
+                if refusal.tag == NOT_REACHED {
+                    main.browser_settings.reported = None;
+                } else {
+                    let title = "The server did not take the browser settings";
+                    main.notify(Notice::error(title).text(refusal.text));
+                }
+            });
         }
     }
 }

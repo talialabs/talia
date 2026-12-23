@@ -180,6 +180,13 @@ impl Main {
         tab.map(|tab| tab.url.clone()).unwrap_or_default()
     }
 
+    /// The id of the profile a tab is in.
+    pub(super) fn browser_profile_of(&self, thread: &str, tab: &str) -> Option<String> {
+        let shown = &self.browser.threads.get(thread)?.get(tab)?.shown;
+        let built_in = shown.profile.map(str::to_lowercase);
+        shown.made_profile.clone().or(built_in)
+    }
+
     /// The tab has no address yet.
     #[must_use]
     pub fn is_blank_page(&self, tab: &str) -> bool {
@@ -376,9 +383,16 @@ impl Main {
         self.new_browser_tab_with(thread, None, Some(profile), said);
     }
 
-    /// A page that was closed opens again, as a new tab.
-    pub(super) fn reopen_browser_tab(&mut self, thread: String, url: Option<String>) {
-        self.new_browser_tab_in(thread, url, |refusal| Notice::error(refused(refusal)));
+    /// A page that was closed opens again, as a new tab in the profile it had: never with other
+    /// sign-ins. None is kept of tabs closed by an earlier version.
+    pub(super) fn reopen_browser_tab(
+        &mut self,
+        thread: String,
+        url: Option<String>,
+        profile: Option<&str>,
+    ) {
+        let said = |refusal: &Refusal| Notice::error(refused(refusal));
+        self.new_browser_tab_with(thread, url, profile, said);
     }
 
     /// [`Main::new_browser_tab`] for a thread that need not be the open one, saying `failed` where

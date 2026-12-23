@@ -2,12 +2,14 @@
 
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
-use talia_native::app::App;
-use talia_native_client::browser_settings::{self, ENGINE, FRAME_RATE, VIEWPORT};
+use talia_native::app::{App, Server};
+use talia_native::scenes;
+use talia_native_client::browser_settings::profiles::{DEFAULT, PROFILES};
+use talia_native_client::browser_settings::{self, AUTO_SHOW, ENGINE, FRAME_RATE, VIEWPORT};
 use talia_native_client::client::NOT_REACHED;
-use talia_native_client::{Action, Event, Refusal};
+use talia_native_client::{Action, Event, Refusal, Store};
 
-use crate::window::{actions, main_of};
+use crate::window::{actions, main_of, toasted};
 use crate::{enter, scene, settle};
 
 fn calls(runtime: &Runtime<App>, method: &str) -> Vec<Value> {
@@ -215,7 +217,35 @@ fn answer(runtime: &mut Runtime<App>, method: &str, answer: Result<Value, Refusa
     let number = number.expect("a call");
     let main = runtime.state.main_mut().expect("main");
     main.heard(Event::Answered { number, answer });
+    heard(runtime);
+}
+
+/// What the window does when something woke it, and then comes to rest.
+fn heard(runtime: &mut Runtime<App>) {
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
     settle(runtime);
+}
+
+fn text_of(runtime: &Runtime<App>, key: &str) -> Option<String> {
+    { runtime.elements().into_iter() }
+        .find(|one| one.key.as_deref() == Some(key))
+        .and_then(|one| one.text)
+}
+
+/// Opens the question about a profile and answers it with yes.
+fn confirm(runtime: &mut Runtime<App>, key: &str) {
+    press(runtime, key);
+    read_the_question(runtime);
+    press(runtime, "browser-profile-confirm");
+}
+
+fn lost() -> Refusal {
+    Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection was lost.".to_owned(),
+    }
 }
 
 #[test]
@@ -261,17 +291,16 @@ fn a_profile_is_removed_only_once_the_server_has_deleted_its_data() {
         [json!({"profileId": "profile-1"})]
     );
     // A lost answer: the profile stays, and the words do not say that nothing was done.
-    let lost = Refusal {
-        tag: NOT_REACHED.to_owned(),
-        text: "The connection was lost.".to_owned(),
-    };
-    answer(&mut runtime, "preview.clearProfile", Err(lost));
-    let said = { runtime.elements().into_iter() }
-        .find(|one| one.key.as_deref() == Some("browser-profile-error"))
-        .and_then(|one| one.text);
+    // The second press and Escape do nothing while it is on its way.
+    runtime.click("browser-profile-confirm");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(calls(&runtime, "preview.clearProfile").len(), 1);
+    assert!(runtime.find("browser-profile-question").is_some());
+    answer(&mut runtime, "preview.clearProfile", Err(lost()));
     assert_eq!(
-        said.as_deref(),
-        Some("No answer came; it may have been done")
+        text_of(&runtime, "browser-profile-error").as_deref(),
+        Some("No answer came about New profile; it may have been done")
     );
     assert!(runtime.find("browser-profile:profile-1").is_some());
 
@@ -279,4 +308,222 @@ fn a_profile_is_removed_only_once_the_server_has_deleted_its_data() {
     answer(&mut runtime, "preview.clearProfile", Ok(Value::Null));
     assert!(runtime.find("browser-profile-question").is_none());
     assert!(runtime.find("browser-profile:profile-1").is_none());
+}
+
+#[test]
+fn clearing_a_profile_says_when_it_is_done_and_keeps_it() {
+    let mut runtime = scene("settings-browser");
+    confirm(&mut runtime, "browser-profile-clear:default");
+    assert!(runtime.find("browser-profile-question").is_none());
+    assert_eq!(
+        calls(&runtime, "preview.clearProfile"),
+        [json!({"profileId": "default"})]
+    );
+    answer(&mut runtime, "preview.clearProfile", Ok(Value::Null));
+    let said = toasted(&runtime).expect("said").0;
+    assert_eq!(said, "Cleared Default's cookies and cache");
+    assert!(runtime.find("browser-profile:default").is_some());
+}
+
+#[test]
+fn the_default_goes_back_when_its_profile_is_removed() {
+    let mut runtime = scene("settings-browser");
+    press(&mut runtime, "browser-profile-new");
+    press(&mut runtime, "browser-profile-choose:profile-1");
+    confirm(&mut runtime, "browser-profile-remove:profile-1");
+    answer(&mut runtime, "preview.clearProfile", Ok(Value::Null));
+    assert_eq!(main_of(&runtime).device().value(DEFAULT), Value::Null);
+    assert!(runtime.find("browser-profile-default:default").is_some());
+}
+
+/// The settings with the server "Far" connected beside the one that is shown.
+fn two_servers() -> Runtime<App> {
+    let mut runtime = scene("settings-browser");
+    runtime.update(|app, _| {
+        app.put_aside_scripted("env-far");
+        let (_, fill) = { scenes::ALL.iter() }
+            .find(|(name, _)| *name == "settings-browser")
+            .expect("the scene");
+        fill(app);
+        app.scripted_aside("env-far").expect("Far").environment = "Far".into();
+    });
+    settle(&mut runtime);
+    runtime
+}
+
+fn far_clears(runtime: &mut Runtime<App>, answer: Result<Value, Refusal>) {
+    let far = runtime.state.scripted_aside("env-far").expect("Far");
+    let Server::Scripted(actions) = &far.server else {
+        panic!("a scripted server");
+    };
+    let number = { actions.iter().rev() }.find_map(|action| match action {
+        Action::Call { number, call } if call.method == "preview.clearProfile" => Some(*number),
+        _ => None,
+    });
+    let number = number.expect("Far was asked");
+    far.heard(Event::Answered { number, answer });
+    heard(runtime);
+}
+
+#[test]
+fn a_profile_leaves_only_when_every_server_has_deleted_its_data() {
+    let mut runtime = two_servers();
+    press(&mut runtime, "browser-profile-new");
+    confirm(&mut runtime, "browser-profile-remove:profile-1");
+    answer(&mut runtime, "preview.clearProfile", Ok(Value::Null));
+    assert!(runtime.find("browser-profile:profile-1").is_some());
+    let refused = Refusal {
+        tag: "PreviewError".to_owned(),
+        text: "no".to_owned(),
+    };
+    far_clears(&mut runtime, Err(refused));
+    assert_eq!(
+        text_of(&runtime, "browser-profile-error").as_deref(),
+        Some("New profile's data could not be deleted on Far. Try again.")
+    );
+    assert!(runtime.find("browser-profile:profile-1").is_some());
+
+    press(&mut runtime, "browser-profile-confirm");
+    far_clears(&mut runtime, Ok(Value::Null));
+    answer(&mut runtime, "preview.clearProfile", Ok(Value::Null));
+    assert!(runtime.find("browser-profile:profile-1").is_none());
+}
+
+#[test]
+fn a_server_that_is_not_reached_is_named_in_the_question() {
+    let mut runtime = two_servers();
+    runtime.update(|app, _| {
+        let far = app.scripted_aside("env-far").expect("Far");
+        far.set_config(&json!({}));
+    });
+    press(&mut runtime, "browser-profile-clear:default");
+    assert_eq!(
+        text_of(&runtime, "browser-profile-unreached").as_deref(),
+        Some("Not reached, so its data stays there: Far.")
+    );
+}
+
+#[test]
+fn an_answer_that_comes_after_a_switch_of_servers_is_still_said() {
+    let mut runtime = scene("settings-browser");
+    confirm(&mut runtime, "browser-profile-clear:default");
+    runtime.update(|app, _| {
+        app.put_aside_scripted("env-far");
+        let (_, fill) = { scenes::ALL.iter() }
+            .find(|(name, _)| *name == "settings-browser")
+            .expect("the scene");
+        fill(app);
+    });
+    settle(&mut runtime);
+    far_clears(&mut runtime, Ok(Value::Null));
+    let said = toasted(&runtime).expect("said").0;
+    assert_eq!(said, "Cleared Default's cookies and cache");
+}
+
+/// Answers the last `preview.open` with a tab as the server lists it.
+fn opened(runtime: &mut Runtime<App>, tab: &str, profile: &str) {
+    let url = format!("https://{tab}.example/");
+    let snapshot = json!({"tabId": tab, "runtime": "server", "profileId": profile,
+        "navStatus": {"_tag": "Success", "url": url, "title": tab}});
+    answer(runtime, "preview.open", Ok(snapshot));
+}
+
+#[test]
+fn a_tab_is_reopened_in_the_profile_it_had() {
+    let mut runtime = scene("browser");
+    for profile in ["incognito", "work"] {
+        open_tab(&mut runtime);
+        opened(&mut runtime, profile, profile);
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("main");
+            main.close_surface(&format!("browser:{profile}"));
+        });
+        settle(&mut runtime);
+        runtime.update(|app, _| {
+            app.main_mut().expect("main").reopen_tab();
+        });
+        settle(&mut runtime);
+        let again = calls(&runtime, "preview.open").pop().expect("opened again");
+        assert_eq!(again["profileId"], profile);
+        assert_eq!(again["url"], format!("https://{profile}.example/"));
+        opened(&mut runtime, &format!("{profile}-again"), profile);
+    }
+}
+
+#[test]
+fn the_new_tab_opens_a_browser_in_a_chosen_profile() {
+    let mut runtime = scene("browser");
+    let mods = Mods {
+        cmd: true,
+        ctrl: !cfg!(target_os = "macos"),
+        logo: cfg!(target_os = "macos"),
+        ..Mods::default()
+    };
+    runtime.key(KeyEvent {
+        key: Key::Command('t'),
+        mods,
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "open-profiles");
+    press(&mut runtime, "open-profile:incognito");
+    let call = calls(&runtime, "preview.open").pop().expect("a tab");
+    assert_eq!(call["profileId"], "incognito");
+}
+
+#[test]
+fn what_another_running_app_kept_is_not_written_over() {
+    let home = tempfile::tempdir().expect("a folder");
+    let mut runtime = scene("settings-browser");
+    let store = Store::in_home(home.path());
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.load_preferences(store.clone());
+    });
+    settle(&mut runtime);
+    let theirs = json!([{"id": "theirs", "name": "Theirs", "kind": "persistent"}]);
+    { Store::in_home(home.path()).change_device(PROFILES, |_| theirs) }.expect("written");
+    press(&mut runtime, "browser-profile-new");
+    let kept = store.device().value(PROFILES);
+    let names: Vec<&Value> = kept.as_array().into_iter().flatten().collect();
+    assert_eq!(names.len(), 2, "{kept}");
+}
+
+#[test]
+fn with_auto_show_off_the_page_floats_only_when_asked_to() {
+    let mut runtime = scene("browser");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.keep_preference(AUTO_SHOW, false.into());
+    });
+    settle(&mut runtime);
+    let mods = Mods {
+        cmd: true,
+        ctrl: !cfg!(target_os = "macos"),
+        logo: cfg!(target_os = "macos"),
+        alt: true,
+        ..Mods::default()
+    };
+    let side_pane = |runtime: &mut Runtime<App>| {
+        let key = Key::Command('b');
+        runtime.key(KeyEvent { key, mods });
+        settle(runtime);
+    };
+    side_pane(&mut runtime);
+    assert!(runtime.find("browser-float").is_none());
+    side_pane(&mut runtime);
+    press(&mut runtime, "browser-float-button");
+    assert!(runtime.find("browser-float").is_some());
+}
+
+#[test]
+fn a_report_the_server_does_not_take_is_said() {
+    let mut runtime = scene("settings-browser");
+    press(&mut runtime, "browser-profile-new");
+    let refused = Refusal {
+        tag: "PreviewError".to_owned(),
+        text: "A name is too long.".to_owned(),
+    };
+    answer(&mut runtime, "preview.reportProfiles", Err(refused));
+    let said = toasted(&runtime).expect("said").0;
+    assert_eq!(said, "The server did not take the browser settings");
 }

@@ -228,6 +228,7 @@ pub struct App {
     waker: Option<Waker>,
     /// The paired servers. Here and not in [`Main`]: it stays when another one is shown.
     pub machines: machines::State,
+    profile_deletions: Vec<browser_settings_profiles::Deletion>,
     /// What this device does about notifications.
     pub notices: alerts::Device,
     /// The keys that open the rows, while their modifiers are held.
@@ -602,6 +603,7 @@ impl App {
             keeper: None,
             waker: None,
             machines: machines::State::default(),
+            profile_deletions: Vec::new(),
             notices: alerts::Device::default(),
             jump_keys: shortcuts::JumpKeys::default(),
             here: first_run::Here::default(),
@@ -1070,6 +1072,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     // After the servers, shown or not, were heard.
     changed |= app.relay_handoff_links();
     changed |= app.relay_adoptions();
+    changed |= app.settle_profile_deletions();
     changed |= app.tend_welcome();
     app.follow_menu_keys();
     app.note_visit();

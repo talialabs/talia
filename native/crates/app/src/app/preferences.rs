@@ -390,18 +390,31 @@ impl Main {
         self.change_preference(key, |_| value);
     }
 
-    /// The same, made from what is kept under the key now.
+    /// The same, made from what is kept under the key now: from the file's value, under its lock,
+    /// so that what another running app kept there is not written over.
     pub fn change_preference(&mut self, key: &str, change: impl FnOnce(Value) -> Value) {
-        let value = change(self.preferences.device.value(key));
-        match &self.preferences.store {
-            None => self.preferences.device.set(key, value),
-            Some(store) => match store.change_device(key, |_| value.clone()) {
-                Ok(device) => self.preferences.device = device,
-                Err(error) => {
-                    self.preferences.device.set(key, value);
+        let mut change = Some(change);
+        let mut made = None;
+        let saved = self.preferences.store.as_ref().map(|store| {
+            store.change_device(key, |kept| {
+                let value = match change.take() {
+                    Some(change) => change(kept),
+                    None => kept,
+                };
+                made = Some(value.clone());
+                value
+            })
+        });
+        match saved {
+            Some(Ok(device)) => self.preferences.device = device,
+            unsaved => {
+                let here = self.preferences.device.value(key);
+                let value = made.or_else(|| change.take().map(|change| change(here)));
+                self.preferences.device.set(key, value.unwrap_or_default());
+                if let Some(Err(error)) = unsaved {
                     self.settings_failed(format!("Setting not saved: {error}"));
                 }
-            },
+            }
         }
         self.apply_preferences();
     }

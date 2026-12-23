@@ -25,7 +25,7 @@ pub const AUTO_SHOW: &str = "browserAutoShowFloatingPreview";
 /// would change nothing, and are not shown.
 pub const PRESSES_RECORDED: bool = false;
 /// The same for the page that floats over the chat by itself.
-pub const PREVIEW_FLOATS: bool = false;
+pub const PREVIEW_FLOATS: bool = true;
 
 /// Whether the row of this setting does something here.
 #[must_use]

@@ -1,25 +1,73 @@
 //! The browser's profiles on the settings page: made, named, chosen, cleared and removed.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use rune::TextEdit;
+use serde_json::Value;
 use talia_native_client::browser_settings::profiles::{self, DEFAULT, PROFILES};
 use talia_native_client::client::NOT_REACHED;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::preferences::Device;
 
-use super::Main;
 use super::settings::Page;
+use super::{App, Main};
 use crate::app::notices::Notice;
 
 /// A second press sooner than this is the first one's double click.
 const DOUBLE_CLICK: f64 = 0.4;
+
+/// What one server said of deleting a profile's data.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Outcome {
+    Deleted,
+    Refused,
+    /// No answer: it may have been done.
+    Unknown,
+}
+
+type Said = Rc<RefCell<Vec<(String, Outcome)>>>;
+
+/// A server's answer that is waited for. One that is dropped unheard, with the screen of a server
+/// that was paired again or removed, counts as no answer.
+struct Reply {
+    said: Said,
+    server: Option<String>,
+}
+
+impl Reply {
+    fn say(mut self, outcome: Outcome) {
+        if let Some(server) = self.server.take() {
+            self.said.borrow_mut().push((server, outcome));
+        }
+    }
+}
+
+impl Drop for Reply {
+    fn drop(&mut self) {
+        if let Some(server) = self.server.take() {
+            self.said.borrow_mut().push((server, Outcome::Unknown));
+        }
+    }
+}
+
+/// A profile's data being deleted on every server that is reached.
+pub struct Deletion {
+    id: String,
+    name: String,
+    remove: bool,
+    asked: usize,
+    unreached: Vec<String>,
+    said: Said,
+}
 
 #[derive(Default)]
 pub struct State {
     /// What the name fields hold, by profile, with whether it was typed and not yet kept.
     names: HashMap<String, (TextEdit, bool)>,
     asking: Option<Asking>,
-    /// The removals that are not answered yet.
+    /// The profiles whose data the servers have not all answered for.
     removing: Vec<String>,
     /// The list of profiles stands open under "Browser" in the new tab.
     pub listed: bool,
@@ -34,6 +82,8 @@ pub struct Asking {
     pub remove: bool,
     /// Why the last try did not do it.
     pub error: Option<String>,
+    /// The servers that are not reached now, by name: their data stays.
+    pub unreached: Vec<String>,
     /// When the question came up.
     shown: Option<f64>,
 }
@@ -71,9 +121,7 @@ impl Main {
             return;
         }
         let typed = edit.text.to_string();
-        if let Some(list) = profiles::renamed(self.device(), id, &typed) {
-            self.keep_preference(PROFILES, list);
-        }
+        self.change_profiles(|device| profiles::renamed(device, id, &typed));
         self.sync_profile_names();
     }
 
@@ -114,9 +162,16 @@ impl Main {
 
     pub fn new_profile(&mut self) {
         let id = self.new_id("profile");
-        if let Some(list) = profiles::created(self.device(), &id, "New profile") {
-            self.keep_preference(PROFILES, list);
-        }
+        self.change_profiles(|device| profiles::created(device, &id, "New profile"));
+    }
+
+    /// Changes the list of profiles as the file has it now.
+    fn change_profiles(&mut self, change: impl FnOnce(&Device) -> Option<Value>) {
+        self.change_preference(PROFILES, |kept| {
+            let mut device = Device::default();
+            device.set(PROFILES, kept.clone());
+            change(&device).unwrap_or(kept)
+        });
     }
 
     pub fn make_default_profile(&mut self, id: &str) {
@@ -134,7 +189,7 @@ impl Main {
     }
 
     /// Asks before a profile's data goes, and with `remove` the profile.
-    pub fn ask_about_profile(&mut self, id: &str, remove: bool) {
+    pub(super) fn ask_about_profile(&mut self, id: &str, remove: bool, unreached: Vec<String>) {
         self.commit_profile_names();
         let all = profiles::all(self.device());
         let Some(profile) = all.into_iter().find(|one| one.id == id) else {
@@ -148,6 +203,7 @@ impl Main {
             name: profile.name,
             remove,
             error: None,
+            unreached,
             shown: None,
         });
     }
@@ -169,72 +225,260 @@ impl Main {
         self.browser_settings.profiles.asking = None;
     }
 
-    /// The question was answered with yes.
-    pub fn clear_profile_confirmed(&mut self) {
-        let Some(asking) = self.browser_settings.profiles.asking.clone() else {
+    /// The profile's data is gone: it leaves the list, as the file has it now.
+    fn drop_profile(&mut self, id: &str) {
+        self.change_preference(DEFAULT, |kept| if kept == id { Value::Null } else { kept });
+        self.change_profiles(|device| Some(profiles::without(device, id)));
+    }
+}
+
+/// Whether a server's screen can be asked to delete a profile's data: none when the server has no
+/// browser, so has no such data; false when it cannot be known or reached now.
+fn takes_clearing(main: &Main) -> Option<bool> {
+    let connected = matches!(main.view.connection, Connection::Connected { .. });
+    let known = main.server_config().value()["environment"].is_object();
+    if connected && known {
+        main.browser_supported().then_some(true)
+    } else {
+        Some(false)
+    }
+}
+
+impl App {
+    /// The names of the servers whose data of a profile cannot be deleted now.
+    fn unreached_servers(&mut self) -> Vec<String> {
+        self.read_machines();
+        let current = self.machines.current.clone().unwrap_or_default();
+        let shown = self.main().map(|main| (current.as_str(), main));
+        let screens: Vec<(&str, &Main)> = (shown.into_iter())
+            .chain(self.machines.every_parked_by_id())
+            .collect();
+        let mut unreached: Vec<String> = (screens.iter())
+            .filter(|(_, main)| takes_clearing(main) == Some(false))
+            .map(|(id, main)| self.machine_name(id, main))
+            .collect();
+        let has_screen = |id: &str| screens.iter().any(|(on, _)| *on == id);
+        let never = self.machines.known.iter();
+        let never = never.filter(|one| !has_screen(&one.environment_id));
+        unreached.extend(never.map(|one| one.label.clone()));
+        unreached
+    }
+
+    pub fn ask_about_profile(&mut self, id: &str, remove: bool) {
+        let unreached = self.unreached_servers();
+        if let Some(main) = self.main_mut() {
+            main.ask_about_profile(id, remove, unreached);
+        }
+    }
+
+    /// The question was answered with yes: every server that is reached deletes the data.
+    pub fn clear_profile_confirmed(&mut self, clock: f64) {
+        let unreached = self.unreached_servers();
+        let Some(main) = self.main_mut() else {
             return;
         };
-        if !self.clears_profiles() || self.removing_profile(&asking.id) {
+        let Some(asking) = main.browser_settings.profiles.asking.as_mut() else {
+            return;
+        };
+        // A server that was lost since the question came up is named first.
+        if unreached.iter().any(|one| !asking.unreached.contains(one)) {
+            asking.unreached = unreached;
+            asking.shown = Some(clock);
             return;
         }
-        let call = profiles::clear(&asking.id);
+        let asking = asking.clone();
+        if !main.clears_profiles() || main.removing_profile(&asking.id) {
+            return;
+        }
         if asking.remove {
             // The question stays until the data is gone: a profile is not taken off the list
-            // while the server may still hold its sign-ins.
-            self.browser_settings
-                .profiles
-                .removing
-                .push(asking.id.clone());
-            if let Some(open) = &mut self.browser_settings.profiles.asking {
+            // while a server may still hold its sign-ins.
+            if let Some(open) = &mut main.browser_settings.profiles.asking {
                 open.error = None;
             }
         } else {
-            self.browser_settings.profiles.asking = None;
+            main.leave_profile_question();
         }
-        self.call(call, move |main, answer| {
+        let said = Said::default();
+        let mut asked = 0;
+        let current = self.machines.current.clone().unwrap_or_default();
+        let shown = self.main().map(|main| self.machine_name(&current, main));
+        let others: Vec<String> = (self.machines.every_parked_by_id())
+            .map(|(id, main)| self.machine_name(id, main))
+            .collect();
+        let shown = shown.zip(match &mut self.screen {
+            super::Screen::Main(main) => Some(&mut **main),
+            super::Screen::Pairing(_) => None,
+        });
+        let others = others.into_iter().zip(self.machines.every_parked());
+        for (name, main) in shown.into_iter().chain(others) {
             main.browser_settings
                 .profiles
                 .removing
-                .retain(|one| *one != asking.id);
-            match answer {
-                Ok(_) if asking.remove => main.drop_profile(&asking.id),
-                Ok(_) => {
-                    let title = format!("Cleared {}'s cookies and cache", asking.name);
-                    main.notify(Notice::success(title));
-                }
-                Err(refusal) => {
-                    let unknown = refusal.tag == NOT_REACHED && !refusal.never_sent();
-                    let title = if unknown {
-                        "No answer came; it may have been done".to_owned()
-                    } else if asking.remove {
-                        "Profile data could not be deleted. Try again.".to_owned()
-                    } else {
-                        format!("Could not clear {}'s data", asking.name)
-                    };
-                    // Said in the question where it is still to be seen, else as a notice.
-                    let shown = main.settings_page() == Some(Page::Browser);
-                    let open = main.browser_settings.profiles.asking.as_mut();
-                    match open.filter(|open| asking.remove && open.id == asking.id && shown) {
-                        Some(open) => open.error = Some(title),
-                        None => {
-                            main.notify(Notice::error(title));
-                        }
-                    }
-                }
+                .push(asking.id.clone());
+            if takes_clearing(main) != Some(true) {
+                continue;
             }
+            asked += 1;
+            let reply = Reply {
+                said: said.clone(),
+                server: Some(name),
+            };
+            main.call(profiles::clear(&asking.id), move |_, answer| {
+                reply.say(match answer {
+                    Ok(_) => Outcome::Deleted,
+                    Err(refusal) if refusal.tag == NOT_REACHED && !refusal.never_sent() => {
+                        Outcome::Unknown
+                    }
+                    Err(_) => Outcome::Refused,
+                });
+            });
+        }
+        self.profile_deletions.push(Deletion {
+            id: asking.id,
+            name: asking.name,
+            remove: asking.remove,
+            asked,
+            unreached,
+            said,
         });
     }
 
-    /// The data is gone: the profile leaves the list.
-    fn drop_profile(&mut self, id: &str) {
-        let list = profiles::without(self.device(), id);
-        if self.device().value(DEFAULT) == id {
-            self.keep_preference(DEFAULT, serde_json::Value::Null);
+    /// Acts on the deletions that every server has answered. True when there was one.
+    pub(super) fn settle_profile_deletions(&mut self) -> bool {
+        let answered = |one: &Deletion| one.said.borrow().len() >= one.asked;
+        let (done, waiting) = std::mem::take(&mut self.profile_deletions)
+            .into_iter()
+            .partition::<Vec<_>, _>(answered);
+        self.profile_deletions = waiting;
+        let changed = !done.is_empty();
+        for one in done {
+            self.settle_deletion(&one);
         }
-        self.keep_preference(PROFILES, list);
-        let asked = self.profile_question();
-        if asked.is_some_and(|asking| asking.remove && asking.id == id) {
-            self.leave_profile_question();
+        changed
+    }
+
+    fn settle_deletion(&mut self, one: &Deletion) {
+        let said = one.said.borrow().clone();
+        for main in self.machines.every_parked() {
+            main.browser_settings
+                .profiles
+                .removing
+                .retain(|id| *id != one.id);
         }
+        if let Some(main) = self.main_mut() {
+            main.browser_settings
+                .profiles
+                .removing
+                .retain(|id| *id != one.id);
+        }
+        let of = |outcome: Outcome| {
+            let named = said.iter().filter(|(_, was)| *was == outcome);
+            named.map(|(name, _)| name.as_str()).collect::<Vec<_>>()
+        };
+        let (refused, unknown) = (of(Outcome::Refused), of(Outcome::Unknown));
+        let name = &one.name;
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        if refused.is_empty() && unknown.is_empty() {
+            if one.remove {
+                main.drop_profile(&one.id);
+                let asked = main.profile_question();
+                if asked.is_some_and(|asking| asking.remove && asking.id == one.id) {
+                    main.leave_profile_question();
+                }
+                // Their own copies of the choices are read again, and told anew.
+                for other in self.machines.every_parked() {
+                    other.take_up_choices();
+                    other.report_browser_settings();
+                }
+            } else {
+                let title = format!("Cleared {name}'s cookies and cache");
+                let mut notice = Notice::success(title);
+                if !one.unreached.is_empty() {
+                    notice = notice.text(format!("Not reached: {}", one.unreached.join(", ")));
+                }
+                main.notify(notice);
+            }
+            return;
+        }
+        // Which server, where there is more than one to tell apart.
+        let several = one.asked > 1 || !one.unreached.is_empty();
+        let on = |preposition: &str, servers: &[&str]| {
+            if several {
+                format!(" {preposition} {}", servers.join(", "))
+            } else {
+                String::new()
+            }
+        };
+        let mut words = Vec::new();
+        if !refused.is_empty() {
+            words.push(if one.remove {
+                let on = on("on", &refused);
+                format!("{name}'s data could not be deleted{on}. Try again.")
+            } else {
+                format!("Could not clear {name}'s data{}", on("on", &refused))
+            });
+        }
+        if !unknown.is_empty() {
+            let from = on("from", &unknown);
+            words.push(format!(
+                "No answer came{from} about {name}; it may have been done"
+            ));
+        }
+        let title = words.join(" ");
+        // Said in the question where it is still to be seen, else as a notice.
+        let shown = main.settings_page() == Some(Page::Browser);
+        let open = main.browser_settings.profiles.asking.as_mut();
+        match open.filter(|open| one.remove && open.id == one.id && shown) {
+            Some(open) => open.error = Some(title),
+            None => {
+                main.notify(Notice::error(title));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use talia_native_client::{Action, Event, Store};
+
+    use super::super::Server;
+    use super::*;
+
+    /// A server that is paired again, or removed, while it has not answered.
+    #[test]
+    fn a_screen_that_goes_with_a_call_on_its_way_counts_as_no_answer() {
+        let folder = std::env::temp_dir().join("talia-native-profiles-no-session");
+        let mut app = App::new(Store::new(folder), || 0);
+        let (_, fill) = { crate::scenes::ALL.iter() }
+            .find(|(name, _)| *name == "settings-browser")
+            .expect("the scene");
+        fill(&mut app);
+        app.put_aside_scripted("env-far");
+        fill(&mut app);
+        app.scripted_aside("env-far").expect("Far").environment = "Far".into();
+        app.ask_about_profile("default", false);
+        app.clear_profile_confirmed(1.0);
+        let main = app.main_mut().expect("the screen");
+        let Server::Scripted(actions) = &main.server else {
+            unreachable!("a script")
+        };
+        let number = { actions.iter().rev() }.find_map(|action| match action {
+            Action::Call { number, call } if call.method == "preview.clearProfile" => Some(*number),
+            _ => None,
+        });
+        let answer = Ok(Value::Null);
+        let number = number.expect("asked");
+        main.heard(Event::Answered { number, answer });
+        assert!(!app.settle_profile_deletions());
+        drop(app.machines.take("env-far"));
+        assert!(app.settle_profile_deletions());
+        let said = app.main().expect("the screen").notices_said();
+        assert_eq!(
+            said[0].1,
+            "No answer came from Far about Default; it may have been done"
+        );
     }
 }

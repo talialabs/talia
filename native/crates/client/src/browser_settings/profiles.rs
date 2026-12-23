@@ -88,7 +88,13 @@ pub fn created(device: &Device, id: &str, name: &str) -> Option<Value> {
 /// The list with a profile named anew; none when the name is empty.
 #[must_use]
 pub fn renamed(device: &Device, id: &str, name: &str) -> Option<Value> {
-    let name: String = name.trim().chars().take(NAME_MAX).collect();
+    // The server counts UTF-16 units; a character is not halved.
+    let mut units = 0;
+    let fits = |one: &char| {
+        units += one.len_utf16();
+        units <= NAME_MAX
+    };
+    let name: String = name.trim().chars().take_while(fits).collect();
     let name = name.trim_end();
     if name.is_empty() {
         return None;
@@ -154,6 +160,8 @@ mod tests {
         );
         device.set(PROFILES, renamed(&device, "a", "  Work  ").unwrap());
         assert_eq!(renamed(&device, "a", "   "), None);
+        let long = renamed(&device, "b", &"\u{1f600}".repeat(30)).unwrap();
+        assert_eq!(long[1]["name"], "\u{1f600}".repeat(24));
         device.set(DEFAULT, "a".into());
         assert_eq!(default_id(&device), "a");
         // Incognito cannot be the default; a removed one is not.

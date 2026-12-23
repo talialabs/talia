@@ -204,16 +204,12 @@ fn small(
     label: &str,
     name: String,
     off: bool,
-    press: impl Fn(&mut Main) + 'static,
+    press: impl Fn(&mut App) + 'static,
 ) -> El {
     Button::new(label)
         .variant(ButtonVariant::Ghost)
         .disabled(off)
-        .on_press(move |app: &mut App, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                press(main);
-            }
-        })
+        .on_press(move |app: &mut App, _: &mut Tx| press(app))
         .build(&look.kit)
         .key(key)
         .label(name)
@@ -334,7 +330,11 @@ fn profile(look: &Look, main: &Main, one: &Profile, default: bool) -> El {
             "Set as default",
             format!("Set {} as default", one.name),
             false,
-            move |main| main.make_default_profile(&chosen),
+            move |app| {
+                if let Some(main) = app.main_mut() {
+                    main.make_default_profile(&chosen);
+                }
+            },
         )
     });
     let clear = small(
@@ -343,7 +343,7 @@ fn profile(look: &Look, main: &Main, one: &Profile, default: bool) -> El {
         "Clear data",
         format!("Clear cookies and cache of {}", one.name),
         off,
-        move |main| main.ask_about_profile(&cleared, false),
+        move |app| app.ask_about_profile(&cleared, false),
     );
     let remove = (!one.built_in()).then(|| {
         small(
@@ -352,7 +352,7 @@ fn profile(look: &Look, main: &Main, one: &Profile, default: bool) -> El {
             "Remove",
             format!("Remove profile {} and its data", one.name),
             off,
-            move |main| main.ask_about_profile(&removed, true),
+            move |app| app.ask_about_profile(&removed, true),
         )
     });
     row()
@@ -394,22 +394,44 @@ fn question(look: &Look, main: &Main, layer: &mut Vec<El>) {
             "Clear data",
         )
     };
-    let answer = |key: &str, label: &str, variant, off, press: fn(&mut Main)| {
+    let answer = |key: &str, label: &str, variant, off, press: fn(&mut App, f64)| {
         Button::new(label)
             .variant(variant)
             .disabled(off)
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 let (clock, double) = (tx.clock(), tx.double_click_interval());
-                if let Some(main) = app.main_mut()
-                    && main.takes_profile_answer(clock, double)
-                {
-                    press(main);
+                let takes = |main: &Main| main.takes_profile_answer(clock, double);
+                if app.main().is_some_and(takes) {
+                    press(app, clock);
                 }
             })
             .build(&look.kit)
             .key(key.to_owned())
             .press_on_return()
     };
+    let line = |key: &str, words: String| {
+        text(words)
+            .key(key.to_owned())
+            .font(SMALL.lh(18.0))
+            .color(look.muted)
+            .wrap()
+    };
+    let unreached = (!asking.unreached.is_empty()).then(|| {
+        let names = asking.unreached.join(", ");
+        line(
+            "browser-profile-unreached",
+            format!("Not reached, so its data stays there: {names}."),
+        )
+    });
+    // Why the answer that is asked for cannot be given.
+    let lost = (!main.clears_profiles()).then(|| {
+        let why = if asking.remove {
+            "Connect to an environment to remove this profile and its data."
+        } else {
+            "Connect to an environment to clear profile data."
+        };
+        line("browser-profile-connect", why.to_owned())
+    });
     let error = asking.error.clone().map(|error| {
         text(error)
             .key("browser-profile-error")
@@ -435,12 +457,18 @@ fn question(look: &Look, main: &Main, layer: &mut Vec<El>) {
             }
         })
         .modal(false, |app: &mut App| {
+            // Escape does not take the question away while the data is being removed.
             if let Some(main) = app.main_mut() {
-                main.leave_profile_question();
+                let id = main.profile_question().map(|asking| asking.id.clone());
+                if !id.is_some_and(|id| main.removing_profile(&id)) {
+                    main.leave_profile_question();
+                }
             }
         })
         .child(text(title).font(TITLE).color(look.text).wrap())
         .child(text(said).font(SMALL.lh(18.0)).color(look.muted).wrap())
+        .children(unreached)
+        .children(lost)
         .children(error)
         .child(
             row()
@@ -455,7 +483,11 @@ fn question(look: &Look, main: &Main, layer: &mut Vec<El>) {
                         "Cancel",
                         ButtonVariant::Neutral,
                         removing,
-                        Main::leave_profile_question,
+                        |app, _| {
+                            if let Some(main) = app.main_mut() {
+                                main.leave_profile_question();
+                            }
+                        },
                     )
                     .autofocus(),
                 )
@@ -464,7 +496,7 @@ fn question(look: &Look, main: &Main, layer: &mut Vec<El>) {
                     yes,
                     ButtonVariant::Danger,
                     removing || !main.clears_profiles(),
-                    Main::clear_profile_confirmed,
+                    App::clear_profile_confirmed,
                 )),
         );
     layer.push(

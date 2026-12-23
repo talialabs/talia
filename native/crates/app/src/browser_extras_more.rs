@@ -139,11 +139,10 @@ fn menu(look: &Look, main: &Main, tab: &Tab) -> Menu {
         .separator()
         .custom(zoom(look, &tab.id, shown.zoom()))
         .separator();
-    let made = shown.made_profile.as_ref().and_then(|id| {
-        let all = profiles::all(main.device()).into_iter();
-        { all.filter(|one| one.id == *id) }
-            .map(|one| one.name)
-            .next()
+    let made = shown.made_profile.as_ref().map(|id| {
+        let mut all = profiles::all(main.device()).into_iter();
+        let found = all.find(|one| one.id == *id);
+        found.map_or_else(|| "Removed profile".to_owned(), |one| one.name)
     });
     if let Some(profile) = made.or_else(|| shown.profile.map(str::to_owned)) {
         menu = menu.group_label(format!("Profile: {profile}"));
