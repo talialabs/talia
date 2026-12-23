@@ -71,6 +71,9 @@ impl Main {
         // A queued message being edited leaves the field with its thread.
         self.swap_queued_edit();
         self.leave_quotes();
+        if self.thread_id() != Some(id) {
+            self.forget_runs();
+        }
         let draft = self.draft_words();
         if let Some(old) = self.selected.take()
             && !draft.is_empty()
@@ -79,9 +82,14 @@ impl Main {
         }
         let kept = self.drafts.remove(id).unwrap_or_default();
         self.set_draft_words(&kept);
-        self.notice = None;
+        // What may have arrived is said again for as long as its words are here.
+        if kept.is_empty() && self.field.pictures.get(id).is_none_or(Vec::is_empty) {
+            self.doubts.remove(id);
+        }
+        self.notice = self.doubts.get(id).cloned();
         self.open.clear();
         self.cards.clear();
+        self.rewind.confirm = None;
         self.advance_at = None;
         self.selected = Some(id.to_owned());
         self.swap_queued_edit();

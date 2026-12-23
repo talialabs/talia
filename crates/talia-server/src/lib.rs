@@ -15,7 +15,6 @@ pub mod logfile;
 pub mod login_path;
 mod methods;
 mod offline;
-pub mod open_files;
 pub mod options;
 mod private_network;
 mod run;
@@ -33,4 +32,5 @@ mod ws;
 
 pub use features::features;
 pub use run::{Error, run, system_env};
+pub use serving::DESCRIPTORS;
 pub use tracefile::{Recorder, TraceLines};

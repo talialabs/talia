@@ -100,3 +100,30 @@ async fn without_a_built_app_only_the_api_answers() {
         b"No static directory configured and no dev URL set."
     );
 }
+
+/// `cp -p` of a new build over the one that is served.
+#[tokio::test]
+async fn a_page_with_the_size_and_time_of_the_old_one_is_a_new_page() {
+    use std::os::unix::fs::MetadataExt as _;
+
+    let site = tempfile::tempdir().expect("a folder");
+    let path = site.path().join("index.html");
+    let write = |letter: &str| {
+        std::fs::write(&path, letter.repeat(2_000)).expect("a page");
+        let file = std::fs::File::options().write(true).open(&path);
+        let dated = file.and_then(|file| file.set_modified(UNIX_EPOCH));
+        dated.expect("dated");
+        let meta = std::fs::metadata(&path).expect("a page");
+        (meta.ino(), meta.ctime(), meta.ctime_nsec())
+    };
+    let server = Server::start(Some(site.path().to_owned())).await;
+    let gzip = [("accept-encoding".to_owned(), "gzip".to_owned())];
+    let old = write("a");
+    let answer = server.send("GET", "/", &gzip, Vec::new(), false).await;
+    assert_eq!(answer.headers["content-encoding"], "gzip");
+    assert_eq!(answer.decoded(), "a".repeat(2_000).as_bytes());
+    // The clock of the file system goes in steps.
+    while write("b") == old {}
+    let answer = server.send("GET", "/", &gzip, Vec::new(), false).await;
+    assert_eq!(answer.decoded(), "b".repeat(2_000).as_bytes());
+}

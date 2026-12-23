@@ -13,9 +13,11 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
 use crate::places::files::{File, Upload};
+use crate::review::Record;
 use crate::send::Picture;
 use crate::store::Store;
 use crate::threads::Ref;
@@ -39,6 +41,8 @@ pub struct Unsent {
     pub asked: Option<Message>,
     /// Messages on their way, which the server has not taken yet.
     pub sending: Vec<Message>,
+    /// The comments on a diff that the words of these messages link to.
+    pub comments: Vec<Record>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -58,6 +62,8 @@ pub struct New {
     /// The worktree of an earlier thread that it takes.
     pub held: Option<String>,
     pub from_origin: Option<bool>,
+    /// The address and the branch of the pull request that was checked out for it.
+    pub checkout: Option<(String, String)>,
     /// The model of the thread that was open when it was begun.
     pub carried: Option<Value>,
 }
@@ -312,6 +318,7 @@ impl Shelf {
                 "base": new.base.as_ref().map(ref_value),
                 "held": new.held,
                 "fromOrigin": new.from_origin,
+                "checkout": new.checkout,
                 "carried": new.carried,
             });
             value.insert("new".into(), new);
@@ -326,6 +333,10 @@ impl Shelf {
                 sending.push(Value::from(self.message(message, referred, taken)?));
             }
             value.insert("sending".into(), sending.into());
+        }
+        if !draft.comments.is_empty() {
+            let comments = serde_json::to_value(&draft.comments)?;
+            value.insert("comments".into(), comments);
         }
         Ok(value.into())
     }
@@ -379,6 +390,7 @@ impl Shelf {
                 base: read_ref(&new["base"]),
                 held: text_of(&new["held"]),
                 from_origin: new["fromOrigin"].as_bool(),
+                checkout: serde_json::from_value(new["checkout"].clone()).unwrap_or_default(),
                 carried: some(&new["carried"]),
             })
         });
@@ -395,6 +407,9 @@ impl Shelf {
             },
             asked,
             sending: sending.map(|one| self.read_message(one)).collect(),
+            comments: { value["comments"].as_array().into_iter().flatten() }
+                .filter_map(|one| Record::deserialize(one).ok())
+                .collect(),
         })
     }
 
@@ -549,6 +564,12 @@ mod tests {
         one.written.files.push(file);
         one.model = Some(json!({"instanceId": "claude", "model": "opus"}));
         one.access = Some("full-access".into());
+        one.comments.push(Record {
+            context_id: "review-comment_c1".into(),
+            text: "Why here?".into(),
+            start_index: 3,
+            ..Record::default()
+        });
         let two = Unsent {
             thread: "two".into(),
             new: Some(New {
@@ -562,6 +583,7 @@ mod tests {
                 }),
                 held: Some("/work/lamp".into()),
                 from_origin: Some(false),
+                checkout: Some(("https://github.com/a/b/pull/7".into(), "lamp".into())),
                 carried: None,
             }),
             asked: Some(one.written.clone()),
@@ -601,6 +623,25 @@ mod tests {
         store.forget_unsent("a server").unwrap();
         store.forget_unsent("a server").unwrap();
         assert_eq!(Shelf::open(&store, "a server").1, []);
+    }
+
+    #[test]
+    fn a_draft_kept_before_the_checkout_is_still_read() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        let folder = server_folder(&store, "a server");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join(file_name("old")),
+            r#"{"version":1,"thread":"old","text":"about the lamp","new":{"project":"talia","worktree":true,"held":"/work/lamp"}}"#,
+        )
+        .unwrap();
+
+        let found = Shelf::open(&store, "a server").1;
+        let new = found[0].new.as_ref().unwrap();
+        assert_eq!(found[0].written.text, "about the lamp");
+        assert_eq!(new.held.as_deref(), Some("/work/lamp"));
+        assert_eq!(new.checkout, None);
     }
 
     #[test]

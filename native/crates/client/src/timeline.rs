@@ -575,6 +575,7 @@ mod tests {
             turns: Arc::default(),
             work: Arc::default(),
             origins: Arc::default(),
+            stop: None,
             id: "t".into(),
             items: items.into(),
             runs: runs
@@ -590,6 +591,7 @@ mod tests {
             loaded: true,
             problem: None,
             queued: std::sync::Arc::default(),
+            rewind: Default::default(),
         }
     }
 

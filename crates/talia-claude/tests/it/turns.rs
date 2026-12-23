@@ -1101,6 +1101,47 @@ async fn an_interrupt_that_is_not_answered() {
     assert_eq!(session.terminal().await["status"], "interrupted");
 }
 
+/// Nobody stopped the turn before, but its run is over: the next turn of the
+/// thread ends it and runs, however far it had got, round after round.
+#[tokio::test]
+async fn a_turn_nobody_ended_does_not_refuse_the_next() {
+    let init = json!({"type": "system", "subtype": "init", "uuid": "i",
+        "permissionMode": "bypassPermissions", "claude_code_version": "2.1.332"});
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": "Hi.", "num_turns": 1});
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    for round in 0..4 {
+        let begun = Script::new().initialize().expect_user();
+        let begun = match round % 2 {
+            0 => begun,
+            _ => begun.send(init.clone()),
+        };
+        scripts.push(begun.expect_request("interrupt", "interrupt"));
+    }
+    let last = Script::new().initialize().expect_user();
+    scripts.push(last.send(init).send(result));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    session.start(&json!({"text": "Hello"})).await;
+    for round in 1..5 {
+        let clock = session.clock.clone();
+        // The CLI does not answer the interrupt, which is waited for ten seconds.
+        let time = async {
+            loop {
+                tokio::task::yield_now().await;
+                clock.advance(std::time::Duration::from_millis(100)).await;
+            }
+        };
+        let next = json!({"text": format!("Again {round}")});
+        tokio::select! {
+            () = session.start(&next) => {}
+            () = time => {}
+        }
+        assert_eq!(session.terminal().await["status"], "interrupted", "{round}");
+    }
+    assert_eq!(session.terminal().await["status"], "completed");
+}
+
 /// Points `<dir>/claude` at a program that stands for one version of it. The
 /// scripts take its place when it is started.
 fn install(dir: &std::path::Path, version: &str) {
