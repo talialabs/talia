@@ -161,7 +161,7 @@ fn cancelled(runtime: &Runtime<App>) -> usize {
 }
 
 #[test]
-fn there_is_no_button_without_a_microphone_or_a_way() {
+fn there_is_no_button_without_a_microphone_and_a_dimmed_one_without_a_way() {
     // An app that cannot record.
     let runtime = scene("tools");
     assert_eq!(button(&runtime), None);
@@ -174,7 +174,18 @@ fn there_is_no_button_without_a_microphone_or_a_way() {
     offered(main, false, Vec::new());
     main.close_settings();
     settle(&mut runtime);
-    assert_eq!(button(&runtime), None);
+    assert_eq!(
+        button(&runtime).as_deref(),
+        Some("Voice input is not ready on atlas. Check Settings > Voice.")
+    );
+    // Turned off on this device: said, and a press records nothing.
+    runtime.update(|app, _| app.choose_voice(Chosen::Off));
+    settle(&mut runtime);
+    let off = "Voice input is off. Turn it on in Settings > Voice.";
+    assert_eq!(button(&runtime).as_deref(), Some(off));
+    let before = asked(main_of(&runtime)).len();
+    click(&mut runtime, "dictate");
+    assert_eq!(asked(main_of(&runtime)).len(), before);
 }
 
 #[test]

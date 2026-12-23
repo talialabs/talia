@@ -1,7 +1,7 @@
 //! The server's speech models on Settings → Voice: download one, use it, delete it.
 
 use rune::{El, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, Dialog};
+use rune_kit::{Button, ButtonVariant, Dialog, Progress};
 use talia_native_client::dictation::browser::{Query, Role, Tier, filtered, recommend};
 use talia_native_client::dictation::{Model, ModelChange, Models};
 
@@ -35,6 +35,15 @@ fn button(
         .build(&look.kit)
         .key(key.to_owned())
         .label(words.to_owned())
+}
+
+fn download_bar(look: &Look, model: &Model) -> El {
+    let done = f32::from(u8::try_from(model.percent().min(100)).unwrap_or(100)) / 100.0;
+    Progress::new(Some(done))
+        .height(4.0)
+        .build(&look.kit)
+        .key("model-bar")
+        .label(format!("{} download progress", model.name))
 }
 
 fn model_row(look: &Look, main: &Main, view: &View, model: &Model) -> El {
@@ -71,6 +80,7 @@ fn model_row(look: &Look, main: &Main, view: &View, model: &Model) -> El {
                 .role("status")
                 .label(facts),
         )
+        .children(how_far.is_some().then(|| download_bar(look, model)))
         .children(how_far.map(|words| note(words).key("progress").role("status")));
     let id = model.id.clone();
     let change = move |change: ModelChange| {
