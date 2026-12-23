@@ -49,6 +49,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("generators-dark", |app| generators(app, true)),
     ("generators-add", |app| new_generator(app, false)),
     ("generators-add-dark", |app| new_generator(app, true)),
+    ("generators-key-source", |app| key_source(app, false)),
+    ("generators-key-source-dark", |app| key_source(app, true)),
     ("generators-use", |app| using(app, false)),
     ("generators-use-dark", |app| using(app, true)),
     ("generators-models", |app| listed(app, false)),
@@ -124,11 +126,8 @@ pub(crate) fn agent(app: &mut App, dark: bool, local: bool) {
 /// and so is the key of a Grok account.
 fn with_sources() -> Value {
     let mut config = config();
-    config["featureFlags"] = json!({"secretProviders": true});
-    config["secretReferences"] = json!(true);
-    config["environment"]["capabilities"] = json!({"secretSourceCheck": true});
-    config["settings"]["secretProviders"] = json!({"team": {"kind": "one_password",
-        "label": "Team vault", "config": {"account": "lighthouse"}}});
+    config["environment"]["capabilities"] = json!({});
+    offer_sources(&mut config);
     let from = |name: &str, path: &str| {
         json!({"name": name, "value": "", "sensitive": true,
             "secret": {"provider": "team", "reference": path}})
@@ -147,6 +146,15 @@ fn with_sources() -> Value {
         providers.push(grok);
     }
     config
+}
+
+/// Lets `config` read secrets from a 1Password account, and check a path.
+fn offer_sources(config: &mut Value) {
+    config["featureFlags"] = json!({"secretProviders": true});
+    config["secretReferences"] = json!(true);
+    config["environment"]["capabilities"]["secretSourceCheck"] = json!(true);
+    config["settings"]["secretProviders"] = json!({"team": {"kind": "one_password",
+        "label": "Team vault", "config": {"account": "lighthouse"}}});
 }
 
 /// The second account with a variable from a provider, and one whose path is not yet right.
@@ -318,6 +326,19 @@ pub(crate) fn remove(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         main.ask_remove_provider("claude_work", "claudeAgent", false);
     }
+}
+
+/// The form for a new generator whose key is read from a secret provider.
+fn key_source(app: &mut App, dark: bool) {
+    generators(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let mut config = main.server_config().value().clone();
+    offer_sources(&mut config);
+    main.set_config(&config);
+    main.open_generator_form(None);
+    main.choose_variable_source(SourceAt::Generator, Some("team".to_owned()));
 }
 
 /// A server with two text generators, one of them switched off.

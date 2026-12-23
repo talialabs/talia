@@ -3,12 +3,15 @@
 
 use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{ButtonVariant, Menu, MenuItem, Select, SelectOption, TextInput};
+use talia_native_client::providers;
 use talia_native_client::text_generators::{self as rules, Generator, PRESETS, TASKS};
 
+use crate::app::providers::SourceAt;
 use crate::app::text_generators::{List, Wizard};
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::secret_source_view::{Referenced, reference_field, source_select};
 use crate::settings_page::{card, heading, switch};
 use crate::sign_in_view::button;
 
@@ -22,6 +25,8 @@ fn press(app: &mut App, run: impl FnOnce(&mut Main)) {
 enum Typed {
     Address,
     Key,
+    /// The path of a key that is read from a secret provider.
+    Reference,
     Name,
     Filter,
 }
@@ -34,6 +39,7 @@ fn lens(app: &mut App, which: Typed) -> &mut TextEdit {
     let edit = match which {
         Typed::Address => state.wizard.as_mut().map(|one| &mut one.base_url),
         Typed::Key => state.wizard.as_mut().map(|one| &mut one.key),
+        Typed::Reference => state.wizard.as_mut().map(|one| &mut one.source.reference),
         Typed::Name => state.wizard.as_mut().map(|one| &mut one.label),
         Typed::Filter => state.viewing.as_mut().map(|one| &mut one.filter),
     };
@@ -228,6 +234,10 @@ fn field(look: &Look, label: &str, control: El) -> El {
         .child(control)
 }
 
+fn commit(main: &mut Main) {
+    main.commit_reference(SourceAt::Generator);
+}
+
 fn input(
     look: &Look,
     edit: &TextEdit,
@@ -248,9 +258,14 @@ fn input(
                 press(app, Main::typed_generator);
             }
         })
-        .on_submit(move |app: &mut App, _: &mut Tx| {
-            if !matches!(which, Typed::Filter) {
-                press(app, Main::connect_generator);
+        .on_submit(move |app: &mut App, _: &mut Tx| match which {
+            Typed::Filter => {}
+            Typed::Reference => press(app, commit),
+            _ => press(app, Main::connect_generator),
+        })
+        .on_blur(move |app: &mut App, _: &mut Tx| {
+            if matches!(which, Typed::Reference) {
+                press(app, commit);
             }
         })
         .build(&look.kit)
@@ -294,7 +309,7 @@ fn services(look: &Look, wizard: &Wizard) -> El {
     row().key("generator-services").gap(8.0).children(choices)
 }
 
-fn connect_step(look: &Look, main: &Main, wizard: &Wizard) -> Vec<El> {
+fn connect_step(look: &Look, main: &Main, wizard: &Wizard, layer: &mut Vec<El>) -> Vec<El> {
     let opened = wizard.opened.as_ref();
     let mut body = Vec::new();
     if opened.is_none() {
@@ -317,14 +332,7 @@ fn connect_step(look: &Look, main: &Main, wizard: &Wizard) -> Vec<El> {
     } else {
         String::new()
     };
-    let key = input(
-        look,
-        &wizard.key,
-        Typed::Key,
-        "generator-key",
-        "API key",
-        placeholder,
-    );
+    let key = api_key(look, main, wizard, layer, placeholder);
     let words = if needs {
         "API key"
     } else {
@@ -365,6 +373,68 @@ fn connect_step(look: &Look, main: &Main, wizard: &Wizard) -> Vec<El> {
         }
     }
     body
+}
+
+/// The key: typed here, or read from a secret provider.
+fn api_key(
+    look: &Look,
+    main: &Main,
+    wizard: &Wizard,
+    layer: &mut Vec<El>,
+    placeholder: String,
+) -> El {
+    let sources = providers::sources(main.server_config().value());
+    let committed = wizard.from.as_ref();
+    let provider = wizard.source.provider(committed);
+    let source = source_select(
+        look,
+        main,
+        layer,
+        &sources,
+        SourceAt::Generator,
+        ("generator-key-source".to_owned(), "API key"),
+        provider,
+    );
+    let value = match provider {
+        Some(provider) => {
+            let one = Referenced {
+                key: "generator-key".to_owned(),
+                label: "API key".to_owned(),
+                known: sources.iter().any(|one| one.id == provider),
+                committed,
+                draft: &wizard.source,
+            };
+            let path = input(
+                look,
+                &wizard.source.reference,
+                Typed::Reference,
+                "generator-key-reference",
+                "API key reference",
+                providers::placeholder(one.known).to_owned(),
+            );
+            reference_field(look, main, one, Some(path))
+        }
+        None => input(
+            look,
+            &wizard.key,
+            Typed::Key,
+            "generator-key",
+            "API key",
+            placeholder,
+        ),
+    };
+    row()
+        .key("generator-key-row")
+        .gap(6.0)
+        .items_start()
+        .children(source)
+        .child(
+            col()
+                .key("generator-key-value")
+                .grow(1.0)
+                .min_w(0.0)
+                .child(value),
+        )
 }
 
 /// One text task: what it is for, its model, and the test of a generator's model.
@@ -496,7 +566,7 @@ fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     };
     let mut layer = Vec::new();
     let body = if wizard.step == 0 {
-        connect_step(look, main, wizard)
+        connect_step(look, main, wizard, &mut layer)
     } else {
         let count = wizard.count;
         let models = if count == 1 { "model" } else { "models" };
