@@ -6,6 +6,7 @@ use talia_native_client::thread::RunStatus;
 use talia_native_client::thread::panel::{self, Child, Line, Target};
 
 use crate::app::Main;
+use crate::app::right::Surface;
 
 impl Main {
     /// Every subagent the open thread has started, the working ones first.
@@ -38,6 +39,13 @@ impl Main {
         let records = open.map(|open| &*open.subagents).unwrap_or_default();
         let workflows = open.map(|open| &*open.workflows).unwrap_or_default();
         panel::overview(id, records, &rolled_back, workflows, &children)
+    }
+
+    /// The thread has a tab beside the open one.
+    #[must_use]
+    pub fn subagent_is_beside(&self, thread: &str) -> bool {
+        let side = Surface::Side(thread.to_owned());
+        (self.thread_id()).is_some_and(|open| self.surfaces_of(open).contains(&side))
     }
 
     /// The thread has one to show in the panel.

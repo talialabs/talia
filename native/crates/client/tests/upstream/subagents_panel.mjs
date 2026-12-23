@@ -188,6 +188,7 @@ for (let index = 0; index < 400; index += 1) {
       stop: stop === null ? null : `${stop.kind}:${stop.input.subagentId ?? stop.input.threadId}`,
       started: row.startedAt,
       completed: row.completedAt,
+      updated: row.updatedAt,
       preview: web.formatCompactPreview(subagent ? web.subagentDetailPreview(subagent) : null),
     };
   });

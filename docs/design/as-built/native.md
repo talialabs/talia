@@ -317,9 +317,13 @@ task).
   footer of counts. A row opens the subagent's tab, which leads back ("Back to
   subagents"). Its rows are `thread/panel.rs` in the client, held against the
   web app's own functions on 400 made-up threads
-  (`tests/upstream/subagents_panel.mjs`). Missing: a workflow's phases and
-  agents under its row, subagents on a linked machine, the model of one without
-  a thread, its branch and hover card, the thread's last message where a record
+  (`tests/upstream/subagents_panel.mjs`). A row also has the branch where it is
+  not the thread's own, the time of the last change once it is over, a dot when
+  the subagent has a tab beside, and "on <server>" for one on a linked server.
+  A workflow's row unfolds its phases and agents (`workflows_view::in_thread::plan`
+  with `Place::PANEL`), open while it works. Missing: what a workflow's agents
+  started themselves under them, opening one that is on a linked server, the
+  model of one without a thread, its hover card, the thread's last message where a record
   says nothing, the time of a later run of its thread that is already over, and
   the way back on the side chat's tab.
 - A workspace's usage limit offers "Copy request for admin" under the
@@ -1252,8 +1256,7 @@ is the state, `tabs_view.rs` the strip, the new tab and the menu.
   there is more than one pane), answered in `View::beside` by id; `DetailsOf` and
   `LoadOlderOf` name the thread.
 - Not built: dragging a tab, sizes changed by hand (J6), several selected tabs, "Copy
-  link" and the like in the menu, pages as tabs and their rows in the launcher, subagents as
-  a surface, "No project" in the launcher, the parent's back link.
+  link" and the like in the menu, pages as tabs and their rows in the launcher, "No project" in the launcher, the parent's back link.
 
 Side by side. `lib.rs` `panes()` draws `Main::pane_columns()` (columns with their
 shares, panes with theirs) with a gap of 4 on each side of a border; `tabs_view::strip`
@@ -1294,7 +1297,9 @@ draws this instead of the conversation: `Main::held()` and `surface()` say which
   after the shown tab of those of its thread; else right of the conversation (terminals:
   below), 45% or what the user left; all that was put away comes back with it. Chosen in a
   new tab it takes that tab's place (`from_launcher`, `right.launcher`; whoever answers
-  later hands it to `surface_made`).
+  later hands it to `surface_made`). The surfaces of a new tab stand in two columns, in
+  one where the rows have less than 428 points; the arrow keys go through all rows of the
+  tab (`surfaces::neighbour`).
 - `open_surface` is the user's. What an agent or the server opens goes through
   `add_surface`, `put_surface(.., user: false)` or `reveal_tab_of`, which never take the
   keyboard and never open what the user put away.

@@ -1,8 +1,11 @@
 //! A subagent's row under the turn that started it, its tab beside that thread, and its own thread,
 //! against the real server.
 
+use std::sync::Arc;
+
 use rune::{Env, Runtime};
 use talia_native::app::App;
+use talia_native::app::right::Surface;
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
 use talia_native_client::preferences::setting;
@@ -13,7 +16,7 @@ use talia_native_testing::{Home, Server};
 
 use crate::beside;
 use crate::server::{now, until};
-use crate::{FRAME, enter};
+use crate::{FRAME, enter, scene};
 
 /// The only subagent of the open thread.
 fn agent(runtime: &Runtime<App>) -> Option<Agent> {
@@ -106,6 +109,8 @@ fn a_subagent_has_its_row_and_opens_beside_its_parent_from_it() {
     });
     assert_eq!(open_thread(&runtime), Some("one"));
 
+    // The panel is a tab before the conversation, which has the row too.
+    press(&mut runtime, "First thread");
     press(&mut runtime, &open);
     until(&mut runtime, "it beside its parent", |runtime| {
         let chat = runtime.state.main().and_then(|main| main.side_chat(&child));
@@ -270,4 +275,80 @@ fn a_subagents_approval_is_answered_from_the_thread_above_it() {
     assert_eq!(open_thread(&runtime), Some("one"));
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+fn words(runtime: &Runtime<App>, key: &str) -> String {
+    let all = runtime.elements();
+    let line = all.iter().find(|one| one.path.ends_with(key));
+    let line = line.expect(key).path.clone();
+    let inside = all.into_iter();
+    let inside = inside.filter(|one| one.path.starts_with(&line));
+    inside
+        .filter_map(|one| one.text)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn a_row_of_the_panel_says_where_a_subagent_works_and_when_it_changed() {
+    let mut runtime = scene("subagent-panel");
+    // One on a linked server has no thread here to open.
+    let far = words(&runtime, "subagent-line:subagent:tide");
+    assert!(
+        far.contains("on harbour-box") && far.contains("40m"),
+        "{far}"
+    );
+    assert!(runtime.find("subagent-main:subagent:tide").is_none());
+    let wick = words(&runtime, "subagent-line:thread:wick-thread");
+    assert!(wick.contains("trim-the-wick"), "{wick}");
+    // What is at work says how long, not when.
+    assert!(!wick.contains("1m\n") && !wick.ends_with("1m"), "{wick}");
+    let lamp = words(&runtime, "subagent-line:thread:lamp-thread");
+    assert!(
+        !lamp.contains("trim-the-wick") && lamp.ends_with("1m"),
+        "{lamp}"
+    );
+
+    // The dot of a thread that has a tab beside this one.
+    let dot = "Open beside this thread";
+    assert!(labelled(&runtime, dot).is_none());
+    runtime.click("subagent-open:thread:lamp-thread");
+    runtime.frame(FRAME);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(Surface::Subagents);
+    });
+    runtime.frame(FRAME);
+    assert!(labelled(&runtime, dot).is_some());
+}
+
+#[test]
+fn a_workflow_in_the_panel_unfolds_its_agents_which_open_beside() {
+    let mut runtime = scene("subagent-panel");
+    let agent = "panel-workflow-agent-node:review-0";
+    assert!(runtime.find(agent).is_some(), "it is at work");
+    press(&mut runtime, "Collapse signal-review");
+    assert!(runtime.find(agent).is_none());
+    press(&mut runtime, "Expand signal-review");
+    let phase = "panel-workflow-phase-node:review-0";
+    runtime.click(phase);
+    runtime.frame(FRAME);
+    assert!(runtime.find(agent).is_none());
+    runtime.click(phase);
+    runtime.frame(FRAME);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let shell = Arc::make_mut(&mut main.view.shell);
+        let known = { shell.threads.iter() }.find(|row| row.id == "lamp-thread");
+        let mut row = (**known.expect("a subagent")).clone();
+        row.id = "thread-sources".into();
+        row.kin.parent = Some("thread-review".into());
+        shell.threads.push(Arc::new(row));
+    });
+    runtime.click(agent);
+    runtime.frame(FRAME);
+    assert_eq!(open_thread(&runtime), Some("t1"));
+    let main = runtime.state.main().expect("the main screen");
+    let opened = Surface::Side("thread-sources".into());
+    assert_eq!(main.surface(), Some(&opened));
 }

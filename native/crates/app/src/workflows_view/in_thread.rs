@@ -139,14 +139,36 @@ fn one(look: &Look, main: &Main, workflow: &Workflow, now: Millis) -> El {
         .child(fold)
         .child(name)
         .children(stop);
-    let plan = open.then(|| plan(look, main, workflow, now));
+    let plan = open.then(|| plan(look, main, workflow, now, Place::CONVERSATION));
     col()
         .key(format!("thread-workflow-row-{}", workflow.id))
         .child(head)
         .children(plan)
 }
 
-fn plan(look: &Look, main: &Main, workflow: &Workflow, now: Millis) -> El {
+/// Where a workflow's agents are listed.
+#[derive(Clone, Copy)]
+pub(crate) struct Place {
+    /// What its keys begin with: both places can be on the window.
+    key: &'static str,
+    /// What a press on an agent does with its thread.
+    open: fn(&mut Main, &str),
+}
+
+impl Place {
+    pub(crate) const CONVERSATION: Self = Self {
+        key: "thread-workflow",
+        open: Main::open_thread,
+    };
+    /// The panel "Subagents".
+    pub(crate) const PANEL: Self = Self {
+        key: "panel-workflow",
+        open: Main::open_related,
+    };
+}
+
+/// A workflow's phases and agents.
+pub(crate) fn plan(look: &Look, main: &Main, workflow: &Workflow, now: Millis, place: Place) -> El {
     let mut lines = Vec::new();
     for phase in &workflow.phases {
         let running = phase.running();
@@ -178,7 +200,7 @@ fn plan(look: &Look, main: &Main, workflow: &Workflow, now: Millis) -> El {
         lines.push(pressed(
             head,
             look,
-            format!("thread-workflow-phase-{id}-{index}"),
+            format!("{}-phase-{id}-{index}", place.key),
             format!("{words} {} phase, {word}", phase.title),
             move |main| main.toggle_phase(&id, index, running),
         ));
@@ -187,11 +209,11 @@ fn plan(look: &Look, main: &Main, workflow: &Workflow, now: Millis) -> El {
                 phase
                     .members
                     .iter()
-                    .map(|one| member(look, workflow, one, now)),
+                    .map(|one| member(look, workflow, one, now, place)),
             );
         }
     }
-    lines.extend((workflow.unphased.iter()).map(|one| member(look, workflow, one, now)));
+    lines.extend((workflow.unphased.iter()).map(|one| member(look, workflow, one, now, place)));
     if lines.is_empty() {
         lines.push(
             row()
@@ -202,7 +224,7 @@ fn plan(look: &Look, main: &Main, workflow: &Workflow, now: Millis) -> El {
     col().pl(22.0).pb(4.0).gap(1.0).children(lines)
 }
 
-fn member(look: &Look, workflow: &Workflow, member: &Member, now: Millis) -> El {
+fn member(look: &Look, workflow: &Workflow, member: &Member, now: Millis, place: Place) -> El {
     let dot = el().size(6.0, 6.0).radius(3.0).fill(match member.state {
         State::Running | State::Waiting => look.working,
         State::Failed => look.failed,
@@ -235,14 +257,14 @@ fn member(look: &Look, workflow: &Workflow, member: &Member, now: Millis) -> El 
             Some(detail) => format!("{}: {detail}", member.state.word()),
             None => member.state.word().to_owned(),
         });
-    let key = format!("thread-workflow-agent-{}-{}", workflow.id, member.index);
+    let key = format!("{}-agent-{}-{}", place.key, workflow.id, member.index);
     match member.child_thread.clone() {
         Some(child) => pressed(
             line,
             look,
             key,
             format!("Open {} chat", member.label),
-            move |main| main.open_thread(&child),
+            move |main| (place.open)(main, &child),
         ),
         None => line.key(key).label(member.label.clone()),
     }

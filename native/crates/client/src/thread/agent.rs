@@ -118,6 +118,16 @@ pub struct Record {
     pub updated_at: Option<String>,
     pub parent_node_id: Option<String>,
     pub parked: Option<bool>,
+    /// Where a task handed to a linked server runs.
+    pub remote_child: Option<RemoteChild>,
+}
+
+/// The thread of a task on another server.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RemoteChild {
+    /// What this server calls the other one.
+    pub label: String,
 }
 
 impl Record {

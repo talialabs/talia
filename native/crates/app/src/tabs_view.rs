@@ -330,8 +330,20 @@ pub fn held(app: &App, main: &Main, dark: bool, held: &Held, wide: f32) -> El {
 }
 
 /// A new tab: the projects a thread can be started in (`NewTabLauncher`).
-pub fn new_tab(app: &App, main: &Main, dark: bool) -> El {
+/// The widest the rows of a new tab become.
+const ROWS: f32 = 440.0;
+
+pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let look = app.look(dark);
+    let room = (wide - 2.0 * COLUMN_PAD).min(ROWS);
+    let launcher = surfaces::launcher(look, main, room);
+    let (launcher, cells) = launcher.unzip();
+    // Its rows as they stand, for the arrow keys.
+    let mut keys: Vec<Vec<String>> = (main.view.shell.projects.iter())
+        .map(|project| vec![format!("start:{}", project.id)])
+        .collect();
+    keys.extend(cells.into_iter().flatten());
+    keys.push(vec!["start-add".to_owned()]);
     let here = main.thread_row().map(|row| row.project_id.clone());
     let projects = main.view.shell.projects.iter().map(|project| {
         let id = project.id.clone();
@@ -363,9 +375,17 @@ pub fn new_tab(app: &App, main: &Main, dark: bool) -> El {
         .label("New tab")
         .focusable(true)
         .w_full()
-        .max_w(440.0)
+        .max_w(ROWS)
         .gap(2.0)
         .py(24.0)
+        .on_key_preview(move |_: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            let next = surfaces::neighbour(&keys, tx.focused(), event).map(str::to_owned);
+            let there = next.is_some();
+            if let Some(next) = next {
+                tx.focus(next, false);
+            }
+            there
+        })
         .child(
             row()
                 .px(10.0)
@@ -373,7 +393,7 @@ pub fn new_tab(app: &App, main: &Main, dark: bool) -> El {
                 .child(text("Start a thread in").font(TINY).color(look.muted)),
         )
         .children(projects)
-        .children(surfaces::launcher(look, main).map(|open| {
+        .children(launcher.map(|open| {
             col()
                 .gap(2.0)
                 .child(el().mx(10.0).my(4.0).h(1.0).fill(look.line))

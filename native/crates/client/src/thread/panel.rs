@@ -54,6 +54,14 @@ pub struct Line {
     pub completed: Option<Millis>,
     /// One line of what came of it, or of what it is doing.
     pub preview: Option<String>,
+    /// When it last changed.
+    pub updated: Option<Millis>,
+    /// The workflow it coordinates, whose agents stand under it.
+    pub workflow: Option<String>,
+    /// It or one under it is at work.
+    pub busy: bool,
+    /// The linked server it runs on.
+    pub remote: Option<String>,
 }
 
 impl Line {
@@ -287,8 +295,17 @@ impl<'a> Known<'a> {
                 named(prompt).map(|_| prompt_title(prompt.unwrap_or_default()))
             })
             .unwrap_or_else(|| "Subagent".to_owned());
+        let working = |id: &str| {
+            let child = self.children.get(id);
+            child.is_some_and(|child| status(child.status).is_live())
+        };
+        // The threads of a workflow's agents count too, though they are not listed here.
+        let members = { workflow.into_iter() }.flat_map(|workflow| workflow.members());
+        let mut threads = members.filter_map(|member| member.child_thread.as_deref());
+        let busy = active || under.iter().any(|node| node.busy) || threads.any(working);
+        let changed = child.and_then(|child| child.updated).or(completed);
         Node {
-            busy: active || under.iter().any(|node| node.busy),
+            busy,
             sorted,
             line: Line {
                 key: own.key.clone(),
@@ -305,6 +322,11 @@ impl<'a> Known<'a> {
                 preview: record
                     .filter(|_| again.is_none())
                     .and_then(|record| preview(record, state)),
+                updated: changed.or(updated).or(started),
+                workflow: workflow.map(|workflow| workflow.id.clone()),
+                busy,
+                remote: { record.and_then(|record| record.remote_child.as_ref()) }
+                    .map(|remote| remote.label.clone()),
             },
             under,
         }
@@ -554,6 +576,7 @@ mod tests {
         stop: Option<String>,
         started: Option<Millis>,
         completed: Option<Millis>,
+        updated: Option<Millis>,
         preview: Option<String>,
     }
 
@@ -584,6 +607,7 @@ mod tests {
             }),
             started: line.started,
             completed: line.completed,
+            updated: line.updated,
             preview: line.preview.clone(),
         }
     }
@@ -621,5 +645,40 @@ mod tests {
             }
             assert_eq!(lines.len(), case.total, "case {index}");
         }
+    }
+
+    #[test]
+    fn a_workflow_is_busy_while_the_thread_of_one_of_its_agents_is() {
+        let record = |value| Arc::new(serde_json::from_value::<Record>(value).expect("a record"));
+        let flow = serde_json::json!({"id": "w", "status": "completed", "threadId": "t0",
+            "origin": "provider_native", "driver": "claudeAgent",
+            "workflow": {"name": "look", "phases": [], "agents": [
+                {"index": 0, "label": "read", "state": "completed", "childThreadId": "t1"}]}});
+        let away = serde_json::json!({"id": "far", "status": "running", "threadId": "t0",
+            "origin": "app_owned", "driver": "codex", "title": "Far",
+            "remoteChild": {"environmentId": "e", "threadId": "t9", "label": "Harbour box"}});
+        let workflows: Vec<_> = Workflow::read(&flow).into_iter().map(Arc::new).collect();
+        let records = [record(flow), record(away)];
+        let mut child = Child {
+            id: "t1",
+            parent: "elsewhere",
+            title: "Read",
+            status: "running",
+            ..Child::default()
+        };
+        let made = |child: Child| overview("t0", &records, &HashSet::new(), &workflows, &[child]);
+        let find = |lines: &[Line], title: &str| {
+            let mut all = lines.iter();
+            all.find(|line| line.title == title).cloned().expect(title)
+        };
+        let lines = made(child);
+        let row = find(&lines, "look");
+        assert_eq!(row.workflow.as_deref(), Some("w"));
+        assert!(row.busy && !row.active);
+        let far = find(&lines, "Far");
+        assert_eq!(far.remote.as_deref(), Some("Harbour box"));
+        assert_eq!((far.workflow, far.thread), (None, None));
+        child.status = "completed";
+        assert!(!find(&made(child), "look").busy);
     }
 }

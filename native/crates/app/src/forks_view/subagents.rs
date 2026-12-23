@@ -4,9 +4,11 @@ use rune::{El, col, el, icon, row, text};
 use talia_native_client::shell::ThreadState;
 use talia_native_client::thread::agent::{State, elapsed};
 use talia_native_client::thread::panel::{self, Line, Target};
+use talia_native_client::time::age;
 
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL_MEDIUM, TINY};
+use crate::workflows_view::in_thread::{Place, plan};
 use crate::{icons, subagent};
 
 /// The deepest indent there is room for.
@@ -104,6 +106,19 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line) -> El {
             .child(icon(&icons::FORK, 10.0).color(look.muted))
             .child(small(one.children.to_string()))
     });
+    // Its thread is in a tab beside this one.
+    let beside = one
+        .thread
+        .as_deref()
+        .filter(|id| main.subagent_is_beside(id));
+    let beside = beside.map(|_| {
+        el().size(6.0, 6.0)
+            .radius(3.0)
+            .fill(look.link)
+            .role("img")
+            .label("Open beside this thread")
+    });
+    let server = { one.remote.as_deref() }.map(|label| small(format!("on {label}")));
     let first = row()
         .gap(8.0)
         .items_center()
@@ -114,7 +129,9 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line) -> El {
                 .min_w(0.0)
                 .truncate(),
         )
+        .children(beside)
         .children(under)
+        .children(server)
         .child(el().grow(1.0))
         .child(small(state).color(ink));
     let preview = one.preview.clone().map(|preview| {
@@ -124,12 +141,29 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line) -> El {
         };
         small(preview).color(ink).grow(1.0).min_w(0.0).truncate()
     });
-    let second = (model.is_some() || preview.is_some()).then(|| {
+    // Where it works, if that is not where the thread above does.
+    let branch = child.and_then(|child| child.branch.as_deref());
+    let own = main.thread_row().and_then(|row| row.branch.as_deref());
+    let branch = branch.filter(|branch| Some(*branch) != own).map(|branch| {
+        row()
+            .gap(2.0)
+            .items_center()
+            .max_w(112.0)
+            .child(icon(&icons::BRANCH, 10.0).color(look.muted))
+            .child(small(branch.to_owned()).min_w(0.0).truncate())
+    });
+    let updated = one.updated.filter(|_| !one.active);
+    let more = branch.is_some() || preview.is_some() || updated.is_some();
+    let second = (model.is_some() || more).then(|| {
+        let space = preview.is_none().then(|| el().grow(1.0));
         row()
             .gap(8.0)
             .items_center()
             .children(model.map(|model| small(model.to_owned())))
+            .children(branch)
             .children(preview)
+            .children(space)
+            .children(updated.map(|at| small(age(at, app.now))))
     });
     let words = col()
         .key(format!("subagent-open:{}", one.key))
@@ -177,10 +211,34 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line) -> El {
                 }
             })
     });
+    let workflow = { one.workflow.as_deref() }.and_then(|id| {
+        let mut all = main.thread()?.workflows.iter();
+        all.find(|workflow| workflow.id == id)
+    });
+    let open = workflow.is_some_and(|flow| main.workflow_row_unfolded(&flow.id, one.busy));
+    let fold = workflow.map(|flow| {
+        let words = if open { "Collapse" } else { "Expand" };
+        let sign = if open {
+            &icons::CHEVRON_DOWN
+        } else {
+            &icons::CHEVRON
+        };
+        let (id, busy) = (flow.id.clone(), one.busy);
+        let key = format!("subagent-fold:{}", one.key);
+        let name = format!("{words} {}", one.title);
+        super::side::sign(look, &key, &name, sign)
+            .expanded(open)
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.toggle_workflow_row(&id, busy);
+                }
+            })
+    });
+    let plan = workflow
+        .filter(|_| open)
+        .map(|flow| plan(look, main, flow, app.now, Place::PANEL));
     let depth = f32::from(u8::try_from(one.depth.min(DEPTH)).unwrap_or(0));
-    row()
-        .key(format!("subagent-line:{}", one.key))
-        .role("listitem")
+    let line = row()
         .pl(8.0 + 16.0 * depth)
         .pr(4.0)
         .gap(8.0)
@@ -191,4 +249,10 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line) -> El {
         .child(words)
         .children(stop)
         .children(away)
+        .children(fold);
+    col()
+        .key(format!("subagent-line:{}", one.key))
+        .role("listitem")
+        .child(line)
+        .children(plan.map(|plan| row().pl(16.0 * depth).child(plan.grow(1.0).min_w(0.0))))
 }

@@ -153,6 +153,57 @@ fn the_letters_of_the_launcher_open_what_they_stand_by() {
 }
 
 #[test]
+fn the_launcher_has_two_columns_and_the_arrows_go_through_them() {
+    let mut runtime = scene("tools");
+    beside::new_tab(&mut runtime);
+    let letters: Vec<char> = ('a'..='z')
+        .filter(|letter| runtime.find(&format!("open:{letter}")).is_some())
+        .collect();
+    let at = |runtime: &Runtime<App>, letter: char| {
+        let key = format!("/open:{letter}");
+        let row = { runtime.elements().into_iter() }.find(|one| one.path.ends_with(&key));
+        row.expect("a row").rect
+    };
+    let order: Vec<char> = "btfdplsma"
+        .chars()
+        .filter(|letter| letters.contains(letter))
+        .collect();
+    assert!(order.len() > 4, "{order:?}");
+    for (nth, &letter) in order.iter().enumerate() {
+        let (this, first) = (at(&runtime, letter), at(&runtime, order[0]));
+        assert_eq!(this[0] > first[0] + 1.0, nth % 2 == 1, "{letter}");
+        assert!((this[2] - first[2]).abs() < 1.0, "{letter}");
+        let left = at(&runtime, order[nth - nth % 2]);
+        assert!((this[1] - left[1]).abs() < 1.0, "{letter}");
+    }
+    let focused = |runtime: &Runtime<App>| {
+        let row = { runtime.elements().into_iter() }.find(|one| one.focused);
+        let path = row.expect("a row with the keyboard").path;
+        path.rsplit('/').next().unwrap_or_default().to_owned()
+    };
+    let go = |runtime: &mut Runtime<App>, key: Key| {
+        press(runtime, KeyEvent::from(key));
+        focused(runtime)
+    };
+    let row = |nth: usize| format!("open:{}", order[nth]);
+    // From the tab itself to its first row, and round to the last.
+    assert!(go(&mut runtime, Key::Down).starts_with("start:"));
+    assert_eq!(go(&mut runtime, Key::Up), "start-add");
+    assert!(go(&mut runtime, Key::Right).starts_with("start:"));
+    while !go(&mut runtime, Key::Down).starts_with("open:") {}
+    assert_eq!(focused(&runtime), row(0));
+    assert_eq!(go(&mut runtime, Key::Right), row(1));
+    assert_eq!(go(&mut runtime, Key::Down), row(3));
+    assert_eq!(go(&mut runtime, Key::Left), row(2));
+    assert_eq!(go(&mut runtime, Key::Up), row(0));
+    // Enter is the row's own.
+    let second = go(&mut runtime, Key::Right);
+    assert_eq!(second, "open:t");
+    press(&mut runtime, KeyEvent::from(Key::Enter));
+    assert!(main_of(&runtime).held_terminal().is_some());
+}
+
+#[test]
 fn p_in_the_launcher_opens_the_threads_pull_request() {
     let mut runtime = scene("pull");
     runtime.update(|app, _| {

@@ -542,7 +542,7 @@ impl Columns {
                     let shown = if let Some(held) = main.held() {
                         tabs_view::held(app, main, dark, held, wide)
                     } else if main.on_new_tab() {
-                        tabs_view::new_tab(app, main, dark)
+                        tabs_view::new_tab(app, main, dark, wide)
                     } else if let Some(draft) = main.new_draft() {
                         new_thread::view(app, main, draft, dark, narrow)
                     } else {

@@ -129,9 +129,9 @@ fn offers(main: &Main) -> Vec<Opens> {
         );
     }
     offer(side, 's', &icons::MESSAGES, "Side chat", none());
+    offer(true, 'm', &icons::PHONE, "Device", none());
     let subagents = main.has_subagents();
     offer(subagents, 'a', &icons::AGENT, "Subagents", none());
-    offer(true, 'm', &icons::PHONE, "Device", none());
     offers
 }
 
@@ -182,15 +182,74 @@ fn choose(main: &mut Main, letter: char, tx: &mut Tx) {
     give_keyboard(main, made, tx);
 }
 
-/// "Open for <thread>": what a new tab opens besides a thread.
-pub fn launcher(look: &Look, main: &Main) -> Option<El> {
+/// The least room for two columns (`SurfaceLauncherGrid`).
+const TWO_COLUMNS: f32 = 428.0;
+
+/// The row that an arrow key goes to from the one with the keyboard, or from the tab around them
+/// (`moveLauncherFocus`): up and down stay in the column and go round, left and right go to the
+/// one before and the one after.
+#[must_use]
+pub fn neighbour<'a>(
+    lines: &'a [Vec<String>],
+    focused: Option<&str>,
+    event: &KeyEvent,
+) -> Option<&'a str> {
+    let mods = event.mods;
+    if mods.cmd || mods.ctrl || mods.alt {
+        return None;
+    }
+    let forward = matches!(event.key, Key::Down | Key::Right);
+    let vertical = matches!(event.key, Key::Down | Key::Up);
+    if !forward && !matches!(event.key, Key::Up | Key::Left) {
+        return None;
+    }
+    let all: Vec<(usize, usize, &str)> = { lines.iter().enumerate() }
+        .flat_map(|(at, line)| {
+            let keys = line.iter().enumerate();
+            keys.map(move |(column, key)| (at, column, key.as_str()))
+        })
+        .collect();
+    // So many further, and from the end to the beginning.
+    let step = |at: usize, by: usize, of: usize| {
+        if forward {
+            (at + by) % of
+        } else {
+            (at + of - by) % of
+        }
+    };
+    let Some(here) = focused.and_then(|key| all.iter().position(|one| one.2 == key)) else {
+        let end = if forward { all.first() } else { all.last() };
+        return end.map(|one| one.2);
+    };
+    let (line, column, own) = all[here];
+    if !vertical {
+        return Some(all[step(here, 1, all.len())].2);
+    }
+    // A row over the whole width is above and below both columns.
+    let paired = lines.iter().any(|line| line.len() > 1);
+    let half = |line: &[String]| paired && line.iter().all(|key| key.starts_with("open:"));
+    let mut others = (1..lines.len()).map(|by| &lines[step(line, by, lines.len())]);
+    let next = others.find_map(|other| {
+        let both = half(other) && half(&lines[line]);
+        other.get(if both { column } else { 0 })
+    });
+    Some(next.map_or(own, String::as_str))
+}
+
+/// "Open for <thread>": what a new tab opens besides a thread, with the keys of its lines.
+pub fn launcher(look: &Look, main: &Main, room: f32) -> Option<(El, Vec<Vec<String>>)> {
     let pane = main.launcher_pane()?;
     let (offers, title) = main.with_pane(pane, |main| {
         let title = main.thread_row().map(|row| row.title.clone());
         (offers(main), title)
     })?;
     let title = title.unwrap_or_else(|| "New thread".to_owned());
-    let rows = offers.into_iter().map(|one| {
+    let columns = if room < TWO_COLUMNS { 1 } else { 2 };
+    let keys: Vec<Vec<String>> = (offers.chunks(columns))
+        .map(|line| line.iter().map(|one| format!("open:{}", one.letter)))
+        .map(Iterator::collect)
+        .collect();
+    let mut cells = offers.into_iter().map(|one| {
         let letter = one.letter;
         let label = format!("{} {}", one.title, one.detail);
         row()
@@ -199,6 +258,9 @@ pub fn launcher(look: &Look, main: &Main) -> Option<El> {
             .focusable(true)
             .label(label.trim_end().to_owned())
             .h(34.0)
+            .grow(1.0)
+            .flex_basis(0.0)
+            .min_w(0.0)
             .px(10.0)
             .gap(10.0)
             .radius(8.0)
@@ -221,6 +283,15 @@ pub fn launcher(look: &Look, main: &Main) -> Option<El> {
                     .color(look.muted),
             )
     });
+    let mut rows = Vec::new();
+    for line in &keys {
+        let mut line: Vec<El> = cells.by_ref().take(line.len()).collect();
+        // One alone is as wide as those above it.
+        while line.len() < columns {
+            line.push(el().px(10.0).grow(1.0).flex_basis(0.0));
+        }
+        rows.push(row().gap(28.0).children(line));
+    }
     let head = row()
         .px(10.0)
         .pb(4.0)
@@ -233,15 +304,14 @@ pub fn launcher(look: &Look, main: &Main) -> Option<El> {
                 .truncate()
                 .min_w(0.0),
         );
-    Some(
-        col()
-            .key("launcher")
-            .role("group")
-            .label("Open a surface")
-            .gap(2.0)
-            .child(head)
-            .children(rows),
-    )
+    let view = col()
+        .key("launcher")
+        .role("group")
+        .label("Open a surface")
+        .gap(2.0)
+        .child(head)
+        .children(rows);
+    Some((view, keys))
 }
 
 /// A letter while the new tab has the keyboard (`useSurfaceLauncherKeys`).
