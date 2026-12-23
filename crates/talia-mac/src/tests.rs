@@ -239,3 +239,33 @@ fn a_real_app_is_spared_and_a_job_is_not() {
     assert!(!is_gone(app), "the app is the person's");
     let _ = Pid::from_raw(app).map(|pid| kill_process(pid, Signal::KILL));
 }
+
+/// Says which of this user's processes tell no folder: each of them keeps
+/// every worktree. `cargo test -p talia-mac -- --ignored --nocapture no_folder`
+#[test]
+#[ignore = "says what this machine does"]
+fn who_tells_no_folder() {
+    let all = processes().expect("the list");
+    let own = i32::try_from(std::process::id()).expect("an id");
+    let user = all.iter().find(|it| it.pid == own).expect("this one").user;
+    let mine: Vec<&Process> = all
+        .iter()
+        .filter(|it| it.user == user && !it.zombie)
+        .collect();
+    let pids: Vec<i32> = mine.iter().map(|it| it.pid).collect();
+    let told = folders(&pids);
+    let unknown: Vec<String> = mine
+        .iter()
+        .filter(|it| told[&it.pid] == Folder::Unknown)
+        .map(|it| {
+            let command = ps(&["-ww", "-o", "command=", "-p", &it.pid.to_string()]);
+            let command = command.map(|(_, said)| said).unwrap_or_default();
+            format!("{} {} {}", it.pid, it.name, command.trim())
+        })
+        .collect();
+    let count = (unknown.len(), mine.len());
+    println!("{} of {} processes tell no folder", count.0, count.1);
+    for one in unknown {
+        println!("  {one}");
+    }
+}
