@@ -45,7 +45,7 @@ fn app(set: &Set, clock: fn() -> Millis) -> Runtime<App> {
 }
 
 fn paired(set: &Set) -> Runtime<App> {
-    let mut runtime = app(set, now);
+    let mut runtime = app(set, standing);
     runtime.click("link");
     enter(&mut runtime, &set.link);
     until(&mut runtime, "the server", |runtime| {
@@ -78,6 +78,7 @@ fn a_return_already_on_its_way_does_not_send_a_links_prompt() {
     let set = set();
     let mut runtime = paired(&set);
     follow(&mut runtime, &thread_link(&set, "thread-a"));
+    rest(&mut runtime);
     runtime.click("message");
     write(&mut runtime, "trim it");
     assert_eq!(draft_words(&runtime), "trim it");
@@ -106,11 +107,13 @@ fn nor_does_it_start_a_thread_from_a_link_that_knows_no_ids() {
     until(&mut runtime, "the folder for it", |runtime| {
         draft_words(runtime) == "x"
     });
+    rest(&mut runtime);
     runtime.click("message");
     runtime.key(KeyEvent::from(Key::Backspace));
     settle(&mut runtime);
     assert_eq!(draft_words(&runtime), "");
     follow(&mut runtime, &thread_link(&set, "thread-a"));
+    rest(&mut runtime);
     runtime.click("message");
     write(&mut runtime, "trim it");
     runtime.update(|app, tx| {
@@ -342,7 +345,7 @@ fn a_question_takes_no_press_in_its_first_moment() {
     });
     follow(&mut runtime, "talia://new?prompt=x");
     assert!(says(&runtime, "Start a thread for a linked prompt?"));
-    answer(&mut runtime);
+    press(&mut runtime);
     assert!(
         says(&runtime, "Start a thread for a linked prompt?"),
         "answered at once"
@@ -401,6 +404,7 @@ fn return_sends_a_links_words_only_once_the_field_was_touched() {
         &format!("{}?prompt=two", thread_link(&set, "thread-a")),
     );
     assert!(says(&runtime, "This text came from a link."));
+    rest(&mut runtime);
     // Leaving the thread and coming back by the list gives the field the keyboard.
     row(&mut runtime, "The wick");
     row(&mut runtime, "The lamp");
@@ -409,7 +413,7 @@ fn return_sends_a_links_words_only_once_the_field_was_touched() {
     settle(&mut runtime);
     assert_eq!(draft_words(&runtime), "two", "sent untouched");
     runtime.click("message");
-    settle(&mut runtime);
+    rest(&mut runtime);
     assert!(!says(&runtime, "This text came from a link."));
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
@@ -423,6 +427,7 @@ fn a_links_untouched_words_are_not_kept_for_the_next_start() {
     let set = set();
     let mut runtime = paired(&set);
     follow(&mut runtime, &thread_link(&set, "thread-b"));
+    rest(&mut runtime);
     runtime.click("message");
     write(&mut runtime, "mine");
     follow(

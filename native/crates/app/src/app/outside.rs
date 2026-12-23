@@ -31,6 +31,8 @@ use super::{App, Main, Phase, Screen};
 const WAKE: WakeKey = WakeKey::new(69);
 /// The wake-up that ends the half second after a link moved the window.
 const MOVED: WakeKey = WakeKey::new(97);
+/// The wake-up that ends the half second after a question came.
+const ASKED: WakeKey = WakeKey::new(98);
 /// How long a target waits for a server that is there, and a page for its folder to be listed.
 const PATIENCE: Millis = 30_000;
 /// How long `talia app` waits for a server: less than it is given to be answered at all.
@@ -125,6 +127,8 @@ pub struct State {
     unread: HashMap<String, String>,
     /// A link has just moved the window.
     moved: Moment,
+    /// A question has just come to the front.
+    asked: Moment,
 }
 
 /// The half second after something came under the person's hands.
@@ -471,10 +475,11 @@ pub(super) fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     let changed = open_waiting(app, now, tx);
     // The keyboard does not stay where a link brought something else: what was being typed is
     // not typed into it, and a Return on its way does not send it.
-    if let Some(main) = app.main_mut()
-        && main.outside.moved.tick(now, tx, MOVED)
-    {
-        tx.blur();
+    if let Some(main) = app.main_mut() {
+        if main.outside.moved.tick(now, tx, MOVED) {
+            tx.blur();
+        }
+        main.outside.asked.tick(now, tx, ASKED);
     }
     changed
 }
@@ -572,6 +577,12 @@ impl Main {
         self.outside.moved.running()
     }
 
+    /// Whether this message asks about a link and has only just come: a press that was under way
+    /// is not one on its button.
+    pub(super) fn just_asked(&self, id: u64) -> bool {
+        self.outside.question == Some(id) && self.outside.asked.running()
+    }
+
     /// Whether the message field holds what a link wrote and the person has not touched since.
     /// Return does not send that.
     #[must_use]
@@ -625,6 +636,7 @@ impl Main {
         yes: &str,
         then: impl FnOnce(&mut Main, &mut Tx) + 'static,
     ) {
+        self.outside.asked.start();
         // The one that stands comes to the front again and says that the other was not taken.
         let standing = self.outside.question.take();
         if let Some(mut asked) = standing.and_then(|id| self.notices.stack.remove(id)) {

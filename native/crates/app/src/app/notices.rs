@@ -189,6 +189,9 @@ impl Main {
 
     /// The button of a message was pressed.
     pub(crate) fn press_notice(&mut self, id: u64, tx: &mut Tx) {
+        if self.just_asked(id) {
+            return;
+        }
         let run = self
             .notices
             .stack

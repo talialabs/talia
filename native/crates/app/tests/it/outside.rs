@@ -200,8 +200,22 @@ fn says(runtime: &Runtime<App>, words: &str) -> bool {
     texts.any(|one| one.text.as_deref().is_some_and(|text| text.contains(words)))
 }
 
-/// Presses the button of the message that has one.
+/// The person takes a moment to read: a clock that stands goes past the half second in which
+/// nothing a link brought takes a press or a key.
+fn rest(runtime: &mut Runtime<App>) {
+    LATER.set(LATER.get() + 600);
+    runtime.update(|_, _| ());
+    settle(runtime);
+}
+
+/// Reads the question and presses the button of the message that has one.
 fn answer(runtime: &mut Runtime<App>) {
+    rest(runtime);
+    press(runtime);
+}
+
+/// Presses it at once.
+fn press(runtime: &mut Runtime<App>) {
     let all = runtime.elements();
     let button = { all.iter() }
         .find(|one| !one.exiting && one.path.ends_with("/content/words/actions/action"))
