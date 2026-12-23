@@ -71,7 +71,8 @@ export default {
     chmodSync(join(bin, "glab"), 0o755);
 
     await t.connect();
-    const shell = await t.subscribe("shell", "orchestration.subscribeShell", SHELL);
+    // Only watched: which changes share one update is chance.
+    const shell = await t.subscribe("shell", "orchestration.subscribeShell", SHELL, { recorded: false });
     await shell.waitFor(synchronized, "synchronized");
     const projectId = await createProject(t);
     await shell.waitFor((item) => JSON.stringify(item).includes('"provider":"gitlab"'), "the repository's forge");
