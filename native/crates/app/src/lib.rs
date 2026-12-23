@@ -194,6 +194,7 @@ mod pin_view;
 pub mod plan;
 mod preferences_scenes;
 mod preferences_view;
+mod pressure_view;
 pub mod printed;
 mod project_mark;
 pub mod project_menu;
@@ -914,6 +915,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(floating.into_iter().flatten())
         .children(talk.map(|_| panel::toggle(look, width, expanded)))
         .children(plan::overlays(app, main, dark))
+        .children(pressure_view::overlays(app, main, dark))
         .children(quotes_view::toolbar(look, main, cx))
         .children(quotes_view::popover(look, main))
         .children(viewer_view::view(look, main))

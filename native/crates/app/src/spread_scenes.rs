@@ -102,6 +102,38 @@ pub(crate) fn spread(app: &mut App, dark: bool) {
     });
 }
 
+/// "Desk" is overloaded, and its heaviest agents are one of a thread and one that several share.
+/// With `both`, "Tower" is overloaded as well.
+pub(crate) fn pressure(app: &mut App, dark: bool, both: bool) {
+    spread(app, dark);
+    let strained = |name: &str, thread: Option<&str>| {
+        let mut config = config(name);
+        config["environment"]["capabilities"] = json!({"threadForceStop": true});
+        let mut agents = vec![json!(
+            {"threadId": null, "agent": "codex", "memoryBytes": 734_003_200, "cpuCores": 1}
+        )];
+        agents.splice(
+            0..0,
+            thread.map(|thread| {
+                json!({"threadId": thread, "agent": "claude",
+                    "memoryBytes": 3_221_225_472_u64, "cpuCores": 3.5})
+            }),
+        );
+        config["hostPressure"] = json!({"memory": "none", "cpu": "severe", "io": "none",
+            "disk": "none", "diskFreeBytes": null, "heaviestAgents": agents,
+            "severeSince": {"cpu": 1_000}});
+        config
+    };
+    if let Some(main) = app.main_mut() {
+        let thread = main.view.shell.threads.first().map(|row| row.id.clone());
+        main.view.connection = Connection::Connected { failures: 0 };
+        main.set_config(&strained("Desk", thread.as_deref()));
+    }
+    if both && let Some(main) = app.screen_of_mut("env-tower") {
+        main.set_config(&strained("Tower", None));
+    }
+}
+
 /// The list of machines open, while their load is asked.
 pub(crate) fn menu(app: &mut App, dark: bool) {
     spread(app, dark);

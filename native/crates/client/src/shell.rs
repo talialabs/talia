@@ -203,6 +203,9 @@ pub struct ThreadRow {
     pub handoff: Option<Arc<crate::handoff::Handoff>>,
     /// The machine it was moved from, while it is not yet a normal thread here.
     pub adopt_from: Option<String>,
+    /// The server would refuse a move of it: a run is held back, or it came over a link below
+    /// full access.
+    pub move_blocked: bool,
     /// The name of its server, where a list is of more than one; the palette searches it.
     pub server_name: Option<String>,
     /// What the thread's row says still runs. None while a run is live, when the row leaves it
@@ -303,6 +306,7 @@ impl ThreadRow {
             handoff: None,
             group: None,
             adopt_from: None,
+            move_blocked: false,
             server_name: None,
             pinned: false,
             unsettled_at: None,
@@ -861,6 +865,8 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         handoff: thread.handoff.clone().map(Arc::new),
         adopt_from: crate::handoff::awaits_adoption(&thread.id, thread.link_origin.as_ref())
             .map(str::to_owned),
+        move_blocked: thread.handoff_blocked
+            || (thread.link_origin.as_ref()).is_some_and(crate::handoff::LinkOrigin::fenced),
         server_name: None,
         id: thread.id.clone(),
         title: thread.title.clone(),

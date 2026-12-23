@@ -243,6 +243,9 @@ pub struct Thread {
     pub pull_requests: Vec<crate::thread_pulls::Link>,
     pub linked_pull_request: Option<crate::commits::pulls::Linked>,
     pub handoff: Option<crate::handoff::Handoff>,
+    /// A run of it is held back, so that it cannot be moved now.
+    #[serde(deserialize_with = "or_default")]
+    pub handoff_blocked: bool,
     /// Set where an agent of a linked machine started it.
     pub link_origin: Option<crate::handoff::LinkOrigin>,
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
