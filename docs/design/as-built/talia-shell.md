@@ -59,13 +59,14 @@ events with and without deltas and compact form.
   restart empties, so it sends a snapshot more often.
 - When events were deleted, or more than 1,000 behind, a subagent's row is sent also
   when only its transcript changed.
+- Project changes come from their own feed, which reads the log after a commit,
+  so it can be behind the threads' (or ahead). The client ignores what is not
+  newer than what it has, so an item that would come too late goes out as a fresh
+  snapshot instead (`View::needs_snapshot`). Upstream has one feed and needs none.
 
 ## What is missing
 
 - Awareness and pull request snapshots.
-- Project changes come from their own feed, which reads the log after a commit.
-  One that is read only after a newer thread change went out is skipped by the
-  client, which ignores older sequences. Upstream has one feed.
 - `getWorktreeThreadIds` is in `talia-vcs`, beside the removal of worktrees.
 - The keys of the snapshot's objects are not in upstream's order (`projects`
   comes before `threads`, and a compact row's keys are moved about). Nothing reads

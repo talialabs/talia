@@ -29,7 +29,6 @@ use talia_native_client::{Action, Call, NOT_REACHED};
 
 use super::Main;
 use super::notices::Notice;
-use crate::thread::SCROLL;
 
 #[derive(Default)]
 pub struct State {
@@ -38,7 +37,7 @@ pub struct State {
     pub menu: Option<Menu>,
     /// The window is not the one the user is at.
     pub(super) away: bool,
-    row_menu: Option<menu::RowMenu>,
+    pub(super) row_menu: Option<menu::RowMenu>,
     rename: Option<menu::Rename>,
     /// "Custom snooze" while it is open.
     snooze_form: Option<snooze_form::Form>,
@@ -506,7 +505,7 @@ impl Main {
         self.notice = None;
         self.doubts.remove(&id);
         self.threads.menu = None;
-        tx.scroll_to_bottom(SCROLL);
+        tx.scroll_to_bottom(self.scroll_key());
         if pictures.is_empty() {
             self.send_launch(launch, json!([]));
             return;

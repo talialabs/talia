@@ -1,7 +1,12 @@
 //! Cloning against what upstream's server answered (`record.sh clone`), and the
 //! lookup of a GitHub repository against a local server in GitHub's place.
 
+use std::ffi::OsString;
+use std::sync::Arc;
+
 use serde_json::{Value, json};
+use talia_git::{GitDriver, GitSettings};
+use talia_prims::{SystemClock, SystemRandom, Uuids};
 use talia_pull_requests::Repositories;
 
 use crate::branch::{git, git_driver};
@@ -99,5 +104,34 @@ async fn a_github_repository_is_looked_up_by_name() -> anyhow::Result<()> {
 
     let error = repositories.lookup(&asked("a/b/c/d")).await.unwrap_err();
     assert_eq!(error["detail"], "Repositories are named owner/name.");
+    Ok(())
+}
+
+/// An ssh that answers nothing: the clock is paused, so the two minutes pass at
+/// once.
+#[tokio::test(start_paused = true)]
+async fn a_clone_that_runs_out_of_time_says_so() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    let home = fake.dir.path().to_owned();
+    let environment = [
+        ("PATH", "/usr/bin:/bin".into()),
+        ("HOME", home.clone().into_os_string()),
+        ("GIT_CONFIG_NOSYSTEM", "1".into()),
+        ("GIT_SSH_COMMAND", "sleep 60 #".into()),
+        ("GIT_SSH_VARIANT", "simple".into()),
+    ];
+    let environment = environment.map(|(name, value): (&str, OsString)| (name.into(), value));
+    let uuids = Uuids::new(Arc::new(SystemRandom), Arc::new(SystemClock::new()));
+    let git = GitDriver::new(
+        GitSettings::new(environment.into_iter().collect()),
+        Arc::new(uuids),
+    );
+    let repositories = Repositories::new(git, fake.github(), home.clone(), home.clone(), None);
+    let asked = json!({
+        "remoteUrl": "git@host.invalid:a/b.git",
+        "destinationPath": home.join("there").to_string_lossy(),
+    });
+    let error = repositories.clone_repository(&asked).await.unwrap_err();
+    assert_eq!(error["detail"], "The clone timed out after 2m.");
     Ok(())
 }

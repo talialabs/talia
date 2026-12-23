@@ -79,6 +79,16 @@ pub(crate) fn lock_path(index: &Path) -> PathBuf {
     path.into()
 }
 
+/// A private copy of the index, removed however the refresh ends: a caller
+/// that is aborted drops it half way.
+struct Scratch(PathBuf);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 /// Copies `index` to `copy`, keeping its time: a newer one can make git trust
 /// racily clean entries.
 fn copy_index(index: &Path, copy: &Path) -> io::Result<()> {
@@ -123,16 +133,14 @@ impl GitDriver {
         let number = state.copies.fetch_add(1, Ordering::Relaxed) + 1;
         let mut copy = index.as_os_str().to_owned();
         copy.push(format!(".talia-refresh-{}-{number}", std::process::id()));
-        let copy = PathBuf::from(copy);
-        if let Err(error) = copy_index(index, &copy) {
+        let copy = Scratch(PathBuf::from(copy));
+        if let Err(error) = copy_index(index, &copy.0) {
             tracing::debug!(%error, "could not copy the index to refresh it");
-            let _ = std::fs::remove_file(&copy);
             return Saved::Refreshed;
         }
-        if let Err(error) = self.refresh_copy(cwd, env, index, &copy, original).await {
+        if let Err(error) = self.refresh_copy(cwd, env, index, &copy.0, original).await {
             tracing::debug!(%error, "failed to save the refreshed index");
         }
-        let _ = std::fs::remove_file(&copy);
         Saved::Refreshed
     }
 
