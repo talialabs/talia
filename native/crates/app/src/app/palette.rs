@@ -24,8 +24,8 @@ use super::palette_rest::LAYOUT;
 use super::preferences::page_of;
 use super::settings::Page as Settings;
 use super::threads::menu::Copied;
-use crate::right_panel::beside;
 use super::*;
+use crate::right_panel::beside;
 
 /// The wake of the palette's wait before it searches messages.
 pub(crate) const WAKE: WakeKey = WakeKey::new(35);
@@ -512,10 +512,18 @@ impl Main {
         };
         vec![
             (Page::NewThreadIn, "New thread in...", projects),
-            (Page::Appearance, "Change appearance", appearance_offers(appearance)),
+            (
+                Page::Appearance,
+                "Change appearance",
+                appearance_offers(appearance),
+            ),
             (Page::Snooze, "Snooze", times),
             (Page::CopyOther, "Copy other", self.copy_offers()),
-            (Page::OpenBeside, "Open beside\u{2026}", self.beside_offers()),
+            (
+                Page::OpenBeside,
+                "Open beside\u{2026}",
+                self.beside_offers(),
+            ),
             (Page::Layout, "Layout\u{2026}", self.layout_offers()),
         ]
     }
@@ -545,7 +553,11 @@ impl Main {
         let mut projects = self.view.shell.projects.iter();
         let project = projects.find(|one| one.id == project)?;
         let pinned = project.pinned;
-        let words = if pinned { "Unpin project" } else { "Pin project" };
+        let words = if pinned {
+            "Unpin project"
+        } else {
+            "Pin project"
+        };
         let command = Command::PinProject(project.id.clone(), !pinned);
         let terms = ["pin", "unpin", "project", "favorite"];
         Some(action(command, words, &terms).under(title))
@@ -670,7 +682,11 @@ impl Main {
         let free = !self.panes_covered();
         for (back, title, keys) in [
             (false, "Focus Next Workspace Area", "workspace.focusNext"),
-            (true, "Focus Previous Workspace Area", "workspace.focusPrevious"),
+            (
+                true,
+                "Focus Previous Workspace Area",
+                "workspace.focusPrevious",
+            ),
         ] {
             if free {
                 let terms = [title, "accessibility", "navigation", "focus", "F6"];

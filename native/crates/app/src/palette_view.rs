@@ -7,8 +7,8 @@ use talia_native_client::threads::actions::RowAction;
 use talia_native_client::time::Millis;
 
 use crate::app::pages::Page as Shown;
-use crate::app::threads::Menu;
 use crate::app::palette::{Command, Entry, Page, Shape};
+use crate::app::threads::Menu;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::{browse_view, composer, find_view, icons, right_panel, sidebar};
@@ -84,8 +84,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     if !matches!(
         command,
         Command::Settings(_) | Command::Setting(_) | Command::Appearance(_)
-    )
-        && main.settings_page().is_some()
+    ) && main.settings_page().is_some()
     {
         main.close_settings();
     }

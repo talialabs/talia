@@ -40,7 +40,10 @@ pub enum ShellItem {
     #[serde(rename = "cursor")]
     Cursor { sequence: i64 },
     #[serde(rename = "project.updated")]
-    ProjectUpdated { sequence: i64, project: Box<Project> },
+    ProjectUpdated {
+        sequence: i64,
+        project: Box<Project>,
+    },
     #[serde(rename = "project.removed", rename_all = "camelCase")]
     ProjectRemoved { sequence: i64, project_id: String },
     #[serde(rename = "thread.updated")]

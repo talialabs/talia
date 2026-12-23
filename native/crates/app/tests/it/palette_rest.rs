@@ -30,7 +30,10 @@ const PRESENT: &[(&str, &str)] = &[
     ("action:open-file-picker", "Go to file"),
     ("action:search-project-contents", "Search project contents"),
     ("action:add-project", "Add project"),
-    ("action:workspace-focus:${direction}", "Focus Next Workspace Area"),
+    (
+        "action:workspace-focus:${direction}",
+        "Focus Next Workspace Area",
+    ),
     ("action:project-pin", "Pin project"),
     ("action:pull-requests", "Open pull requests"),
     ("action:issues", "Open issues"),

@@ -33,7 +33,11 @@ pub(super) const LAYOUT: &[(&str, &str, &[&str])] = &[
     ("layout.moveDown", "Move pane down", &["swap"]),
     ("layout.focusFirstColumn", "Focus first column", &[]),
     ("layout.focusLastColumn", "Focus last column", &[]),
-    ("layout.cycleColumnWidth", "Column width \u{2153} \u{bd} \u{2154}", &["resize"]),
+    (
+        "layout.cycleColumnWidth",
+        "Column width \u{2153} \u{bd} \u{2154}",
+        &["resize"],
+    ),
     ("layout.pullLeft", "Pull pane into the left column", &[]),
     ("layout.pullRight", "Push pane out to its own column", &[]),
 ];

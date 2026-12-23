@@ -174,15 +174,21 @@ pub fn repository(identity: &Identity) -> Option<String> {
     if known.is_none_or(|kind| kind == "unknown") {
         return None;
     }
-    let key = identity.origin.as_ref().map_or("", |one| &one.canonical_key);
+    let key = identity
+        .origin
+        .as_ref()
+        .map_or("", |one| &one.canonical_key);
     let key = if key.is_empty() {
         &identity.canonical_key
     } else {
         key
     };
-    let (host, path) = key.to_lowercase().split_once('/').map(|(a, b)| (a.to_owned(), b.to_owned()))?;
-    let plain = path.split('/').count() >= 2
-        && { path.split('/') }.all(|one| !one.chars().all(|letter| letter == '.'));
+    let (host, path) = key
+        .to_lowercase()
+        .split_once('/')
+        .map(|(a, b)| (a.to_owned(), b.to_owned()))?;
+    let plain = path.split('/').count() >= 2 && { path.split('/') }
+        .all(|one| !one.chars().all(|letter| letter == '.'));
     if !plain {
         return None;
     }
@@ -217,7 +223,9 @@ fn trim_message(words: &str) -> String {
 
 /// Something is left of the prompt once what cannot be seen is gone (`sanitizeLinkedPrompt`).
 fn carries(prompt: &str) -> bool {
-    prompt.chars().any(|letter| !space(letter) && !hidden(letter))
+    prompt
+        .chars()
+        .any(|letter| !space(letter) && !hidden(letter))
 }
 
 /// The characters a reader of a link would not see, the joiner of two signs among them.
