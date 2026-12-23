@@ -7,6 +7,7 @@ use rune::Pixels;
 use rune::image::ImageLimits;
 use serde_json::Value;
 use talia_native_client::attached::{Decoded, File, Source};
+use talia_native_client::file_link::Target;
 use talia_native_client::retry::{self, Failed};
 use talia_native_client::thread::Kind;
 use talia_native_client::{Call, NOT_REACHED, Refusal, attached, commands, file_link};
@@ -33,6 +34,8 @@ pub enum Opened {
     Loading,
     Ready {
         lines: Arc<[String]>,
+        /// The same as it came.
+        text: Arc<str>,
         /// Only the beginning of a large file came.
         truncated: bool,
     },
@@ -310,9 +313,16 @@ impl Main {
         let Some(target) = file_link::target(href, &cwd) else {
             return false;
         };
+        self.open_file(cwd, target);
+        true
+    }
+
+    /// Shows a file of the folder `cwd` in the panel, at the line it is named with.
+    pub(super) fn open_file(&mut self, cwd: String, target: Target) {
+        // Read again: the agent may have changed it since.
+        self.conversation.files.remove(&(cwd, target.path.clone()));
         self.reread_at(&target.path, target.line);
         self.open_surface(Surface::File(target.path));
-        true
     }
 
     /// Before a file is opened: it is read again (the agent may have changed it), and shown at
@@ -330,6 +340,9 @@ impl Main {
 
     /// Reads the file of the tab that is shown, if it is not here.
     pub(super) fn load_shown_file(&mut self) {
+        if self.follow_file_tools() {
+            return;
+        }
         let Some(Surface::File(path)) = self.surface() else {
             return;
         };
@@ -361,11 +374,13 @@ impl Main {
         let opened = match file_link::contents(answer) {
             Some((contents, truncated)) => Opened::Ready {
                 lines: contents.lines().map(str::to_owned).collect(),
+                text: contents.into(),
                 truncated,
             },
             None => Opened::Failed("The file cannot be read.".to_owned()),
         };
         self.conversation.files.insert(key, opened);
+        self.load_markdown_pictures();
     }
 
     pub(super) fn forget_file(&mut self, path: &str) {
