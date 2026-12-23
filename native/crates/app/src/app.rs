@@ -102,6 +102,7 @@ pub mod group_icon;
 pub mod sign_in;
 pub mod snooze_options;
 pub mod spread;
+pub mod ssh;
 pub mod starts;
 pub mod tabs;
 pub mod terminal;
@@ -236,6 +237,7 @@ pub struct App {
     pub(crate) dragging: drag::State,
     /// New threads spread by load.
     spread: spread::State,
+    pub ssh: ssh::State,
 }
 
 pub enum Screen {
@@ -546,6 +548,7 @@ impl App {
             quitting: None,
             groups: thread_groups::Groups::default(),
             spread: spread::State::default(),
+            ssh: ssh::State::default(),
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
             downloads: None,
@@ -702,11 +705,17 @@ impl App {
     }
 
     /// A screen for this session, connecting.
-    fn connected(&self, session: Session, restore: bool) -> std::io::Result<Box<Main>> {
+    fn connected(&mut self, mut session: Session, restore: bool) -> std::io::Result<Box<Main>> {
         let waker = self.waker.clone();
         let environment = session.label.clone();
+        // One saved over SSH is reached through its door here, and is no server of this computer.
+        let saved = session.clone();
+        if talia_native_client::ssh::over_ssh(&session.origin) {
+            session.origin = self.ssh_door(&session.environment_id)?;
+        } else {
+            self.ssh_unlink(&session.environment_id);
+        }
         let origin = session.origin.clone();
-        let session_of = session.clone();
         let environment_id = session.environment_id.clone();
         let client = Client::start_keeping(session, self.store.clone(), move || {
             if let Some(waker) = &waker {
@@ -716,7 +725,7 @@ impl App {
         let mut main = Main::new(Server::Live(client));
         main.environment = environment;
         main.origin.clone_from(&origin);
-        main.sign_in = sign_in::State::at(&origin);
+        main.sign_in = sign_in::State::at(&saved.origin);
         main.quotes.environment.clone_from(&environment_id);
         main.load_scope(self.store.clone(), environment_id.clone());
         main.load_tidy(self.store.clone(), Arc::clone(&self.tidy));
@@ -729,10 +738,10 @@ impl App {
         main.load_issue_views(self.store.clone());
         main.load_pull_views(self.store.clone());
         main.load_pull_drafts(self.store.clone(), environment_id.clone());
-        let chosen = self.store.voice_choice(&session_of.environment_id);
+        let chosen = self.store.voice_choice(&saved.environment_id);
         let microphone = self.microphone.clone();
         main.dictation = dictation::State::of(
-            &session_of,
+            &saved,
             microphone,
             self.waker.clone(),
             chosen,
@@ -976,6 +985,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     }
     app.flush_parked();
     app.keep_before_quit();
+    app.ssh.shut();
     app.stop_here();
 }
 
@@ -1025,6 +1035,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= crate::sign_in_view::open_waiting(app, tx);
     changed |= crate::media::open_checked(app, tx);
     changed |= app.spread_tick(tx);
+    changed |= app.ssh_tick(tx);
     let now = (app.clock)();
     changed |= app.follow_pull_timeline(now);
     changed |= app.machines.wake_parked(now);
