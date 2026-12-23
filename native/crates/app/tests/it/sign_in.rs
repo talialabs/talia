@@ -746,7 +746,7 @@ fn open_terminal_of_the_notice_opens_one_in_the_folder_of_a_new_thread() {
     assert!(project && !folder.is_empty(), "{folder:?}");
 
     let opened = |runtime: &Runtime<App>| {
-        let actions = actions(runtime).into_iter();
+        let actions = actions(runtime).iter();
         let opened = actions.filter_map(|action| match action {
             Action::Call { call, .. } if call.method == "terminal.open" => {
                 Some(call.payload.clone())
