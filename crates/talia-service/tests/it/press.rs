@@ -250,6 +250,14 @@ fn waiting(machine: &Machine) -> bool {
     apps(machine).join(".waiting").exists()
 }
 
+/// The same on a Mac, but for the name of the package.
+async fn mac() -> Machine {
+    let mut machine = fetch::with_release(Machine::mac());
+    machine.run(machine.install()).await.unwrap();
+    hub("0.2.0").serve(&mut machine);
+    machine
+}
+
 /// Release 0.1.0 as the service, and 0.2.0 at GitHub.
 async fn machine() -> Machine {
     let mut machine = fetch::machine().await;
@@ -371,6 +379,66 @@ async fn the_program_outside_is_a_unit_of_its_own_and_knows_only_the_id() {
              --setenv=PATH={path} -- {home}/.local/share/talia-apps/1111111/talia service \
              finish-update {id}"
         )
+    );
+}
+
+/// launchd has no unit of its own for that: a job from a file with the logs.
+#[tokio::test]
+async fn on_a_mac_a_job_of_its_own_does_it() {
+    let machine = mac().await;
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    server.update(&machine).await.1.unwrap();
+    assert_eq!(installed(&machine), "2222222");
+    let id = journal(&machine)["id"].as_str().unwrap().to_owned();
+    let next = Server::of(&machine).await;
+    assert_eq!(next.updates().outcome().unwrap()["status"], "committed");
+
+    // As Apple's own reader of these files has it.
+    let read = std::process::Command::new("python3")
+        .args([
+            "-I",
+            "-c",
+            "import json, plistlib, sys; print(json.dumps(plistlib.load(open(sys.argv[1], 'rb'))))",
+        ])
+        .arg(machine.bin().join("update.plist"))
+        .output()
+        .unwrap();
+    let job: Value = serde_json::from_slice(&read.stdout).unwrap();
+    let home = machine.home().display().to_string();
+    let log = format!("{home}/.talia/userdata/logs/update.log");
+    assert_eq!(
+        job,
+        json!({
+            "Label": "dev.talialabs.talia.update",
+            "ProgramArguments": [
+                format!("{home}/.local/share/talia-apps/1111111/talia"),
+                "service", "finish-update", id,
+            ],
+            "EnvironmentVariables": { "PATH": machine.bin() },
+            "WorkingDirectory": home,
+            "RunAtLoad": true,
+            "KeepAlive": { "SuccessfulExit": false },
+            "ProcessType": "Interactive",
+            "StandardOutPath": log,
+            "StandardErrorPath": log,
+        })
+    );
+
+    let machine = mac().await;
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    machine.set("bad", "talia-app");
+    server.update(&machine).await.1.unwrap();
+    // Neither starts, by this script: the reason names both.
+    let why = journal(&machine);
+    assert_eq!(why["status"], "failed", "{why}");
+    assert!(
+        why["reason"]
+            .as_str()
+            .unwrap()
+            .contains("does not start any more either"),
+        "{why}"
     );
 }
 

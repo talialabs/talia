@@ -1930,6 +1930,11 @@ mod tests {
                 yes: true
             }))
         );
+        let finish = |id: &str| Ok(talia_service::Command::Finish(id.to_owned()));
+        assert_eq!(read("service finish-update 0a-1"), finish("0a-1"));
+        for wrong in ["", " a b", " ../a", " --id"] {
+            assert!(read(&format!("service finish-update{wrong}")).is_err());
+        }
         assert_eq!(read("install"), Ok(talia_service::Command::AddCommand));
         let remove = |yes| Ok(talia_service::Command::RemoveAll { yes });
         assert_eq!(read("uninstall"), remove(false));

@@ -260,7 +260,11 @@ pub fn hub(version: &str) -> Hub {
 
 /// A machine with version 0.1.0 installed, of commit 1111111.
 pub fn machine_without_service() -> Machine {
-    let mut machine = Machine::new();
+    with_release(Machine::new())
+}
+
+/// The same on this machine.
+pub fn with_release(mut machine: Machine) -> Machine {
     std::fs::remove_dir_all(app(&machine)).unwrap();
     let old = machine.home().join(".local/share/talia-apps/1111111");
     of_release(&package(&old, "1111111"), "0.1.0");

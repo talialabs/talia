@@ -87,6 +87,20 @@ mv "$here/handed.half" "$here/handed"
 const LAUNCHCTL: &str = r#"#!/bin/sh
 here=$(dirname "$0")
 echo "$*" >> "$here/calls"
+case "$1 $2 $3" in
+  # The job that finishes an update, which the tests do.
+  "print gui/1000/dev.talialabs.talia.update "*)
+    if [ -e "$here/update-job" ]; then cat "$here/update-job"; exit; fi
+    echo "Could not find service" >&2; exit 113 ;;
+  "bootout gui/1000/dev.talialabs.talia.update "*)
+    if [ -e "$here/update-job" ]; then rm "$here/update-job"; exit; fi
+    echo "Boot-out failed: 3: No such process" >&2; exit 3 ;;
+  "bootstrap gui/1000 "*/update.plist)
+    printf 'x = {\n\tstate = running\n\truns = 1\n\tpid = 7\n}\n' > "$here/update-job"
+    cp "$3" "$here/update.plist"
+    sed -n '/finish-update/{n;s|.*<string>\(.*\)</string>.*|\1|p}' "$3" | { IFS= read -r id; printf %s "$id"; } > "$here/handed.half"
+    mv "$here/handed.half" "$here/handed"; exit ;;
+esac
 case "$1" in
   print)
     if [ -e "$here/no-bus" ]; then echo "Could not find domain for user gui: 1000" >&2; exit 112; fi
