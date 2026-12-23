@@ -26,7 +26,7 @@ values upstream's own code wrote. A scenario is one of `parity/scenarios/`.
 | 1433 | a steer whose speed Codex refuses | same (turns.rs) |
 | 1469 | a steer is pending until Codex records it (…) | same (turns.rs) |
 | 1569 | a plan cut off by a Stop | same (turns.rs) |
-| 1611 | a turn id of an earlier run (2) | **repaired** (turns.rs): the run went on in the old turn |
+| 1611 | a turn id of an earlier run (2) | **repaired** (turns.rs): the run went on in the old turn. **Different** on purpose: the old turn is stopped before the new one is sent |
 | 1885 | a Stop of a queued turn waits for its start | **repaired** (turns.rs): with a goal that Codex did not pause, the person waited eleven seconds instead of ten |
 | 1974 | a Stop while the start is given up | same (turns.rs) |
 | 3738 | retries after overload and late interrupts (16) | same (`it/again.rs`) |

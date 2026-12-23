@@ -295,6 +295,10 @@ Every case of upstream's tests, with the test that shows it, is in
 
 ## Deliberate differences
 
+- A turn that an earlier run left open (a Stop came before the server had read that
+  the turn began) is stopped before the next one is sent (`end_orphan`,
+  `session/turns.rs`), as `talia-claude` does. Upstream sends the new turn beside
+  it, Codex answers with the old one, and every later message is refused.
 - The texts Codex gets leave out what speaks of MCP tools talia does not have.
 - `parity/ignored.tsv` leaves out these texts and the `durationMs` of steps.
 

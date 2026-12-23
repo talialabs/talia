@@ -198,35 +198,70 @@ async fn a_plan_that_is_cut_off_is_interrupted() {
 }
 
 // 1611
+//
+// Upstream sends the new turn beside the old one; talia stops the old one first,
+// which no run waits for any more. `is_stopped` is whether Codex ends it in time.
 #[tokio::test]
 async fn a_turn_of_an_earlier_run_is_no_new_one() {
-    for is_over_before in [true, false] {
+    for is_stopped in [true, false] {
         let mut play = Play::new().await;
         play.start("work", "reused").await;
         let again = starts(&play, play.input("again"));
-        let id = soon(play.codex.asked("turn/start")).await;
-        if is_over_before {
-            play.ends("native", "reused", "completed", Value::Null)
+        let interrupted = json!({ "threadId": "native", "turnId": "reused" });
+        let asked = soon(play.codex.takes("turn/interrupt", json!({}))).await;
+        assert_eq!(asked, interrupted);
+        if is_stopped {
+            play.ends("native", "reused", "interrupted", Value::Null)
                 .await;
+        } else {
+            settle().await;
+            play.passes(10_000).await;
         }
+        let id = soon(play.codex.asked("turn/start")).await;
         let answer = json!({ "id": id, "result": answer("reused", json!(1)) });
         play.codex.say(answer).await;
         settle().await;
-        if !is_over_before {
-            play.ends("native", "reused", "completed", Value::Null)
-                .await;
-        }
         let error = soon(again).await.unwrap().unwrap_err();
         let AdapterError::TurnStart { cause, .. } = &error else {
             panic!("{error:?}");
         };
         let cause = format!("{cause:?}");
         assert!(cause.contains("belonging to an earlier run"), "{cause}");
-        assert_eq!(ends(&mut play).await, ["completed"]);
+        if !is_stopped {
+            play.ends("native", "reused", "interrupted", Value::Null)
+                .await;
+        }
+        assert_eq!(ends(&mut play).await, ["interrupted"]);
         play.start("third", "other").await;
         play.ends("native", "other", "completed", Value::Null).await;
-        assert_eq!(ends(&mut play).await, ["completed", "completed"]);
+        assert_eq!(ends(&mut play).await, ["interrupted", "completed"]);
     }
+}
+
+/// Nobody stopped the turn before, but its run is over: the next turn of the
+/// thread ends it and runs, however often.
+#[tokio::test]
+async fn a_turn_nobody_ended_does_not_refuse_the_next() {
+    let mut play = Play::new().await;
+    play.start("first", "turn 1").await;
+    for round in 2..5 {
+        let before = format!("turn {}", round - 1);
+        let next = format!("turn {round}");
+        let started = starts(&play, play.input(&next));
+        let asked = soon(play.codex.takes("turn/interrupt", json!({}))).await;
+        assert_eq!(asked["turnId"], before.as_str());
+        play.ends("native", &before, "interrupted", Value::Null)
+            .await;
+        play.begins(&next).await;
+        soon(started).await.unwrap().unwrap();
+    }
+    play.ends("native", "turn 4", "completed", Value::Null)
+        .await;
+    let ended = ends(&mut play).await;
+    assert_eq!(
+        ended,
+        ["interrupted", "interrupted", "interrupted", "completed"]
+    );
 }
 
 // 1885

@@ -45,6 +45,36 @@ impl Shared {
         Ok(input)
     }
 
+    /// Stops a turn of an earlier run that is still open here: a Stop can end a
+    /// run before the server has read that its turn began. Codex answers a
+    /// prompt during a turn with that turn, which refuses every later message.
+    /// Upstream refuses too; here the thread goes on.
+    async fn end_orphan(self: &Arc<Self>, input: &StartTurn) {
+        let message = &input.message;
+        // What Codex begins by itself goes on with a turn, not after it.
+        if message.created_by == "agent" && message.creation_source == "provider" {
+            return;
+        }
+        let Some(native) = super::native_id(&input.provider_thread) else {
+            return;
+        };
+        let (turn, roots, targets) = {
+            let events = &mut self.lock().events;
+            let Some(turn) = events.left_open(native, input) else {
+                return;
+            };
+            let (roots, targets) = events.stopping(&turn, &input.provider_thread.id, false, &[]);
+            (turn, roots, targets)
+        };
+        tracing::warn!(%turn, "Codex still had the turn of an earlier run; it is stopped");
+        match self.stop_all(roots, targets).await {
+            Ok(true) => {}
+            // The new turn is refused if Codex answers it with this one.
+            Ok(false) => tracing::warn!(%turn, "Codex did not end it in time"),
+            Err(error) => tracing::warn!(%turn, ?error, "Codex refused to end it"),
+        }
+    }
+
     /// `startTurn`.
     pub(super) async fn start(self: &Arc<Self>, turn: StartTurn) -> Result<(), Failed> {
         let goes_on = turn.restart_continuation_of.is_some() || turn.resume;
@@ -55,6 +85,7 @@ impl Shared {
         }
         self.check_retired()?;
         let native = required_native_id(&turn.provider_thread)?.to_owned();
+        self.end_orphan(&turn).await;
         let has_goal = self.continues_load(&turn, &native).await?;
         if !goes_on && self.wakes_goal(&turn, &native).await? {
             let input = self.input(&turn.message).await?;
@@ -91,6 +122,7 @@ impl Shared {
     /// `compactThread`: Codex starts a turn of its own for it.
     pub(super) async fn compact(self: &Arc<Self>, turn: StartTurn) -> Result<(), Failed> {
         let native = required_native_id(&turn.provider_thread)?.to_owned();
+        self.end_orphan(&turn).await;
         self.adopt(&native, &turn.thread_id);
         let turn = Arc::new(turn);
         {
