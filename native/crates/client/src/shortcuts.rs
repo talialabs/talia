@@ -3,6 +3,8 @@
 //! the conditions they hold under, and how a key is matched on other layouts. The answers are
 //! recorded from the web app's own code (`tests/upstream/keys.mjs`), as are the defaults.
 
+pub mod page;
+
 use std::sync::OnceLock;
 
 use serde_json::Value;

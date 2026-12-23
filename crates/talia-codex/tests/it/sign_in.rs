@@ -1,8 +1,9 @@
 //! Codex's own sign-in to an MCP server, with its callback page played by the
 //! test.
 
+use std::cell::RefCell;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Once};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -208,12 +209,17 @@ async fn unloaded(codex: &mut Codex, method: &str) {
     codex.say(json!({ "id": id, "error": error })).await;
 }
 
-#[derive(Clone, Default)]
-struct Log(Arc<Mutex<Vec<u8>>>);
+thread_local! {
+    /// What the test of this thread logged.
+    static LOGGED: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+struct Log;
 
 impl std::io::Write for Log {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(bytes);
+        // A thread that ends can still log when this is gone.
+        let _ = LOGGED.try_with(|logged| logged.borrow_mut().extend_from_slice(bytes));
         Ok(bytes.len())
     }
 
@@ -222,12 +228,23 @@ impl std::io::Write for Log {
     }
 }
 
+/// Keeps what is logged from now on. For all threads: with a subscriber of one
+/// thread, a test on another that is first at a log line switches the line off
+/// for good.
+fn keep_log() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let subscriber = tracing_subscriber::fmt().with_writer(|| Log).finish();
+        tracing::subscriber::set_global_default(subscriber).unwrap();
+        // Lines that were reached while it was being set.
+        tracing::callsite::rebuild_interest_cache();
+    });
+    LOGGED.take();
+}
+
 #[tokio::test]
 async fn what_codex_says_of_a_refused_sign_in_is_not_logged() {
-    let log = Log::default();
-    let writer = log.clone();
-    let subscriber = tracing_subscriber::fmt().with_writer(move || writer.clone());
-    let _logging = tracing::subscriber::set_default(subscriber.finish());
+    keep_log();
     let (factory, mut codex) = factory(Path::new("/nowhere"), 1);
     let codex = &mut codex[0];
     let session = opened(codex, &factory).await;
@@ -240,7 +257,7 @@ async fn what_codex_says_of_a_refused_sign_in_is_not_logged() {
     let error = json!({ "code": -32603, "message": message });
     codex.say(json!({ "id": id, "error": error })).await;
     assert!(started.await.unwrap().is_err());
-    let logged = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+    let logged = String::from_utf8(LOGGED.take()).unwrap();
     assert!(logged.contains("-32603"), "{logged}");
     assert!(!logged.contains("made-up"), "{logged}");
 }

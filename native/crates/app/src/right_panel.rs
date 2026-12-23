@@ -6,7 +6,7 @@ use rune::{Cursor, Drag, El, Icon, Key, KeyEvent, Phase, Tx, col, el, icon, row,
 use crate::app::right::{SHARE, Surface};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL_MEDIUM, TINY};
-use crate::{diff_panel, icons, keys, sidebar, terminal_view};
+use crate::{composer, diff_panel, icons, keys, sidebar};
 
 const LAUNCHER: &str = "launcher";
 
@@ -58,7 +58,6 @@ pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let first = !listing && surfaces.first() == shown;
     let tabs = surfaces.iter().map(|surface| {
         let title = match surface {
-            Surface::Terminal(terminal) => main.terminal_title(terminal),
             Surface::Side(thread) => { main.view.shell.thread(thread) }
                 .map_or_else(|| surface.title(), |row| row.title.clone()),
             Surface::Browser(tab) => main.browser_title(tab),
@@ -208,12 +207,9 @@ fn tab(look: &Look, surface: &Surface, title: String, shown: bool, preview: bool
                 }
             }
         })
-        .on_press(move |app: &mut App, tx: &mut Tx| {
+        .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.show_surface(&show);
-                if let Some(Surface::Terminal(terminal)) = main.surface() {
-                    tx.focus(terminal_view::key(terminal), false);
-                }
             }
         })
         .child(
@@ -246,7 +242,8 @@ fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El 
     match surface {
         Surface::Side(thread) => crate::forks_view::side_pane(app, main, dark, thread),
         Surface::Diff => diff_panel::view(app, main, dark, wide),
-        Surface::Terminal(terminal) => terminal_view::body(app, main, dark, terminal),
+        // It has a tab beside the thread.
+        Surface::Terminal(_) => el(),
         Surface::File(path) => crate::browse_view::file_tab(app, main, dark, path, wide),
         Surface::Files => crate::browse_view::panel(app, main, dark),
         Surface::Browser(tab) => {
@@ -279,9 +276,7 @@ fn open(main: &mut Main, surface: &Surface, tx: &mut Tx) {
         Surface::Browser(_) => main.new_browser_tab(None),
         Surface::Terminal(_) => {
             main.new_terminal();
-            if let Some(Surface::Terminal(terminal)) = main.surface() {
-                tx.focus(terminal_view::key(terminal), false);
-            }
+            composer::focus(main, tx);
         }
         other => main.open_surface(other.clone()),
     }
