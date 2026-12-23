@@ -730,6 +730,43 @@ async fn a_repository_that_got_no_remote_is_said_to_be_there() -> anyhow::Result
     Ok(())
 }
 
+/// Work of a private repository is refused before anything is made, and goes
+/// once the user says that it may be seen there.
+#[tokio::test]
+async fn private_work_is_refused_before_a_repository_is_made() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    let home = fake.dir.path().join("private");
+    std::fs::create_dir_all(&home)?;
+    let repositories = with_gt(&fake, &home)?;
+    let bare = to_push(&home)?;
+    gt_on(&home, &[A], false, &bare)?;
+    let app = home.join("app");
+    let url = "https://source.tanstack.com/acme/app.private.git";
+    git(&app, &["remote", "add", "origin", url]);
+    git(&app, &["branch", "-M", "mine"]);
+    git(&app, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+
+    let told = detail(published(&repositories, &home, "made").await);
+
+    assert!(told.starts_with("No repository was made. "), "{told}");
+    assert!(told.contains("acme/app.private"), "{told}");
+    // `origin` is taken, so that is its name.
+    let set = "`git config branch.mine.pushRemote origin-1`";
+    assert!(told.contains(set), "{told}");
+    let made = |calls: Vec<Value>| calls.iter().filter(|call| call[0] == "POST").count();
+    assert_eq!(made(gt_calls(&home)), 0);
+    assert_eq!(lines(&app, &["remote"]), ["origin"]);
+
+    git(&app, &["config", "branch.mine.pushRemote", "origin-1"]);
+    let done = published(&repositories, &home, "made").await;
+
+    let done = done.map_err(|error| anyhow::anyhow!("{error}"))?;
+    assert_eq!(done["status"], "pushed", "{done}");
+    assert_eq!(done["remoteName"], "origin-1", "{done}");
+    assert_eq!(made(gt_calls(&home)), 1);
+    Ok(())
+}
+
 /// What a publish asks Bitbucket, as upstream does (`record.sh
 /// publish_bitbucket`), and what the reader is told when it may have been made.
 #[tokio::test]

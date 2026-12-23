@@ -141,13 +141,30 @@ What an approval does not hold, all as upstream:
   commits in a repository of its own (`owner/name.private`). A branch that follows that
   repository is pushed there, whatever its name and the push defaults; upstream publishes it to
   the public remote. Any other push is looked at first (`actions/private.rs`): one that would
-  take a commit known here only from the private repository somewhere else is refused, with the
-  reason and the way out, and so is one where that cannot be told. Known from it is what its
-  refs hold or held, and local branches that go there. Public is what the target has, and the
-  public repository beside the private one. The branch's own `pushRemote` is the user's word and
-  wins; `talia-git-actions` (`keep_private`) sets it to the private remote, for git's own push
-  too. A repository without a private remote is not looked at beyond its list of remotes. Not
-  known: a commit whose private branch, with its log, or whose remote was removed.
+  take private work somewhere else is refused, with the reason and the way out.
+  - Private is what the private repository's refs hold or held and the local branches that go
+    there: the commits, their files and folders, and the same commits written again (author,
+    time and subject stay in a rebase). A branch is private too while git's own words in its log
+    show that it was made from, or merged with, something of the private remote that is not
+    public, and it was at no public commit since; what a reset took away counts only by its files.
+  - Public is what the target has, and the public repository beside the private one. A file or folder
+    that matches a private one is looked up in the public history before it counts.
+  - The branch's own `pushRemote` is the user's word and wins. `talia-git-actions`
+    (`keep_private`) sets it to the private remote, for git's own push too, and with it the note
+    `branch.<name>.talia-private`, which stays when the remote is removed.
+  - The commit that was looked at is what is pushed, so a hook then sees it instead of the
+    branch's name.
+  - A repository without a private remote and without a note is pushed as before.
+  - `publish_refusal` asks the same before `publishRepository` makes a repository.
+  - Not known, and so pushed: private work in a repository whose private remote was removed, on a
+    branch without the note (made by hand); private work whose refs are pruned and that was
+    written again with another subject and other files, or fetched without a branch or a remote
+    that names it (`FETCH_HEAD`); private refs fetched to a place outside `refs/remotes/`; a private remote that only ssh's settings or another
+    worktree's settings name; an `origin` that was the private repository and was given the
+    public address; a `git push` in a terminal.
+  - Refused though public: a branch with a commit or a file that the private side has and the
+    target does not have yet, as when a private pull request was made on unpushed work, or a
+    short file (`.nvmrc`) that is the same on both sides.
 - Status differs from upstream where it only costs speed or disk: repository paths
   and the base branch are not cached. A failed branch listing is retried at once, where
   upstream repeats the error for 30 seconds.

@@ -299,10 +299,14 @@ impl Checkouts {
     /// Upstream does so only for a checkout in the project's folder.
     async fn keep_private(&self, cwd: &Path, pull: &NamedPullRequest, branch: &str) -> Done<()> {
         if let Some(remote) = self.private_remote(cwd, pull).await? {
-            let key = format!("branch.{branch}.pushRemote");
             let operation = "GitManager.preparePullRequestThread.keepPrivate";
-            let set = Invoke::new(operation, cwd, ["config", &key, &remote]);
-            self.git.run(set).await?;
+            // The note outlives the remote (`refuse_private_commits`).
+            let head = pull.head_repository.as_deref().unwrap_or_default();
+            for (key, value) in [("talia-private", head), ("pushRemote", &remote)] {
+                let key = format!("branch.{branch}.{key}");
+                let set = Invoke::new(operation, cwd, ["config", &key, value]);
+                self.git.run(set).await?;
+            }
         }
         Ok(())
     }

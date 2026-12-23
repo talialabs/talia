@@ -999,3 +999,70 @@ async fn a_forgejo_pull_request_whose_answer_was_lost_is_not_asked_for_twice() -
     server.sh("[ $(grep -c POST \"$PATH/gt-log\") = 1 ]")?;
     Ok(())
 }
+
+/// The same repository; a new branch from the private one is pushed. git
+/// is told to reach the host elsewhere, and `git remote -v` then no longer shows
+/// that the remote is private.
+#[tokio::test]
+async fn a_branch_of_a_private_one_whose_address_git_rewrites() -> Result<()> {
+    let server = Server::with_github(&[]).await?;
+    server.sh(
+        r"git init -q --bare public.git && git init -q --bare private.git
+git init -q app && cd app
+echo a > a && git add -A && git commit -qm Start
+git config url.../public.git.insteadOf https://source.tanstack.com/@acme/app.git
+git config url.../private.git.insteadOf https://source.tanstack.com/@acme/app.private.git
+git remote add origin https://source.tanstack.com/@acme/app.git
+git remote add acme https://source.tanstack.com/@acme/app.private.git
+git push -qu origin main && git remote set-head origin main
+git switch -qc feature/8 && echo secret > b && git add -A && git commit -qm Private
+git push -q acme feature/8 && git fetch -q acme
+git switch -q --no-track -c mine acme/feature/8 && git branch -qD feature/8",
+    )?;
+    server.project("app", "app", &json!([])).await?;
+    let cwd = format!("{}/app", server.root);
+    let run = json!({ "actionId": "a", "cwd": cwd, "action": "push" });
+    let done = server.run(run).await;
+    let public = server.sh("git -C public.git branch --list")?;
+    ensure!(
+        !public.contains("mine"),
+        "public: {public:?}, {}",
+        done["exit"]
+    );
+    Ok(())
+}
+
+/// The git menu's "commit to a new branch and push" from a private
+/// branch is refused, says why, and keeps the commit.
+#[tokio::test]
+async fn a_feature_branch_from_a_private_one_is_refused() -> Result<()> {
+    let server = Server::with_github(&[]).await?;
+    server.sh(r"git init -q --bare public.git
+git init -q app && cd app
+git config http.proxy http://127.0.0.1:1
+echo a > a && git add -A && git commit -qm Start
+git remote add origin ../public.git
+git remote add acme https://source.tanstack.com/@acme/app.private.git
+git push -qu origin main && git remote set-head origin main
+git switch -qc theirs && echo secret > b && git add -A && git commit -qm Private
+git update-ref refs/remotes/acme/feature/8 theirs && echo more >> b")?;
+    server.project("app", "app", &json!([])).await?;
+    let done = server
+        .run(json!({
+            "actionId": "a",
+            "cwd": format!("{}/app", server.root),
+            "action": "commit_push",
+            "featureBranch": true,
+            "commitMessage": "More",
+        }))
+        .await;
+    let public = server.sh("git -C public.git branch --list")?;
+    let here = server.sh("cd app && git branch --show-current && git status --short")?;
+    ensure!(public == "* main\n", "{public:?}, {done}");
+    let said = done.to_string();
+    ensure!(
+        said.contains("work of the private repository acme/app.private"),
+        "{here:?}: {said}"
+    );
+    Ok(())
+}
