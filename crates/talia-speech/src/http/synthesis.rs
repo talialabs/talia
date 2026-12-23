@@ -312,8 +312,9 @@ async fn remove(speech: Arc<Speech>, call: Call) -> Answered {
     let files = speech.local.files(&id).ok_or_else(unknown)?;
     let claim = speech.synthesis.claim(|_| true);
     let _claim = claim.ok_or(Refusal::Invalid("speech_busy"))?;
-    // After what it reads or times; a model that is loaded is let go.
-    speech.readers.unload(&id).await;
+    // After what it reads or times; a model that is loaded is let go, and no
+    // other reading starts until all of this is gone.
+    let quiet = speech.readers.unload(&id).await;
     let store = speech.store();
     speech
         .local
@@ -334,6 +335,7 @@ async fn remove(speech: Arc<Speech>, call: Call) -> Answered {
     {
         runtime.engine.remove().map_err(Refusal::internal)?;
     }
+    drop(quiet);
     ok(&speech.local_models(&session).await)
 }
 

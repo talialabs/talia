@@ -458,6 +458,36 @@ async fn an_engine_is_unpacked_into_its_own_folder() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Node.js would look for a package that is not whole in the folders above the
+/// engine's.
+#[tokio::test]
+async fn an_engine_that_lost_a_file_is_fetched_again() -> anyhow::Result<()> {
+    let home = tempfile::tempdir()?;
+    let one = package(&[
+        ("package/package.json", Entry::File(b"{}")),
+        ("package/dist/binding.node", Entry::File(b"code")),
+    ]);
+    let (_, fetcher) = server(&[("registry.example/one.tgz", Answer::File(one.clone()))]).await;
+    let engine = engine(
+        home.path(),
+        vec![listed("node_modules/one", ONE, Layout::Package, &one)],
+    );
+    let installer = Installer::default();
+    installer
+        .install(&engine, &fetcher, &Progress::default())
+        .await?;
+    let lost = engine.root().join("node_modules/one/dist/binding.node");
+    std::fs::remove_file(&lost)?;
+    assert!(!engine.installed());
+    assert_eq!(engine.missing(), one.len() as u64);
+    installer
+        .install(&engine, &fetcher, &Progress::default())
+        .await?;
+    assert!(engine.installed());
+    assert_eq!(std::fs::read(&lost)?, b"code");
+    Ok(())
+}
+
 #[tokio::test]
 async fn an_engine_that_is_not_the_one_listed_is_not_unpacked() -> anyhow::Result<()> {
     let home = tempfile::tempdir()?;

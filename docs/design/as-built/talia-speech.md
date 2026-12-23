@@ -13,6 +13,9 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
   idle minutes or when its model is removed. The library is loaded by its path in the pinned folder
   and `koffi` from the packages unpacked beside it; nothing is searched elsewhere. PCM is encoded
   here. The speaking and the aligning models are two processes.
+  An engine's folder counts only while every file its mark names is there: with one gone it is
+  fetched again, because `require` would look for a missing package in the folders above.
+  Removing a model keeps other readings waiting until its files are gone.
 - The settings routes (acceleration, unload timeout, select, remove) and the cloud keys, which are
   written through `talia_kernel::SettingsWriter` into the secret files.
 - `/ws/voice` (`live.rs`, `socket.rs`): live dictation on the same worker.
@@ -82,6 +85,10 @@ digest of its pins in its name, so a new pin is a new folder, and it counts only
 is on disk.
 
 Left as they are:
+
+- A killed server's speech process ends only after the native call it is in (as upstream).
+- A local reading has no limit of its own (as upstream): audio that does not end is kept in memory
+  and other readings and removing the model wait; native calls have no time limit.
 
 - The linux builds need glibc 2.28 or newer. Reading checks it as upstream does (the version Node
   reports) and says so; dictation does not check.

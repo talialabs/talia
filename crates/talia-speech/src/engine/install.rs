@@ -27,7 +27,8 @@ use crate::fetch::{Digest, FetchError, Fetcher, Progress, Remote};
 
 /// The most a package may unpack to.
 const UNPACKED_LIMIT: u64 = 512 << 20;
-/// Written last: a folder without it is not whole.
+/// Written last: a folder without it is not whole. It names the folder, and
+/// then every file in it.
 const COMPLETE: &str = ".talia-complete";
 
 /// What an archive may hold, and where its files go.
@@ -334,8 +335,16 @@ impl Engine {
         self.directory.join(&self.name)
     }
 
+    /// Whether all of it is there. One file that has gone since has the folder
+    /// built again: `require` would look for a missing package in the folders
+    /// above this one, and run what it finds there.
     pub(crate) fn installed(&self) -> bool {
-        self.root().join(COMPLETE).is_file()
+        let root = self.root();
+        let Ok(mark) = std::fs::read_to_string(root.join(COMPLETE)) else {
+            return false;
+        };
+        let mut files = mark.lines().skip(1).peekable();
+        files.peek().is_some() && files.all(|file| root.join(file).symlink_metadata().is_ok())
     }
 
     /// The bytes of all its archives.
@@ -401,10 +410,13 @@ impl Engine {
         }
         // The mark says that all is there, so all is on disk before it.
         let folder = staged.folder.clone();
-        let synced = tokio::task::spawn_blocking(move || sync_tree(&folder));
-        synced.await.map_err(io::Error::other)??;
+        let synced = tokio::task::spawn_blocking(move || {
+            let mut files = String::new();
+            sync_tree(&folder, "", &mut files).map(|()| files)
+        });
+        let files = synced.await.map_err(io::Error::other)??;
         let mark = staged.folder.join(COMPLETE);
-        std::fs::write(&mark, &self.name)?;
+        std::fs::write(&mark, format!("{}\n{files}", self.name))?;
         std::fs::File::open(&mark)?.sync_all()?;
         std::fs::File::open(&staged.folder)?.sync_all()?;
         self.remove()?;
@@ -487,16 +499,22 @@ impl Drop for Staged {
     }
 }
 
-/// Writes every file and folder below `folder` to disk.
-fn sync_tree(folder: &Path) -> io::Result<()> {
+/// Writes every file and folder below `folder` to disk, and adds to `files`
+/// a line with the path of each file and link, which is `below` in the engine's.
+fn sync_tree(folder: &Path, below: &str, files: &mut String) -> io::Result<()> {
     for entry in std::fs::read_dir(folder)? {
         let entry = entry?;
         let kind = entry.file_type()?;
+        let name = entry.file_name().into_string();
+        let name = name.map_err(|_| refused("a name that is not text"))?;
         if kind.is_dir() {
-            sync_tree(&entry.path())?;
-        } else if kind.is_file() {
+            sync_tree(&entry.path(), &format!("{below}{name}/"), files)?;
+            continue;
+        }
+        if kind.is_file() {
             std::fs::File::open(entry.path())?.sync_all()?;
         }
+        let _ = writeln!(files, "{below}{name}");
     }
     std::fs::File::open(folder)?.sync_all()
 }

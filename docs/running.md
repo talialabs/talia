@@ -536,7 +536,8 @@ installs of the development tools.)
 - **Dictation and reading aloud** work with your own key (dictation: OpenAI, xAI, OpenRouter or
   ElevenLabs; reading: the last three). OpenRouter can be signed in to instead.
 - **Dictation and reading aloud on talia's machine** need no key: install Node.js 22 or newer there
-  (or set `TALIA_NODE` to it) and download a model in the voice settings.
+  (or set `TALIA_NODE` to it) and download a model in the voice settings. Reading aloud there has
+  not been tried with a real model yet.
 - **Webhooks** of scheduled tasks and workflows have the address you opened talia on, so a
   sender elsewhere has to be able to reach it.
 - **Devices:** the panel lists, starts and shows phones and simulators, and agents have tools to

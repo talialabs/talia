@@ -125,7 +125,7 @@ fn gone(process: &str) -> bool {
     })
 }
 
-async fn until_gone(process: &str) -> anyhow::Result<()> {
+pub(crate) async fn until_gone(process: &str) -> anyhow::Result<()> {
     for _ in 0..1_000_000 {
         if gone(process) {
             return Ok(());
