@@ -7,6 +7,8 @@ use serde::Deserialize;
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
 
+use crate::refusals;
+
 /// Named in the server's list of signed-in devices, which reads the system from it.
 pub(crate) const AGENT: &str = if cfg!(target_os = "macos") {
     "talia-desktop (Macintosh)"
@@ -49,6 +51,8 @@ pub enum Message {
 pub struct Refusal {
     /// `_tag` of the contract's error, or empty for a defect.
     pub tag: String,
+    /// What it says. Of the errors in [`refusals::READ`] the JSON of their fields, which
+    /// `commits::refusal_words` and the pages of their own put into words.
     pub text: String,
 }
 
@@ -186,9 +190,18 @@ impl Conversation {
     }
 }
 
+/// What an error says: its own `message`, or the words for its fields. Only of the few whose
+/// fields are read elsewhere ([`refusals::READ`]) it is their JSON.
 pub(crate) fn said(value: &Value) -> String {
-    let text = value.as_str().or_else(|| value["message"].as_str());
-    text.map_or_else(|| talia_json::stringify(value), str::to_owned)
+    if let Some(text) = value.as_str().or_else(|| value["message"].as_str()) {
+        return text.to_owned();
+    }
+    let tag = value["_tag"].as_str().unwrap_or_default();
+    if refusals::READ.contains(&tag) {
+        talia_json::stringify(value)
+    } else {
+        refusals::words(tag, value)
+    }
 }
 
 /// What a refusal says whose request the server only interrupted: it is stopping.
