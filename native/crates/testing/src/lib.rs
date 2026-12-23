@@ -244,10 +244,20 @@ impl Server {
             .append(true)
             .open(&errors)
             .expect("a log");
+        let path = server_path(home);
+        // The server takes the `PATH` of a login shell, which may put the system's folders ahead of
+        // the test's own (a Mac does). So git is told its `ssh` outright: the test's, or one that
+        // only fails, and never one that reaches a host.
+        let mut ssh = home.path().join("bin/ssh");
+        if !ssh.is_file() {
+            ssh = home.path().join("absent/ssh");
+            devices::program(&ssh, "#!/bin/sh\nexit 255\n");
+        }
         let mut child = Command::new(program("talia"))
             // Nothing of the shell: it may belong to an agent of a live server.
             .env_clear()
-            .env("PATH", server_path(home))
+            .env("PATH", path)
+            .env("GIT_SSH", ssh)
             .envs(devices::environment(home))
             .envs(flags(home))
             .env("HOME", home.path().join("home"))
