@@ -153,8 +153,7 @@ the kinds of events are then compared, not their number (`lib/run/uncounted.mjs`
 
 Where talia writes a key that the pinned upstream does not have, on purpose, the scenario
 names it with the reason in `adds` (`adds: { retryOfRunId: "why" }`): the key is taken out of
-talia's side, everything else is compared as ever. `"file_change.additions"` is the key only
-of a value whose `type` is `file_change`. Those that every scenario has are in `run.mjs` (`ADDED`).
+talia's side, everything else is compared as ever.
 
 A scenario on another agent spreads `scenarios/shared/antigravity.mjs`: `agent` puts
 `fake-<agent>` on the `PATH`, `settings` are added to the server's first settings, and

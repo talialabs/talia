@@ -39,6 +39,18 @@ pub fn moved<'a>(queue: &[&'a str], index: usize, down: bool) -> Option<Option<&
     }
 }
 
+/// Where the run at `from` goes when it is dropped at place `to`: the run it goes before, or
+/// `None` for the end. `None` as a whole when it stays.
+#[must_use]
+pub fn dropped<'a>(queue: &[&'a str], from: usize, to: usize) -> Option<Option<&'a str>> {
+    if from >= queue.len() || to >= queue.len() || from == to {
+        return None;
+    }
+    // Going down, the runs up to `to` each move one place up.
+    let before = if to > from { to + 1 } else { to };
+    Some(queue.get(before).copied())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -52,5 +64,15 @@ mod tests {
         assert_eq!(moved(&queue, 1, true), Some(None));
         assert_eq!(moved(&queue, 2, true), None);
         assert_eq!(moved(&["a"], 0, true), None);
+    }
+
+    #[test]
+    fn a_dropped_run_names_the_run_it_goes_before() {
+        let queue = ["a", "b", "c", "d"];
+        assert_eq!(dropped(&queue, 0, 2), Some(Some("d")));
+        assert_eq!(dropped(&queue, 0, 3), Some(None));
+        assert_eq!(dropped(&queue, 3, 1), Some(Some("b")));
+        assert_eq!(dropped(&queue, 2, 2), None);
+        assert_eq!(dropped(&queue, 4, 0), None);
     }
 }

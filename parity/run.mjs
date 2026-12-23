@@ -105,12 +105,8 @@ const command = talia || (values.against === "upstream" ? UPSTREAM_COMMAND : val
 // A step that is let through says nothing about its rows, so such a run writes none.
 const write = !values.known && (values.write ?? (values["no-write"] ? false : command !== UPSTREAM_COMMAND));
 const ignored = readIgnored();
-/** Keys talia adds in every scenario: where the server describes itself, and to each item of a file change. */
-const ADDED = {
-  agentSessionImportProgress: "the redesign's import dialog asks for it",
-  "file_change.additions": "counted for the redesign (talia-timeline, counts.rs)",
-  "file_change.deletions": "counted for the redesign (talia-timeline, counts.rs)",
-};
+/** Keys talia adds wherever the server describes itself. */
+const ADDED = { agentSessionImportProgress: "the redesign's import dialog asks for it" };
 // The steps known to fail, and what this run found of each.
 const notYet = !values.known
   ? []

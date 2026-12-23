@@ -76,17 +76,20 @@ export function withoutRaces(side, racing) {
 // Keys that talia writes and the pinned upstream does not have, on purpose. A
 // scenario names them with the reason, as it does with `racing`, and everything
 // else is compared as ever. Only a test in the crate says that the key is there.
-// `file_change.additions` is the key only of a value whose `type` is `file_change`.
+// What a turn item says for the redesign (rows 52 to 54) is known everywhere, by
+// the item's type: files and pull requests have `additions` upstream too, which
+// are compared. talia-timeline compares the values with the redesign's own.
+const ON_ITEMS = { file_change: ["additions", "deletions"], command_execution: ["failedTestCount"] };
 const stripped = (value, keys) => {
   if (Array.isArray(value)) return value.map((item) => stripped(item, keys));
   if (value === null || typeof value !== "object") return value;
-  const kept = Object.entries(value).filter(([key]) => !keys.has(key) && !keys.has(`${value.type}.${key}`));
+  const own = ON_ITEMS[value.type] ?? [];
+  const kept = Object.entries(value).filter(([key]) => !keys.has(key) && !own.includes(key));
   return Object.fromEntries(kept.map(([key, item]) => [key, stripped(item, keys)]));
 };
 
 /** talia's side without the keys it adds. */
 export function withoutAdded(side, adds) {
-  if (!adds) return side;
   const keys = new Set(Object.keys(adds));
   return { ...side, records: side.records.map((record) => ({ ...record, value: stripped(record.value, keys) })) };
 }
