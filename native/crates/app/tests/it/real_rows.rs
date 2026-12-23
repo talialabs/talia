@@ -115,7 +115,7 @@ fn text_of(tenth: &str) -> String {
 /// What the Code tab reads: the patch, the two sides of it, and the two texts.
 fn code_says(name: &str) -> Option<Value> {
     let head = "1".repeat(40);
-    if name == "GET /repos/Acme/App/pulls/7 diff" {
+    if name == "DIFF /repos/Acme/App/pulls/7" {
         return Some(json!(
             "diff --git a/src/a.rs b/src/a.rs\nindex 1111111..2222222 100644\n--- a/src/a.rs\n\
              +++ b/src/a.rs\n@@ -7,7 +7,7 @@\n line 7\n line 8\n line 9\n-before\n+after\n line 11\n\
@@ -157,6 +157,13 @@ fn github_says(name: &str, asked: &[(String, Value)]) -> Option<Value> {
     }
     if name == "AddReaction" || name == "RemoveReaction" {
         return Some(json!({"data": {"rateLimit": {"cost": 1}}}));
+    }
+    if name == "PullRequestFilesViewed" {
+        return Some(
+            json!({"data": {"rateLimit": {"cost": 1}, "repository": {"pullRequest":
+            {"files": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes":
+                [{"path": "src/a.rs", "viewerViewedState": "UNVIEWED"}]}}}}}),
+        );
     }
     let mut answer = recorded(&name)?;
     if name == "PullRequestCore" || name == "PullRequestActionState" {
@@ -448,6 +455,7 @@ fn lines_are_opened_a_question_asked_and_reviewers_named_on_a_real_server() {
     real.opens_the_pull_request();
 
     real.press("pull-tab-code");
+    real.press_named("Expand src/a.rs");
     real.reads("after");
     assert!(!says(&real.runtime, "line 3"));
     real.press_named("6 hidden lines");
@@ -471,7 +479,7 @@ fn lines_are_opened_a_question_asked_and_reviewers_named_on_a_real_server() {
 
     real.press("pull-reviewers");
     real.press("pick-person:user:toucher");
-    real.press("pull-reviewers");
+    real.press("pick-send");
     let sent = real.sent("POST /repos/Acme/App/pulls/7/requested_reviewers");
     assert_eq!(sent["reviewers"], json!(["toucher"]), "{sent}");
 
