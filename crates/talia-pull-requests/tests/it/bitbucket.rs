@@ -156,7 +156,7 @@ fn unshared(fake: &Fake, env: HashMap<String, String>) -> anyhow::Result<Listing
 }
 
 /// What differs from one run to the next, or is not built.
-fn comparable(method: &str, mut answer: Value) -> Value {
+pub(crate) fn comparable(method: &str, mut answer: Value) -> Value {
     let listed = match method {
         "list" if answer["ok"].is_object() => Some(&mut answer["ok"]),
         "list" => answer["error"].get_mut("listResult"),

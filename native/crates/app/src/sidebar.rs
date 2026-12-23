@@ -22,6 +22,7 @@ use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::tidy;
 use talia_native_client::time::{Millis, age, working};
 
+use crate::agent_sign;
 use crate::app::drag::{DISTANCE, Line, Over};
 use crate::app::glance::Marks;
 use crate::app::glance::card::Part as CardPart;
@@ -441,7 +442,10 @@ fn cards(
                     (
                         &thread.title,
                         &thread.project,
-                        &thread.provider,
+                        (
+                            &thread.provider,
+                            agent_sign::version(look, main, &thread.provider),
+                        ),
                         &when,
                         &counted,
                         (&main.environment, main.server_config().machine()),
@@ -517,10 +521,11 @@ fn cards(
                             hint: hint.as_deref(),
                             draft,
                         };
+                        let agent = agent_sign::of(look, main, &thread.provider, 12.0, look.muted);
                         let card = card(
                             look,
                             (&main.environment, main.server_config().machine()),
-                            sign,
+                            (sign, agent),
                             row,
                             &when,
                             &marks,
@@ -953,7 +958,7 @@ struct Buttons {
 fn card(
     look: &Look,
     (environment, machine): (&str, Machine),
-    sign: El,
+    (sign, own): (El, Option<El>),
     it: Row,
     when: &str,
     marks: &Marks,
@@ -1014,11 +1019,13 @@ fn card(
             _ => corner,
         }
     };
-    let agent = if thread.provider == "claudeAgent" {
-        icon(&icons::CLAUDE, 12.0).color(look.claude.alpha(0.6))
-    } else {
-        icon(&icons::AGENT, 12.0).color(look.muted)
-    };
+    let agent = own.unwrap_or_else(|| {
+        if thread.provider == "claudeAgent" {
+            icon(&icons::CLAUDE, 12.0).color(look.claude.alpha(0.6))
+        } else {
+            icon(&icons::AGENT, 12.0).color(look.muted)
+        }
+    });
     // Over the first line, and as much of it as they need, under the pointer and while the
     // keyboard is in the row, which a press of the pointer alone does not count as.
     let buttons = (when != DELETING).then(|| {

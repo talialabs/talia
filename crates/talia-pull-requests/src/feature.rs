@@ -1,5 +1,6 @@
 //! What this crate adds to the server.
 
+use crate::hosted::{Api, LoginSettings, Logins, Network, Processes};
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -70,7 +71,6 @@ use crate::github::{
     AppConfig, EndpointsFor, GhProcess, GitHub, GitHubConfig, HostSettings, Web, api_endpoints,
     decoded_settings, detached, web_address,
 };
-use crate::hosted::{Api, LoginSettings, Logins, Network, Processes};
 use crate::links::{self, PullRequestCommands};
 use crate::live::Live;
 use crate::media::{self, Fetcher};
@@ -133,6 +133,7 @@ impl WatchHost for Shared {
             || listing.on_forgejo(reference).await.is_some()
             || listing.on_bitbucket(reference).await.is_some()
             || listing.on_azure(reference).await.is_some()
+            || listing.on_gitcafe(reference).await.is_some()
             || listing.on_tanstack(reference).await.is_some()
             || listing.on_origin(reference).await.is_some()
         {
@@ -456,7 +457,8 @@ impl Shared {
         self.0.branches.forget(&root);
         if method == "runAction" {
             if input["action"] == "merge" {
-                self.0.settlement.confirm_merge(&input).await;
+                let settlement = &self.0.settlement;
+                settlement.confirm_merge_on(&self.0.listing, &input).await;
             }
             self.sync(&input).await;
         }
@@ -780,6 +782,7 @@ impl Needs {
         .with_forgejo(glab_env.clone())
         .with_bitbucket(glab_env.clone(), Arc::clone(&settings))
         .with_azure(glab_env.clone())
+        .with_gitcafe(Arc::clone(&hosted))
         .with_hosted(hosted)
         .with_origin(origin)
         .with_gitlab(glab_env)
@@ -1090,6 +1093,9 @@ impl PullRequestActions for Shared {
             "activity" => listing.activity(&input).await,
             "diff" => listing.diff(&input).await,
             "stack" => listing.stack(&input).await,
+            // A merge there lands the layers below on its own
+            // (`mergeLandsStack`): it is sent with no stack to pin.
+            "mergeLandsStack" => Ok(listing.on_tanstack(&input).await.is_some().into()),
             "freshStack" => listing.fresh_stack(&input).await,
             "linkStack" => {
                 let shared = self.clone();
@@ -1104,6 +1110,9 @@ impl PullRequestActions for Shared {
                 if let Some(read) = listing.bitbucket_check_logs(&input).await {
                     return read;
                 }
+                if let Some(read) = listing.tanstack_check_logs(&input).await {
+                    return read;
+                }
                 let detail = listing.detail(&strict(input.clone())).await?;
                 let checks = detail["checks"].as_array().map(Vec::as_slice);
                 listing.check_logs(&input, checks.unwrap_or_default()).await
@@ -1111,15 +1120,16 @@ impl PullRequestActions for Shared {
             "rerunChecks" => {
                 // A failed job read a while ago may have run again since.
                 listing.invalidate();
-                let done = match listing.bitbucket_rerun_checks(&input).await {
-                    Some(done) => done,
-                    None => {
-                        let detail = listing.detail(&strict(input.clone())).await?;
-                        let checks = detail["checks"].as_array().map(Vec::as_slice);
-                        listing
-                            .rerun_checks(&input, checks.unwrap_or_default())
-                            .await
-                    }
+                let done = if let Some(done) = listing.bitbucket_rerun_checks(&input).await {
+                    done
+                } else if let Some(done) = listing.tanstack_rerun_checks(&input).await {
+                    done
+                } else {
+                    let detail = listing.detail(&strict(input.clone())).await?;
+                    let checks = detail["checks"].as_array().map(Vec::as_slice);
+                    listing
+                        .rerun_checks(&input, checks.unwrap_or_default())
+                        .await
                 };
                 // A failure can follow a run that already started again.
                 self.changed(&input, "checks-rerun").await;
@@ -1131,6 +1141,9 @@ impl PullRequestActions for Shared {
                 }
                 if let Some(read) = self.0.listing.asked_azure_summary(&input).await {
                     return read;
+                }
+                if let Some(read) = self.0.listing.gitcafe_asked_summary(&input).await {
+                    return read.map_err(|failure| failure.wire());
                 }
                 if let Some(read) = self.0.listing.asked_origin_summary(&input).await {
                     return read;
@@ -1314,6 +1327,14 @@ fn register_methods(app: &mut Registry, services: &Shared) {
             }
             if let Some(read) = shared.0.listing.asked_azure_summary(&request.payload).await {
                 return read.map_err(RpcError::Fail);
+            }
+            if let Some(read) = shared
+                .0
+                .listing
+                .gitcafe_asked_summary(&request.payload)
+                .await
+            {
+                return read.map_err(|failure| RpcError::Fail(failure.wire()));
             }
             if let Some(read) = shared
                 .0

@@ -23,6 +23,7 @@ mod acp_registry_view;
 pub mod actions;
 pub mod actions_scenes;
 pub mod add_project;
+mod agent_sign;
 mod alerts_scenes;
 mod alerts_view;
 mod answer;
@@ -64,6 +65,8 @@ pub mod composer;
 mod delete_dialog;
 mod details_card_scenes;
 mod details_card_view;
+mod device_settings_scenes;
+mod device_settings_view;
 mod devices_fold_view;
 pub mod devices_scenes;
 pub mod devices_tools_scenes;
@@ -180,12 +183,15 @@ mod providers_scenes;
 mod providers_view;
 mod publish_scenes;
 mod publish_view;
+pub mod pull_branch_scenes;
+mod pull_branch_view;
 pub mod pull_code_scenes;
 mod pull_code_view;
 mod pull_edit_view;
 mod pull_lines_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
+mod pull_sharing_view;
 mod pull_talk_view;
 pub mod pull_timeline_scenes;
 mod pull_timeline_view;
@@ -203,6 +209,7 @@ mod recent_view;
 mod release_scenes;
 mod release_view;
 pub mod rest_scenes;
+mod restore_view;
 pub mod rewind_scenes;
 mod rewind_view;
 mod row_layout_view;
@@ -272,6 +279,8 @@ mod upkeep_scenes;
 mod upkeep_view;
 mod usage_chart;
 mod usage_limits_view;
+pub mod usage_many_scenes;
+mod usage_many_view;
 mod usage_model_view;
 pub mod usage_rest_scenes;
 mod usage_rest_view;
@@ -282,6 +291,8 @@ pub mod viewer_scenes;
 mod viewer_view;
 mod voice_device_view;
 mod voice_keys_view;
+mod voice_mic_view;
+mod voice_words_view;
 mod waits_scenes;
 mod warnings_view;
 mod ways_scenes;
@@ -449,6 +460,11 @@ fn host_in(
         handle.update(|app, tx| {
             tx.instant();
             app.notices.system = system;
+            app.snapshots = talia_native_client::snapshot::desktop().map(Into::into);
+            if app.snapshots.is_some() {
+                let now = std::time::SystemTime::now();
+                talia_native_client::snapshot::sweep(&std::env::temp_dir(), now);
+            }
             if cfg!(target_os = "macos") {
                 app.menu_bar = Some(Box::new(move |paired, rules| {
                     // Where the menu bar cannot be changed it stays as it is.
@@ -657,6 +673,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
+    restore_view::question(app, main, dark, &mut questions);
     actions::question(app, main, dark, &mut questions);
     snooze_dialog::view(app, main, dark, &mut questions);
     updates_view::dialog(app, main, dark, &mut questions);

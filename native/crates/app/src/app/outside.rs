@@ -6,7 +6,6 @@
 //! [`App::open_link`], which asks before it does more than show what is here already. `talia app`
 //! asks over a socket of its own ([`App::open_workspace`]) and waits to hear what became of it.
 
-use std::cmp::Reverse;
 use std::collections::{HashMap, VecDeque};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -17,7 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use rune::{AppHandle, TextEdit, Tx, WakeKey};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::outside::control::{self, Answer, Code};
-use talia_native_client::outside::link::{NewThread, Prompt, choice, host_of};
+use talia_native_client::outside::link::{NewThread, Prompt, PullLink, choice, host_of};
 #[cfg(unix)]
 use talia_native_client::outside::socket::{self, Claim, Primary};
 use talia_native_client::outside::{self, Arguments, Link, Request, Target, ThreadLink};
@@ -30,6 +29,9 @@ use super::notices::Notice;
 use super::right::Surface;
 use super::updater::{self, Installed};
 use super::{App, Main, Phase, Screen};
+
+mod pull;
+mod web;
 
 const WAKE: WakeKey = WakeKey::new(69);
 /// The wake-up that ends the half second after a link moved the window.
@@ -130,8 +132,12 @@ pub struct State {
     awaited: Option<Awaited>,
     /// A call whose answer opens something is under way.
     calling: bool,
+    /// The time of the last wake-up, for what a press on a message of a link stamps.
+    now: Millis,
     /// The message that asks about a link, while it stands.
     question: Option<u64>,
+    /// The shown server's machine, when there are others to mistake it for.
+    whose: Option<String>,
     /// A link whose other server the person agreed to.
     agreed: Option<String>,
     /// What links wrote into message fields that the person has not touched since, by thread.
@@ -192,10 +198,22 @@ enum Page {
 }
 
 /// A prompt of a link, with the model the link asks for.
+#[derive(Clone)]
 struct Linked {
     prompt: Prompt,
     provider: Option<String>,
     model: Option<String>,
+}
+
+impl Linked {
+    /// A prompt of a link that asks for no model.
+    fn of(prompt: Prompt) -> Self {
+        Self {
+            prompt,
+            provider: None,
+            model: None,
+        }
+    }
 }
 
 impl App {
@@ -347,7 +365,10 @@ impl App {
         let machines = self.store.machines();
         let current = self.machines.current.clone();
         let origins = self.origins();
+        let several = self.several_servers() || machines.len() > 1;
         let Some(main) = self.main_mut() else { return };
+        // With several servers a question says which machine it is about.
+        main.outside.whose = several.then(|| main.machine_name().to_owned());
         let title = pending.what.could_not();
         // The server to show first, if the one shown cannot open it.
         let (opening, other) = match &pending.what {
@@ -385,6 +406,7 @@ impl App {
                     (Opening::Thread(thread, prompt), other)
                 }
                 Ok(Link::New(new)) => (Opening::New(new), None),
+                Ok(Link::Pull(pull)) => (Opening::Pull(pull), None),
                 Ok(Link::Web(address)) => (Opening::Web(address), None),
                 Ok(Link::Pairing { .. }) => return,
                 Err(why) => {
@@ -437,7 +459,8 @@ impl App {
             Opening::File(path) => main.open_in_browser(Page::File(path)),
             Opening::Thread(link, prompt) => main.open_linked(&link, prompt),
             Opening::New(new) => main.open_new(new),
-            Opening::Web(address) => main.ask_web_page(address),
+            Opening::Pull(pull) => main.open_pull_link(pull),
+            Opening::Web(address) => main.open_web_link(address),
         }
     }
 }
@@ -450,6 +473,7 @@ enum Opening {
     File(String),
     Thread(ThreadLink, Option<Prompt>),
     New(NewThread),
+    Pull(PullLink),
     Web(String),
 }
 
@@ -500,6 +524,7 @@ pub(super) fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     // The keyboard does not stay where a link brought something else: what was being typed is
     // not typed into it, and a Return on its way does not send it.
     if let Some(main) = app.main_mut() {
+        main.outside.now = now;
         if main.outside.moved.tick(now, tx, MOVED) {
             tx.blur();
         }
@@ -646,8 +671,7 @@ impl Main {
         outside::data_is_here(self.server_config().value())
     }
 
-    /// Asks before a link does something. One question stands at a time, so that no other takes
-    /// the place of its button.
+    /// Asks before a link does something.
     fn ask_first(
         &mut self,
         title: impl Into<String>,
@@ -655,6 +679,13 @@ impl Main {
         yes: &str,
         then: impl FnOnce(&mut Main, &mut Tx) + 'static,
     ) {
+        let notice = Notice::warning(title).text(words).action_tx(yes, then);
+        self.ask_question(notice.stays());
+    }
+
+    /// Puts a question of a link to the person. One stands at a time, so that no other takes the
+    /// place of its buttons: false where this one was not taken.
+    fn ask_question(&mut self, question: Notice) -> bool {
         self.outside.asked.start();
         // The one that stands comes to the front again and says that the other was not taken.
         let standing = self.outside.question.take();
@@ -664,10 +695,10 @@ impl Main {
                 said.push_str(LEFT_OUT);
             }
             self.outside.question = Some(self.notify(asked));
-            return;
+            return false;
         }
-        let notice = Notice::warning(title).text(words).action_tx(yes, then);
-        self.outside.question = Some(self.notify(notice.stays()));
+        self.outside.question = Some(self.notify(question));
+        true
     }
 
     /// Whether Settings has something that was written there and is not saved.
@@ -727,6 +758,13 @@ impl Main {
         self.ask_first(title, words, "Open", move |main, _| {
             main.open_in_browser(Page::Address(address));
         });
+    }
+
+    /// For pictures: the question a link to a pull request puts, with no server to ask first.
+    pub(crate) fn ask_for_scene(&mut self, url: &str, project: Option<&str>) {
+        if let Ok(Link::Pull(link)) = outside::link(url, &[]) {
+            self.offer_checkout(link, project.map(str::to_owned));
+        }
     }
 
     /// What `talia app` asked for, if its path is one of the shown server's system.
@@ -806,15 +844,15 @@ impl Main {
             return;
         };
         let thread = thread.clone();
+        self.show_thread(thread, prompt.map(Linked::of));
+    }
+
+    fn show_thread(&mut self, thread: String, prompt: Option<Linked>) {
         self.leave_for_link(move |main| {
             main.open_thread(&thread);
             main.outside.moved.start();
-            if let Some(prompt) = prompt {
-                main.place_prompt(Linked {
-                    prompt,
-                    provider: None,
-                    model: None,
-                });
+            if let Some(linked) = prompt {
+                main.place_prompt(linked);
             }
         });
     }
@@ -827,31 +865,14 @@ impl Main {
             provider: new.provider,
             model: new.model,
         };
-        let projects = self.view.shell.projects.iter();
         if let Some(repository) = new.repository {
-            let used = |project: &str| {
-                let threads = self.view.shell.threads.iter();
-                let of = threads.filter(|thread| thread.project_id == project);
-                of.map(|thread| thread.at).max()
-            };
-            let of = projects.filter(|project| repository.is_of(project));
-            match of.min_by_key(|project| Reverse(used(&project.id))) {
-                Some(project) => {
-                    let project = project.id.clone();
-                    self.start_linked(&project, linked);
-                }
-                None => {
-                    let why = format!(
-                        "There is no project of {} here. Add or clone it, then open the link \
-                         again.",
-                        repository.name()
-                    );
-                    self.notify(Notice::error("Could not open the link").text(why));
-                }
+            match self.projects_of(&repository).first() {
+                Some(project) => self.start_linked(project, linked),
+                None => self.offer_clone(repository, pull::Missing::Prompt(linked)),
             }
             return;
         }
-        let mut projects = projects;
+        let mut projects = self.view.shell.projects.iter();
         if let Some(project) = projects.find(|project| self.is_scratch(project)) {
             let project = project.id.clone();
             self.start_linked(&project, linked);
@@ -885,21 +906,25 @@ impl Main {
             && self.files().is_empty()
     }
 
+    /// Says that a link's prompt had characters that nobody can see, if it had.
+    fn warn_hidden(&mut self, many: usize) {
+        if many == 0 {
+            return;
+        }
+        let plural = if many == 1 { "" } else { "s" };
+        let words =
+            format!("{many} hidden character{plural} removed. Read the prompt before you send it.");
+        let title = "This prompt had hidden characters, it may be malicious";
+        self.notify(Notice::warning(title).text(words).stays());
+    }
+
     /// Puts a link's prompt into the message field of the open thread, over nothing without the
     /// person's word. It is never sent from here.
     fn place_prompt(&mut self, linked: Linked) {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
-        if linked.prompt.hidden > 0 {
-            let many = linked.prompt.hidden;
-            let plural = if many == 1 { "" } else { "s" };
-            let words = format!(
-                "{many} hidden character{plural} removed. Read the prompt before you send it."
-            );
-            let title = "This prompt had hidden characters, it may be malicious";
-            self.notify(Notice::warning(title).text(words).stays());
-        }
+        self.warn_hidden(linked.prompt.hidden);
         if self.editing_queued().is_some() {
             let why = "A queued message is being edited. Open the link again after that.";
             self.notify(Notice::error("Could not add the linked prompt").text(why));
@@ -944,6 +969,40 @@ impl Main {
                 },
             );
         }
+    }
+
+    /// Puts a checkout's task after what the person wrote meanwhile (`appendHandoff`): nothing of
+    /// theirs is replaced, and the same task is not added twice.
+    fn add_prompt(&mut self, linked: Linked) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        // It comes when the server is done: a press of Send that is on its way was not for it.
+        self.outside.moved.start();
+        if self.field_is_free() || self.editing_queued().is_some() {
+            self.place_prompt(linked);
+            return;
+        }
+        self.warn_hidden(linked.prompt.hidden);
+        let written = self.message_words();
+        let added = linked.prompt.text.trim();
+        let lines = written
+            .lines()
+            .map(|line| line.trim_end_matches([' ', '\t']));
+        let present = lines.collect::<Vec<_>>().join("\n");
+        let present = format!("\n\n{}\n\n", present.trim());
+        if added.is_empty() || present.contains(&format!("\n\n{added}\n\n")) {
+            return;
+        }
+        let kept = written.trim_end();
+        let words = if kept.is_empty() {
+            added.to_owned()
+        } else {
+            format!("{kept}\n\n{added}")
+        };
+        self.set_message_words(words);
+        // What a link put there is not sent by a press that was on its way.
+        self.outside.unread.insert(thread, added.to_owned());
     }
 
     fn fill_field(&mut self, linked: &Linked) {
