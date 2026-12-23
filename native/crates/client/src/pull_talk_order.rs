@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::Store;
 use crate::pull_talk::{Item, Remark, Talk, Thread};
-use crate::time::{Millis, millis};
+use crate::time::millis;
 use crate::unsent::write_private;
 
 /// Conversations shown at first, and how many "Show more" adds.
@@ -56,20 +56,14 @@ pub struct Facts {
     ghosts: BTreeSet<String>,
     /// The review that posted a comment on a line, by the comment's id.
     reviews: BTreeMap<String, String>,
-    newest_commit: Option<Millis>,
     /// Who was asked for a review and when, oldest first.
     requests: Vec<(String, String)>,
-    /// The host has more comments than were read.
-    pub truncated: bool,
 }
 
 /// Of an answer of `pullRequests.activity`.
 #[must_use]
 pub fn facts(activity: &Value) -> Facts {
-    let mut facts = Facts {
-        truncated: activity["commentsTruncated"] == Value::Bool(true),
-        ..Facts::default()
-    };
+    let mut facts = Facts::default();
     let rows = |value: &Value| value.as_array().cloned().unwrap_or_default();
     let mut note = |comment: &Value| {
         let Some(id) = comment["id"].as_str() else {
@@ -95,10 +89,6 @@ pub fn facts(activity: &Value) -> Facts {
             }
         }
     }
-    facts.newest_commit = rows(&activity["commits"])
-        .iter()
-        .filter_map(|commit| millis(commit["committedDate"].as_str()?))
-        .max();
     facts.requests = rows(&activity["reviewRequests"])
         .iter()
         .filter_map(|one| {
@@ -216,43 +206,35 @@ pub struct Pinned {
 
 fn standing(talk: &Talk) -> Vec<Pinned> {
     let facts = &talk.facts;
-    // By login, in the order each was first heard.
-    let mut latest: Vec<(String, &'static str, usize)> = Vec::new();
-    for (index, item) in talk.items.iter().enumerate() {
-        let Item::Comment(one) = item else { continue };
-        let Some(outcome) = outcome(one.review.as_deref()) else {
-            continue;
-        };
-        let key = if facts.ghosts.contains(&one.id) {
-            format!("ghost:{}", one.id)
-        } else {
-            one.author.clone()
-        };
-        match latest.iter_mut().find(|(login, ..)| *login == key) {
-            // Hosts can return reviews out of order.
-            Some(held) => {
-                let at = |index: usize| comments(&talk.items[index]).first().map(|one| &one.at);
-                let newer = at(held.2).and_then(|at| millis(at)) <= millis(&one.at);
-                if newer {
-                    *held = (key, outcome, index);
-                }
+    // The comments that ask for changes, by their place.
+    let requests: Vec<(usize, &Remark)> = { talk.items.iter().enumerate() }
+        .filter_map(|(index, item)| match item {
+            Item::Comment(one) if outcome(one.review.as_deref()) == Some("changes-requested") => {
+                Some((index, one))
             }
-            None => latest.push((key, outcome, index)),
-        }
-    }
+            _ => None,
+        })
+        .collect();
+    // Each comment of an account that is gone speaks for itself, in order.
+    let mut ghosts = requests
+        .iter()
+        .filter(|(_, one)| facts.ghosts.contains(&one.id));
     let open = open_review_threads(talk);
-    latest
-        .into_iter()
-        .filter_map(|(key, outcome, index)| {
-            let Item::Comment(one) = &talk.items[index] else {
-                return None;
+    { talk.outcomes.iter() }
+        .filter(|said| said.outcome == "changes-requested")
+        .filter_map(|said| {
+            let found = match &said.login {
+                // The newest; of two at one instant the first.
+                Some(login) => requests
+                    .iter()
+                    .rev()
+                    .filter(|(_, one)| !facts.ghosts.contains(&one.id) && one.author == *login)
+                    .max_by_key(|(_, one)| millis(&one.at)),
+                None => ghosts.next(),
             };
+            let &(index, one) = found.filter(|_| !said.stale)?;
             let at = millis(&one.at);
-            let stale = matches!((at, facts.newest_commit), (Some(at), Some(last)) if at < last);
-            if outcome != "changes-requested" || stale {
-                return None;
-            }
-            let login = (!facts.ghosts.contains(&one.id)).then(|| key.to_lowercase());
+            let login = said.login.as_ref().map(|login| login.to_lowercase());
             let asked_again = login.as_ref().and_then(|login| {
                 facts
                     .requests

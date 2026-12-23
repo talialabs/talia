@@ -264,7 +264,7 @@ fn said(
         .key(format!("talk:{id}"))
     };
     let mut list = col().gap(10.0);
-    if talk.facts.truncated {
+    if talk.truncated {
         list = list.child(
             col()
                 .key("pull-talk-partial")

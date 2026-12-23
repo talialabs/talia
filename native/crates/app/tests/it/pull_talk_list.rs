@@ -45,7 +45,7 @@ fn link(runtime: &mut Runtime<App>, number: u32) {
 fn refused(runtime: &mut Runtime<App>, method: &str) {
     let main = runtime.state.main_mut().expect("main");
     let refusal = Refusal {
-        tag: "Refused".to_owned(),
+        tag: String::new(),
         text: "The host is busy.".to_owned(),
     };
     issues_scenes::answer(main, method, Err(refusal));

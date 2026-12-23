@@ -129,6 +129,7 @@ pub mod pull_list;
 pub mod pull_media;
 pub mod pull_query;
 pub mod pull_review;
+pub mod pull_reviews;
 pub mod pull_sharing;
 pub mod pull_talk;
 pub mod pull_talk_order;
