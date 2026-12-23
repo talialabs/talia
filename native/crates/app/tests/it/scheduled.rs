@@ -418,7 +418,12 @@ fn a_save_refused_after_the_dialog_closed_is_a_notice() {
         main_of(&runtime).notice.as_deref(),
         Some(format!("\"{title}\": Could not save scheduled task: The disk is full.").as_str())
     );
-    assert!(!said(&runtime).contains("The disk is full."));
+    // The message says it; the form that is open now does not.
+    let in_form = runtime.elements().into_iter().any(|element| {
+        let words = element.text.or(element.accessible_name).unwrap_or_default();
+        element.path.contains("task-form") && words.contains("The disk is full.")
+    });
+    assert!(!in_form);
 }
 
 #[test]
