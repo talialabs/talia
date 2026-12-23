@@ -641,7 +641,8 @@ fn a_queued_message_is_dragged_to_another_place_and_escape_puts_it_back() {
 #[test]
 fn a_branch_of_another_folder_is_neither_said_nor_recorded() {
     let recorded = |runtime: &Runtime<App>| {
-        { commands(runtime).iter() }.any(|(kind, _)| kind == "thread.metadata.update")
+        let commands = commands(runtime);
+        { commands.iter() }.any(|(kind, _)| kind == "thread.metadata.update")
     };
     let send = |runtime: &mut Runtime<App>| {
         runtime.update(|app, tx| app.main_mut().expect("the main screen").send(tx));
