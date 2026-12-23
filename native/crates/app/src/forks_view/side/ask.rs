@@ -13,20 +13,31 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
     let total = asked.questions.len();
     let off = ask.responding || asked.waiting.reply == Reply::Lost;
     let many = question.multi_select == Some(true);
+    // Digits choose here only while this pane has the keyboard.
+    let badges = !off && main.side_has_keyboard() == Some(thread);
     let choices = question.options.iter().enumerate().map(|(index, choice)| {
         let value = requests::value_of(choice).to_owned();
         let selected = requests::is_selected(question, &answer, &value);
         let description = (!choice.description.is_empty() && choice.description != choice.label)
             .then(|| choice.description.clone());
-        let row = option(look, index, &choice.label, description, many, selected, off);
+        let row = option(
+            look,
+            badges.then_some(index),
+            &choice.label,
+            description,
+            many,
+            selected,
+            off,
+        );
         let row = row.key(format!("side-choice:{index}"));
         if off {
             return row;
         }
         let thread = thread.to_owned();
         row.on_press(move |app: &mut App| {
+            let now = app.time();
             if let Some(main) = app.main_mut() {
-                main.side_pick(&thread, &value);
+                main.side_pick(&thread, &value, now);
             }
         })
     });

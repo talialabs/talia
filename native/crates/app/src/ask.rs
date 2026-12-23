@@ -97,7 +97,14 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
                             .selectable(true)
                             .build(&look.kit),
                     )
-                    .child(choices(look, question, &answer, off)),
+                    // With the keyboard in a side chat, the digits are its question's.
+                    .child(choices(
+                        look,
+                        question,
+                        &answer,
+                        main.side_has_keyboard().is_none(),
+                        off,
+                    )),
             )
             .child(footer(look, asked, ask, question, &answer, dismissible))
     });
@@ -120,14 +127,28 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
     )
 }
 
-fn choices(look: &Look, question: &Question, answer: &requests::Answer, off: bool) -> El {
+fn choices(
+    look: &Look,
+    question: &Question,
+    answer: &requests::Answer,
+    badges: bool,
+    off: bool,
+) -> El {
     let many = question.multi_select == Some(true);
     let rows = question.options.iter().enumerate().map(|(index, choice)| {
         let value = requests::value_of(choice).to_owned();
         let selected = requests::is_selected(question, answer, &value);
         let description = (!choice.description.is_empty() && choice.description != choice.label)
             .then(|| choice.description.clone());
-        let row = option(look, index, &choice.label, description, many, selected, off);
+        let row = option(
+            look,
+            badges.then_some(index),
+            &choice.label,
+            description,
+            many,
+            selected,
+            off,
+        );
         let row = row.key(format!("choice:{index}"));
         if off {
             return row;
@@ -143,7 +164,7 @@ fn choices(look: &Look, question: &Question, answer: &requests::Answer, off: boo
         let typed = answer.custom.trim();
         let row = option(
             look,
-            question.options.len(),
+            badges.then_some(question.options.len()),
             "Let me write an answer",
             (!typed.is_empty()).then(|| typed.to_owned()),
             many,
@@ -161,16 +182,17 @@ fn choices(look: &Look, question: &Question, answer: &requests::Answer, off: boo
         .children(own)
 }
 
+/// `index`: its place, where pressing that digit would choose it; the badge says so.
 pub(crate) fn option(
     look: &Look,
-    index: usize,
+    index: Option<usize>,
     label: &str,
     description: Option<String>,
     many: bool,
     selected: bool,
     off: bool,
 ) -> El {
-    let digit = (index < 9).then(|| {
+    let digit = index.filter(|index| *index < 9).map(|index| {
         row()
             .size(20.0, 20.0)
             .center()
@@ -323,6 +345,14 @@ pub fn history(look: &Look, asked: &Asked) -> El {
     col().gap(8.0).children(given)
 }
 
+/// What a digit chooses of a question: a value, or else writing one's own.
+fn digit_choice(question: &Question, digit: usize) -> Option<Option<String>> {
+    let own = question.allow_custom_answer != Some(false) && digit == question.options.len() + 1;
+    let choice = question.options.get(digit - 1);
+    let choice = choice.map(|choice| requests::value_of(choice).to_owned());
+    choice.map(Some).or(own.then_some(None))
+}
+
 /// Digits pick a choice of the question, as in the web app: with Alt while the field takes typing.
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let rune::Key::Text(typed) = &event.key else {
@@ -343,16 +373,23 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(main) = app.main_mut() else {
         return false;
     };
+    // The digit belongs to the question whose field or card has the keyboard.
+    if let Some(thread) = main.side_has_keyboard().map(str::to_owned) {
+        let choice = (main.side_asked(&thread))
+            .filter(|(_, ask, ..)| !ask.responding)
+            .and_then(|(_, _, question, _)| digit_choice(question, digit));
+        match choice {
+            Some(Some(value)) => main.side_pick(&thread, &value, now),
+            Some(None) => tx.focus(format!("side-field-{thread}"), true),
+            None => return false,
+        }
+        return true;
+    }
     let choice = main.question().zip(main.ask()).and_then(|(asked, ask)| {
         if ask.collapsed || ask.responding {
             return None;
         }
-        let question = asked.questions.get(ask.index)?;
-        let own =
-            question.allow_custom_answer != Some(false) && digit == question.options.len() + 1;
-        let choice = question.options.get(digit - 1);
-        let choice = choice.map(|choice| requests::value_of(choice).to_owned());
-        choice.map(Some).or(own.then_some(None))
+        digit_choice(asked.questions.get(ask.index)?, digit)
     });
     match choice {
         Some(Some(value)) => main.pick(&value, now),

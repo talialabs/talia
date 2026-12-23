@@ -632,6 +632,7 @@ impl App {
         let banners = main.banners_due(self.now);
         { ages.into_iter().chain(second).chain(git).chain(tasks) }
             .chain(main.advance_at)
+            .chain(main.side_advance_at())
             .chain(background)
             .chain(banners)
             .chain(main.offline_changes_at(self.now))
@@ -711,6 +712,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     {
         main.advance();
         changed = true;
+    }
+    if let Some(main) = app.main_mut() {
+        changed |= main.side_advance_due(now);
     }
     if let Some(main) = app.main_mut() {
         main.send_due_size(now);

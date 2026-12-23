@@ -109,10 +109,16 @@ fn entry(look: &Look, line: SideLine) -> El {
 /// The panel's tab of the side chat `thread`.
 pub fn pane(app: &App, main: &Main, dark: bool, thread: &str) -> El {
     let look = app.look(dark);
+    let within = thread.to_owned();
     let frame = col()
         .key(format!("side-pane-{thread}"))
         .role("group")
         .label("Side chat")
+        .on_focus_within_change(move |app: &mut App, inside: bool, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.side_keyboard(&within, inside);
+            }
+        })
         .grow(1.0)
         .min_h(0.0);
     if main.view.shell.loaded && main.view.shell.thread(thread).is_none() {
@@ -149,6 +155,11 @@ fn context(look: &Look, main: &Main) -> El {
 
 /// Whether to delete the side chat, while that is asked.
 fn question(look: &Look, main: &Main, thread: &str) -> Option<El> {
+    if main.side_deleting(thread) {
+        let said = text("Deleting side chat…").font(SMALL).color(look.muted);
+        let line = row().key("side-deleting").role("status").px(INSET).pt(8.0);
+        return Some(line.child(said));
+    }
     if main.side_delete_asked() != Some(thread) {
         return None;
     }
@@ -168,7 +179,7 @@ fn question(look: &Look, main: &Main, thread: &str) -> Option<El> {
             }
         });
     let line = row()
-        .key("side-question")
+        .key("side-delete-question")
         .px(INSET)
         .pt(8.0)
         .gap(6.0)
@@ -178,7 +189,8 @@ fn question(look: &Look, main: &Main, thread: &str) -> Option<El> {
 
 /// What can be done with the side chat as a whole, at the end of the panel's row of tabs.
 pub fn actions(look: &Look, main: &Main, thread: &str) -> El {
-    let can = main.side_written(thread);
+    let going = main.side_deleting(thread);
+    let can = !going && main.side_written(thread);
     let adds = thread.to_owned();
     let added = sign(look, "add-to-chat", "Add to chat", &icons::MESSAGE_PLUS)
         .help(if can {
@@ -199,11 +211,16 @@ pub fn actions(look: &Look, main: &Main, thread: &str) -> El {
     let deletes = thread.to_owned();
     let delete = sign(look, "delete-side", "Delete side chat", &icons::TRASH)
         .help("Delete side chat")
-        .on_press(move |app: &mut App| {
+        .aria_disabled(going);
+    let delete = if going {
+        delete.opacity(0.6)
+    } else {
+        delete.on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.ask_delete_side(&deletes);
             }
-        });
+        })
+    };
     row()
         .key("side-actions")
         .grow(1.0)
@@ -367,7 +384,9 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
 fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let written = !chat.field.text.trim().is_empty();
     let stops = !written && main.side_running(thread);
-    let can = stops || written && matches!(main.view.connection, Connection::Connected { .. });
+    let open = !main.side_deleting(thread);
+    let can =
+        stops || open && written && matches!(main.view.connection, Connection::Connected { .. });
     let (key, name, sign) = if stops {
         ("side-stop", "Stop side chat", &icons::STOP)
     } else {

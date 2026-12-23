@@ -1,7 +1,7 @@
 //! A side chat beside its thread: a tab of the right panel, with a stream of its own that is
 //! followed while it is shown (`SideThreadPane`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rune::TextEdit;
@@ -13,7 +13,7 @@ use talia_native_client::send::Outgoing;
 use talia_native_client::thread::{Kind, ThreadFold, ThreadView};
 use talia_native_client::timeline::{Row, rows};
 use talia_native_client::wire::ThreadItem;
-use talia_native_client::{Action, Call, Follow, News};
+use talia_native_client::{Action, Call, Follow, NOT_REACHED, News};
 
 use crate::app::quotes::{links_to_chips, put, written};
 use crate::app::right::Surface;
@@ -37,6 +37,10 @@ pub struct State {
     making: Option<Making>,
     /// The side chat whose pane asks whether to delete it.
     deleting: Option<String>,
+    /// Those whose delete is under way.
+    going: HashSet<String>,
+    /// The side chat whose pane has the keyboard.
+    keyboard: Option<String>,
 }
 
 struct Making {
@@ -60,6 +64,8 @@ pub struct Chat {
     ask: Option<Ask>,
     /// What opened steps have, by item, with the state of the step it was asked in.
     steps: HashMap<String, (String, Arc<Detail>)>,
+    /// A message has been sent from this pane, whether or not the server shows it yet.
+    wrote: bool,
 }
 
 impl Chat {
@@ -71,6 +77,7 @@ impl Chat {
             field: TextEdit::new(""),
             ask: None,
             steps: HashMap::new(),
+            wrote: false,
         }
     }
 
@@ -194,6 +201,16 @@ impl Main {
             let made = { main.forks.side.making.as_mut() }.filter(|made| made.child == asked);
             match (made, answer) {
                 (Some(made), Ok(_)) => made.answered = true,
+                // Only the answer was lost: it opens if the list gets it, and bars no other.
+                (Some(made), Err(refusal))
+                    if refusal.tag == NOT_REACHED && !refusal.never_sent() =>
+                {
+                    made.lost = true;
+                    main.notice = Some(format!(
+                        "It is not known whether the side chat was started. {}",
+                        refusal.text
+                    ));
+                }
                 (Some(_), Err(refusal)) => {
                     main.forks.side.making = None;
                     main.notice = Some(format!("Could not start a side chat. {}", refusal.text));
@@ -283,6 +300,10 @@ impl Main {
             self.side_advance(thread);
             return;
         }
+        // A side chat that is being deleted takes no message; the words stay.
+        if self.side_deleting(thread) {
+            return;
+        }
         let Some(chat) = self.forks.side.chats.get_mut(thread) else {
             return;
         };
@@ -291,6 +312,7 @@ impl Main {
             return;
         }
         chat.field.replace_text(String::new());
+        chat.wrote = true;
         let waiting: Vec<String> = (self.side_items(thread))
             .filter_map(|kind| match kind {
                 Kind::Approval(approval) if approval.waiting.pending => {
@@ -376,6 +398,19 @@ impl Main {
         let view = self.side_chat(thread).and_then(|chat| chat.view.as_ref());
         view.into_iter()
             .flat_map(|view| view.items.iter().map(|item| &item.kind))
+    }
+
+    /// The approvals that wait in side chats.
+    pub(crate) fn side_approvals(&self) -> impl Iterator<Item = String> {
+        let chats = self.forks.side.chats.keys();
+        chats
+            .flat_map(|thread| self.side_items(thread))
+            .filter_map(|kind| match kind {
+                Kind::Approval(approval) if approval.waiting.pending => {
+                    Some(approval.request.clone())
+                }
+                _ => None,
+            })
     }
 
     /// The side chat that asks for this approval.

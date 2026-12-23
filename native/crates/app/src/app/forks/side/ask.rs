@@ -6,10 +6,12 @@ use std::collections::HashMap;
 use talia_native_client::Action;
 use talia_native_client::requests::{self, Answer, Asked};
 use talia_native_client::thread::Kind;
+use talia_native_client::time::Millis;
 use talia_native_client::wire::Question;
 
-use crate::app::Main;
 use crate::app::quotes::{put, written};
+use crate::app::right::Surface;
+use crate::app::{ADVANCE_AFTER, Main};
 
 pub struct Ask {
     pub request: String,
@@ -21,6 +23,16 @@ pub struct Ask {
     pub error: Option<String>,
     /// The message that was being written.
     kept: String,
+    /// When a picked choice goes on by itself.
+    advance_at: Option<Millis>,
+}
+
+impl Ask {
+    /// Nothing is half typed, here or for a question before this one.
+    fn untyped(&self) -> bool {
+        self.kept.trim().is_empty()
+            && (self.answers.values()).all(|answer| answer.custom.trim().is_empty())
+    }
 }
 
 impl Main {
@@ -59,7 +71,16 @@ impl Main {
             return;
         }
         if let Some(old) = chat.ask.take() {
+            let typed = written(&chat.field);
             put(&mut chat.field, &old.kept);
+            // What was typed for an answer that was not sent from here is not lost.
+            if !old.responding && !typed.trim().is_empty() {
+                let both = match old.kept.trim_end() {
+                    "" => typed,
+                    kept => format!("{kept}\n\n{typed}"),
+                };
+                put(&mut chat.field, &both);
+            }
         }
         chat.ask = waits.map(|request| {
             let kept = written(&chat.field);
@@ -71,6 +92,7 @@ impl Main {
                 responding: false,
                 error: None,
                 kept,
+                advance_at: None,
             }
         });
     }
@@ -79,12 +101,60 @@ impl Main {
         self.forks.side.chats.get_mut(thread)?.ask.as_mut()
     }
 
-    /// A choice of the question. One of one choice goes on by itself.
-    pub fn side_pick(&mut self, thread: &str, value: &str) {
+    /// Nothing is half typed in a side chat: not a message and not an answer.
+    pub(super) fn side_untyped(&self, thread: &str) -> bool {
+        self.side_chat(thread).is_none_or(|chat| {
+            written(&chat.field).trim().is_empty() && chat.ask.as_ref().is_none_or(Ask::untyped)
+        })
+    }
+
+    /// The side chat that is shown and has the keyboard: in its field or on its question.
+    #[must_use]
+    pub fn side_has_keyboard(&self) -> Option<&str> {
+        let thread = self.forks.side.keyboard.as_deref()?;
+        let shown = matches!(self.surface(), Some(Surface::Side(shown)) if shown == thread);
+        shown.then_some(thread)
+    }
+
+    /// The keyboard came into the pane of a side chat, or left it.
+    pub fn side_keyboard(&mut self, thread: &str, within: bool) {
+        if within {
+            self.forks.side.keyboard = Some(thread.to_owned());
+        } else if self.forks.side.keyboard.as_deref() == Some(thread) {
+            self.forks.side.keyboard = None;
+        }
+    }
+
+    /// When the next picked choice of a side chat goes on by itself.
+    pub(crate) fn side_advance_at(&self) -> Option<Millis> {
+        let asks = self.forks.side.chats.values();
+        let asks = asks.filter_map(|chat| chat.ask.as_ref()?.advance_at);
+        asks.min()
+    }
+
+    /// Goes on where a picked choice has waited long enough. True if one did.
+    pub(crate) fn side_advance_due(&mut self, now: Millis) -> bool {
+        let due: Vec<String> = (self.forks.side.chats.iter())
+            .filter(|(_, chat)| {
+                let ask = chat.ask.as_ref();
+                ask.and_then(|ask| ask.advance_at)
+                    .is_some_and(|at| at <= now)
+            })
+            .map(|(thread, _)| thread.clone())
+            .collect();
+        for thread in &due {
+            self.side_advance(thread);
+        }
+        !due.is_empty()
+    }
+
+    /// A choice of the question. One of one choice goes on by itself, at `now` and a little, so
+    /// that a second click does not choose from the question after it.
+    pub fn side_pick(&mut self, thread: &str, value: &str, now: Millis) {
         let Some((_, ask, question, mut answer)) = self.side_asked(thread) else {
             return;
         };
-        if ask.responding {
+        if ask.responding || self.side_deleting(thread) {
             return;
         }
         answer.custom.clear();
@@ -97,14 +167,18 @@ impl Main {
         chat.field.replace_text(String::new());
         if let Some(ask) = &mut chat.ask {
             ask.answers.insert(id, answer);
-        }
-        if one {
-            self.side_advance(thread);
+            ask.advance_at = one.then_some(now + ADVANCE_AFTER);
         }
     }
 
     /// To the next question, or sends the answers after the last one.
     pub fn side_advance(&mut self, thread: &str) {
+        if let Some(ask) = self.side_ask_mut(thread) {
+            ask.advance_at = None;
+        }
+        if self.side_deleting(thread) {
+            return;
+        }
         let Some((asked, ask, question, answer)) = self.side_asked(thread) else {
             return;
         };
@@ -163,6 +237,7 @@ impl Main {
         if let Some(ask) = &mut chat.ask {
             ask.answers.insert(id, answer);
             ask.index = before;
+            ask.advance_at = None;
         }
         put(&mut chat.field, &typed.unwrap_or_default());
         self.refold_side();
@@ -170,6 +245,9 @@ impl Main {
 
     /// Takes the question away without an answer.
     pub fn side_dismiss(&mut self, thread: &str) {
+        if self.side_deleting(thread) {
+            return;
+        }
         let Some(ask) = self.side_ask_mut(thread) else {
             return;
         };
@@ -178,6 +256,7 @@ impl Main {
         }
         ask.responding = true;
         ask.error = None;
+        ask.advance_at = None;
         let request = ask.request.clone();
         let thread = thread.to_owned();
         self.act(Action::Dismiss { thread, request });

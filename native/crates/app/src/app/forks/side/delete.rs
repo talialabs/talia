@@ -2,7 +2,7 @@
 //! (`SideThreadPane`, `ThreadSurfaceTab`). The only places a side chat is deleted.
 
 use serde_json::json;
-use talia_native_client::Call;
+use talia_native_client::{Call, NOT_REACHED};
 
 use crate::app::Main;
 use crate::app::right::Surface;
@@ -23,29 +23,59 @@ impl Main {
         self.forks.side.deleting = None;
     }
 
+    /// Its delete is under way.
+    #[must_use]
+    pub fn side_deleting(&self, thread: &str) -> bool {
+        self.forks.side.going.contains(thread)
+    }
+
     /// The user's "Delete", which goes by what the pane asked about.
     pub fn delete_side(&mut self) {
         let Some(thread) = self.forks.side.deleting.take() else {
             return;
         };
-        let Some(panel) = self.side_parent(&thread) else {
+        // Its thread may be in no list, archived say: the side chat is deleted all the same.
+        let row = self.view.shell.thread(&thread);
+        if !row.is_some_and(|row| row.kin.side_chat)
+            || !self.forks.side.going.insert(thread.clone())
+        {
             return;
-        };
+        }
+        // The pane that asked is in the open thread's panel.
+        let panel = self.thread_id().map(str::to_owned);
         let payload = json!({"type": "thread.delete", "threadId": thread});
-        self.call(Call::command(payload), move |main, answer| match answer {
-            Ok(_) => {
-                main.forks.side.chats.remove(&thread);
-                main.drop_surface(&panel, &Surface::Side(thread).id());
-            }
-            Err(refusal) => {
-                main.notice = Some(format!("Could not delete the side chat. {}", refusal.text));
+        self.call(Call::command(payload), move |main, answer| {
+            main.forks.side.going.remove(&thread);
+            match answer {
+                Ok(_) => {
+                    main.forks.side.chats.remove(&thread);
+                    if let Some(panel) = panel {
+                        main.drop_surface(&panel, &Surface::Side(thread).id());
+                    }
+                }
+                Err(refusal) => {
+                    let said = if refusal.tag == NOT_REACHED && !refusal.never_sent() {
+                        "It is not known whether the side chat was deleted."
+                    } else {
+                        "Could not delete the side chat."
+                    };
+                    main.notice = Some(format!("{said} {}", refusal.text));
+                }
             }
         });
+        self.refold_side();
     }
 
-    /// A side chat that was never written to goes with its tab. The server decides whether it was.
+    /// A side chat that was never written to goes with its tab, unless something is typed in it or
+    /// was sent from it. The server decides whether it was written to.
     pub(crate) fn delete_unused_side(&mut self, panel: &str, thread: &str) {
-        if self.side_parent(thread).as_deref() != Some(panel) || self.side_written(thread) {
+        let wrote = self.side_chat(thread).is_some_and(|chat| chat.wrote);
+        if self.side_parent(thread).as_deref() != Some(panel)
+            || self.side_written(thread)
+            || self.side_deleting(thread)
+            || wrote
+            || !self.side_untyped(thread)
+        {
             return;
         }
         let payload = json!({"type": "thread.delete", "threadId": thread, "onlyIfUnused": true});
