@@ -2350,9 +2350,19 @@ async function keptChatGptAccount(walk) {
 
 /** A thread on another agent: text and a tool, a question, Stop, and a turn after it. */
 async function antigravity(walk) {
-  const { page, settle, shoot } = walk;
+  const { page, settle, shoot, sandbox } = walk;
+  // A skill of the user's, which `agy` reads and the composer offers.
+  const skill = join(sandbox.home, ".gemini/config/skills/parity-skill");
+  mkdirSync(skill, { recursive: true });
+  writeFileSync(join(skill, "SKILL.md"), "---\nname: parity-skill\ndescription: A skill for the walk.\n---\n");
   await newThread(walk);
   await pickAccount(walk, "Antigravity", /^Gemini Parity Pro/);
+  await composer(page).click();
+  await composer(page).pressSequentially("$parity");
+  await page.getByText("A skill for the walk.").first().waitFor({ timeout: 30_000 });
+  await shoot("antigravity-skill");
+  await composer(page).press("Escape");
+  for (const _ of "$parity") await composer(page).press("Backspace");
   await send(page, "PARITY WRITE a file");
   await said(page, "The file is written.").waitFor({ timeout: 30_000 });
   await settle();
@@ -2367,6 +2377,16 @@ async function antigravity(walk) {
   await said(page, "This is prompt 3.").waitFor({ timeout: 30_000 });
   await settle();
   await shoot("antigravity-after-stop");
+  // A worker's thought, command and answer are read in its own thread.
+  await send(page, "PARITY AGENTS please");
+  await said(page, "They are at work.").waitFor({ timeout: 30_000 });
+  await settle();
+  await LOOKS[walk.look].openLineage(page);
+  await page.getByRole("button", { name: /scout/ }).first().click();
+  const pane = page.getByTestId("side-thread-pane");
+  await pane.getByText("There is one file.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("antigravity-subagent-thread");
 }
 
 /**
@@ -6343,6 +6363,83 @@ async function textGenerator(walk) {
   }
 }
 
+/** A CLIProxyAPI hub on this machine that shares one Codex account. */
+async function limitsHub() {
+  const key = "walk-hub-key";
+  const asked = [];
+  const window = (used_percent, seconds) => ({ used_percent, limit_window_seconds: seconds, reset_after_seconds: seconds / 2 });
+  const usage = { plan_type: "plus", rate_limit: { primary_window: window(25, 18_000), secondary_window: window(60, 604_800) } };
+  const server = createHttpServer((request, response) => {
+    let body = "";
+    request.on("data", (chunk) => (body += chunk));
+    request.on("end", () => {
+      asked.push(request.headers.authorization);
+      const send = (status, value) => {
+        response.writeHead(status, { "content-type": "application/json" });
+        response.end(JSON.stringify(value));
+      };
+      if (request.headers.authorization !== `Bearer ${key}`) return send(401, {});
+      const { pathname } = new URL(request.url, "http://hub");
+      const account = { id: "walk-codex", auth_index: "a1", provider: "codex", email: "walk@example.com" };
+      if (pathname === "/v0/management/auth-files") return send(200, { files: [account] });
+      if (pathname === "/v0/management/auth-files/models") return send(200, { models: [{ id: "gpt-5" }] });
+      if (pathname !== "/v0/management/api-call") return send(404, {});
+      const answer = JSON.parse(body).url.endsWith("/usage") ? usage : { credits: [] };
+      send(200, { status_code: 200, body: JSON.stringify(answer) });
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const close = () => {
+    server.closeAllConnections();
+    server.close();
+  };
+  return { url, key, asked, close };
+}
+
+/** A hub saved under the providers, and what it says its account has left. */
+async function hubLimits(walk) {
+  const { open, settle, shoot, another } = walk;
+  const hub = await limitsHub();
+  try {
+    const its = await another("limits");
+    const page = await open(undefined, its.origin);
+    await page.goto(`${its.origin}/pair#token=${its.token}`);
+    await page.getByRole("button", { name: "Start", exact: true }).waitFor();
+    await page.goto(`${its.origin}/settings/providers`);
+    await page.getByRole("button", { name: "Add hub", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Add a CLIProxyAPI hub" });
+    await dialog.getByLabel("Hub URL").fill(hub.url);
+    await dialog.getByLabel("Management key").fill(hub.key);
+    await dialog.getByLabel("Label (optional)").fill("The walk's hub");
+    await dialog.getByRole("button", { name: "Add hub", exact: true }).click();
+    await dialog.waitFor({ state: "detached" });
+    await page.getByText("The walk's hub").first().waitFor();
+    await settle();
+    await shoot("hub-saved", page);
+    await page.goto(`${its.origin}/usage`);
+    // A server that is new here asks before it reads the agents' own usage.
+    await page.getByRole("button", { name: "Allow", exact: true }).click();
+    await page.getByRole("button", { name: "Limits", exact: true }).click();
+    // Of the week's allowance 60% is used, of the session's 25%. The number and
+    // what it counts are apart in the page.
+    const week = /40%\s*left|60%\s*used/;
+    const session = /75%\s*left|25%\s*used/;
+    await settle();
+    await shoot("usage-limits-opened", page);
+    for (const share of [week, session]) {
+      await page.waitForFunction((source) => new RegExp(source).test(document.body.innerText), share.source, { timeout: 30_000 });
+    }
+    await settle();
+    await shoot("hub-limits", page);
+    assert.ok(hub.asked.every((sent) => sent === `Bearer ${hub.key}`), "the key with every request");
+    const saved = readFileSync(join(its.sandbox.base, "userdata", "settings.json"), "utf8");
+    assert.ok(saved.includes(hub.url) && !saved.includes(hub.key), "the key is not among the settings");
+  } finally {
+    hub.close();
+  }
+}
+
 /** An address of this machine that another on its network would use, or nothing. */
 function lanAddress() {
   const virtual = /^(docker|br-|veth|virbr|vmnet|vboxnet|podman|cni|flannel|cali|tunl|kube-ipvs|lxcbr|lxdbr|ve-|vb-|vz-|tailscale)/;
@@ -6536,6 +6633,7 @@ const STEPS = [
   { name: "a text generator of one's own", run: textGenerator, needs: ["add a project"] },
   { name: "the voice settings", run: voiceSettings, needs: ["add a project"] },
   { name: "a provider's update", run: providerUpdate, needs: ["add a project"], ours: true },
+  { name: "the limits of a hub", run: hubLimits },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
   { name: "a ChatGPT account that the server keeps", run: keptChatGptAccount, ours: true },

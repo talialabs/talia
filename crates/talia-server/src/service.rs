@@ -63,9 +63,7 @@ pub fn run(command: Command) -> ExitCode {
         },
         home,
         config_home: folder("XDG_CONFIG_HOME"),
-        runtime_dir: folder("XDG_RUNTIME_DIR").or_else(|| {
-            Some(format!("/run/user/{uid}").into()).filter(|folder: &PathBuf| folder.is_dir())
-        }),
+        runtime_dir: folder("XDG_RUNTIME_DIR"),
         uid,
         sudo: uid == 0 && std::env::var_os("SUDO_USER").is_some(),
         inside: std::fs::read_to_string("/proc/self/cgroup")

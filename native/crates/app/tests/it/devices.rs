@@ -1,0 +1,414 @@
+//! Devices in the panel: what the list and one device's buttons send, what appears by itself, and one
+//! emulator of a scripted machine behind the real server.
+
+use std::time::{Duration, Instant};
+
+use rune::{Env, Key, KeyEvent, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::right::Surface;
+use talia_native::app::{App, Server};
+use talia_native::devices_scenes::{says, seen, state};
+use talia_native::{SIZE, host_with};
+use talia_native_client::browser::stream::Seen;
+use talia_native_client::{Action, Event, Store};
+use talia_native_testing::{Home, Server as Talia};
+
+use crate::server::{now, until};
+use crate::{FRAME, enter, scene, settle};
+
+fn actions(runtime: &Runtime<App>) -> &[Action] {
+    let main = runtime.state.main().expect("the main screen");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    actions
+}
+
+fn calls(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
+    let called = |action: &Action| match action {
+        Action::Call { number, call } if call.method == method => {
+            Some((*number, call.payload.clone()))
+        }
+        _ => None,
+    };
+    actions(runtime).iter().filter_map(called).collect()
+}
+
+fn answer(runtime: &mut Runtime<App>, method: &str, value: Value) {
+    let (number, _) = calls(runtime, method).pop().expect("a call");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(value),
+        });
+    });
+    settle(runtime);
+}
+
+/// What was said to the device's screen.
+fn told(runtime: &Runtime<App>) -> Vec<String> {
+    let message = |action: &Action| match action {
+        Action::Tell { message, .. } => Some(message.clone()),
+        _ => None,
+    };
+    actions(runtime).iter().filter_map(message).collect()
+}
+
+fn server_says(runtime: &mut Runtime<App>, snapshot: Value) {
+    runtime.update(|app, _| says(app.main_mut().expect("the main screen"), snapshot));
+    settle(runtime);
+}
+
+fn screen_says(runtime: &mut Runtime<App>, what: Seen) {
+    runtime.update(|app, _| seen(app.main_mut().expect("the main screen"), what));
+    settle(runtime);
+}
+
+fn thread(runtime: &Runtime<App>) -> String {
+    let main = runtime.state.main().expect("the main screen");
+    main.thread_id().expect("an open thread").to_owned()
+}
+
+fn named(runtime: &Runtime<App>, name: &str) -> bool {
+    let elements = runtime.elements();
+    { elements.iter() }.any(|element| element.accessible_name.as_deref() == Some(name))
+}
+
+fn watched(runtime: &Runtime<App>) -> Vec<String> {
+    let screen = |action: &Action| match action {
+        Action::Screen { screen, .. } => Some(screen.input.clone()),
+        _ => None,
+    };
+    actions(runtime).iter().filter_map(screen).collect()
+}
+
+#[test]
+fn the_list_starts_a_device_and_shows_it_in_a_tab_of_its_own() {
+    let mut runtime = scene("devices");
+    assert!(named(&runtime, "Open Pixel 9"));
+    assert!(named(&runtime, "Boot Lighthouse Tablet"));
+    assert!(named(
+        &runtime,
+        "The Android SDK and Emulator are available."
+    ));
+    let thread = thread(&runtime);
+
+    runtime.click("device-boot:Tablet");
+    settle(&mut runtime);
+    let (_, payload) = calls(&runtime, "device.open").pop().expect("a call");
+    assert_eq!(
+        payload,
+        json!({"threadId": thread, "hostId": "local", "deviceId": "Tablet", "platform": "android"})
+    );
+    // One at a time: the list makes way while the device starts.
+    assert!(named(&runtime, "Starting device…"));
+    assert!(runtime.find("device-boot:small").is_none());
+
+    // Booting gives it another id, which the server says first.
+    let mut snapshot = state(&thread, &[]);
+    snapshot["devices"][1]["id"] = json!("emulator-5556");
+    snapshot["devices"][1]["booted"] = json!(true);
+    snapshot["sessions"] = json!([{"threadId": thread, "hostId": "local",
+        "deviceId": "emulator-5556", "openedAs": "Tablet", "platform": "android",
+        "openedAt": "2026-12-22T10:00:01.000Z"}]);
+    server_says(&mut runtime, snapshot);
+    // The reply shows it, not the snapshot.
+    assert!(runtime.find("tab:device:local:emulator-5556").is_none());
+    answer(
+        &mut runtime,
+        "device.open",
+        json!({"threadId": thread, "hostId": "local", "deviceId": "emulator-5556"}),
+    );
+    assert!(runtime.find("tab:device:local:emulator-5556").is_some());
+    assert!(runtime.find("tab:device").is_none(), "the list became it");
+    assert_eq!(
+        watched(&runtime),
+        ["/api/device-hub/vendor/serve-emu/ws?device=emulator-5556&video=0&hostId=local"]
+    );
+}
+
+#[test]
+fn a_running_device_is_stopped_from_the_list() {
+    let mut runtime = scene("devices");
+    runtime.click("device-stop:emulator-5554");
+    let (_, payload) = calls(&runtime, "device.shutdown").pop().expect("a call");
+    assert_eq!(
+        payload,
+        json!({"hostId": "local", "deviceId": "emulator-5554", "platform": "android"})
+    );
+    settle(&mut runtime);
+    // Not twice.
+    runtime.click("device-stop:emulator-5554");
+    assert_eq!(calls(&runtime, "device.shutdown").len(), 1);
+}
+
+#[test]
+fn the_setup_goes_step_by_step() {
+    let mut runtime = scene("devices-setup");
+    assert!(named(&runtime, "Enable device hub"));
+    runtime.click("device-next");
+    assert!(named(&runtime, "Enable device hub"), "not ready yet");
+    runtime.click("device-switch:Enable device hub");
+    let (_, payload) = calls(&runtime, "device.configure").pop().expect("a call");
+    assert_eq!(payload, json!({"enabled": true}));
+
+    let thread = thread(&runtime);
+    let mut snapshot = state(&thread, &[]);
+    snapshot["onboardingCompleted"] = json!(false);
+    server_says(&mut runtime, snapshot);
+    answer(&mut runtime, "device.configure", json!({}));
+    runtime.click("device-next");
+    settle(&mut runtime);
+    assert!(named(
+        &runtime,
+        "iOS: iOS Simulators need a Mac with Xcode."
+    ));
+    assert!(named(&runtime, "Android: The Android SDK is available."));
+    runtime.click("device-next");
+    settle(&mut runtime);
+    runtime.click("device-switch:Allow agents to control devices");
+    let (_, payload) = calls(&runtime, "device.configure").pop().expect("a call");
+    assert_eq!(payload, json!({"agentAccessEnabled": false}));
+    answer(&mut runtime, "device.configure", json!({}));
+    runtime.click("device-next");
+    let (_, payload) = calls(&runtime, "device.configure").pop().expect("a call");
+    assert_eq!(payload, json!({"onboardingCompleted": true}));
+}
+
+#[test]
+fn a_machine_without_tools_says_what_is_missing() {
+    let runtime = scene("devices-none");
+    assert!(named(&runtime, "No devices found"));
+    assert!(named(
+        &runtime,
+        "No simulator or emulator tools are available on this host."
+    ));
+    assert!(runtime.find("device-refresh").is_some());
+}
+
+#[test]
+fn the_screen_and_the_buttons_speak_to_the_device() {
+    let mut runtime = scene("device");
+    assert!(named(&runtime, "Android Emulator screen"));
+    runtime.click("device:home");
+    runtime.click("device:back");
+    runtime.click("device:recents");
+    assert_eq!(
+        told(&runtime),
+        [
+            r#"{"type":"home"}"#,
+            r#"{"type":"back"}"#,
+            r#"{"type":"recents"}"#
+        ]
+    );
+
+    // A press in the middle is a finger down and up there.
+    let before = told(&runtime).len();
+    runtime.click("device-screen");
+    let touches: Vec<Value> = (told(&runtime)[before..].iter())
+        .map(|message| serde_json::from_str(message).expect("JSON"))
+        .collect();
+    assert_eq!(touches.len(), 2, "{touches:?}");
+    assert_eq!(touches[0]["action"], "down");
+    assert_eq!(touches[1]["action"], "up");
+    for side in ["x", "y"] {
+        let at = touches[0][side].as_f64().expect("a number");
+        assert!((at - 0.5).abs() < 0.01, "{side} {at}");
+    }
+
+    // A swipe upwards.
+    let (x, y) = runtime.find("device-screen").expect("the screen");
+    settle(&mut runtime);
+    let before = told(&runtime).len();
+    runtime.pointer_down(x, y + 100.0);
+    runtime.frame(FRAME);
+    runtime.pointer_move(x, y);
+    runtime.frame(FRAME);
+    runtime.pointer_move(x, y - 100.0);
+    runtime.frame(FRAME);
+    runtime.pointer_up(x, y - 100.0);
+    settle(&mut runtime);
+    let swipe: Vec<Value> = (told(&runtime)[before..].iter())
+        .map(|message| serde_json::from_str(message).expect("JSON"))
+        .collect();
+    let actions: Vec<&str> = swipe
+        .iter()
+        .filter_map(|one| one["action"].as_str())
+        .collect();
+    assert_eq!(actions, ["down", "move", "move", "up"]);
+    let height = |one: &Value| one["y"].as_f64().expect("a number");
+    assert!(height(&swipe[0]) > height(&swipe[3]), "{swipe:?}");
+
+    // The screen has the keyboard now. A key is taken with the next frame.
+    let before = told(&runtime).len();
+    runtime.key(KeyEvent::from(Key::Text("a".to_owned())));
+    runtime.key(KeyEvent::from(Key::Backspace));
+    settle(&mut runtime);
+    assert_eq!(
+        told(&runtime)[before..],
+        [
+            r#"{"type":"text","text":"a"}"#,
+            r#"{"type":"key","keycode":67}"#
+        ]
+    );
+
+    // Behind other windows no screenshots are asked for.
+    for (viewing, message) in [(false, "\0away"), (true, "\0back")] {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.set_viewing(viewing);
+        });
+        assert_eq!(told(&runtime).pop().as_deref(), Some(message));
+    }
+
+    // While the socket is gone nothing is sent, and the panel says so.
+    screen_says(
+        &mut runtime,
+        Seen::Said(json!({"type": "input", "connected": false, "detail": "closed 1011"})),
+    );
+    assert!(named(
+        &runtime,
+        "Input disconnected (closed 1011), reconnecting…"
+    ));
+    let before = told(&runtime).len();
+    runtime.click("device:home");
+    runtime.click("device-screen");
+    assert_eq!(told(&runtime).len(), before);
+}
+
+#[test]
+fn a_screenshot_is_asked_for_and_its_place_is_said() {
+    let mut runtime = scene("device");
+    let folder = tempfile::tempdir().expect("a folder");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.devices.downloads = Some(folder.path().to_owned());
+    });
+    runtime.click("device:screenshot");
+    let asked = told(&runtime).pop().expect("a message");
+    let file = asked.strip_prefix("\0save:").expect("a screenshot");
+    assert!(
+        file.starts_with(&folder.path().display().to_string()),
+        "{file}"
+    );
+    assert!(
+        file.contains("Pixel-9-") && file.ends_with(".png"),
+        "{file}"
+    );
+    screen_says(
+        &mut runtime,
+        Seen::Said(json!({"type": "saved", "file": file})),
+    );
+    assert!(named(&runtime, "Screenshot saved"));
+}
+
+#[test]
+fn powering_off_closes_the_tab_and_another_tab_stops_watching() {
+    let mut runtime = scene("device");
+    runtime.click("device:more");
+    settle(&mut runtime);
+    runtime.click("device-power-off");
+    let (_, payload) = calls(&runtime, "device.close").pop().expect("a call");
+    assert_eq!(payload["shutdown"], true);
+    assert_eq!(payload["deviceId"], "emulator-5554");
+    answer(&mut runtime, "device.close", json!(null));
+    assert!(runtime.find("tab:device:local:emulator-5554").is_none());
+    let unwatched = actions(&runtime)
+        .iter()
+        .any(|action| matches!(action, Action::Unwatch { .. }));
+    assert!(unwatched);
+}
+
+#[test]
+fn a_device_that_an_agent_opens_appears_and_a_closed_tab_stays_closed() {
+    let mut runtime = scene("devices");
+    let thread = thread(&runtime);
+    server_says(&mut runtime, state(&thread, &["emulator-5554"]));
+    assert!(runtime.find("tab:device:local:emulator-5554").is_some());
+    assert_eq!(watched(&runtime).len(), 1);
+
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.close_surface("device:local:emulator-5554");
+    });
+    settle(&mut runtime);
+    server_says(&mut runtime, state(&thread, &[]));
+    let mut again = state(&thread, &["emulator-5554"]);
+    again["sessions"][0]["openedAt"] = json!("2026-12-22T11:00:00.000Z");
+    server_says(&mut runtime, again);
+    assert!(runtime.find("tab:device:local:emulator-5554").is_none());
+
+    // Of another thread: its own panel has it, this one does not change.
+    let other = state("another-thread", &["emulator-5554"]);
+    server_says(&mut runtime, other);
+    let main = runtime.state.main().expect("the main screen");
+    assert!(!matches!(main.surface(), Some(Surface::Device(Some(_)))));
+}
+
+#[test]
+fn an_emulator_is_listed_seen_and_pressed_through_the_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new().devices();
+    let (server, link) = tokio.block_on(async {
+        let server = Talia::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let host = host_with(Store::in_home(&home.path().join("home")), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.toggle_panel();
+    });
+    runtime.frame(FRAME);
+    runtime.click("open:device");
+    until(&mut runtime, "the emulator in the list", |runtime| {
+        runtime.find("device-name:emulator-5554").is_some()
+    });
+    runtime.click("device-name:emulator-5554");
+    until(&mut runtime, "the screen's picture and input", |runtime| {
+        let main = runtime.state.main();
+        let live = main.and_then(|main| main.devices.live.as_ref());
+        live.is_some_and(|live| live.size == Some((90, 200)) && live.input)
+    });
+    assert!(runtime.find("tab:device:local:emulator-5554").is_some());
+
+    runtime.click("device-screen");
+    runtime.click("device:home");
+    until(&mut runtime, "the touch and the button", |_| {
+        let log = home.hub_log();
+        log.contains(r#"input {"type":"touch","action":"up""#)
+            && log.contains(r#"input {"type":"home"}"#)
+    });
+
+    // The picture is asked for again and again; the same one draws nothing.
+    let shots = || home.hub_log().matches("/api/screenshot").count();
+    let settled = Instant::now();
+    while settled.elapsed() < Duration::from_millis(500) {
+        runtime.frame(FRAME);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let (before, start, mut drawn) = (shots(), Instant::now(), 0);
+    while shots() < before + 2 {
+        assert!(
+            start.elapsed() < talia_native_testing::PATIENCE,
+            "no new picture"
+        );
+        drawn += u32::from(runtime.frame(FRAME));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(drawn, 0, "an unchanged screen draws");
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
