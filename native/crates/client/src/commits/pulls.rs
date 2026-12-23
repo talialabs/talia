@@ -299,7 +299,8 @@ impl Detail {
     pub fn merge_methods(&self) -> Vec<&str> {
         let may = |who: &Abilities| who.actions.iter().any(|action| action == "merge");
         if self.state != "open"
-            || self.waiting_words().is_some()
+            // One the host merges by itself may still be merged now; a queued one not.
+            || self.merge_queue.is_some()
             || self.is_draft
             || self.mergeability == "conflicting"
             || !may(&self.capabilities)
@@ -628,7 +629,7 @@ mod tests {
             Some("Queued (#2, awaiting checks)")
         );
         let armed = mergeable(json!({"autoMergeEnabled": true, "autoMergeMethod": "squash"}));
-        assert_eq!(armed.merge_methods(), Vec::<&str>::new());
+        assert_eq!(armed.merge_methods(), ["merge", "squash"]);
         assert_eq!(
             armed.waiting_words().as_deref(),
             Some("Auto-merge (squash and merge)")

@@ -88,11 +88,50 @@ impl Agent {
 }
 
 /// `resolveOfficialAcpRegistryIconUrl`.
-fn official_icon(icon: &str) -> Option<String> {
+pub(crate) fn official_icon(icon: &str) -> Option<String> {
     let url = Url::parse(icon).ok()?;
     let plain = url.port().is_none() && url.username().is_empty() && url.password().is_none();
     let own = url.scheme() == "https" && url.host_str() == Some(ICONS) && plain;
     own.then(|| url.into())
+}
+
+/// Where the icon of an agent is (`resolveProviderInstanceAcpRegistryIconUrl`): the address it
+/// came with, if it is the registry's own, else the one the registry has for its id.
+#[must_use]
+pub fn icon_url(icon: Option<&str>, agent: Option<&str>) -> Option<String> {
+    icon.and_then(official_icon).or_else(|| {
+        let agent = agent?;
+        let plain = |one: char| one.is_ascii_lowercase() || one.is_ascii_digit();
+        let good =
+            agent.starts_with(plain) && agent.chars().all(|one| plain(one) || "._-".contains(one));
+        good.then(|| format!("https://{ICONS}/registry/v1/latest/{agent}.svg"))
+    })
+}
+
+/// Where the icon of a provider of the server's `config` is; none for one that is not an agent of
+/// the registry (`deriveProviderInstanceEntries`, `applyProviderInstanceBranding`).
+#[must_use]
+pub fn instance_icon(config: &Value, instance: &str) -> Option<String> {
+    let providers = config["providers"].as_array()?;
+    let provider = providers.iter().find(|one| one["instanceId"] == instance)?;
+    if provider["driver"] != DRIVER {
+        return None;
+    }
+    let mut icon = provider["iconUrl"].as_str();
+    let mut agent = None;
+    if let Some(own) = config["settings"]["providerInstances"].get(instance) {
+        let own = &own["config"];
+        if own["source"] == "local" {
+            return None;
+        }
+        let said = |key: &str| {
+            let said = own[key].as_str().map(str::trim);
+            said.filter(|said| !said.is_empty())
+        };
+        agent = said("agentId");
+        icon = said("registryIconUrl").or(icon);
+    }
+    icon_url(icon, agent)
 }
 
 /// The payload of [`SEARCH`]: without words, the whole registry.
@@ -188,6 +227,22 @@ mod tests {
         let applied = &expected["applied"];
         let after = agent(&applied["agent"]).prepared(&applied["answer"]);
         assert_eq!(after, agent(&applied["agentAfter"]));
+    }
+
+    #[test]
+    fn an_agents_icon_is_where_the_web_app_looks_for_it() {
+        let expected = expected();
+        for one in expected["icons"].as_array().unwrap() {
+            let snapshot = &one["snapshot"];
+            let id = snapshot["instanceId"].as_str().unwrap();
+            let config = json!({"providers": [snapshot], "settings": one["settings"]});
+            let got = instance_icon(&config, id);
+            assert_eq!(json!(got), one["url"], "{one}");
+        }
+        for one in expected["listed"].as_array().unwrap() {
+            let got = icon_url(one["icon"].as_str(), one["id"].as_str());
+            assert_eq!(json!(got), one["url"], "{one}");
+        }
     }
 
     #[test]

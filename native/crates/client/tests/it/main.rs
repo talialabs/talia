@@ -13,6 +13,8 @@ mod merged;
 mod order;
 mod pull_sharing;
 mod returns;
+#[cfg(unix)]
+mod snapshot;
 mod spread;
 mod ssh;
 mod thread_groups;

@@ -10,6 +10,8 @@ import { source, withPackages } from "./web.mjs";
 const DIALOG = source("apps/web/src/components/settings/AddProviderInstanceDialog.tsx");
 const LOGIC = source("apps/web/src/components/settings/AddProviderInstanceDialog.logic.ts");
 const STEP = source("apps/web/src/components/settings/AcpRegistrySearchStep.tsx");
+const ENTRIES = source("apps/web/src/providerInstances.ts");
+const SIGN = source("apps/web/src/components/chat/ProviderInstanceIcon.tsx");
 
 /** The source from `from` up to `to`, which must both be there. */
 function between(text, from, to) {
@@ -22,11 +24,39 @@ function between(text, from, to) {
 const PROGRAM = `
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import { deriveAvailableInstanceId, deriveInstanceId } from "@t3tools/client-runtime/provider-instance-ids";
-import { ACP_REGISTRY_MAX_AGENTS, resolveOfficialAcpRegistryIconUrl } from "@t3tools/contracts";
+import {
+  ACP_REGISTRY_MAX_AGENTS,
+  officialAcpRegistryIconUrlForAgentId,
+  resolveOfficialAcpRegistryIconUrl,
+} from "@t3tools/contracts";
 
 ${between(STEP, "const FIRST_CLASS_REGISTRY_AGENT_IDS", "function applyAcpRegistryPrepareResult")}
 ${between(STEP, "function applyAcpRegistryPrepareResult", "/**\n * Registry search")}
 ${between(LOGIC, "export function isConfiguredAcpRegistryAgent", "export function resolveWizardNavigation")}
+${between(ENTRIES, "function applyProviderInstanceBranding", "/** Picker order")}
+${between(SIGN, "function resolveProviderInstanceAcpRegistryIconUrl", "export const ProviderInstanceIcon")}
+export const listed = (agent) =>
+  resolveProviderInstanceAcpRegistryIconUrl({
+    driverKind: "acpRegistry",
+    agentId: agent.id,
+    iconUrl: agent.icon ?? undefined,
+  });
+export const sign = (snapshot, settings) => {
+  const driverKind = snapshot.driver;
+  const entry = applyProviderInstanceBranding(
+    {
+      instanceId: snapshot.instanceId,
+      driverKind,
+      ${between(ENTRIES, '...(driverKind === "acpRegistry" && snapshot.iconUrl', "continuationGroupKey:")}
+    },
+    settings,
+  );
+  return resolveProviderInstanceAcpRegistryIconUrl({
+    driverKind,
+    agentId: entry.acpRegistryAgentId,
+    iconUrl: entry.acpRegistryIconUrl,
+  });
+};
 
 export { applyAcpRegistryPrepareResult as apply };
 export const own = [...FIRST_CLASS_REGISTRY_AGENT_IDS];
@@ -64,6 +94,27 @@ const INSTANCES = {
   e: { driver: "acpRegistry", config: { agentId: "mine", source: "registry" } },
 };
 const QUERIES = ["", "goose", "two words"];
+const snapshot = (driver, iconUrl) => ({ instanceId: "one", driver, ...(iconUrl && { iconUrl }) });
+const own = (config) => ({ providerInstances: { one: { driver: "acpRegistry", ...(config && { config }) } } });
+const ICON = `${CDN}/registry/v1/latest/goose.svg`;
+const SIGNS = [
+  [snapshot("acpRegistry", ICON), { providerInstances: {} }],
+  [snapshot("acpRegistry"), { providerInstances: {} }],
+  [snapshot("codex", ICON), own({ agentId: "goose" })],
+  [snapshot("acpRegistry", ICON), own()],
+  [snapshot("acpRegistry"), own({ agentId: " goose " })],
+  [snapshot("acpRegistry"), own({ agentId: "Goose" })],
+  [snapshot("acpRegistry"), own({ agentId: ".goose" })],
+  [snapshot("acpRegistry"), own({ agentId: "a/../b" })],
+  [snapshot("acpRegistry"), own({ agentId: "g.o_o-s3" })],
+  [snapshot("acpRegistry", ICON), own({ agentId: "goose", source: "local" })],
+  [snapshot("acpRegistry", ICON), own({ registryIconUrl: ` ${CDN}/own.svg ` })],
+  [snapshot("acpRegistry", ICON), own({ registryIconUrl: "  " })],
+  [snapshot("acpRegistry", ICON), own({ agentId: "auggie", registryIconUrl: "https://example.com/a.svg" })],
+  [snapshot("acpRegistry", "https://example.com/a.svg"), own({ agentId: "auggie" })],
+  [snapshot("acpRegistry", "http://cdn.agentclientprotocol.com/a.svg"), own({})],
+  [snapshot("acpRegistry"), own({ agentId: 7, registryIconUrl: 7 })],
+];
 const PREPARED = { agentId: "goose-renamed", version: "2.0.0", distribution: "binary", prepared: true };
 
 await withPackages(async (dir) => {
@@ -82,6 +133,8 @@ await withPackages(async (dir) => {
       TAKEN.map((taken) => ({ agent: one, taken, ...web.prepared(one, new Set(taken)) })),
     ),
     applied: { agent: AGENTS[0], answer: PREPARED, agentAfter: web.apply(AGENTS[0], PREPARED) },
+    icons: SIGNS.map(([one, settings]) => ({ snapshot: one, settings, url: web.sign(one, settings) })),
+    listed: AGENTS.map((one) => ({ id: one.id, icon: one.icon, url: web.listed(one) })),
   };
   writeFileSync(new URL("expected/acp_registry.json", import.meta.url), `${JSON.stringify(out, null, 1)}\n`);
 });

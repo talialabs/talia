@@ -696,6 +696,7 @@ impl Main {
             return;
         };
         launching.sent = true;
+        let attachments = talia_native_client::send::with_sources(attachments, &launching.pictures);
         let title = start::title(&launch.text, launching.pictures.len());
         let payload = launch.payload(&command, &title, attachments);
         // A message of the user's, so it is sent again after a broken connection, with its

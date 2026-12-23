@@ -173,10 +173,36 @@ const FOREIGN_PATIENCE: Duration = Duration::from_secs(30);
 /// # Errors
 /// When it is not there, is too large or is not asked for in time.
 pub async fn foreign(address: &str, trust: &Trust) -> Result<Vec<u8>, HttpError> {
+    from_web(address, trust, LARGEST_FOREIGN, MOST_HOPS).await
+}
+
+/// As the web app's `MAX_ICON_BYTES`.
+const LARGEST_AGENT_ICON: usize = 512 * 1024;
+
+/// An agent's icon of the ACP registry: from the registry's own host over TLS, not from where it
+/// says to go instead, and no larger than the web app takes (`AcpRegistryIcon`).
+///
+/// # Errors
+/// As [`foreign`], and for any other address.
+pub async fn agent_icon(address: &str, trust: &Trust) -> Result<Vec<u8>, HttpError> {
+    let Some(address) = crate::acp_registry::official_icon(address) else {
+        return Err(HttpError::Unreadable(
+            "Not an icon of the registry.".to_owned(),
+        ));
+    };
+    from_web(&address, trust, LARGEST_AGENT_ICON, 0).await
+}
+
+async fn from_web(
+    address: &str,
+    trust: &Trust,
+    largest: usize,
+    hops: usize,
+) -> Result<Vec<u8>, HttpError> {
     let asked = async {
         let mut url = Url::parse(address)
             .map_err(|error| HttpError::Unreachable(address.to_owned(), error.to_string()))?;
-        for _ in 0..=MOST_HOPS {
+        for _ in 0..=hops {
             let origin = url.origin().ascii_serialization();
             let failed = |error: &dyn std::fmt::Display| {
                 HttpError::Unreachable(origin.clone(), error.to_string())
@@ -214,7 +240,7 @@ pub async fn foreign(address: &str, trust: &Trust) -> Result<Vec<u8>, HttpError>
             if !status.is_success() {
                 return Err(HttpError::Status(status));
             }
-            let body = Limited::new(answer.into_body(), LARGEST_FOREIGN)
+            let body = Limited::new(answer.into_body(), largest)
                 .collect()
                 .await
                 .map_err(|error| HttpError::Unreadable(error.to_string()))?;
@@ -406,4 +432,51 @@ pub(crate) async fn history(
     let answer = keys.transfer(HISTORY_PATIENCE, request, Bytes::new(), true);
     let (status, body) = answer.await?;
     read(&read_status(status, body)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead as _, BufReader, Write as _};
+
+    use super::*;
+
+    /// A stand-in for a host: gives `answer` to one request.
+    fn serve(answer: Vec<u8>) -> String {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            for line in BufReader::new(&socket).lines() {
+                if line.unwrap().is_empty() {
+                    break;
+                }
+            }
+            // Whoever reads may stop early.
+            let _ = socket.write_all(&answer);
+        });
+        format!("http://{address}/a.svg")
+    }
+
+    #[tokio::test]
+    async fn an_agents_icon_is_taken_from_nowhere_else_and_only_small() {
+        let trust = Trust::default();
+        for other in [
+            "http://cdn.agentclientprotocol.com/a.svg",
+            "https://cdn.agentclientprotocol.com.example.com/a.svg",
+            "https://127.0.0.1/a.svg",
+        ] {
+            let got = agent_icon(other, &trust).await;
+            assert!(matches!(got, Err(HttpError::Unreadable(_))), "{other}");
+        }
+        // One that says "over there" is not followed where no hop is taken.
+        let moved = "HTTP/1.1 302 Found\r\nlocation: /b.svg\r\ncontent-length: 0\r\n\r\n";
+        let got = from_web(&serve(moved.into()), &trust, LARGEST_AGENT_ICON, 0).await;
+        assert!(got.is_err());
+        for (size, taken) in [(LARGEST_AGENT_ICON, true), (LARGEST_AGENT_ICON + 1, false)] {
+            let head = format!("HTTP/1.1 200 OK\r\ncontent-length: {size}\r\n\r\n");
+            let answer = [head.into_bytes(), vec![b'a'; size]].concat();
+            let got = from_web(&serve(answer), &trust, LARGEST_AGENT_ICON, 0).await;
+            assert_eq!(got.is_ok(), taken, "{size}");
+        }
+    }
 }

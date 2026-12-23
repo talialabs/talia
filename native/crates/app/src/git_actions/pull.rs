@@ -4,6 +4,7 @@ use crate::app::notices::Notice;
 use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Markdown, Spinner};
 use talia_native_client::commits::pulls::{self, Check, Detail, PullRef};
+use talia_native_client::pull_branch;
 
 use crate::app::commits::pulls::{Page, Stack};
 use crate::app::{App, Main};
@@ -305,9 +306,15 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
             .font(SMALL_MEDIUM)
             .color(if conflicting { look.failed } else { look.title }),
     );
+    card = card.children(crate::pull_branch_view::behind(look, main, page, detail));
     card = card.children(crate::pullwork_view::page(look, main));
-    if let Some(words) = detail.waiting_words() {
-        return Some(card.child(heading(look, &words)));
+    let waiting = detail.waiting_words();
+    card = card.children(waiting.as_deref().map(|words| heading(look, words)));
+    card = card.children(crate::pull_branch_view::auto_merge(
+        look, main, page, detail,
+    ));
+    if detail.merge_queue.is_some() {
+        return Some(card);
     }
     let Some(chosen) = main.merge_method().filter(|_| main.pull_may_write()) else {
         return Some(card);
@@ -367,16 +374,25 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
                 })),
         );
     }
-    let words = if page.merging {
+    // Read again for auto-merge, which the merge button does not speak for.
+    let enabling = main.pull_branch_running() == Some("enable-auto-merge");
+    let words = if page.merging && !enabling {
         "Merging...".to_owned()
     } else if page.armed.is_some() {
         detail.merge_question()
+    } else if waiting.is_some() || pull_branch::auto_merge_first(detail) {
+        "Merge now".to_owned()
     } else {
         pulls::method_words(&chosen).to_owned()
     };
+    let variant = if waiting.is_some() || pull_branch::auto_merge_first(detail) {
+        ButtonVariant::Neutral
+    } else {
+        ButtonVariant::Contrast
+    };
     let merge = Button::new(words)
-        .variant(ButtonVariant::Contrast)
-        .disabled(page.merging || page.reading)
+        .variant(variant)
+        .disabled(page.merging || page.reading || main.pull_branch_running().is_some())
         .on_press(|app: &mut App| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
@@ -389,9 +405,16 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
         .on_any_press(|app: &mut App, _, at, _| {
             let outside = at.x < 0.0 || at.y < 0.0 || at.x > at.w || at.y > at.h;
             if let Some(main) = app.main_mut().filter(|_| outside) {
-                main.disarm_pulls();
+                main.disarm_merge();
             }
         });
+    // With one way of merging nothing else on the page says which it is.
+    let merge = match methods[..] {
+        [method] if !page.merging && page.armed.is_none() => {
+            merge.label(format!("Merge now: {}", pulls::method_words(method)))
+        }
+        _ => merge,
+    };
     Some(card.child(row().key("pull-merge-row").child(merge)))
 }
 
