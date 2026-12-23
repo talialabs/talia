@@ -26,12 +26,11 @@ pub fn detail() -> Value {
 pub fn listing(next: bool) -> Value {
     json!({"hasNextPage": next, "items": [
         {"number": 1, "name": "Test report", "author": "bea", "commitSha": "2222222bbbb",
-            "markdown": "**12 passed**, 0 failed.", "updatedAt": "2026-12-22T08:00:00.000Z"},
+            "markdown": "**12 passed**, 0 failed."},
         {"number": 2, "name": "Coverage", "author": "cal", "commitSha": "2222222bbbb",
-            "markdown": null, "htmlUpdatedAt": "2026-12-22T08:01:00.000Z",
-            "updatedAt": "2026-12-22T08:01:00.000Z"},
+            "markdown": null, "htmlUpdatedAt": "2026-12-22T08:01:00.000Z"},
         {"number": 3, "name": "lamp-firmware.bin", "author": null, "commitSha": null,
-            "markdown": null, "updatedAt": "2026-12-22T08:02:00.000Z"},
+            "markdown": null},
     ]})
 }
 
