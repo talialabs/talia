@@ -788,6 +788,10 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     // they come.
     let Some(to) = to.filter(|_| by_list) else {
         let ran = main.run_command(&command, now, tx);
+        // A send by a command of the field is looked at in the same press, as Return is.
+        if name.starts_with("composer.") {
+            app.spread_tick(tx);
+        }
         app.window_asks(tx);
         return ran;
     };

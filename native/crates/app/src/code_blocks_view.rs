@@ -240,7 +240,8 @@ impl Wraps {
 }
 
 /// Gives the code, diff and diagram blocks of the Markdown text `words`, keyed `doc`, their heads
-/// and their wrapping.
+/// and their wrapping. None of them is offered to be run: the words may be of another machine, of
+/// the user or of a file.
 pub fn frames(
     markdown: Markdown,
     look: &Look,
@@ -248,6 +249,30 @@ pub fn frames(
     words: &str,
     streaming: bool,
     state: &State,
+) -> Markdown {
+    framed(markdown, look, doc, words, streaming, state, false)
+}
+
+/// [`frames`] of an answer of the open thread, whose shell lines "Run in terminal" runs.
+pub fn answer_frames(
+    markdown: Markdown,
+    look: &Look,
+    doc: &str,
+    words: &str,
+    streaming: bool,
+    state: &State,
+) -> Markdown {
+    framed(markdown, look, doc, words, streaming, state, true)
+}
+
+fn framed(
+    markdown: Markdown,
+    look: &Look,
+    doc: &str,
+    words: &str,
+    streaming: bool,
+    state: &State,
+    runs: bool,
 ) -> Markdown {
     let wraps = Wraps {
         default: state.wraps_by_default(),
@@ -279,6 +304,7 @@ pub fn frames(
         doc: doc.into(),
         fences: fences.clone(),
         wraps: wraps.clone(),
+        runs,
     };
     let code_wraps = wraps.clone();
     let head = blocks.clone();
@@ -374,6 +400,8 @@ struct Blocks {
     doc: Rc<str>,
     fences: Rc<[Fence]>,
     wraps: Wraps,
+    /// Shell lines can be run here.
+    runs: bool,
 }
 
 impl Blocks {
@@ -475,7 +503,7 @@ impl Blocks {
         };
         let language = language.unwrap_or("text");
         // Only a block that is all there can be run; its last line then ends like the others.
-        let run = (!streaming && !code.open)
+        let run = (self.runs && !streaming && !code.open)
             .then(|| format!("{}\n", code.source.trim_end_matches('\n')))
             .and_then(|code| code_blocks::runnable(language, &code).map(str::to_owned));
         let run = run.map(|command| {

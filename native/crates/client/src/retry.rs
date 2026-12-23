@@ -145,6 +145,7 @@ mod tests {
             origins: Arc::default(),
             stop: None,
             tasks: None,
+            task_line: None,
             resume: Default::default(),
             stamps: Default::default(),
             items: vec![Arc::new(message)].into(),

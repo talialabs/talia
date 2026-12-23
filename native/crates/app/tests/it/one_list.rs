@@ -751,6 +751,8 @@ fn draft_row(runtime: &Runtime<App>, words: &str) -> String {
 }
 
 fn draft_menu(runtime: &mut Runtime<App>, words: &str) {
+    // A row that comes or goes above moves this one: where it is counts when all stand still.
+    settle(runtime);
     let row = draft_row(runtime, words);
     let (x, y) = runtime.find(&row).expect("the row");
     runtime.pointer_move(x, y);
@@ -847,6 +849,7 @@ fn the_drafts_of_every_server_stand_above_the_threads_and_stay_on_their_own() {
 
     // One that is thrown away on its own server leaves the other.
     draft_menu(&mut runtime, both[1]);
+    assert_eq!(says(&runtime), both, "both stay while a menu is open");
     choose(&mut runtime, "Discard draft");
     until(&mut runtime, "only the first one's", |runtime| {
         says(runtime) == [both[0]]
