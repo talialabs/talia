@@ -782,7 +782,7 @@ impl Needs {
         .with_forgejo(glab_env.clone())
         .with_bitbucket(glab_env.clone(), Arc::clone(&settings))
         .with_azure(glab_env.clone())
-        .with_gitcafe(Arc::clone(&hosted))
+        .with_gitcafe(Arc::clone(&hosted), Arc::clone(&env.uuids))
         .with_hosted(hosted)
         .with_origin(origin)
         .with_gitlab(glab_env)

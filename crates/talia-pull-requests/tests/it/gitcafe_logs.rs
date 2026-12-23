@@ -167,7 +167,13 @@ fn listing(fake: &Fake, stand: &Arc<Stand>) -> anyhow::Result<Arc<Listing>> {
         Want::ready(shells),
         Arc::new(SystemClock::new()),
     )
-    .with_gitcafe(api);
+    .with_gitcafe(
+        api,
+        Arc::new(Uuids::new(
+            Arc::new(SystemRandom),
+            Arc::new(SystemClock::new()),
+        )),
+    );
     Ok(Arc::new(listing))
 }
 

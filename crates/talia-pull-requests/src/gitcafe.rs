@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use futures_util::future::join_all;
 use indexmap::IndexMap;
 use serde_json::{Value, json};
+use talia_prims::uuid::UuidSource;
 use url::form_urlencoded::Serializer;
 
 use crate::gitcafe_json::{detailable_paths, with_details};
@@ -68,6 +69,7 @@ pub(crate) struct GitCafe {
     tips: Mutex<IndexMap<String, Stats>>,
     /// The actors of GitHub authors seen in listings, by host and login.
     authors: Mutex<IndexMap<String, String>>,
+    ids: Arc<dyn UuidSource>,
 }
 
 fn remember<V>(cache: &Mutex<IndexMap<String, V>>, key: String, value: V, most: usize) {
@@ -138,9 +140,10 @@ fn is_pull(pull: &Value) -> bool {
 }
 
 impl GitCafe {
-    pub(crate) fn new(api: Arc<Api>) -> Self {
+    pub(crate) fn new(api: Arc<Api>, ids: Arc<dyn UuidSource>) -> Self {
         Self {
             api,
+            ids,
             totals: Mutex::default(),
             tips: Mutex::default(),
             authors: Mutex::default(),
@@ -167,6 +170,28 @@ impl GitCafe {
             unclear: method != "GET",
             ..unreadable()
         })
+    }
+
+    /// A write whose answer is not read.
+    pub(crate) async fn done(
+        &self,
+        host: &str,
+        method: &'static str,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<(), ApiError> {
+        let sent = self.api.request(Forge::GitCafe, host, method, path, body);
+        sent.await.map(drop)
+    }
+
+    /// The host's own words, as they may be shown.
+    pub(crate) async fn quoted(&self, host: &str, text: &str) -> Option<String> {
+        self.api.quoted(Forge::GitCafe, host, text).await
+    }
+
+    /// The id by which the host knows a request it is sent twice.
+    pub(crate) fn request_id(&self) -> String {
+        self.ids.v4()
     }
 
     pub(crate) async fn get(&self, host: &str, path: &str) -> Result<Value, ApiError> {
