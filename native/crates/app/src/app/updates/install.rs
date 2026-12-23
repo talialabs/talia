@@ -111,7 +111,7 @@ impl Main {
         let subject = self.install_subject(instance)?;
         let followed = self.updates.installs.of(instance);
         let state = followed.and_then(|one| one.install.as_ref());
-        let shown = install::shown(&subject, state, &self.machine_name());
+        let shown = install::shown(&subject, state, self.machine_name());
         let read_only = self.updates.session_read() && !self.updates.may_manage();
         let pending = followed.and_then(|one| one.pending);
         let lost = followed.and_then(|one| one.lost.clone());
@@ -151,15 +151,6 @@ impl Main {
             held: signing_in || off_switch || self.server_updating(),
             why,
         })
-    }
-
-    #[must_use]
-    pub fn machine_name(&self) -> String {
-        if self.environment.is_empty() {
-            "the server".to_owned()
-        } else {
-            self.environment.clone()
-        }
     }
 
     /// For a page outside the settings that shows these providers' parts; an empty list when it
