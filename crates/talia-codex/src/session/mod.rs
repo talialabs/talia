@@ -6,6 +6,7 @@
 //! does what they ask for.
 
 mod again;
+mod apps;
 mod context;
 mod failure;
 mod fork;
@@ -501,6 +502,26 @@ impl Shared {
                 let shared = Arc::clone(self);
                 tokio::spawn(async move { shared.suggest(*suggestion).await });
             }
+            Action::CaptureApp {
+                turn,
+                item,
+                thread,
+                native_thread,
+                server,
+                tool,
+                uri,
+            } => {
+                let capture = apps::Capture {
+                    turn,
+                    item,
+                    thread,
+                    native_thread,
+                    server,
+                    tool,
+                    uri,
+                };
+                tokio::spawn(Arc::clone(self).capture_app(capture));
+            }
             Action::ReadModel { native_thread } => {
                 let shared = Arc::clone(self);
                 tokio::spawn(async move {
@@ -763,7 +784,7 @@ impl State {
 }
 
 /// The id Codex knows a thread by (`getNativeThreadId`).
-fn native_id(thread: &ProviderThread) -> Option<&str> {
+pub(crate) fn native_id(thread: &ProviderThread) -> Option<&str> {
     let native = thread.native_thread_ref.as_ref()?;
     native.native_id.as_ref().map(|id| id.as_str())
 }
