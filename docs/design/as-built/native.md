@@ -900,10 +900,11 @@ From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
   else into a new thread of the project; nothing is sent.
 - "Check out" opens a new thread's checkout dialog with the address in it, which
   asks for the folder or a worktree. The web app has the two in a menu.
-- "Add to chat" under a remark of the conversation, while a thread is beside:
-  the pull request's chip once, then the remark's.
-- Not built: "Add to chat" in the Timeline and Code tabs; a chosen part of a
-  description or comment.
+- "Add to chat" under a remark of the conversation, a review of the Timeline and
+  a conversation of the Code tab, while a thread is beside: the pull request's
+  chip once, then the remark's. A forge's words are used ("MR").
+- Not built: the web's "Add to agent" of lines chosen in the diff; in a GitHub
+  review's chip, its link and the line comments it posted.
 
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
 `client/src/pull_timeline.rs` (order of files, test files, folds, rows of the
@@ -948,7 +949,7 @@ timeline and body previews are held against the web's code by
 - Left out of this version: completion of names in a comment's field.
 - Left out of this version: dictation in it.
 - Left out of this version: the diff settings changing a tab that is open.
-- Not built in Timeline: "Add to chat", avatars, where it was scrolled to.
+- Not built in Timeline: avatars, where it was scrolled to.
 
 ## Project actions
 
@@ -1239,7 +1240,7 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - Own model prices and mappings (`app/src/app/usage_rest.rs`,
   `usage_rest_view.rs`): what a field takes, what the table says and what a
   save sends are in `client/src/usage/prices.rs`, held against the web's code
-  by `tests/upstream/usage-prices.mjs`. One write at a time; after a broken
+  by `tests/upstream/usage-prices.mjs`. One save at a time; after a broken
   connection the edits stay and nothing is sent again by itself.
 - Period, metric and left-out providers are kept in this device's preferences
   (`client/src/usage/kept.rs`).
@@ -1253,12 +1254,15 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   `pinnedEnvironmentIds`; removing the machine drops it). Pinned ones come first
   once the list is opened again. Missing: the web app's pin shortcut on the
   highlighted row, and its pins' effect on its other pickers of machines.
+- "Apply to" of the price dialog chooses the machines written to, starting from
+  the page's choice. Each is written over its own connection, answers for itself
+  and only a failed one is written again ("Retry failed saves"); after a lost
+  answer it says so, never "failed". A machine that is not connected is named as
+  offline. While such a machine is chosen its prices are unknown and the cells
+  say "Unavailable", as the web app's do.
 - The price fields offer the model names seen in the sessions of the chosen
   machines, behind a button beside the field (the web uses `datalist`s).
 - Not built yet (web files under `apps/web/src/components/usage/` unless said):
-  - One price for several machines, with a result and a retry for each:
-    `UsagePriceOverrides.tsx`, `usagePriceTargets.ts`. `prices.rs` already
-    decides over several targets; `app/src/app/usage_rest.rs` gives it one.
   - Redeeming a reset credit (they are only counted; it spends a credit, so ask
     first and send once): `UsageLimits.tsx` (`useResetCredit`, `OUTCOME_TEXT`),
     `UsageLimitsPooled.tsx`, and `consumeResetCredit` in

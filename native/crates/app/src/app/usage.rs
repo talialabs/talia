@@ -125,6 +125,10 @@ pub struct State {
     /// The dialog of own prices; kept while something in it is not saved.
     pub(super) prices: Option<Box<super::usage_rest::Editor>>,
     pub(super) prices_open: bool,
+    /// Writes of prices here, by the screen that asked: its number and what came of it.
+    pub(super) price_writes: std::collections::BTreeMap<String, (u64, super::usage_rest::Outcome)>,
+    /// How many saves this screen has asked for.
+    pub(super) price_tries: u64,
     /// The server is asked about this session.
     checking: bool,
     /// The time the limits are counted from: that of the last look, not a running clock.
@@ -163,6 +167,8 @@ impl Default for State {
             may_answer: None,
             may_write: None,
             prices: None,
+            price_writes: std::collections::BTreeMap::new(),
+            price_tries: 0,
             prices_open: false,
             checking: false,
             limits_now: 0,
