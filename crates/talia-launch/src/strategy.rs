@@ -72,6 +72,7 @@ pub(crate) fn wanted(worktree: &Worktree) -> WantedWorktree {
         uncapped: false,
         project_check_started_at: None,
         asked_by: None,
+        reused: None,
     }
 }
 

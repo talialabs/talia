@@ -1083,10 +1083,10 @@ async fn scoped(
         shared: false,
     });
     let launched = launched.await;
-    let unit = launched.unit?;
+    // Also without a scope: it then raises the score that a protected server has.
     options.executable = launched.command;
     options.executable_args.splice(0..0, launched.args);
-    Some(unit)
+    launched.unit
 }
 
 fn set_default(env: &mut Env, name: &str, value: &str) {

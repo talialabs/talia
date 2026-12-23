@@ -183,7 +183,7 @@ impl Main {
 
     /// What Send does while a queued message is edited.
     pub(super) fn save_queued_edit(&mut self) {
-        let text = self.draft_words().trim().to_owned();
+        let text = self.message_to_send();
         let Some(edit) = self.turns.edit.as_ref().filter(|edit| !edit.saving) else {
             return;
         };

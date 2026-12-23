@@ -75,7 +75,7 @@ pub(crate) fn split_spans(text: &str, limit: usize) -> Vec<Span> {
 }
 
 /// A word of the request's text and when it is spoken (`SpeechSynthesisWord`).
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Word {
     pub start: usize,

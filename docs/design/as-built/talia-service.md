@@ -140,12 +140,19 @@ What launchd answers was measured on GitHub's Mac (macOS 15, Intel), because its
   has `TALIA_AGENT_SCOPES=1`: they would take the server's score (-900) and be kept in memory with it. The variable
   is looked for in the environment of the server that runs. For the same reason `MemoryLow` and the weights are
   in the drop-in, where upstream has them in the unit. If the scopes are on by default one day, `wants_scopes`
-  has to know that. Also refused when systemd did not let the server make them,
-  **and in this version always**, because its terminals and the preview's browser are in the server's group: what
-  somebody builds in a terminal would be spared before anything else on the machine. `talia-agent-scope` says
-  all that in `agent-scopes/on`. When scopes stop working after `protect`, the next server gives itself the usual
-  score, so that its agents are not spared. `git` still has the server's score,
-  which upstream raises.
+  has to know that. Also refused when systemd did not let the server make them, and
+  when the server that runs is an older one whose terminals and preview browser are still in its group.
+  `talia-agent-scope` says all that in `agent-scopes/on`. When scopes stop working after `protect`, the next server
+  gives itself the usual score, so that its agents are not spared.
+- Only agents, terminals and the preview's browser have scopes. What else the server starts is in its group: `git`
+  with the hooks of a repository, the steps of a workflow and the check of a schedule, the browser that draws one
+  picture, the device hub with its emulators, dictation, editors, updates of agents, and the short starts of an
+  agent's program that ask for its models or write a title. All of it would have the server's -900, as upstream's
+  has but for the repack after a fetch. talia's protected server looks every two seconds and gives everything in the
+  group of `talia.service` that is younger than itself the agents' 300 (`give_others_their_score`). An editor and
+  Chrome get it at their start (`not_spared`), because Chrome, and an editor from a snap, move to a scope of their
+  own. Another program that leaves the group within two seconds would keep -900; none is known. **It still shares the memory that is kept for the
+  server** (`MemoryLow`, 1.5 GB), so a build in a hook of `git` can use that up.
 - `service protect` gives ssh memory but no score. sshd sets -1000 for itself and starts every session with the
   score that it was given: upstream's -900 would spare whatever somebody builds over SSH. The root script has a
   `umask`, because files that only root can read could not be shown or undone. `--undo` gives the usual score
@@ -171,12 +178,22 @@ In the order in which a person would miss it:
 4. After an update that changes the unit itself, only `service install` writes the new one.
 5. Windows.
 
-`service protect` was never tried on a real systemd: it changes slices that everything on a machine is in.
+`service protect` was tried on Ubuntu 24.04 (systemd 255) with `sudo` that asks nothing. Not tried: a reboot, a
+`sudo` that asks for a password, a machine whose memory really runs out, another distribution, two protected users.
 
 ## Proof
 
 - `tests/it`: every command against a scripted `systemctl` and `loginctl`, in a temporary home. The
   programs are found by a `PATH` of the test's own, so the machine's systemd is never asked.
+- `tests/trial/run-protect`: agent scopes and `service protect` on the real systemd, as root where `protect` asks for
+  it. Seen on 2026-12-23, with an agent, a terminal and the preview's browser running each time:
+  - At once: the user's manager -900 (100 before), `MemoryLow` in its place. sshd kept its -1000.
+  - After `service restart`: the server -900 (200 before), agents, terminals and the browser 300, another service of
+    the user 200, `service status` "on".
+  - After `systemctl restart user@<id>`: talia came back by itself, and all of that again.
+  - Restarted without `TALIA_AGENT_SCOPES=1`: the server took 100, and `status` said what is wrong.
+  - `uninstall` refused until `--undo`. After that no file was left, the manager had 100 and `user.slice` kept
+    nothing at once, the server had 200 after its restart.
 - `crates/talia-server/tests/it/service.rs`: the real server with `--service`.
 - `tests/it/mac.rs`: the same against a scripted `launchctl` that answers what was measured. It runs on Linux too.
 - `tests/trial/run-mac`: the real launchd, on GitHub's Mac. It refuses to run where talia is installed.

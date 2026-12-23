@@ -266,7 +266,8 @@ fn wants_scopes(root: &Path, pid: u32) -> bool {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Scoped {
     Nothing,
-    /// The agents, but not the terminals and the browser of the preview.
+    /// The agents, but not the terminals and the browser of the preview: an
+    /// older server, which runs until it is started again.
     Agents,
     All,
 }
@@ -360,12 +361,13 @@ impl Service<'_> {
         };
         let scoped = scoped(root, &options, pid);
         if scoped == Scoped::Agents {
-            return Err(Refused(
-                "This version of talia starts its agents in groups of their own, but not yet its \
-                 terminals and the browser of the preview. What protects the server would protect \
-                 them as well, so there is no protection yet. Nothing was changed."
-                    .to_owned(),
-            ));
+            return Err(Refused(format!(
+                "The talia that runs starts its agents in groups of their own, but not its \
+                 terminals and the browser of the preview, so what protects the server would \
+                 protect them as well. It is an older version: `{}` starts the installed one. \
+                 Then this again.",
+                self.command("service restart")
+            )));
         }
         if wants_scopes(root, pid) && scoped == Scoped::Nothing {
             return Err(Refused(format!(

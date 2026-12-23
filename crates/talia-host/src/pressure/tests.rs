@@ -15,7 +15,8 @@ use talia_agent_scope::{AgentGroup, AgentGroups};
 use talia_prims::Clock;
 
 use super::levels::{Levels, Sample, next_levels};
-use super::sampler::{Agent, Agents, Disks, Files, Sampler};
+use super::sampler::{Agent, Agents, Disks, Sampler};
+use crate::limits::Files;
 
 const CASES: &str = include_str!("../../tests/upstream/pressure.json");
 const EXPECTED: &str = include_str!("../../tests/upstream/expected/pressure.json");
