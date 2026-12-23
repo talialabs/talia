@@ -249,6 +249,13 @@ pub(crate) fn code_line(device: &Device) -> f32 {
 /// A theme's colour as the screen shows it.
 #[must_use]
 pub fn painted(colors: &Colors, role: &str) -> Color {
+    let [r, g, b, a] = bytes(colors, role);
+    // A theme says sRGB, of which the browser draws eight bits; a `Color` is in linear light.
+    Color::srgba_u8(r, g, b, a)
+}
+
+/// The colour of a role in the eight bits a screen draws: red, green, blue and how opaque.
+pub fn bytes(colors: &Colors, role: &str) -> [u8; 4] {
     let held = theme_color::parse(colors.get(role));
     let shares = held.map_or([0.0, 0.0, 0.0, 1.0], theme_color::painted);
     #[expect(
@@ -256,9 +263,7 @@ pub fn painted(colors: &Colors, role: &str) -> Color {
         clippy::cast_sign_loss,
         reason = "0 to 255 by the clamp"
     )]
-    let [r, g, b, a] = shares.map(|share| (share.clamp(0.0, 1.0) * 255.0).round() as u8);
-    // A theme says sRGB, of which the browser draws eight bits; a `Color` is in linear light.
-    Color::srgba_u8(r, g, b, a)
+    shares.map(|share| (share.clamp(0.0, 1.0) * 255.0).round() as u8)
 }
 
 /// `share` of `color` and the rest of `other`, in Oklab, as `color-mix` does.

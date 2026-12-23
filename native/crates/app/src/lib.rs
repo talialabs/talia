@@ -280,6 +280,7 @@ mod tabs_view;
 pub mod terminal_scenes;
 pub mod terminal_view;
 mod text_generators_view;
+mod theme_inspect;
 mod theme_previews;
 mod theme_search_view;
 mod themes_view;
@@ -793,6 +794,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(git_actions::layers(app, main, dark))
         .children(questions)
         .children(drag_view::overlay(app, main, dark))
+        // Under the editor, which is not one of the places a colour is looked for in.
+        .children(theme_inspect::outlines(app))
         .children(themes_view::editor(app, dark, cx.window_size().1))
         .children(
             app.main()

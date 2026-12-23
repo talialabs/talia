@@ -14,6 +14,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE, painted};
 use crate::settings_page::{CONTENT, card, heading, switch};
+use crate::theme_inspect;
 use crate::theme_previews::{self, Half};
 use crate::theme_search_view;
 
@@ -703,9 +704,9 @@ fn color_field(mode: Mode, role: &'static str) -> impl for<'a> Fn(&'a mut App) -
     move |app| app.theme_color(mode, role)
 }
 
-/// A colour's name, which points out where the colour is used.
-fn usage(look: &Look, editor: &Editor, role: &'static str, name: &str) -> El {
-    let on = editor.marked() == Some(role);
+/// A colour's name, which outlines where the colour is used.
+fn usage(look: &Look, editor: &Editor, mode: Mode, role: &'static str, name: &'static str) -> El {
+    let on = editor.uses.as_ref().is_some_and(|uses| uses.role == role);
     let verb = if on { "Hide" } else { "Show" };
     row()
         .key(format!("theme-usage-{role}"))
@@ -717,7 +718,9 @@ fn usage(look: &Look, editor: &Editor, role: &'static str, name: &str) -> El {
         .min_w(0.0)
         .radius(4.0)
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App| app.theme_editor_mark(role))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            theme_inspect::toggle(app, tx, mode, role, name);
+        })
         .child(
             text(name.to_owned())
                 .font(if on { SMALL_MEDIUM } else { SMALL })
@@ -728,7 +731,13 @@ fn usage(look: &Look, editor: &Editor, role: &'static str, name: &str) -> El {
 }
 
 /// A colour: its name, what it looks like and its number.
-fn color(look: &Look, editor: &Editor, mode: Mode, role: &'static str, name: &str) -> Option<El> {
+fn color(
+    look: &Look,
+    editor: &Editor,
+    mode: Mode,
+    role: &'static str,
+    name: &'static str,
+) -> Option<El> {
     let edit = editor.field(mode, role)?;
     let colors = &editor.colors[usize::from(mode == Mode::Dark)];
     let field = TextInput::new(edit)
@@ -751,7 +760,7 @@ fn color(look: &Look, editor: &Editor, mode: Mode, role: &'static str, name: &st
                     .border(1.0, look.text.alpha(0.12))
                     .fill(painted(colors, role)),
             )
-            .child(usage(look, editor, role, name))
+            .child(usage(look, editor, mode, role, name))
             .child(field),
     )
 }
@@ -773,7 +782,61 @@ fn minimize(look: &Look, minimized: bool) -> El {
         .radius(6.0)
         .hover_fill(look.hover)
         .on_press(|app: &mut App| app.theme_editor_minimize())
-        .child(icon(sign).size(14.0, 14.0).color(look.muted))
+        .child(icon(sign, 14.0).color(look.muted))
+}
+
+/// "{colour} · 3 uses" while they are outlined.
+fn uses(look: &Look, editor: &Editor) -> Option<El> {
+    let uses = editor.uses.as_ref()?;
+    let count = uses.rects.len();
+    let many = if count == 1 { "use" } else { "uses" };
+    let words = format!("{} · {count} {many}", uses.name);
+    Some(
+        row()
+            .key("theme-uses")
+            .role("status")
+            .label(words.clone())
+            .px(14.0)
+            .child(text(words).font(TINY).color(look.muted)),
+    )
+}
+
+/// "Inspect app colors": the next press on the app names a colour.
+fn inspect(look: &Look) -> El {
+    act(look, "theme-inspect".to_owned(), "Pick from app", |app| {
+        app.theme_editor_inspect()
+    })
+    .label("Inspect app colors")
+}
+
+/// The layer that takes the press while a colour is picked from the app.
+fn picking(look: &Look, screen: Mode) -> El {
+    let words = "Select an element · Esc to cancel";
+    col()
+        .key("theme-pick")
+        .role("dialog")
+        .label(words)
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .items_center()
+        .modal(false, |app: &mut App| app.theme_editor_inspect())
+        .on_press(move |app: &mut App, tx: &mut Tx| theme_inspect::pick(app, tx, screen))
+        .child(
+            row()
+                .key("theme-pick-words")
+                .mt(12.0)
+                .px(12.0)
+                .py(6.0)
+                .gap(12.0)
+                .items_center()
+                .radius(16.0)
+                .border(1.0, look.line)
+                .fill(look.raised)
+                .box_shadow(look.raised_shadow)
+                .child(text(words).font(SMALL).color(look.text))
+                .child(act(look, "theme-pick-cancel".to_owned(), "Cancel", |app| {
+                    app.theme_editor_inspect()
+                })),
+        )
 }
 
 /// The panel of the theme editor, over the window's right side.
@@ -783,6 +846,9 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
     let look = app.look(dark);
     let screen = if dark { Mode::Dark } else { Mode::Light };
     let mode = editor.mode(screen);
+    if editor.picking {
+        return Some(picking(look, screen));
+    }
     let title = if editor.editing.is_some() {
         "Edit theme"
     } else {
@@ -923,6 +989,7 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
         .py(10.0)
         .items_center()
         .child(text(title).font(SMALL_MEDIUM).color(look.text).grow(1.0))
+        .child(inspect(look))
         .child(minimize(look, editor.minimized))
         .child(act(
             look,
@@ -933,7 +1000,7 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
             },
         ));
     let foot = row().key("theme-editor-foot").px(14.0).py(10.0).child(
-        button(app.theme_save_words(mode), ButtonVariant::Contrast)
+        button(&app.theme_save_words(mode), ButtonVariant::Contrast)
             .on_press(move |app: &mut App| app.save_theme(mode))
             .build(&look.kit)
             .key("theme-save")
@@ -956,6 +1023,7 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
             // could not be reached. A press beside it gives nothing up.
             .modal(false, |app: &mut App| app.close_theme_editor())
             .child(head)
+            .children(uses(look, editor))
             .children((!editor.minimized).then(|| {
                 col()
                     .key("theme-editor-body")

@@ -61,7 +61,14 @@ pub const GROUPS: [(&str, &[(&str, &str)]); 5] = [
 ];
 
 /// What a role is painted in while its uses are pointed out.
-const MARK: &str = "#ff00ff";
+
+/// The outlined uses of a role.
+pub struct Uses {
+    pub role: &'static str,
+    pub name: &'static str,
+    /// Left, top, width and height in the window.
+    pub rects: Vec<[f32; 4]>,
+}
 
 /// The theme that is being made or changed; the app wears its colours while it is.
 pub struct Editor {
@@ -75,8 +82,12 @@ pub struct Editor {
     pub advanced: bool,
     /// Only the editor's head is shown, so that the app behind it can be seen.
     pub minimized: bool,
-    /// The role whose uses are pointed out, and the colours that do it.
-    marked: Option<(&'static str, [Colors; 2])>,
+    /// Colours worn for one frame, to find what a role paints (`theme_inspect.rs`).
+    probe: Option<[Colors; 2]>,
+    /// The role whose uses are outlined, and where they are.
+    pub uses: Option<Uses>,
+    /// A press on the app names the colour of what is under it.
+    pub picking: bool,
     /// Light and dark.
     pub colors: [Colors; 2],
     /// The appearances the changed theme has, and the name it had.
@@ -121,7 +132,9 @@ impl Editor {
             // A theme not made from two colours keeps the colours it has.
             advanced: source.is_some_and(|theme| !theme.managed),
             minimized: false,
-            marked: None,
+            probe: None,
+            uses: None,
+            picking: false,
             colors,
             modes,
             fields: [BTreeMap::new(), BTreeMap::new()],
@@ -216,22 +229,8 @@ impl Editor {
     pub fn preview(&self) -> (&[Colors; 2], Option<Mode>) {
         let mut modes = Mode::BOTH.into_iter();
         let only = modes.find(|one| self.has(*one) && !self.has(one.other()));
-        let colors = self.marked.as_ref().map_or(&self.colors, |one| &one.1);
+        let colors = self.probe.as_ref().unwrap_or(&self.colors);
         (colors, only.or(self.picked))
-    }
-
-    /// The role whose uses are pointed out.
-    pub fn marked(&self) -> Option<&'static str> {
-        self.marked.as_ref().map(|one| one.0)
-    }
-
-    /// Points out the uses of a role by painting it, and those that go with it, in a colour
-    /// that no theme has; asked again, takes that back.
-    fn mark(&mut self, role: &'static str) {
-        self.marked = (self.marked() != Some(role)).then(|| {
-            let paint = |mode: Mode| themes::changed(&self.colors[at(mode)], mode, role, MARK);
-            (role, Mode::BOTH.map(paint))
-        });
     }
 
     fn typed(&mut self, mode: Mode, role: &str) {
@@ -254,7 +253,7 @@ impl Editor {
             return;
         }
         // The colour that is typed is to be seen, not the one that points out.
-        self.marked = None;
+        self.uses = None;
         let colors = &mut self.colors[at(mode)];
         if self.advanced {
             *colors = themes::changed(colors, mode, role, value);
@@ -744,6 +743,7 @@ impl App {
             && editor.has(mode)
         {
             editor.picked = Some(mode);
+            editor.uses = None;
             self.wear();
         }
     }
@@ -751,7 +751,7 @@ impl App {
     pub fn theme_editor_advanced(&mut self) {
         if let Some(editor) = self.theme_editor.as_mut() {
             editor.advanced = !editor.advanced;
-            editor.marked = None;
+            editor.uses = None;
             for mode in Mode::BOTH {
                 editor.fill(mode, None);
             }
@@ -764,11 +764,34 @@ impl App {
         }
     }
 
-    /// "Show {role} usage" and "Hide {role} usage".
-    pub fn theme_editor_mark(&mut self, role: &'static str) {
+    /// Wears `probe` instead of the editor's colours, for the frame `theme_inspect.rs` reads.
+    pub(crate) fn theme_editor_probe(&mut self, probe: Option<[Colors; 2]>) {
         if let Some(editor) = self.theme_editor.as_mut() {
-            editor.mark(role);
+            editor.probe = probe;
             self.wear();
+        }
+    }
+
+    /// Opens the field of a picked colour: the list narrowed to its name.
+    pub(crate) fn theme_editor_show(&mut self, name: &str, advanced: bool) {
+        if self
+            .theme_editor
+            .as_ref()
+            .is_some_and(|one| one.advanced != advanced)
+        {
+            self.theme_editor_advanced();
+        }
+        if let Some(editor) = self.theme_editor.as_mut() {
+            editor.filter = TextEdit::new(if advanced { name } else { "" });
+            editor.minimized = false;
+        }
+    }
+
+    /// "Inspect app colors" and "Cancel inspecting app colors".
+    pub fn theme_editor_inspect(&mut self) {
+        if let Some(editor) = self.theme_editor.as_mut() {
+            editor.picking = !editor.picking;
+            editor.uses = None;
         }
     }
 

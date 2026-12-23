@@ -15,7 +15,7 @@ mod themes;
 
 pub use theme_search::Search;
 pub(crate) use themes::own_look;
-pub use themes::{Adding, Answer, Bulk, Editor, GROUPS, Imports, SIMPLE};
+pub use themes::{Adding, Answer, Bulk, Editor, GROUPS, Imports, SIMPLE, Uses};
 
 /// A list of the page that can be open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

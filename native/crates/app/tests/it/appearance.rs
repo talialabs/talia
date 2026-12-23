@@ -790,20 +790,75 @@ fn the_editor_is_minimized_and_points_out_where_a_colour_is_used() {
         named(&runtime, "theme-usage-canvas").as_deref(),
         Some("Hide Background usage")
     );
-    assert_ne!(runtime.state.look(false).panel, before);
-    click(&mut runtime, "theme-usage-canvas");
+    // The colours worn to find them are taken off again, and every outline is over something.
     assert_eq!(runtime.state.look(false).panel, before);
-    // What is pointed out is not saved, and typing a colour ends it.
+    let words = named(&runtime, "theme-uses").expect("the uses are counted");
+    let count = outlined(&runtime);
+    assert!(count > 0, "{words}");
+    assert!(
+        words.starts_with(&format!("Background · {count} use")),
+        "{words}"
+    );
+    click(&mut runtime, "theme-usage-canvas");
+    assert_eq!(outlined(&runtime), 0);
+    assert!(runtime.find("theme-uses").is_none());
+    // Typing a colour ends it.
     click(&mut runtime, "theme-usage-canvas");
     write(&mut runtime, "theme-color-light-canvas", "#f0e0f0");
     assert_eq!(
         named(&runtime, "theme-usage-canvas").as_deref(),
         Some("Show Background usage")
     );
+    assert_eq!(outlined(&runtime), 0);
     click(&mut runtime, "theme-editor-minimize");
     assert!(runtime.find("theme-editor").is_some());
     assert!(runtime.find("theme-name").is_none());
     assert!(runtime.find("theme-save").is_none());
     click(&mut runtime, "theme-editor-minimize");
     assert!(runtime.find("theme-name").is_some());
+}
+
+/// Outlines of the uses of a colour on the screen.
+fn outlined(runtime: &Runtime<App>) -> usize {
+    let elements = runtime.elements().into_iter();
+    elements
+        .filter(|one| {
+            one.key
+                .as_deref()
+                .is_some_and(|key| key.starts_with("theme-use-"))
+        })
+        .count()
+}
+
+#[test]
+fn a_press_on_the_app_opens_the_colour_it_is_painted_with() {
+    let mut runtime = scene("appearance");
+    click(&mut runtime, "theme-new");
+    let before = runtime.state.look(false).panel;
+    click(&mut runtime, "theme-inspect");
+    assert!(runtime.find("theme-editor").is_none());
+    assert_eq!(
+        named(&runtime, "theme-pick").as_deref(),
+        Some("Select an element · Esc to cancel")
+    );
+    // The save button of the settings behind is the app's to draw; a press there saves nothing
+    // and names its colour.
+    let sidebar = runtime
+        .elements()
+        .into_iter()
+        .find(|one| one.key.as_deref() == Some("sidebar"))
+        .expect("a sidebar");
+    let [left, top, width, height] = sidebar.visible;
+    let (x, y) = (left + width / 2.0, top + height - 30.0);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    assert!(runtime.find("theme-pick").is_none());
+    assert_eq!(runtime.state.look(false).panel, before);
+    let words = named(&runtime, "theme-uses").expect("its uses are counted");
+    assert!(words.starts_with("Sidebar"), "{words}");
+    // Escape and Cancel leave the editor as it was.
+    click(&mut runtime, "theme-inspect");
+    click(&mut runtime, "theme-pick-cancel");
+    assert!(runtime.find("theme-editor").is_some());
 }
