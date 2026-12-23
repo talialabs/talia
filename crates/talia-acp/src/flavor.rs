@@ -316,6 +316,11 @@ pub trait Flavor: Send + Sync {
 
     /// Finds the agent and says how to start it.
     async fn start(&self, session: &OpenSession, cwd: &str) -> Result<Start, AcpError>;
+    /// Whether the agent that `command` starts has its commands run for it, each
+    /// behind the thread's approval, and how (`clientTerminals`). It is told so.
+    async fn client_terminals(&self, _command: &Command) -> Option<crate::terminals::Options> {
+        None
+    }
     fn prefer_resume(&self) -> bool {
         false
     }
@@ -441,10 +446,14 @@ pub trait Flavor: Send + Sync {
         None
     }
     /// Why the agent must not work under this policy, in words for the user.
-    /// Asked before its process starts, when nothing is known of it but how it
-    /// is started (`initialized` is null), once it has greeted, and before
-    /// every turn.
-    fn policy_refusal(&self, _policy: &RuntimePolicy, _initialized: &Value) -> Option<String> {
+    /// Asked once it has greeted and before every turn. `asks`: it was offered
+    /// to have its commands run for it, and speaks a version that has that.
+    fn policy_refusal(
+        &self,
+        _policy: &RuntimePolicy,
+        _initialized: &Value,
+        _asks: bool,
+    ) -> Option<String> {
         None
     }
     /// The agent changed what its session offers: a config option, its mode or
@@ -572,6 +581,11 @@ pub trait Flavor: Send + Sync {
     /// the agent announced it.
     fn card(&self, _request: &Object, _detail: Option<&str>, _tracked: Option<&ToolCall>) -> Card {
         Card::default()
+    }
+    /// Whether a permission request may be answered with this option of its,
+    /// by the user or without one (`answerablePermissionOptions`).
+    fn answers_with(&self, _option: &Value) -> bool {
+        true
     }
     /// The answers a card offers, when they are not the general ones.
     fn card_options(&self, _request: &Object) -> Option<Vec<Value>> {

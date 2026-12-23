@@ -869,10 +869,15 @@ pub fn mcp_identity(call: &ToolCall) -> Option<McpIdentity> {
     // An agent without MCP runs `acp-mcp-call` in its shell. pi-acp reports the
     // command line only as the title.
     let title = call.data.get("title").and_then(Value::as_str);
-    let identity = [call.command.as_deref(), title]
+    [call.command.as_deref(), title]
         .into_iter()
         .flatten()
-        .find_map(fallback_call)?;
+        .find_map(command_identity)
+}
+
+/// The tool of this server that a command line calls with `acp-mcp-call`.
+pub(crate) fn command_identity(line: &str) -> Option<McpIdentity> {
+    let identity = fallback_call(line)?;
     let input = identity.input.clone();
     Some(unwrap_proxy(identity, input.as_ref()))
 }
