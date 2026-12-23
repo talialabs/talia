@@ -114,6 +114,15 @@ pub enum RunStatus {
     RolledBack,
 }
 
+/// How a message reached a turn that was already running.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Steer {
+    /// Sent into it.
+    Sent,
+    /// Queued first, then sent into it.
+    Promoted,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
     Running,
@@ -139,6 +148,8 @@ pub enum Kind {
     /// The app of an MCP server that a call shows, after the call's own row.
     App(Box<crate::mcp_frame::Shown>),
     User {
+        /// Set on a message sent into a running turn.
+        steer: Option<Steer>,
         text: String,
         /// Its pictures and files, as the server stores them.
         attachments: Vec<Value>,
@@ -357,6 +368,11 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
         "user_message" => {
             let (author, shown) = events::author(item);
             Some(Kind::User {
+                steer: match item.input_intent.as_deref() {
+                    Some("steer") => Some(Steer::Sent),
+                    Some("promoted_queued_to_steer") => Some(Steer::Promoted),
+                    _ => None,
+                },
                 text: shown.unwrap_or_else(|| text(&mut item.text)),
                 attachments: item.attachments.take().unwrap_or_default(),
                 context: item.context.take(),
