@@ -312,6 +312,28 @@ ${source}`,
   console.log(`${cases.length} cases of pull requests`);
 }
 
+/** Which sign stands beside a server's name (`resolveEnvironmentMachineKind`). */
+async function machines(dir) {
+  const kinds = ["server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"];
+  writeFileSync(
+    join(dir, "machines.ts"),
+    `export ${pick(read("packages/contracts/src/server.ts"), ["resolveEnvironmentMachineKind"])}`,
+  );
+  const rules = await import(join(dir, "machines.ts"));
+  const cases = [];
+  for (const chosen of [undefined, ...kinds]) {
+    for (const said of [undefined, ...kinds]) {
+      const platform = said === undefined ? { os: "linux" } : { os: "linux", machine: said };
+      const config = {
+        environment: { platform },
+        settings: chosen === undefined ? {} : { environmentIcon: chosen },
+      };
+      cases.push({ config, kind: rules.resolveEnvironmentMachineKind(config) });
+    }
+  }
+  writeFileSync(new URL("expected/machines.json", import.meta.url), `${JSON.stringify({ cases })}\n`);
+  console.log(`${cases.length} cases of machines`);
+}
 
 try {
   writeFileSync(join(dir, "upstream.ts"), program);
@@ -342,6 +364,7 @@ try {
   );
   console.log(`${cases.length} cases`);
   await pulls(dir);
+  await machines(dir);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

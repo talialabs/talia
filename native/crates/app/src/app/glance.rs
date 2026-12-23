@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use talia_native_client::Call;
 use talia_native_client::glance::Link;
+use talia_native_client::glance::machine::Machine;
 use talia_native_client::glance::marks::{
     Badge, IssueBadge, SUMMARY, SUMMARY_EVERY, State as PullState, Summary, issue_badge,
 };
@@ -51,6 +52,12 @@ fn issue_key(link: &issues::Link) -> String {
 }
 
 impl Main {
+    /// The kind of machine the server runs on, for the sign before its name.
+    #[must_use]
+    pub fn machine(&self) -> Machine {
+        Machine::of(self.server_config().value())
+    }
+
     #[must_use]
     pub fn row_marks(&self, row: &ThreadRow) -> Marks {
         let pulls = &row.glance.pull;

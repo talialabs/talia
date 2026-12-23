@@ -1,7 +1,7 @@
 //! What a row of the thread list says at a glance: state, pull request, terminal, worktree, drafts.
 
 use rune::{Key, KeyEvent, Mods, Runtime};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::sync::Arc;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, Server};
@@ -51,6 +51,40 @@ fn the_marks_of_a_row_open_what_they_stand_for() {
     runtime.click("m3/card/row-issue");
     settle(&mut runtime);
     assert!(matches!(surface(&runtime), Some(Surface::Issue { key, .. }) if key == "#8"));
+}
+
+#[test]
+fn a_card_and_a_draft_show_the_kind_of_machine_of_their_server() {
+    let mut runtime = scene("drafts");
+    let signs = |runtime: &Runtime<App>, kind: &str| -> Vec<String> {
+        let end = format!("/machine-{kind}");
+        { runtime.elements().into_iter() }
+            .filter(|one| one.path.ends_with(&end))
+            .map(|one| one.path.clone())
+            .collect()
+    };
+    // The server says nothing of its machine.
+    let drawn = signs(&runtime, "server");
+    assert!(
+        drawn.iter().any(|path| path.contains("/draft-")),
+        "{drawn:?}"
+    );
+    assert!(
+        drawn.iter().any(|path| !path.contains("/draft-")),
+        "{drawn:?}"
+    );
+    change(&mut runtime, |main| {
+        main.set_config(&json!({ "settings": { "environmentIcon": "mac-mini" } }));
+    });
+    assert_eq!(signs(&runtime, "server"), Vec::<String>::new());
+    let changed = signs(&runtime, "mac-mini");
+    assert!(
+        drawn.iter().all(|path| {
+            let card = path.trim_end_matches("/machine-server");
+            changed.iter().any(|now| now.starts_with(card))
+        }),
+        "{drawn:?} {changed:?}"
+    );
 }
 
 #[test]

@@ -9,6 +9,7 @@ use rune::{
     memo, row, text,
 };
 use rune_kit::TextInput;
+use talia_native_client::glance::machine::Machine;
 use talia_native_client::glance::{self, Link, Mark, Shown};
 use talia_native_client::shell::{self, Section, ThreadRow};
 use talia_native_client::threads::actions::RowAction;
@@ -33,9 +34,9 @@ pub const WIDTH: f32 = 256.0;
 pub const RENAME: &str = "rename";
 /// What is left of a hidden sidebar: room for the window's buttons, and the one that brings it back.
 pub const RAIL: f32 = 80.0;
-const CARD: f32 = 78.0;
+pub(crate) const CARD: f32 = 78.0;
 /// A card and the space around it.
-const PITCH: f32 = 83.0;
+pub(crate) const PITCH: f32 = 83.0;
 /// A settled thread is one line.
 const SLIM: f32 = 36.0;
 const SLIM_PITCH: f32 = 40.0;
@@ -319,7 +320,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         &thread.provider,
                         &when,
                         &counted,
-                        &main.environment,
+                        (&main.environment, main.machine()),
                         (&marks, thread.glance.subagents),
                     ),
                     (
@@ -352,7 +353,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                     } else {
                         col().h(PITCH).pt(4.0).child(card(
                             look,
-                            &main.environment,
+                            (&main.environment, main.machine()),
                             thread,
                             shown,
                             &when,
@@ -585,7 +586,7 @@ struct Buttons {
 #[expect(clippy::too_many_arguments, reason = "one card, drawn in one place")]
 fn card(
     look: &Look,
-    environment: &str,
+    (environment, machine): (&str, Machine),
     thread: &ThreadRow,
     shown: Shown,
     when: &str,
@@ -692,7 +693,7 @@ fn card(
                 .h(16.0)
                 .gap(6.0)
                 .items_center()
-                .child(icon(&icons::CLOUD, 14.0).color(look.muted))
+                .child(glance_view::machine(look, machine))
                 .child(
                     text(environment)
                         .font(TINY)

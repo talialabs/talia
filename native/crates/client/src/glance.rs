@@ -3,6 +3,7 @@
 //! are at work (`isThreadWorking`).
 
 pub mod drafts;
+pub mod machine;
 pub mod marks;
 
 use std::sync::Arc;
