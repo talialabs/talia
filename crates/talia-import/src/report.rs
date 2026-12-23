@@ -2,6 +2,7 @@ use std::fmt;
 use std::path::PathBuf;
 
 use crate::park::Stopped;
+use crate::sign_ins::SignIn;
 
 /// What was imported, for whoever asked for it.
 #[derive(Debug)]
@@ -16,6 +17,8 @@ pub struct Report {
     pub threads: i64,
     pub attachments: usize,
     pub stopped: Stopped,
+    /// Issue trackers whose key has to be entered again.
+    pub sign_ins: Vec<SignIn>,
     /// Settings whose secret has to be entered again.
     pub secrets: Vec<String>,
     /// Settings with their default again, and why.
@@ -74,6 +77,28 @@ impl fmt::Display for Report {
             )?;
             for secret in &self.secrets {
                 writeln!(f, "  {secret}")?;
+            }
+        }
+        if !self.sign_ins.is_empty() {
+            writeln!(
+                f,
+                "\nSign in to these issue trackers again, in the settings. Added accounts and which \
+                 project reads what are kept:"
+            )?;
+            for sign_in in &self.sign_ins {
+                let tracker = match sign_in.tracker.as_str() {
+                    "linear" => "Linear",
+                    "jira" => "Jira",
+                    other => other,
+                };
+                write!(f, "  {tracker}")?;
+                if let Some(place) = sign_in.added {
+                    write!(f, ", added account {place}")?;
+                }
+                if !sign_in.projects.is_empty() {
+                    write!(f, " (read by {})", sign_in.projects.join(", "))?;
+                }
+                writeln!(f)?;
             }
         }
         if !self.reset_settings.is_empty() {

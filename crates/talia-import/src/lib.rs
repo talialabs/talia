@@ -12,6 +12,7 @@ mod park;
 mod report;
 mod settings;
 mod shared;
+mod sign_ins;
 mod source;
 
 use std::ffi::OsString;
@@ -28,6 +29,7 @@ pub use legacy::{Converted, Error as LegacyError, LegacyImporter};
 pub use park::Stopped;
 pub use report::Report;
 pub use shared::ImportFeature;
+pub use sign_ins::SignIn;
 pub use source::OLDEST;
 
 use error::file;
@@ -217,8 +219,10 @@ impl Plan {
         let store = Store::open(options).await?;
         progress("Ending in the copy what was still running");
         let parked = self.park(&store, env, now).await;
+        let sign_ins = sign_ins::read(&store, self.source.state()).await;
         store.close().await;
         let (shared, stopped, projects, threads) = parked?;
+        let sign_ins = sign_ins?;
         shared.write(&self.staging)?;
         self.remove_lock()?;
 
@@ -235,6 +239,7 @@ impl Plan {
             threads,
             attachments: copied.attachments,
             stopped,
+            sign_ins,
             secrets: copied.settings.secrets,
             reset_settings: copied.settings.reset,
             unreadable_settings: copied.unreadable_settings,
