@@ -131,6 +131,12 @@ pub fn made_anew_ref(name: &str, request: &str) -> String {
     format!("{}-again-{}", pre_rewind_ref(name), short(request))
 }
 
+/// There while the rewind `request` is under way: after a stop of the server it
+/// tells that the folder can be half restored.
+pub fn begun_ref(name: &str, request: &str) -> String {
+    format!("{}-begun-{}", pre_rewind_ref(name), short(request))
+}
+
 fn short(request: &str) -> String {
     Sha256::digest(request.as_bytes())
         .iter()
@@ -872,6 +878,36 @@ impl GitDriver {
         let update = args([DURABLE_WRITE, &["update-ref", to, from]]);
         self.git(RESTORE, cwd, update).await?;
         Ok(())
+    }
+
+    /// The files of the checkpoint `now` that differ from all of `states`. One that
+    /// is not there does not count.
+    pub async fn differ_from_all(
+        &self,
+        cwd: &Path,
+        now: &str,
+        states: &[&str],
+    ) -> Result<Vec<String>> {
+        let mut differ: Option<Vec<String>> = None;
+        for state in states {
+            if !self.has_checkpoint_ref(cwd, state).await? {
+                continue;
+            }
+            let options = ["diff-tree", "-r", "-z", "--name-only", "--no-renames"];
+            let command = args([&options, &[*state, now]]);
+            let done = self.git(RESTORE, cwd, command).await?;
+            let names = done.stdout.split('\0').filter(|name| !name.is_empty());
+            let names: Vec<_> = names.map(str::to_owned).collect();
+            differ = Some(match differ {
+                None => names,
+                Some(mut before) => {
+                    let names: HashSet<_> = names.into_iter().collect();
+                    before.retain(|name| names.contains(name));
+                    before
+                }
+            });
+        }
+        Ok(differ.unwrap_or_default())
     }
 
     /// Gives the ref `from` the name `to`, in one step. `false` when it is not there.

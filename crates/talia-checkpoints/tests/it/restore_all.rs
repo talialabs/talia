@@ -120,7 +120,7 @@ impl Three {
 
     /// Every version of `a.txt` that a snapshot from before an undo has.
     fn kept(&self, name: &str) -> Vec<String> {
-        let list = "for name in $(git for-each-ref --format='%(refname)' | grep pre-rewind | grep -v -- -done-); do
+        let list = "for name in $(git for-each-ref --format='%(refname)' | grep pre-rewind | grep -vE -- '-(done|begun)-'); do
                git show $name:a.txt
              done";
         self.lines(name, list)
@@ -207,7 +207,9 @@ async fn one_that_cannot_be_put_back_is_named_and_the_others_are_as_before() {
 
     three.place.sh(".", "touch works");
     three.place.sh("two", "echo since > a.txt");
-    assert!(three.undo().await.unwrap());
+    // The same again would not go on over that.
+    let other = three.undo_with(&three.checkpoints, "command:other");
+    assert!(other.await.unwrap());
     three.is_restored();
 }
 
@@ -242,9 +244,8 @@ async fn one_that_is_cancelled_in_the_middle_brings_all_back() {
     }
 }
 
-/// As when the server is killed. What each attempt found stays until one works.
-#[tokio::test]
-async fn one_that_was_cut_off_loses_nothing_and_can_be_done_again() {
+/// As when the server is killed: the first folder is restored, the second in part.
+async fn cut_off() -> Arc<Three> {
     let three = in_the_middle().await;
     let undo = tokio::spawn({
         let three = Arc::clone(&three);
@@ -257,20 +258,62 @@ async fn one_that_was_cut_off_loses_nothing_and_can_be_done_again() {
     assert_eq!(now, ["turn\n", "turn\n", "hand three\n"]);
     for name in NAMES {
         assert_eq!(three.marks(name), 0, "{name}");
+        assert_eq!(three.kept(name), [format!("hand {name}")], "{name}");
     }
+    three
+}
 
-    three.place.sh("one", "echo since > a.txt");
+/// What the first attempt found stays until one works.
+#[tokio::test]
+async fn one_that_was_cut_off_can_be_done_again() {
+    let three = cut_off().await;
     three.place.sh("three", "touch .git/index.lock");
     three.undo().await.unwrap_err();
-    assert_eq!(three.a_txt("one"), "since\n");
     for name in NAMES {
-        let hand = format!("hand {name}");
-        assert_eq!(three.kept(name), [hand], "{name}");
+        assert_eq!(three.kept(name), [format!("hand {name}")], "{name}");
     }
-
     three.place.sh("three", "rm .git/index.lock");
     assert!(three.undo().await.unwrap());
     three.is_restored();
+}
+
+/// The person confirmed the undo before that, and does not expect it to go on.
+#[tokio::test]
+async fn one_that_was_cut_off_does_not_go_on_over_what_changed_since() {
+    let since = [
+        ("one", "echo since > a.txt", "a.txt"),
+        (
+            "two",
+            "mkdir dir; echo since > dir/made.txt",
+            "dir/made.txt",
+        ),
+        ("three", "rm mine.txt; echo since > mine.txt", "mine.txt"),
+    ];
+    for (name, work, file) in since {
+        let three = cut_off().await;
+        three.place.sh(name, work);
+        let now = NAMES.map(|name| three.place.files(&three.place.root.join(name)));
+        for _ in 0..2 {
+            let error = three.undo().await.unwrap_err();
+            let RestoreFailure::ChangedSince(files) = error.source else {
+                panic!("{:?}", error.source)
+            };
+            assert_eq!(files, [file]);
+            assert_eq!(error.repository.as_deref(), (name != "one").then_some(name));
+            let then = NAMES.map(|name| three.place.files(&three.place.root.join(name)));
+            assert_eq!(then, now, "{name}");
+        }
+        // Whichever is seen first, the others are watched too.
+        three.place.sh("one", "echo and > b.txt");
+        three.undo().await.unwrap_err();
+        assert_eq!(three.lines("one", "cat b.txt"), ["and"]);
+        // Another one was confirmed after that.
+        let other = three.undo_with(&three.checkpoints, "command:other");
+        assert!(other.await.unwrap());
+        three.is_restored();
+        let gone = "! git for-each-ref | grep pre-rewind | grep -v -- -done-";
+        three.place.sh(name, gone);
+    }
 }
 
 /// The server can stop between two marks.

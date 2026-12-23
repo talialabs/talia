@@ -120,9 +120,9 @@ impl RollbackError {
                 None => ROLLBACK_FAILED.to_owned(),
             },
             Self::Restore(RestoreError {
-                source: RestoreFailure::Git(talia_git::Error::Exit(exit)),
+                source: RestoreFailure::Git(error),
                 ..
-            }) if exit.detail == GIT_INDEX_LOCKED_DETAIL => GIT_INDEX_LOCKED_DETAIL.to_owned(),
+            }) if is_index_locked(error) => GIT_INDEX_LOCKED_DETAIL.to_owned(),
             Self::Restore(RestoreError {
                 source: RestoreFailure::NotPutBack { kept, source },
                 repository,
@@ -132,6 +132,15 @@ impl RollbackError {
                 in_submodule(source, repository.as_deref())
                     .unwrap_or("The rollback failed.".to_owned()),
                 names(kept)
+            ),
+            Self::Restore(RestoreError {
+                source: RestoreFailure::ChangedSince(files),
+                repository,
+                ..
+            }) => format!(
+                "The rollback was interrupted, and since then {}{} changed. It did not go on, so that this is not lost. Roll back again to discard it too.",
+                some_of(files),
+                in_repository(repository.as_deref()),
             ),
             Self::Restore(RestoreError {
                 source: RestoreFailure::NotSaved(error),
@@ -150,6 +159,19 @@ impl RollbackError {
             },
             _ => ROLLBACK_FAILED.to_owned(),
         }
+    }
+}
+
+fn is_index_locked(error: &talia_git::Error) -> bool {
+    matches!(error, talia_git::Error::Exit(exit) if exit.detail == GIT_INDEX_LOCKED_DETAIL)
+}
+
+/// The first few of the names.
+fn some_of(files: &[String]) -> String {
+    let (shown, others) = files.split_at(files.len().min(3));
+    match others.len() {
+        0 => shown.join(", "),
+        others => format!("{} and {others} more", shown.join(", ")),
     }
 }
 
