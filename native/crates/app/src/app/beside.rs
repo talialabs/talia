@@ -13,6 +13,7 @@
 //!   not looked up so takes nothing while another server has the keyboard (`pane_view`).
 
 use std::cell::Cell;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use rune::{TextEdit, Tx};
 use rune_kit::diff::DiffState;
@@ -21,6 +22,14 @@ use talia_native_client::tabs::Direction;
 
 use super::pane::Lent;
 use super::{App, Main, PaneId, Screen};
+
+/// Whether a thread of another server can be opened beside the ones of this. While it is false one
+/// server at a time is on the window, as before; what was side by side stays in the file.
+pub static SEVERAL: AtomicBool = AtomicBool::new(true);
+
+fn several() -> bool {
+    SEVERAL.load(Ordering::Relaxed)
+}
 
 /// What several servers on the window have together.
 #[derive(Default)]
@@ -310,7 +319,7 @@ impl App {
             if here {
                 main.has_side_for(thread)
             } else {
-                main.thread_id().is_some()
+                several() && main.thread_id().is_some()
             }
         });
         offers == Some(true)
@@ -325,6 +334,9 @@ impl App {
                 main.open_beside(thread, Direction::Right);
                 crate::composer::focus(main, tx);
             }
+            return;
+        }
+        if !several() {
             return;
         }
         let Some(home) = self.machines.current.clone() else {
@@ -496,7 +508,7 @@ impl App {
         self.window.kept.clone_from(&servers);
         let known = &self.machines.known;
         servers.retain(|id| known.iter().any(|one| one.environment_id == *id));
-        if servers.len() > 1 {
+        if several() && servers.len() > 1 {
             self.window.servers = servers;
         }
     }
@@ -556,7 +568,7 @@ impl App {
     }
 
     fn keep_servers(&mut self) {
-        if self.window.kept == self.window.servers {
+        if !several() || self.window.kept == self.window.servers {
             return;
         }
         let servers = self.window.servers.clone();

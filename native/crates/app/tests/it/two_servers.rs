@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use rune::{ClipboardContent, Key, KeyEvent, Mods, Runtime};
+use talia_native::app::beside::SEVERAL;
 use talia_native::app::pages::Page;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
@@ -42,6 +43,7 @@ impl Two {
 
     /// `prepare` changes the home of each before its server starts.
     fn with(prepare: impl Fn(&Home)) -> Self {
+        SEVERAL.store(true, std::sync::atomic::Ordering::Relaxed);
         let tokio = tokio::runtime::Runtime::new().expect("a runtime");
         let homes = [Home::new(), Home::new()];
         for home in &homes {
