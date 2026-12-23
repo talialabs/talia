@@ -1,0 +1,296 @@
+[
+  {
+    "name": "replaced",
+    "spec": {},
+    "seen": {
+      "asked": true,
+      "posts": [
+        "POST /api/experimental/persistent-pty/handoff"
+      ],
+      "old": "SIGTERM",
+      "started": [
+        {
+          "args": "serve --service",
+          "alive": true
+        }
+      ],
+      "registered": "2.3.4",
+      "env": {
+        "handoff": {
+          "directory": "/work",
+          "instanceID": "i1",
+          "ticket": "t1",
+          "expiresAt": 4102444800000
+        },
+        "from_config": "1",
+        "state_home": "state",
+        "electron": null
+      },
+      "record": null,
+      "error": null
+    }
+  },
+  {
+    "name": "kept-terminals-none",
+    "spec": {
+      "handoff": "none"
+    },
+    "seen": {
+      "asked": true,
+      "posts": [
+        "POST /api/experimental/persistent-pty/handoff"
+      ],
+      "old": "SIGTERM",
+      "started": [
+        {
+          "args": "serve --service",
+          "alive": true
+        }
+      ],
+      "registered": "2.3.4",
+      "env": {
+        "handoff": null,
+        "from_config": "1",
+        "state_home": "state",
+        "electron": null
+      },
+      "record": null,
+      "error": null
+    }
+  },
+  {
+    "name": "terminals-cannot-move-and-sigterm-ignored",
+    "spec": {
+      "handoff": 503,
+      "old": "stubborn"
+    },
+    "seen": {
+      "asked": true,
+      "posts": [
+        "POST /api/experimental/persistent-pty/handoff",
+        "POST /api/experimental/persistent-pty/shutdown"
+      ],
+      "old": "SIGKILL",
+      "started": [
+        {
+          "args": "serve --service",
+          "alive": true
+        }
+      ],
+      "registered": "2.3.4",
+      "env": {
+        "handoff": null,
+        "from_config": "1",
+        "state_home": "state",
+        "electron": null
+      },
+      "record": null,
+      "error": null
+    }
+  },
+  {
+    "name": "program-is-1",
+    "spec": {
+      "version": "1.18.32"
+    },
+    "seen": {
+      "asked": false,
+      "posts": [],
+      "old": "alive",
+      "started": [],
+      "registered": "the old one",
+      "env": null,
+      "record": null,
+      "error": null
+    }
+  },
+  {
+    "name": "configured-elsewhere",
+    "spec": {
+      "configured": "http://localhost:{port}"
+    },
+    "seen": {
+      "asked": true,
+      "posts": [],
+      "old": "alive",
+      "started": [],
+      "registered": "the old one",
+      "env": null,
+      "record": null,
+      "error": null
+    }
+  },
+  {
+    "name": "already-current",
+    "spec": {
+      "old_version": "2.3.4"
+    },
+    "seen": {
+      "asked": true,
+      "posts": [],
+      "old": "alive",
+      "started": [],
+      "registered": "the old one",
+      "env": null,
+      "record": null,
+      "error": null
+    }
+  },
+  {
+    "name": "another-process-answers",
+    "spec": {
+      "info": "other-pid"
+    },
+    "seen": {
+      "asked": true,
+      "posts": [],
+      "old": "alive",
+      "started": [],
+      "registered": "the old one",
+      "env": null,
+      "record": null,
+      "error": null
+    }
+  },
+  {
+    "name": "not-ready",
+    "spec": {
+      "info": 503
+    },
+    "seen": {
+      "asked": true,
+      "posts": [],
+      "old": "alive",
+      "started": [],
+      "registered": "the old one",
+      "env": null,
+      "record": null,
+      "error": null
+    }
+  },
+  {
+    "name": "no-health-protocol",
+    "spec": {
+      "info": 404
+    },
+    "seen": {
+      "asked": true,
+      "posts": [],
+      "old": "alive",
+      "started": [],
+      "registered": "the old one",
+      "env": null,
+      "record": null,
+      "error": null
+    }
+  },
+  {
+    "name": "nothing-registered",
+    "spec": {
+      "old": "none"
+    },
+    "seen": {
+      "asked": false,
+      "posts": [],
+      "old": null,
+      "started": [],
+      "registered": null,
+      "env": null,
+      "record": null,
+      "error": null
+    }
+  },
+  {
+    "name": "stop-fails",
+    "spec": {
+      "old": "unreaped"
+    },
+    "seen": {
+      "asked": true,
+      "posts": [
+        "POST /api/experimental/persistent-pty/handoff"
+      ],
+      "old": "ended, not reaped",
+      "started": [],
+      "registered": "the old one",
+      "env": null,
+      "record": {
+        "directory": "/work",
+        "instanceID": "i1",
+        "ticket": "t1",
+        "expiresAt": 4102444800000
+      },
+      "error": "Server process <pid> is still running"
+    }
+  },
+  {
+    "name": "start-fails",
+    "spec": {
+      "fails": true
+    },
+    "seen": {
+      "asked": true,
+      "posts": [
+        "POST /api/experimental/persistent-pty/handoff"
+      ],
+      "old": "SIGTERM",
+      "started": [
+        {
+          "args": "serve --service",
+          "alive": false
+        }
+      ],
+      "registered": null,
+      "env": {
+        "handoff": {
+          "directory": "/work",
+          "instanceID": "i1",
+          "ticket": "t1",
+          "expiresAt": 4102444800000
+        },
+        "from_config": "1",
+        "state_home": "state",
+        "electron": null
+      },
+      "record": {
+        "directory": "/work",
+        "instanceID": "i1",
+        "ticket": "t1",
+        "expiresAt": 4102444800000
+      },
+      "error": "Server process exited with code 1\nboom"
+    }
+  },
+  {
+    "name": "new-service-hangs-once",
+    "spec": {
+      "info": "first-hangs"
+    },
+    "seen": {
+      "asked": true,
+      "posts": [
+        "POST /api/experimental/persistent-pty/handoff"
+      ],
+      "old": "SIGTERM",
+      "started": [
+        {
+          "args": "serve --service",
+          "alive": false
+        },
+        {
+          "args": "serve --service",
+          "alive": true
+        }
+      ],
+      "registered": "2.3.4",
+      "env": {
+        "handoff": null,
+        "from_config": "1",
+        "state_home": "state",
+        "electron": null
+      },
+      "record": null,
+      "error": null
+    }
+  }
+]

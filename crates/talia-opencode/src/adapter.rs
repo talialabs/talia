@@ -2,7 +2,7 @@
 //! instance, with the server its checks share.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use async_trait::async_trait;
 use serde_json::Value;
@@ -54,9 +54,14 @@ pub(crate) struct Instance {
     /// The one of OpenCode 2, which everything of the instance shares.
     pub v2: v2::server::Server,
     pub loader: v2::catalog::Loader,
-    pub scans: v2::status::Scans,
+    /// What follows the lists of an OpenCode 2.
+    pub watch: v2::watch::Watch,
+    /// Lives while somebody shows this instance.
+    pub held: Mutex<Weak<Held>>,
     /// The version the last check found.
     pub probed: Arc<Mutex<Option<String>>>,
+    /// The factory's.
+    pub replacing: Replacing,
     /// The version of an OpenCode 2 found to have no route for a workspace's
     /// budgets, which is not asked again.
     pub budgetless: Mutex<Option<String>>,
@@ -70,6 +75,15 @@ impl Instance {
         probed.clone()
     }
 
+    fn held(self: &Arc<Self>) -> Arc<Held> {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        held.upgrade().unwrap_or_else(|| {
+            let made = Arc::new(Held(Arc::downgrade(self)));
+            *held = Arc::downgrade(&made);
+            made
+        })
+    }
+
     /// Whether the last check found an OpenCode 2.
     pub fn is_second(&self) -> bool {
         let probed = self.probed.lock().unwrap_or_else(PoisonError::into_inner);
@@ -77,14 +91,31 @@ impl Instance {
     }
 }
 
+/// Held by each status of an instance. Once nobody shows it, as when it is
+/// taken out of the settings, nothing of it is followed any more.
+pub(crate) struct Held(Weak<Instance>);
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        if let Some(instance) = self.0.upgrade() {
+            instance.watch.stop();
+        }
+    }
+}
+
 /// The instances built so far, by id, each with the settings it was built from.
 type Built = HashMap<ProviderInstanceId, (Value, Arc<Instance>)>;
+
+/// Held while a registered service is replaced, which the end of the server
+/// waits for. True once the server ends: then none is replaced any more.
+type Replacing = Arc<tokio::sync::Mutex<bool>>;
 
 pub struct OpenCodeFactory {
     host: Host,
     http: Http,
     ledger: Arc<Ledger>,
     built: Mutex<Built>,
+    replacing: Replacing,
 }
 
 impl OpenCodeFactory {
@@ -95,6 +126,7 @@ impl OpenCodeFactory {
             http: Http::default(),
             ledger,
             built: Mutex::default(),
+            replacing: Arc::default(),
         }
     }
 
@@ -129,14 +161,14 @@ impl OpenCodeFactory {
                     version.as_deref().is_some_and(version::precomputes) && !switch()
                 })
             };
-            v2::server::Server::Owned(Owner::new(Launch {
+            v2::server::Kind::Owned(Owner::new(Launch {
                 generation: Generation::Second { precompute_off },
                 password: String::new(),
                 ..launch.clone()
             }))
         } else {
             let clock = Arc::clone(&host.env.clock);
-            v2::server::Server::Configured {
+            v2::server::Kind::Configured {
                 api: Api::new(
                     self.http.clone(),
                     &settings.server_url,
@@ -146,6 +178,7 @@ impl OpenCodeFactory {
                 verified: Default::default(),
             }
         };
+        let v2 = v2::server::Server::new(v2);
         let owner = Owner::new(launch);
         let instance = Arc::new(Instance {
             id: id.clone(),
@@ -159,18 +192,27 @@ impl OpenCodeFactory {
             budgetless: Mutex::default(),
             workspaces: Default::default(),
             loader: Default::default(),
-            scans: Default::default(),
+            watch: Default::default(),
+            held: Mutex::default(),
             probed,
+            replacing: Arc::clone(&self.replacing),
+        });
+        let followed = Arc::downgrade(&instance);
+        instance.v2.on_verified(move |api, external| {
+            if let Some(instance) = followed.upgrade() {
+                v2::watch::connected(instance, api.clone(), external);
+            }
         });
         let replaced = built.insert(id.clone(), (config.clone(), Arc::clone(&instance)));
-        // Its server still has the old settings.
-        if let Some((_, old)) = replaced
-            && let Ok(runtime) = tokio::runtime::Handle::try_current()
-        {
-            runtime.spawn(async move {
-                old.owner.shut_down().await;
-                old.v2.shut_down().await;
-            });
+        // Its server still has the old settings, and nothing of it is followed.
+        if let Some((_, old)) = replaced {
+            old.watch.close();
+            if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+                runtime.spawn(async move {
+                    old.owner.shut_down().await;
+                    old.v2.shut_down().await;
+                });
+            }
         }
         Ok(instance)
     }
@@ -198,11 +240,13 @@ impl OpenCodeFactory {
 
     /// Ends the servers that checks and titles started.
     pub async fn shut_down(&self) {
+        *self.replacing.lock().await = true;
         let instances: Vec<Arc<Instance>> = {
             let built = self.built.lock().unwrap_or_else(PoisonError::into_inner);
             built.values().map(|(_, it)| Arc::clone(it)).collect()
         };
         for instance in instances {
+            instance.watch.close();
             instance.owner.shut_down().await;
             instance.v2.shut_down().await;
         }
@@ -227,7 +271,9 @@ impl DriverFactory for OpenCodeFactory {
         instance: &ProviderInstanceId,
         config: &Value,
     ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
-        Ok(Some(Arc::new(Status(self.instance(instance, config)?))))
+        let instance = self.instance(instance, config)?;
+        let held = instance.held();
+        Ok(Some(Arc::new(Status(instance, held))))
     }
 }
 

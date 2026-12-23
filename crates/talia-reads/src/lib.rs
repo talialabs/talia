@@ -89,6 +89,15 @@ impl Reads for SqlReads {
             let ensured = transcripts.ensure_transcript(thread_id).await;
             ensured.map_err(|cause| ReadError::Failed { cause })?;
         }
+        self.records_as_stored(thread_id, fields, filter).await
+    }
+
+    async fn records_as_stored(
+        &self,
+        thread_id: &ThreadId,
+        fields: &[RecordField],
+        filter: RecordFilter,
+    ) -> Result<ThreadRecords, ReadError> {
         let thread_id = thread_id.clone();
         let fields = fields.to_vec();
         self.read(move |conn| records::thread_records(conn, &thread_id, &fields, &filter))

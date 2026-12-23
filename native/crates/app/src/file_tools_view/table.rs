@@ -10,6 +10,7 @@ use talia_native_client::file_tools::table::{Kind, Table, column_label};
 use crate::app::{App, Main};
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY};
+use crate::pane_view;
 
 /// What scrolls the table.
 pub const SCROLL: &str = "file-table";
@@ -273,6 +274,7 @@ pub(crate) fn view(
             |_: &App, index| index.to_string().into(),
             move |app: &App, index| line(app.look(dark), &rows, index),
         );
+    let pane = main.pane();
     let scrolled = col()
         .key(SCROLL)
         .grow(1.0)
@@ -292,10 +294,11 @@ pub(crate) fn view(
                 reason = "columns of a table"
             )]
             let first = (at.offset[0].max(0.0) / width).floor() as usize;
+            // The walk that gives handlers their pane does not reach this one.
             let changed = columns > MEASURED
-                && app
-                    .main_mut()
-                    .is_some_and(|main| main.table_scrolled(first));
+                && pane_view::act_in(app, pane, |app| {
+                    { app.main_mut() }.is_some_and(|main| main.table_scrolled(first))
+                });
             if !changed {
                 tx.live_only();
             }

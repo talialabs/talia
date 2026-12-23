@@ -13,7 +13,7 @@ use crate::app::threads::Menu;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::project_setup_view::icon;
-use crate::{browse_view, composer, find_view, icons, surfaces, tabs_view};
+use crate::{browse_view, composer, find_view, icons, navigate_view, surfaces, tabs_view};
 
 pub(crate) const FIELD: &str = "palette-input";
 const WIDTH: f32 = 576.0;
@@ -26,6 +26,13 @@ pub fn toggle(main: &mut Main, now: Millis, tx: &mut Tx) {
         main.open_palette(now);
         tx.focus_when_shown(FIELD, false);
     }
+}
+
+/// `theme.select`: the palette on its list of themes.
+pub fn open_themes(main: &mut Main, now: Millis, tx: &mut Tx) {
+    main.open_palette(now);
+    main.palette_enter(Page::Theme);
+    tx.focus_when_shown(FIELD, false);
 }
 
 fn close(main: &mut Main, tx: &mut Tx) {
@@ -81,6 +88,11 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     if let Command::Appearance(appearance) = command {
         app.set_appearance(appearance);
     }
+    match &command {
+        Command::Theme(id) => app.choose_theme(id),
+        Command::ThemeEditor => app.toggle_theme_editor(),
+        _ => {}
+    }
     if let Command::Ports(act) = command {
         return crate::app::forwards::run(app, tx, act);
     }
@@ -89,6 +101,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     match command {
         Command::ChooseProject => return main.palette_enter(Page::NewThreadIn),
         Command::ChooseAppearance => return main.palette_enter(Page::Appearance),
+        Command::ChooseTheme => return main.palette_enter(Page::Theme),
         Command::ChooseBeside => return main.palette_enter(Page::OpenBeside),
         Command::ChooseLayout => return main.palette_enter(Page::Layout),
         Command::ChooseSnooze => return main.palette_enter(Page::Snooze),
@@ -96,14 +109,18 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         _ => close(main, tx),
     }
     // The usage page lies over the whole window: what is chosen would be under it.
-    if !matches!(command, Command::Appearance(_)) && main.page() == Some(Shown::Usage) {
+    // How the app looks can be changed wherever one is.
+    let looks = matches!(
+        command,
+        Command::Appearance(_) | Command::Theme(_) | Command::ThemeEditor
+    );
+    if !looks && main.page() == Some(Shown::Usage) {
         main.close_page();
     }
     // What leads somewhere else leaves the settings behind; a dialog would be under them.
-    if !matches!(
-        command,
-        Command::Settings(_) | Command::Setting(_) | Command::Appearance(_)
-    ) && main.settings_page().is_some()
+    if !looks
+        && !matches!(command, Command::Settings(_) | Command::Setting(_))
+        && main.settings_page().is_some()
     {
         main.close_settings();
     }
@@ -115,6 +132,9 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         }
         Command::GoToFile => browse_view::toggle_picker(main, tx),
         Command::SearchFiles => browse_view::toggle_search(main, tx),
+        Command::Find => {
+            navigate_view::find_in_thread(main, tx);
+        }
         Command::Pulls => main.open_page(Shown::Pulls),
         Command::Workflows => main.open_page(Shown::Workflows),
         Command::Issues => main.open_page(Shown::Issues),
@@ -157,6 +177,9 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         Command::FocusArea(back) => {
             main.focus_area(back, tx);
         }
+        Command::ShortcutSheet => {
+            main.run_command("layout.shortcutSheet", now, tx);
+        }
         Command::Snooze(thread, preset) => main.snooze(&thread, &preset, now),
         Command::SnoozeForm(thread) => main.open_snooze_form(&thread, now),
         Command::ContinueElsewhere(thread) => main.ask_move(&thread),
@@ -170,8 +193,11 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         | Command::ChooseLayout
         | Command::ChooseSnooze
         | Command::ChooseCopy
+        | Command::Appearance(_)
         | Command::Ports(_)
-        | Command::Appearance(_) => {}
+        | Command::ChooseTheme
+        | Command::Theme(_)
+        | Command::ThemeEditor => {}
     }
 }
 
@@ -278,13 +304,14 @@ fn sign_of(command: &Command) -> &'static Icon {
         Command::NewThread(_) | Command::ChooseProject => &icons::SQUARE_PEN,
         Command::WithoutProject => &icons::MESSAGE_SQUARE,
         Command::GoToFile => &icons::FILE,
-        Command::SearchFiles => &icons::SEARCH,
+        Command::SearchFiles | Command::Find => &icons::SEARCH,
         Command::Pulls => &icons::PULL_REQUEST,
         Command::Workflows => &icons::WORKFLOW,
         Command::AddProject => &icons::FOLDER_PLUS,
         Command::Issues => &icons::CIRCLE_DOT,
         Command::Usage => &icons::CHART,
         Command::ChooseAppearance => &icons::MONITOR,
+        Command::ChooseTheme | Command::Theme(_) | Command::ThemeEditor => &icons::MONITOR,
         Command::Appearance(appearance) => match appearance.dark() {
             None => &icons::MONITOR,
             Some(false) => &icons::SUN,
@@ -316,7 +343,7 @@ fn sign_of(command: &Command) -> &'static Icon {
         Command::ChooseWorkspace => &icons::FOLDER,
         Command::ChooseBeside | Command::Beside(_) => &icons::COLUMNS,
         Command::ChooseLayout | Command::Layout(_) => &icons::COLUMNS,
-        Command::FocusArea(_) => &icons::MONITOR,
+        Command::FocusArea(_) | Command::ShortcutSheet => &icons::MONITOR,
         Command::ChooseSnooze | Command::Snooze(..) | Command::SnoozeForm(_) => &icons::ALARM,
         Command::ContinueElsewhere(_) => &icons::MONITOR,
         Command::ChooseCopy | Command::CopyOf(..) => &icons::COPY,
