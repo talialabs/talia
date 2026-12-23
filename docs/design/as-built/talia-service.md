@@ -171,6 +171,9 @@ starts `talia.service` (`OnFailure`); launchd starts it again until it ends well
 | after the restart | the new version, or the manager trying it | the same |
 | on the way back | nothing, or the old version | walks the way back again, database first |
 
+The way back passes `--back` to `scripts/install`: without it a version with a part that the old one does not
+know (`PARTS`) could not be left, and talia stayed stopped. `tests/trial/run-press` found that; it held for `talia update` too.
+
 **The gap:** when the machine goes down between the switch and the new version's `ready`, the service starts with the
 machine, in the new version, and nobody goes back by itself. The old version is on the disk, and
 `talia service update <its folder>` goes back.
