@@ -19,6 +19,7 @@ fn sign(sign: Sign) -> &'static Icon {
         Sign::Thread => &icons::THREADS,
         Sign::Machine => &icons::SERVER,
         Sign::Model => &icons::AGENT,
+        Sign::Secret => &icons::KEY,
         Sign::Command => &icons::TERMINAL,
         Sign::Skill => &icons::TOOL,
         Sign::Pull(State::Merged) => &icons::MERGE,

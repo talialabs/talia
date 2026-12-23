@@ -5,6 +5,7 @@ use talia_native_client::shell::ThreadRow;
 use talia_native_client::thread::Kind;
 use talia_native_client::thread::agent::{self, Agent, elapsed};
 
+use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL_MEDIUM, TINY};
 use crate::{icons, subagent};
@@ -48,6 +49,20 @@ pub fn header(app: &App, main: &Main, dark: bool, thread: &str) -> El {
                 }
             })
     });
+    // In the panel there is a way to the others of its thread.
+    let beside = main
+        .surface()
+        .is_some_and(|surface| matches!(surface, Surface::Side(shown) if shown == thread));
+    let back = (beside && main.has_subagents()).then(|| {
+        let name = "Back to subagents";
+        super::sign(look, "agent-back", name, &icons::BACK)
+            .help(name)
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_surface(Surface::Subagents);
+                }
+            })
+    });
     let line = row()
         .key("agent-header")
         .h(36.0)
@@ -55,6 +70,7 @@ pub fn header(app: &App, main: &Main, dark: bool, thread: &str) -> El {
         .pr(8.0)
         .gap(8.0)
         .items_center()
+        .children(back)
         .child(subagent::sign(look, driver, 14.0))
         .child(
             text(title)

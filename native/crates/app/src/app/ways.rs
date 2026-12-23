@@ -153,6 +153,11 @@ impl Main {
             }
             return true;
         }
+        if self.has_keys(&thread) {
+            let why = "Secure or remove pending keys before sending.";
+            self.notify(Notice::error("Message not sent").text(why));
+            return true;
+        }
         let attached = self.attached_files().get(&thread);
         match ways::files(attached.map_or(&[], Vec::as_slice)) {
             Files::Going => {
@@ -422,6 +427,12 @@ impl Main {
                 }
                 _ => self.toggle_stash_menu(),
             }
+            return true;
+        }
+        // A prompt is not put aside without its key.
+        if self.has_keys(&thread) {
+            let why = "Secure or remove pending keys before stashing.";
+            self.notify(Notice::error(why));
             return true;
         }
         match ways::files(self.files()) {

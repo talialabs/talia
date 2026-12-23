@@ -504,6 +504,22 @@ fn pair_a_second_client_with_a_link_made_here_and_revoke_it() {
         "it still has access"
     );
 
+    // The same server says who reaches it, and gives a code for an agent.
+    assert!(said(&runtime).contains("Only this machine can connect."));
+    main_mut(&mut runtime).open_mcp_wizard();
+    runtime.frame(FRAME);
+    runtime.click("app-openclaw");
+    runtime.frame(FRAME);
+    runtime.click("mcp-next");
+    runtime.frame(FRAME);
+    runtime.click("mcp-next");
+    runtime.frame(FRAME);
+    runtime.click("get-code");
+    until(&mut runtime, "the approval code", |runtime| {
+        let main = runtime.state.main().expect("the main screen");
+        main.approval_code().is_some()
+    });
+
     drop((runtime, second));
     tokio.block_on(server.kill());
 }
