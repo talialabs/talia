@@ -152,7 +152,7 @@ impl Shared {
 
     /// `withLoadedThread`: Codex unloads a thread it has not heard of for a
     /// while, and then does not know it until it is resumed.
-    async fn with_loaded(
+    pub(super) async fn with_loaded(
         self: &Arc<Self>,
         thread: &ProviderThread,
         native: &str,

@@ -6,6 +6,7 @@
 //! does what they ask for.
 
 mod again;
+mod apps;
 mod context;
 mod failure;
 mod fork;
@@ -96,6 +97,10 @@ impl Failed {
         }
     }
 
+    fn is_unknown_method(&self) -> bool {
+        { self.refusal() }.is_some_and(|error| error.code == codes::METHOD_NOT_FOUND)
+    }
+
     /// Unloading a thread ends what ran in it.
     fn is_thread_not_found(&self) -> bool {
         self.refusal().is_some_and(|error| {
@@ -121,6 +126,8 @@ struct State {
     /// Native threads whose compaction may have dropped those notes.
     compacted: HashSet<String>,
     loads: HashMap<String, threads::Load>,
+    /// Native threads Codex keeps in its archive, or has nothing of to archive.
+    archived: HashSet<String>,
     /// Who waits for a person.
     requests: HashMap<RuntimeRequestId, Waiting>,
     /// What a person allowed for the rest of the session, by native thread and
@@ -242,6 +249,7 @@ pub(crate) async fn open(
             context: HashMap::new(),
             compacted: HashSet::new(),
             loads: HashMap::new(),
+            archived: HashSet::new(),
             requests: HashMap::new(),
             allowed: HashMap::new(),
             closings: HashMap::new(),
@@ -494,6 +502,26 @@ impl Shared {
                 let shared = Arc::clone(self);
                 tokio::spawn(async move { shared.suggest(*suggestion).await });
             }
+            Action::CaptureApp {
+                turn,
+                item,
+                thread,
+                native_thread,
+                server,
+                tool,
+                uri,
+            } => {
+                let capture = apps::Capture {
+                    turn,
+                    item,
+                    thread,
+                    native_thread,
+                    server,
+                    tool,
+                    uri,
+                };
+                tokio::spawn(Arc::clone(self).capture_app(capture));
+            }
             Action::ReadModel { native_thread } => {
                 let shared = Arc::clone(self);
                 tokio::spawn(async move {
@@ -720,6 +748,8 @@ struct Version {
     /// `supportsCompactionThreshold`: 0.163 and later. Its first prereleases
     /// still take only a boolean.
     takes_threshold: bool,
+    /// `supportsRestartSteerReceipts`: 0.166 and later.
+    tells_read_steers: bool,
     /// `compactionKeepsAdditionalContext`: 0.171 and later.
     keeps_context: bool,
 }
@@ -738,6 +768,7 @@ impl Version {
         let since = |first| major > 0 || minor >= first;
         Self {
             takes_threshold: since(164) || (since(163) && version.get(3).is_none()),
+            tells_read_steers: since(166),
             keeps_context: since(171),
         }
     }
@@ -753,7 +784,7 @@ impl State {
 }
 
 /// The id Codex knows a thread by (`getNativeThreadId`).
-fn native_id(thread: &ProviderThread) -> Option<&str> {
+pub(crate) fn native_id(thread: &ProviderThread) -> Option<&str> {
     let native = thread.native_thread_ref.as_ref()?;
     native.native_id.as_ref().map(|id| id.as_str())
 }
