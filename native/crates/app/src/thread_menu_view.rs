@@ -87,6 +87,8 @@ fn title_field(look: &Look, title: &rune::TextEdit) -> El {
             }
             escape
         })
+        // Also when the window loses the focus, as a browser's field. The handler has to be the
+        // field's own: one on the box around it never hears.
         .on_blur(|app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.commit_title_rename();
