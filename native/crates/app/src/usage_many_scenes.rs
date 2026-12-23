@@ -41,6 +41,8 @@ fn tower(app: &mut App, dark: bool) -> Option<Box<Main>> {
     };
     main.environment = "Tower".into();
     main.view.connection = Connection::Connected { failures: 0 };
+    // What was asked of the session is answered before its record goes.
+    usage_scenes::session(&mut main);
     main.server = Server::Scripted(Vec::new());
     Some(main)
 }

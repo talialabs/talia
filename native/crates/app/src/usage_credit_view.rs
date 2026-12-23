@@ -92,7 +92,7 @@ pub fn card(app: &App, look: &Look, main: &Main) -> Option<El> {
     let lines: Vec<El> = lines.collect();
     let again = chosen().any(|one| one.main.is_some_and(Main::credit_unsure));
     let again = again.then(|| {
-        row().child(
+        row().key("read-again").child(
             Button::new("Read the limits again")
                 .variant(ButtonVariant::Outline)
                 .on_press(|app: &mut App| {
