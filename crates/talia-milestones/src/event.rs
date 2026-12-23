@@ -92,6 +92,34 @@ pub enum ThreadNews {
         kind: InputKind,
         resolution: &'static str,
     },
+    /// A guest on a shared thread asked for something.
+    GuestRequest {
+        share_id: String,
+        guest_message_id: String,
+    },
+    /// `closed` when the link was closed or replaced with the request still
+    /// waiting.
+    GuestRequestResolved {
+        share_id: String,
+        guest_message_id: String,
+        resolution: &'static str,
+    },
+    /// A watched pull request changed and woke its thread.
+    PrWatchWake {
+        pull_requests: Vec<PullRequest>,
+        outcome: String,
+        summary: String,
+        /// The watch ended with this wake.
+        watch_ended: bool,
+    },
+}
+
+/// `ThreadPullRequestKey`.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct PullRequest {
+    pub host: String,
+    pub repository: String,
+    pub number: u64,
 }
 
 /// The thread a thread milestone is about.
@@ -158,6 +186,9 @@ impl Milestone {
                 ThreadNews::RunSettled { .. } => "thread.run_settled",
                 ThreadNews::NeedsInput { .. } => "thread.needs_input",
                 ThreadNews::InputResolved { .. } => "thread.input_resolved",
+                ThreadNews::GuestRequest { .. } => "thread.guest_request",
+                ThreadNews::GuestRequestResolved { .. } => "thread.guest_request_resolved",
+                ThreadNews::PrWatchWake { .. } => "pr.watch_wake",
             },
             Subject::Workflow(_, news) => match news {
                 WorkflowNews::Started => "workflow.run_started",
@@ -251,6 +282,33 @@ impl Serialize for Milestone {
                     map.serialize_entry("requestId", request_id)?;
                     map.serialize_entry("kind", kind)?;
                     map.serialize_entry("resolution", resolution)?;
+                }
+                ThreadNews::GuestRequest {
+                    share_id,
+                    guest_message_id,
+                } => {
+                    map.serialize_entry("shareId", share_id)?;
+                    map.serialize_entry("guestMessageId", guest_message_id)?;
+                }
+                ThreadNews::GuestRequestResolved {
+                    share_id,
+                    guest_message_id,
+                    resolution,
+                } => {
+                    map.serialize_entry("shareId", share_id)?;
+                    map.serialize_entry("guestMessageId", guest_message_id)?;
+                    map.serialize_entry("resolution", resolution)?;
+                }
+                ThreadNews::PrWatchWake {
+                    pull_requests,
+                    outcome,
+                    summary,
+                    watch_ended,
+                } => {
+                    map.serialize_entry("pullRequests", pull_requests)?;
+                    map.serialize_entry("outcome", outcome)?;
+                    map.serialize_entry("summary", summary)?;
+                    map.serialize_entry("watchEnded", watch_ended)?;
                 }
             },
             Subject::Workflow(_, news) => match news {

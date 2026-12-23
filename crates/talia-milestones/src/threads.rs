@@ -1,18 +1,24 @@
 //! `OrchestrationMilestones.ts`: what the committed events say about a turn
-//! that ended and about a question or approval an agent waits on.
+//! that ended, a question or approval an agent waits on, a guest's request and
+//! a watched pull request's news.
 
-use std::sync::{Arc, OnceLock};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use async_trait::async_trait;
 use serde::Serialize;
 use talia_app::{Need, Want};
+use talia_contracts::{
+    OrchestrationV2Notification, OrchestrationV2NotificationSource,
+    OrchestrationV2NotificationSourceMonitor,
+};
 use talia_kernel::{Cause, Env, EventFilter, Reactor, Reads};
 use talia_model::{
-    EventBody, Run, RunStatus, RuntimeRequest, StoredEvent, Thread, ThreadId, Timestamp,
+    EventBody, Message, Run, RunStatus, RuntimeRequest, StoredEvent, Thread, ThreadId, Timestamp,
 };
 use talia_prims::DateTimeUtc;
 
-use crate::event::{Actor, ActorKind, InputKind, Milestone, ThreadNews, ThreadRef};
+use crate::event::{Actor, ActorKind, InputKind, Milestone, PullRequest, ThreadNews, ThreadRef};
 use crate::hub::Hub;
 
 pub struct ThreadMilestones {
@@ -22,6 +28,9 @@ pub struct ThreadMilestones {
     /// A record updated again after a restart is not news unless its change is
     /// from after it.
     since: OnceLock<Timestamp>,
+    /// Each thread's waiting guest messages, with their link, so that a
+    /// resolution is told once and a closed link is seen.
+    guests: Mutex<HashMap<ThreadId, Vec<(String, String)>>>,
 }
 
 /// The word a contract's value is written as.
@@ -75,6 +84,7 @@ impl ThreadMilestones {
             reads,
             hub,
             since: OnceLock::new(),
+            guests: Mutex::default(),
         }
     }
 
@@ -176,6 +186,129 @@ impl ThreadMilestones {
     }
 }
 
+impl ThreadMilestones {
+    /// What a thread's guest link holds now, against what was waiting on it.
+    /// `ended`: the thread was archived or deleted, which closes the link.
+    fn guest_share(&self, thread: &Thread, ended: bool, occurred_at: Timestamp) {
+        let share = thread
+            .guest_share
+            .as_ref()
+            .and_then(Option::as_ref)
+            .filter(|_| !ended);
+        let about = thread_ref(thread);
+        let mut guests = self.guests.lock().unwrap_or_else(PoisonError::into_inner);
+        let before = guests.remove(&thread.id).unwrap_or_default();
+        let waited = |id: &str| before.iter().any(|(message, _)| message == id);
+        let tell = |key: &str, actor: Actor, news: ThreadNews| {
+            let at = occurred_at.to_string();
+            let thread = about.clone();
+            self.hub
+                .publish(Milestone::thread(key, at, actor, thread, news));
+        };
+        let resolved = |share_id: String, message: &str, resolution: &'static str| {
+            let news = ThreadNews::GuestRequestResolved {
+                share_id,
+                guest_message_id: message.to_owned(),
+                resolution,
+            };
+            tell(message, Actor::of(ActorKind::User), news);
+        };
+        let mut pending = Vec::new();
+        let messages = share.map(|share| share.messages.as_slice());
+        for message in messages.unwrap_or_default() {
+            let Some(share) = share else { break };
+            let (share_id, id) = (word(&share.id), word(&message.id));
+            let status = message.status.as_str();
+            if status != "pending" {
+                if waited(&id) {
+                    resolved(share_id, &id, status);
+                }
+                continue;
+            }
+            pending.push((id.clone(), share_id.clone()));
+            let submitted = DateTimeUtc::parse(&message.submitted_at);
+            if waited(&id) || submitted.is_none_or(|at| at < self.since()) {
+                continue;
+            }
+            let actor = Actor {
+                kind: ActorKind::Guest,
+                id: Some(share_id.clone()),
+                label: share.guest_name.as_ref().map(word),
+            };
+            let news = ThreadNews::GuestRequest {
+                share_id,
+                guest_message_id: id.clone(),
+            };
+            tell(&id, actor, news);
+        }
+        // Gone from the link without an answer: it was closed or replaced.
+        for (id, share_id) in &before {
+            let there = messages.is_some_and(|all| all.iter().any(|it| word(&it.id) == *id));
+            if !there {
+                resolved(share_id.clone(), id, "closed");
+            }
+        }
+        if !pending.is_empty() {
+            guests.insert(thread.id.clone(), pending);
+        }
+    }
+
+    /// The message a watch woke its thread with.
+    async fn message_updated(&self, message: &Message, thread_id: &ThreadId) -> Result<(), Cause> {
+        let Some((notification, monitor)) = watch_wake(message) else {
+            return Ok(());
+        };
+        if message.created_at < self.since() {
+            return Ok(());
+        }
+        let Some(thread) = self.thread(thread_id).await? else {
+            return Ok(());
+        };
+        let first = monitor.pull_request.iter().flatten();
+        let others = monitor.other_pull_requests.iter().flatten().flatten();
+        let stamps: Vec<_> = first.chain(others).collect();
+        let news = ThreadNews::PrWatchWake {
+            pull_requests: stamps
+                .iter()
+                .map(|stamp| PullRequest {
+                    host: word(&stamp.host),
+                    repository: word(&stamp.repository),
+                    number: stamp.number,
+                })
+                .collect(),
+            outcome: word(&notification.outcome),
+            summary: word(&notification.summary),
+            watch_ended: stamps
+                .iter()
+                .any(|stamp| stamp.watch_ended.flatten() == Some(true)),
+        };
+        let actor = Actor {
+            label: Some("pull request watch".to_owned()),
+            ..Actor::of(ActorKind::System)
+        };
+        let key = word(&message.id);
+        let at = message.created_at.to_string();
+        self.hub
+            .publish(Milestone::thread(&key, at, actor, thread, news));
+        Ok(())
+    }
+}
+
+/// The news of a watched pull request, when `message` is one.
+fn watch_wake(
+    message: &Message,
+) -> Option<(
+    &OrchestrationV2Notification,
+    &OrchestrationV2NotificationSourceMonitor,
+)> {
+    let notification = message.notification.as_ref()?.as_ref()?;
+    let OrchestrationV2NotificationSource::Monitor(monitor) = &notification.source else {
+        return None;
+    };
+    monitor.pull_request.as_ref()?.as_ref()?;
+    Some((notification, monitor))
+}
+
 #[async_trait]
 impl Reactor for ThreadMilestones {
     fn name(&self) -> &'static str {
@@ -183,13 +316,18 @@ impl Reactor for ThreadMilestones {
     }
 
     fn filter(&self) -> EventFilter {
-        EventFilter::Lifecycle
+        // A watch's news arrives as a message.
+        EventFilter::All
     }
 
     fn wants(&self, event: &StoredEvent) -> bool {
         match &event.event.body {
             EventBody::RunUpdated(run) => run.completed_at.is_some(),
-            EventBody::RuntimeRequestUpdated(_) => true,
+            EventBody::RuntimeRequestUpdated(_)
+            | EventBody::ThreadGuestShareUpdated(_)
+            | EventBody::ThreadArchived(_)
+            | EventBody::ThreadDeleted(_) => true,
+            EventBody::MessageUpdated(message) => watch_wake(message).is_some(),
             _ => false,
         }
     }
@@ -202,6 +340,15 @@ impl Reactor for ThreadMilestones {
                 self.request_updated(request, thread_id, event.event.occurred_at)
                     .await
             }
+            EventBody::ThreadGuestShareUpdated(thread) => {
+                self.guest_share(thread, false, event.event.occurred_at);
+                Ok(())
+            }
+            EventBody::ThreadArchived(thread) | EventBody::ThreadDeleted(thread) => {
+                self.guest_share(thread, true, event.event.occurred_at);
+                Ok(())
+            }
+            EventBody::MessageUpdated(message) => self.message_updated(message, thread_id).await,
             _ => Ok(()),
         }
     }
