@@ -6,7 +6,7 @@ use futures_util::stream::{self, StreamExt};
 use serde_json::{Map, Value, json};
 
 use crate::act::{Refused, access_refusal, is_head_sha, moved};
-use crate::hosted::Api;
+use crate::hosted::{Api, HostReason};
 use crate::list::{Listing, Repository};
 use crate::remote::encode_component;
 use crate::tanstack::{Client, unavailable, unclear};
@@ -111,13 +111,11 @@ fn blank(text: &str) -> bool {
     talia_prims::js::trim(text).is_empty()
 }
 
-const ONE_SIDE: &str = "TanStack Source holds a comment on several lines only when they run down \
-                        one side of the diff. Nothing was sent.";
-
 /// Where a remark of a review goes: the side and line of the diff
-/// (`toReviewComment`). `None` for a range the host cannot hold, which
-/// upstream shortens to its last line.
-fn line_comment(draft: &Value, commit: &str) -> Option<Value> {
+/// (`toReviewComment`). A range over both sides goes to its last line. One
+/// that runs backwards on one side is refused, which upstream shortens too:
+/// the refusal says where it is.
+fn line_comment(draft: &Value, commit: &str) -> Result<Value, String> {
     let line = |position: &Value| {
         let (side, field) = match position["kind"].as_str() {
             Some("added") => ("new", "newLine"),
@@ -133,9 +131,16 @@ fn line_comment(draft: &Value, commit: &str) -> Option<Value> {
     comment.insert("path".to_owned(), draft["path"].clone());
     comment.insert("side".to_owned(), json!(side));
     comment.insert("line".to_owned(), json!(end));
-    if let Some((from, start)) = start.map(line) {
-        if from != side || start > end {
-            return None;
+    if let Some((from, start)) = start.map(line)
+        && from == side
+    {
+        if start > end {
+            return Err(format!(
+                "TanStack Source holds a comment on several lines only when they run down one \
+                 side of the diff, and the one on {} from line {start} to line {end} ({side} \
+                 side) does not. Nothing was sent.",
+                draft["path"].as_str().unwrap_or_default(),
+            ));
         }
         if start < end {
             comment.insert("startLine".to_owned(), json!(start));
@@ -143,7 +148,7 @@ fn line_comment(draft: &Value, commit: &str) -> Option<Value> {
     }
     comment.insert("commitId".to_owned(), json!(commit));
     comment.insert("body".to_owned(), draft["body"].clone());
-    Some(Value::Object(comment))
+    Ok(Value::Object(comment))
 }
 
 /// The pull request a write is for.
@@ -285,9 +290,8 @@ impl Written<'_> {
                 );
             };
             let lines = comments.iter().map(|draft| line_comment(draft, head));
-            let Some(lines) = lines.collect::<Option<Vec<_>>>() else {
-                return self.refuse(ONE_SIDE);
-            };
+            let lines = lines.collect::<Result<Vec<_>, _>>();
+            let lines = lines.map_err(|why| Refused::say(self.operation, why))?;
             review["comments"] = lines.into();
         }
         let path = format!("{}/reviews", self.pull_path()?);
@@ -423,13 +427,38 @@ impl Written<'_> {
         if names.iter().any(|name| matches!(*name, "" | "." | "..")) {
             return self.refuse(LABEL_REFUSAL);
         }
-        let taken = names.into_iter().map(|name| {
+        let taken = names.iter().map(|name| {
             let path = format!("{path}/{}", encode_component(name));
-            self.send("DELETE", path, None)
+            async move {
+                let sent = self.client.send("DELETE", &path, None).await;
+                (*name, sent)
+            }
         });
         let taken: Vec<_> = taken.collect();
-        let taken: Vec<Result<(), Refused>> = stream::iter(taken).buffered(2).collect().await;
-        taken.into_iter().collect()
+        let taken: Vec<_> = stream::iter(taken).buffered(2).collect().await;
+        let (mut stayed, mut why) = (Vec::new(), None);
+        for (name, sent) in taken {
+            match sent {
+                Ok(()) => {}
+                // The pull request was just read: the label is already off.
+                Err(error) if error.reason == HostReason::NotFound => {}
+                Err(error) => {
+                    stayed.push(name);
+                    why.get_or_insert(error);
+                }
+            }
+        }
+        let Some(mut error) = why else {
+            return Ok(());
+        };
+        if let Some(said) = unclear(&error) {
+            said.clone_into(&mut error.detail);
+        }
+        if stayed.len() < names.len() {
+            let stayed = stayed.join(", ");
+            error.detail = format!("{} Not confirmed taken off: {stayed}.", error.detail);
+        }
+        Err(Refused(unavailable(&error, self.operation)))
     }
 }
 

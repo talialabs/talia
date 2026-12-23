@@ -7,19 +7,21 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use futures_util::{FutureExt, StreamExt};
 use serde_json::{Value, json};
 use talia_app::Want;
 use talia_git::{GitDriver, GitSettings};
-use talia_kernel::PullRequestCheckout;
+use talia_kernel::{PullRequestCheckout, SettlementPullRequests as _};
 use talia_prims::{SystemClock, SystemRandom, Uuids};
 use talia_pull_requests::{
     Api, BranchLookup, Call, Failure, Http, HttpRequest, HttpResponse, Listing, LoginSettings,
-    Logins, Output, Tools, Unreachable,
+    Logins, Output, Settlement, Summaries, Tools, Unreachable,
 };
 use talia_shell::ProjectShells;
 
 use crate::fake::Fake;
 use crate::list::Projects;
+use crate::summary::Folders;
 
 const TOKEN: &str = "test-token";
 const HOST: &str = "source.tanstack.com";
@@ -287,7 +289,7 @@ async fn the_pages_and_answers_are_upstreams() -> anyhow::Result<()> {
 
     let fake = Fake::start().await?;
     let mut wrong = Vec::new();
-    let without = shortened_taken_out(&recorded)?;
+    let without = backwards_taken_out(&recorded)?;
     for group in groups {
         let group = match group[0]["name"] == without["name"] {
             true => std::slice::from_ref(&without),
@@ -562,15 +564,11 @@ async fn an_address_of_the_host_is_not_asked_of_the_checkouts_gitlab() -> anyhow
     Ok(())
 }
 
-const SHORTENED: [&str; 2] = ["a range over two sides", "a range backwards"];
-
-/// The review with line comments, without the two ranges upstream shortens.
-fn shortened_taken_out(recorded: &Value) -> anyhow::Result<Value> {
+/// The review with line comments, without the range upstream shortens that the
+/// host cannot hold.
+fn backwards_taken_out(recorded: &Value) -> anyhow::Result<Value> {
     let mut one = case(recorded, "acting", "comments on lines")?.clone();
-    let kept = |comment: &Value| {
-        let body = comment["body"].as_str().unwrap_or_default();
-        !SHORTENED.contains(&body)
-    };
+    let kept = |comment: &Value| comment["body"] != BACKWARDS;
     if let Some(comments) = one["input"]["comments"].as_array_mut() {
         comments.retain(kept);
     }
@@ -586,27 +584,150 @@ fn shortened_taken_out(recorded: &Value) -> anyhow::Result<Value> {
     Ok(one)
 }
 
+const BACKWARDS: &str = "a range backwards";
+
 #[tokio::test]
-async fn a_range_the_host_cannot_hold_is_not_shortened() -> anyhow::Result<()> {
+async fn a_range_that_runs_backwards_is_refused_and_named() -> anyhow::Result<()> {
     let recorded = recorded()?;
     let fake = Fake::start().await?;
     let all = case(&recorded, "acting", "comments on lines")?;
-    for body in SHORTENED {
-        let mut one_range = all.clone();
-        if let Some(comments) = one_range["input"]["comments"].as_array_mut() {
-            comments.retain(|comment| comment["body"] == body);
-            assert_eq!(comments.len(), 1, "{body}");
-        }
-        let http = replay(std::slice::from_ref(all));
-        let listing = listing(&fake, Arc::clone(&http), all)?;
-        let said = ask(&listing, "submitReview", &one_range["input"]).await;
-        let detail = said["error"]["detail"].as_str().unwrap_or_default();
-        assert!(detail.contains("Nothing was sent."), "{body}: {said}");
-        let seen = http.seen.lock().map_err(|_| anyhow::anyhow!("lock"))?;
-        assert!(
-            seen.iter().all(|((method, ..), _)| method == "GET"),
-            "{body}"
-        );
+    let mut one_range = all.clone();
+    if let Some(comments) = one_range["input"]["comments"].as_array_mut() {
+        comments.retain(|comment| comment["body"] == BACKWARDS);
+        assert_eq!(comments.len(), 1);
     }
+    let comment = &one_range["input"]["comments"][0];
+    let http = replay(std::slice::from_ref(all));
+    let listing = listing(&fake, Arc::clone(&http), all)?;
+    let said = ask(&listing, "submitReview", &one_range["input"]).await;
+    let detail = said["error"]["detail"].as_str().unwrap_or_default();
+    let path = comment["path"].as_str().unwrap_or_default();
+    assert!(detail.contains(&format!("on {path} from line ")), "{said}");
+    assert!(detail.contains("Nothing was sent."), "{said}");
+    let seen = http.seen.lock().map_err(|_| anyhow::anyhow!("lock"))?;
+    assert!(seen.iter().all(|((method, ..), _)| method == "GET"));
+    Ok(())
+}
+
+/// The case with each request to an address ending in `end` answered `status`.
+fn answering(case: &Value, end: &str, status: u16) -> Value {
+    let mut case = case.clone();
+    for asked in case["asked"].as_array_mut().into_iter().flatten() {
+        if asked["url"].as_str().is_some_and(|url| url.ends_with(end)) {
+            asked["reply"] = json!({ "status": status, "body": "" });
+        }
+    }
+    case
+}
+
+#[tokio::test]
+async fn a_half_done_removal_of_labels_names_the_ones_that_stayed() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let fake = Fake::start().await?;
+    let taken = case(&recorded, "acting", "labels taken off")?;
+    let said = async |case: Value| -> anyhow::Result<Value> {
+        let http = replay(std::slice::from_ref(&case));
+        let listing = listing(&fake, http, &case)?;
+        Ok(ask(&listing, "setLabels", &case["input"]).await)
+    };
+
+    // Already off.
+    let gone = said(answering(taken, "/needs%20docs", 404)).await?;
+    assert_eq!(gone, json!({ "ok": null }));
+
+    let half = said(answering(taken, "/needs%20docs", 500)).await?;
+    let detail = half["error"]["detail"].as_str().unwrap_or_default();
+    assert!(
+        detail.ends_with("Not confirmed taken off: needs docs."),
+        "{half}"
+    );
+
+    let none = answering(&answering(taken, "/needs%20docs", 500), "/a%2Fb", 500);
+    let none = said(none).await?;
+    assert_eq!(none["error"]["detail"], UNCLEAR);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_rerun_that_fails_after_another_started_says_which_did() -> anyhow::Result<()> {
+    const CHECKS: &str = "/check-runs?sha=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    const SECOND: &str = "44444444-dddd";
+    let recorded = recorded()?;
+    let fake = Fake::start().await?;
+    let mut two = case(&recorded, "runs", "what failed runs again")?.clone();
+    let mut reruns = Vec::new();
+    for asked in two["asked"].as_array_mut().into_iter().flatten() {
+        let url = asked["url"].as_str().unwrap_or_default().to_owned();
+        if url.ends_with(CHECKS) {
+            let body = asked["reply"]["body"].as_str().unwrap_or_default();
+            let mut checks: Vec<Value> = serde_json::from_str(body)?;
+            checks.push(json!({
+                "name": "e2e",
+                "status": "completed",
+                "conclusion": "failure",
+                "url": format!("https://{HOST}/@acme/app/ci/{SECOND}?job=e2e"),
+            }));
+            asked["reply"]["body"] = json!(serde_json::to_string(&checks)?);
+        }
+        if url.ends_with("/rerun") {
+            let mut second = asked.clone();
+            second["url"] = json!(url.replace("11111111-aaaa", SECOND));
+            second["reply"] = json!({ "status": 429, "body": "" });
+            reruns.push(second);
+        }
+    }
+    if let Some(asked) = two["asked"].as_array_mut() {
+        asked.extend(reruns);
+    }
+    let said = async |case: Value| -> anyhow::Result<Value> {
+        let http = replay(std::slice::from_ref(&case));
+        let listing = listing(&fake, http, &case)?;
+        Ok(ask(&listing, "rerunChecks", &case["input"]).await)
+    };
+    let rerun = |answer: &Value, name: &str| {
+        let checks = answer["ok"].as_array().into_iter().flatten();
+        let found = checks.into_iter().find(|check| check["name"] == name);
+        found.map(|check| check["rerun"].clone())
+    };
+
+    let half = said(two.clone()).await?;
+    assert_eq!(rerun(&half, "CI/test"), Some(json!(true)), "{half}");
+    assert_eq!(rerun(&half, "e2e"), Some(json!(false)), "{half}");
+
+    // Nothing started: the call fails.
+    let none = said(answering(&two, "11111111-aaaa/rerun", 429)).await?;
+    assert!(none["error"].is_object(), "{none}");
+    Ok(())
+}
+
+/// The threads that a merge settles are told of one on TanStack Source.
+#[tokio::test]
+async fn a_merge_on_tanstack_is_published() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let fake = Fake::start().await?;
+    let merged = case(&recorded, "pages", "the summary of 5")?;
+    let http = replay(std::slice::from_ref(merged));
+    let listing = listing(&fake, http, merged)?;
+    let env = [("PATH".into(), "/usr/bin:/bin".into())];
+    let uuids = Uuids::new(Arc::new(SystemRandom), Arc::new(SystemClock::new()));
+    let git = GitDriver::new(GitSettings::new(env.into()), Arc::new(uuids));
+    let clock = Arc::new(SystemClock::new());
+    let summaries = Summaries::new(
+        git.clone(),
+        fake.github(),
+        Want::ready(Arc::new(Folders("/work/app".to_owned()))),
+        clock.clone(),
+    );
+    let lookup = BranchLookup::new(git.clone(), fake.github(), HashMap::new());
+    let settlement = Settlement::new(Arc::new(summaries), Arc::new(lookup), git, clock);
+    let mut merges = settlement.merges();
+
+    settlement
+        .confirm_merge_on(&listing, &merged["input"])
+        .await;
+    let merge = merges.next().now_or_never().flatten();
+    let merge = merge.ok_or_else(|| anyhow::anyhow!("nothing was published"))?;
+    assert_eq!((merge.repository.as_str(), merge.number), ("acme/app", 5));
+    assert_eq!(merge.merged_at, "2026-01-09T12:00:00.000Z");
     Ok(())
 }

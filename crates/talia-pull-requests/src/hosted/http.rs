@@ -119,9 +119,10 @@ impl Http for Network {
             .await
             .map_err(|_| Unreachable)?
             .map_err(|_| Unreachable)?;
-        let headers = answer.headers.iter().filter_map(|(name, value)| {
-            let value = value.to_str().ok()?;
-            Some((name.as_str().to_owned(), value.to_owned()))
+        // A byte outside ASCII is read as Latin-1, as `fetch` reads it.
+        let headers = answer.headers.iter().map(|(name, value)| {
+            let value = value.as_bytes().iter().copied().map(char::from);
+            (name.as_str().to_owned(), value.collect())
         });
         Ok(HttpResponse {
             status: answer.status,

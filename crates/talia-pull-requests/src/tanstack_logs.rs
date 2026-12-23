@@ -54,7 +54,8 @@ fn job(url: &str, host: &str) -> Option<(String, String)> {
     Some(((*run).to_owned(), job))
 }
 
-/// Sign-in and rate-limit failures fail the call; the rest are one check's.
+/// Sign-in and rate-limit failures fail the call, where it has started
+/// nothing; the rest are one check's.
 fn of_the_call(error: &ApiError) -> bool {
     matches!(
         error.reason,
@@ -244,11 +245,17 @@ impl Listing {
             })
             .collect();
         let asked: Vec<_> = stream::iter(asked).buffered(2).collect().await;
+        // Once a run has started, or may have, the answer says which: a
+        // failure of the whole call would not.
+        let started = asked.iter().any(|(_, sent)| match sent {
+            Ok(()) => true,
+            Err(error) => error.unclear,
+        });
         let mut outcomes = HashMap::new();
         for (run, sent) in asked {
             let why = match sent {
                 Ok(()) => None,
-                Err(error) if of_the_call(&error) => return Err(failed(error)),
+                Err(error) if !started && of_the_call(&error) => return Err(failed(error)),
                 Err(error) => Some(match unclear(&error) {
                     Some(said) => said.to_owned(),
                     None => error.detail,

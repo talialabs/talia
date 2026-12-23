@@ -1091,6 +1091,9 @@ impl PullRequestActions for Shared {
             "activity" => listing.activity(&input).await,
             "diff" => listing.diff(&input).await,
             "stack" => listing.stack(&input).await,
+            // A merge there lands the layers below on its own
+            // (`mergeLandsStack`): it is sent with no stack to pin.
+            "mergeLandsStack" => Ok(listing.on_tanstack(&input).await.is_some().into()),
             "freshStack" => listing.fresh_stack(&input).await,
             "linkStack" => {
                 let shared = self.clone();
