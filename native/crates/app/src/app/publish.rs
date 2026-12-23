@@ -368,7 +368,11 @@ impl Main {
 
     /// Says the outcome in the dialog where it is shown for that folder, else as a notice.
     fn published(&mut self, cwd: &str, repository: &str, said: Result<Published, String>) {
-        let shown = self.publish_dialog().is_some_and(|one| one.cwd == cwd);
+        // The dialog is drawn for the pane with the keyboard, which need not be the one that asked.
+        let shown = self.panes().into_iter().any(|pane| {
+            let there = |main: &Self| main.publish_dialog().is_some_and(|one| one.cwd == cwd);
+            self.has_keyboard(pane) && self.with_pane(pane, there) == Some(true)
+        });
         let dialog = self.publish.dialog.as_mut().filter(|_| shown);
         match (dialog, said) {
             (Some(dialog), Ok(published)) => dialog.result = Some(published),

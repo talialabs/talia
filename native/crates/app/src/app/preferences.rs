@@ -5,6 +5,7 @@ use rune::{TextEdit, Tx};
 use serde_json::Value;
 use talia_native_client::Store;
 use talia_native_client::preferences::{self, Device, Held, Return, Setting};
+use talia_native_client::thread_pulls::Sort;
 
 use super::settings::Page;
 use super::{App, Main};
@@ -107,6 +108,7 @@ impl Main {
         let split = device.value("diffLayout") == "split";
         let spaces = !device.on("diffIgnoreWhitespace");
         let expanded = !device.on("diffFilesCollapsed");
+        self.thread_pulls.sort = Sort::of_id(device.value(Sort::KEPT).as_str());
         self.diff_defaults(split, spaces, expanded);
     }
 

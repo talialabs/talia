@@ -281,7 +281,8 @@ impl Main {
     /// and asks the server for them, once.
     pub(super) fn follow_links(&mut self) {
         let mut wanted = Vec::new();
-        for entry in &self.rows {
+        let rows = std::mem::take(&mut self.rows);
+        for entry in &rows {
             let (Row::Item(item) | Row::Answer(item)) = &entry.row else {
                 continue;
             };
@@ -311,6 +312,7 @@ impl Main {
                 }
             }
         }
+        self.rows = rows;
         if wanted.is_empty() {
             return;
         }

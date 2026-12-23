@@ -291,6 +291,36 @@ fn another_thread_closes_the_microphone_and_the_words_stay_with_the_first() {
 }
 
 #[test]
+fn a_recording_goes_on_beside_another_pane_and_its_words_go_where_it_was_made() {
+    let mut runtime = scene("beside-streaming");
+    let mic = Mic::default();
+    let openai = Chosen::Way(Way::Cloud(Provider::Openai));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.dictation.set_up(Some(mic.microphone()), false, openai);
+    main.set_config(&dictation_scenes::config());
+    offered(main, false, vec![Provider::Openai]);
+    let (left, right) = (main.pane_of("t1"), main.pane_of("t3"));
+    let (left, right) = (left.expect("a pane"), right.expect("a pane"));
+    main.press_dictation();
+    woken(&mut runtime);
+    assert_eq!(mic.open.get(), 1);
+
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.focus_pane(right);
+    assert!(main.dictating_elsewhere());
+    // One recording at a time, and what is opened beside it does not end it.
+    main.press_dictation();
+    main.open_thread("t4");
+    woken(&mut runtime);
+    assert_eq!((mic.open.get(), mic.opened.get()), (1, 1));
+
+    written(&mut runtime, "For the first one.");
+    let main = main_of(&runtime);
+    let words = |pane| &*main.pane_ref(pane).expect("a pane").draft.text;
+    assert_eq!((words(left), words(right)), ("For the first one.", ""));
+}
+
+#[test]
 fn the_microphone_closes_when_its_button_goes_out_of_sight_and_with_the_window() {
     let (mut runtime, mic) = ready();
     click(&mut runtime, "dictate");
