@@ -165,6 +165,22 @@ impl App {
         Appearance::of(self.dark)
     }
 
+    #[must_use]
+    pub fn word_wrap(&self) -> bool {
+        self.store.word_wrap()
+    }
+
+    /// Long lines of code wrap or run on, from now on and at the next start.
+    pub fn set_word_wrap(&mut self, on: bool) {
+        let saved = self.store.keep_word_wrap(on);
+        if let Some(main) = self.main_mut() {
+            main.apply_word_wrap(on);
+            if let Err(error) = saved {
+                main.settings.problem = Some(format!("Word wrap not saved: {error}"));
+            }
+        }
+    }
+
     /// Light, dark or as the system is, from now on and at the next start.
     pub fn set_appearance(&mut self, appearance: Appearance) {
         self.dark = appearance.dark();

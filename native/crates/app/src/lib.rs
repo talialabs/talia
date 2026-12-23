@@ -53,6 +53,7 @@ mod diff_tree;
 pub mod environments;
 pub mod failed;
 pub mod field;
+mod file_icons;
 mod file_tools_scenes;
 mod file_tools_view;
 mod file_view;
@@ -286,7 +287,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
     thread_pulls_view::menus(app, main, dark, &mut menus);
-    code_blocks_view::menu(app, main, dark, &mut menus);
+    code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
     if details {
         issue_links_view::hover_card(app, main, dark, &mut menus);
     }
@@ -343,4 +344,6 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(git_actions::layers(app, main, dark))
         .children(questions)
         .children(notices_view::view(app, main, dark, width))
+        // Last, so that it renames nothing when it comes and goes.
+        .children(code_blocks_view::picture(look, main))
 }
