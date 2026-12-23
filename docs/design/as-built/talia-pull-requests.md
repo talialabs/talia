@@ -517,7 +517,8 @@ When the lookup of a branch's pull request fails, storage clean-up shows why in 
 `src/hosted/{login,api,http,cli,token,forge}.rs`, shared with talia-issues: `Logins` finds the token,
 `Api::request` sends it to the forge's own hosts only. `ApiError` carries the reason.
 
-## GitCafe's pages (`gitcafe.rs`, `gitcafe_json.rs`, `gitcafe_page.rs`, `gitcafe_write.rs`)
+## GitCafe's pages (`gitcafe.rs`, `gitcafe_json.rs`, `gitcafe_page.rs`, `gitcafe_write.rs`,
+`gitcafe_edit.rs`, `gitcafe_people.rs`)
 
 Exists: the list with its filters and pages, preview, summary, detail with checks, the stack, the
 conversation, the diff (whole; a commit's is refused as upstream refuses it), file contents, linked
@@ -525,14 +526,18 @@ pull requests' refresh and the agents' read tools, and comment, reply to a threa
 Expectations: `tests/upstream/gitcafe.mjs`, checked by `tests/it/gitcafe.rs` against a stand-in for
 the network. No real host was asked.
 
-- Capabilities name only what is built: no actions, merge methods, verdicts, inline comments,
-  reviewers, labels, reactions or edits yet, where upstream's provider has them.
+Acting: merge, close, reopen, draft, ready, landing and restacking a stack, and a review's verdict
+(`tests/upstream/gitcafe_write.mjs`); editing title, body and comments, labels, reviewers and
+reactions. A review takes no line comments, as upstream's. Unlike upstream: a write without an
+answer says it may have been done, a stack operation that stops says that lower layers may have
+landed, and a stack without a revision is not acted on.
+
 - Upstream reads no checks alone for this host: `pullRequests.checks` answers null and the watch does
   not poll running checks.
 - No viewed ticks (upstream's provider has none). A linked pull request's stack is not synced.
 - Missing: publishing (`createRepository`) and discovery's account name, a branch's own pull
-  request, one opened as a thread ("Check out" says so), acting (merge, review, close and the rest),
-  `ci_logs` and `ci_rerun`, and the label and author menus, though the filters work.
+  request, one opened as a thread ("Check out" says so), `ci_logs` and `ci_rerun`, and the label
+  and author menus, though the filters work.
 - A host that answers "too many requests" is not left alone afterwards, as upstream leaves it.
 
 ## TanStack Source: pull request pages, acting and publishing
