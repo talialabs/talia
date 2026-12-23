@@ -1,5 +1,6 @@
 //! Opening from outside: what a start of the app was given, what may be opened because of it, and
-//! ([`socket`]) the hand-over to the app that runs already.
+//! ([`socket`]) the hand-over to the app that runs already, and ([`control`]) what `talia app`
+//! asks on.
 //!
 //! All of it is untrusted: only the forms read here lead anywhere, and they only show things. The
 //! one change, adding a project for a folder, is for a folder of this machine and never for a link.
@@ -14,6 +15,8 @@ use url::{Host, Url};
 use crate::client::Call;
 use crate::places::projects;
 
+#[cfg(unix)]
+pub mod control;
 pub mod link;
 #[cfg(unix)]
 pub mod socket;

@@ -2675,6 +2675,7 @@ dependencies = [
  "regress",
  "ring",
  "rune-markdown",
+ "rustix",
  "rustls",
  "rustls-platform-verifier",
  "security-framework",
