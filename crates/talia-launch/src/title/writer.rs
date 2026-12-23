@@ -85,6 +85,13 @@ fn driver_of<'a>(instances: &'a Value, id: &'a str) -> &'a str {
 }
 
 impl Writer {
+    /// `isClaudeWriter`: the instance with Claude's name, or one of its
+    /// driver.
+    pub fn is_claude(&self) -> bool {
+        self.selection.instance_id.as_str() == "claudeAgent"
+            || self.instance["driver"] == "claudeAgent"
+    }
+
     fn new(instances: &Value, selection: Value) -> Result<Self, TitleError> {
         let instance = selection["instanceId"].as_str();
         let instance = instance.and_then(|id| instances.get(id)).cloned();
