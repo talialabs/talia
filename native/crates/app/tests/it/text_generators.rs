@@ -3,7 +3,8 @@
 
 use rune::Runtime;
 use serde_json::{Value, json};
-use talia_native::app::{Action, App};
+use talia_native::app::App;
+use talia_native_client::Action;
 
 use crate::providers::{WHOLE, answer, as_it_is, close_message, press, sized, type_in};
 use crate::settle;

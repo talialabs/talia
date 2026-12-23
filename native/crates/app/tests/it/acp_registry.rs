@@ -2,8 +2,9 @@
 
 use rune::Runtime;
 use serde_json::{Value, json};
+use talia_native::app::App;
 use talia_native::app::providers::{Scope, Text};
-use talia_native::app::{Action, App};
+use talia_native_client::Action;
 
 use crate::providers::{WHOLE, answer, press, sized, words_of};
 use crate::window::actions;
