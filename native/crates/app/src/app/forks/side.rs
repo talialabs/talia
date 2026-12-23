@@ -200,12 +200,10 @@ impl Main {
         self.open_surface(Surface::Side(thread.to_owned()));
     }
 
-    /// Opens the thread a row or a card of the shown one tells of: a subagent or side chat
-    /// beside it, or in its place where the settings say "Main view"; anything else and the
-    /// thread it hangs on always in its place (`onOpenRelatedThread`). With the other key down
-    /// it is the other way round.
-    pub fn open_related(&mut self, thread: &str) {
-        let beside = self.thread_id().is_some_and(|current| {
+    /// Whether `thread` is one that opens beside the open one: a subagent or side chat, and not
+    /// the thread the open one hangs on.
+    pub(in crate::app) fn stands_beside(&self, thread: &str) -> bool {
+        self.thread_id().is_some_and(|current| {
             let parent =
                 { self.view.shell.thread(current) }.and_then(|row| row.kin.parent.as_deref());
             let row = self.view.shell.thread(thread);
@@ -215,7 +213,15 @@ impl Main {
                     || is_subagent_id(thread),
                     |row| row.kin.agent || row.kin.side_chat,
                 )
-        });
+        })
+    }
+
+    /// Opens the thread a row or a card of the shown one tells of: a subagent or side chat
+    /// beside it, or in its place where the settings say "Main view"; anything else and the
+    /// thread it hangs on always in its place (`onOpenRelatedThread`). With the other key down
+    /// it is the other way round.
+    pub fn open_related(&mut self, thread: &str) {
+        let beside = self.stands_beside(thread);
         let main_view = (self.device()).is("sideThreadOpenTarget", Val::Text("main"));
         if !beside {
             self.open_thread(thread);

@@ -276,7 +276,8 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
             let here = main.menu_row().is_some_and(|row| row.cwd == *cwd);
             for branch in branches.iter().filter(|branch| here && !branch.taken) {
                 let name = branch.name.clone();
-                rows.push(item(
+                let copies = crate::small_menu_view::branch(&name);
+                let row = item(
                     look,
                     format!("branch:{name}"),
                     &branch.name,
@@ -284,7 +285,8 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
                     move |main| {
                         main.choose_branch(&name);
                     },
-                ));
+                );
+                rows.push(row.on_secondary_press(copies));
             }
             if rows.is_empty() {
                 rows.push(heading(

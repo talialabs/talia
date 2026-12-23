@@ -29,7 +29,7 @@ use crate::{FRAME, scene, scene_with, settle};
 
 /// How many recordings are open now, and how many there were.
 #[derive(Default, Clone)]
-struct Mic {
+pub(crate) struct Mic {
     open: Rc<Cell<u32>>,
     opened: Rc<Cell<u32>>,
     /// The input has gone away.
@@ -75,7 +75,7 @@ impl Mic {
 }
 
 /// A thread of a server with keys, `OpenAI` chosen, and a microphone that counts.
-fn ready() -> (Runtime<App>, Mic) {
+pub(crate) fn ready() -> (Runtime<App>, Mic) {
     let folder = std::env::temp_dir().join(format!("talia-dictation-{}", std::process::id()));
     ready_in(Store::new(folder))
 }
@@ -100,7 +100,7 @@ fn woken(runtime: &mut Runtime<App>) {
     settle(runtime);
 }
 
-fn click(runtime: &mut Runtime<App>, key: &str) {
+pub(crate) fn click(runtime: &mut Runtime<App>, key: &str) {
     // Page Voice is longer than the window.
     let seen = key.to_owned();
     runtime.update(move |_, tx| tx.scroll_into_view(seen));
@@ -816,7 +816,7 @@ fn without_a_model_the_microphone_leads_to_the_settings() {
 }
 
 /// The popover of a quote's comment, "Only on calm ones?" with the caret at its end.
-fn commenting() -> (Runtime<App>, Mic) {
+pub(crate) fn commenting() -> (Runtime<App>, Mic) {
     commenting_of(scene("cite-comment"))
 }
 
