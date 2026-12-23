@@ -28,6 +28,22 @@ const LARGEST: u32 = 8192;
 /// takes: it would be asked for again at once.
 const BUDGET: usize = 384 * 1024 * 1024;
 
+/// The least and the most the large view draws a page at, in percent, and the step between.
+pub const ZOOM: (u32, u32, u32) = (50, 200, 25);
+
+/// How wide a page is laid out to fill `card` points when drawn at `zoom` percent.
+#[must_use]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a window's width"
+)]
+pub fn zoomed_width(card: f32, zoom: u32) -> u32 {
+    #[expect(clippy::cast_precision_loss, reason = "a small percentage")]
+    let width = card * 100.0 / zoom.max(1) as f32;
+    (width.round().max(0.0) as u32).clamp(html::WIDTHS.0, html::WIDTHS.1)
+}
+
 /// What a picture was made for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Size {
@@ -111,6 +127,7 @@ pub struct Stack<'a> {
 }
 
 pub struct State {
+    zoom: u32,
     pictures: HashMap<Key, Kept>,
     /// The whole page's height in CSS pixels.
     heights: HashMap<(String, Size), u32>,
@@ -138,6 +155,7 @@ impl Default for State {
             clock: 0,
             large: None,
             live: live_html::State::default(),
+            zoom: 100,
             budget: BUDGET,
             version: 0,
         }
@@ -568,7 +586,44 @@ impl Main {
         self.want_pages(attachment);
     }
 
+    /// How large the enlarged page is drawn, in percent.
+    #[must_use]
+    pub fn page_zoom(&self) -> u32 {
+        self.html.zoom
+    }
+
+    /// One of the zoom buttons of the large view (`HtmlRenderDialog`): the page is laid out
+    /// narrower or wider and drawn larger or smaller. `card` is how wide the view is, and `to`
+    /// a percentage.
+    pub fn zoom_page(&mut self, to: u32, card: f32) {
+        let to = to.clamp(ZOOM.0, ZOOM.1);
+        if to == self.html.zoom {
+            return;
+        }
+        let Some((page, pane)) = self.enlarged_page() else {
+            return;
+        };
+        let (page, spot) = (
+            page.clone(),
+            Spot {
+                pane,
+                place: Place::Dialog,
+            },
+        );
+        self.html.zoom = to;
+        self.html.version += 1;
+        let view = self.html.views.get(&(spot, page.attachment.clone()));
+        if let Some(mut size) = view.and_then(|view| view.size) {
+            size.width = zoomed_width(card, to);
+            if to > 100 {
+                size.scale = 2;
+            }
+            self.page_sized(spot, &page, size);
+        }
+    }
+
     pub fn enlarge_page(&mut self, pane: PaneId, page: Page) {
+        self.html.zoom = 100;
         let thread = self.thread_in(pane);
         self.html.large = Some((page, pane, thread));
     }

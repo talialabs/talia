@@ -32,6 +32,15 @@ pub fn page(app: &mut App, dark: bool) {
     scenes::show(app, dark, thread);
 }
 
+/// The page open large over the window.
+pub fn large(app: &mut App, dark: bool) {
+    page(app, dark);
+    if let Some(main) = app.main_mut() {
+        let pane = main.pane();
+        main.enlarge_page(pane, shown());
+    }
+}
+
 /// The same thread with the page's row taken out of it, as a rewind or a fold does: the screen
 /// stays, only what the thread holds changes.
 pub fn without_page(app: &mut App) {

@@ -338,3 +338,77 @@ fn the_real_server_draws_a_long_page_in_strips_and_runs_it() {
     });
     tokio.block_on(server.kill());
 }
+
+/// The widths of the pictures asked for in `actions`, answered so that nothing waits.
+fn widths(runtime: &mut Runtime<App>) -> Vec<u32> {
+    let mut widths = Vec::new();
+    loop {
+        let waiting = actions(runtime);
+        if waiting.is_empty() {
+            return widths;
+        }
+        for action in waiting {
+            let Action::Fetch {
+                number,
+                source: Source::Own(path),
+                ..
+            } = action
+            else {
+                continue;
+            };
+            let Some((_, after)) = path.split_once("&width=") else {
+                continue;
+            };
+            let width = after.split('&').next().and_then(|width| width.parse().ok());
+            widths.push(width.expect("a width"));
+            let main = runtime.state.main_mut().expect("the main screen");
+            let file = Ok(picture(260, false));
+            main.heard(Event::Fetched { number, file });
+            settle(runtime);
+        }
+    }
+}
+
+#[test]
+fn the_large_view_lays_the_page_out_again_at_every_zoom_up_to_its_limits() {
+    let mut runtime = scene("html-page");
+    widths(&mut runtime);
+    runtime.click("enlarge");
+    settle(&mut runtime);
+    let whole = widths(&mut runtime);
+    let whole = *whole.first().expect("the large picture");
+    assert!(says(&runtime, "100%"));
+    runtime.click("zoom-in");
+    settle(&mut runtime);
+    let asked = widths(&mut runtime);
+    assert!(says(&runtime, "125%"));
+    assert!(
+        asked.iter().all(|width| *width < whole),
+        "{asked:?} {whole}"
+    );
+    assert!(!asked.is_empty());
+    for _ in 0..5 {
+        runtime.click("zoom-in");
+        settle(&mut runtime);
+        widths(&mut runtime);
+    }
+    assert!(says(&runtime, "200%"), "no further than twice as large");
+    runtime.click("zoom-reset");
+    settle(&mut runtime);
+    assert!(says(&runtime, "100%"));
+    widths(&mut runtime);
+    runtime.click("zoom-out");
+    settle(&mut runtime);
+    assert!(says(&runtime, "75%"));
+    let asked = widths(&mut runtime);
+    assert!(
+        asked.iter().all(|width| *width >= whole),
+        "{asked:?} {whole}"
+    );
+    // Closed and opened again, it is as it was at first.
+    runtime.click("close-page");
+    settle(&mut runtime);
+    runtime.click("enlarge");
+    settle(&mut runtime);
+    assert!(says(&runtime, "100%"));
+}
