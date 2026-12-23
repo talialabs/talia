@@ -225,6 +225,21 @@ async fn unless_dropped<T>(
     }
 }
 
+/// The same while the recording still runs: what it brings meanwhile is kept.
+async fn hearing<T>(
+    feed: &mut mpsc::UnboundedReceiver<Feed>,
+    sound: &mut Sound,
+    work: impl Future<Output = T>,
+) -> Option<T> {
+    let mut work = pin!(work);
+    loop {
+        tokio::select! {
+            done = &mut work => return Some(done),
+            fed = feed.recv() => sound.take(fed?),
+        }
+    }
+}
+
 /// What the recording has brought so far.
 #[derive(Default)]
 struct Sound {
@@ -379,7 +394,7 @@ impl Take {
     /// Writes the words down while they are said (`openSpeechStream`).
     async fn live(self, pcm16: bool, mut sound: Sound, mut feed: mpsc::UnboundedReceiver<Feed>) {
         let number = self.number;
-        let Some(address) = unless_dropped(&mut feed, self.socket_address()).await else {
+        let Some(address) = hearing(&mut feed, &mut sound, self.socket_address()).await else {
             return;
         };
         let Some(address) = address else {
@@ -393,7 +408,7 @@ impl Take {
             opened.ok().map(|(socket, _)| socket)
         };
         let connect = tokio::time::timeout(PATIENCE, connect);
-        let Some(socket) = unless_dropped(&mut feed, connect).await else {
+        let Some(socket) = hearing(&mut feed, &mut sound, connect).await else {
             return;
         };
         let Ok(Some(mut socket)) = socket else {

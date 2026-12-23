@@ -3,16 +3,18 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use rune::{Env, Key, KeyEvent, Runtime};
 use talia_native::app::App;
 use talia_native::app::dictation::Microphone;
 use talia_native::app::settings::Page;
 use talia_native::dictation_scenes::{self, asked, offered, told};
-use talia_native::microphone::Recording;
+use talia_native::microphone::{Opened, Recording};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::dictation::{Ask, Chosen, Failure, Heard, Provider, Way};
-use talia_native_client::{Action, Store};
+use talia_native_client::thread::{Item, Kind, ThreadView};
+use talia_native_client::{Action, Event, Session, Store};
 
 use crate::window::{actions, main_of};
 use crate::{scene, settle};
@@ -24,6 +26,9 @@ struct Mic {
     opened: Rc<Cell<u32>>,
     /// The input has gone away.
     lost: Rc<Cell<bool>>,
+    /// The system has to ask first; what the person said, once they have.
+    asks: Rc<Cell<bool>>,
+    allowed: Rc<Cell<Option<bool>>>,
 }
 
 struct Guard(Rc<Cell<u32>>);
@@ -38,18 +43,22 @@ impl Mic {
     fn microphone(&self) -> Microphone {
         let mic = self.clone();
         Rc::new(move |mut hear, _| {
+            if mic.asks.get() && mic.allowed.get().is_none() {
+                let allowed = Rc::clone(&mic.allowed);
+                return Ok(Opened::Asking(Box::new(move || allowed.get())));
+            }
             mic.open.set(mic.open.get() + 1);
             mic.opened.set(mic.opened.get() + 1);
             hear(&dictation_scenes::voice());
             let guard = Guard(Rc::clone(&mic.open));
             let lost = Rc::clone(&mic.lost);
-            Ok(Recording {
+            Ok(Opened::Recording(Recording {
                 rate: 16_000,
                 lost: Box::new(move || {
                     let _open = &guard;
                     lost.get()
                 }),
-            })
+            }))
         })
     }
 }
@@ -57,7 +66,11 @@ impl Mic {
 /// A thread of a server with keys, `OpenAI` chosen, and a microphone that counts.
 fn ready() -> (Runtime<App>, Mic) {
     let folder = std::env::temp_dir().join(format!("talia-dictation-{}", std::process::id()));
-    let host = host_with(Store::new(folder), || scenes::NOW);
+    ready_in(Store::new(folder))
+}
+
+fn ready_in(store: Store) -> (Runtime<App>, Mic) {
+    let host = host_with(store, || scenes::NOW);
     let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
     dictation_scenes::ready(&mut runtime.state, false);
     let mic = Mic::default();
@@ -411,4 +424,257 @@ fn sound_goes_to_a_provider_only_after_the_user_has_read_where() {
     assert_eq!(main_of(&runtime).voice_choice(), xai);
     assert!(runtime.find("voice-use").is_none());
     assert_eq!(mic.opened.get(), 0);
+}
+
+/// The open thread gets an item of another scene: what an agent asks in between.
+fn arrives(runtime: &mut Runtime<App>, from: &str, item: &str) {
+    let other = scene(from);
+    let thread = main_of(&other).view.thread.clone().expect("a thread");
+    let item = thread.items.iter().find(|one| one.id == item);
+    let item: Arc<Item> = Arc::clone(item.expect("the item"));
+    change_items(runtime, |items| items.push(item));
+}
+
+fn change_items(runtime: &mut Runtime<App>, change: impl FnOnce(&mut Vec<Arc<Item>>)) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut view = main.view.clone();
+    let thread = view.thread.as_deref().expect("a thread").clone();
+    let mut items: Vec<Arc<Item>> = thread.items.to_vec();
+    change(&mut items);
+    view.thread = Some(Arc::new(ThreadView {
+        items: items.into(),
+        ..thread
+    }));
+    main.show_at_once(view);
+    settle(runtime);
+    woken(runtime);
+}
+
+fn waits(runtime: &Runtime<App>, item: &str) -> bool {
+    let thread = main_of(runtime).view.thread.as_deref().expect("a thread");
+    let item = thread.items.iter().find(|one| one.id == item);
+    matches!(
+        &item.expect("the item").kind,
+        Kind::Question(asked) if asked.waiting.pending
+    )
+}
+
+/// What the server is told an agent's question or command gets.
+fn decided(runtime: &Runtime<App>) -> Vec<String> {
+    actions(runtime)
+        .iter()
+        .map(|action| format!("{action:?}"))
+        .filter(|action| action.starts_with("Decide") || action.starts_with("Answer"))
+        .collect()
+}
+
+#[test]
+fn another_server_closes_the_microphone_before_this_one_is_put_aside() {
+    for switching in [false, true] {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().to_owned());
+        for id in ["beacon", "atlas"] {
+            let session = Session {
+                origin: "http://127.0.0.1:1".to_owned(),
+                environment_id: id.to_owned(),
+                label: id.to_owned(),
+                token: "none".to_owned(),
+            };
+            store.save(&session).expect("kept");
+        }
+        let (mut runtime, mic) = ready_in(store);
+        runtime.state.machines.current = Some("atlas".to_owned());
+        runtime.click("message");
+        click(&mut runtime, "dictate");
+        assert_eq!(mic.open.get(), 1);
+        if switching {
+            runtime.update(|app, tx| app.switch_machine("beacon", tx));
+        } else {
+            runtime.update(|app, _| app.add_machine());
+        }
+        settle(&mut runtime);
+        assert_eq!(mic.open.get(), 0, "switching: {switching}");
+        let parked = runtime.state.machines.parked("atlas").expect("put aside");
+        assert!(!parked.is_recording());
+        let asks = asked(parked);
+        assert!(asks.iter().any(|ask| matches!(ask, Ask::Finish { .. })));
+    }
+}
+
+#[test]
+fn words_for_a_message_never_answer_a_question_that_came_meanwhile() {
+    for send in [false, true] {
+        let (mut runtime, _) = ready();
+        runtime.click("message");
+        click(&mut runtime, "dictate");
+        if send {
+            runtime.key(KeyEvent::from(Key::Enter));
+        } else {
+            click(&mut runtime, "dictate");
+        }
+        arrives(&mut runtime, "question", "limit");
+        written(&mut runtime, "Use the old one.");
+        woken(&mut runtime);
+        assert_eq!(draft(&runtime), "", "the answer field");
+        assert_eq!(decided(&runtime), Vec::<String>::new());
+        assert!(sent(&runtime).is_empty());
+        assert!(waits(&runtime, "limit"));
+        // The question goes: the message is there, with the words.
+        change_items(&mut runtime, |items| items.retain(|one| one.id != "limit"));
+        assert_eq!(draft(&runtime), "Use the old one.");
+    }
+}
+
+#[test]
+fn words_for_an_answer_whose_question_is_gone_join_the_message() {
+    let (mut runtime, _) = ready();
+    runtime.click("message");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.draft.insert("Later:");
+    arrives(&mut runtime, "question", "limit");
+    click(&mut runtime, "dictate");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    change_items(&mut runtime, |items| items.retain(|one| one.id != "limit"));
+    written(&mut runtime, "200 metres.");
+    woken(&mut runtime);
+    assert_eq!(draft(&runtime), "Later:\n\n200 metres.");
+    assert!(sent(&runtime).is_empty());
+}
+
+#[test]
+fn a_waiting_send_does_not_decline_what_came_after_it() {
+    let (mut runtime, _) = ready();
+    runtime.click("message");
+    click(&mut runtime, "dictate");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    arrives(&mut runtime, "approval", "delete");
+    written(&mut runtime, "Go on.");
+    woken(&mut runtime);
+    assert!(sent(&runtime).is_empty());
+    assert_eq!(decided(&runtime), Vec::<String>::new());
+    assert_eq!(draft(&runtime), "Go on.");
+}
+
+#[test]
+fn return_while_recording_approves_nothing() {
+    let (mut runtime, mic) = ready();
+    arrives(&mut runtime, "approval", "delete");
+    click(&mut runtime, "dictate");
+    runtime.update(|_, tx| tx.blur());
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(decided(&runtime), Vec::<String>::new());
+    assert_eq!((mic.open.get(), finished(&runtime)), (0, 1));
+    // And while the words are awaited.
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(decided(&runtime), Vec::<String>::new());
+}
+
+#[test]
+fn removing_the_last_project_closes_the_microphone() {
+    let (mut runtime, mic) = ready();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let row = main.thread_id().expect("a thread").to_owned();
+    let mut view = main.view.clone();
+    let project = view.shell.threads.iter().find(|one| one.id == row);
+    let project = project.expect("its row").project_id.clone();
+    let shell = Arc::make_mut(&mut view.shell);
+    shell.projects.retain(|one| one.id == project);
+    shell.threads.retain(|one| one.project_id == project);
+    main.show_at_once(view);
+    settle(&mut runtime);
+    click(&mut runtime, "dictate");
+    assert_eq!(mic.open.get(), 1);
+
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.edit_project(&project);
+    main.ask_removal(scenes::NOW);
+    main.remove_project(scenes::NOW + 1_000);
+    settle(&mut runtime);
+    let number = actions(&runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Call { number, call } if call.method == "projects.mutate" => Some(*number),
+            _ => None,
+        });
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered {
+        number: number.expect("the removal"),
+        answer: Ok(serde_json::json!({})),
+    });
+    assert_eq!(main_of(&runtime).thread_id(), None);
+    assert_eq!(mic.open.get(), 0);
+}
+
+#[test]
+fn recording_is_said_only_once_the_person_has_allowed_it() {
+    let (mut runtime, mic) = ready();
+    mic.asks.set(true);
+    click(&mut runtime, "dictate");
+    assert_eq!(mic.opened.get(), 0);
+    assert_eq!(button(&runtime).as_deref(), Some("Cancel voice input"));
+    let said = label(&runtime, "dictation-status");
+    assert_eq!(said.as_deref(), Some("Waiting for microphone access"));
+    let began = |runtime: &Runtime<App>| {
+        let asks = asked(main_of(runtime));
+        asks.iter().any(|ask| matches!(ask, Ask::Start { .. }))
+    };
+    assert!(!began(&runtime));
+
+    mic.allowed.set(Some(true));
+    woken(&mut runtime);
+    assert_eq!((mic.open.get(), mic.opened.get()), (1, 1));
+    assert_eq!(button(&runtime).as_deref(), Some("Finish voice input"));
+    assert!(began(&runtime));
+}
+
+#[test]
+fn a_refusal_or_a_change_of_mind_opens_nothing() {
+    let (mut runtime, mic) = ready();
+    mic.asks.set(true);
+    click(&mut runtime, "dictate");
+    mic.allowed.set(Some(false));
+    woken(&mut runtime);
+    assert_eq!(mic.opened.get(), 0);
+    let said = label(&runtime, "dictation-status").expect("why");
+    assert!(said.starts_with("Microphone access is required"), "{said}");
+
+    // Pressed again while the system asks, or left for another thread.
+    for leaving in [false, true] {
+        let (mut runtime, mic) = ready();
+        mic.asks.set(true);
+        click(&mut runtime, "dictate");
+        if leaving {
+            let main = runtime.state.main_mut().expect("the main screen");
+            let open = main.thread_id().expect("a thread").to_owned();
+            let second = main.view.shell.threads.iter().find(|one| one.id != open);
+            let second = second.expect("another").id.clone();
+            main.open_thread(&second);
+            woken(&mut runtime);
+        } else {
+            click(&mut runtime, "dictate");
+        }
+        mic.allowed.set(Some(true));
+        woken(&mut runtime);
+        assert_eq!(mic.opened.get(), 0, "leaving: {leaving}");
+    }
+}
+
+#[test]
+fn the_consent_names_the_model() {
+    let (mut runtime, _) = ready();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Voice);
+    offered(main, false, vec![Provider::Openrouter]);
+    settle(&mut runtime);
+    click(&mut runtime, "voice:openrouter");
+    let named = { runtime.elements().into_iter() }
+        .filter_map(|one| one.text)
+        .any(|text| text.contains("openai/whisper-large-v3-turbo"));
+    assert!(named);
 }

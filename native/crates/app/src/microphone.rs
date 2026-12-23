@@ -1,6 +1,6 @@
 //! This machine's microphone, through Rune. It is open while a [`Recording`] lives, and no longer.
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use rune::{
     AudioInputConfig, AudioInputError, AudioInputState, AudioInputStream, MicPermission, Recorder,
@@ -21,14 +21,26 @@ pub struct Recording {
 
 // The web app's words.
 const NONE: &str = "No microphone found.";
-const REFUSED: &str = "Microphone access is required for voice input.";
+pub(crate) const REFUSED: &str = if cfg!(target_os = "macos") {
+    "Microphone access is required for voice input. Allow it in System Settings → Privacy & \
+     Security → Microphone."
+} else {
+    "Microphone access is required for voice input."
+};
 const FAILED: &str = "Could not start voice recording.";
+
+/// What the system says to a wish to record.
+pub enum Opened {
+    Recording(Recording),
+    /// The person is being asked. Answers nothing until they have said whether it may.
+    Asking(Box<dyn Fn() -> Option<bool>>),
+}
 
 /// Records this machine's default input. `waker` is told of new sound and of its end.
 ///
 /// # Errors
 /// What to tell the user.
-pub fn open(hear: Hear, waker: Option<Waker>) -> Result<Recording, String> {
+pub fn open(hear: Hear, waker: Option<Waker>) -> Result<Opened, String> {
     // Asked of a microphone it refuses, macOS gives silence and no error.
     let permission = Recorder::permission();
     if matches!(
@@ -37,7 +49,22 @@ pub fn open(hear: Hear, waker: Option<Waker>) -> Result<Recording, String> {
     ) {
         return Err(REFUSED.to_owned());
     }
-    record(hear, waker, AudioInputStream::open)
+    // A stream opened before the person has answered records nothing and says nothing of it.
+    if permission == MicPermission::Undetermined {
+        let answer = Arc::new(Mutex::new(None));
+        let kept = Arc::clone(&answer);
+        Recorder::request_permission(move |said| {
+            *kept.lock().unwrap_or_else(PoisonError::into_inner) =
+                Some(said == MicPermission::Granted);
+            if let Some(waker) = waker {
+                waker();
+            }
+        });
+        return Ok(Opened::Asking(Box::new(move || {
+            *answer.lock().unwrap_or_else(PoisonError::into_inner)
+        })));
+    }
+    record(hear, waker, AudioInputStream::open).map(Opened::Recording)
 }
 
 fn record(

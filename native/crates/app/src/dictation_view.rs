@@ -3,7 +3,7 @@
 
 use rune::{El, Key, KeyEvent, ScrollSpec, Span, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Dialog, Spinner};
-use talia_native_client::dictation::{Chosen, Way};
+use talia_native_client::dictation::{Chosen, OPENROUTER_MODEL, Way};
 
 use crate::app::dictation::{Dictating, Phase};
 use crate::app::{App, Main};
@@ -20,6 +20,7 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
     main.thread_id()?;
     let phase = shown.as_ref().map(|shown| shown.phase);
     let (name, said, on) = match phase {
+        Some(Phase::Preparing) => ("Cancel voice input", "Waiting for microphone access", true),
         Some(Phase::Recording) => ("Finish voice input", "Recording", true),
         Some(Phase::Transcribing) => ("Transcribing", "Transcribing…", false),
         Some(Phase::Failed { message, again }) => {
@@ -40,7 +41,7 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
     };
     let sign = match shown.as_ref().map(|shown| (shown.phase, shown.levels)) {
         Some((Phase::Recording, levels)) => bars(look, levels),
-        Some((Phase::Transcribing, _)) => {
+        Some((Phase::Preparing | Phase::Transcribing, _)) => {
             Spinner::new().size(16.0).color(look.muted).build(&look.kit)
         }
         Some((Phase::Failed { .. }, _)) => icon(&icons::ERROR, 16.0).color(look.failed),
@@ -139,8 +140,11 @@ pub fn preview(look: &Look, main: &Main) -> Option<El> {
 }
 
 /// Escape drops the recording, wherever the keyboard is.
-pub fn key(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
-    if event.key != Key::Escape {
+pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let mods = event.mods;
+    let enter =
+        event.key == Key::Enter && tx.focused().is_none() && !(mods.cmd || mods.alt || mods.shift);
+    if event.key != Key::Escape && !enter {
         return false;
     }
     let Some(main) = app.main_mut() else {
@@ -149,6 +153,9 @@ pub fn key(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
     // Behind a page Escape is the page's.
     if main.settings_page().is_some() || main.page().is_some() {
         return false;
+    }
+    if enter {
+        return main.dictation_takes_return(tx);
     }
     main.escape_dictation()
 }
@@ -277,9 +284,9 @@ fn consent(
         Way::Cloud(talia_native_client::dictation::Provider::Openrouter)
     ) {
         format!(
-            "After you stop, {environment} sends the recording to OpenRouter. OpenRouter chooses \
-             who runs your model. The request asks for zero data retention; your OpenRouter \
-             account may allow safety retention."
+            "After you stop, {environment} sends the recording to OpenRouter, to be written down \
+             by the model {OPENROUTER_MODEL}. OpenRouter chooses who runs it. The request asks \
+             for zero data retention; your OpenRouter account may allow safety retention."
         )
     } else {
         format!(

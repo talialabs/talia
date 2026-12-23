@@ -436,7 +436,13 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
 `client/tests/upstream/dictation.mjs` records the web app's own code.
 
 - The microphone is open exactly while the button says "Finish voice input".
-  Stopping, sending, another thread, a settings page and a closed window close it.
+  Stopping, sending, another thread or server, a settings page and a closed window
+  close it, and the tick closes it for anything else the open screen does not show.
+  On macOS the system's question comes first; nothing is open until it is allowed.
+- Words stay with what they were said for. If an agent has asked or a question
+  has gone meanwhile, they are kept there or with the message, and not sent. A
+  send that waits for them is dropped if an approval has appeared since. Return
+  while recording never approves anything.
 - `app/src/microphone.rs` records through Rune's live input stream
   (`AudioInputStream`; its `Recorder` only writes files). macOS: AudioQueue.
   Linux: PulseAudio or ALSA, loaded when first used, so the build needs no sound

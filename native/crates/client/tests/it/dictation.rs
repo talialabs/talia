@@ -16,6 +16,7 @@ use talia_native_client::{Action, Client, Event, Session, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::Notify;
 use tokio_tungstenite::tungstenite::Message as Frame;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 
@@ -298,6 +299,17 @@ struct StandIn {
     seen: Arc<Mutex<Seen>>,
     /// Answers to uploads, the next first.
     uploads: Arc<Mutex<Vec<(u16, Value)>>>,
+    /// While set, a ticket is given only once the test says so.
+    held: Held,
+}
+
+type Held = Arc<Mutex<Option<Arc<Hold>>>>;
+
+#[derive(Default)]
+struct Hold {
+    /// The ticket was asked for.
+    asked: Notify,
+    release: Notify,
 }
 
 impl StandIn {
@@ -306,16 +318,20 @@ impl StandIn {
         let origin = format!("http://{}", listener.local_addr().expect("an address"));
         let seen = Arc::new(Mutex::new(Seen::default()));
         let uploads = Arc::new(Mutex::new(Vec::new()));
+        let held = Held::default();
         let (kept, queued) = (Arc::clone(&seen), Arc::clone(&uploads));
+        let holds = Arc::clone(&held);
         tokio::spawn(async move {
             while let Ok((socket, _)) = listener.accept().await {
-                tokio::spawn(serve(socket, Arc::clone(&kept), Arc::clone(&queued)));
+                let (kept, queued) = (Arc::clone(&kept), Arc::clone(&queued));
+                tokio::spawn(serve(socket, kept, queued, Arc::clone(&holds)));
             }
         });
         Self {
             origin,
             seen,
             uploads,
+            held,
         }
     }
 
@@ -334,6 +350,7 @@ async fn serve(
     mut socket: TcpStream,
     seen: Arc<Mutex<Seen>>,
     uploads: Arc<Mutex<Vec<(u16, Value)>>>,
+    held: Held,
 ) {
     let mut first = [0; 13];
     if socket.peek(&mut first).await.is_ok() && &first == b"GET /ws/voice" {
@@ -373,7 +390,14 @@ async fn serve(
                    "supportsStreamPcm16": true}),
         ),
         "GET /api/voice/cloud/keys" => (200, json!({"openai": true, "openrouter": true})),
-        "POST /api/auth/websocket-ticket/media" => (200, json!({"ticket": "a ticket&more"})),
+        "POST /api/auth/websocket-ticket/media" => {
+            let held = held.lock().expect("a lock").clone();
+            if let Some(held) = held {
+                held.asked.notify_one();
+                held.release.notified().await;
+            }
+            (200, json!({"ticket": "a ticket&more"}))
+        }
         path if path.ends_with("/transcribe") => {
             let next = uploads.lock().expect("a lock").pop();
             match next {
@@ -487,6 +511,55 @@ async fn a_server_with_an_engine_writes_while_the_recording_runs() {
         .find(|request| request.0.contains("ticket"))
         .expect("a ticket was asked for");
     assert_eq!(ticket.1, "Bearer stand-in-token");
+}
+
+#[tokio::test]
+async fn what_is_said_and_a_stop_while_the_connection_is_made_are_kept() {
+    let server = StandIn::start().await;
+    let held = Arc::new(Hold::default());
+    *server.held.lock().expect("a lock") = Some(Arc::clone(&held));
+    let mut client = server.client();
+    let capabilities = Capabilities {
+        engine: true,
+        cloud: false,
+        pcm16: true,
+    };
+    let offer = |number| Ask::Offer {
+        number,
+        capabilities,
+    };
+    voice(&client, offer(1));
+    heard(&mut client).await;
+
+    start(&client, 2, Way::Server);
+    for _ in 0..5 {
+        sound(&client, 2, 1_600);
+    }
+    // The recording is known to stream, and its connection is being made.
+    tokio::time::timeout(PATIENCE, held.asked.notified())
+        .await
+        .expect("a ticket was asked for");
+    for _ in 0..5 {
+        sound(&client, 2, 1_600);
+    }
+    voice(&client, Ask::Finish { number: 2 });
+    // Answered after everything above has been taken.
+    voice(&client, offer(3));
+    assert_eq!(heard(&mut client).await.0, 3);
+    held.release.notify_one();
+    loop {
+        match heard(&mut client).await {
+            (2, Heard::Partial { .. }) => {}
+            other => {
+                let written = Heard::Transcript("hello world".to_owned());
+                assert_eq!(other, (2, written));
+                break;
+            }
+        }
+    }
+    let seen = server.seen.lock().expect("a lock");
+    let samples: usize = seen.frames.iter().map(Vec::len).sum();
+    assert_eq!(samples, 10 * 3_200);
 }
 
 #[tokio::test]

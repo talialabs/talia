@@ -10,7 +10,7 @@ use talia_native_client::{Action, Event};
 use crate::app::dictation::Microphone;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
-use crate::microphone::Recording;
+use crate::microphone::{Opened, Recording};
 use crate::settings_scenes;
 
 /// A second of a made-up voice, loud and soft by turns.
@@ -30,10 +30,10 @@ pub fn voice() -> Vec<f32> {
 pub fn microphone() -> Microphone {
     Rc::new(|mut hear, _| {
         hear(&voice());
-        Ok(Recording {
+        Ok(Opened::Recording(Recording {
             rate: 16_000,
             lost: Box::new(|| false),
-        })
+        }))
     })
 }
 
