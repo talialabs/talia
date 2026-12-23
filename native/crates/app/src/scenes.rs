@@ -152,7 +152,6 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::pull_branch_scenes::ALL,
     crate::pull_checks_scenes::ALL,
     crate::pull_stack_scenes::ALL,
-    crate::pull_stack_list_scenes::ALL,
     crate::pull_guide_scenes::ALL,
     crate::pull_head_scenes::ALL,
     crate::pull_media_scenes::ALL,
@@ -476,6 +475,14 @@ const FIRST: &[(&str, Scene)] = &[
     ("pulls-dark", |app| pulls_scenes::page(app, true)),
     ("pulls-chosen", |app| pulls_scenes::chosen(app, false)),
     ("pulls-chosen-dark", |app| pulls_scenes::chosen(app, true)),
+    ("pulls-stack", |app| pulls_scenes::stack(app, false, false)),
+    ("pulls-stack-open", |app| {
+        pulls_scenes::stack(app, true, false)
+    }),
+    ("pulls-stack-open-dark", |app| {
+        pulls_scenes::stack(app, true, true)
+    }),
+    ("pulls-stack-layers", pulls_scenes::stack_layers),
     ("pulls-filter-labels", |app| {
         pulls_scenes::filter_labels(app, false)
     }),
