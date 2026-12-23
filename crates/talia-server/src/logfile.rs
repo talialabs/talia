@@ -13,7 +13,7 @@ use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use regex::Regex;
+use talia_provider_logs::Redactor;
 use talia_store::StateDir;
 
 const MAX_BYTES: u64 = 10 * 1024 * 1024;
@@ -21,74 +21,6 @@ const MAX_BYTES: u64 = 10 * 1024 * 1024;
 const OLDER: u32 = 4;
 /// Of one entry; a longer one is cut.
 const MAX_ENTRY: usize = 64 * 1024;
-
-const HIDDEN: &str = "<redacted>";
-
-/// What is cut out: the pattern, and what takes the place of a match.
-const SECRETS: &[(&str, &str)] = &[
-    // The way in, should a line ever quote what was printed.
-    (
-        r"(?i)\b(pairing ?url|connection string|token): *\S+",
-        "${1}: <redacted>",
-    ),
-    // In the query or fragment of an address.
-    (
-        r#"([?#&](?i:token|wsTicket|dpop|access_token|refresh_token|key|apikey|api_key|secret|sig|signature|code|password)=)[^&#\s"'\\<]+"#,
-        "${1}<redacted>",
-    ),
-    // `https://user:password@host`.
-    (
-        r#"([A-Za-z][A-Za-z0-9+.-]*://)[^/\s"'\\<>]+@"#,
-        "${1}<redacted>@",
-    ),
-    // `SOME_API_KEY=…`, `password="…"`.
-    (
-        r#"(?i)([\w-]*(?:token|secret|password|passwd|api_?key|api-key|cookie|credential)=\\?["']?)[^\s"'\\&,;<]+"#,
-        "${1}<redacted>",
-    ),
-    // `"apiKey":"…"`, also inside a string that holds JSON.
-    (
-        r#"(?i)((?:token|secret|password|passwd|api_?key|api-key|cookie|credential|authorization)\\*"\s*:\s*\\*")[^"\\<]+"#,
-        "${1}<redacted>",
-    ),
-    // Headers.
-    (
-        r#"(?i)\b((?:authorization|set-cookie|cookie|x-api-key)\s*:\s*)[^\r\n"'<]+"#,
-        "${1}<redacted>",
-    ),
-    (r"(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{8,}", "${1}<redacted>"),
-    // Keys that show what they are.
-    (
-        r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|xox[abposr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,})",
-        HIDDEN,
-    ),
-    // A JSON web token.
-    (
-        r"\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}",
-        HIDDEN,
-    ),
-];
-
-pub(crate) struct Redactor(Vec<(Regex, &'static str)>);
-
-impl Redactor {
-    pub(crate) fn new() -> Result<Self, regex::Error> {
-        let compiled = SECRETS
-            .iter()
-            .map(|(pattern, with)| Ok((Regex::new(pattern)?, *with)));
-        Ok(Self(compiled.collect::<Result<_, regex::Error>>()?))
-    }
-
-    pub(crate) fn clean(&self, text: &str) -> String {
-        let mut text = text.to_owned();
-        for (pattern, with) in &self.0 {
-            if let std::borrow::Cow::Owned(cleaned) = pattern.replace_all(&text, *with) {
-                text = cleaned;
-            }
-        }
-        text
-    }
-}
 
 /// A file that is put aside as `.1` when it is full, and `.1` as `.2`, up to
 /// `older` of them; all readable by the owner alone.
@@ -208,6 +140,8 @@ impl Write for LogFile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const HIDDEN: &str = "<redacted>";
 
     fn clean(text: &str) -> String {
         Redactor::new().unwrap().clean(text)

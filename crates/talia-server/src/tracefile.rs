@@ -24,7 +24,8 @@ use tracing::field::{Field, Visit};
 use tracing::{Level, Subscriber};
 use tracing_subscriber::layer::{Context, Layer};
 
-use crate::logfile::{Redactor, Rotating};
+use crate::logfile::Rotating;
+use talia_provider_logs::Redactor;
 
 /// `config.ts`, `traceMaxBytes` and `traceMaxFiles`.
 const MAX_BYTES: u64 = 10 * 1024 * 1024;

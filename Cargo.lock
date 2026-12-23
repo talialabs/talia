@@ -3985,6 +3985,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-provider-logs"
+version = "0.0.0"
+dependencies = [
+ "regex",
+ "serde_json",
+ "sha2",
+ "talia-json",
+ "talia-prims",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "talia-providers"
 version = "0.0.0"
 dependencies = [
@@ -4320,6 +4334,7 @@ dependencies = [
  "talia-preview",
  "talia-prims",
  "talia-projects",
+ "talia-provider-logs",
  "talia-providers",
  "talia-pull-requests",
  "talia-reads",
