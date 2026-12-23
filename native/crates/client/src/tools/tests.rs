@@ -260,7 +260,7 @@ fn a_typed_value_is_in_no_text() {
     let call = save("files", &config);
     let written = format!("{call:?}");
     assert!(!written.contains("lamp-oil-7"), "{written}");
-    assert!(written.contains("[redacted]"));
+    assert!(written.contains("[private]"));
     let callback = sign_in_complete("tracker", "http://127.0.0.1/cb?code=once-1");
     assert!(!format!("{callback:?}").contains("once-1"));
 }
