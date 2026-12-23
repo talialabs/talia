@@ -270,6 +270,25 @@ try {
     throw new Error("past the text");
   };
 
+  // Where the app's screen has a text: its block's number, that of each list item around it, and
+  // in a table those of its row and cell.
+  const place = (leaf, root) => {
+    let node = leaf.nodes[0];
+    const items = [];
+    const cell = [];
+    while (node.parentNode !== root) {
+      if (node.nodeName === "TD" || node.nodeName === "TH") {
+        const row = node.parentNode;
+        cell.push([...row.closest("table").querySelectorAll("tr")].indexOf(row), [...row.children].indexOf(node));
+      }
+      if (node.nodeName === "LI") {
+        items.unshift([...node.parentNode.children].filter((one) => one.nodeName === "LI").indexOf(node));
+      }
+      node = node.parentNode;
+    }
+    return [[...root.children].indexOf(node), ...items, ...cell];
+  };
+
   const answers = [];
   for (const markdown of MARKDOWN) {
     const tree = await processor.run(processor.parse(markdown));
@@ -299,10 +318,13 @@ try {
       if (!captured) return;
       const parts = [];
       for (let index = first; index <= last; index++) {
-        const { text } = texts[index];
+        const leaf = texts[index];
+        const { text } = leaf;
         const a = index === first ? from : 0;
         const b = index === last ? to : text.length;
-        if (b > a) parts.push({ text: text.slice(a, b), from: bytes(text, a), len: bytes(text, text.length) });
+        if (b > a) {
+          parts.push({ text: text.slice(a, b), from: bytes(text, a), len: bytes(text, text.length), place: place(leaf, root) });
+        }
       }
       selections.push({ parts, selector: captured.selector });
     };

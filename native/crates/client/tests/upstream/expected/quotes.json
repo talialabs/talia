@@ -1977,7 +1977,10 @@
       {
        "text": "The signal waits for two readings below the limit. One is not enough.",
        "from": 0,
-       "len": 69
+       "len": 69,
+       "place": [
+        0
+       ]
       }
      ],
      "selector": {
@@ -1993,7 +1996,10 @@
       {
        "text": "e signa",
        "from": 2,
-       "len": 69
+       "len": 69,
+       "place": [
+        0
+       ]
       }
      ],
      "selector": {
@@ -2009,7 +2015,10 @@
       {
        "text": "he signal waits for two readings below the limit. One is not enough.",
        "from": 1,
-       "len": 69
+       "len": 69,
+       "place": [
+        0
+       ]
       }
      ],
      "selector": {
@@ -2031,7 +2040,10 @@
       {
        "text": "Why it waits",
        "from": 0,
-       "len": 12
+       "len": 12,
+       "place": [
+        0
+       ]
       }
      ],
      "selector": {
@@ -2047,7 +2059,10 @@
       {
        "text": "y it wa",
        "from": 2,
-       "len": 12
+       "len": 12,
+       "place": [
+        0
+       ]
       }
      ],
      "selector": {
@@ -2063,12 +2078,18 @@
       {
        "text": "it waits",
        "from": 4,
-       "len": 12
+       "len": 12,
+       "place": [
+        0
+       ]
       },
       {
        "text": "The d",
        "from": 0,
-       "len": 50
+       "len": 50,
+       "place": [
+        1
+       ]
       }
      ],
      "selector": {
@@ -2084,7 +2105,10 @@
       {
        "text": "The delay is 200 ms, see the notes.\nA second line.",
        "from": 0,
-       "len": 50
+       "len": 50,
+       "place": [
+        1
+       ]
       }
      ],
      "selector": {
@@ -2100,7 +2124,10 @@
       {
        "text": "e delay",
        "from": 2,
-       "len": 50
+       "len": 50,
+       "place": [
+        1
+       ]
       }
      ],
      "selector": {
@@ -2116,12 +2143,18 @@
       {
        "text": "hy it waits",
        "from": 1,
-       "len": 12
+       "len": 12,
+       "place": [
+        0
+       ]
       },
       {
        "text": "The delay is 200 ms, see the notes.\nA second line.",
        "from": 0,
-       "len": 50
+       "len": 50,
+       "place": [
+        1
+       ]
       }
      ],
      "selector": {
@@ -2143,7 +2176,10 @@
       {
        "text": "First paragraph.",
        "from": 0,
-       "len": 16
+       "len": 16,
+       "place": [
+        0
+       ]
       }
      ],
      "selector": {
@@ -2159,7 +2195,10 @@
       {
        "text": "rst par",
        "from": 2,
-       "len": 16
+       "len": 16,
+       "place": [
+        0
+       ]
       }
      ],
      "selector": {
@@ -2175,12 +2214,18 @@
       {
        "text": "t paragraph.",
        "from": 4,
-       "len": 16
+       "len": 16,
+       "place": [
+        0
+       ]
       },
       {
        "text": "Secon",
        "from": 0,
-       "len": 28
+       "len": 28,
+       "place": [
+        1
+       ]
       }
      ],
      "selector": {
@@ -2196,17 +2241,26 @@
       {
        "text": "First paragraph.",
        "from": 0,
-       "len": 16
+       "len": 16,
+       "place": [
+        0
+       ]
       },
       {
        "text": "Second paragraph, with more.",
        "from": 0,
-       "len": 28
+       "len": 28,
+       "place": [
+        1
+       ]
       },
       {
        "text": "Third.",
        "from": 0,
-       "len": 6
+       "len": 6,
+       "place": [
+        2
+       ]
       }
      ],
      "selector": {
@@ -2222,7 +2276,10 @@
       {
        "text": "Second paragraph, with more.",
        "from": 0,
-       "len": 28
+       "len": 28,
+       "place": [
+        1
+       ]
       }
      ],
      "selector": {
@@ -2238,7 +2295,10 @@
       {
        "text": "cond pa",
        "from": 2,
-       "len": 28
+       "len": 28,
+       "place": [
+        1
+       ]
       }
      ],
      "selector": {
@@ -2254,12 +2314,18 @@
       {
        "text": "nd paragraph, with more.",
        "from": 4,
-       "len": 28
+       "len": 28,
+       "place": [
+        1
+       ]
       },
       {
        "text": "Third",
        "from": 0,
-       "len": 6
+       "len": 6,
+       "place": [
+        2
+       ]
       }
      ],
      "selector": {
@@ -2275,7 +2341,10 @@
       {
        "text": "Third.",
        "from": 0,
-       "len": 6
+       "len": 6,
+       "place": [
+        2
+       ]
       }
      ],
      "selector": {
@@ -2291,7 +2360,10 @@
       {
        "text": "ird.",
        "from": 2,
-       "len": 6
+       "len": 6,
+       "place": [
+        2
+       ]
       }
      ],
      "selector": {
@@ -2307,17 +2379,26 @@
       {
        "text": "irst paragraph.",
        "from": 1,
-       "len": 16
+       "len": 16,
+       "place": [
+        0
+       ]
       },
       {
        "text": "Second paragraph, with more.",
        "from": 0,
-       "len": 28
+       "len": 28,
+       "place": [
+        1
+       ]
       },
       {
        "text": "Third.",
        "from": 0,
-       "len": 6
+       "len": 6,
+       "place": [
+        2
+       ]
       }
      ],
      "selector": {
@@ -2339,7 +2420,10 @@
       {
        "text": "Steps:",
        "from": 0,
-       "len": 6
+       "len": 6,
+       "place": [
+        0
+       ]
       }
      ],
      "selector": {
@@ -2355,7 +2439,10 @@
       {
        "text": "eps:",
        "from": 2,
-       "len": 6
+       "len": 6,
+       "place": [
+        0
+       ]
       }
      ],
      "selector": {
@@ -2371,12 +2458,19 @@
       {
        "text": "s:",
        "from": 4,
-       "len": 6
+       "len": 6,
+       "place": [
+        0
+       ]
       },
       {
        "text": "one r",
        "from": 0,
-       "len": 11
+       "len": 11,
+       "place": [
+        1,
+        0
+       ]
       }
      ],
      "selector": {
@@ -2392,17 +2486,28 @@
       {
        "text": "Steps:",
        "from": 0,
-       "len": 6
+       "len": 6,
+       "place": [
+        0
+       ]
       },
       {
        "text": "one reading",
        "from": 0,
-       "len": 11
+       "len": 11,
+       "place": [
+        1,
+        0
+       ]
       },
       {
        "text": "one reading",
        "from": 0,
-       "len": 11
+       "len": 11,
+       "place": [
+        1,
+        1
+       ]
       }
      ],
      "selector": {
@@ -2418,7 +2523,11 @@
       {
        "text": "one reading",
        "from": 0,
-       "len": 11
+       "len": 11,
+       "place": [
+        1,
+        0
+       ]
       }
      ],
      "selector": {
@@ -2434,7 +2543,11 @@
       {
        "text": "e readi",
        "from": 2,
-       "len": 11
+       "len": 11,
+       "place": [
+        1,
+        0
+       ]
       }
      ],
      "selector": {
@@ -2450,12 +2563,20 @@
       {
        "text": "reading",
        "from": 4,
-       "len": 11
+       "len": 11,
+       "place": [
+        1,
+        0
+       ]
       },
       {
        "text": "one r",
        "from": 0,
-       "len": 11
+       "len": 11,
+       "place": [
+        1,
+        1
+       ]
       }
      ],
      "selector": {
@@ -2471,17 +2592,30 @@
       {
        "text": "one reading",
        "from": 0,
-       "len": 11
+       "len": 11,
+       "place": [
+        1,
+        0
+       ]
       },
       {
        "text": "one reading",
        "from": 0,
-       "len": 11
+       "len": 11,
+       "place": [
+        1,
+        1
+       ]
       },
       {
        "text": "nested inside",
        "from": 0,
-       "len": 13
+       "len": 13,
+       "place": [
+        1,
+        1,
+        0
+       ]
       }
      ],
      "selector": {
@@ -2497,7 +2631,11 @@
       {
        "text": "one reading",
        "from": 0,
-       "len": 11
+       "len": 11,
+       "place": [
+        1,
+        1
+       ]
       }
      ],
      "selector": {
@@ -2513,7 +2651,11 @@
       {
        "text": "e readi",
        "from": 2,
-       "len": 11
+       "len": 11,
+       "place": [
+        1,
+        1
+       ]
       }
      ],
      "selector": {
@@ -2529,12 +2671,21 @@
       {
        "text": "reading",
        "from": 4,
-       "len": 11
+       "len": 11,
+       "place": [
+        1,
+        1
+       ]
       },
       {
        "text": "neste",
        "from": 0,
-       "len": 13
+       "len": 13,
+       "place": [
+        1,
+        1,
+        0
+       ]
       }
      ],
      "selector": {
@@ -2550,17 +2701,30 @@
       {
        "text": "one reading",
        "from": 0,
-       "len": 11
+       "len": 11,
+       "place": [
+        1,
+        1
+       ]
       },
       {
        "text": "nested inside",
        "from": 0,
-       "len": 13
+       "len": 13,
+       "place": [
+        1,
+        1,
+        0
+       ]
       },
       {
        "text": "last reading",
        "from": 0,
-       "len": 12
+       "len": 12,
+       "place": [
+        1,
+        2
+       ]
       }
      ],
      "selector": {
@@ -2576,7 +2740,12 @@
       {
        "text": "nested inside",
        "from": 0,
-       "len": 13
+       "len": 13,
+       "place": [
+        1,
+        1,
+        0
+       ]
       }
      ],
      "selector": {
@@ -2592,7 +2761,12 @@
       {
        "text": "sted in",
        "from": 2,
-       "len": 13
+       "len": 13,
+       "place": [
+        1,
+        1,
+        0
+       ]
       }
      ],
      "selector": {
@@ -2608,12 +2782,21 @@
       {
        "text": "ed inside",
        "from": 4,
-       "len": 13
+       "len": 13,
+       "place": [
+        1,
+        1,
+        0
+       ]
       },
       {
        "text": "last ",
        "from": 0,
-       "len": 12
+       "len": 12,
+       "place": [
+        1,
+        2
+       ]
       }
      ],
      "selector": {
@@ -2629,17 +2812,29 @@
       {
        "text": "nested inside",
        "from": 0,
-       "len": 13
+       "len": 13,
+       "place": [
+        1,
+        1,
+        0
+       ]
       },
       {
        "text": "last reading",
        "from": 0,
-       "len": 12
+       "len": 12,
+       "place": [
+        1,
+        2
+       ]
       },
       {
        "text": "After the list.",
        "from": 0,
-       "len": 15
+       "len": 15,
+       "place": [
+        2
+       ]
       }
      ],
      "selector": {
@@ -2655,7 +2850,11 @@
       {
        "text": "last reading",
        "from": 0,
-       "len": 12
+       "len": 12,
+       "place": [
+        1,
+        2
+       ]
       }
      ],
      "selector": {
@@ -2671,7 +2870,11 @@
       {
        "text": "st read",
        "from": 2,
-       "len": 12
+       "len": 12,
+       "place": [
+        1,
+        2
+       ]
       }
      ],
      "selector": {
@@ -2687,12 +2890,19 @@
       {
        "text": " reading",
        "from": 4,
-       "len": 12
+       "len": 12,
+       "place": [
+        1,
+        2
+       ]
       },
       {
        "text": "After",
        "from": 0,
-       "len": 15
+       "len": 15,
+       "place": [
+        2
+       ]
       }
      ],
      "selector": {
@@ -2708,7 +2918,10 @@
       {
        "text": "After the list.",
        "from": 0,
-       "len": 15
+       "len": 15,
+       "place": [
+        2
+       ]
       }
      ],
      "selector": {
@@ -2724,7 +2937,10 @@
       {
        "text": "ter the",
        "from": 2,
-       "len": 15
+       "len": 15,
+       "place": [
+        2
+       ]
       }
      ],
      "selector": {
@@ -2740,32 +2956,55 @@
       {
        "text": "teps:",
        "from": 1,
-       "len": 6
+       "len": 6,
+       "place": [
+        0
+       ]
       },
       {
        "text": "one reading",
        "from": 0,
-       "len": 11
+       "len": 11,
+       "place": [
+        1,
+        0
+       ]
       },
       {
        "text": "one reading",
        "from": 0,
-       "len": 11
+       "len": 11,
+       "place": [
+        1,
+        1
+       ]
       },
       {
        "text": "nested inside",
        "from": 0,
-       "len": 13
+       "len": 13,
+       "place": [
+        1,
+        1,
+        0
+       ]
       },
       {
        "text": "last reading",
        "from": 0,
-       "len": 12
+       "len": 12,
+       "place": [
+        1,
+        2
+       ]
       },
       {
        "text": "After the list.",
        "from": 0,
-       "len": 15
+       "len": 15,
+       "place": [
+        2
+       ]
       }
      ],
      "selector": {
@@ -2787,7 +3026,11 @@
       {
        "text": "loose one",
        "from": 0,
-       "len": 9
+       "len": 9,
+       "place": [
+        0,
+        0
+       ]
       }
      ],
      "selector": {
@@ -2803,7 +3046,11 @@
       {
        "text": "ose one",
        "from": 2,
-       "len": 9
+       "len": 9,
+       "place": [
+        0,
+        0
+       ]
       }
      ],
      "selector": {
@@ -2819,12 +3066,20 @@
       {
        "text": "e one",
        "from": 4,
-       "len": 9
+       "len": 9,
+       "place": [
+        0,
+        0
+       ]
       },
       {
        "text": "loose",
        "from": 0,
-       "len": 9
+       "len": 9,
+       "place": [
+        0,
+        1
+       ]
       }
      ],
      "selector": {
@@ -2840,17 +3095,29 @@
       {
        "text": "loose one",
        "from": 0,
-       "len": 9
+       "len": 9,
+       "place": [
+        0,
+        0
+       ]
       },
       {
        "text": "loose two",
        "from": 0,
-       "len": 9
+       "len": 9,
+       "place": [
+        0,
+        1
+       ]
       },
       {
        "text": "with a second paragraph",
        "from": 0,
-       "len": 23
+       "len": 23,
+       "place": [
+        0,
+        1
+       ]
       }
      ],
      "selector": {
@@ -2866,7 +3133,11 @@
       {
        "text": "loose two",
        "from": 0,
-       "len": 9
+       "len": 9,
+       "place": [
+        0,
+        1
+       ]
       }
      ],
      "selector": {
@@ -2882,7 +3153,11 @@
       {
        "text": "ose two",
        "from": 2,
-       "len": 9
+       "len": 9,
+       "place": [
+        0,
+        1
+       ]
       }
      ],
      "selector": {
@@ -2898,12 +3173,20 @@
       {
        "text": "e two",
        "from": 4,
-       "len": 9
+       "len": 9,
+       "place": [
+        0,
+        1
+       ]
       },
       {
        "text": "with ",
        "from": 0,
-       "len": 23
+       "len": 23,
+       "place": [
+        0,
+        1
+       ]
       }
      ],
      "selector": {
@@ -2919,7 +3202,11 @@
       {
        "text": "with a second paragraph",
        "from": 0,
-       "len": 23
+       "len": 23,
+       "place": [
+        0,
+        1
+       ]
       }
      ],
      "selector": {
@@ -2935,7 +3222,11 @@
       {
        "text": "th a se",
        "from": 2,
-       "len": 23
+       "len": 23,
+       "place": [
+        0,
+        1
+       ]
       }
      ],
      "selector": {
@@ -2951,17 +3242,29 @@
       {
        "text": "oose one",
        "from": 1,
-       "len": 9
+       "len": 9,
+       "place": [
+        0,
+        0
+       ]
       },
       {
        "text": "loose two",
        "from": 0,
-       "len": 9
+       "len": 9,
+       "place": [
+        0,
+        1
+       ]
       },
       {
        "text": "with a second paragraph",
        "from": 0,
-       "len": 23
+       "len": 23,
+       "place": [
+        0,
+        1
+       ]
       }
      ],
      "selector": {
@@ -2983,7 +3286,10 @@
       {
        "text": "quoted words\nmore of them",
        "from": 0,
-       "len": 25
+       "len": 25,
+       "place": [
+        0
+       ]
       }
      ],
      "selector": {
@@ -2999,7 +3305,10 @@
       {
        "text": "oted wo",
        "from": 2,
-       "len": 25
+       "len": 25,
+       "place": [
+        0
+       ]
       }
      ],
      "selector": {
@@ -3015,12 +3324,18 @@
       {
        "text": "ed words\nmore of them",
        "from": 4,
-       "len": 25
+       "len": 25,
+       "place": [
+        0
+       ]
       },
       {
        "text": "plain",
        "from": 0,
-       "len": 11
+       "len": 11,
+       "place": [
+        1
+       ]
       }
      ],
      "selector": {
@@ -3036,7 +3351,10 @@
       {
        "text": "plain words",
        "from": 0,
-       "len": 11
+       "len": 11,
+       "place": [
+        1
+       ]
       }
      ],
      "selector": {
@@ -3052,7 +3370,10 @@
       {
        "text": "ain wor",
        "from": 2,
-       "len": 11
+       "len": 11,
+       "place": [
+        1
+       ]
       }
      ],
      "selector": {
@@ -3068,12 +3389,18 @@
       {
        "text": "uoted words\nmore of them",
        "from": 1,
-       "len": 25
+       "len": 25,
+       "place": [
+        0
+       ]
       },
       {
        "text": "plain words",
        "from": 0,
-       "len": 11
+       "len": 11,
+       "place": [
+        1
+       ]
       }
      ],
      "selector": {
@@ -3095,7 +3422,12 @@
       {
        "text": "Now",
        "from": 0,
-       "len": 3
+       "len": 3,
+       "place": [
+        0,
+        0,
+        0
+       ]
       }
      ],
      "selector": {
@@ -3111,7 +3443,12 @@
       {
        "text": "w",
        "from": 2,
-       "len": 3
+       "len": 3,
+       "place": [
+        0,
+        0,
+        0
+       ]
       }
      ],
      "selector": {
@@ -3127,7 +3464,12 @@
       {
        "text": "Then",
        "from": 0,
-       "len": 4
+       "len": 4,
+       "place": [
+        0,
+        0,
+        1
+       ]
       }
      ],
      "selector": {
@@ -3143,17 +3485,32 @@
       {
        "text": "Now",
        "from": 0,
-       "len": 3
+       "len": 3,
+       "place": [
+        0,
+        0,
+        0
+       ]
       },
       {
        "text": "Then",
        "from": 0,
-       "len": 4
+       "len": 4,
+       "place": [
+        0,
+        0,
+        1
+       ]
       },
       {
        "text": "180 m",
        "from": 0,
-       "len": 5
+       "len": 5,
+       "place": [
+        0,
+        1,
+        0
+       ]
       }
      ],
      "selector": {
@@ -3169,7 +3526,12 @@
       {
        "text": "Then",
        "from": 0,
-       "len": 4
+       "len": 4,
+       "place": [
+        0,
+        0,
+        1
+       ]
       }
      ],
      "selector": {
@@ -3185,7 +3547,12 @@
       {
        "text": "en",
        "from": 2,
-       "len": 4
+       "len": 4,
+       "place": [
+        0,
+        0,
+        1
+       ]
       }
      ],
      "selector": {
@@ -3201,7 +3568,12 @@
       {
        "text": "180 m",
        "from": 0,
-       "len": 5
+       "len": 5,
+       "place": [
+        0,
+        1,
+        0
+       ]
       }
      ],
      "selector": {
@@ -3217,17 +3589,32 @@
       {
        "text": "Then",
        "from": 0,
-       "len": 4
+       "len": 4,
+       "place": [
+        0,
+        0,
+        1
+       ]
       },
       {
        "text": "180 m",
        "from": 0,
-       "len": 5
+       "len": 5,
+       "place": [
+        0,
+        1,
+        0
+       ]
       },
       {
        "text": "200 m",
        "from": 0,
-       "len": 5
+       "len": 5,
+       "place": [
+        0,
+        1,
+        1
+       ]
       }
      ],
      "selector": {
@@ -3243,7 +3630,12 @@
       {
        "text": "180 m",
        "from": 0,
-       "len": 5
+       "len": 5,
+       "place": [
+        0,
+        1,
+        0
+       ]
       }
      ],
      "selector": {
@@ -3259,7 +3651,12 @@
       {
        "text": "0 m",
        "from": 2,
-       "len": 5
+       "len": 5,
+       "place": [
+        0,
+        1,
+        0
+       ]
       }
      ],
      "selector": {
@@ -3275,12 +3672,22 @@
       {
        "text": "m",
        "from": 4,
-       "len": 5
+       "len": 5,
+       "place": [
+        0,
+        1,
+        0
+       ]
       },
       {
        "text": "200 m",
        "from": 0,
-       "len": 5
+       "len": 5,
+       "place": [
+        0,
+        1,
+        1
+       ]
       }
      ],
      "selector": {
@@ -3296,17 +3703,30 @@
       {
        "text": "180 m",
        "from": 0,
-       "len": 5
+       "len": 5,
+       "place": [
+        0,
+        1,
+        0
+       ]
       },
       {
        "text": "200 m",
        "from": 0,
-       "len": 5
+       "len": 5,
+       "place": [
+        0,
+        1,
+        1
+       ]
       },
       {
        "text": "Under the table.",
        "from": 0,
-       "len": 16
+       "len": 16,
+       "place": [
+        1
+       ]
       }
      ],
      "selector": {
@@ -3322,7 +3742,12 @@
       {
        "text": "200 m",
        "from": 0,
-       "len": 5
+       "len": 5,
+       "place": [
+        0,
+        1,
+        1
+       ]
       }
      ],
      "selector": {
@@ -3338,7 +3763,12 @@
       {
        "text": "0 m",
        "from": 2,
-       "len": 5
+       "len": 5,
+       "place": [
+        0,
+        1,
+        1
+       ]
       }
      ],
      "selector": {
@@ -3354,12 +3784,20 @@
       {
        "text": "m",
        "from": 4,
-       "len": 5
+       "len": 5,
+       "place": [
+        0,
+        1,
+        1
+       ]
       },
       {
        "text": "Under",
        "from": 0,
-       "len": 16
+       "len": 16,
+       "place": [
+        1
+       ]
       }
      ],
      "selector": {
@@ -3375,7 +3813,10 @@
       {
        "text": "Under the table.",
        "from": 0,
-       "len": 16
+       "len": 16,
+       "place": [
+        1
+       ]
       }
      ],
      "selector": {
@@ -3391,7 +3832,10 @@
       {
        "text": "der the",
        "from": 2,
-       "len": 16
+       "len": 16,
+       "place": [
+        1
+       ]
       }
      ],
      "selector": {
@@ -3407,27 +3851,50 @@
       {
        "text": "ow",
        "from": 1,
-       "len": 3
+       "len": 3,
+       "place": [
+        0,
+        0,
+        0
+       ]
       },
       {
        "text": "Then",
        "from": 0,
-       "len": 4
+       "len": 4,
+       "place": [
+        0,
+        0,
+        1
+       ]
       },
       {
        "text": "180 m",
        "from": 0,
-       "len": 5
+       "len": 5,
+       "place": [
+        0,
+        1,
+        0
+       ]
       },
       {
        "text": "200 m",
        "from": 0,
-       "len": 5
+       "len": 5,
+       "place": [
+        0,
+        1,
+        1
+       ]
       },
       {
        "text": "Under the table.",
        "from": 0,
-       "len": 16
+       "len": 16,
+       "place": [
+        1
+       ]
       }
      ],
      "selector": {
@@ -3449,7 +3916,10 @@
       {
        "text": "Run this:",
        "from": 0,
-       "len": 9
+       "len": 9,
+       "place": [
+        0
+       ]
       }
      ],
      "selector": {
@@ -3465,7 +3935,10 @@
       {
        "text": "n this:",
        "from": 2,
-       "len": 9
+       "len": 9,
+       "place": [
+        0
+       ]
       }
      ],
      "selector": {
@@ -3481,12 +3954,18 @@
       {
        "text": "this:",
        "from": 4,
-       "len": 9
+       "len": 9,
+       "place": [
+        0
+       ]
       },
       {
        "text": "make ",
        "from": 0,
-       "len": 19
+       "len": 19,
+       "place": [
+        1
+       ]
       }
      ],
      "selector": {
@@ -3502,17 +3981,26 @@
       {
        "text": "Run this:",
        "from": 0,
-       "len": 9
+       "len": 9,
+       "place": [
+        0
+       ]
       },
       {
        "text": "make test\nmake run\n",
        "from": 0,
-       "len": 19
+       "len": 19,
+       "place": [
+        1
+       ]
       },
       {
        "text": "Then wait.",
        "from": 0,
-       "len": 10
+       "len": 10,
+       "place": [
+        2
+       ]
       }
      ],
      "selector": {
@@ -3528,7 +4016,10 @@
       {
        "text": "make test\nmake run\n",
        "from": 0,
-       "len": 19
+       "len": 19,
+       "place": [
+        1
+       ]
       }
      ],
      "selector": {
@@ -3544,7 +4035,10 @@
       {
        "text": "ke test",
        "from": 2,
-       "len": 19
+       "len": 19,
+       "place": [
+        1
+       ]
       }
      ],
      "selector": {
@@ -3560,12 +4054,18 @@
       {
        "text": " test\nmake run\n",
        "from": 4,
-       "len": 19
+       "len": 19,
+       "place": [
+        1
+       ]
       },
       {
        "text": "Then ",
        "from": 0,
-       "len": 10
+       "len": 10,
+       "place": [
+        2
+       ]
       }
      ],
      "selector": {
@@ -3581,7 +4081,10 @@
       {
        "text": "Then wait.",
        "from": 0,
-       "len": 10
+       "len": 10,
+       "place": [
+        2
+       ]
       }
      ],
      "selector": {
@@ -3597,7 +4100,10 @@
       {
        "text": "en wait",
        "from": 2,
-       "len": 10
+       "len": 10,
+       "place": [
+        2
+       ]
       }
      ],
      "selector": {
@@ -3613,17 +4119,26 @@
       {
        "text": "un this:",
        "from": 1,
-       "len": 9
+       "len": 9,
+       "place": [
+        0
+       ]
       },
       {
        "text": "make test\nmake run\n",
        "from": 0,
-       "len": 19
+       "len": 19,
+       "place": [
+        1
+       ]
       },
       {
        "text": "Then wait.",
        "from": 0,
-       "len": 10
+       "len": 10,
+       "place": [
+        2
+       ]
       }
      ],
      "selector": {
@@ -3645,7 +4160,11 @@
       {
        "text": "done thing",
        "from": 0,
-       "len": 10
+       "len": 10,
+       "place": [
+        0,
+        0
+       ]
       }
      ],
      "selector": {
@@ -3661,7 +4180,11 @@
       {
        "text": "ne thin",
        "from": 2,
-       "len": 10
+       "len": 10,
+       "place": [
+        0,
+        0
+       ]
       }
      ],
      "selector": {
@@ -3677,12 +4200,20 @@
       {
        "text": " thing",
        "from": 4,
-       "len": 10
+       "len": 10,
+       "place": [
+        0,
+        0
+       ]
       },
       {
        "text": "open ",
        "from": 0,
-       "len": 10
+       "len": 10,
+       "place": [
+        0,
+        1
+       ]
       }
      ],
      "selector": {
@@ -3698,7 +4229,11 @@
       {
        "text": "open thing",
        "from": 0,
-       "len": 10
+       "len": 10,
+       "place": [
+        0,
+        1
+       ]
       }
      ],
      "selector": {
@@ -3714,7 +4249,11 @@
       {
        "text": "en thin",
        "from": 2,
-       "len": 10
+       "len": 10,
+       "place": [
+        0,
+        1
+       ]
       }
      ],
      "selector": {
@@ -3730,12 +4269,20 @@
       {
        "text": "one thing",
        "from": 1,
-       "len": 10
+       "len": 10,
+       "place": [
+        0,
+        0
+       ]
       },
       {
        "text": "open thing",
        "from": 0,
-       "len": 10
+       "len": 10,
+       "place": [
+        0,
+        1
+       ]
       }
      ],
      "selector": {
@@ -3757,7 +4304,10 @@
       {
        "text": "a hard\nbreak and gone words",
        "from": 0,
-       "len": 27
+       "len": 27,
+       "place": [
+        0
+       ]
       }
      ],
      "selector": {
@@ -3773,7 +4323,10 @@
       {
        "text": "hard\nbr",
        "from": 2,
-       "len": 27
+       "len": 27,
+       "place": [
+        0
+       ]
       }
      ],
      "selector": {
@@ -3789,7 +4342,10 @@
       {
        "text": " hard\nbreak and gone words",
        "from": 1,
-       "len": 27
+       "len": 27,
+       "place": [
+        0
+       ]
       }
      ],
      "selector": {
@@ -3811,7 +4367,10 @@
       {
        "text": "線性代數 😀 考試  with   blanks",
        "from": 0,
-       "len": 39
+       "len": 39,
+       "place": [
+        0
+       ]
       }
      ],
      "selector": {
@@ -3827,7 +4386,10 @@
       {
        "text": "代數 😀 考",
        "from": 6,
-       "len": 39
+       "len": 39,
+       "place": [
+        0
+       ]
       }
      ],
      "selector": {
@@ -3843,12 +4405,18 @@
       {
        "text": " 😀 考試  with   blanks",
        "from": 12,
-       "len": 39
+       "len": 39,
+       "place": [
+        0
+       ]
       },
       {
        "text": "and 😀",
        "from": 0,
-       "len": 13
+       "len": 13,
+       "place": [
+        1
+       ]
       }
      ],
      "selector": {
@@ -3864,7 +4432,10 @@
       {
        "text": "and 😀 more",
        "from": 0,
-       "len": 13
+       "len": 13,
+       "place": [
+        1
+       ]
       }
      ],
      "selector": {
@@ -3880,7 +4451,10 @@
       {
        "text": "d 😀 mo",
        "from": 2,
-       "len": 13
+       "len": 13,
+       "place": [
+        1
+       ]
       }
      ],
      "selector": {
@@ -3896,12 +4470,18 @@
       {
        "text": "性代數 😀 考試  with   blanks",
        "from": 3,
-       "len": 39
+       "len": 39,
+       "place": [
+        0
+       ]
       },
       {
        "text": "and 😀 more",
        "from": 0,
-       "len": 13
+       "len": 13,
+       "place": [
+        1
+       ]
       }
      ],
      "selector": {
@@ -3923,7 +4503,10 @@
       {
        "text": " after it",
        "from": 0,
-       "len": 9
+       "len": 9,
+       "place": [
+        0
+       ]
       }
      ],
      "selector": {
@@ -3939,7 +4522,10 @@
       {
        "text": "fter it",
        "from": 2,
-       "len": 9
+       "len": 9,
+       "place": [
+        0
+       ]
       }
      ],
      "selector": {
@@ -3955,12 +4541,18 @@
       {
        "text": "er it",
        "from": 4,
-       "len": 9
+       "len": 9,
+       "place": [
+        0
+       ]
       },
       {
        "text": "below",
        "from": 0,
-       "len": 14
+       "len": 14,
+       "place": [
+        2
+       ]
       }
      ],
      "selector": {
@@ -3976,7 +4568,10 @@
       {
        "text": "below the rule",
        "from": 0,
-       "len": 14
+       "len": 14,
+       "place": [
+        2
+       ]
       }
      ],
      "selector": {
@@ -3992,7 +4587,10 @@
       {
        "text": "low the",
        "from": 2,
-       "len": 14
+       "len": 14,
+       "place": [
+        2
+       ]
       }
      ],
      "selector": {
@@ -4008,12 +4606,18 @@
       {
        "text": "after it",
        "from": 1,
-       "len": 9
+       "len": 9,
+       "place": [
+        0
+       ]
       },
       {
        "text": "below the rule",
        "from": 0,
-       "len": 14
+       "len": 14,
+       "place": [
+        2
+       ]
       }
      ],
      "selector": {
@@ -4035,7 +4639,10 @@
       {
        "text": "Tight",
        "from": 0,
-       "len": 5
+       "len": 5,
+       "place": [
+        0
+       ]
       }
      ],
      "selector": {
@@ -4051,7 +4658,10 @@
       {
        "text": "ght",
        "from": 2,
-       "len": 5
+       "len": 5,
+       "place": [
+        0
+       ]
       }
      ],
      "selector": {
@@ -4067,12 +4677,19 @@
       {
        "text": "t",
        "from": 4,
-       "len": 5
+       "len": 5,
+       "place": [
+        0
+       ]
       },
       {
        "text": "item ",
        "from": 0,
-       "len": 14
+       "len": 14,
+       "place": [
+        1,
+        0
+       ]
       }
      ],
      "selector": {
@@ -4088,17 +4705,28 @@
       {
        "text": "Tight",
        "from": 0,
-       "len": 5
+       "len": 5,
+       "place": [
+        0
+       ]
       },
       {
        "text": "item then code",
        "from": 0,
-       "len": 14
+       "len": 14,
+       "place": [
+        1,
+        0
+       ]
       },
       {
        "text": "inside\n",
        "from": 0,
-       "len": 7
+       "len": 7,
+       "place": [
+        1,
+        0
+       ]
       }
      ],
      "selector": {
@@ -4114,7 +4742,11 @@
       {
        "text": "item then code",
        "from": 0,
-       "len": 14
+       "len": 14,
+       "place": [
+        1,
+        0
+       ]
       }
      ],
      "selector": {
@@ -4130,7 +4762,11 @@
       {
        "text": "em then",
        "from": 2,
-       "len": 14
+       "len": 14,
+       "place": [
+        1,
+        0
+       ]
       }
      ],
      "selector": {
@@ -4146,12 +4782,20 @@
       {
        "text": " then code",
        "from": 4,
-       "len": 14
+       "len": 14,
+       "place": [
+        1,
+        0
+       ]
       },
       {
        "text": "insid",
        "from": 0,
-       "len": 7
+       "len": 7,
+       "place": [
+        1,
+        0
+       ]
       }
      ],
      "selector": {
@@ -4167,17 +4811,29 @@
       {
        "text": "item then code",
        "from": 0,
-       "len": 14
+       "len": 14,
+       "place": [
+        1,
+        0
+       ]
       },
       {
        "text": "inside\n",
        "from": 0,
-       "len": 7
+       "len": 7,
+       "place": [
+        1,
+        0
+       ]
       },
       {
        "text": "next",
        "from": 0,
-       "len": 4
+       "len": 4,
+       "place": [
+        1,
+        1
+       ]
       }
      ],
      "selector": {
@@ -4193,7 +4849,11 @@
       {
        "text": "inside\n",
        "from": 0,
-       "len": 7
+       "len": 7,
+       "place": [
+        1,
+        0
+       ]
       }
      ],
      "selector": {
@@ -4209,7 +4869,11 @@
       {
        "text": "side\n",
        "from": 2,
-       "len": 7
+       "len": 7,
+       "place": [
+        1,
+        0
+       ]
       }
      ],
      "selector": {
@@ -4225,12 +4889,20 @@
       {
        "text": "de\n",
        "from": 4,
-       "len": 7
+       "len": 7,
+       "place": [
+        1,
+        0
+       ]
       },
       {
        "text": "next",
        "from": 0,
-       "len": 4
+       "len": 4,
+       "place": [
+        1,
+        1
+       ]
       }
      ],
      "selector": {
@@ -4246,7 +4918,11 @@
       {
        "text": "next",
        "from": 0,
-       "len": 4
+       "len": 4,
+       "place": [
+        1,
+        1
+       ]
       }
      ],
      "selector": {
@@ -4262,7 +4938,11 @@
       {
        "text": "xt",
        "from": 2,
-       "len": 4
+       "len": 4,
+       "place": [
+        1,
+        1
+       ]
       }
      ],
      "selector": {
@@ -4278,22 +4958,37 @@
       {
        "text": "ight",
        "from": 1,
-       "len": 5
+       "len": 5,
+       "place": [
+        0
+       ]
       },
       {
        "text": "item then code",
        "from": 0,
-       "len": 14
+       "len": 14,
+       "place": [
+        1,
+        0
+       ]
       },
       {
        "text": "inside\n",
        "from": 0,
-       "len": 7
+       "len": 7,
+       "place": [
+        1,
+        0
+       ]
       },
       {
        "text": "next",
        "from": 0,
-       "len": 4
+       "len": 4,
+       "place": [
+        1,
+        1
+       ]
       }
      ],
      "selector": {

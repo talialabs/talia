@@ -63,6 +63,49 @@ fn chip(quote: &Quote) -> String {
     }
 }
 
+/// Where in an answer one of its texts stands, from the keys on the text's path: the Markdown's
+/// own (`text:<item>`, or `text:<item>:<n>` behind the `n`th table), the block `b<n>`, the list
+/// items `i<n>`, and in a table the row and the cell `c<n>`.
+fn place(path: &str, item: &str, text: &str) -> Vec<usize> {
+    let key = format!("text:{item}");
+    let mut steps = path.split('/');
+    let Some(rest) = steps
+        .by_ref()
+        .find_map(|step| step.strip_prefix(key.as_str()))
+    else {
+        return Vec::new();
+    };
+    // An answer with tables is drawn in parts that count their blocks anew.
+    let before: usize = match rest.strip_prefix(':').and_then(|part| part.parse().ok()) {
+        Some(part) => { crate::tables::parts(text).iter().take(part) }
+            .map(|one| quotes::blocks(one.words))
+            .sum(),
+        None => 0,
+    };
+    let number = |step: &str, kind: &str| step.strip_prefix(kind)?.parse::<usize>().ok();
+    let Some(block) = steps.by_ref().find_map(|step| number(step, "b")) else {
+        return Vec::new();
+    };
+    let mut place = vec![before + block];
+    let mut row = None;
+    for step in steps {
+        // The head of a table, then the rows under it, whether in view or not.
+        let body = number(step, "r").or_else(|| number(step, "vr"));
+        if step == "th" {
+            row = Some(0);
+        } else if let Some(body) = body {
+            row = Some(body + 1);
+        } else if let Some(cell) = number(step, "c") {
+            if let Some(row) = row.take() {
+                place.extend([row, cell]);
+            }
+        } else if let Some(item) = number(step, "i") {
+            place.push(item);
+        }
+    }
+    place
+}
+
 /// The written words of the field: each chip as the link it stands for.
 #[must_use]
 pub fn written(edit: &TextEdit) -> String {
@@ -141,7 +184,12 @@ impl Main {
         if !parts.iter().all(|(path, _)| of(path, item)) {
             return None;
         }
-        let parts: Vec<Part> = parts.iter().map(|(_, part)| *part).collect();
+        let places: Vec<Vec<usize>> = { parts.iter() }
+            .map(|(path, _)| place(path, &item.id, text))
+            .collect();
+        let parts: Vec<Part> = { parts.iter().zip(&places) }
+            .map(|((_, part), place)| Part { place, ..*part })
+            .collect();
         Some(Quote {
             environment: self.quotes.environment.clone(),
             thread: thread.id.clone(),
@@ -329,6 +377,7 @@ impl Main {
         let after = self.draft.text.len() - caret;
         let words = self.draft_words();
         self.set_draft_words(&words);
-        self.draft.set_caret(self.draft.text.len().saturating_sub(after));
+        self.draft
+            .set_caret(self.draft.text.len().saturating_sub(after));
     }
 }

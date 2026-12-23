@@ -236,8 +236,7 @@ fn user(look: &Look, words: &str, attached: &[Attached], pictures: &HashMap<Stri
                     .color(look.text)
                     .wrap_anywhere()
                     .selectable(true)
-            }),
-            )
+            }))
     });
     col()
         .pt(24.0)

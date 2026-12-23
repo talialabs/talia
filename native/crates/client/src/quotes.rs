@@ -6,7 +6,7 @@ use std::ops::Range;
 
 mod stream;
 
-pub use stream::{Part, selected};
+pub use stream::{Part, blocks, selected};
 
 /// The longest text that can be quoted, and the longest comment on it, in UTF-16 units.
 pub const LONGEST: usize = 8_000;

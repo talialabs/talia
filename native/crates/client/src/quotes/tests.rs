@@ -34,7 +34,11 @@ fn selector_of(wanted: &Value) -> Selector {
 #[test]
 fn a_part_of_a_text_is_told_as_the_web_app_tells_it() {
     for case in list(&expected()["selectors"]) {
-        let found = selector(&text(&case["text"]), number(&case["from"]), number(&case["to"]));
+        let found = selector(
+            &text(&case["text"]),
+            number(&case["from"]),
+            number(&case["to"]),
+        );
         let wanted = (!case["selector"].is_null()).then(|| selector_of(&case["selector"]));
         assert_eq!(found, wanted, "{case}");
     }
@@ -103,20 +107,33 @@ fn an_answer_is_read_as_the_page_has_it() {
         let markdown = text(&case["markdown"]);
         assert_eq!(stream::text(&markdown), text(&case["read"]), "{markdown:?}");
         for one in list(&case["selections"]) {
-            let drawn: Vec<(String, usize, usize)> = list(&one["parts"])
+            let drawn: Vec<(String, usize, usize, Vec<usize>)> = list(&one["parts"])
                 .iter()
-                .map(|part| (text(&part["text"]), number(&part["from"]), number(&part["len"])))
+                .map(|part| {
+                    let place = list(&part["place"]).iter().map(number).collect();
+                    (
+                        text(&part["text"]),
+                        number(&part["from"]),
+                        number(&part["len"]),
+                        place,
+                    )
+                })
                 .collect();
             let parts: Vec<Part> = drawn
                 .iter()
-                .map(|(text, from, len)| Part {
+                .map(|(text, from, len, place)| Part {
                     text,
                     from: *from,
                     len: *len,
+                    place,
                 })
                 .collect();
             let found = selected(&markdown, &parts);
-            assert_eq!(found, Some(selector_of(&one["selector"])), "{markdown:?} {one}");
+            assert_eq!(
+                found,
+                Some(selector_of(&one["selector"])),
+                "{markdown:?} {one}"
+            );
         }
     }
 }
@@ -132,6 +149,7 @@ fn a_part_is_found_though_the_screen_has_more_bytes() {
             text: "then",
             from: 23,
             len: 43,
+            place: &[0],
         }],
     )
     .unwrap();
@@ -141,6 +159,7 @@ fn a_part_is_found_though_the_screen_has_more_bytes() {
         text: "not there",
         from: 0,
         len: 9,
+        place: &[],
     };
     assert!(selected(markdown, &[nothing]).is_none());
 }

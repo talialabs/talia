@@ -17,7 +17,7 @@ pub const COMMENT: &str = "citation-comment";
 
 /// The popover's width, and how far right of the point it opened at its right edge is, so that
 /// "Save" is under the pointer.
-const WIDTH: f32 = 360.0;
+const WIDTH: f32 = 384.0;
 const UNDER_SAVE: f32 = 132.0;
 
 const SEND: &str = if cfg!(target_os = "macos") {
@@ -41,13 +41,11 @@ pub fn selected(app: &mut App, change: &SelectionChange, _: &mut Tx) {
                 text: &one.text,
                 from: one.range().start,
                 len: one.len,
+                place: &[],
             };
             (one.path(), part)
         })
         .collect();
-    for (path, part) in &parts {
-        eprintln!("PATH {path} {:?}", part.text);
-    }
     main.quotes.backward = selection.is_some_and(TextSelection::backward);
     main.selected(&parts);
 }
@@ -126,7 +124,11 @@ fn act(app: &mut App, tx: &mut Tx, what: impl FnOnce(&mut Main, &mut Tx)) {
 fn comment_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     match event.key {
         Key::Escape => act(app, tx, |main, _| {
-            let asks = main.quotes.editor.as_ref().is_some_and(|one| one.confirming);
+            let asks = main
+                .quotes
+                .editor
+                .as_ref()
+                .is_some_and(|one| one.confirming);
             if asks {
                 main.keep_comment();
             } else {
@@ -153,6 +155,7 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
     let field = TextArea::new(&editor.comment)
         .label("Comment on selected text")
         .placeholder("Add an optional comment...")
+        .plain()
         .width(None)
         .auto_grow(2, 8)
         .on_edit(|app: &mut App| match &mut app.screen {
@@ -200,13 +203,22 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
                 }
             },
         );
-        row().items_center().gap(8.0).child(ask).child(discard).child(keep)
+        row()
+            .items_center()
+            .gap(8.0)
+            .child(ask)
+            .child(discard)
+            .child(keep)
     } else {
         let cancel = button("citation-cancel", "Cancel", ButtonVariant::Ghost)
             .on_press(|app: &mut App, tx: &mut Tx| act(app, tx, |main, _| main.cancel_comment()));
         let row = row().items_center().justify_end().gap(8.0).child(cancel);
         if long {
-            let shorten = button("citation-shorten", "Shorten comment", ButtonVariant::Contrast);
+            let shorten = button(
+                "citation-shorten",
+                "Shorten comment",
+                ButtonVariant::Contrast,
+            );
             row.child(shorten.aria_disabled(true).opacity(0.45))
         } else {
             let save = button("citation-save", "Save ↵", ButtonVariant::Contrast).on_press(
@@ -325,7 +337,11 @@ fn card(look: &Look, at: usize, quote: Quote) -> El {
                 go(main, &quote.thread, &quote.message, tx);
             }
         });
-    col().key(format!("quote:{at}")).gap(6.0).child(link).children(comment)
+    col()
+        .key(format!("quote:{at}"))
+        .gap(6.0)
+        .child(link)
+        .children(comment)
 }
 
 /// To the answer a quote is from.

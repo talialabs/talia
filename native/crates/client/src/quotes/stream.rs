@@ -14,6 +14,10 @@ pub struct Part<'a> {
     pub from: usize,
     /// The length of the whole text.
     pub len: usize,
+    /// Where the screen has the text: the number of its block, then of each list item around it,
+    /// then in a table of its row (the head's is 0) and cell. It tells texts with the same words
+    /// apart. Empty when not known.
+    pub place: &'a [usize],
 }
 
 fn parser(markdown: &str) -> Parser<'_> {
@@ -49,7 +53,11 @@ enum Name {
     /// A list or a quotation: line breaks between and around its children.
     Spread,
     Item,
-    /// Another element that starts and ends a line: headings, code, tables, their cells, rules.
+    Table,
+    /// Of a table; the head is one too.
+    Row,
+    Cell,
+    /// Another element that starts and ends a line: headings, code, rules.
     Block,
     Break,
     Inline,
@@ -71,9 +79,11 @@ fn name(tag: &Tag) -> Name {
         Tag::Paragraph => Name::Paragraph(false),
         Tag::List(_) | Tag::BlockQuote(_) => Name::Spread,
         Tag::Item => Name::Item,
-        Tag::Heading { .. } | Tag::CodeBlock(_) | Tag::Table(_) | Tag::TableRow => Name::Block,
+        Tag::Heading { .. } | Tag::CodeBlock(_) => Name::Block,
+        Tag::Table(_) => Name::Table,
         // The page has a `tr` in its head, and no element that the reading minds around it.
-        Tag::TableHead | Tag::TableCell => Name::Block,
+        Tag::TableHead | Tag::TableRow => Name::Row,
+        Tag::TableCell => Name::Cell,
         Tag::Image { .. } | Tag::HtmlBlock => Name::Left,
         _ => Name::Inline,
     }
@@ -188,6 +198,8 @@ fn html(node: Node) -> Node {
 /// The words of one block: what a text on the screen shows, and where its bytes stand in the whole.
 #[derive(Debug, Default)]
 struct Leaf {
+    /// Its numbers, as in [`Part::place`].
+    chain: Vec<usize>,
     visible: String,
     /// Where each piece starts, in `visible` and in the whole.
     at: Vec<(usize, usize)>,
@@ -199,6 +211,7 @@ struct Reading {
     leaves: Vec<Leaf>,
     open: bool,
     separator: bool,
+    chain: Vec<usize>,
 }
 
 impl Reading {
@@ -209,7 +222,10 @@ impl Reading {
         self.separator = false;
         if said {
             if !self.open {
-                self.leaves.push(Leaf::default());
+                self.leaves.push(Leaf {
+                    chain: self.chain.clone(),
+                    ..Leaf::default()
+                });
                 self.open = true;
             }
             if let Some(leaf) = self.leaves.last_mut() {
@@ -234,8 +250,25 @@ impl Reading {
                 if block {
                     self.open = false;
                 }
+                // Blocks are numbered in the answer, items in their list, rows in their table and
+                // cells in their row.
+                let mut number = 0;
                 for child in children {
+                    let counted = matches!(
+                        (name, child),
+                        (Name::Root, Node::Element(..))
+                            | (Name::Spread, Node::Element(Name::Item, _))
+                            | (Name::Table, Node::Element(Name::Row, _))
+                            | (Name::Row, Node::Element(Name::Cell, _))
+                    );
+                    if counted {
+                        self.chain.push(number);
+                        number += 1;
+                    }
                     self.visit(child);
+                    if counted {
+                        self.chain.pop();
+                    }
                 }
                 if block {
                     self.separator = true;
@@ -243,6 +276,17 @@ impl Reading {
                 }
             }
         }
+    }
+}
+
+/// How many blocks an answer has, for numbering those of a text that goes on from it.
+#[must_use]
+pub fn blocks(markdown: &str) -> usize {
+    match tree(markdown) {
+        Node::Element(_, children) => { children.iter() }
+            .filter(|child| matches!(child, Node::Element(..)))
+            .count(),
+        Node::Text(_) | Node::Space(_) => 0,
     }
 }
 
@@ -281,15 +325,17 @@ fn level(text: &str) -> String {
 /// the block's length and the byte need not be exact.
 fn find(leaves: &[Leaf], part: Part, words: &str, after: (usize, usize)) -> Option<(usize, usize)> {
     let words = level(words);
-    let mut best: Option<(usize, (usize, usize))> = None;
+    // A block in the screen's place comes before one that fits better elsewhere.
+    let mut best: Option<((bool, usize), (usize, usize))> = None;
     for (index, leaf) in leaves.iter().enumerate().skip(after.0) {
         let visible = level(&leaf.visible);
+        let elsewhere = !part.place.is_empty() && leaf.chain != part.place;
         let off = visible.len().abs_diff(part.len);
         for (at, _) in visible.match_indices(&words) {
             if (index, at) < after {
                 continue;
             }
-            let score = off + at.abs_diff(part.from);
+            let score = (elsewhere, off + at.abs_diff(part.from));
             if best.is_none_or(|(known, _)| score < known) {
                 best = Some((score, (index, at)));
             }
