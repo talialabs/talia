@@ -517,8 +517,9 @@ other, and the answer takes as long as the slowest. Each keeps its own error.
 
 As upstream's `requireProject`, any checkout on the same host reads and answers it (GitLab,
 Bitbucket, Forgejo, GitCafe, Cursor Origin, TanStack Source). Azure DevOps needs a checkout of
-that repository, as upstream. Not as upstream: codeberg.org is not read without any checkout
-(bitbucket.org and source.tanstack.com are).
+that repository, as upstream. With no checkout on the host at all, the public hosts
+bitbucket.org, codeberg.org and source.tanstack.com are read through the selected project
+(`readsPublicHostWithoutCheckout`), with the account signed in there.
 
 ## Next on these forges, not begun
 
