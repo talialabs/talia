@@ -8,9 +8,10 @@ use crate::app::comment_help::{Field, List};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::pane_view;
 
 /// The field `area`, which has the key `key`, with what helps with writing in it.
-pub fn field(look: &Look, main: &Main, field: Field, key: &'static str, area: TextArea) -> El {
+pub fn field(look: &Look, main: &Main, field: Field, key: &str, area: TextArea) -> El {
     let area = area
         .on_input_selection(move |app: &mut App, _: &mut Tx| {
             let now = app.time();
@@ -19,10 +20,11 @@ pub fn field(look: &Look, main: &Main, field: Field, key: &'static str, area: Te
             }
         })
         .build(&look.kit)
-        .key(key);
+        .key(key.to_owned());
     let over = format!("comment-help:{key}");
     col()
-        .key(over.clone())
+        // With the pane: two pull requests side by side have the same field.
+        .key(pane_view::way_back(main, &over))
         .w_full()
         .on_focus_within_change(move |app: &mut App, on: bool, _: &mut Tx| {
             let now = app.time();
@@ -38,7 +40,7 @@ pub fn field(look: &Look, main: &Main, field: Field, key: &'static str, area: Te
         .child(area)
         .children(
             main.help_list(field)
-                .map(|list| suggestions(look, field, &list, over)),
+                .map(|list| suggestions(look, main, field, &list, &over)),
         )
 }
 
@@ -71,7 +73,7 @@ fn sign(look: &Look, completion: &Completion) -> (El, Option<&'static str>) {
     }
 }
 
-fn suggestions(look: &Look, field: Field, list: &List, over: String) -> El {
+fn suggestions(look: &Look, main: &Main, field: Field, list: &List, over: &str) -> El {
     let name = if list.trigger.mention() {
         "Mention a user"
     } else {
@@ -142,7 +144,12 @@ fn suggestions(look: &Look, field: Field, list: &List, over: String) -> El {
     let width = if list.trigger.mention() { 280.0 } else { 380.0 };
     col()
         .key("comment-suggestions")
-        .anchored_fit(over, rune::Side::Bottom, rune::Align::Start, 4.0)
+        .anchored_fit(
+            pane_view::way_back(main, over),
+            rune::Side::Bottom,
+            rune::Align::Start,
+            4.0,
+        )
         .w(width)
         .padding(4.0)
         .radius(12.0)

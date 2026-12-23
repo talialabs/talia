@@ -1,9 +1,12 @@
-//! Picking an element of a page: the button, what goes to the page's socket, and the chip.
+//! Picking elements of a page: the button, what goes to the page's socket, and the chip.
 
+use std::cell::Cell;
 use std::sync::atomic::{AtomicI64, Ordering};
+use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
+use talia_native::app::browser_mark::MarkTool;
 use talia_native::app::{App, Server, poll};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::browser::stream::Seen;
@@ -13,7 +16,31 @@ use talia_native_testing::{Home, Server as Talia};
 use crate::server::{now, until};
 use crate::{FRAME, beside, enter, scene, scene_timed, settle};
 
-fn picks(runtime: &Runtime<App>) -> Vec<bool> {
+thread_local! {
+    static TIME: Cell<i64> = const { Cell::new(scenes::NOW) };
+}
+
+/// The page of the browser, at a time the test moves.
+pub(crate) fn marking_scene() -> Runtime<App> {
+    scene_timed("browser", || TIME.get())
+}
+
+/// Presses a button of the panel once it takes presses.
+pub(crate) fn press_panel(runtime: &mut Runtime<App>, key: &str) {
+    TIME.set(TIME.get() + 500);
+    press(runtime, key);
+}
+
+/// The same on a server's page, where the time is the real one.
+pub(crate) fn once_live(runtime: &mut Runtime<App>) {
+    let came = Instant::now();
+    until(runtime, "the panel's buttons", |_| {
+        came.elapsed() > Duration::from_millis(500)
+    });
+}
+
+/// What went to the page's socket about picking, in order.
+fn asked(runtime: &Runtime<App>) -> Vec<Value> {
     let main = runtime.state.main().expect("the main screen");
     let Server::Scripted(actions) = &main.server else {
         panic!("a scripted server");
@@ -23,12 +50,12 @@ fn picks(runtime: &Runtime<App>) -> Vec<bool> {
             return None;
         };
         let message: Value = serde_json::from_str(message).ok()?;
-        (message["type"] == "pick").then(|| message["on"] == true)
+        (message["type"] == "pick").then_some(message)
     };
     actions.iter().filter_map(pick).collect()
 }
 
-fn say(runtime: &mut Runtime<App>, message: Value) {
+pub(crate) fn say(runtime: &mut Runtime<App>, message: Value) {
     let main = runtime.state.main().expect("the main screen");
     let Server::Scripted(actions) = &main.server else {
         panic!("a scripted server");
@@ -60,7 +87,7 @@ fn picking(runtime: &Runtime<App>) -> bool {
         .is_some_and(talia_native::app::Main::picking_element)
 }
 
-fn shows(runtime: &Runtime<App>, words: &str) -> bool {
+pub(crate) fn shows(runtime: &Runtime<App>, words: &str) -> bool {
     runtime.elements().into_iter().any(|element| {
         [element.text.as_deref(), element.label.as_deref()]
             .into_iter()
@@ -69,7 +96,13 @@ fn shows(runtime: &Runtime<App>, words: &str) -> bool {
     })
 }
 
-/// The app's timers, run as a wake runs them.
+pub(crate) fn press(runtime: &mut Runtime<App>, key: &str) {
+    runtime.click(key);
+    settle(runtime);
+}
+
+/// The app's timers, run as a wake runs them: by every pane, of which only the one with the page
+/// has its socket.
 fn tick(runtime: &mut Runtime<App>) {
     runtime.update(|app, tx| {
         poll(app, 0.0, tx);
@@ -77,38 +110,291 @@ fn tick(runtime: &mut Runtime<App>) {
     settle(runtime);
 }
 
-fn press_button(runtime: &mut Runtime<App>) {
-    runtime.click("browser-pick");
-    settle(runtime);
+/// The button is on only once the server has begun.
+pub(crate) fn start(runtime: &mut Runtime<App>) {
+    press(runtime, "browser-pick");
+    assert!(!picking(runtime));
+    say(runtime, json!({"type": "picking", "many": true}));
+    assert!(picking(runtime));
+}
+
+fn selection(count: usize) -> Value {
+    let elements: Vec<Value> = (0..count).map(|n| json!({"id": format!("e{n}")})).collect();
+    json!({"type": "selection", "elements": elements, "view": [500, 600], "changes": 0})
+}
+
+fn element(id: &str, tag: &str, x: u32) -> Value {
+    json!({"id": id, "rect": {"x": x, "y": 10, "width": 80, "height": 30},
+        "element": {"pageUrl": "http://localhost:5173/", "pageTitle": "Harbour", "tagName": tag,
+            "selector": format!("#{tag}"), "htmlPreview": format!("<{tag}></{tag}>"),
+            "styles": "display: block;"}})
 }
 
 #[test]
-fn a_picked_element_goes_into_the_message_and_escape_ends_picking() {
+fn several_elements_go_into_one_chip_with_what_is_said_of_them() {
+    let mut runtime = marking_scene();
+    settle(&mut runtime);
+    start(&mut runtime);
+    // Nothing is selected yet: nothing to add.
+    assert!(runtime.find("browser-mark-add").is_none());
+    say(&mut runtime, selection(2));
+    assert!(shows(&runtime, "2 elements"));
+    press(&mut runtime, "browser-mark-comment");
+    enter_comment(&mut runtime, "Bigger");
+
+    press_panel(&mut runtime, "browser-mark-add");
+    let sent = asked(&runtime);
+    assert_eq!(sent.last().map(|one| one["op"] == "submit"), Some(true));
+    let attempt = sent.last().map(|one| one["try"].clone());
+    // An answer to another try is not taken.
+    say(
+        &mut runtime,
+        json!({"type": "picked", "try": 99, "elements": [], "view": [500, 600]}),
+    );
+    assert!(picking(&runtime));
+    let answer = json!({"type": "picked", "try": attempt, "view": [500, 600],
+        "elements": [element("e0", "button", 10), element("e1", "a", 120)],
+        "styleChanges": []});
+    say(&mut runtime, answer);
+    assert!(!picking(&runtime));
+    assert_eq!(
+        asked(&runtime).last(),
+        Some(&json!({"type": "pick", "on": false}))
+    );
+    let words = words(&runtime);
+    assert!(
+        words.starts_with("[Bigger](t3-context://v1/preview-annotation/"),
+        "{words}"
+    );
+}
+
+/// Types into the comment, which has the keyboard.
+fn enter_comment(runtime: &mut Runtime<App>, words: &str) {
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+/// Drags over the page from one point of its room to another, as parts of the room.
+pub(crate) fn drag(runtime: &mut Runtime<App>, from: (f32, f32), to: (f32, f32)) {
+    let mut elements = runtime.elements().into_iter();
+    let page = elements.find(|one| one.path.ends_with("browser-page"));
+    let [x, y, width, height] = page.expect("the page").rect;
+    runtime.pointer_down(x + width * from.0, y + height * from.1);
+    settle(runtime);
+    runtime.pointer_move(x + width * to.0, y + height * to.1);
+    settle(runtime);
+    runtime.pointer_up(x + width * to.0, y + height * to.1);
+    settle(runtime);
+}
+
+fn marked(runtime: &Runtime<App>) -> usize {
+    runtime
+        .state
+        .main()
+        .map_or(0, talia_native::app::Main::marked)
+}
+
+fn last(runtime: &Runtime<App>) -> Value {
+    asked(runtime).pop().expect("something asked")
+}
+
+#[test]
+fn boxes_and_lines_stand_with_the_elements_and_the_eraser_takes_them() {
+    let mut runtime = marking_scene();
+    settle(&mut runtime);
+    start(&mut runtime);
+    press(&mut runtime, "browser-mark-tool:Draw");
+    drag(&mut runtime, (0.3, 0.3), (0.5, 0.4));
+    assert_eq!(marked(&runtime), 1);
+    assert!(runtime.find("browser-mark-strokes").is_some());
+
+    // A box round nothing stays a box; one round elements selects them instead.
+    press(&mut runtime, "browser-mark-tool:Region");
+    // Below the line, clear of the panel, which stands beside what is marked.
+    drag(&mut runtime, (0.4, 0.75), (0.6, 0.85));
+    let rect = last(&runtime);
+    assert_eq!(rect["op"], "rect");
+    let boxed = |found: u32| json!({"type": "boxed", "found": found, "rect": rect.clone()});
+    say(&mut runtime, boxed(2));
+    assert_eq!(marked(&runtime), 1);
+    say(&mut runtime, boxed(0));
+    assert_eq!(marked(&runtime), 2);
+    assert!(runtime.find("browser-mark-region:0").is_some());
+
+    // The eraser asks the page first: an element there goes before a box.
+    press(&mut runtime, "browser-mark-tool:Erase");
+    drag(&mut runtime, (0.5, 0.8), (0.5, 0.8));
+    let erase = last(&runtime);
+    assert_eq!(erase["op"], "erase");
+    let erased = |element: bool| json!({"type": "erased", "element": element, "x": erase["x"], "y": erase["y"]});
+    say(&mut runtime, erased(true));
+    assert_eq!(marked(&runtime), 2);
+    say(&mut runtime, erased(false));
+    assert_eq!(marked(&runtime), 1);
+    assert!(runtime.find("browser-mark-region:0").is_none());
+
+    say(&mut runtime, selection(1));
+    press_panel(&mut runtime, "browser-mark-add");
+    let attempt = last(&runtime)["try"].clone();
+    say(
+        &mut runtime,
+        json!({"type": "picked", "try": attempt, "view": [500, 600],
+            "elements": [element("e0", "button", 10)], "styleChanges": []}),
+    );
+    assert!(words(&runtime).contains("preview-annotation"));
+    let main = runtime.state.main().expect("the main screen");
+    assert_eq!(main.pictures().len(), 1);
+}
+
+#[test]
+fn the_keys_take_the_tools_and_send_sends() {
+    let mut runtime = marking_scene();
+    settle(&mut runtime);
+    start(&mut runtime);
+    let tool = |runtime: &Runtime<App>| runtime.state.main().and_then(|main| main.mark_tool());
+    press(&mut runtime, "browser-page");
+    for (key, taken) in [
+        ("r", MarkTool::Region),
+        ("d", MarkTool::Draw),
+        ("e", MarkTool::Erase),
+        ("v", MarkTool::Select),
+    ] {
+        runtime.key(KeyEvent::from(Key::Text(key.to_owned())));
+        settle(&mut runtime);
+        assert_eq!(tool(&runtime), Some(taken), "{key}");
+    }
+    say(&mut runtime, selection(1));
+    press_panel(&mut runtime, "browser-mark-send");
+    let attempt = last(&runtime)["try"].clone();
+    say(
+        &mut runtime,
+        json!({"type": "picked", "try": attempt, "view": [500, 600],
+            "elements": [element("e0", "button", 10)], "styleChanges": []}),
+    );
+    let main = runtime.state.main().expect("the main screen");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let sent = actions.iter().rev().find_map(|action| match action {
+        Action::Send { message, .. } => Some(message.clone()),
+        _ => None,
+    });
+    let records = sent.expect("a message").context.expect("a context")["records"].clone();
+    assert_eq!(records[0]["kind"], "preview-annotation");
+    assert_eq!(records[0]["targetSummary"], "1 selected element");
+    assert_eq!(records[0]["elementIds"], json!(["e0"]));
+}
+
+#[test]
+fn escape_ends_picking_and_the_page_does_not_hear_it() {
     let mut runtime = scene("browser");
     settle(&mut runtime);
-    // The button is on only once the server has begun.
-    press_button(&mut runtime);
-    assert!(!picking(&runtime));
-    say(&mut runtime, json!({"type": "picking"}));
-    assert!(picking(&runtime));
+    start(&mut runtime);
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert!(!picking(&runtime));
-    assert_eq!(picks(&runtime), [true, false]);
-
-    press_button(&mut runtime);
-    say(&mut runtime, json!({"type": "picking"}));
-    let element = json!({"pageUrl": "http://localhost:5173/", "pageTitle": "Harbour",
-        "tagName": "button", "selector": "#go", "htmlPreview": "<button id=\"go\">Go</button>",
-        "styles": "display: block;", "rect": {"x": 10, "y": 10, "width": 80, "height": 30},
-        "view": [500, 600]});
-    say(&mut runtime, json!({"type": "picked", "element": element}));
-    assert!(!picking(&runtime));
-    let words = words(&runtime);
-    assert!(
-        words.starts_with("[Harbour](t3-context://v1/preview-annotation/"),
-        "{words}"
+    assert_eq!(
+        asked(&runtime),
+        [
+            json!({"type": "pick", "on": true}),
+            json!({"type": "pick", "on": false})
+        ]
     );
+}
+
+#[test]
+fn picking_ends_once_the_page_is_no_longer_yours_to_control() {
+    let mut runtime = scene("browser");
+    settle(&mut runtime);
+    start(&mut runtime);
+    say(
+        &mut runtime,
+        json!({"type": "control", "controller": "agent", "canOperate": true}),
+    );
+    assert!(!picking(&runtime));
+    // What comes late of the picking that ended is not taken.
+    say(
+        &mut runtime,
+        json!({"type": "picked", "elements": [element("e0", "button", 10)], "view": [500, 600]}),
+    );
+    assert!(!words(&runtime).contains("preview-annotation"));
+}
+
+fn seen(runtime: &mut Runtime<App>, seen: Seen) {
+    let main = runtime.state.main().expect("the main screen");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let watched = actions.iter().rev().find_map(|action| match action {
+        Action::Watch { number, .. } => Some(*number),
+        _ => None,
+    });
+    let number = watched.expect("a watched tab");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Seen { number, seen });
+    });
+    settle(runtime);
+}
+
+/// What each press and release sent so far says of picking.
+fn presses(runtime: &Runtime<App>) -> Vec<bool> {
+    let main = runtime.state.main().expect("the main screen");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let press = |action: &Action| {
+        let Action::Tell { message, .. } = action else {
+            return None;
+        };
+        let message: Value = serde_json::from_str(message).ok()?;
+        (message["type"] == "mouse" && message["action"] != "move")
+            .then(|| message["picking"] == true)
+    };
+    actions.iter().filter_map(press).collect()
+}
+
+#[test]
+fn presses_are_marked_while_picking_and_a_lost_socket_ends_it() {
+    let mut runtime = scene("browser");
+    settle(&mut runtime);
+    start(&mut runtime);
+    drag(&mut runtime, (0.3, 0.3), (0.3, 0.3));
+    assert_eq!(presses(&runtime), [true, true]);
+    seen(&mut runtime, Seen::Lost);
+    assert!(!picking(&runtime));
+    seen(&mut runtime, Seen::Open);
+    say(
+        &mut runtime,
+        json!({"type": "control", "controller": "you", "canOperate": true}),
+    );
+    drag(&mut runtime, (0.3, 0.3), (0.3, 0.3));
+    assert_eq!(presses(&runtime), [true, true, false, false]);
+}
+
+#[test]
+fn a_picking_that_nobody_here_asked_for_is_ended() {
+    let mut runtime = scene("browser");
+    settle(&mut runtime);
+    say(&mut runtime, json!({"type": "picking", "many": true}));
+    assert!(!picking(&runtime));
+    assert_eq!(asked(&runtime), [json!({"type": "pick", "on": false})]);
+}
+
+#[test]
+fn a_server_that_picks_one_element_only_is_said_to_be_too_old() {
+    let mut runtime = scene("browser");
+    settle(&mut runtime);
+    press(&mut runtime, "browser-pick");
+    say(&mut runtime, json!({"type": "picking"}));
+    assert_eq!(last(&runtime), json!({"type": "pick", "on": false}));
+    assert!(shows(&runtime, "cannot pick elements"));
+    // Boxes and lines can still be marked.
+    assert!(picking(&runtime));
+    assert!(runtime.find("browser-mark-tool:Select").is_none());
+    assert!(runtime.find("browser-mark-tool:Draw").is_some());
 }
 
 #[test]
@@ -117,15 +403,36 @@ fn a_server_that_says_nothing_is_said_to_be_too_old_to_pick() {
     CLOCK.store(scenes::NOW, Ordering::SeqCst);
     let mut runtime = scene_timed("browser", || CLOCK.load(Ordering::SeqCst));
     settle(&mut runtime);
-    press_button(&mut runtime);
+    press(&mut runtime, "browser-pick");
     CLOCK.fetch_add(4_000, Ordering::SeqCst);
     tick(&mut runtime);
-    assert_eq!(picks(&runtime), [true]);
+    assert_eq!(asked(&runtime).len(), 1);
     CLOCK.fetch_add(2_000, Ordering::SeqCst);
     tick(&mut runtime);
-    assert_eq!(picks(&runtime), [true, false]);
-    assert!(!picking(&runtime));
+    assert_eq!(
+        asked(&runtime).last(),
+        Some(&json!({"type": "pick", "on": false}))
+    );
+    assert!(picking(&runtime));
+    assert!(runtime.find("browser-mark-tool:Select").is_none());
     assert!(shows(&runtime, "cannot pick elements"));
+}
+
+#[test]
+fn a_send_that_gets_no_answer_says_so_and_keeps_what_is_marked() {
+    static CLOCK: AtomicI64 = AtomicI64::new(0);
+    CLOCK.store(scenes::NOW, Ordering::SeqCst);
+    let mut runtime = scene_timed("browser", || CLOCK.load(Ordering::SeqCst));
+    settle(&mut runtime);
+    start(&mut runtime);
+    say(&mut runtime, selection(1));
+    CLOCK.fetch_add(500, Ordering::SeqCst);
+    press(&mut runtime, "browser-mark-add");
+    CLOCK.fetch_add(6_000, Ordering::SeqCst);
+    tick(&mut runtime);
+    assert!(shows(&runtime, "No answer came from the page"));
+    assert!(picking(&runtime));
+    assert_eq!(marked(&runtime), 1);
 }
 
 #[test]
@@ -167,13 +474,82 @@ fn an_element_is_picked_on_a_real_servers_page() {
         runtime.find("browser-pick").is_some()
     });
 
-    // The page is one button: a press that picks it does not press it.
+    // The page is one button: a press that selects it does not press it.
     runtime.click("browser-pick");
+    until(&mut runtime, "picking", picking);
     runtime.click("browser-page");
+    until(&mut runtime, "the selected element", |runtime| {
+        runtime.find("browser-mark-add").is_some()
+    });
+    once_live(&mut runtime);
+    runtime.click("browser-mark-add");
     until(&mut runtime, "the chip", |runtime| {
         words(runtime).contains("preview-annotation")
     });
     assert!(words(&runtime).starts_with("[Small page]"));
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// Its socket stays for the movie, so nothing but this ends the picking on it.
+#[test]
+fn a_recorded_page_that_is_left_is_put_back() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = scene("browser");
+    runtime.state.downloads = Some(folder.path().to_owned());
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    press(&mut runtime, "browser-record");
+    start(&mut runtime);
+    say(&mut runtime, selection(1));
+    // The side pane goes, the page floats, and the player is closed.
+    let mac = cfg!(target_os = "macos");
+    let mods = rune::Mods {
+        cmd: true,
+        ctrl: !mac,
+        logo: mac,
+        alt: true,
+        ..rune::Mods::default()
+    };
+    runtime.key(KeyEvent {
+        key: Key::Command('b'),
+        mods,
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "float-close");
+    assert_eq!(last(&runtime), json!({"type": "pick", "on": false}));
+}
+
+/// Until the server says it picks, a press on the page is nobody's: an older one would press it.
+#[test]
+fn nothing_is_pressed_while_the_server_was_asked_and_has_not_answered() {
+    let mut runtime = scene("browser");
+    settle(&mut runtime);
+    press(&mut runtime, "browser-pick");
+    drag(&mut runtime, (0.3, 0.3), (0.3, 0.3));
+    let main = runtime.state.main().expect("the main screen");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let pressed = actions.iter().any(|action| {
+        matches!(action, Action::Tell { message, .. }
+            if message.contains("\"down\"") || message.contains("\"up\""))
+    });
+    assert!(!pressed);
+}
+
+/// The panel comes where the pointer may be: the second press of a double click sends nothing.
+#[test]
+fn a_press_as_the_panel_comes_does_nothing() {
+    let mut runtime = marking_scene();
+    settle(&mut runtime);
+    start(&mut runtime);
+    say(&mut runtime, selection(1));
+    let before = asked(&runtime);
+    press(&mut runtime, "browser-mark-send");
+    press(&mut runtime, "browser-mark-cancel");
+    assert!(picking(&runtime));
+    assert_eq!(asked(&runtime), before);
+    press_panel(&mut runtime, "browser-mark-add");
+    assert_eq!(last(&runtime)["op"], "submit");
 }

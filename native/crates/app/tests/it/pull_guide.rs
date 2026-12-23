@@ -6,13 +6,13 @@ use talia_native::app::App;
 use talia_native::app::pull_code::Tab;
 use talia_native::pull_guide_scenes::{failed, writing};
 use talia_native::pull_review_scenes::{talk_activity, talk_detail};
-use talia_native::{issues_scenes, pull_code_scenes, pull_guide_scenes};
+use talia_native::{comment_help_scenes, issues_scenes, pull_code_scenes, pull_guide_scenes};
 use talia_native_client::{NOT_REACHED, Refusal};
 
 use crate::beside;
 use crate::pulls::{asked, press, says};
 use crate::window::main_of;
-use crate::{scene_timed, settle};
+use crate::{scene_in, scene_timed, settle};
 
 const READ: &str = "pullRequests.reviewGuide";
 const WRITE: &str = "pullRequests.generateReviewGuide";
@@ -124,6 +124,9 @@ fn a_failed_run_says_why_and_may_be_tried_again() {
     pass(&mut runtime, 5_000);
     answered(&mut runtime, READ, Ok(failed()));
     assert!(says(&runtime, "Could not write a review guide"));
+    // Why stands folded.
+    assert!(!says(&runtime, "The model did not answer."));
+    reach(&mut runtime, "pull-guide-why-head");
     assert!(says(&runtime, "The model did not answer."));
     assert!(says(&runtime, "Try again"));
     reach(&mut runtime, "pull-guide-write");
@@ -174,29 +177,113 @@ fn an_older_guide_says_so_and_can_be_rewritten() {
 fn the_stops_quote_the_code_and_are_walked_to_the_review() {
     let mut runtime = timed("pull-guide");
     assert!(says(&runtime, "Stop 1 of 2"));
-    assert!(says(&runtime, "0 of 2 read"));
+    // The list of stops is folded away in a panel this narrow.
+    assert!(runtime.find("pull-stop:1").is_none());
     assert!(says(&runtime, "A risk to judge"));
     // Each line of the excerpt is read whole, and the letters of the notes stand under theirs.
     assert!(says(&runtime, "added line 2:   private on = this.read();"));
     assert!(says(&runtime, "showing 4 of 7 diff lines"));
     assert!(runtime.find("pull-excerpt-code:0").is_some());
-    assert!(says(&runtime, "A · src/lamp.ts:4 — Every change writes"));
+    assert!(says(&runtime, "Notes on this stop"));
+    assert!(says(&runtime, "1 note"));
+    assert!(says(&runtime, "lamp.ts:4"));
     assert!(says(&runtime, "What if the write fails?"));
     reach(&mut runtime, "pull-stop-on");
     assert!(says(&runtime, "Stop 2 of 2"));
-    assert!(says(&runtime, "1 of 2 read"));
     assert!(says(&runtime, "added line 1: # The keeper"));
+    assert!(says(&runtime, "added line 2: The lamp keeps its state."));
+    assert!(!says(&runtime, "added line 2:   private on = this.read();"));
     reach(&mut runtime, "pull-stop-back");
     assert!(says(&runtime, "Stop 1 of 2"));
     typed(&mut runtime, "j");
     assert!(says(&runtime, "Stop 2 of 2"));
     typed(&mut runtime, "k");
     assert!(says(&runtime, "Stop 1 of 2"));
+    reach(&mut runtime, "pull-stop-list");
+    assert!(says(&runtime, "Stop 1: The lamp keeps its state, read"));
     reach(&mut runtime, "pull-stop:1");
+    // Choosing a stop closes the list again.
+    assert!(runtime.find("pull-stop:1").is_none());
     reach(&mut runtime, "pull-stop-finish");
     assert_eq!(main_of(&runtime).pull_tab(), Tab::Summary);
     reach(&mut runtime, "pull-tab-guide");
-    assert!(says(&runtime, "2 of 2 read"));
+    reach(&mut runtime, "pull-stop-list");
+    assert!(says(&runtime, "Stop 1: The lamp keeps its state, read"));
+}
+
+#[test]
+fn a_wide_tab_keeps_the_stops_beside_and_the_notes_in_a_column() {
+    let mut runtime = scene_in("pull-guide", (3600.0, 900.0), || talia_native::scenes::NOW);
+    assert!(says(&runtime, "0 of 2 read"));
+    assert!(runtime.find("pull-stop-list").is_none());
+    assert!(runtime.find("pull-notes-beside").is_some());
+    reach(&mut runtime, "pull-stop:1");
+    assert!(says(&runtime, "1 of 2 read"));
+    assert!(says(&runtime, "Stop 2 of 2"));
+    typed(&mut runtime, "k");
+    assert!(says(&runtime, "Stop 1 of 2"));
+}
+
+#[test]
+fn the_field_under_lines_of_the_guide_completes_a_login() {
+    let mut runtime = timed("pull-guide");
+    let mut detail = pull_code_scenes::lines_detail();
+    detail["capabilities"]["mentions"] = true.into();
+    runtime.update(|app, _| {
+        pull_guide_scenes::open(app, false, &detail);
+        if let Some(main) = app.main_mut() {
+            pull_guide_scenes::read(main);
+        }
+    });
+    settle(&mut runtime);
+    let long = { runtime.elements().into_iter() }
+        .filter_map(|one| one.accessible_name)
+        .find(|name| name.starts_with("added line 4: "))
+        .expect("the line");
+    choose(&mut runtime, &long);
+    write(&mut runtime, "@");
+    answered(
+        &mut runtime,
+        "pullRequests.filterOptions",
+        Ok(comment_help_scenes::options()),
+    );
+    assert!(runtime.find("comment-suggestion:@mira").is_some());
+    // Return puts the login in; nothing is added or sent by it.
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(waiting(&runtime).is_empty());
+    reach(&mut runtime, "pull-guide-add");
+    assert_eq!(
+        waiting(&runtime),
+        [("src/lamp.ts:4".to_owned(), "@mira".to_owned())]
+    );
+}
+
+#[test]
+fn a_file_no_excerpt_shows_unfolds_to_its_diff_and_takes_a_comment() {
+    const LINE: &str = "added line 3: test(\"the lamp remembers\", () => new Lamp().remember());";
+    let mut runtime = timed("pull-guide");
+    assert!(says(&runtime, "Also in this stop"));
+    assert!(says(&runtime, "One new test."));
+    assert!(says(&runtime, "+1"));
+    assert!(!says(&runtime, LINE));
+    reach(&mut runtime, "pull-also:0");
+    assert_eq!(main_of(&runtime).pull_tab(), Tab::Guide);
+    assert!(says(&runtime, LINE));
+    choose(&mut runtime, LINE);
+    write(&mut runtime, "why");
+    reach(&mut runtime, "pull-guide-add");
+    assert_eq!(
+        waiting(&runtime),
+        [("src/lamp.test.ts:3".to_owned(), "why".to_owned())]
+    );
+    assert!(says(&runtime, "Pending"));
+    reach(&mut runtime, "pull-also:0");
+    assert!(!says(&runtime, LINE));
+    assert!(!says(&runtime, "Pending"));
+    // Unfolded again, with the waiting comment under its line.
+    reach(&mut runtime, "pull-also:0");
+    assert!(says(&runtime, "Pending"));
 }
 
 #[test]
@@ -285,8 +372,13 @@ fn choose(runtime: &mut Runtime<App>, line: &str) {
         .find(|one| one.accessible_name.as_deref() == Some(line))
         .and_then(|one| one.key)
         .unwrap_or_else(|| panic!("no line {line}"));
+    // Two diffs of a stop have rows of the same keys: the line's own height, the gutter's place.
     let number = format!("{key}/gutter/nn");
-    let (x, y) = runtime.find(&number).expect("its number");
+    let (x, _) = runtime.find(&number).expect("its number");
+    let found = { runtime.elements().into_iter() }
+        .find(|one| one.accessible_name.as_deref() == Some(line))
+        .expect("the line");
+    let y = found.rect[1] + found.rect[3] / 2.0;
     runtime.pointer_move(x, y);
     runtime.pointer_down(x, y);
     runtime.pointer_up(x, y);
@@ -390,4 +482,26 @@ fn the_tabs_beside_the_new_thread_turn_once_the_notice_is_gone() {
     press(&mut runtime, "notice-1/close");
     press(&mut runtime, "pull-tab-code");
     assert_eq!(main_of(&runtime).pull_tab(), Tab::Code);
+}
+
+#[test]
+fn a_stop_is_read_from_its_top_and_a_diff_that_failed_is_said_once() {
+    let mut runtime = timed("pull-guide");
+    reach(&mut runtime, "pull-stop-on");
+    let (_, high) = runtime.find("pull-stop-title").expect("the title");
+    assert!(high < 500.0, "not at its top: {high}");
+    let mut runtime = timed("pull-guide-none");
+    reach(&mut runtime, "pull-tab-summary");
+    reach(&mut runtime, "pull-tab-guide");
+    answered(&mut runtime, READ, Ok(pull_guide_scenes::answer()));
+    let main = runtime.state.main_mut().expect("main");
+    issues_scenes::answer(main, "pullRequests.invalidate", Ok(Value::Null));
+    let no = refusal("PullRequestOperationError", "The host did not answer.");
+    issues_scenes::answer(main, talia_native_client::pull_code::DIFF, Err(no));
+    settle(&mut runtime);
+    let once = runtime.elements().into_iter().filter(|one| {
+        let name = one.accessible_name.as_deref().unwrap_or_default();
+        name.contains("excerpts are missing: ")
+    });
+    assert_eq!(once.count(), 1);
 }

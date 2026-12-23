@@ -16,6 +16,8 @@ use crate::draw::Tool;
 use crate::scenes::{Scene, answer, item, show, thread_of, tool, user};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
+    ("answer-players", |app| playing(app, false)),
+    ("answer-players-dark", |app| playing(app, true)),
     ("answer-pictures", |app| answered(app, false)),
     ("answer-pictures-dark", |app| answered(app, true)),
     ("tool-pictures", |app| looked(app, false)),
@@ -38,6 +40,24 @@ const SAID: &str = "I drew both curves. The new one starts sooner:\n\n\
 ![The two curves](charts/curves.png)\n\n\
 The harbour, from the quay:\n\n![The harbour](https://pictures.invalid/harbour.png)\n\n\
 And the run as it was recorded: ![run](charts/run.mp4)";
+
+const PLAYED: &str = "First the horn, as it was recorded:\n\n\
+![The horn](media/horn.mp3)\n\nThen the run of the lamp:\n\n![The run](charts/run.mp4)\n\n\
+And from the quay:\n\n- in the morning ![The quay](charts/quay.mp4)\n- nothing at night\n\n\
+Both start sooner now.";
+
+/// An answer that is still being said, with a sound and two videos among its words.
+fn playing(app: &mut App, dark: bool) {
+    let said = Kind::Assistant {
+        text: PLAYED.into(),
+        streaming: true,
+    };
+    let items = vec![
+        user("ask", "r1", "Record the horn and the lamp."),
+        item("said", "r1", Status::Running, said),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Running)]));
+}
 
 /// Stripes of one hue, so that no two pictures look alike.
 fn picture(width: u32, height: u32, seed: u32) -> Vec<u8> {

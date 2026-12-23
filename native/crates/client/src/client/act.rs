@@ -63,7 +63,7 @@ impl Worker {
                 let shell = Arc::clone(&self.publisher.borrow().shell);
                 let running = shell
                     .thread(&thread)
-                    .is_some_and(|thread| thread.state.is_running());
+                    .is_some_and(|thread| thread.is_running());
                 let id = commands::id("command", random());
                 let sending = Sending::new(thread, message, id, running);
                 self.step(link, Box::new(sending)).await

@@ -134,7 +134,7 @@ impl Main {
             && row.runs_under.is_none()
             && self.handoff.may_move != Some(false)
             && Handoff::may_start(row.handoff.as_deref());
-        offered.then(|| !row.state.is_running() && !self.handoff.moving.contains_key(&row.id))
+        offered.then(|| !row.is_running() && !self.handoff.moving.contains_key(&row.id))
     }
 
     pub fn ask_move(&mut self, thread: &str) {

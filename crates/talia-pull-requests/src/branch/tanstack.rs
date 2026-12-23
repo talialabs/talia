@@ -49,7 +49,7 @@ fn not_checked_out(reference: &str, error: &talia_git::Error) -> ForgeFailure {
 }
 
 /// Whether a branch name a host sent can be given to git as one.
-fn plain(branch: &str) -> bool {
+pub(super) fn plain(branch: &str) -> bool {
     let odd = |c: char| c.is_whitespace() || c.is_control() || ":?*[\\^~".contains(c);
     !branch.is_empty()
         && !branch.starts_with(['-', '+', '/'])

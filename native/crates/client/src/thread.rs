@@ -2,7 +2,9 @@
 
 pub mod agent;
 pub mod agent_model;
+mod limit;
 pub mod panel;
+pub mod task_line;
 
 use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
@@ -19,12 +21,15 @@ use crate::events::{self, Author, Failure};
 use crate::forks;
 use crate::forks::lineage;
 use crate::mcp_sign_in;
+use crate::other_tools;
 use crate::output::arguments;
 use crate::pictures;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::rewind::{self, Facts, Mark, Scope, ThreadRecord};
 use crate::secret;
 use crate::time::{Millis, optional};
+use crate::timeline::Stamp;
+use crate::tool_sentences;
 use crate::turns::banners::{self, Interrupt, RunStop};
 use crate::turns::compact;
 use crate::turns::resume;
@@ -67,8 +72,12 @@ pub struct ThreadView {
     pub stop: Option<RunStop>,
     /// The steps of the agent's latest task list, where it wrote one.
     pub tasks: Option<Arc<[tasks::Step]>>,
+    /// The line of the task list over the message field, when it has one.
+    pub task_line: Option<task_line::TaskLine>,
     /// What deciding whether to offer a compaction looks at.
     pub resume: resume::Facts,
+    /// When each item was made and ended, for how long its turn took.
+    pub stamps: Arc<crate::timeline::Stamps>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -250,6 +259,10 @@ pub struct Tool {
     pub viewed: Option<String>,
     /// Of a file change that says more than the one file: see [`crate::work::changed`].
     pub changes: Vec<FileOperation>,
+    /// Of a tool of the server itself: see [`crate::tool_sentences`].
+    pub own: Option<Box<crate::tool_sentences::Call>>,
+    /// Of a tool of another server: see [`crate::other_tools`].
+    pub other: Option<Box<crate::other_tools::Another>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -351,6 +364,8 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             pictures: 0,
             viewed: None,
             changes: Vec::new(),
+            own: None,
+            other: None,
         }))
     };
     match item.kind.as_str() {
@@ -424,6 +439,7 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
         ),
         "subagent" => Some(Kind::Agent(Box::new(Agent {
             id: text(&mut item.subagent_id),
+            app_owned: item.origin.as_deref() == Some("app_owned"),
             thread: item.child_thread_id.take(),
             title: agent::title(
                 item.title
@@ -444,7 +460,7 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             remote: item.remote_child.take(),
         }))),
         "dynamic_tool" => {
-            let name = item.tool_name.take().or_else(|| item.title.take());
+            let name = item.tool_name.take().or_else(|| item.title.clone());
             let shows = |name: &str| {
                 let thread = item.thread_id.as_str();
                 crate::html::of(name, &item.output, &item.status, thread)
@@ -464,7 +480,18 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
                 Some(_) => 0,
                 None => pictures::output_images(&item.output),
             };
+            let named = name.as_deref().filter(|name| !name.is_empty());
+            let named = named.or(item.title.as_deref());
+            let own = named.and_then(|name| {
+                let status = item.status.as_str();
+                tool_sentences::read(name, status, declined, &item.input, &item.output)
+            });
+            let other = named
+                .filter(|_| own.is_none())
+                .and_then(|name| other_tools::read(name, item.title.as_deref(), &item.tool_source));
             Some(Kind::Tool(Tool {
+                own,
+                other,
                 pictures,
                 viewed: viewed.map(str::to_owned),
                 kind: ToolKind::Other,
@@ -610,11 +637,17 @@ struct Entry {
     /// The thread such a row is of.
     source: Option<String>,
     wire: Wire,
+    /// Its id and times, for [`ThreadView::stamps`].
+    stamp: (Arc<str>, Stamp),
     item: Option<Arc<Item>>,
     /// The app the call shows, as an item of its own.
     app: Option<Arc<Item>>,
     /// Of an item that can go on after its turn.
     piece: Option<Arc<Piece>>,
+    /// Of a task list.
+    list: Option<Arc<task_line::List>>,
+    /// It says that a usage limit stopped its turn.
+    limit: bool,
 }
 
 /// An item that says the preparation of a run's workspace stopped, and how.
@@ -646,6 +679,12 @@ struct Wire {
     status: String,
     run: Option<String>,
     node: Option<String>,
+    /// The provider's turn it came in.
+    turn: Option<String>,
+    /// It is part of another item.
+    parented: bool,
+    /// Of a failed turn's error.
+    refusal: Option<Box<limit::Refusal>>,
     queued: bool,
     preparation: Option<Preparation>,
     /// The message began its turn.
@@ -733,6 +772,10 @@ impl Entry {
         let (idle, compacted) = (resume::reason(&item), compacted(&item));
         let piece = Piece::of(&item).map(Arc::new);
         let app = shown_app(&item);
+        let stamp = (Arc::from(item.id.as_str()), Stamp::of(&item));
+        let refusal = limit::Refusal::of(&item);
+        let list = task_list(&item);
+        let limit = item.kind == "error" && item.failure["class"] == "usage_limit";
         let kind = kind(&mut item, local);
         let message = item.message_id.take();
         let interrupt = item.kind == "run_interrupt_request";
@@ -748,6 +791,9 @@ impl Entry {
             status: item.status,
             run: item.run_id,
             node: item.node_id,
+            turn: item.provider_turn_id,
+            parented: item.parent_item_id.is_some(),
+            refusal,
             queued: item.input_intent.as_deref() == Some("queued_turn"),
             starts: matches!(
                 item.input_intent.as_deref(),
@@ -772,6 +818,7 @@ impl Entry {
         });
         Self {
             app,
+            stamp,
             ordinal: item.ordinal,
             local,
             source: None,
@@ -788,8 +835,31 @@ impl Entry {
             }),
             wire,
             piece,
+            list,
+            limit,
         }
     }
+}
+
+/// The steps of a `todo_list` item as the line over the message field reads them.
+fn task_list(item: &TurnItem) -> Option<Arc<task_line::List>> {
+    if item.kind != "todo_list" {
+        return None;
+    }
+    let steps = item.steps.iter().flatten().map(|step| tasks::Step {
+        id: step.id.clone(),
+        text: step.text.clone(),
+        status: match step.status.as_str() {
+            "running" => tasks::Progress::Running,
+            "completed" => tasks::Progress::Completed,
+            _ => tasks::Progress::Pending,
+        },
+        duration_ms: step.duration_ms,
+    });
+    Some(Arc::new(task_line::List {
+        plan: item.plan_id.clone().unwrap_or_else(|| item.id.clone()),
+        steps: steps.collect(),
+    }))
 }
 
 /// What an open row can ask the server for.
@@ -1562,8 +1632,14 @@ impl ThreadFold {
             })
             .filter_map(|entry| entry.wire.run.as_deref())
             .collect();
+        let repeats = limit::repeats(
+            &self.runs,
+            &self.entries,
+            &self.sessions,
+            &self.record.provider_instance_id,
+        );
         let items = (self.entries.iter())
-            .filter(|entry| self.is_visible(entry, starting))
+            .filter(|entry| self.is_visible(entry, starting) && !repeats.contains(&entry.wire.id))
             .flat_map(|entry| {
                 let item = entry.item.as_ref().and_then(shown);
                 item.into_iter().chain(entry.app.clone())
@@ -1595,7 +1671,14 @@ impl ThreadFold {
             origins: Arc::new(self.origins()),
             stop: self.run_stop(),
             tasks: self.tasks(),
+            task_line: self.task_line(),
             resume: self.resume(),
+            stamps: Arc::new(
+                self.entries
+                    .iter()
+                    .map(|entry| entry.stamp.clone())
+                    .collect(),
+            ),
         }
     }
 
@@ -1655,6 +1738,28 @@ impl ThreadFold {
             status: &run.status,
         });
         tasks::latest(&self.plans, &runs.collect::<Vec<_>>()).map(Into::into)
+    }
+
+    fn task_line(&self) -> Option<task_line::TaskLine> {
+        let of_run = |entry: &&Entry, run: &str| entry.wire.run.as_deref() == Some(run);
+        task_line::of(
+            &self.runs,
+            |run| {
+                let error = self.entries.iter().rfind(|entry| {
+                    entry.wire.kind == "error"
+                        && entry.wire.status == "failed"
+                        && of_run(entry, &run.id)
+                        && entry.wire.node == run.root_node_id
+                });
+                error.is_some_and(|entry| entry.limit)
+            },
+            |run| {
+                let mut entries = self.entries.iter().rev();
+                entries
+                    .find(|entry| entry.list.is_some() && of_run(entry, run))
+                    .and_then(|entry| entry.list.as_deref())
+            },
+        )
     }
 
     /// `workspacePreparationRetryRunIds`: the run prepares a workspace, stopped before the agent

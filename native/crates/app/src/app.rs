@@ -19,6 +19,7 @@ pub mod browser;
 pub mod browser_draw;
 pub mod browser_extras;
 pub mod browser_float;
+pub mod browser_mark;
 pub mod browser_record;
 pub mod browser_settings;
 pub mod browser_settings_profiles;
@@ -33,6 +34,7 @@ pub mod comment_help;
 pub mod commits;
 pub mod companions;
 pub mod conversation;
+pub mod deliveries;
 pub mod details_card;
 mod device;
 pub mod device_settings;
@@ -110,6 +112,7 @@ pub mod pull_lines;
 pub mod pull_media;
 pub mod pull_review;
 pub(crate) mod pull_sharing;
+pub mod pull_stack;
 pub mod pull_talk;
 pub mod pull_timeline;
 pub mod pulls;
@@ -187,7 +190,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use rune::text::FontSmoothing;
 use rune::{CloseResponse, Latest, QuitResponse, TextEdit, Tx, WakeKey, Waker};
+use talia_native_client::appearance as look_settings;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::dictation::Chosen;
 use talia_native_client::http::pair_blocking;
@@ -232,6 +237,10 @@ pub struct App {
     pub(crate) icons: favicons::Icons,
     pub screen: Screen,
     pub looks: [Look; 2],
+    /// The dark look while "Black chrome" has its place in [`Self::looks`].
+    black: bool,
+    /// How glyphs are to be drawn, until the next poll tells the window: only a Mac has the choice.
+    smoothing: Option<FontSmoothing>,
     /// The theme that is being made or changed; the app wears it meanwhile.
     pub theme_editor: Option<appearance::Editor>,
     /// Light or dark; none follows the system.
@@ -239,6 +248,7 @@ pub struct App {
     /// Takes what is typed into a field that has just gone.
     pub nowhere: TextEdit,
     pub(crate) caret_left: Option<crate::pane_view::Left>,
+    pub(crate) split: crate::pane_view::Split,
     /// Stands for the diff of a screen that has none.
     pub(crate) no_diff: rune_kit::diff::DiffState,
     /// Read once per change, so that a picture of a scene is always the same.
@@ -313,7 +323,7 @@ pub struct App {
     /// Pull request calls held back for the router, and what it has learned.
     pub(crate) sharing: pull_sharing::State,
     /// New threads spread by load.
-    spread: spread::State,
+    pub(crate) spread: spread::State,
     pub ssh: ssh::State,
 }
 
@@ -403,6 +413,10 @@ pub struct Main {
     pub environment: String,
     /// The user has put the details card away.
     pub details_hidden: bool,
+    /// The thread whose card was opened over the window, where it has no place beside.
+    pub(crate) card_floating: Option<String>,
+    /// As last drawn: the card has a place beside the conversation.
+    pub(crate) card_inline: std::cell::Cell<bool>,
     /// The list of the project's other actions is open.
     pub actions_open: bool,
     /// A new action is being written.
@@ -444,6 +458,7 @@ pub struct Main {
     pub pull_review: pull_review::State,
     pub pull_talk: pull_talk::State,
     pub pull_branch: pull_branch::State,
+    pub pull_stack: pull_stack::State,
     pub pull_guide: pull_guide::State,
     pub pull_edit: pull_edit::State,
     pub comment_help: comment_help::State,
@@ -456,7 +471,7 @@ pub struct Main {
     pub handoff_link: handoff_link::State,
     pub(crate) thread_drop: thread_drop::State,
     pub browser: browser::State,
-    pub browser_draw: browser_draw::State,
+    pub browser_mark: browser_mark::State,
     pub browser_extras: browser_extras::Kept,
     /// Each thread's floating browser.
     pub floats: HashMap<String, browser_float::Float>,
@@ -649,7 +664,7 @@ impl App {
     #[must_use]
     pub fn new(store: Store, clock: fn() -> Millis) -> Self {
         let icons = favicons::Icons::kept_in(store.icons_file());
-        Self {
+        let mut app = Self {
             quitting: None,
             groups: thread_groups::Groups::default(),
             spread: spread::State::default(),
@@ -667,11 +682,14 @@ impl App {
             microphones: None,
             speaker: None,
             looks: Look::both(&store.device()).map(|look| look.with_icons(&icons)),
+            black: false,
+            smoothing: None,
             icons,
             theme_editor: None,
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
             caret_left: None,
+            split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
             clock,
@@ -701,7 +719,13 @@ impl App {
             network: None,
             dragging: drag::State::default(),
             second: second_machine::State::default(),
+        };
+        let device = app.store.device();
+        app.smoothing = smoothing(&device);
+        if look_settings::black_chrome(&device) {
+            app.restyle(&device);
         }
+        app
     }
 
     /// Now, for a handler: [`App::now`] is of the last change.
@@ -719,7 +743,26 @@ impl App {
             }
             None => Look::both(device),
         };
-        self.looks = looks.map(|look| look.with_icons(&self.icons));
+        let mut looks = looks.map(|look| look.with_icons(&self.icons));
+        // Black chrome is part of the light appearance, where the dark look has no other use.
+        self.black = self.dark == Some(false) && look_settings::black_chrome(device);
+        if self.black {
+            looks[1] = Look::chrome(device).with_icons(&self.icons);
+        }
+        self.looks = looks;
+        self.smoothing = smoothing(device);
+    }
+
+    /// The window and the sidebar are black under the light appearance.
+    #[must_use]
+    pub fn black_chrome(&self) -> bool {
+        self.black
+    }
+
+    /// Which of the looks the window and the sidebar take, of a screen that is `dark` or not.
+    #[must_use]
+    pub fn chrome_dark(&self, dark: bool) -> bool {
+        dark || self.black_chrome()
     }
 
     #[must_use]
@@ -871,6 +914,7 @@ impl App {
         main.load_issue_views(self.store.clone());
         main.load_pull_views(self.store.clone());
         main.load_pull_drafts(self.store.clone(), environment_id.clone());
+        main.load_stacks_sent(self.store.clone(), environment_id.clone());
         let chosen = self.store.voice_choice(&saved.environment_id);
         let microphone = self.microphone.clone();
         main.dictation = dictation::State::of(
@@ -980,6 +1024,7 @@ impl App {
                 .chain(background)
                 .chain(main.workflows_changes_at(self.now))
                 .chain(main.subagents_change_at(self.now))
+                .chain(main.lineage_changes_at(self.now))
                 .min()
         });
         let pages = main.of_all_panes(|main| main.browser_due());
@@ -1130,6 +1175,8 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     app.end_recordings();
     app.outside.leaving();
     if let Some(main) = app.main_mut() {
+        // A recording under way is not lost: it goes into its draft, which is written below.
+        main.keep_recording();
         main.commit_typed();
         main.flush_unsent();
         main.keep_pull_talk();
@@ -1144,6 +1191,17 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     app.updater.leaves();
 }
 
+/// The web app's "Font smoothing", which is `-webkit-font-smoothing: antialiased` while it is on.
+/// Elsewhere than on a Mac Rune draws its own way, and the web app offers no switch.
+fn smoothing(device: &Device) -> Option<FontSmoothing> {
+    let thin = look_settings::font_smoothing(device);
+    cfg!(target_os = "macos").then_some(if thin {
+        FontSmoothing::Off
+    } else {
+        FontSmoothing::On
+    })
+}
+
 pub fn setup(app: &mut App, waker: Waker) {
     app.releases.set_waker(waker.clone());
     app.math.set_waker(waker.clone());
@@ -1153,6 +1211,9 @@ pub fn setup(app: &mut App, waker: Waker) {
 
 /// Runs when something woke the window. True when there is something new to draw.
 pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
+    if let Some(mode) = app.smoothing.take() {
+        tx.set_font_smoothing(mode);
+    }
     let mut changed = app.hear_keeper(tx);
     if app
         .main_mut()
@@ -1376,10 +1437,12 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= outside::tick(app, now, tx);
     changed |= window_frame::tick(app, now, tx);
     device_settings::tick(app, now, tx);
+    changed |= snapshot_settings::tick(app, now, tx);
     activity::tick(app, now, tx);
     if let Some(main) = app.main_mut() {
         changed |= main.tick_dictation(now, tx);
         changed |= main.tick_read_aloud();
+        main.send_marked(now, tx);
     }
     if let Some(way) = app.main_mut().and_then(Main::take_voice_enable) {
         app.choose_voice(Chosen::Way(way));
@@ -1387,6 +1450,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     changed |= app.tell_keys();
     changed |= crate::pane_view::settle_caret(app, tx);
+    crate::pane_view::note_split(app, tx);
     changed |= app.share_choices();
     changed |= app.next_change().is_some_and(|due| due <= now);
     // After whatever changed: it looks for itself whether there is something to write.
@@ -1443,6 +1507,8 @@ impl Main {
             save_again: false,
             environment: String::new(),
             details_hidden: false,
+            card_floating: None,
+            card_inline: std::cell::Cell::new(true),
             actions_open: false,
             action_form: None,
             asks: HashMap::new(),
@@ -1477,6 +1543,7 @@ impl Main {
             pull_review: pull_review::State::default(),
             pull_talk: pull_talk::State::default(),
             pull_branch: pull_branch::State::default(),
+            pull_stack: pull_stack::State::default(),
             pull_guide: pull_guide::State::default(),
             pull_edit: pull_edit::State::default(),
             comment_help: comment_help::State::default(),
@@ -1488,7 +1555,7 @@ impl Main {
             handoff_link: handoff_link::State::default(),
             thread_drop: thread_drop::State::default(),
             browser: browser::State::default(),
-            browser_draw: browser_draw::State::default(),
+            browser_mark: browser_mark::State::default(),
             browser_extras: browser_extras::Kept::default(),
             floats: HashMap::new(),
             devices: devices::State::default(),
@@ -1598,6 +1665,7 @@ impl Main {
             self.heard(event);
             changed |= !std::mem::take(&mut self.activity.answered);
         }
+        self.send_marked_now(tx);
         if self.take_rewind_focus() {
             crate::composer::focus(self, tx);
         }
@@ -1718,6 +1786,8 @@ impl Main {
             if !was {
                 main.voice_reconnected();
                 main.project_page_reconnected();
+                main.load_shown_pull();
+                main.guide_reconnected();
             }
             main.refold();
             main.follow_background();
@@ -1823,6 +1893,7 @@ impl Main {
                 self.every_pane(|main| main.device_seen(number, &seen));
             }
             Event::Seen { number, seen } => {
+                self.record_seen(number, &seen);
                 if !self.page_socket(number, &seen) {
                     self.every_pane(|main| main.browser_seen(number, &seen));
                 }
@@ -1884,7 +1955,7 @@ impl Main {
 
     #[must_use]
     pub fn is_running(&self) -> bool {
-        let listed = self.thread_row().is_some_and(|row| row.state.is_running());
+        let listed = self.thread_row().is_some_and(|row| row.is_running());
         let working = |entry: &Entry| matches!(entry.row, Row::Working { .. });
         listed || self.rows.iter().rev().any(working)
     }

@@ -848,7 +848,7 @@ fn a_confirmed_merge_waits_for_the_host_to_say_there_is_no_stack() {
     }
 }
 
-const STACKED: &str = "It is part of a stack; merge it in the browser.";
+const STACKED: &str = "It is part of a stack, which is merged as a whole.";
 
 #[test]
 fn a_confirmation_that_cannot_be_read_again_leaves_no_promise_on_the_page() {
@@ -1253,4 +1253,33 @@ fn a_commit_and_a_push_against_the_real_server() {
     assert_eq!(pushed, "Light the lamp");
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+#[test]
+fn the_checked_out_branch_is_named_where_the_thread_last_ran_on_another() {
+    let mut runtime = scene("tools");
+    let named = |runtime: &Runtime<App>, branch: &str| {
+        let elements = runtime.elements();
+        let label = format!("Branch: {branch}");
+        elements
+            .iter()
+            .any(|one| one.label.as_deref() == Some(label.as_str()))
+    };
+    assert!(named(&runtime, "feat/fog-signal"));
+    // Someone switches outside the app. The server says so, and the thread keeps its record.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let changes = main.view.changes.as_mut().expect("a checkout");
+        changes.branch = Some("otherside".into());
+    });
+    settle(&mut runtime);
+    // On the details card, and under the field once the card is put away.
+    for card in [true, false] {
+        runtime.update(|app, _| {
+            app.main_mut().expect("the main screen").details_hidden = !card;
+        });
+        settle(&mut runtime);
+        assert!(named(&runtime, "otherside"), "card: {card}");
+        assert!(!named(&runtime, "feat/fog-signal"), "card: {card}");
+    }
 }

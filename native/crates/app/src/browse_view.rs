@@ -20,7 +20,7 @@ use crate::app::right::Surface;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::palette_view::{hint, keycap};
-use crate::{composer, file_icons, file_view, icons, pane_view};
+use crate::{composer, file_icons, file_view, icons, pane_view, tabs_view};
 
 /// The filter field of the tree.
 pub const FILTER: &str = "files-filter";
@@ -775,6 +775,14 @@ fn picker_typed(app: &mut App, tx: &mut Tx) {
     tx.scroll_into_view(picker_row_key(0));
 }
 
+/// The caret goes with a file opened from one of the dialogs: they give it back to the message
+/// field otherwise, and the next key is for the pane that has the caret.
+fn follow(main: &Main, tx: &mut Tx, opened: bool) {
+    if opened {
+        tabs_view::focus(main, tx);
+    }
+}
+
 fn picker_keys(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if toggles(app, event, tx) {
         return true;
@@ -794,7 +802,8 @@ fn picker_keys(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Enter => {
             let at = main.picker().map_or(0, |one| one.highlighted);
             if !tx.key_repeat() {
-                main.picker_pick(at);
+                let opened = main.picker_pick(at);
+                follow(main, tx, opened);
             }
             true
         }
@@ -858,9 +867,10 @@ fn picker(app: &App, main: &Main, dark: bool) -> Option<El> {
             .gap(8.0)
             .items_center()
             .radius(8.0)
-            .on_press(move |app: &mut App| {
+            .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
-                    main.picker_pick(index);
+                    let opened = main.picker_pick(index);
+                    follow(main, tx, opened);
                 }
             })
             .on_hover_change(move |app: &mut App, inside, _: &mut Tx| {
@@ -991,7 +1001,8 @@ fn content_keys(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Enter => {
             let at = main.content_search().map_or(0, |one| one.selected);
             if !tx.key_repeat() {
-                main.content_pick(at);
+                let opened = main.content_pick(at);
+                follow(main, tx, opened);
             }
             true
         }
@@ -1082,9 +1093,10 @@ fn hit(look: &Look, one: &calls::Match, index: usize, lit: bool) -> El {
         .gap(12.0)
         .items_center()
         .radius(8.0)
-        .on_press(move |app: &mut App| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.content_pick(index);
+                let opened = main.content_pick(index);
+                follow(main, tx, opened);
             }
         })
         .on_hover_change(move |app: &mut App, inside, _: &mut Tx| {

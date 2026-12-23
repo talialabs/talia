@@ -287,7 +287,7 @@ impl Main {
         self.menu = None;
     }
 
-    /// The branch to show and switch from: the thread's, else what its folder has checked out.
+    /// The branch to show and switch from: what its folder has checked out, else the thread's.
     /// None for a folder that has no branches.
     #[must_use]
     pub fn branch(&self) -> Option<&str> {
@@ -298,9 +298,14 @@ impl Main {
     pub(crate) fn branch_of<'a>(&'a self, thread: &'a ThreadRow) -> Option<&'a str> {
         // What is known of a checkout is of the pane's thread's folder alone.
         let here = self.thread_row().is_some_and(|row| row.cwd == thread.cwd);
-        let checkout = self.own_changes().filter(|_| here);
-        let found = { thread.branch.as_deref() }.or_else(|| checkout?.branch.as_deref());
-        found.or_else(|| checkout.map(|_| "Branch"))
+        let checkout = self.own_changes();
+        let checkout = checkout.filter(|checkout| here && checkout.cwd == thread.cwd);
+        // As the web app (`resolveBranchToolbarValue`): what is checked out counts, and the
+        // thread's own branch only until that is known.
+        match checkout {
+            Some(checkout) => Some(checkout.branch.as_deref().unwrap_or("Branch")),
+            None => thread.branch.as_deref(),
+        }
     }
 
     /// The model and options of the next message.
