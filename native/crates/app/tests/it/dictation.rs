@@ -1516,12 +1516,13 @@ fn the_shared_words_are_the_servers_and_a_project_keeps_its_own() {
             .set_settings_scope(Some(scoped));
     });
     settle(&mut runtime);
-    runtime.update(|_, tx| tx.scroll_center("voice-word".to_owned()));
-    settle(&mut runtime);
+    let why = "Saved on this device. Select All projects to change it.";
+    let says = |one: &Option<String>| one.as_deref() == Some(why);
+    let elements = runtime.elements();
     assert!(
-        runtime
-            .find("Saved on this device. Select All projects to change it.")
-            .is_some()
+        elements
+            .iter()
+            .any(|one| says(&one.text) || says(&one.label))
     );
     press(&mut runtime, "voice-shared-word");
     typed(&mut runtime, "Nix");
