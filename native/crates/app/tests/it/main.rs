@@ -83,6 +83,7 @@ mod subagent;
 mod tabs;
 mod terminal;
 mod text;
+mod thread_groups;
 mod thread_menu;
 mod thread_pulls;
 mod threads;
