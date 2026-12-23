@@ -205,8 +205,8 @@ fn a_quote_of_another_thread_leads_to_its_place_there() {
     long.items = items.into();
     arrives(&mut runtime, "t1", long);
     assert_eq!(main_of(&runtime).found_row(), Some("source"));
-    let row = runtime
-        .find("found-message")
+    let row = (runtime.elements().into_iter())
+        .find(|one| one.key.as_deref() == Some("found-message"))
         .expect("the answer is drawn")
         .rect;
     assert!(
