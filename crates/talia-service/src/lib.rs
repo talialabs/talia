@@ -133,7 +133,8 @@ pub struct Around {
     pub uid: u32,
     /// Run with `sudo` by another user.
     pub sudo: bool,
-    /// Whether this process is part of the service.
+    /// Whether the control group of this process is the service's. launchd has
+    /// none: there its parents say it.
     pub inside: bool,
     /// Where `systemctl`, `launchctl` and the like are looked for. None: the `PATH` of
     /// this process.
@@ -203,7 +204,7 @@ pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
         }
         (Err(why), _) => return Err(why.why),
     };
-    let service = Service { around, manager };
+    let service = Service::new(around, manager).await;
     match command {
         Command::Up(up) => service.up(&up).await,
         Command::Overview { base_dir, json } => service.overview(&base_dir, json).await,
@@ -227,6 +228,8 @@ enum Started {
 struct Service<'a> {
     around: &'a Around,
     manager: Manager<'a>,
+    /// Whether this process is part of the service, and ends with it.
+    inside: bool,
 }
 
 /// `path` as somebody would type it.
@@ -264,6 +267,17 @@ fn one_line(version: &str) -> String {
 
 fn indented(lines: &[String]) -> String {
     lines.iter().map(|line| format!("\n  {line}")).collect()
+}
+
+impl<'a> Service<'a> {
+    async fn new(around: &'a Around, manager: Manager<'a>) -> Self {
+        let inside = around.inside || manager.has_below(std::process::id()).await;
+        Self {
+            around,
+            manager,
+            inside,
+        }
+    }
 }
 
 impl Service<'_> {
@@ -738,7 +752,7 @@ impl Service<'_> {
     ) -> Result<Started, Refused> {
         let asked = self.around.clock.now_millis();
         let restarting = before.pid.is_some();
-        if self.around.inside && restarting {
+        if self.inside && restarting {
             (self.around.progress)(
                 "This runs inside talia, so it ends when talia stops. The restart goes on without \
                  it: look with `service status` afterwards.",
@@ -853,7 +867,7 @@ impl Service<'_> {
     }
 
     async fn uninstall(&self) -> Result<String, Refused> {
-        if self.around.inside {
+        if self.inside {
             return Err(Refused(
                 "This runs inside talia, and would end before it is done. Run it in a terminal of \
                  your own, over SSH for example."

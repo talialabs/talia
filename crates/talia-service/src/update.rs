@@ -214,7 +214,7 @@ impl Service<'_> {
 
     pub(crate) async fn update(&self, package: &Path) -> Result<String, Refused> {
         // The restart would end this, and nobody would go back.
-        if self.around.inside {
+        if self.inside {
             return Err(Refused(
                 "This runs inside talia, and would end before it knows whether the new version \
                  starts. Run it in a terminal of your own, over SSH for example."
