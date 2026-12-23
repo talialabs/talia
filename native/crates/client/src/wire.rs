@@ -803,6 +803,8 @@ pub struct TurnItem {
     pub mcp_sign_in: Value,
     /// How often the provider has tried again, on an `error` item.
     pub retry: Value,
+    /// How many tests a command's run says failed.
+    pub failed_test_count: Option<u64>,
 
     // Who sent a message, when it was not the user.
     pub created_by: Option<String>,

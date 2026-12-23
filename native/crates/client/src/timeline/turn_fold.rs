@@ -69,6 +69,67 @@ pub struct History {
     pub foldable: bool,
     /// The lines added and removed so far.
     pub diff: Option<(u64, u64)>,
+    /// What is wrong at the moment, told on the line.
+    pub trouble: Option<Trouble>,
+}
+
+/// The chips of the "Working" line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trouble {
+    /// The provider is trying a dropped connection again.
+    Reconnecting,
+    /// The last run of the tests failed, with how many of them where it says.
+    TestsFailed(Option<u64>),
+}
+
+impl Trouble {
+    #[must_use]
+    pub fn words(self) -> String {
+        match self {
+            Self::Reconnecting => "Reconnecting".to_owned(),
+            Self::TestsFailed(None) => "Tests failed".to_owned(),
+            Self::TestsFailed(Some(1)) => "1 test failed".to_owned(),
+            Self::TestsFailed(Some(count)) => format!("{count} tests failed"),
+        }
+    }
+}
+
+/// `commandRunsTests`.
+static TESTS: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    pattern(
+        r"(?i)(?:^|[\s;&|(/])(?:vitest|jest|pytest|mocha|ava|rspec|phpunit|ctest|playwright\s+test|(?:bun|deno|go|cargo|dotnet|mix|swift|npm|pnpm|yarn|vp)\s+(?:run\s+)?test(?::\S+)?|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?t(?:est)?)(?:$|[\s;&|)])",
+    )
+});
+
+/// A provider trying again comes before failed tests; the latest test run decides those.
+fn trouble(thread: &ThreadView, taken: &[Arc<Item>]) -> Option<Trouble> {
+    let error = { taken.iter().rev() }.find(|item| matches!(item.kind, Kind::Error(_)));
+    if error.is_some_and(|item| stamp(&thread.stamps, item).retrying) {
+        return Some(Trouble::Reconnecting);
+    }
+    let tests = taken.iter().rev().find(|item| {
+        matches!(&item.kind, Kind::Tool(tool)
+            if tool.kind == ToolKind::Command && matches(&TESTS, &tool.subject))
+    })?;
+    (tests.status != Status::Running && work::failed(tests))
+        .then(|| Trouble::TestsFailed(stamp(&thread.stamps, tests).failed_tests))
+}
+
+/// The row under the work of a running turn while nothing of it moves.
+#[must_use]
+pub(super) fn thinking(run: &str) -> Row {
+    Row::Item(Arc::new(Item {
+        id: "thinking".into(),
+        run: Some(run.to_owned()),
+        status: Status::Running,
+        started: None,
+        completed: None,
+        kind: Kind::Reasoning {
+            text: String::new(),
+            streaming: true,
+        },
+        message: None,
+    }))
 }
 
 /// What of the running turn's work is opened, by its run.
@@ -101,6 +162,8 @@ pub(super) struct Window {
     pub at: usize,
     pub rows: Vec<Row>,
     pub history: History,
+    /// Nothing at its end moves, so the agent is thinking.
+    pub thinking: bool,
 }
 
 /// What a running turn has done goes under its line, which moves below the last word that was
@@ -190,9 +253,23 @@ pub(super) fn window(
                 .find_map(item_of)
                 .is_some_and(|row| row.id == last.id)
     });
+    let live = taken.last().is_some_and(|last| {
+        last.status == Status::Running
+            || matches!(
+                last.kind,
+                Kind::Assistant {
+                    streaming: true,
+                    ..
+                } | Kind::Reasoning {
+                    streaming: true,
+                    ..
+                }
+            )
+    });
     if answering {
         taken.pop();
     }
+    let trouble = trouble(thread, &taken);
     let diff = taken.iter().fold((0, 0), |sum, item| match &item.kind {
         Kind::Tool(Tool {
             lines: Some((added, removed)),
@@ -241,7 +318,9 @@ pub(super) fn window(
             open: is_open,
             foldable: is_open || cut > 0,
             diff: (diff != (0, 0)).then_some(diff),
+            trouble,
         },
+        thinking: !answering && !live,
     }
 }
 

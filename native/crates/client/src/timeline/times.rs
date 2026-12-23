@@ -30,6 +30,10 @@ pub struct Stamp {
     pub steer: bool,
     /// The superseded attempt it was made in.
     pub attempt: Option<Arc<Superseded>>,
+    /// An error of a provider that is trying again.
+    pub retrying: bool,
+    /// How many tests a command says failed.
+    pub failed_tests: Option<u64>,
 }
 
 /// By the id of the item.
@@ -54,6 +58,10 @@ impl Stamp {
                 Some("steer" | "promoted_queued_to_steer")
             ),
             attempt: None,
+            retrying: item.kind == "error"
+                && item.status == "running"
+                && item.retry["attempt"].is_u64(),
+            failed_tests: item.failed_test_count,
         }
     }
 }
@@ -68,6 +76,8 @@ pub(super) fn stamp(stamps: &Stamps, item: &Item) -> Stamp {
             end: item.completed.or(item.started),
             steer: false,
             attempt: None,
+            retrying: false,
+            failed_tests: None,
         })
 }
 

@@ -2,7 +2,7 @@
 //! app's `TurnFoldTimelineRow`.
 
 use rune::{El, Tx, col, icon, row, text};
-use talia_native_client::timeline::turn_fold::{Ending, History, TurnEnd, retry_after};
+use talia_native_client::timeline::turn_fold::{Ending, History, Trouble, TurnEnd, retry_after};
 
 use crate::app::App;
 use crate::look::{BODY, Look, SMALL_MEDIUM};
@@ -90,7 +90,24 @@ pub(crate) fn working(look: &Look, words: String, history: Option<&History>) -> 
         .font(SMALL_MEDIUM)
         .color(look.muted)
         .font_features([(*b"tnum", 1)]);
-    let line = row().key("history").gap(6.0).items_center().child(said);
+    let trouble = history.and_then(|history| history.trouble).map(|trouble| {
+        let (sign, ink) = match trouble {
+            Trouble::Reconnecting => (&icons::SYNC, look.waiting),
+            Trouble::TestsFailed(_) => (&icons::ERROR, look.failed),
+        };
+        row()
+            .key("trouble")
+            .gap(4.0)
+            .items_center()
+            .child(icon(sign, 12.0).color(ink))
+            .child(text(trouble.words()).font(SMALL_MEDIUM).color(ink))
+    });
+    let line = row()
+        .key("history")
+        .gap(6.0)
+        .items_center()
+        .child(said)
+        .children(trouble);
     let Some(history) = history.filter(|history| history.foldable) else {
         return line;
     };
