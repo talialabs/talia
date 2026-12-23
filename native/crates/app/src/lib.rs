@@ -264,7 +264,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let new = main.new_draft();
     let page = pages_view::view(app, main, dark);
     let listed = page.is_none() && new.is_none() && main.thread_row().is_some();
-    let open = listed && main.panel_tabs().is_some();
+    let shows = listed || page.is_none() && main.page_beside_draft();
+    let open = shows && main.panel_tabs().is_some();
     // The panel takes the details card's place.
     let offered = !open && width >= panel::FITS && listed;
     let details = offered && !main.details_hidden;

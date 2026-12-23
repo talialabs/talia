@@ -39,7 +39,7 @@ pub struct State {
     /// The clones the server knows of.
     pub(crate) clones: Vec<ProjectClone>,
     /// A project that was added and whose new thread opens once the list has it.
-    added: Option<String>,
+    pub(super) added: Option<String>,
 }
 
 impl State {
@@ -895,7 +895,7 @@ impl Main {
     }
 
     /// The project whose folder is this one.
-    fn project_at(&self, path: &str) -> Option<String> {
+    pub(super) fn project_at(&self, path: &str) -> Option<String> {
         let wanted = projects::normalized(path);
         let mut all = self.view.shell.projects.iter();
         let found = all.find(|one| projects::normalized(&one.workspace_root) == wanted);

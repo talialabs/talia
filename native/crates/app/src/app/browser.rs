@@ -362,9 +362,13 @@ impl Main {
 
     /// Opens a new tab of the open thread's browser, on an address or blank, and shows it.
     pub fn new_browser_tab(&mut self, url: Option<String>) {
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
-            return;
-        };
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.new_browser_tab_in(thread, url);
+        }
+    }
+
+    /// A new tab of a thread's browser, which need not be the thread that is open.
+    pub(super) fn new_browser_tab_in(&mut self, thread: String, url: Option<String>) {
         self.browser.opening += 1;
         let call = browser::open(&thread, url.as_deref());
         self.call(call, move |main, answer| {
