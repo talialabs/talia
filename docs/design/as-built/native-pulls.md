@@ -1,0 +1,163 @@
+# Pull request pages against upstream: list, Code tab, Timeline tab
+
+Upstream is `apps/web/src/components/pullRequest/*` at the pin. Paths are below
+`native/crates/app/src`. "Differs" means a person can do it, in another shape.
+The other parts of the page (summary, header, checks, merge box, guide, stacks)
+and the words and narrow layout of a row are other builders'.
+
+## List
+
+| Upstream | Ours | State |
+|---|---|---|
+| Search field, sends after a pause | `pulls_view.rs:101` | same |
+| Enter on a pasted pull request address or checkout command opens it | `app/pulls.rs:729` | missing |
+| Forge menu | `pull_review_view.rs:101` | same |
+| Server menu | the window is one machine's | differs |
+| Sort menu | `pulls_view.rs:101` | same |
+| Filters: state, involvement, draft, review, checks, author, labels, project | `pulls_view.rs:344` | same |
+| Saved views | `saved_views_view.rs` | same |
+| Choices kept across starts | `app/pulls.rs:491` | same |
+| Refresh | `app/pulls.rs:512` | same |
+| Groups by involvement, with counts | `pulls_view.rs:702` | same |
+| Row: state, title, number, checks, review, size, author, branch, labels | `pulls_view.rs:777` | same |
+| Row: labels that do not fit fold into "+N" | three at most, the rest unsaid | missing |
+| Row: right click on the number (open on the host, copy the link) | | missing |
+| Row: quick actions with Shift | `pull_review_view.rs:31` | same |
+| Row: drag over "Close" closes several | | missing |
+| Key: copy the link of the pull request that is open | `app/palette_rest.rs:101` | missing |
+| First load: placeholder rows | a line of words | differs |
+| Empty: no projects, "Add project" | | missing |
+| Empty: no host signed in, "Open settings" | a line per host `pulls_view.rs:619` | missing |
+| Empty: nothing matches the words, "Clear search" | | missing |
+| Empty: filters match nothing, "Clear filters" | words only `pulls_view.rs:666` | missing |
+| Empty: nothing open, "Show all" | words only `pulls_view.rs:659` | missing |
+| Error with nothing read: Retry, "Open settings" on a sign-in failure | `pulls_view.rs:594` | missing ("Open settings") |
+| Error over rows: "Showing the last pull requests loaded." | error and Retry `pulls_view.rs:599` | differs |
+| Repositories that could not be read | `pulls_view.rs:627` | same |
+| "Load more", then "Narrow your search to find more" | `pulls_view.rs:680` | missing (the second) |
+
+## Code tab
+
+| Upstream | Ours | State |
+|---|---|---|
+| Scope menu: all commits or one, "Show more (N left)" | `pull_code_view.rs:438` | same |
+| File count, hidden test files, "viewed" count and its notes | `pull_code_view.rs:321` | same |
+| Side by side, wrap, whitespace, hide tests, collapse all | `pull_code_view.rs:483` | same |
+| File tree, resizable, "Load more files" | `pull_code_view.rs:321`, `diff_tree.rs` | same |
+| File header: fold, change kind, name, sizes, "viewed" box | `pull_code_view.rs:660` | same |
+| File header: number of comments on the file | | missing |
+| File header: "Changed since viewed" to be seen | only the box's label | missing |
+| Lines the host withheld, "Load diff" | `pull_code_view.rs:757` | same |
+| Unchanged lines opened | `client/src/pull_code/context.rs` | same |
+| Comment on a line or a range, held for the review | `pull_lines_view.rs:200` | same |
+| Held comment: discard | `pull_lines_view.rs:65` | same |
+| Conversation: reply, resolve, react, edit, add to chat | `pull_talk_view.rs:258` | same |
+| Conversation: "Load more replies" | "N more on the host" | missing |
+| Conversations not on the current diff | `pull_lines_view.rs:252` | same |
+| Changed pictures | `pull_media_view.rs` | same |
+| A link to a file and line opens there | `app/pull_code/link.rs` | same |
+| Diff unavailable, no changes, "Show test files" | `pull_code_view.rs:593` | same |
+| "Fix" / add to agent on a conversation | being built (`feat/native2-pull-ask`) | not mine |
+
+## Timeline tab
+
+| Upstream | Ours | State |
+|---|---|---|
+| Opened, merged, closed, review requested | `pull_timeline_view.rs:263` | same |
+| Commits, their checks, press to read one | `pull_timeline_view.rs:418` | same |
+| Reviews: verdict, "before the latest commits", text folded | `pull_timeline_view.rs:263` | same |
+| A review's conversations, press to read the file | `pull_timeline_view.rs:476` | same |
+| Add to chat, open on the host | `pull_timeline_view.rs:263` | same |
+| Newest or oldest first | `pull_timeline_view.rs:23` | same |
+| "New since you looked" | `pull_timeline_view.rs:140` | same |
+| Who did it, with their picture | the name alone | missing |
+| The full date on a time | | missing |
+| Where it was scrolled to, on the way back | | missing |
+
+## Header, checks, merge box, people, narrow
+
+Upstream at the same pin: `PullRequestDetailPanel`, `-DetailCrumbs`,
+`-ReadinessCard`, `-DetailActions`, `-ActionsMenu`, `-SummaryTab` (labels). Ours:
+`git_actions/pull.rs`, `pull_branch_view.rs`, `pull_edit_view.rs`,
+`pull_ask_view.rs`, `pull_code_view.rs:108` (tabs). "Writes" marks what changes
+something on the host. Upstream has no assignees, milestone or linked issues.
+
+### Header
+
+| Upstream | Ours | State |
+|---|---|---|
+| Repository and "#44", a press opens each on the host | | missing |
+| State, a glyph and a word for draft, merged, closed | state and word | same |
+| Title, edited in place (writes) | a button beside it | same |
+| Author and how long ago it was updated | the author alone | missing (age) |
+| Head and base, the head copied by a press | "head → base" in words | differs |
+| Changed files, additions, deletions | | same |
+| Private repository badge | | missing |
+| "New commits were pushed", "Load new commits" | | same |
+| "Approve" in one press, at the top (writes) | the review form only | missing |
+| Number of threads linked to it | | missing |
+| Ask a question, explain | buttons under the title | differs |
+| "Fix … in a thread" for all findings | | missing |
+| Check out in a worktree, or in this repository | one "Check out" | differs |
+| Tabs Summary, Guide, Timeline, Code, Artifacts; no counts | no Artifacts | missing (not mine) |
+| Refresh, open on the host, copy link, number, command | "Open in browser" | differs (words) |
+| A short header once the page is scrolled | | missing |
+| "Allow edits from maintainers" (writes) | | missing |
+
+### Checks
+
+| Upstream | Ours | State |
+|---|---|---|
+| One line: "All checks passed" or what failed, "N of M" passed | `pull_checks_view.rs` | same |
+| Folded until pressed | `app/pull_checks.rs` | same |
+| A run: sign, name, how long it took or its state in words | `pull_checks_view.rs` | same |
+| "Awaiting approval" for a workflow held back | `client/src/pull_checks.rs` | same |
+| "Fix in a thread" on a failing run | a new thread gets no checkout of its own, and is told to see to it | differs |
+| "Approve workflows to run" in the checks (writes) | `pull_branch_view.rs` | same |
+| "No checks reported." | `pull_checks_view.rs` | same |
+| Out of date against the list's read, "Refresh" | `app/pull_checks.rs` | same |
+| A press opens the run | | same |
+
+### Reviews
+
+| Upstream | Ours | State |
+|---|---|---|
+| "Approved by X and N more", "Changes requested by …", "Waiting on reviews", "No reviews yet" | `pull_checks_view.rs` | same |
+| "N of M approved" | `pull_checks_view.rs` | same |
+| Each reviewer with the verdict, those who reviewed unasked too | the name and the verdict's sign, no picture | differs |
+| Request a review (writes) | | same |
+
+### Merge box
+
+| Upstream | Ours | State |
+|---|---|---|
+| Conflicts with, checking, no conflicts, N commits behind | a folded row | same |
+| Number of commits beside it | `pull_checks_view.rs` | same |
+| Update branch, update with rebase (writes) | rebase asks twice | same |
+| Resolve conflicts in a thread | | same |
+| Merge, by the method, on a second press (writes) | | same |
+| Auto-merge instead while checks have not passed (writes) | | same |
+| Ready for review (writes) | | same |
+| Methods in a menu beside the button | the list holds the methods; merge now, auto-merge and updating stay on the page | differs |
+| "… is on: the host merges this once its requirements are met" | `pull_checks_view.rs` | same |
+| Queued with place and state; remove, disable (writes) | | same |
+| Merged into, closed without merging | | same |
+| Reopen, revert, delete branch, convert to draft, close (writes) | a row under the title | differs (place) |
+| Deleting a branch is confirmed in a dialog | a second press | differs |
+| A stack's merge button | | not mine |
+
+### People and labels
+
+| Upstream | Ours | State |
+|---|---|---|
+| Labels with their colour, picker (writes); "Add labels" when none | "Change labels" | same |
+| Reviewer picker: search, groups, truncation | | same |
+
+### Narrow
+
+| Upstream | Ours | State |
+|---|---|---|
+| Header is one line each; branches and counts give way | title and counts wrap | same |
+| Ask buttons are in the menu | the row does not wrap | differs |
+| Merge methods are in the menu | the row does not wrap | differs |
+| A check's name wraps | cut short | differs |
