@@ -68,7 +68,8 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
         } => Some(unopened(app, dark, environment_id, label, words)),
         _ => None,
     };
-    let said = app.machines.said.as_deref().map(|words| alert(look, words));
+    let said = app.machines.said.as_deref().or(app.machines.damaged);
+    let said = said.map(|words| alert(look, words));
     // Connect is the person's answer to a link, so where it leads is said.
     let linked = pairing.filled.as_ref().and_then(|_| {
         // Of what the field holds now, which may have been changed since.

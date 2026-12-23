@@ -526,6 +526,14 @@ impl Store {
         })
     }
 
+    /// Whether the file with the paired servers is there and not all of it can be understood, so
+    /// that fewer servers are listed than were paired. The file, or what was not understood of
+    /// it, stays beside the next one.
+    #[must_use]
+    pub fn machines_damaged(&self) -> bool {
+        self.kept().map_or(true, |kept| kept.lossy.is_some())
+    }
+
     /// Every paired server, in the order they were paired.
     #[must_use]
     pub fn machines(&self) -> Vec<Machine> {

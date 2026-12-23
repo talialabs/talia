@@ -795,6 +795,64 @@ fn what_is_said_of_a_pairing_that_was_not_kept_stays() {
     tokio.block_on(server.kill());
 }
 
+fn says(runtime: &Runtime<App>, words: &str) -> bool {
+    runtime.elements().iter().any(|one| {
+        [&one.label, &one.text]
+            .iter()
+            .any(|said| said.as_deref().is_some_and(|said| said.contains(words)))
+    })
+}
+
+const UNREAD: &str = "The saved pairing could not be read";
+
+#[test]
+fn a_file_of_pairings_that_cannot_be_read_is_said() {
+    for (held, said) in [
+        (None, false),
+        (Some(""), true),
+        (Some("{\"current\": \"a\", \"sess"), true),
+    ] {
+        let own = Home::new();
+        let home = own.path().join("home");
+        let folder = crate::kept_folder(&home);
+        std::fs::create_dir_all(&folder).expect("a folder");
+        if let Some(held) = held {
+            std::fs::write(folder.join("sessions.json"), held).expect("a file");
+        }
+        let host = host_with(Store::in_home(&home), standing);
+        let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+        runtime.frame(FRAME);
+        assert_eq!(says(&runtime, UNREAD), said, "{held:?}");
+    }
+}
+
+#[test]
+fn a_server_that_comes_after_an_unread_file_says_it_too() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (home, own) = (Home::new(), Home::new());
+    let (server, links) = serve_two(&tokio, &home);
+    let kept = own.path().join("home");
+    let folder = crate::kept_folder(&kept);
+    std::fs::create_dir_all(&folder).expect("a folder");
+    std::fs::write(folder.join("sessions.json"), "half").expect("a file");
+
+    let host = host_with(Store::in_home(&kept), standing);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &links[0]);
+    until(&mut runtime, "the server", |runtime| {
+        open(runtime).is_some()
+    });
+    let said = main_of(&runtime).notices_said();
+    assert!(
+        { said.iter() }.any(|(_, title, _)| title.starts_with(UNREAD)),
+        "{said:?}"
+    );
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
 #[test]
 fn going_back_to_a_server_keeps_its_project_filter() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");

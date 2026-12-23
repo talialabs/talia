@@ -863,6 +863,11 @@ impl App {
     /// After the first frame: goes on with the session of the last time.
     pub fn resume(&mut self) {
         sweep_copies(&self.store);
+        // Before anything is written over it.
+        self.machines.damaged = self.store.machines_damaged().then_some(
+            "The saved pairing could not be read: its file is kept in the app's data folder, and \
+             a server that is not listed has to be paired again.",
+        );
         self.read_machines();
         self.read_window();
         self.start_here();
@@ -940,6 +945,11 @@ impl App {
             Ok(main) => Screen::Main(main),
             Err(error) => Screen::Pairing(Box::new(Pairing::refused("", &error.to_string()))),
         };
+        if let Screen::Main(main) = &mut self.screen
+            && let Some(words) = self.machines.damaged.take()
+        {
+            main.notify(notices::Notice::error(words).stays());
+        }
         self.tell_menu_bar();
     }
 
