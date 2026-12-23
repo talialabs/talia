@@ -474,7 +474,7 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         pane_view::later(app, pane, |main| {
             let file = main.diff_files().get(index);
             let header = file.map_or_else(el, |file| {
-                let opens = main.changed_in_folder(&file.entry.path).is_some();
+                let opens = main.changed_opens(&file.entry.path);
                 on_ground(look, name(look, index, file, narrow, opens))
             });
             broadcast_view::shown(app, header)
@@ -593,7 +593,7 @@ fn name(look: &Look, index: usize, file: &File, narrow: bool, opens: bool) -> El
                 look.removed,
             ))
     });
-    // The name opens the file, one outside the thread's folder has no tab to open.
+    // The name opens the file: in a tab, or in the editor for a repository elsewhere.
     let shown = text(shown.to_owned())
         .font(SMALL)
         .color(look.text)

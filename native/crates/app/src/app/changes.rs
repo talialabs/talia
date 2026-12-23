@@ -703,25 +703,66 @@ impl Main {
         )
     }
 
-    /// Where a changed file is in the thread's folder, from the path the changes name it
-    /// by: the repository's, and of a tool call also the whole one. None for one outside.
+    /// The repository picked instead of the thread's folder, where the changes on screen are
+    /// its own: their names are told from there.
+    fn changes_repository(&self) -> Option<&str> {
+        let cwd = self.thread_row()?.cwd.trim_end_matches('/');
+        let of = &self.diff().shown.as_ref()?.of;
+        let checkout = matches!(of.what, What::Checkout(_));
+        (checkout && of.cwd.trim_end_matches('/') != cwd).then_some(of.cwd.as_str())
+    }
+
+    /// The whole path of a changed file, from the path the changes name it by: from the
+    /// repository picked, else from the thread folder's own repository, and of a turn that
+    /// says its repositories from the folder. A tool call may also name the whole one.
+    fn changed_whole(&self, path: &str) -> Option<String> {
+        let cwd = self.thread_row()?.cwd.trim_end_matches('/');
+        let root = match self.changes_repository() {
+            Some(repository) => repository,
+            None if !self.diff_sections().is_empty() => cwd,
+            None => { self.git().and_then(|status| status.root.as_deref()) }.unwrap_or(cwd),
+        };
+        let absolute = path.starts_with('/');
+        Some(if absolute {
+            path.to_owned()
+        } else {
+            editors::join(root, path)
+        })
+    }
+
+    /// Where a changed file is in the thread's folder. None for one outside.
     #[must_use]
     pub fn changed_in_folder(&self, path: &str) -> Option<String> {
         let cwd = self.thread_row()?.cwd.trim_end_matches('/');
-        let root = self.git().and_then(|status| status.root.as_deref());
-        let whole = match root {
-            _ if path.starts_with('/') => path.to_owned(),
-            Some(root) => editors::join(root, path),
-            None => return Some(path.to_owned()),
-        };
+        let whole = self.changed_whole(path)?;
         let under = whole.strip_prefix(cwd)?.strip_prefix('/')?;
-        Some(under.to_owned())
+        // A turn names a repository beside the folder through its parent.
+        let outside = under.split('/').any(|part| part == "..");
+        (!outside).then(|| under.to_owned())
     }
 
-    /// Opens a changed file's tab, as pressing its name over its lines does.
+    /// The changes on screen are of repositories whose own folders are known, so that one that
+    /// is not in the thread's folder can be opened where it is.
+    fn changes_reach_elsewhere(&self) -> bool {
+        self.changes_repository().is_some() || !self.diff_sections().is_empty()
+    }
+
+    /// The name of a changed file can be pressed.
+    #[must_use]
+    pub fn changed_opens(&self, path: &str) -> bool {
+        let elsewhere = self.changes_reach_elsewhere() && self.preferred_editor().is_some();
+        self.changed_in_folder(path).is_some() || elsewhere
+    }
+
+    /// Opens a changed file's tab, as pressing its name over its lines does. A repository
+    /// outside the thread's folder has no tab there, so its file opens in the editor.
     pub fn open_changed_page(&mut self, path: &str) {
         if let Some(path) = self.changed_in_folder(path) {
             self.open_file_tab(&path, false);
+        } else if self.changes_reach_elsewhere()
+            && let Some(whole) = self.changed_whole(path)
+        {
+            self.open_path(&whole, None, "Unable to open file");
         }
     }
 
