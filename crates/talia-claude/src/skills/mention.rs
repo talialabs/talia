@@ -138,6 +138,19 @@ pub fn with_dollar_signs(text: &str) -> String {
     out + &text[cursor..]
 }
 
+/// `rewriteDevinSkillMentions`: the sign before the name of a known skill
+/// becomes a slash.
+pub fn with_slashes(text: &str, known: impl Fn(&str) -> bool) -> String {
+    let (mut out, mut cursor) = (String::new(), 0);
+    for mention in mentions(text).filter(|mention| known(mention.name)) {
+        out += &text[cursor..mention.start];
+        out += "/";
+        out += mention.name;
+        cursor = mention.end;
+    }
+    out + &text[cursor..]
+}
+
 /// Whether a message can name a skill of this name.
 pub(super) fn can_be_named(name: &str) -> bool {
     mentions(&format!("${name}"))

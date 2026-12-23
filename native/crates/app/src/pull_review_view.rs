@@ -70,7 +70,10 @@ pub(crate) fn quick(look: &Look, main: &Main, one: &Entry) -> Option<El> {
         }
         button
             .hover_fill(look.hover)
-            .on_press(move |app: &mut App| act(app, |main| main.quick_pull(&entry, action)))
+            .on_press(move |app: &mut App| {
+                let now = app.time();
+                act(app, |main| main.quick_pull(&entry, action, now));
+            })
     });
     Some(
         row()

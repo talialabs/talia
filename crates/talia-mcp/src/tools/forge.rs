@@ -1516,10 +1516,14 @@ impl ForgeTool {
     ) -> Result<Value, ToolError> {
         self.writer(caller).await?;
         let located = self.locate(caller, input).await?;
-        let stack = match input.get("stack").and_then(Value::as_bool) {
-            Some(true) => Some(self.stack_scope(&located, input).await?),
-            _ => None,
-        };
+        let mut stack = None;
+        if input.get("stack").and_then(Value::as_bool) == Some(true) {
+            let lands = located.reference.clone();
+            let lands = self.actions()?.pull_requests("mergeLandsStack", lands);
+            if !matches!(lands.await, Ok(Value::Bool(true))) {
+                stack = Some(self.stack_scope(&located, input).await?);
+            }
+        }
         let auto = input.get("auto").and_then(Value::as_bool) == Some(true);
         let mut asked = located.with(json!({
             "action": if auto { "enable-auto-merge" } else { "merge" },

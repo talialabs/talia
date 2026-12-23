@@ -15,6 +15,7 @@ use talia_prims::js;
 use talia_provider::AppContext;
 use talia_rules::parse_goal_command;
 
+use crate::captured::with_windows;
 use crate::skills::{self, Dispatch, Skills};
 
 /// The prompt of a turn that continues one that was cut off.
@@ -253,15 +254,14 @@ pub fn attachment_path(item: &ChatAttachment, dir: &Path) -> Option<PathBuf> {
     attachment(item, dir).path
 }
 
-/// `providerMessageTextWithAttachmentPaths`, without what a captured window
-/// says of itself.
+/// `providerMessageTextWithAttachmentPaths`.
 #[must_use]
 pub fn text_with_attachments(text: &str, items: &[ChatAttachment], dir: &Path) -> String {
-    let items: Vec<Attachment<'_>> = items.iter().map(|it| attachment(it, dir)).collect();
-    with_paths(text, &items)
+    let attachments: Vec<Attachment<'_>> = items.iter().map(|it| attachment(it, dir)).collect();
+    with_windows(with_paths(text, &attachments), items)
 }
 
-/// `providerMessageTextWithAttachmentPaths`.
+/// The text with a line for where every attachment is.
 fn with_paths(text: &str, attachments: &[Attachment<'_>]) -> String {
     let mut text = text.to_owned();
     for item in attachments {
@@ -294,11 +294,10 @@ fn with_paths(text: &str, attachments: &[Attachment<'_>]) -> String {
 /// on a blocking thread.
 pub fn with_images(
     text: &str,
-    attachments: &[ChatAttachment],
+    items: &[ChatAttachment],
     dir: &Path,
 ) -> Result<(String, Vec<String>), PromptError> {
-    let attachments: Vec<Attachment<'_>> =
-        attachments.iter().map(|it| attachment(it, dir)).collect();
+    let attachments: Vec<Attachment<'_>> = items.iter().map(|it| attachment(it, dir)).collect();
     let mut images = Vec::new();
     for item in &attachments {
         if item.kind != "image" || !is_supported_image(item.mime) {
@@ -314,7 +313,8 @@ pub fn with_images(
         let mime = sniff_image(&bytes).unwrap_or(item.mime);
         images.push(format!("data:{mime};base64,{}", STANDARD.encode(bytes)));
     }
-    Ok((with_paths(text, &attachments), images))
+    let text = with_windows(with_paths(text, &attachments), items);
+    Ok((text, images))
 }
 
 fn blocks(draft: &Draft<'_>, budget: &mut Budget) -> Result<Vec<Value>, PromptError> {
@@ -323,7 +323,7 @@ fn blocks(draft: &Draft<'_>, budget: &mut Budget) -> Result<Vec<Value>, PromptEr
         .iter()
         .map(|item| attachment(item, draft.attachments_dir))
         .collect();
-    let text = with_paths(draft.text, &attachments);
+    let text = with_windows(with_paths(draft.text, &attachments), draft.attachments);
     let (leading, last) = match dispatch(draft, &text) {
         Some(Dispatch { leading, command }) => (leading, command),
         None => (None, text),

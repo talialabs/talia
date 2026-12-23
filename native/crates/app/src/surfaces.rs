@@ -53,7 +53,9 @@ pub fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) ->
         Surface::Files => crate::browse_view::panel(app, main, dark),
         Surface::Attachment { id, name } => crate::attached_view::view(app, main, dark, id, name),
         Surface::Browser(tab) => browser_view::view(look, main, tab, app.downloads.is_some()),
-        Surface::Device(tab) => crate::devices_view::view(look, main, tab.as_ref()),
+        Surface::Device(tab) => {
+            crate::devices_view::view(look, main, tab.as_ref(), app.downloads.is_some())
+        }
         Surface::Issue { id, .. } => crate::issues_view::issue(app, main, dark, id, true),
         Surface::PullRequest { .. } => crate::pull_code_view::page(app, main, dark, wide),
         Surface::PullRequests => crate::thread_pulls_view::panel(app, main, dark),
@@ -318,16 +320,10 @@ fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 /// `rightPanel.toggle`: what stands beside the conversation goes away or comes back. Where nothing
-/// ever was, what the thread has most use for is opened (`toggleThreadSidePane`).
+/// ever was, the tab of "Side pane opens on" is opened (`toggleThreadSidePane`).
 pub(crate) fn toggle(main: &mut Main, tx: &mut Tx) {
     if !main.toggle_side_tabs() {
-        if main.own_changes().is_some() {
-            main.open_diff();
-        } else if main.project_folder().is_some() {
-            main.open_surface(Surface::Files);
-        } else {
-            main.open_launcher_beside();
-        }
+        main.open_side_pane();
     }
     tabs_view::focus(main, tx);
 }

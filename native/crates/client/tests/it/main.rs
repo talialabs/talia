@@ -1,5 +1,6 @@
 //! The client against the real server with a scripted `claude`.
 
+mod device_settings;
 mod dictation;
 mod first_run;
 mod forward;
@@ -11,11 +12,15 @@ mod keys;
 mod mcp_frame;
 mod merged;
 mod order;
+mod pull_sharing;
 mod returns;
+#[cfg(unix)]
+mod snapshot;
 mod spread;
 mod ssh;
 mod thread_groups;
 mod tls;
+mod updater;
 
 use std::cell::Cell;
 use std::sync::atomic::{AtomicU32, Ordering};

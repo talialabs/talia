@@ -22,7 +22,7 @@ use talia_auth::SessionCheck;
 use talia_fold::Fold;
 use talia_kernel::{
     AgentPullRequest, AgentPullRequestError, AgentPullRequests, Cause, EventSink, OpenedForAgent,
-    ProjectFolders, PushHooks, UnapprovedPushHooks, Write,
+    ProjectFolders, PullRequestActions, PushHooks, UnapprovedPushHooks, Write,
 };
 use talia_log::LogFeature;
 use talia_model::{Event, ProjectId};
@@ -684,4 +684,122 @@ async fn a_merge_is_followed_through_when_its_caller_gives_up() {
     let limit = Duration::from_secs(60);
     let read = tokio::time::timeout(limit, github.read_after.notified()).await;
     assert!(read.is_ok(), "the merge was not followed through");
+}
+
+/// Pull requests of a host where a merge lands the layers below on its own,
+/// which notes what it is asked.
+#[derive(Default)]
+struct Lands(Mutex<Vec<(String, Value)>>);
+
+#[async_trait]
+impl PullRequestActions for Lands {
+    async fn pull_requests(&self, method: &str, input: Value) -> Result<Value, Value> {
+        let answer = match method {
+            "mergeLandsStack" => json!(true),
+            "runAction" => Value::Null,
+            "summary" => json!({ "state": "merged" }),
+            other => panic!("not asked of such a merge: {other}"),
+        };
+        self.0.lock().unwrap().push((method.to_owned(), input));
+        Ok(answer)
+    }
+}
+
+struct Landing {
+    projects: Arc<Projects>,
+    lands: Arc<Lands>,
+    store: Arc<Store>,
+    sink: Mutex<Option<Need<dyn EventSink>>>,
+}
+
+impl Feature for Landing {
+    fn name(&self) -> &'static str {
+        "stack"
+    }
+    fn register(&self, app: &mut Registry) {
+        app.provides::<dyn ProjectShells>(self.projects.clone());
+        app.provides::<dyn PullRequestActions>(self.lands.clone());
+        app.provides::<Store>(Arc::clone(&self.store));
+        LogFeature.register(app);
+        ReadsFeature.register(app);
+        Fold.register(app);
+        talia_engine::EngineFeature.register(app);
+        *self.sink.lock().unwrap() = Some(app.needs());
+    }
+}
+
+#[tokio::test]
+async fn a_merge_that_lands_the_layers_below_is_sent_without_a_stack() {
+    let project = serde_json::from_value(json!({
+        "id": "project:one",
+        "title": "app",
+        "workspaceRoot": "/work/app",
+        "repositoryIdentity": {
+            "canonicalKey": "source.tanstack.com/acme/app",
+            "locator": {
+                "source": "git-remote",
+                "remoteName": "origin",
+                "remoteUrl": "https://source.tanstack.com/@acme/app.git",
+            },
+            "provider": "tanstack-source",
+            "owner": "acme",
+            "name": "app",
+            "displayName": "acme/app",
+        },
+        "defaultModelSelection": null,
+        "scripts": [],
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+    }))
+    .expect("a project");
+    let lands = Arc::new(Lands::default());
+    let directory = tempfile::tempdir().unwrap();
+    let store = Store::open(Options::new(StateDir::new(directory.path())));
+    let landing = Landing {
+        projects: Arc::new(Projects(vec![project])),
+        lands: Arc::clone(&lands),
+        store: Arc::new(store.await.unwrap()),
+        sink: Mutex::default(),
+    };
+    let world = World::stored(directory.path(), &landing);
+    let sink = landing.sink.lock().unwrap().take().unwrap();
+    for seed in fixture("wire/link-tools.json")["seed"].as_array().unwrap() {
+        let mut seed = seed.clone();
+        // A number alone names no address on this host: the thread holds one.
+        if seed["type"] == "thread.created" && seed["threadId"] == "t-full" {
+            seed["payload"]["pullRequests"] = json!([{
+                "host": "source.tanstack.com",
+                "repository": "acme/app",
+                "number": 4,
+                "url": "https://source.tanstack.com/@acme/app/pull/4",
+                "source": "agent",
+                "linkedAt": "2026-01-01T00:00:00.000Z",
+                "snapshot": null,
+                "stack": null,
+            }]);
+        }
+        let event: Event = serde_json::from_value(seed).unwrap();
+        let write = Write {
+            events: vec![event],
+            ..Write::default()
+        };
+        sink.get().write(write).await.unwrap();
+    }
+    let agent = world.sign_in("t-full").await;
+
+    let arguments = json!({
+        "number": 4,
+        "repository": "acme/app",
+        "stack": true,
+        "expectedHeadSha": "b".repeat(40),
+    });
+    let call = json!({ "name": "pull_request_merge", "arguments": arguments });
+    let answer = world.ask(&agent.0, "tools/call", call).await;
+
+    let asked = lands.0.lock().unwrap();
+    let merge = asked.iter().find(|(method, _)| method == "runAction");
+    let (_, merge) = merge.unwrap_or_else(|| panic!("no merge: {}", said(&answer)));
+    assert_eq!(merge["action"], "merge");
+    assert!(merge["stackNumber"].is_null(), "{merge}");
+    assert!(merge["expectedStackHeads"].is_null(), "{merge}");
 }
