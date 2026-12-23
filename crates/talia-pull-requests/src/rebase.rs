@@ -84,7 +84,7 @@ impl Stopped {
 struct Scratch<'a> {
     git: GitDriver,
     dir: &'a Path,
-    env: Vec<(&'static str, String)>,
+    env: Vec<(String, String)>,
 }
 
 impl Scratch<'_> {
@@ -106,6 +106,20 @@ impl Scratch<'_> {
         let done = self.git.run(self.invoke(args).allow_failure()).await;
         done.map_err(|error| error.to_string())
     }
+}
+
+/// What every command of a cascade is given, `config` as entries Git reads
+/// after its files.
+fn environment(config: &[(String, String)]) -> Vec<(String, String)> {
+    let mut env = vec![
+        ("GIT_TERMINAL_PROMPT".to_owned(), "0".to_owned()),
+        ("GIT_CONFIG_COUNT".to_owned(), config.len().to_string()),
+    ];
+    for (index, (name, value)) in config.iter().enumerate() {
+        env.push((format!("GIT_CONFIG_KEY_{index}"), name.clone()));
+        env.push((format!("GIT_CONFIG_VALUE_{index}"), value.clone()));
+    }
+    env
 }
 
 impl Cascade<'_> {
@@ -140,7 +154,8 @@ impl Cascade<'_> {
             "AUTHORIZATION: basic {}",
             STANDARD.encode(format!("x-access-token:{}", self.token))
         );
-        let config = [
+        // In the command's environment, where the token is not an argument.
+        let config = vec![
             (format!("http.{}.extraheader", self.remote), authorization),
             ("user.name".to_owned(), "T3 Code".to_owned()),
             ("user.email".to_owned(), "noreply@t3.codes".to_owned()),
@@ -148,22 +163,10 @@ impl Cascade<'_> {
             // person's signs for.
             ("commit.gpgsign".to_owned(), "false".to_owned()),
         ];
-        let mut env = vec![("GIT_TERMINAL_PROMPT", "0".to_owned())];
-        env.push(("GIT_CONFIG_COUNT", config.len().to_string()));
-        const KEYS: [(&str, &str); 4] = [
-            ("GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0"),
-            ("GIT_CONFIG_KEY_1", "GIT_CONFIG_VALUE_1"),
-            ("GIT_CONFIG_KEY_2", "GIT_CONFIG_VALUE_2"),
-            ("GIT_CONFIG_KEY_3", "GIT_CONFIG_VALUE_3"),
-        ];
-        for ((key, value), (name, set)) in KEYS.into_iter().zip(config) {
-            env.push((key, name));
-            env.push((value, set));
-        }
         let mut scratch = Scratch {
             git: self.git.without_hooks(),
             dir,
-            env,
+            env: environment(&config),
         };
         let before = |step| {
             move |cause| Stopped {
@@ -177,12 +180,17 @@ impl Cascade<'_> {
             .run(&["init", "--quiet"])
             .await
             .map_err(before("preparing"))?;
-        // Those Git's configuration defines are turned off by name.
-        scratch.git = self
-            .git
-            .without_hooks_of(dir)
-            .await
-            .map_err(|error| before("preparing")(error.to_string()))?;
+        // Those Git's configuration defines are turned off by name, here with
+        // the rest: a command's entries take the place of the driver's.
+        let configured = self.git.configured_hooks(dir).await;
+        let configured = configured.map_err(|error| before("preparing")(error.to_string()))?;
+        let mut config = config;
+        config.extend(
+            configured
+                .iter()
+                .map(|hook| (format!("hook.{}.enabled", hook.name), "false".to_owned())),
+        );
+        scratch.env = environment(&config);
         scratch
             .run(&["remote", "add", "origin", &self.remote])
             .await
