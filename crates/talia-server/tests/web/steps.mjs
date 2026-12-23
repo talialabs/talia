@@ -3033,6 +3033,52 @@ async function telemetryExport(walk) {
   }
 }
 
+/** With `NODE_USE_ENV_PROXY` in its environment, the server's requests go to the proxy named there. */
+async function companyProxy(walk) {
+  // A stand-in for the proxy. Nothing is behind it: it answers what it is to send on itself.
+  const asked = [];
+  const proxy = createHttpServer((request, response) => {
+    request.resume();
+    request.on("end", () => {
+      asked.push({ url: request.url, login: request.headers["proxy-authorization"] });
+      response.writeHead(200).end();
+    });
+  });
+  proxy.on("connect", (_request, socket) => {
+    socket.on("error", () => {});
+    socket.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
+  });
+  await new Promise((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+  const address = `http://walk:proxy-secret@127.0.0.1:${proxy.address().port}`;
+  let other;
+  try {
+    other = await walk.another("behind a proxy", {
+      env: {
+        NODE_USE_ENV_PROXY: "1",
+        HTTP_PROXY: address,
+        HTTPS_PROXY: address,
+        // The lower-case names come first.
+        http_proxy: address,
+        https_proxy: address,
+        // A name that nothing resolves: only the proxy can be given it.
+        OTEL_EXPORTER_OTLP_ENDPOINT: "http://collector.invalid:4318",
+        OTEL_EXPORTER_OTLP_PROTOCOL: "http/json",
+        T3CODE_OTLP_EXPORT_INTERVAL_MS: "500",
+      },
+    });
+    const sent = () => asked.find(({ url }) => url.startsWith("http://collector.invalid:4318/v1/"));
+    await waitUntil(sent, "the proxy is asked to send the telemetry on", 30_000);
+    const login = Buffer.from("walk:proxy-secret").toString("base64");
+    assert.equal(sent().login, `Basic ${login}`);
+    const log = readFileSync(other.sandbox.serverLog, "utf8");
+    assert.ok(!log.includes("proxy-secret") && !log.includes(login), "the proxy's password is in the log");
+  } finally {
+    await other?.stop();
+    proxy.closeAllConnections();
+    proxy.close();
+  }
+}
+
 /** What a phone shows one after the other: a changed file, the threads, the settings. */
 async function smallWindow(walk) {
   const { page, settle, shoot } = walk;
@@ -6690,6 +6736,7 @@ const STEPS = [
   { name: "a server in a terminal, and the diagnostics page", run: diagnostics, needs: ["add a project"], ours: true },
   { name: "a warning of the server on the diagnostics page", run: loggedWarning, needs: ["add a project"], ours: true },
   { name: "telemetry sent to a collector", run: telemetryExport, needs: ["add a project"], ours: true },
+  { name: "requests go through the company proxy", run: companyProxy, ours: true },
   { name: "the warning that memory runs short", run: memoryWarning, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },

@@ -3917,6 +3917,8 @@ dependencies = [
  "percent-encoding",
  "rustls",
  "serde_json",
+ "talia-prims",
+ "thiserror 2.0.21",
  "tokio",
  "tokio-rustls",
  "tower-service",

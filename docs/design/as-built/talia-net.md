@@ -17,7 +17,14 @@ past those that `NO_PROXY` names, as upstream's server (Node) sends them.
   not start) fails the requests it would serve: they do not go around it.
 - A user name and password are kept apart from the proxy's address, so no error
   names them.
-- `talia-source-rules` fails a client that opens connections of its own.
+- Through a proxy, opening a connection has a limit: the caller's, else 10 s,
+  or 300 s where the proxy is asked for a `CONNECT`, as upstream waits for its
+  answer. The connection to an HTTP proxy itself always has 10 s. A proxy's 407
+  to a request it was to forward is an error, not the server's answer.
+- `talia-source-rules` fails a client that opens connections of its own
+  (`HttpConnector`, `TcpStream::connect`, `connect_async`,
+  `hyper::client::conn`), but for the files it names, which reach this machine,
+  the tailnet or a local socket, or are direct in upstream too.
 
 ## Differences
 
@@ -28,6 +35,10 @@ past those that `NO_PROXY` names, as upstream's server (Node) sends them.
 - A WebSocket to a device hub over plain HTTP goes through `CONNECT`; upstream
   has the proxy forward it.
 - A proxy over TLS named by an IP address works; upstream fails with it.
+- A SOCKS proxy (`hyper-util`'s handshake) takes less than upstream's: user
+  name, password and host name together over 249 bytes fail ("failed serialize
+  request"), and with a login set a proxy that asks for none refuses it, as
+  only the login is offered. Upstream takes 255 bytes of each and offers both.
 
 ## Proof
 

@@ -1,3 +1,7 @@
+use std::sync::Arc;
+
+use talia_net::Proxies;
+use talia_prims::SystemClock;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -36,7 +40,9 @@ async fn a_link_goes_through_the_environments_proxy() {
     });
     let address = format!("http://user:word@127.0.0.1:{port}");
     let variables = [("NODE_USE_ENV_PROXY", "1"), ("http_proxy", &address)];
-    let transport = Transport::new(environment(&variables));
+    let clock = Arc::new(SystemClock::new());
+    let proxies = Proxies::from_variables(environment(&variables), clock);
+    let transport = Transport::new(Arc::new(proxies));
     // A name nothing resolves: only the proxy knows where it is.
     let reply = transport
         .send(

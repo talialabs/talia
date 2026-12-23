@@ -14,6 +14,8 @@ hyper-rustls.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "client-proxy", "http1"] }
 percent-encoding.workspace = true
 rustls.workspace = true
+talia-prims = { path = "../talia-prims" }
+thiserror.workspace = true
 tokio.workspace = true
 tower-service.workspace = true
 tracing.workspace = true

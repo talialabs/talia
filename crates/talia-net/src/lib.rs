@@ -11,18 +11,20 @@
 mod proxies;
 mod route;
 
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use hyper::body::Body;
-use hyper::{Request, Uri};
+use hyper::body::{Body, Incoming};
+use hyper::{Request, Response, StatusCode, Uri};
 use hyper_rustls::HttpsConnector;
 use hyper_util::client::legacy;
 use hyper_util::client::legacy::connect::Connect;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use rustls::ClientConfig;
 
-pub use proxies::Proxies;
+pub use proxies::{Proxies, asked_by_option};
 pub use route::{Route, Stream};
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
@@ -37,9 +39,33 @@ pub fn install(proxies: Proxies) {
     let _ = INSTALLED.set(Arc::new(proxies));
 }
 
-fn installed() -> Arc<Proxies> {
+/// The proxies of this process: none before [`install`].
+#[must_use]
+pub fn installed() -> Arc<Proxies> {
     INSTALLED.get().cloned().unwrap_or_default()
 }
+
+/// Why a request of a [`Client`] has no answer.
+#[derive(Debug, thiserror::Error)]
+pub enum RequestError {
+    #[error(transparent)]
+    Client(#[from] legacy::Error),
+    /// A proxy refused a request that it was to forward. Its answer is not
+    /// the answer of the server asked.
+    #[error("Proxy Authentication Required (407)")]
+    ProxyAuthentication,
+}
+
+impl RequestError {
+    /// No connection to the server asked was opened.
+    #[must_use]
+    pub fn is_connect(&self) -> bool {
+        matches!(self, Self::Client(error) if error.is_connect())
+    }
+}
+
+/// The answer to a request of a [`Client`], still to come.
+pub type Answer = Pin<Box<dyn Future<Output = Result<Response<Incoming>, RequestError>> + Send>>;
 
 /// A connector for `http://` and `https://`, HTTP/1.1.
 #[must_use]
@@ -116,9 +142,16 @@ where
     B::Data: Send,
     B::Error: Into<BoxError>,
 {
-    pub fn request(&self, mut request: Request<B>) -> legacy::ResponseFuture {
-        self.proxies.authorize(&mut request);
-        self.pool.request(request)
+    pub fn request(&self, mut request: Request<B>) -> Answer {
+        let forwarded = self.proxies.forward(&mut request);
+        let answer = self.pool.request(request);
+        Box::pin(async move {
+            let answer = answer.await?;
+            if forwarded && answer.status() == StatusCode::PROXY_AUTHENTICATION_REQUIRED {
+                return Err(RequestError::ProxyAuthentication);
+            }
+            Ok(answer)
+        })
     }
 }
 

@@ -68,6 +68,29 @@ const DIRECT: &[&str] = &[
     "talia-acp-bridge/",
 ];
 
+/// Opens a connection by hand, which asks about no proxy either.
+const BY_HAND: &[&str] = &["TcpStream::connect", "connect_async", "hyper::client::conn"];
+
+/// The files that do, each for what a proxy has no part in.
+const BY_HAND_HERE: &[&str] = &[
+    // This machine, this server's own included.
+    "talia-antigravity/src/profile_mcp.rs",
+    "talia-cli/src/http.rs",
+    "talia-cli/src/rpc.rs",
+    "talia-codex/src/session/sign_in.rs",
+    "talia-preview/src/tunnel.rs",
+    "talia-service/src/server.rs",
+    "talia-sign-ins/src/antigravity/link.rs",
+    // A local socket.
+    "talia-pull-requests/src/github/transport.rs",
+    // The tailnet.
+    "talia-tailscale/src/lib.rs",
+    // Direct in upstream too: the renderer's own public proxy, and the ports
+    // and cloud that discovery asks about.
+    "talia-preview/src/render/proxy.rs",
+    "talia-config/src/discovery/machine.rs",
+];
+
 /// What makes a client's connections, which takes a configuration.
 const WAYS_OUT: &[&str] = &[
     "talia_net::connector",
@@ -102,6 +125,13 @@ fn every_client_takes_its_trust_from_talia_tls_and_its_way_from_talia_net() {
         }
         if !DIRECT.iter().any(|direct| shown.starts_with(direct)) {
             for word in AROUND_THE_PROXY {
+                if code.contains(word) {
+                    wrong.push(format!("{shown}: {word} goes around the proxy"));
+                }
+            }
+        }
+        if !BY_HAND_HERE.contains(&shown.as_ref()) {
+            for word in BY_HAND {
                 if code.contains(word) {
                     wrong.push(format!("{shown}: {word} goes around the proxy"));
                 }

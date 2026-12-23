@@ -78,11 +78,11 @@ fn connect(proxies: &Arc<Proxies>) -> Option<Pool> {
 }
 
 impl Transport {
-    /// With the proxy of the environment, when Node would use it (`talia-net`).
-    pub(crate) fn new(variable: impl Fn(&str) -> Option<String>) -> Self {
+    /// With the proxies of the environment (`talia_net::installed`).
+    pub(crate) fn new(proxies: Arc<Proxies>) -> Self {
         Self {
             pool: Arc::default(),
-            proxies: Arc::new(Proxies::from_variables(variable)),
+            proxies,
         }
     }
 

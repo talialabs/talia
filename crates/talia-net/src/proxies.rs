@@ -6,13 +6,14 @@
 //! sends it there unless `NO_PROXY` names it.
 
 use std::net::IpAddr;
-use std::sync::Once;
+use std::sync::{Arc, Once};
 
 use base64::Engine as _;
 use base64::prelude::BASE64_STANDARD;
 use hyper::header::{HeaderValue, PROXY_AUTHORIZATION};
 use hyper::http::uri::Scheme;
 use hyper::{Request, Uri};
+use talia_prims::{Clock, SystemClock};
 use url::{Host, Url};
 
 /// How a proxy is spoken to.
@@ -58,25 +59,48 @@ pub(crate) enum Way<'a> {
 }
 
 /// The proxies of the environment. The default is none.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Proxies {
     http: Option<Named>,
     https: Option<Named>,
     except: Vec<Except>,
+    /// Times the connections through a proxy.
+    clock: Arc<dyn Clock>,
+}
+
+impl Default for Proxies {
+    fn default() -> Self {
+        Self {
+            http: None,
+            https: None,
+            except: Vec::new(),
+            clock: Arc::new(SystemClock::new()),
+        }
+    }
+}
+
+/// Whether these `NODE_OPTIONS` switch the environment's proxy on.
+#[must_use]
+pub fn asked_by_option(options: &str) -> bool {
+    options
+        .split_whitespace()
+        .any(|one| one == "--use-env-proxy")
 }
 
 impl Proxies {
     /// From the variables of the process, when Node would use them.
     #[must_use]
-    pub fn from_variables(variable: impl Fn(&str) -> Option<String>) -> Self {
+    pub fn from_variables(
+        variable: impl Fn(&str) -> Option<String>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
         let asked = variable("NODE_USE_ENV_PROXY").as_deref() == Some("1")
-            || variable("NODE_OPTIONS").is_some_and(|options| {
-                options
-                    .split_whitespace()
-                    .any(|one| one == "--use-env-proxy")
-            });
+            || variable("NODE_OPTIONS").is_some_and(|options| asked_by_option(&options));
         if !asked {
-            return Self::default();
+            return Self {
+                clock,
+                ..Self::default()
+            };
         }
         // As undici reads them: the lower-case name first, even when empty.
         let either = |name: &str| variable(name).or_else(|| variable(&name.to_ascii_uppercase()));
@@ -91,7 +115,12 @@ impl Proxies {
             http,
             https,
             except,
+            clock,
         }
+    }
+
+    pub(crate) fn clock(&self) -> Arc<dyn Clock> {
+        Arc::clone(&self.clock)
     }
 
     /// The way to `destination`, an `http`, `https`, `ws` or `wss` address.
@@ -150,18 +179,24 @@ impl Proxies {
         })
     }
 
-    /// Adds the proxy's login to a request that the proxy itself answers: one
-    /// without TLS, which it forwards. A tunnel says it in its `CONNECT`.
-    pub(crate) fn authorize<B>(&self, request: &mut Request<B>) {
+    /// Whether a proxy itself answers this request: one without TLS, which an
+    /// HTTP proxy forwards. Such a one is given the proxy's login here; a
+    /// tunnel says it in its `CONNECT`.
+    pub(crate) fn forward<B>(&self, request: &mut Request<B>) -> bool {
         if request.uri().scheme() != Some(&Scheme::HTTP) {
-            return;
+            return false;
         }
-        if let Way::Through(proxy) = self.way(request.uri())
-            && let Some(authorization) = &proxy.authorization
-        {
+        let Way::Through(proxy) = self.way(request.uri()) else {
+            return false;
+        };
+        if proxy.kind != Kind::Http {
+            return false;
+        }
+        if let Some(authorization) = &proxy.authorization {
             let headers = request.headers_mut();
             headers.insert(PROXY_AUTHORIZATION, authorization.clone());
         }
+        true
     }
 }
 

@@ -1,7 +1,9 @@
 //! Requests through made-up proxies on the loopback. The names asked for do not
 //! exist: only the proxy knows them.
+#![allow(clippy::unwrap_used)]
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use http_body_util::{BodyExt as _, Full};
 use hyper::body::Bytes;
@@ -11,6 +13,7 @@ use rustls::pki_types::pem::PemObject as _;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
 use rustls::{ClientConfig, RootCertStore, ServerConfig};
 use talia_net::Proxies;
+use talia_prims::{Clock, ManualClock, SystemClock};
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
@@ -57,11 +60,16 @@ fn acceptor() -> TlsAcceptor {
 }
 
 fn proxies(address: &str) -> Arc<Proxies> {
-    Arc::new(Proxies::from_variables(|name| match name {
+    proxies_at(address, Arc::new(SystemClock::new()))
+}
+
+fn proxies_at(address: &str, clock: Arc<dyn Clock>) -> Arc<Proxies> {
+    let variables = |name: &str| match name {
         "NODE_USE_ENV_PROXY" => Some("1".to_owned()),
         "HTTP_PROXY" => Some(address.to_owned()),
         _ => None,
-    }))
+    };
+    Arc::new(Proxies::from_variables(variables, clock))
 }
 
 async fn listen() -> (TcpListener, u16) {
@@ -102,7 +110,16 @@ async fn tunnelled(mut stream: impl AsyncRead + AsyncWrite + Unpin) -> (String, 
 }
 
 async fn get(proxies: &Arc<Proxies>, tls: ClientConfig, url: &str) -> Result<String, String> {
-    let connector = proxies.connector(tls, None);
+    get_within(proxies, tls, None, url).await
+}
+
+async fn get_within(
+    proxies: &Arc<Proxies>,
+    tls: ClientConfig,
+    limit: Option<Duration>,
+    url: &str,
+) -> Result<String, String> {
+    let connector = proxies.connector(tls, limit);
     let builder = legacy::Client::builder(TokioExecutor::new());
     let client = proxies.client::<Full<Bytes>, _>(&builder, connector);
     let request = hyper::Request::get(url).body(Full::default()).unwrap();
@@ -294,4 +311,70 @@ async fn this_machine_is_reached_directly() {
     let body = get(&proxies, trusting(false), &url).await;
     assert_eq!(body.as_deref(), Ok("hi"));
     assert!(server.await.unwrap().starts_with("get /here "));
+}
+
+#[tokio::test]
+async fn a_proxy_that_says_nothing_is_given_up() {
+    let seconds = Duration::from_secs;
+    let cases = [
+        // The `CONNECT` is never answered.
+        ("http", "https://peer.test/", None, 300),
+        // Nor the SOCKS greeting.
+        ("socks5", "http://peer.test/", None, 10),
+        // Nor the handshake of a proxy over TLS.
+        ("https", "https://peer.test/", None, 10),
+        // The caller's limit, where it has one.
+        ("http", "https://peer.test/", Some(seconds(2)), 2),
+    ];
+    for (scheme, url, limit, after) in cases {
+        let (listener, port) = listen().await;
+        let clock = ManualClock::default();
+        let address = format!("{scheme}://localhost:{port}");
+        let proxies = proxies_at(&address, Arc::new(clock.clone()));
+        let asking =
+            tokio::spawn(async move { get_within(&proxies, trusting(true), limit, url).await });
+        let held = listener.accept().await.unwrap();
+        clock.advance(seconds(after - 1)).await;
+        assert!(!asking.is_finished(), "{scheme}: given up too soon");
+        clock.advance(seconds(1)).await;
+        let error = asking.await.unwrap().unwrap_err();
+        assert!(error.contains("took too long"), "{scheme}: {error}");
+        drop(held);
+    }
+}
+
+#[tokio::test]
+async fn a_proxy_that_refuses_the_login_is_not_taken_for_the_server() {
+    let (listener, port) = listen().await;
+    let proxy = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        head(&mut stream).await;
+        let answer = b"HTTP/1.1 407 Proxy Authentication Required\r\n\
+            proxy-authenticate: Basic realm=\"office\"\r\ncontent-length: 0\r\n\r\n";
+        stream.write_all(answer).await.unwrap();
+    });
+    let proxies = proxies(&format!("http://someone:hidden@127.0.0.1:{port}"));
+    let error = get(&proxies, trusting(false), "http://peer.test/")
+        .await
+        .unwrap_err();
+    assert!(
+        error.starts_with("Proxy Authentication Required (407)"),
+        "{error}"
+    );
+    assert!(
+        !error.contains("hidden") && !error.contains(LOGIN),
+        "{error}"
+    );
+    proxy.await.unwrap();
+}
+
+#[tokio::test]
+async fn a_socks_proxy_that_is_down_leaves_the_cause_in_the_error() {
+    // Nobody listens on port 1.
+    let proxies = proxies("socks5://someone:hidden@127.0.0.1:1");
+    let error = get(&proxies, trusting(false), "http://peer.test/")
+        .await
+        .unwrap_err();
+    assert!(error.contains("ConnectionRefused"), "{error}");
+    assert!(!error.contains("hidden"), "{error}");
 }

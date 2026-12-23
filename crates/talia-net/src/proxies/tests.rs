@@ -4,6 +4,10 @@ use serde_json::Value;
 
 use super::*;
 
+fn clock() -> Arc<dyn Clock> {
+    Arc::new(SystemClock::new())
+}
+
 /// The addresses that stood in the variables when Node was asked.
 const PLACES: &[(&str, &str)] = &[
     ("PROXY", "127.0.0.1:3001"),
@@ -86,7 +90,7 @@ fn each_request_takes_the_way_that_node_gives_it() {
             .iter()
             .map(|(name, value)| (name.as_str(), placed(value.as_str().unwrap())))
             .collect();
-        let proxies = Proxies::from_variables(|name| env.get(name).cloned());
+        let proxies = Proxies::from_variables(|name| env.get(name).cloned(), clock());
         let mut expected = decision.clone();
         let fields = expected.as_object_mut().unwrap();
         for said_apart in ["env", "url", "upgrade", "by", "said"] {
@@ -119,11 +123,12 @@ fn each_request_takes_the_way_that_node_gives_it() {
 
 #[test]
 fn a_password_stays_out_of_what_is_said_of_a_proxy() {
-    let proxies = Proxies::from_variables(|name| match name {
+    let variables = |name: &str| match name {
         "NODE_USE_ENV_PROXY" => Some("1".to_owned()),
         "HTTP_PROXY" => Some("http://someone:hidden@proxy.test:3128".to_owned()),
         _ => None,
-    });
+    };
+    let proxies = Proxies::from_variables(variables, clock());
     let uri = Uri::from_static("http://peer.test/");
     let Way::Through(proxy) = proxies.way(&uri) else {
         panic!("no proxy");
