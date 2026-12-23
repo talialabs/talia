@@ -965,6 +965,8 @@ pub trait WorktreeCleanup: Send + Sync {
     async fn place(&self, worktree: &str) -> WorktreePlace;
     /// Removes the worktree or says why it stays. Goes on when dropped.
     async fn remove(&self, worktree: UnneededWorktree) -> WorktreeRemoval;
+    /// Finishes removals that ended half-way in an earlier sweep.
+    async fn finish(&self, dry_run: bool) -> Result<Vec<FinishedRemoval>, Cause>;
     /// The folders among this server's worktrees that no thread has, not even a
     /// deleted one. They are only reported.
     async fn unused(&self) -> Result<Vec<UnusedFolder>, Cause>;
@@ -1013,6 +1015,8 @@ pub struct UnneededWorktree {
     pub sweep: u64,
     /// Everything is looked at and nothing removed.
     pub dry_run: bool,
+    /// What the report says of it, for a later [`FinishedRemoval`].
+    pub entry: serde_json::Value,
     pub kept_since: KeptSince,
 }
 
@@ -1055,6 +1059,23 @@ pub enum WorktreeRemoval {
 pub struct RemovedCheckout {
     pub path: String,
     pub bytes: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Finishing {
+    /// In a dry run, it would be.
+    Removed,
+    Kept,
+    Failed,
+}
+
+/// What became of a removal that had ended half-way.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FinishedRemoval {
+    /// [`UnneededWorktree::entry`] of then.
+    pub entry: serde_json::Value,
+    pub outcome: Finishing,
+    pub reason: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
