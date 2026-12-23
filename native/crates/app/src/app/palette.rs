@@ -119,6 +119,8 @@ pub enum Command {
     Settings(Settings),
     ProjectSettings(String),
     ChooseWorkspace,
+    /// `chat.find` in the thread.
+    Find,
     ChooseBeside,
     /// What the letter of a row of the launcher opens.
     Beside(char),
@@ -750,6 +752,10 @@ impl Main {
         offers.extend(self.open_thread_offers());
         offers.extend(self.thread_offers(now));
         offers.extend(self.file_offers());
+        if self.thread_in_front().is_some() && self.finds() {
+            let terms = ["find", "search", "messages", "plans"];
+            offers.push(action(Command::Find, "Find in current thread", &terms).keys("chat.find"));
+        }
         if self.has_port_list() {
             let terms = [
                 "forward port",

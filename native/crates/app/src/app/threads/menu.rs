@@ -158,6 +158,8 @@ impl Main {
     pub fn close_row_menu(&mut self) {
         self.threads.row_menu = None;
         self.close_title_menu();
+        // Whether this session may change anything.
+        self.ask_what_is_allowed();
         self.close_tab_menu();
     }
 

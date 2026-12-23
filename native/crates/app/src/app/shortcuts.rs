@@ -651,8 +651,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
                 return true;
             }
         } else {
-            main.release_undo_key();
-            app.machines.every_parked().for_each(Main::release_undo_key);
+            app.release_undo_keys();
         }
     }
     let by_list = several || app.lists_groups();

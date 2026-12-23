@@ -6,7 +6,10 @@ use std::sync::Arc;
 use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Main};
+use talia_native::usage_scenes::sessions_asked;
+use talia_native_client::attached::File;
 use talia_native_client::shell::{ThreadRow, ThreadState};
+use talia_native_client::thread_groups::Member;
 use talia_native_client::thread_menu::Retitled;
 use talia_native_client::threads::Mode;
 use talia_native_client::{Action, Call, Event, Refusal};
@@ -406,6 +409,88 @@ fn a_rows_menu_moves_a_thread_too_and_the_title_is_written_over() {
         Some(&json!({"type": "thread.metadata.update", "threadId": "t1", "title": "Oil"}))
     );
     assert!(runtime.find("title-rename").is_none());
+}
+
+/// [`offered`], on a server that finds in threads and has groups, with `t2` in one.
+fn finds_and_groups() -> Runtime<App> {
+    let mut runtime = offered();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut config = main.server_config().value().clone();
+        config["threadFind"] = json!(true);
+        config["settings"]["threadGroupsEnabled"] = json!(true);
+        main.set_config(&config);
+    });
+    row_is(&mut runtime, "t2", |row| {
+        row.group = Some(Arc::new(Member::sample("quay", "Quay")));
+    });
+    runtime
+}
+
+#[test]
+fn find_and_the_groups_are_in_the_menu_under_the_title() {
+    let mut runtime = finds_and_groups();
+    open(&mut runtime);
+    let shown = entries(&runtime);
+    for entry in ["Find in thread", "Add to group"] {
+        assert!(shown.contains(&entry.to_owned()), "{shown:?}");
+    }
+    choose(&mut runtime, "Find in thread");
+    assert!(runtime.find("thread-find").is_some());
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    open(&mut runtime);
+    choose(&mut runtime, "Add to group");
+    choose(&mut runtime, "Quay");
+    let sent = commands(&runtime);
+    let set = sent.last().expect("a command");
+    assert_eq!(
+        (&set["type"], &set["threadId"], &set["group"]["id"]),
+        (&json!("thread.group.set"), &json!("t1"), &json!("quay"))
+    );
+}
+
+#[test]
+fn a_session_that_only_reads_is_shown_what_it_may_not_press() {
+    let mut runtime = finds_and_groups();
+    open(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let session = json!({"authenticated": true, "scopes": ["orchestration:read"]});
+        for number in sessions_asked(main) {
+            let file = Ok(File {
+                bytes: session.to_string().into_bytes().into(),
+                decoded: None,
+            });
+            main.heard(Event::Fetched { number, file });
+        }
+    });
+    settle(&mut runtime);
+    let shown = entries(&runtime);
+    for entry in [
+        "Find in thread",
+        "Copy link",
+        "(Pin thread)",
+        "(Snooze)",
+        "(Add to group…)",
+        "(Rename thread)",
+        "(Regenerate title)",
+        "(Delete)",
+    ] {
+        assert!(shown.contains(&entry.to_owned()), "{entry}: {shown:?}");
+    }
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    right_click(&mut runtime, "t1");
+    let shown = entries(&runtime);
+    assert!(
+        shown.contains(&"(Delete…)".to_owned()) || shown.contains(&"(Delete)".to_owned()),
+        "{shown:?}"
+    );
+    assert!(
+        shown.iter().any(|one| one.starts_with("(Settle")),
+        "{shown:?}"
+    );
 }
 
 #[test]

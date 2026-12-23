@@ -13,7 +13,7 @@ use crate::app::threads::Menu;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::project_setup_view::icon;
-use crate::{browse_view, composer, find_view, icons, surfaces, tabs_view};
+use crate::{browse_view, composer, find_view, icons, navigate_view, surfaces, tabs_view};
 
 pub(crate) const FIELD: &str = "palette-input";
 const WIDTH: f32 = 576.0;
@@ -132,6 +132,9 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         }
         Command::GoToFile => browse_view::toggle_picker(main, tx),
         Command::SearchFiles => browse_view::toggle_search(main, tx),
+        Command::Find => {
+            navigate_view::find_in_thread(main, tx);
+        }
         Command::Pulls => main.open_page(Shown::Pulls),
         Command::Workflows => main.open_page(Shown::Workflows),
         Command::Issues => main.open_page(Shown::Issues),
@@ -298,7 +301,7 @@ fn sign_of(command: &Command) -> &'static Icon {
         Command::NewThread(_) | Command::ChooseProject => &icons::SQUARE_PEN,
         Command::WithoutProject => &icons::MESSAGE_SQUARE,
         Command::GoToFile => &icons::FILE,
-        Command::SearchFiles => &icons::SEARCH,
+        Command::SearchFiles | Command::Find => &icons::SEARCH,
         Command::Pulls => &icons::PULL_REQUEST,
         Command::Workflows => &icons::WORKFLOW,
         Command::AddProject => &icons::FOLDER_PLUS,
