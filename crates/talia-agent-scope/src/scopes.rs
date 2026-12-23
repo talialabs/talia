@@ -324,6 +324,11 @@ impl Scopes {
         let runtime_dir = runtime_dir.and_then(|it| it.to_str());
         let runtime_dir = runtime_dir.filter(|it| !it.is_empty());
         let runtime_dir = runtime_dir.ok_or("XDG_RUNTIME_DIR is not set")?.to_owned();
+        // The limits, the counters and `cgroup.kill` are of the unified tree.
+        // Upstream makes scopes without them on the old one.
+        if !host.cgroups.join("cgroup.controllers").exists() {
+            return Err("this machine has the old control groups (cgroups v1)".to_owned());
+        }
         let programs = Programs::find(&host.env, Arc::clone(&host.clock))
             .ok_or("systemd-run or systemctl not found")?;
         let memory = self.read_memory().await;
