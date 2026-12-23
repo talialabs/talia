@@ -18,6 +18,10 @@ fn stored(sequence: i64, event: &Value) -> StoredEvent {
     let body = match event["type"].as_str().unwrap() {
         "run.updated" => EventBody::RunUpdated(Box::new(read(payload))),
         "runtime-request.updated" => EventBody::RuntimeRequestUpdated(Box::new(read(payload))),
+        "thread.guest-share-updated" => EventBody::ThreadGuestShareUpdated(read(payload)),
+        "thread.archived" => EventBody::ThreadArchived(read(payload)),
+        "thread.deleted" => EventBody::ThreadDeleted(read(payload)),
+        "message.updated" => EventBody::MessageUpdated(read(payload)),
         other => panic!("{other}"),
     };
     let draft = EventDraft::new(read(&event["threadId"]), read(&event["occurredAt"]), body);
