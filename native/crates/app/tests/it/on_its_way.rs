@@ -6,6 +6,7 @@ use std::sync::Arc;
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Main};
+use talia_native_client::connection;
 use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::thread::{Item, Kind, Status, Steer, ThreadView};
 use talia_native_client::timeline::Row;
@@ -507,6 +508,82 @@ fn a_second_message_that_waited_goes_to_its_thread_while_another_is_open() {
         (thread.as_str(), second.text.as_str()),
         ("t1", "And then that")
     );
+}
+
+fn connection_is(runtime: &mut Runtime<App>, state: connection::State) {
+    runtime.update(move |app, _| app.main_mut().expect("paired").view.connection = state);
+    settle(runtime);
+}
+
+/// The connection is lost and comes back, with the first message still on its way.
+fn reconnect(runtime: &mut Runtime<App>) {
+    let connected = main_of(runtime).view.connection.clone();
+    let waiting = connection::State::Waiting {
+        failures: 1,
+        reason: "The connection broke.".into(),
+    };
+    connection_is(runtime, waiting);
+    connection_is(runtime, connected);
+}
+
+#[test]
+fn a_second_message_that_waits_is_kept_while_the_connection_is_lost() {
+    let mut runtime = scene("tools");
+    let first = two_messages(&mut runtime);
+    open(&mut runtime, "t2");
+    reconnect(&mut runtime);
+    assert_eq!(sent(&runtime).len(), 1);
+    accepted(&mut runtime, "t1", &first, 7);
+    assert_eq!(sent(&runtime).len(), 2);
+    let (thread, second) = sent(&runtime).pop().expect("a send");
+    assert_eq!(
+        (thread.as_str(), second.text.as_str()),
+        ("t1", "And then that")
+    );
+}
+
+#[test]
+fn a_first_message_refused_after_a_reconnect_leaves_both_texts_in_the_field() {
+    let mut runtime = scene("tools");
+    let first = two_messages(&mut runtime);
+    reconnect(&mut runtime);
+    not_sent(&mut runtime, "t1", first, true);
+    assert_eq!(sent(&runtime).len(), 1);
+    assert!(runtime.find("held-send").is_none());
+    assert_eq!(
+        main_of(&runtime).draft_words(),
+        "Look at this\n\nAnd then that"
+    );
+}
+
+/// The answer to the launch is lost and the list has the thread: the server has the message, and
+/// its row goes once the thread is read.
+#[test]
+fn a_new_threads_row_goes_though_the_answer_to_its_start_was_lost() {
+    let mut runtime = scene("tools");
+    let id = start_thread(&mut runtime, "Light the lamp");
+    let (number, _) = launch(&runtime);
+    let started = id.clone();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("paired");
+        let mut view = main.view.clone();
+        let shell = Arc::make_mut(&mut view.shell);
+        let mut row = (**shell.thread("t1").expect("a row")).clone();
+        row.id = started;
+        shell.threads.push(Arc::new(row));
+        main.show_at_once(view);
+    });
+    let answer = Err(Refusal {
+        tag: talia_native_client::NOT_REACHED.to_owned(),
+        text: "The connection broke.".to_owned(),
+    });
+    hear(&mut runtime, Event::Answered { number, answer });
+    server_says(&mut runtime, |view| {
+        view.id = id;
+        view.items = Arc::default();
+        view.loaded = true;
+    });
+    assert_eq!(words(&runtime), Vec::<String>::new());
 }
 
 /// A side chat's field has no send that waits: its words stay in it.

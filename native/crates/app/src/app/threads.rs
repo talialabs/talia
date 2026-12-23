@@ -807,6 +807,8 @@ impl Main {
                     && main.view.shell.thread(&id).is_some()
                     && main.threads.unconfirmed(&id).is_none() =>
             {
+                // It has the message: its row goes once the thread is read.
+                main.sent_answered(&id, &message, Some(0));
                 main.launched(&id);
             }
             Err(refusal) if refusal.tag == NOT_REACHED && !refusal.never_sent() => {

@@ -223,6 +223,12 @@ impl Main {
             // The person put the checkout away.
             return true;
         }
+        // Behind a message that is not with the server yet. That one's own end tells what becomes
+        // of this one, so a lost connection does not drop it.
+        if self.would_overtake(&thread) {
+            self.ways.held.push(held);
+            return false;
+        }
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             if open {
                 self.notice = Some("Not sent. Not connected.".into());
@@ -236,7 +242,7 @@ impl Main {
         }
         let attached = self.attached_files().get(&thread);
         let state = match ways::files(attached.map_or(&[], Vec::as_slice)) {
-            Files::Up if self.is_awaited(&thread) || self.would_overtake(&thread) => Files::Going,
+            Files::Up if self.is_awaited(&thread) => Files::Going,
             state => state,
         };
         match state {
