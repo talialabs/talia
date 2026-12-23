@@ -32,6 +32,11 @@ pub(crate) fn precomputes(version: &str) -> bool {
     numbers(version).is_some_and(|found| found >= (2, 3, 1))
 }
 
+/// Whether it lists what became of an image that was made beside a turn.
+pub(crate) fn lists_images(version: &str) -> bool {
+    numbers(version).is_some_and(|found| found >= (2, 2, 6))
+}
+
 /// Whether it loads a new server's tools only a moment after it connects.
 pub(crate) fn slow_tools(version: &str) -> bool {
     numbers(version).is_some_and(|found| found < (2, 2, 6))

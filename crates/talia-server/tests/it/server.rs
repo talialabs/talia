@@ -185,6 +185,9 @@ pub fn is_name(folder: &str) -> bool {
     folder.contains("/talia-login-path/")
 }
 
+/// Names no folder of its own: see the script.
+const MAC_SHELL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mac-shell/bash");
+
 pub fn command(home: &Home) -> Command {
     command_on(home, "0")
 }
@@ -208,6 +211,11 @@ pub fn command_on(home: &Home, port: &str) -> Command {
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    if cfg!(target_os = "macos") {
+        command
+            .env("SHELL", MAC_SHELL)
+            .env("BASH_SILENCE_DEPRECATION_WARNING", "1");
+    }
     command
 }
 

@@ -2,7 +2,7 @@
 # Stands in for `ssh`: no network. The other machine is a folder of the test's own, what is run
 # there is run here with that folder as home, and the questions are those of `scenario.json`
 # beside this file.
-import json, os, select, socket, subprocess, sys
+import fcntl, json, os, select, socket, subprocess, sys
 
 here = os.path.dirname(os.path.abspath(__file__))
 scenario = json.load(open(os.path.join(here, "scenario.json")))
@@ -43,15 +43,34 @@ def there(command):
     os.execve("/bin/sh", ["sh", "-c", " ".join(command)], env)
 
 
+def ask(words):
+    """As ssh asks: the script also gets a second end of the answer's pipe, which nothing may keep."""
+    read, write = os.pipe()
+    second = fcntl.fcntl(write, fcntl.F_DUPFD, 5)
+    script = subprocess.Popen(
+        [os.environ["SSH_ASKPASS"], words], stdout=write, pass_fds=(second,)
+    )
+    os.close(write)
+    os.close(second)
+    status = script.wait()
+    os.set_blocking(read, False)
+    answer = b""
+    try:
+        while got := os.read(read, 4096):
+            answer += got
+    except BlockingIOError:
+        sys.stderr.write("the answer's pipe is still held: ssh would wait for ever\n")
+        sys.exit(255)
+    os.close(read)
+    return status, answer.decode()
+
+
 if master:
     if scenario.get("says"):
         sys.stderr.write(scenario["says"])
         sys.exit(255)
     for words, expected in scenario.get("asks_of", {}).get(destination, scenario.get("asks", [])):
-        asked = subprocess.run(
-            [os.environ["SSH_ASKPASS"], words], capture_output=True, text=True
-        )
-        if asked.returncode != 0 or asked.stdout != expected + "\n":
+        if ask(words) != (0, expected + "\n"):
             sys.stderr.write(f"{destination}: Permission denied (publickey,password).\n")
             sys.exit(255)
     # Its number, which `exec` keeps: what goes through it ends with it, and a test can end it.

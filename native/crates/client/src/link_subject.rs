@@ -265,7 +265,12 @@ pub fn subject(address: &str, activity: &Value) -> Option<Subject> {
             .map_or_else(|| "ghost".to_owned(), |one| one.login.clone()),
         at: found.created_at.clone(),
         outcome: comment.and_then(|one| outcome(one.review_state.as_deref()?)),
-        excerpt: excerpt(&found.body),
+        // The comment renders GitHub's emoji names, so its excerpt does too.
+        excerpt: if on_github(address) {
+            excerpt(&crate::emoji::markdown(&found.body))
+        } else {
+            excerpt(&found.body)
+        },
     }))
 }
 
@@ -278,8 +283,13 @@ fn outcome(state: &str) -> Option<&'static str> {
     }
 }
 
+fn on_github(address: &str) -> bool {
+    let host = url::Url::parse(address).ok();
+    let host = host.as_ref().and_then(url::Url::host_str);
+    host.and_then(crate::starts::pull::forge_of_domain) == Some("github")
+}
+
 /// The words of a comment on one line, without its marks and code blocks (`markdownExcerpt`).
-/// GitHub's `:emoji:` names are left as written.
 #[must_use]
 pub fn excerpt(body: &str) -> Option<String> {
     let options = Options::ENABLE_STRIKETHROUGH

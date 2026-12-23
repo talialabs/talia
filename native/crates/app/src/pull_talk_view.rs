@@ -8,7 +8,7 @@ use talia_native_client::reactions::Reaction;
 
 use crate::app::commits::pulls::Page;
 use crate::app::{App, Main, Screen};
-use crate::git_actions::pull::{card, heading, markdown, quiet, waiting};
+use crate::git_actions::pull::{card, heading, pulled, quiet, waiting};
 use crate::icons;
 use crate::issues_view::{Reacting, reaction_bar};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
@@ -234,8 +234,10 @@ fn remark(look: &Look, main: &Main, detail: &Detail, one: &Remark, key: &str) ->
         )
         .children(match open {
             Some((_, field)) => Some(rewriting(look, main, one, field)),
-            None => (!one.body.trim().is_empty())
-                .then(|| markdown(look, format!("comment-body:{key}"), &one.body)),
+            None => (!one.body.trim().is_empty()).then(|| {
+                let key = format!("comment-body:{key}");
+                pulled(look, key, &one.body, &detail.provider)
+            }),
         })
         .children(reactions(look, main, &one.id, &one.reactions, can))
 }

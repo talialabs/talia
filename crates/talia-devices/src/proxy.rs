@@ -691,9 +691,15 @@ mod tests {
 
     /// A certificate for loopback, made for the test and trusted by nothing else.
     fn certificate(dir: &Path) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
+        // No extensions of the machine's own: a Mac's LibreSSL would add a
+        // second `basicConstraints`.
+        let config = "[req]\ndistinguished_name = name\n[name]\n";
+        std::fs::write(dir.join("req.cnf"), config)?;
         let made = Command::new("openssl")
             .args([
                 "req",
+                "-config",
+                "req.cnf",
                 "-x509",
                 "-nodes",
                 "-days",
