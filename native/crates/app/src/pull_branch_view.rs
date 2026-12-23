@@ -255,7 +255,7 @@ pub(crate) fn approve(look: &Look, main: &Main, page: &Page, detail: &Detail) ->
         col()
             .key("pull-approve")
             .gap(6.0)
-            .child(row().child(ends_question(button, ACTION)))
+            .child(row().child(ends_question(button, main, ACTION)))
             .children(question),
     )
 }
