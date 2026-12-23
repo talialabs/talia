@@ -15,6 +15,7 @@ use talia_shell::ProjectShells;
 
 use crate::fake::Fake;
 use crate::list::Projects;
+use crate::ticks::Ticks;
 
 const HOST: &str = "forgejo.example.test";
 
@@ -264,6 +265,23 @@ async fn the_pages_of_a_forgejo_project_answer_as_upstream_does() -> anyhow::Res
 }
 
 /// An HTTP failure, a `gt` of some other make, and no `gt` at all.
+#[tokio::test]
+async fn files_ticked_as_viewed_on_forgejo_are_kept_as_upstream_keeps_them() -> anyhow::Result<()> {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("../upstream/expected/forgejo_viewed.json"))?;
+    for case in &cases {
+        let ticks = Ticks::seeded(case).await?;
+        let fake = Fake::start().await?;
+        replay(fake.dir.path(), case)?;
+        let listing = Arc::into_inner(listing(&fake)?).unwrap();
+        ticks
+            .take(&listing.with_store(ticks.store.clone()), case)
+            .await?;
+        ticks.store.close().await;
+    }
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_server_that_cannot_be_asked_is_said_so() -> anyhow::Result<()> {
     let signed_out = "#!/bin/sh\nif [ \"$1\" = auth ]; then echo '[]'; exit 0; fi\nexit 1\n";

@@ -1,5 +1,5 @@
 //! Which files of a pull request its reader has ticked off, which GitHub
-//! keeps (`viewed_here.rs` keeps them for Bitbucket):
+//! keeps (`viewed_here.rs` keeps them for the hosts that do not):
 //! `pullRequests.filesViewed` and `setFilesViewed`.
 
 use std::fmt::Write;
@@ -46,8 +46,8 @@ impl Listing {
     }
 
     pub async fn files_viewed(&self, input: &Value) -> Result<Value, Value> {
-        if let Some((api, repository)) = self.on_bitbucket(input).await {
-            return self.bitbucket_files_viewed(api, &repository, input).await;
+        if let Some((host, repository)) = self.ticked_here(input).await {
+            return self.files_viewed_here(host, &repository, input).await;
         }
         let repository = self.addressed(input).await?;
         // The ticks are one account's.
@@ -66,8 +66,8 @@ impl Listing {
     }
 
     pub async fn set_files_viewed(&self, input: &Value) -> Result<(), Value> {
-        if let Some((api, repository)) = self.on_bitbucket(input).await {
-            return waited_for(self.bitbucket_set_files_viewed(api, &repository, input)).await;
+        if let Some((host, repository)) = self.ticked_here(input).await {
+            return waited_for(self.set_files_viewed_here(host, &repository, input)).await;
         }
         let repository = self.addressed(input).await?;
         let done = match Target::new("setFilesViewed", repository, input) {

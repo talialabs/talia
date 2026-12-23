@@ -38,5 +38,6 @@ mod stats;
 mod summary;
 mod sync;
 mod talk;
+mod ticks;
 mod viewed;
 pub mod watch;
