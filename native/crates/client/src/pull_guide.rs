@@ -301,6 +301,49 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_question_of_a_stop_is_handed_over_as_the_web_app_does() {
+        let expected: Value =
+            serde_json::from_str(include_str!("../tests/upstream/expected/pull_guide.json"))
+                .expect("the recorded answers");
+        let pull = &expected["pull"];
+        let detail: crate::commits::pulls::Detail =
+            serde_json::from_value(pull.clone()).expect("a pull request");
+        for one in expected["asks"].as_array().expect("cases") {
+            let mut stop = one["stop"].clone();
+            if let Some(note) = stop["attention"].as_str().map(str::to_owned) {
+                stop["attention"] = json!({"kind": "risk", "note": note});
+            }
+            let index = usize::try_from(stop["index"].as_u64().unwrap_or_default()).expect("small");
+            let stop: Stop = serde_json::from_value(stop).expect("a stop");
+            let asked = one["question"].as_str().expect("words");
+            let (prompt, [about, record]) =
+                crate::pull_ask::guide_stop(&detail, 52, &stop, index, asked);
+            let web = &one["handoff"];
+            assert_eq!(json!(prompt), web["prompt"]);
+            assert_eq!(json!(about.text), web["reviewComments"][0]["text"]);
+            let said = &web["reviewComments"][1];
+            let ours = serde_json::to_value(&record).expect("a record");
+            for key in [
+                "sectionId",
+                "sectionTitle",
+                "filePath",
+                "rangeLabel",
+                "text",
+                "diff",
+            ] {
+                assert_eq!(ours[key], said[key], "{key}");
+            }
+            let id = said["id"].as_str().expect("an id");
+            assert_eq!(record.context_id, crate::pullwork::scoped_id(id));
+            assert!(
+                record.label.starts_with("#52 Guide stop "),
+                "{}",
+                record.label
+            );
+        }
+    }
+
     fn answer(value: Value) -> Answer {
         serde_json::from_value(value).expect("an answer")
     }
