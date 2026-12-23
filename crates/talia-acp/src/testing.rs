@@ -306,6 +306,16 @@ impl ProcessControl for Control {
         }
     }
 
+    fn gone(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send>> {
+        let (killed, left) = (self.killed.clone(), self.left.clone());
+        Box::pin(async move {
+            tokio::select! {
+                () = killed.cancelled() => {}
+                () = left.cancelled() => {}
+            }
+        })
+    }
+
     async fn stderr_tail(&self) -> String {
         String::new()
     }
@@ -401,6 +411,8 @@ impl Spawner for Agent {
 /// An agent without peculiarities, but for those a test asks for.
 #[derive(Clone, Default)]
 pub struct Plain {
+    /// What is started; without one a program that nobody has.
+    pub command: Option<Command>,
     pub restarts_after_interrupt: bool,
     pub steers_with_prompt: bool,
     pub cancels_resumed_work: bool,
@@ -476,12 +488,12 @@ impl Flavor for Plain {
     async fn start(&self, _session: &OpenSession, cwd: &str) -> Result<Start, AcpError> {
         Ok(Start {
             keep: None,
-            command: Command {
+            command: self.command.clone().unwrap_or_else(|| Command {
                 program: "plain".to_owned(),
                 args: Vec::new(),
                 env: Default::default(),
                 cwd: Some(cwd.into()),
-            },
+            }),
             auth_method: None,
             authenticate_eagerly: false,
             client_info: json!({"name": "test", "version": "0"}),
@@ -597,6 +609,7 @@ fn adapter_asking(
         attachments_dir: "/nowhere".into(),
         mcp,
         continuations,
+        scopes: Default::default(),
     };
     Instance(AcpAdapter::new(read(json!("plain")), flavor, host))
 }
