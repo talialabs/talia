@@ -133,6 +133,8 @@ pub struct State {
     /// What the setup waits for.
     pub configuring: Option<Configure>,
     pub checking: bool,
+    /// The host whose tools were asked to start again.
+    pub retrying: Option<String>,
     /// The list's "Float over chat": a device that is opened goes over the chat.
     pub float_over: bool,
     pub menu: Option<MenuOf>,
@@ -499,6 +501,21 @@ impl Main {
         self.devices.checking = true;
         self.call(devices::list_again(), move |main, answer| {
             main.devices.checking = false;
+            if let Err(refusal) = answer {
+                main.device_failed(&thread, refusal);
+            }
+        });
+    }
+
+    /// Starts a host's tools again, after they failed.
+    pub fn retry_device_host(&mut self, host: &str) {
+        if self.devices.retrying.is_some() {
+            return;
+        }
+        self.devices.retrying = Some(host.to_owned());
+        let thread = self.thread_id().unwrap_or_default().to_owned();
+        self.call(devices::retry(host), move |main, answer| {
+            main.devices.retrying = None;
             if let Err(refusal) = answer {
                 main.device_failed(&thread, refusal);
             }

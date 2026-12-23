@@ -26,10 +26,19 @@ const PAD: f32 = 12.0;
 pub fn view(look: &Look, main: &Main, tab: Option<&DeviceTab>) -> El {
     let mut layer = Vec::new();
     let content = content(look, main, tab, &mut layer);
+    // The setup shows them inside itself.
+    let updates = main.devices.service.as_ref();
+    let updates = updates.filter(|service| service.onboarded && service.status != Status::Disabled);
     col()
         .grow(1.0)
         .min_h(0.0)
         .w_full()
+        .children(updates.map(|service| {
+            col()
+                .w_full()
+                .gap(8.0)
+                .children(host_updates(look, main, service))
+        }))
         .child(content)
         .children(layer)
 }
@@ -180,6 +189,68 @@ fn alert(look: &Look, words: &str, key: &'static str, press: impl Fn(&mut Main) 
 
 // The setup, before anything is shown.
 
+/// The hosts whose tools are being installed or started, or failed to (`DeviceHostUpdates`).
+fn host_updates(look: &Look, main: &Main, service: &Service) -> Vec<El> {
+    let mut boxes = Vec::new();
+    if service.status == Status::Disabled {
+        return boxes;
+    }
+    for host in &service.hosts {
+        let Some(state) = service.host_states.get(&host.id) else {
+            continue;
+        };
+        let (failed, words) = match state.status {
+            Status::Failed => (true, "Device support could not start."),
+            Status::Installing => (false, "Installing device tools…"),
+            Status::Starting => (false, "Starting device tools…"),
+            _ => continue,
+        };
+        let words = state.detail.clone().unwrap_or_else(|| words.to_owned());
+        let again = (failed && service.offers.host_retry).then(|| {
+            let id = host.id.clone();
+            let mine = main.devices.retrying.as_ref() == Some(&host.id);
+            button(
+                look,
+                if mine { "Retrying…" } else { "Retry" },
+                ButtonVariant::Neutral,
+                main.devices.retrying.is_some(),
+                move |main| main.retry_device_host(&id),
+            )
+            .key(format!("device-host-retry:{}", host.id))
+        });
+        boxes.push(
+            row()
+                .key(format!("device-host-update:{}", host.id))
+                .role(if failed { "alert" } else { "status" })
+                .label(format!("{}: {words}", host.label))
+                .w_full()
+                .gap(12.0)
+                .px(12.0)
+                .py(8.0)
+                .items_center()
+                .radius(8.0)
+                .fill(look.card)
+                .border(1.0, look.edge)
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .child(strong(look, host.label.clone()))
+                        .child(muted(look, words))
+                        .children(failed.then(|| {
+                            muted(
+                                look,
+                                "Check the host connection and network access, then retry. Your \
+                                 device settings are saved.",
+                            )
+                        })),
+                )
+                .children(again),
+        );
+    }
+    boxes
+}
+
 fn setup(look: &Look, main: &Main, service: &Service) -> El {
     let step = main.devices.step.min(2);
     let enabled = service.status != Status::Disabled;
@@ -216,7 +287,7 @@ fn setup(look: &Look, main: &Main, service: &Service) -> El {
     let local_missing = service.hosts.iter().any(|host| {
         host.kind == HostKind::Local && !host.platforms.iter().any(|one| one.available)
     });
-    let mut body = Vec::new();
+    let mut body = host_updates(look, main, service);
     if step == 0 {
         body.push(strong(look, "Enable the device hub"));
         let switch = switch(look, "Enable device hub", enabled, locked, move |main| {
