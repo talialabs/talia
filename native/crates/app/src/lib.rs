@@ -171,6 +171,7 @@ mod pasted_view;
 pub mod pdf;
 pub mod pdf_scenes;
 mod pdf_view;
+mod pin_view;
 pub mod plan;
 mod preferences_scenes;
 mod preferences_view;

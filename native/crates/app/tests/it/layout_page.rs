@@ -1,6 +1,6 @@
 //! Settings › Layout: each choice is made, seen in the panes, and is there at the next start.
 
-use rune::{Key, KeyEvent, Mods, Runtime};
+use rune::{Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime};
 use std::path::Path;
 use talia_native::app::App;
 use talia_native::app::right::Surface;
@@ -9,7 +9,8 @@ use talia_native_client::Store;
 use talia_native_client::layout_prefs::{
     NewTabPosition, OpensOn, SidePanePlacement, TerminalPlacement,
 };
-use talia_native_client::layout_template::{PaneKind, Path as PanePath, Template};
+use talia_native_client::layout_template::{Drop, PaneKind, Path as PanePath, Template};
+use talia_native_client::tabs::Direction;
 use talia_native_testing::Home;
 
 use crate::window::main_of;
@@ -296,4 +297,120 @@ fn size_of(path: PanePath) -> impl Fn(&Runtime<App>) -> f64 {
         let template = main_of(runtime).layout_prefs().template;
         template.pane(path).expect("the pane").size
     }
+}
+
+/// Where the element of this key is drawn.
+fn rect(runtime: &Runtime<App>, key: &str) -> Option<[f32; 4]> {
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| one.path.ends_with(key));
+    found.map(|one| one.rect)
+}
+
+/// A point of an element, by its share of the width and the height.
+fn point(runtime: &Runtime<App>, key: &str, across: f32, down: f32) -> [f32; 2] {
+    let [x, y, w, h] = rect(runtime, key).unwrap_or_else(|| panic!("no {key}"));
+    [x + w * across, y + h * down]
+}
+
+/// Pressed and moved as a hand does it, the button still held.
+fn hold(runtime: &mut Runtime<App>, from: [f32; 2], to: [f32; 2]) {
+    runtime.pointer_move(from[0], from[1]);
+    runtime.pointer_down(from[0], from[1]);
+    settle(runtime);
+    let middle = [(from[0] + to[0]) / 2.0, (from[1] + to[1]) / 2.0];
+    for [x, y] in [middle, to] {
+        runtime.pointer_move(x, y);
+        settle(runtime);
+    }
+}
+
+fn let_go(runtime: &mut Runtime<App>, [x, y]: [f32; 2]) {
+    runtime.pointer_up(x, y);
+    settle(runtime);
+}
+
+fn escape(runtime: &mut Runtime<App>) {
+    for pressed in [true, false] {
+        runtime.physical_input(PhysicalInput::Key {
+            key: PhysicalKeyCode::Escape,
+            mods: Mods::default(),
+            pressed,
+            repeat: false,
+            text: None,
+            consumed_mods: Mods::default(),
+        });
+    }
+    settle(runtime);
+}
+
+#[test]
+fn a_line_of_the_picture_is_dragged_and_a_chip_let_go_in_a_pane() {
+    let home = Home::new();
+    let folder = home.path();
+    let mut runtime = kept(folder);
+    page(&mut runtime);
+    let first = size_of(PanePath { column: 0, pane: 0 });
+    let before = first(&runtime);
+
+    // The line between chat and terminal, taken and moved up.
+    let from = point(&runtime, "layout-divider-0", 0.5, 0.5);
+    let to = [from[0], from[1] - 50.0];
+    hold(&mut runtime, from, to);
+    assert!(rect(&runtime, "layout-readout").is_some());
+    assert!((first(&runtime) - before).abs() < 0.001, "kept when let go");
+    let_go(&mut runtime, to);
+    let after = first(&runtime);
+    assert!(after < before - 0.1, "{before} {after}");
+    assert!(rect(&runtime, "layout-readout").is_none());
+
+    // A chip let go at the left side of the terminal splits it.
+    let dragged = main_of(&runtime).layout_prefs().template;
+    let from = point(&runtime, "layout-chip-files", 0.5, 0.5);
+    let to = point(&runtime, "layout-pane-0-1", 0.2, 0.5);
+    hold(&mut runtime, from, to);
+    let said = rect(&runtime, "layout-drop");
+    assert!(said.is_some(), "where it would go is shown");
+    let_go(&mut runtime, to);
+    let at = Drop::Split(PanePath { column: 0, pane: 1 }, Direction::Left);
+    let expected = dragged.dropped(at, PaneKind::Files);
+    assert_eq!(main_of(&runtime).layout_prefs().template, expected);
+
+    drop(runtime);
+    let runtime = kept(folder);
+    assert_eq!(main_of(&runtime).layout_prefs().template, expected);
+}
+
+#[test]
+fn escape_gives_up_a_drag_of_the_picture() {
+    let home = Home::new();
+    let mut runtime = kept(home.path());
+    page(&mut runtime);
+
+    let from = point(&runtime, "layout-divider-0", 0.5, 0.5);
+    let to = [from[0], from[1] - 50.0];
+    hold(&mut runtime, from, to);
+    assert!(rect(&runtime, "layout-readout").is_some());
+    escape(&mut runtime);
+    assert!(rect(&runtime, "layout-readout").is_none());
+    let_go(&mut runtime, to);
+    assert_eq!(
+        main_of(&runtime).layout_prefs().template,
+        Template::default()
+    );
+
+    let from = point(&runtime, "layout-chip-files", 0.5, 0.5);
+    let to = point(&runtime, "layout-pane-0-1", 0.2, 0.5);
+    hold(&mut runtime, from, to);
+    assert!(rect(&runtime, "layout-drop").is_some());
+    escape(&mut runtime);
+    assert!(rect(&runtime, "layout-drop").is_none());
+    let_go(&mut runtime, to);
+    assert_eq!(
+        main_of(&runtime).layout_prefs().template,
+        Template::default()
+    );
+    assert!(
+        rect(&runtime, "layout-pane-0-1").is_some(),
+        "the page stays"
+    );
 }
