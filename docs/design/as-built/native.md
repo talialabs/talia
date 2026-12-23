@@ -82,6 +82,19 @@ reading only).
   its diff.
 - Of several open links the web names the top of a stack; here the newest wins.
 
+## Pages, and usage
+
+`app/src/app/pages.rs` and `pages_view.rs`: a page is opened from the foot of
+the sidebar. `client/src/usage.rs` sums one environment's answer and words the
+numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
+`app/src/usage_view.rs` and `usage_chart.rs` draw the sheet and its chart.
+
+- The web asks which agents may be read before it shows anything; the answer is
+  saved on the server as each provider's `usageAccess`.
+- The web opens on its Limits tab; the native app has none yet and opens on Cost.
+- Not built: Limits, the filter of providers, a model's dialog, model prices,
+  several environments, keeping the chosen period and metric across starts.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).
