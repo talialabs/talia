@@ -55,6 +55,7 @@ pub(super) fn denied(refusal: &Refusal) -> bool {
 pub struct Beside {
     pub thread: Arc<ThreadView>,
     pub changes: Option<Changes>,
+    pub no_repository: bool,
     pub details: Arc<HashMap<String, Arc<Detail>>>,
 }
 
@@ -132,9 +133,11 @@ impl Worker {
     pub(super) fn publish_threads(&self) {
         let mut all: HashMap<String, Beside> = { self.threads.iter() }
             .map(|one| {
+                let checkout = self.checkout_of(one.fold.id());
                 let shown = Beside {
                     thread: Arc::clone(&one.shown),
-                    changes: self.changes_of(one.fold.id()),
+                    changes: checkout.and_then(Checkout::changes),
+                    no_repository: checkout.is_some_and(|one| one.no_repository),
                     details: Arc::clone(&one.printed),
                 };
                 (one.fold.id().to_owned(), shown)
@@ -142,6 +145,7 @@ impl Worker {
             .collect();
         let front = self.front.as_ref().and_then(|id| all.remove(id));
         self.publish(|view| {
+            view.no_repository = front.as_ref().is_some_and(|front| front.no_repository);
             let (thread, changes, details) = match front {
                 Some(front) => (Some(front.thread), front.changes, front.details),
                 None => (None, None, Arc::default()),
@@ -161,10 +165,9 @@ impl Worker {
         (!row.cwd.is_empty()).then(|| row.cwd.clone())
     }
 
-    fn changes_of(&self, thread: &str) -> Option<Changes> {
+    fn checkout_of(&self, thread: &str) -> Option<&Checkout> {
         let cwd = self.cwd_of(thread)?;
-        let checkout = self.checkouts.iter().find(|one| one.cwd == cwd)?;
-        checkout.changes()
+        self.checkouts.iter().find(|one| one.cwd == cwd)
     }
 
     /// The socket is gone, and what was under way on it.
@@ -246,6 +249,7 @@ impl Worker {
                 revision: String::new(),
                 preview: None,
                 status: None,
+                no_repository: false,
             });
         }
         if changed {

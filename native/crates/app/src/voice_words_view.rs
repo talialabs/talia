@@ -1,12 +1,14 @@
-//! "Your dictionary" and how speech is taken on Settings → Voice.
+//! The dictionaries and how speech is taken on Settings → Voice.
 
 use rune::{El, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, TextArea, TextInput};
 use talia_native_client::dictation::vocabulary::{ALIASES, Word, added};
 use talia_native_client::dictation::{Provider, Shortcut, VoiceDevice, Way};
 
+use crate::app::dictation::{Book, SHARED_WORDS};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::preferences_view::{source, way_back};
 use crate::settings_page::{card, setting, switch};
 
 fn button(look: &Look, label: &str, off: bool, press: impl Fn(&mut App) + 'static) -> El {
@@ -26,9 +28,18 @@ fn field(edit: &rune::TextEdit, label: &str, placeholder: &str) -> TextInput {
         .text_style(SMALL)
 }
 
-fn word(look: &Look, main: &Main, one: &Word) -> El {
+/// The element keys of a dictionary, apart from the other's.
+fn prefix(book: Book) -> &'static str {
+    match book {
+        Book::Device => "",
+        Book::Shared => "shared-",
+    }
+}
+
+fn word(look: &Look, main: &Main, book: Book, one: &Word, off: bool) -> El {
     let term = one.term.clone();
-    let alias = main.typed_alias().filter(|alias| alias.0 == one.term);
+    let mine = prefix(book);
+    let alias = main.typed_alias(book).filter(|alias| alias.0 == one.term);
     let open = alias.is_some();
     let top = {
         let (opened, removed) = (term.clone(), term.clone());
@@ -42,46 +53,48 @@ fn word(look: &Look, main: &Main, one: &Word) -> El {
                     .grow(1.0),
             )
             .children((one.aliases.len() < ALIASES).then(|| {
-                button(look, "Alias", false, |_| {})
+                button(look, "Alias", off, |_| {})
                     .on_press(move |app: &mut App, tx: &mut Tx| {
                         if let Some(main) = app.main_mut() {
-                            main.alias_word((!open).then(|| opened.clone()));
+                            main.alias_word(book, (!open).then(|| opened.clone()));
                             if !open {
-                                tx.focus("voice-alias", false);
+                                tx.focus(format!("voice-{mine}alias"), false);
                             }
                         }
                     })
-                    .key(format!("alias:{term}"))
-                    .label(format!("Add alias for {term}"))
+                    .key(format!("{mine}alias:{term}"))
+                    .label(format!("Add an alias for {term}"))
             }))
             .child(
-                button(look, "Remove", false, move |app| app.remove_word(&removed))
-                    .key(format!("remove-word:{term}"))
-                    .label(format!("Remove {term}")),
+                button(look, "Remove", off, move |app| {
+                    app.remove_word(book, &removed);
+                })
+                .key(format!("{mine}remove-word:{term}"))
+                .label(format!("Remove {term}")),
             )
     };
     let heard = (!one.aliases.is_empty()).then(|| {
-        text(format!("Also heard as: {}", one.aliases.join(", ")))
+        text(format!("\u{2190} {}", one.aliases.join(", ")))
             .font(TINY)
             .color(look.muted)
             .wrap()
     });
-    let typing = alias.map(|(_, edit)| {
-        field(edit, &format!("Alias of {term}"), "How it is heard")
-            .on_edit(|app: &mut App| match &mut app.screen {
-                Screen::Main(main) => match main.alias_field() {
+    let typing = alias.filter(|_| !off).map(|(_, edit)| {
+        field(edit, &format!("Alias for {term}"), "Misspelling")
+            .on_edit(move |app: &mut App| match &mut app.screen {
+                Screen::Main(main) => match main.alias_field(book) {
                     Some(field) => field,
                     None => &mut app.nowhere,
                 },
                 Screen::Pairing(_) => &mut app.nowhere,
             })
-            .on_submit(|app: &mut App, _: &mut Tx| app.add_alias())
+            .on_submit(move |app: &mut App, _: &mut Tx| app.add_alias(book))
             .build(&look.kit)
-            .key("voice-alias")
+            .key(format!("voice-{mine}alias"))
             .autofocus()
     });
     col()
-        .key(format!("word:{term}"))
+        .key(format!("{mine}word:{term}"))
         .px(16.0)
         .py(8.0)
         .gap(4.0)
@@ -90,43 +103,113 @@ fn word(look: &Look, main: &Main, one: &Word) -> El {
         .children(typing)
 }
 
-fn dictionary(look: &Look, main: &Main) -> El {
-    let words = &main.voice_device().words;
-    let typed = main.typed_word();
-    let off = added(words, &typed.text).is_none();
-    let entry = field(
-        typed,
-        "Add words to your dictionary",
-        "Add words, separated by commas",
-    )
-    .on_edit(|app: &mut App| match &mut app.screen {
-        Screen::Main(main) => main.word_field(),
-        Screen::Pairing(_) => &mut app.nowhere,
-    })
-    .on_submit(|app: &mut App, _: &mut Tx| app.add_words())
-    .build(&look.kit)
-    .key("voice-word");
+/// A dictionary as a card: what it is, the field of new words, and a row for each word.
+/// `from` stands beside its title; `locked` says why nothing of it can be changed now.
+fn dictionary(
+    look: &Look,
+    main: &Main,
+    book: Book,
+    (title, about): (&str, String),
+    from: Vec<El>,
+    locked: Option<&'static str>,
+) -> El {
+    let words = main.dictionary_words(book);
+    let mine = prefix(book);
+    let typed = main.typed_word(book);
+    let off = locked.is_some() || added(&words, &typed.text).is_none();
+    let label = match book {
+        Book::Device => "Add a word or phrase to your dictionary",
+        Book::Shared if main.settings_scope().is_some() => {
+            "Add a word or phrase to the project dictionary"
+        }
+        Book::Shared => "Add a word or phrase to the shared dictionary",
+    };
+    let entry = field(typed, label, "Add words, separated by commas")
+        .on_edit(move |app: &mut App| match &mut app.screen {
+            Screen::Main(main) => main.word_field(book),
+            Screen::Pairing(_) => &mut app.nowhere,
+        })
+        .on_submit(move |app: &mut App, _: &mut Tx| app.add_words(book))
+        .build(&look.kit)
+        .key(format!("voice-{mine}word"));
     let add = col()
         .px(16.0)
         .py(14.0)
         .gap(8.0)
-        .child(text("Your dictionary").font(TITLE).color(look.text))
-        .child(
-            text("Names and terms to spell your way, saved on this device.")
-                .font(TINY)
-                .color(look.muted)
-                .wrap(),
-        )
         .child(
             row()
                 .gap(8.0)
                 .items_center()
+                .child(
+                    text(title.to_owned())
+                        .font(TITLE)
+                        .color(look.text)
+                        .grow(1.0),
+                )
+                .children(from),
+        )
+        .child(text(about).font(TINY).color(look.muted).wrap())
+        .children(locked.map(|why| text(why).font(TINY).color(look.muted).wrap()))
+        .child(
+            row()
+                .key(format!("voice-{mine}entry"))
+                .gap(8.0)
+                .items_center()
                 .child(col().grow(1.0).min_w(0.0).child(entry))
-                .child(button(look, "Add", off, App::add_words).key("voice-word-add")),
+                .child(
+                    button(look, "Add", off, move |app| app.add_words(book))
+                        .key(format!("voice-{mine}word-add")),
+                ),
         );
     let mut rows = vec![add];
-    rows.extend(words.iter().map(|one| word(look, main, one)));
-    card(look, rows).key("voice-words")
+    let locked = locked.is_some();
+    rows.extend(words.iter().map(|one| word(look, main, book, one, locked)));
+    card(look, rows).key(format!("voice-{mine}words"))
+}
+
+fn own(look: &Look, main: &Main) -> El {
+    let locked = main
+        .settings_scope()
+        .map(|_| "Saved on this device. Select All projects to change it.");
+    let about = "Names and terms to spell your way, saved on this device.".to_owned();
+    let heading = ("Your dictionary", about);
+    dictionary(look, main, Book::Device, heading, Vec::new(), locked)
+}
+
+/// The words everyone dictates with on this server, or in the project whose settings these are.
+/// Not drawn while they are not read.
+fn shared(look: &Look, main: &Main) -> Option<El> {
+    main.shared_words()?;
+    let project = main.settings_scope().map(|id| {
+        let found = main.view.shell.projects.iter().find(|one| one.id == id);
+        found.map_or("this project", |one| one.title.as_str())
+    });
+    let (title, about) = match project {
+        Some(name) => (
+            "Project dictionary",
+            format!("Used by everyone who dictates in {name}."),
+        ),
+        None => (
+            "Shared dictionary",
+            "Used by everyone who dictates on this environment.".to_owned(),
+        ),
+    };
+    let locked = (!main.can_change_words(Book::Shared))
+        .then_some("Reconnect the selected environment to change this setting.");
+    // Where a project's list comes from, and the way back from its own.
+    let reset = (SHARED_WORDS, "Reset to inherited value");
+    let back = way_back(
+        look,
+        main,
+        "speech-project-dictionary",
+        reset,
+        false,
+        |_| {},
+    );
+    let from = source(look, main, SHARED_WORDS).into_iter().chain(back);
+    let heading = (title, about);
+    let from = from.collect();
+    Some(dictionary(look, main, Book::Shared, heading, from, locked))
 }
 
 fn toggle(
@@ -310,7 +393,8 @@ pub fn section(look: &Look, main: &Main) -> Option<El> {
             .key("voice-taking")
             .gap(12.0)
             .child(shortcut(look, main))
-            .child(dictionary(look, main))
+            .child(own(look, main))
+            .children(shared(look, main))
             .children(recognition(look, main))
             .child(cleanup(look, main))
     })

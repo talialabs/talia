@@ -8,7 +8,7 @@ use talia_native_client::many;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::look::{Look, TINY, TINY_MEDIUM};
-use crate::{agent_sign, icons, model_picker_view};
+use crate::{agent_sign, icons, model_picker_view, pane_view};
 
 /// The words of an access mode.
 fn access_words(mode: &str) -> &'static str {
@@ -74,7 +74,7 @@ fn opens(
                 main.open_menu_of(side.as_deref(), menu);
                 // The list of models is searched at once.
                 if main.menu() == Some(Menu::Model) {
-                    tx.focus_when_shown(model_picker_view::SEARCH, false);
+                    pane_view::focus(main, tx, model_picker_view::SEARCH);
                 }
             }
         })

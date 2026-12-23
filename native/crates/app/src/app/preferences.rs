@@ -47,7 +47,12 @@ struct Draft {
 }
 
 /// The pages that have the picker of a project in their head.
-pub const SCOPED_PAGES: &[Page] = &[Page::Threads, Page::Browser, Page::SourceControl];
+pub const SCOPED_PAGES: &[Page] = &[
+    Page::Threads,
+    Page::Browser,
+    Page::SourceControl,
+    Page::Voice,
+];
 
 /// What a typed setting's value says in its field.
 fn words(value: &Value) -> String {
@@ -145,6 +150,7 @@ impl Main {
         self.commit_typed();
         self.preferences.scope = project;
         self.preferences.fields.clear();
+        self.wipe_shared_words();
         self.sync_fields();
     }
 
@@ -154,6 +160,7 @@ impl Main {
         self.preferences.fields.clear();
         self.leave_profile_question();
         self.snooze_options.leave();
+        self.keep_settings();
     }
 
     /// The server's settings, with the projects' entries that are on their way.

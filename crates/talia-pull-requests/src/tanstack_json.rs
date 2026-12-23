@@ -56,6 +56,13 @@ pub(crate) struct AutoMerge {
     pub method: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+pub(crate) struct Label {
+    pub name: String,
+    pub color: Option<String>,
+    pub description: Option<String>,
+}
+
 /// A pull request read by itself.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
