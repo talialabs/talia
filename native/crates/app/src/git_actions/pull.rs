@@ -237,17 +237,19 @@ fn loaded(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
         .w_full()
         .gap(14.0)
         .children(error)
-        .child(head)
+        .child(head.key("pull-head"))
+        // By key: each of these appears above the ones below it.
         .children(page.pushed.then(|| {
             text("New commits were pushed.")
+                .key("pull-pushed")
                 .font(SMALL)
                 .color(look.waiting)
                 .wrap()
                 .role("status")
         }))
-        .children(merging(look, main, page, detail))
-        .child(checks(look, &detail.checks))
-        .child(description)
+        .children(merging(look, main, page, detail).map(|merging| merging.key("pull-merging")))
+        .child(checks(look, &detail.checks).key("pull-checks"))
+        .child(description.key("pull-description"))
         .child(conversation(look, page))
 }
 
@@ -292,8 +294,10 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
     }
     let methods = detail.merge_methods();
     if methods.len() > 1 {
+        // By key: the methods come once the stack is known, above the button.
         card = card.child(
             row()
+                .key("pull-methods")
                 .role("radiogroup")
                 .label("Merge method")
                 .gap(6.0)
@@ -352,7 +356,7 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
                 main.disarm_pulls();
             }
         });
-    Some(card.child(row().child(merge)))
+    Some(card.child(row().key("pull-merge-row").child(merge)))
 }
 
 fn checks(look: &Look, checks: &[Check]) -> El {

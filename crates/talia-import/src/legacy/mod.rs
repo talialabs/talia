@@ -62,6 +62,15 @@ const NUMBERED_MESSAGE: &str = "
   FROM projection_thread_messages AS message
   WHERE message.thread_id = ?1";
 
+/// How many threads a server that starts on this database will convert.
+pub(crate) fn unconverted(conn: &Connection) -> Result<i64, talia_store::Error> {
+    let sql = format!(
+        "SELECT COUNT(*) FROM projection_threads AS thread
+         WHERE thread.deleted_at IS NULL AND {UNSHELLED}"
+    );
+    Ok(conn.query_row(&sql, [], |row| row.get(0))?)
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error(transparent)]
