@@ -390,24 +390,30 @@ fn a_thread_that_grows_too_large_is_not_kept_and_its_copy_goes() {
     let (_folder, store, session) = saved();
     let mut keeper = Keeper::new(store.clone(), &session);
     keeper.opened(Some("t"));
-    keeper.thread_item(&raw(stream()[0].clone()));
-    keeper.thread_changed(true);
+    keeper.thread_item("t", &raw(stream()[0].clone()));
+    keeper.thread_changed("t", true);
     written(&mut keeper);
     let place = Place::new(store, &session);
     assert!(record::read(&place, "t").is_some());
 
     let large = "x".repeat(record::LIMIT);
-    keeper.thread_item(&raw(event(11, "turn-item.updated", answer(&large, false))));
-    keeper.thread_changed(true);
+    keeper.thread_item(
+        "t",
+        &raw(event(11, "turn-item.updated", answer(&large, false))),
+    );
+    keeper.thread_changed("t", true);
     written(&mut keeper);
     assert!(place.thread("t").is_none(), "the older copy goes");
     // Nothing is held of it until a snapshot that is small enough.
-    keeper.thread_item(&raw(event(12, "turn-item.updated", answer("Done", false))));
-    keeper.thread_changed(true);
+    keeper.thread_item(
+        "t",
+        &raw(event(12, "turn-item.updated", answer("Done", false))),
+    );
+    keeper.thread_changed("t", true);
     written(&mut keeper);
     assert!(place.thread("t").is_none());
-    keeper.thread_item(&raw(snapshot_of_text("Do it again")));
-    keeper.thread_changed(true);
+    keeper.thread_item("t", &raw(snapshot_of_text("Do it again")));
+    keeper.thread_changed("t", true);
     written(&mut keeper);
     assert!(record::read(&place, "t").is_some());
 }
@@ -473,25 +479,48 @@ fn an_archived_thread_that_comes_back_is_kept_again() {
     let mut keeper = Keeper::new(store.clone(), &session);
     let place = Place::new(store, &session);
     let list = |index: usize| raw(list_items()[index].clone());
-    assert!(!keeper.list_item(&list(0)));
+    assert_eq!(keeper.list_item(&list(0)), None);
     keeper.opened(Some("one"));
-    keeper.thread_item(&raw(stream()[0].clone()));
-    keeper.thread_changed(true);
+    keeper.thread_item("one", &raw(stream()[0].clone()));
+    keeper.thread_changed("one", true);
     written(&mut keeper);
     assert!(record::read(&place, "one").is_some());
 
     let archived = json!({"kind": "thread.removed", "sequence": 20, "location": "active",
         "threadId": "one"});
-    assert!(!keeper.list_item(&raw(archived)));
+    assert_eq!(keeper.list_item(&raw(archived)), None);
     written(&mut keeper);
     assert!(place.thread("one").is_none());
     let back = json!({"kind": "thread.updated", "sequence": 21, "location": "active",
         "thread": thread("one", "First")});
-    assert!(keeper.list_item(&raw(back)), "asked for whole");
-    keeper.thread_item(&raw(stream()[0].clone()));
-    keeper.thread_changed(true);
+    let whole = keeper.list_item(&raw(back));
+    assert_eq!(whole.as_deref(), Some("one"), "asked for whole");
+    keeper.thread_item("one", &raw(stream()[0].clone()));
+    keeper.thread_changed("one", true);
     written(&mut keeper);
     assert!(record::read(&place, "one").is_some());
+}
+
+#[test]
+fn two_followed_threads_are_kept_each_for_itself() {
+    let (_folder, store, session) = saved();
+    let mut keeper = Keeper::new(store.clone(), &session);
+    let place = Place::new(store, &session);
+    keeper.opened(["one", "two"]);
+    for id in ["one", "two"] {
+        keeper.thread_item(id, &raw(stream()[0].clone()));
+        // A turn runs, so that only leaving the thread writes it.
+        keeper.thread_changed(id, false);
+    }
+    assert_eq!(keeper.due(), None);
+    keeper.opened(["two"]);
+    let (done, waits) = std::sync::mpsc::channel();
+    keeper.writer.send(Job::Written(done));
+    waits.recv().unwrap();
+    assert!(place.thread("one").is_some(), "the one that was left");
+    assert!(place.thread("two").is_none(), "the other goes on");
+    written(&mut keeper);
+    assert!(place.thread("two").is_some());
 }
 
 #[test]

@@ -87,12 +87,12 @@ async fn checks_stand_for_a_while_and_runs_are_asked_conditionally() -> anyhow::
     fake.server
         .handle(replaying("the checks of one with runs that wait")?);
     let shells: Arc<dyn ProjectShells> = Arc::new(Projects(vec![project("app", "Acme/App")?]));
-    let listing = Listing::new(
+    let listing = Arc::new(Listing::new(
         fake.github(),
         git_driver(fake.dir.path()),
         Want::ready(shells),
         Arc::new(fake.clock.clone()),
-    );
+    ));
     let input = json!({ "projectId": "app", "repository": "Acme/App", "number": 7 });
 
     let detail = listing
@@ -147,12 +147,12 @@ async fn what_a_login_is_refused_is_not_asked_for_again() -> anyhow::Result<()> 
     fake.server
         .handle(replaying("neither the checks nor a requested team")?);
     let shells: Arc<dyn ProjectShells> = Arc::new(Projects(vec![project("app", "Acme/App")?]));
-    let listing = Listing::new(
+    let listing = Arc::new(Listing::new(
         fake.github(),
         git_driver(fake.dir.path()),
         Want::ready(shells),
         Arc::new(fake.clock.clone()),
-    );
+    ));
     let input = json!({ "projectId": "app", "repository": "Acme/App", "number": 7 });
     let cores = |fake: &Fake| {
         let seen = fake.server.take_seen();
@@ -196,12 +196,12 @@ async fn what_is_asked_for_at_once_is_read_once() -> anyhow::Result<()> {
     fake.server
         .handle(replaying("the checks of one with runs that wait")?);
     let shells: Arc<dyn ProjectShells> = Arc::new(Projects(vec![project("app", "Acme/App")?]));
-    let listing = Listing::new(
+    let listing = Arc::new(Listing::new(
         fake.github(),
         git_driver(fake.dir.path()),
         Want::ready(shells),
         Arc::new(fake.clock.clone()),
-    );
+    ));
     let input = json!({ "projectId": "app", "repository": "Acme/App", "number": 7 });
 
     let (detail, checks, again) = tokio::join!(
@@ -226,12 +226,12 @@ async fn a_failed_read_gives_what_was_seen_last_unless_told_not_to() -> anyhow::
     fake.server
         .handle(replaying("the checks of one with runs that wait")?);
     let shells: Arc<dyn ProjectShells> = Arc::new(Projects(vec![project("app", "Acme/App")?]));
-    let listing = Listing::new(
+    let listing = Arc::new(Listing::new(
         fake.github(),
         git_driver(fake.dir.path()),
         Want::ready(shells),
         Arc::new(fake.clock.clone()),
-    );
+    ));
     let input = json!({ "projectId": "app", "repository": "Acme/App", "number": 7 });
     let first = listing
         .detail(&input)
