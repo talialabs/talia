@@ -276,7 +276,7 @@ impl WorkflowRuns for Workflows {
         answered_by: Option<String>,
     ) -> Result<SignalDelivery, WorkflowRefusal> {
         // An id the server made is not one a recording can hold.
-        let made = id.len() == 36 && id.bytes().all(|c| c == b'-' || c.is_ascii_hexdigit());
+        let made = id.starts_with("v4-");
         let id = if made { "<new>" } else { id };
         self.ask(json!(["signal", address, value, id, answered_by]));
         Ok(if address.get("channel").is_some() {
