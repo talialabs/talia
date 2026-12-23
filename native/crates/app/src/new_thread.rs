@@ -243,10 +243,13 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
     });
     let branch = (own && draft.is_repo()).then(|| {
         let name = starts_view::branch_name(draft);
+        let chosen = draft.base().map(|base| base.name.as_str());
+        let copies = crate::small_menu_view::branch(chosen.unwrap_or_default());
         match mode {
             Mode::Worktree => button("base-branch", Menu::Base, name, draft.branch_words()),
             Mode::Checkout => button("branch", Menu::Base, name, draft.branch_words()),
         }
+        .on_secondary_press(copies)
     });
     let line = row()
         .key("strip-line")

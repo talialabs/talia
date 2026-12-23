@@ -145,6 +145,7 @@ pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
 pub mod sign_in;
+pub mod small_menu;
 pub mod snapshot;
 pub(crate) mod snapshot_keys;
 pub mod snapshot_settings;
@@ -480,6 +481,7 @@ pub struct Main {
     pub comment_help: comment_help::State,
     pub issue_links: issue_links::State,
     pub links: links::State,
+    pub(crate) small_menu: Option<small_menu::Open>,
     pub thread_pulls: thread_pulls::State,
     pub handoff: handoff::State,
     families: families::State,
@@ -757,7 +759,7 @@ impl App {
         let looks = match &self.theme_editor {
             Some(editor) => {
                 let (colors, only) = editor.preview();
-                Look::preview(device, colors, only)
+                Look::preview(device, colors, only, editor.syntax())
             }
             None => Look::both(device),
         };
@@ -1320,6 +1322,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.about_tick();
     changed |= app.files_tick_all(now, tx);
     changed |= alerts::tick(app, now, tx);
+    // Once, with the server that has the keyboard in front: never from one on the window to the next.
+    app.bring_notices();
     changed |= app.each_on_window(|app| notices::poll(app, now, tx));
     changed |= app.step_adding();
     changed |= app.step_sharing();
@@ -1571,6 +1575,7 @@ impl Main {
             comment_help: comment_help::State::default(),
             issue_links: issue_links::State::default(),
             links: links::State::default(),
+            small_menu: None,
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),
             families: families::State::default(),
