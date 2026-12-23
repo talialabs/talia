@@ -6,6 +6,7 @@ use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
 
 mod access;
+mod actions;
 mod activity;
 mod alerts;
 mod appearance;

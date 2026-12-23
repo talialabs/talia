@@ -929,6 +929,7 @@ impl Main {
         self.watch_workspace();
         self.sync_browser();
         self.sync_devices();
+        self.follow_action_form();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.

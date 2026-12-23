@@ -22,6 +22,7 @@ use talia_native_client::vcs::Changes;
 use talia_native_client::wire::ContextUsage;
 use talia_native_client::{Action, Event, RunView, View, wire};
 
+use crate::actions_scenes;
 use crate::alerts_scenes;
 use crate::app::places::Step;
 use crate::app::right::Surface;
@@ -407,6 +408,14 @@ const FIRST: &[(&str, Scene)] = &[
     ("remove-project-dark", |app| a_project(app, true, true)),
     ("models", two_accounts),
     ("actions", |app| actions(app, false)),
+    ("actions-menu", |app| actions_scenes::menu(app, false)),
+    ("actions-menu-dark", |app| actions_scenes::menu(app, true)),
+    ("actions-edit", |app| actions_scenes::edit(app, false)),
+    ("actions-edit-dark", |app| actions_scenes::edit(app, true)),
+    ("actions-delete", |app| actions_scenes::delete(app, false)),
+    ("actions-delete-dark", |app| {
+        actions_scenes::delete(app, true)
+    }),
     ("streaming", |app| streaming(app, false)),
     ("streaming-dark", |app| streaming(app, true)),
     ("stopped", stopped),
@@ -1055,16 +1064,16 @@ fn gradient(hue: u8) -> Vec<u8> {
 }
 
 /// The card with the project's actions, one of them run.
-fn actions(app: &mut App, dark: bool) {
+pub(crate) fn actions(app: &mut App, dark: bool) {
     tools(app, dark);
     let Some(main) = app.main_mut() else {
         return;
     };
     let test = ProjectAction::new("Test", "cargo test", &[]);
-    let lint = ProjectAction::new("Lint", "cargo clippy", std::slice::from_ref(&test));
+    let lint = ProjectAction::new("Lint", "cargo clippy", std::slice::from_ref(&test.raw));
     let shell = Arc::make_mut(&mut main.view.shell);
     if let Some(row) = shell.threads.first_mut() {
-        Arc::make_mut(row).actions = Arc::new(vec![test, lint]);
+        Arc::make_mut(row).actions = Arc::new(vec![test.raw, lint.raw]);
     }
     main.view.run = Some(Arc::new(RunView {
         thread: "t1".into(),

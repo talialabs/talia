@@ -16,6 +16,7 @@ use talia_native_client::time::Millis;
 mod access_scenes;
 mod access_view;
 pub mod actions;
+pub mod actions_scenes;
 pub mod add_project;
 mod alerts_scenes;
 mod alerts_view;
@@ -290,6 +291,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
+    actions::question(app, main, dark, &mut questions);
     snooze_dialog::view(app, main, dark, &mut questions);
     row()
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| {

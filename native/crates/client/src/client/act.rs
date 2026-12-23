@@ -106,15 +106,6 @@ impl Worker {
                 self.call(link, "terminal.close", run.close(), Origin::Other)
                     .await
             }
-            Action::SaveScripts { project, scripts } => {
-                let id = commands::id("command", random());
-                let payload = json!({
-                    "type": "project.update", "commandId": id, "projectId": project,
-                    "scripts": scripts,
-                });
-                self.call(link, "projects.mutate", payload, Origin::Other)
-                    .await
-            }
             Action::Details { item, open: true } => {
                 self.details.open(item);
                 self.publish_details();
