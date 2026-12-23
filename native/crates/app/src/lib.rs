@@ -417,7 +417,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let listed = main.page().is_none() && new.is_none() && main.thread_row().is_some();
     // Side by side, a thread shows what the card has at its message field.
     let alone = main.panes().len() == 1;
-    let open = listed && main.panel_tabs().is_some();
+    let shows = listed || main.page().is_none() && main.page_beside_draft();
+    let open = shows && main.panel_tabs().is_some();
     // The panel takes the details card's place.
     let offered = alone && !open && width >= panel::FITS && listed;
     let details = offered && !main.details_hidden;

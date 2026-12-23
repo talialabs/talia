@@ -753,6 +753,36 @@ the update check), "Copy Image" on a picture that waits in the message field.
 - In a headless test a typed letter is in the field only after the next frame
   (`settle`). `tests/it/file_tools.rs` has the editing on a real server.
 
+## Opening from outside (row 69, slice 1)
+
+- One app runs: who holds `running.lock` in the app's folder takes requests from
+  `running.sock` beside it (0700 folder, 0600 socket, one line of JSON each way, 64 KiB
+  and 5 s at most). The lock, not an unanswered socket, decides whether a socket was left
+  behind, and it is kept where no socket can be. `client/src/outside/socket.rs`.
+- `ok` means the window's thread took the request. After 10 s without, the second start
+  fails with words and the request is dropped. Beside an app that quits, it starts.
+- `talia-native <folder | file.html | link>`: the folder's project (added if new, never
+  made on disk), the page in the thread's browser (else a new thread without a project,
+  with the panel beside it), or the thread. Links: the web app's forms only
+  (`client/tests/upstream/thread-links.mjs`); a paired server's link switches to it.
+  Anything that begins with `scheme:` is a link; a file so named is written `./a:b`.
+- Options: only those for pictures and scripts, which run alone; any other is refused.
+  Eight targets wait at most, one opened after the other, and no time counts while there
+  is no server.
+- A folder or a page goes only to a server whose data is on this machine: beside the
+  keybindings its configuration names lies its `environment-id` (`data_is_here`). If the
+  one shown is not, a paired server at a loopback or own address is switched to. One
+  paired by a name of this machine is not found that way while another is shown.
+- talia's server program has no `app` command, so nothing else speaks to this socket.
+  Upstream's `t3 app` sends `open-workspace` and expects the new thread's id in the
+  answer: a `talia app` would need both added here.
+- Missing: prompt links, pairing links, web links; taking `talia://` from the system
+  (`scripts/mac-app` would need `CFBundleURLTypes` and `CFBundleDocumentTypes`, the app
+  would need the system's open events, which a second start does not get on a Mac; Rune
+  has `on_open_url` and `on_open_files`; on Linux a `.desktop` file with
+  `MimeType=x-scheme-handler/talia;text/html`); unarchiving the project of an opened
+  folder; more than the first argument.
+
 ## Settings, and names in the tree
 
 - Row 25 so far (`app/src/app/settings.rs`, `settings_page.rs`, `client/src/settings.rs`): the page and the way back,

@@ -147,6 +147,8 @@ pub struct App {
     pub notices: alerts::Device,
     /// The server on this computer.
     pub here: first_run::Here,
+    /// What a start from outside asked for.
+    pub(crate) outside: outside::Waiting,
     /// A quit that waits for files to be written.
     quitting: Option<file_tools::Quitting>,
     /// The window does not have the user's eyes.
@@ -417,6 +419,7 @@ impl App {
             machines: machines::State::default(),
             notices: alerts::Device::default(),
             here: first_run::Here::default(),
+            outside: outside::Waiting::default(),
             away: false,
         }
     }
@@ -758,6 +761,7 @@ impl App {
 /// app started ends.
 pub fn quit(app: &mut App, tx: &mut Tx) {
     window_frame::quitting(app, tx);
+    app.outside.leaving();
     if let Some(main) = app.main_mut() {
         main.flush_unsent();
     }
@@ -865,6 +869,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.files_tick_all(now, tx);
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
+    changed |= outside::tick(app, now, tx);
     changed |= window_frame::tick(app, now, tx);
     activity::tick(app, now, tx);
     changed |= app.next_change().is_some_and(|due| due <= now);
