@@ -155,6 +155,7 @@ impl App {
             // A server put aside is not polled: its microphone would stay open, unseen.
             main.dictation_leaves();
             main.keep_unsent();
+            main.drop_link_forms();
             main.write_all_files();
         }
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {

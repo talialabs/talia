@@ -87,6 +87,7 @@ pub mod keyboard_view;
 pub mod keys;
 pub mod kit;
 pub mod limits;
+mod linking_view;
 mod links_scenes;
 mod links_view;
 pub mod look;

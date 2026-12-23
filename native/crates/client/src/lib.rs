@@ -50,6 +50,7 @@ pub mod issues;
 mod js;
 pub mod keyboard;
 pub mod limits;
+pub mod linking;
 pub mod links;
 pub mod machines;
 pub mod model_names;

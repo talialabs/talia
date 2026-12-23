@@ -227,6 +227,7 @@ impl Main {
         self.unmark_setting();
         self.settings.page = None;
         self.settings.choosing = None;
+        self.links_left();
         self.close_sign_in();
         self.sync_scheduled();
         self.sync_providers();
@@ -344,6 +345,8 @@ impl Main {
             self.usage_settings_arrived();
             if event["type"] == "snapshot" {
                 self.check_move_session();
+                // A new connection: an open page of links asks again.
+                self.links_opened();
             }
             self.follow_action_form();
             self.sync_forget();
