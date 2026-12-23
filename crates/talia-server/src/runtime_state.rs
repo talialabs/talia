@@ -26,6 +26,14 @@ struct RuntimeState<'a> {
     /// The version the app is told (`server.getConfig` says the same).
     server_version: &'a str,
     owner_id: &'a str,
+    /// talia's own, for `talia pair`: the https port of `--tailscale-serve`,
+    /// whose route the server takes down when it stops.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tailscale_serve_port: Option<u16>,
+    /// talia's own: `talia pair --tailscale` does not publish a server with a
+    /// test session.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    test_session: bool,
 }
 
 /// The published file. It is removed by [`Self::clear`], unless another
@@ -39,6 +47,8 @@ impl Published {
     pub fn write(
         options: &ServerOptions,
         private_network_only: bool,
+        tailscale_serve_port: Option<u16>,
+        test_session: bool,
         started_at: String,
         owner_id: String,
     ) -> std::io::Result<Self> {
@@ -54,6 +64,8 @@ impl Published {
             started_at,
             server_version: talia_web::SERVER_VERSION,
             owner_id: &owner_id,
+            tailscale_serve_port,
+            test_session,
         };
         let path = options.state_dir.join(FILE);
         let text = talia_json::to_string(&state).map_err(std::io::Error::other)?;

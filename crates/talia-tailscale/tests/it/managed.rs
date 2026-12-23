@@ -11,8 +11,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use talia_prims::{Clock, ManualClock};
+use talia_tailscale::parse::Target;
 use talia_tailscale::serve::{Publication, manage};
-use talia_tailscale::{Error, Tailscale};
+use talia_tailscale::{Error, RootHolder, Tailscale};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
@@ -39,6 +40,25 @@ fn ports() -> Ports {
     }
 }
 
+fn fill(text: &str, ports: &Ports) -> String {
+    text.replace("{PORT}", &ports.ours.to_string())
+        .replace("{LIVE}", &ports.live.to_string())
+        .replace("{DEAD}", &ports.dead.to_string())
+}
+
+/// Two routes of the https port 8443: one under the machine's former name, one
+/// under the current one.
+fn two_names(former: &str, current: &str) -> String {
+    let route = |name: &str, port: &str| {
+        format!(r#""{name}:8443":{{"Handlers":{{"/":{{"Proxy":"http://127.0.0.1:{port}"}}}}}}"#)
+    };
+    format!(
+        r#"{{"Web":{{{},{}}}}}"#,
+        route("old.tail.ts.net", former),
+        route("desktop.tail.ts.net", current)
+    )
+}
+
 struct Machine {
     folder: tempfile::TempDir,
     program: PathBuf,
@@ -50,11 +70,7 @@ impl Machine {
         let program = folder.path().join("tailscale");
         let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/fake-tailscale.sh");
         std::os::unix::fs::symlink(script, &program).expect("a link");
-        let fill = |text: &str| {
-            text.replace("{PORT}", &ports.ours.to_string())
-                .replace("{LIVE}", &ports.live.to_string())
-                .replace("{DEAD}", &ports.dead.to_string())
-        };
+        let fill = |text: &str| fill(text, ports);
         let write = |name: &str, text: &str| {
             fs::write(folder.path().join(name), text).expect("written");
         };
@@ -339,4 +355,109 @@ async fn a_dead_route_that_is_replaced_is_named_in_the_log() {
         ports.dead
     );
     assert!(said.contains(&old), "{said}");
+}
+
+/// After the machine got a new name, a route under the former one can sit
+/// beside another's under the current one.
+#[tokio::test]
+async fn the_current_name_decides_a_port_that_two_hold() {
+    let ports = ports();
+    let dead = format!("127.0.0.1:{}", ports.dead);
+    for (former, current, holder) in [
+        ("{PORT}", "{LIVE}", RootHolder::Other),
+        ("{LIVE}", "{PORT}", RootHolder::Ours),
+        // The dead one under the current name is replaced, and so is named.
+        ("{PORT}", "{DEAD}", RootHolder::Dead(dead)),
+        ("{DEAD}", "{PORT}", RootHolder::Ours),
+    ] {
+        let serve = two_names(former, current);
+        let machine = Machine::new(&serde_json::json!({ "serve": serve }), &ports);
+        let clock = Arc::new(ManualClock::default());
+        let tailscale = Tailscale::with_program(machine.program.clone(), clock);
+        let target = Target {
+            host: "127.0.0.1".to_owned(),
+            port: ports.ours,
+        };
+        let held = tailscale.root_holder(8443, &target).await;
+        assert_eq!(held.expect("read"), holder, "{former} then {current}");
+    }
+}
+
+/// Without the machine's name it cannot be told which of two routes is under
+/// it: that is said, and ours is not taken for absent.
+#[tokio::test]
+async fn a_port_that_two_hold_is_not_decided_without_the_name() {
+    let ports = ports();
+    let serve = two_names("{PORT}", "{LIVE}");
+    let machine = Machine::new(&serde_json::json!({ "serve": serve }), &ports);
+    fs::remove_file(machine.folder.path().join("status.json")).expect("removed");
+    let clock = Arc::new(ManualClock::default());
+    let tailscale = Tailscale::with_program(machine.program.clone(), clock);
+    let target = Target {
+        host: "127.0.0.1".to_owned(),
+        port: ports.ours,
+    };
+    let held = tailscale.root_holder(8443, &target).await;
+    assert!(matches!(held, Err(Error::Unnamed)), "{held:?}");
+}
+
+/// A server whose route is up takes it down, also when the name cannot be had
+/// on the way out; another's route on the port keeps it.
+#[tokio::test]
+async fn the_release_takes_down_its_route_without_the_name() {
+    let ports = ports();
+    let off = "serve --https=8443 --set-path=/ off".to_owned();
+    for (there, taken_down) in [
+        (route_to("{PORT}"), true),
+        (two_names("{PORT}", "{LIVE}"), false),
+    ] {
+        let scenario = serde_json::json!({ "serve": "{}", "after": there });
+        let machine = Machine::new(&scenario, &ports);
+        let clock = Arc::new(ManualClock::default());
+        let tailscale = Tailscale::with_program(machine.program.clone(), clock);
+        let (published, up) = oneshot::channel();
+        let stop = CancellationToken::new();
+        let publication = machine.publication(&ports);
+        let managed = tokio::spawn({
+            let stop = stop.clone();
+            async move { manage(&tailscale, publication, published, stop).await }
+        });
+        assert!(up.await.expect("told"));
+        fs::remove_file(machine.folder.path().join("status.json")).expect("removed");
+        stop.cancel();
+        managed.await.expect("ends");
+        let calls = machine.calls(&ports);
+        assert_eq!(calls.contains(&off), taken_down, "{calls:?}");
+    }
+}
+
+/// Published before the name could be had again, as after a restart while
+/// `tailscale status` fails: the route is still looked for on the way out.
+#[tokio::test]
+async fn a_start_that_cannot_tell_still_releases_its_route() {
+    let ports = ports();
+    let off = "serve --https=8443 --set-path=/ off".to_owned();
+    let serve = two_names("{PORT}", "{DEAD}");
+    let machine = Machine::new(&serde_json::json!({ "serve": serve }), &ports);
+    let status = machine.folder.path().join("status.json");
+    let named = fs::read_to_string(&status).expect("a status");
+    fs::remove_file(&status).expect("removed");
+    let clock = Arc::new(ManualClock::default());
+    let tailscale = Tailscale::with_program(machine.program.clone(), clock);
+    let (published, up) = oneshot::channel();
+    let stop = CancellationToken::new();
+    let publication = machine.publication(&ports);
+    let managed = tokio::spawn({
+        let stop = stop.clone();
+        async move { manage(&tailscale, publication, published, stop).await }
+    });
+    assert!(!up.await.expect("told"));
+    // The route under the current name is ours by the time the server ends.
+    fs::write(&status, named).expect("written");
+    let routes = fill(&two_names("{DEAD}", "{PORT}"), &ports);
+    fs::write(machine.folder.path().join("serve.json"), routes).expect("written");
+    stop.cancel();
+    managed.await.expect("ends");
+    let calls = machine.calls(&ports);
+    assert!(calls.contains(&off), "{calls:?}");
 }
