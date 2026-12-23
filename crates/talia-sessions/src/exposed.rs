@@ -8,6 +8,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use talia_kernel::{ReleaseReason, cause};
 use talia_model::*;
+use talia_prims::meter;
 use talia_provider::*;
 
 use crate::manager::{Inner, Live, Release, TurnKey};
@@ -130,6 +131,25 @@ impl Exposed {
         &*self.live.runtime
     }
 
+    /// `turnMetrics`: what the agent is asked about a turn, counted by how it
+    /// ends; only a sent turn is timed.
+    async fn measured(
+        &self,
+        operation: &str,
+        model: Option<&str>,
+        work: impl Future<Output = Result<(), AdapterError>>,
+    ) -> Result<(), AdapterError> {
+        let mut labels = vec![
+            ("provider", self.driver().as_str().to_owned()),
+            ("operation", operation.to_owned()),
+        ];
+        if let Some(family) = model.and_then(meter::model_family) {
+            labels.push(("modelFamily", family.to_owned()));
+        }
+        let timer = (operation == "send").then_some(&meter::PROVIDER_TURN_DURATION);
+        meter::measured(&meter::PROVIDER_TURNS, timer, labels, work).await
+    }
+
     async fn attach(&self, thread_id: &ThreadId) {
         if let Err(error) = self.inner.attach(&self.live, thread_id).await {
             tracing::warn!(session = %self.live.id, thread = %thread_id, %error, "could not attach a thread to its session");
@@ -202,6 +222,9 @@ impl SessionRuntime for Exposed {
     fn viewed_idle_timeout_ms(&self) -> Option<u64> {
         self.runtime().viewed_idle_timeout_ms()
     }
+    async fn viewed_idle_invalidated(&self) {
+        self.runtime().viewed_idle_invalidated().await;
+    }
     fn model_context_window(&self, selection: &ModelSelection) -> Option<u64> {
         self.runtime().model_context_window(selection)
     }
@@ -264,14 +287,19 @@ impl SessionRuntime for Exposed {
             .keep_mcp_alive(&self.live, &input.thread_id, &starting.turn);
         self.prepare(&input.message.attachments).await;
         input.agent_feedback = Some(self.agent_feedback());
-        self.runtime().start_turn(input).await?;
+        let model = input.model_selection.model.clone();
+        let sent = self.runtime().start_turn(input);
+        self.measured("send", Some(model.as_str()), sent).await?;
         starting.accepted = true;
         Ok(())
     }
 
     async fn compact_thread(&self, input: StartTurn) -> Result<(), AdapterError> {
         let mut starting = self.starting(&input).await?;
-        self.runtime().compact_thread(input).await?;
+        let model = input.model_selection.model.clone();
+        let compacted = self.runtime().compact_thread(input);
+        self.measured("compact", Some(model.as_str()), compacted)
+            .await?;
         starting.accepted = true;
         Ok(())
     }
@@ -322,7 +350,8 @@ impl SessionRuntime for Exposed {
     async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {
         self.inner.touch(&self.live);
         self.prepare(&input.message.attachments).await;
-        self.runtime().steer_turn(input).await
+        let steered = self.runtime().steer_turn(input);
+        self.measured("steer", None, steered).await
     }
 
     /// An agent that is out of memory may never answer, and nobody may wait for
@@ -347,13 +376,20 @@ impl SessionRuntime for Exposed {
         self.inner.touch(&self.live);
         let clock = &*self.inner.env().clock;
         let interrupt = self.runtime().interrupt_turn(input);
-        let interrupted = talia_prims::timeout(clock, INTERRUPT_TIMEOUT, interrupt).await;
-        interrupted.unwrap_or(Err(timed_out))
+        // The time limit is inside what is counted, as upstream's: an agent
+        // that does not answer is a failure, not an interrupted caller.
+        let interrupted = async {
+            let done = talia_prims::timeout(clock, INTERRUPT_TIMEOUT, interrupt).await;
+            done.unwrap_or(Err(timed_out))
+        };
+        self.measured("interrupt", None, interrupted).await
     }
 
     async fn respond_to_request(&self, input: RequestResponse) -> Result<(), AdapterError> {
         self.inner.touch(&self.live);
-        self.runtime().respond_to_request(input).await
+        let answered = self.runtime().respond_to_request(input);
+        self.measured("runtime-request-response", None, answered)
+            .await
     }
     async fn read_thread_snapshot(
         &self,

@@ -64,6 +64,20 @@ impl Codex {
         }
     }
 
+    /// Answers every request with `result`, until its input is closed.
+    pub async fn answers_all(&mut self, result: impl Fn(&str) -> Value) {
+        while let Some(line) = self.lines.next_line().await.unwrap() {
+            let message: Value = serde_json::from_str(&line).unwrap();
+            if let Some(method) = message["method"].as_str()
+                && !message["id"].is_null()
+            {
+                let result = result(method);
+                self.say(json!({ "id": message["id"], "result": result }))
+                    .await;
+            }
+        }
+    }
+
     /// The next request, which has to be this one. Returns its id.
     pub async fn asked(&mut self, method: &str) -> Value {
         loop {

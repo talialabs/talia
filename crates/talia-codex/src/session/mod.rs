@@ -44,6 +44,7 @@ use self::failure::cause;
 use self::requests::Waiting;
 use crate::adapter::{Adapter, DRIVER, capabilities, driver, protocol};
 use crate::events::{Action, Events, Step, record};
+use crate::login::Login;
 use crate::params::{Compaction, Config};
 
 /// The version of the server upstream is pinned to.
@@ -145,6 +146,8 @@ struct Shared {
     session: ProviderSession,
     session_id: ProviderSessionId,
     background_compaction: bool,
+    /// The login as it was when the session was opened.
+    login: Arc<Login>,
     state: Mutex<State>,
     /// The timer has to look again.
     changed: Arc<Notify>,
@@ -243,6 +246,7 @@ pub(crate) async fn open(
         session,
         session_id: input.provider_session_id.clone(),
         background_compaction: input.background_compaction,
+        login: adapter.logins.current(),
         state: Mutex::new(State {
             events,
             out: Some(out),
@@ -469,7 +473,10 @@ impl Shared {
                 });
             }
             Action::Limits(windows) => {
-                if let Some(reports) = &self.adapter.host.rate_limits {
+                // A running app-server can still report the allowance of the
+                // login before.
+                let current = self.adapter.logins.is_current(&self.login, None);
+                if current && let Some(reports) = &self.adapter.host.rate_limits {
                     reports.rate_limit(&self.adapter.id, &Value::Array(windows));
                 }
             }

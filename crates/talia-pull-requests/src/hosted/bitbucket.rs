@@ -16,7 +16,7 @@ use super::{Hosted, Unanswered, Urls, text};
 use crate::github::Method;
 use crate::remote::encode_component;
 
-const DEFAULT_API: &str = "https://api.bitbucket.org/2.0";
+pub(crate) const DEFAULT_API: &str = "https://api.bitbucket.org/2.0";
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 /// What `fetch` follows.
 const MAX_REDIRECTS: usize = 20;
@@ -40,7 +40,7 @@ pub(crate) enum Credential {
 }
 
 impl Credential {
-    fn header(&self) -> Option<HeaderValue> {
+    pub(crate) fn header(&self) -> Option<HeaderValue> {
         let value = match self {
             Self::Access(token) => format!("Bearer {}", token.0),
             Self::Api { email, token } => {
@@ -71,7 +71,7 @@ fn held(access: &str, email: &str, token: &str) -> Option<Credential> {
 
 /// The name of the secret provider that could not give a token of Settings.
 #[derive(Debug)]
-pub(crate) struct Unreadable(String);
+pub(crate) struct Unreadable(pub(crate) String);
 
 /// A credential field of Settings: the text it holds, or the secret it names.
 async fn held_in(value: &Value, secrets: Option<&dyn SecretReader>) -> Result<String, Unreadable> {

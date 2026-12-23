@@ -387,6 +387,8 @@ pub struct Behaviour {
     pub servers: Vec<ThreadId>,
     /// The threads somebody looks at.
     pub viewed: Vec<ThreadId>,
+    /// Ends what a viewer holds, as a login in a terminal does with Codex.
+    pub replaced: CancellationToken,
     pub refuse_archive: bool,
     pub unload_hangs: bool,
     pub idle_timeout_ms: Option<u64>,
@@ -498,6 +500,10 @@ impl SessionRuntime for Agent {
     /// Upstream's fake adapter has Codex's policy.
     fn viewed_idle_timeout_ms(&self) -> Option<u64> {
         Some(8 * 60 * 1000)
+    }
+    async fn viewed_idle_invalidated(&self) {
+        let replaced = locked(&self.behaviour).replaced.clone();
+        replaced.cancelled().await;
     }
     async fn has_background_work(&self, thread: Option<&ProviderThread>) -> bool {
         let behaviour = locked(&self.behaviour);

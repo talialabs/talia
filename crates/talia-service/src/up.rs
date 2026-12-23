@@ -220,7 +220,11 @@ fn written(setup: &Setup) -> String {
 
 impl Service<'_> {
     pub(crate) async fn overview(&self, base_dir: &Path, json: bool) -> Result<String, Refused> {
-        let installed = self.installed()?;
+        // One of another home says nothing about this data.
+        let installed = match self.of_another_home() {
+            Some(_) => None,
+            None => self.installed()?,
+        };
         let state = self.manager.state().await?;
         let ours = server::record(base_dir).filter(|record| Self::of_service(&state, record));
         let running = match ours {
@@ -238,7 +242,12 @@ impl Service<'_> {
             return Ok(written(&setup));
         }
         let mut said = said(&setup, &found, self.around);
-        if setup.service.other_base_dir.is_none() {
+        if let Some(program) = self.of_another_home() {
+            said.push_str(&format!(
+                "\nThe talia service of this user belongs to another home: it runs {}.\n",
+                program.display()
+            ));
+        } else if setup.service.other_base_dir.is_none() {
             said.push_str(&format!(
                 "\nChange access: {}\nWhether it runs: {}\n",
                 self.command("up"),
