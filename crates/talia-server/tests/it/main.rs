@@ -1,9 +1,12 @@
 mod boot;
+#[path = "../../../talia-import/tests/it/busy.rs"]
+mod busy;
 mod client;
 mod clone_killed;
 mod commands;
 mod desktop;
 mod first_turn;
+mod import;
 mod install;
 mod lan;
 mod launches;

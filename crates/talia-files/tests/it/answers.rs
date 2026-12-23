@@ -451,3 +451,48 @@ fn finds_a_new_file_as_soon_as_it_is_saved() {
         assert_eq!(found["entries"][0]["path"], "src/quux.ts", "{found}");
     });
 }
+
+#[test]
+fn a_save_that_says_what_it_read_overwrites_nothing_newer() {
+    let test = "answers::a_save_that_says_what_it_read_overwrites_nothing_newer";
+    in_empty_home(test, async {
+        let sandbox = Sandbox::new(r#"[{"path":"base/worktrees/repo/feat/kept.txt"}]"#);
+        let files = sandbox.files().await;
+        let cwd = format!("{}/base/worktrees/repo/feat", sandbox.root_text());
+        let file = std::path::Path::new(&cwd).join("kept.txt");
+        let on_disk = || std::fs::read(&file).expect("the file");
+        let save = |contents: &str, expected: Value| {
+            let payload = json!({ "cwd": cwd, "relativePath": "kept.txt", "contents": contents,
+                "expected": expected });
+            let files = Arc::clone(&files);
+            async move { files.write_file(&payload).await }
+        };
+        let is_changed = |answer: Result<Value, RpcError>| {
+            let Err(RpcError::Fail(error)) = answer else {
+                panic!("written: {answer:?}");
+            };
+            assert_eq!(error["_tag"], "ProjectFileChangedError", "{error}");
+        };
+
+        // As it was read, without its byte order mark, which stays.
+        std::fs::write(&file, "\u{feff}a longer text").expect("a write");
+        let read = json!({ "cwd": cwd, "relativePath": "kept.txt" });
+        let read = files.read_file(&read).await.expect("a read");
+        let known = sha256(read["contents"].as_str().expect("contents"));
+        save("mine", json!(known)).await.expect("a save");
+        assert_eq!(on_disk(), "\u{feff}mine".as_bytes());
+
+        // The agent wrote in between, or deleted the file.
+        std::fs::write(&file, "the agent's").expect("a write");
+        is_changed(save("mine too", json!(sha256("mine"))).await);
+        assert_eq!(on_disk(), b"the agent's");
+        std::fs::remove_file(&file).expect("gone");
+        is_changed(save("mine too", json!(sha256("the agent's"))).await);
+        assert!(!file.exists());
+
+        // One that cannot be a hash is no save without a check.
+        std::fs::write(&file, "the agent's").expect("a write");
+        assert!(save("mine too", json!(null)).await.is_err());
+        assert_eq!(on_disk(), b"the agent's");
+    });
+}
