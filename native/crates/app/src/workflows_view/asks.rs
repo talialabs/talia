@@ -1,0 +1,247 @@
+//! The answering of a question: its choices, the reason that goes with whichever is picked, and
+//! what became of the answer. The same under "Needs you" and on the run's own page.
+
+use std::sync::Arc;
+
+use rune::{El, TextEdit, Tx, col, el, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
+use talia_native_client::workflows::Question;
+use talia_native_client::workflows::list::{Asked, Choice};
+
+use super::small_button;
+use crate::app::workflows::Deciding;
+use crate::app::{App, Main, Screen};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+
+/// The choices under "Needs you": each with what it means, and the reason below them.
+pub(super) fn preview(look: &Look, main: &Main, question: &Arc<Question>, asked: &Asked) -> El {
+    let key = question.key();
+    let state = main.deciding(&key);
+    if let Deciding::Answered(choice) = state {
+        return answered(look, choice);
+    }
+    let locked = matches!(state, Deciding::Sending(_));
+    let armed = match state {
+        Deciding::NeedsReason(choice) => Some(choice),
+        _ => None,
+    };
+    let choices = asked
+        .choices
+        .iter()
+        .map(|choice| {
+            let waits = armed == Some(choice.value.as_str());
+            let value = text(choice.value.clone())
+                .font(SMALL_MEDIUM)
+                .color(if locked { look.muted } else { look.title });
+            let about = choice
+                .description
+                .clone()
+                .map(|about| text(about).font(TINY).color(look.muted).wrap().max_lines(2));
+            let tile = col()
+                .key(format!("workflow-choice-{}", choice.value))
+                .role("button")
+                .label(choice.value.clone())
+                .flex_basis(180.0)
+                .grow(1.0)
+                .min_w(0.0)
+                .px(10.0)
+                .py(8.0)
+                .gap(2.0)
+                .radius(8.0)
+                .border(1.0, if waits { look.waiting } else { look.line })
+                .fill(look.raised)
+                .child(value)
+                .children(about);
+            if locked {
+                return tile;
+            }
+            let (question, choice) = (Arc::clone(question), choice.clone());
+            tile.focusable(true)
+                .hover_fill(look.hover)
+                .on_press(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.answer_workflow_question(&question, &choice);
+                    }
+                })
+        })
+        .collect::<Vec<_>>();
+    col()
+        .key("workflow-answer")
+        .role("group")
+        .label("Your answer")
+        .pt(12.0)
+        .gap(8.0)
+        .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+        .child(row().gap(8.0).flex_wrap().children(choices))
+        .child(reason_field(
+            look,
+            main,
+            question,
+            "Reason. Goes with whichever answer you pick.",
+            locked,
+        ))
+        .children(status(look, state))
+}
+
+/// The choices on the run's page, shorter: a reason is written only when a person asks to.
+pub(super) fn card(look: &Look, main: &Main, question: &Arc<Question>, asked: &Asked) -> El {
+    let key = question.key();
+    let state = main.deciding(&key);
+    if let Deciding::Answered(choice) = state {
+        return answered(look, choice);
+    }
+    let locked = matches!(state, Deciding::Sending(_));
+    let choices = asked
+        .choices
+        .iter()
+        .enumerate()
+        .map(|(index, choice)| {
+            col()
+                .gap(4.0)
+                .items_start()
+                .child(choice_button(look, question, choice, index == 0, locked))
+                .children(
+                    choice
+                        .description
+                        .clone()
+                        .map(|about| text(about).font(TINY).color(look.muted).wrap().max_w(240.0)),
+                )
+        })
+        .collect::<Vec<_>>();
+    let field =
+        (main.reason(&key).is_some() || matches!(state, Deciding::NeedsReason(_))).then(|| {
+            reason_field(
+                look,
+                main,
+                question,
+                "Why, in a sentence. It goes with whichever answer you pick.",
+                locked,
+            )
+        });
+    let add = field.is_none().then(|| {
+        let key = key.clone();
+        small_button(look, "workflow-add-reason", "Add a reason", move |main| {
+            main.add_reason(&key);
+        })
+    });
+    // Its agent's thread, when that is on this machine.
+    let agent = question
+        .thread
+        .as_ref()
+        .filter(|thread| thread.environment.is_none())
+        .map(|thread| {
+            let id = thread.thread.clone();
+            small_button(
+                look,
+                "workflow-ask-agent",
+                "Ask the agent first",
+                move |main| main.open_thread(&id),
+            )
+        });
+    col()
+        .gap(8.0)
+        .pt(4.0)
+        .child(row().gap(8.0).flex_wrap().items_start().children(choices))
+        .child(row().gap(8.0).flex_wrap().children(add).children(agent))
+        .children(field)
+        .children(status(look, state))
+}
+
+fn choice_button(
+    look: &Look,
+    question: &Arc<Question>,
+    choice: &Choice,
+    first: bool,
+    locked: bool,
+) -> El {
+    let (question, choice_) = (Arc::clone(question), choice.clone());
+    let variant = if first {
+        ButtonVariant::Contrast
+    } else {
+        ButtonVariant::Neutral
+    };
+    Button::new(choice.value.clone())
+        .variant(variant)
+        .control_size(ControlSize::Small)
+        .disabled(locked)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.answer_workflow_question(&question, &choice_);
+            }
+        })
+        .build(&look.kit)
+        .key(format!("workflow-choice-{}", choice.value))
+}
+
+fn reason_field(
+    look: &Look,
+    main: &Main,
+    question: &Arc<Question>,
+    hint: &str,
+    locked: bool,
+) -> El {
+    let key = question.key();
+    let empty = TextEdit::new("");
+    let written = main.reason(&key).unwrap_or(&empty);
+    let question = Arc::clone(question);
+    TextInput::new(written)
+        .label("Reason")
+        .placeholder(hint.to_owned())
+        .width(None)
+        .height(30.0)
+        .text_style(SMALL)
+        .disabled(locked)
+        .on_edit(move |app: &mut App| match &mut app.screen {
+            Screen::Main(main) => main.reason_mut(&key),
+            Screen::Pairing(_) => &mut app.nowhere,
+        })
+        .on_submit(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.send_armed(&question);
+            }
+        })
+        .build(&look.kit)
+        .key("workflow-reason")
+}
+
+fn answered(look: &Look, choice: &str) -> El {
+    el().key("workflow-answered").role("status").child(
+        text(format!("Answered {choice}. The run goes on without you."))
+            .font(SMALL)
+            .color(look.text)
+            .wrap(),
+    )
+}
+
+fn status(look: &Look, state: Deciding) -> Option<El> {
+    let (words, color) = match state {
+        Deciding::Sending(choice) => (format!("Sending {choice}…"), look.muted),
+        Deciding::Refused(problem) => (
+            format!("Not answered: {problem}. Nothing changed; try again."),
+            look.failed,
+        ),
+        Deciding::NeedsReason(choice) => (
+            format!("{choice} needs a reason. Write it, then press Enter."),
+            look.text,
+        ),
+        Deciding::Open | Deciding::Answered(_) => return None,
+    };
+    let cancel = matches!(state, Deciding::NeedsReason(_))
+        .then(|| small_button(look, "workflow-disarm", "Cancel", |main| main.disarm()));
+    Some(
+        row()
+            .key("workflow-answer-status")
+            .role("status")
+            .gap(8.0)
+            .items_center()
+            .child(
+                text(words)
+                    .font(TINY)
+                    .color(color)
+                    .wrap()
+                    .grow(1.0)
+                    .min_w(0.0),
+            )
+            .children(cancel),
+    )
+}

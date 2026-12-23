@@ -1,0 +1,279 @@
+//! What a person does with a run: resumes a paused one, cancels one after saying so, and answers
+//! the questions it asks.
+
+use std::collections::{HashMap, HashSet};
+
+use rune::TextEdit;
+use serde_json::Value;
+use talia_native_client::Call;
+use talia_native_client::workflows;
+use talia_native_client::workflows::list::{Choice, Row};
+use talia_native_client::workflows::{Question, Snapshot};
+
+use super::Scope;
+use crate::app::Main;
+
+#[derive(Default)]
+pub struct State {
+    /// Runs a resume or cancel is under way for.
+    busy: HashSet<String>,
+    /// The run whose cancelling is asked about: its id and title.
+    cancelling: Option<(String, String)>,
+    /// Why the last resume or cancel was not done, and for which run.
+    problem: Option<(String, String)>,
+    /// By question: the reason being written for it.
+    pub reasons: HashMap<String, TextEdit>,
+    /// The choice being sent.
+    sending: HashMap<String, String>,
+    /// Why an answer was not taken.
+    refused: HashMap<String, String>,
+    /// The questions answered here, as they were listed, with the choice; they keep their place
+    /// under "Needs you".
+    answered: HashMap<String, (Row, String)>,
+    /// The question and the choice that waits for a reason.
+    armed: Option<(String, String)>,
+}
+
+/// How far the answer of one question is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Deciding<'a> {
+    Open,
+    /// This choice needs a reason first.
+    NeedsReason(&'a str),
+    Sending(&'a str),
+    Refused(&'a str),
+    Answered(&'a str),
+}
+
+impl State {
+    pub(super) fn answered_rows(&self) -> impl Iterator<Item = &Row> {
+        self.answered.values().map(|(row, _)| row)
+    }
+
+    /// The page is left: what was only said on it is forgotten.
+    pub(super) fn leave(&mut self) {
+        self.cancelling = None;
+        self.problem = None;
+        self.refused.clear();
+        self.answered.clear();
+        self.armed = None;
+    }
+
+    /// A run may ask a question of the same name again: that one is open.
+    pub(super) fn follow(&mut self, snapshot: &Snapshot) {
+        self.answered.retain(|key, (row, _)| {
+            let asked = row.ask.as_ref().map(|ask| ask.asked);
+            (snapshot.questions.iter())
+                .all(|question| question.key() != *key || Some(question.asked) == asked)
+        });
+    }
+
+    fn is_open(&self, key: &str) -> bool {
+        !self.answered.contains_key(key)
+    }
+}
+
+impl Main {
+    #[must_use]
+    pub fn run_is_busy(&self, run_id: &str) -> bool {
+        self.workflows.doing.busy.contains(run_id)
+    }
+
+    /// Why the last resume or cancel of this run was not done.
+    #[must_use]
+    pub fn run_problem(&self, run_id: &str) -> Option<&str> {
+        let (run, problem) = self.workflows.doing.problem.as_ref()?;
+        (run == run_id).then_some(problem.as_str())
+    }
+
+    pub fn resume_run(&mut self, run_id: &str) {
+        self.change_run(
+            run_id,
+            workflows::RESUME,
+            workflows::run(run_id),
+            "Could not resume the run",
+        );
+    }
+
+    /// Asks before a run is cancelled.
+    pub fn ask_cancel_run(&mut self, run_id: &str, title: &str) {
+        if !self.run_is_busy(run_id) {
+            self.workflows.doing.cancelling = Some((run_id.to_owned(), title.to_owned()));
+        }
+    }
+
+    /// The id and title of the run whose cancelling is asked about.
+    #[must_use]
+    pub fn cancelling_run(&self) -> Option<(&str, &str)> {
+        let (run, title) = self.workflows.doing.cancelling.as_ref()?;
+        Some((run, title))
+    }
+
+    pub fn answer_cancel_run(&mut self, yes: bool) {
+        let Some((run_id, _)) = self.workflows.doing.cancelling.take() else {
+            return;
+        };
+        if yes {
+            self.change_run(
+                &run_id,
+                workflows::CANCEL,
+                workflows::run(&run_id),
+                "Could not cancel the run",
+            );
+        }
+    }
+
+    fn change_run(
+        &mut self,
+        run_id: &str,
+        method: &'static str,
+        payload: Value,
+        failed: &'static str,
+    ) {
+        if !self.workflows.doing.busy.insert(run_id.to_owned()) {
+            return;
+        }
+        self.workflows.doing.problem = None;
+        let run_id = run_id.to_owned();
+        self.call(Call::change(method, payload), move |main, answer| {
+            main.workflows.doing.busy.remove(&run_id);
+            match answer {
+                // What changed comes over the stream.
+                Ok(_) => main.read_run(),
+                Err(refusal) => {
+                    main.workflows.doing.problem =
+                        Some((run_id, format!("{failed}: {}", refusal.text)));
+                }
+            }
+        });
+    }
+
+    #[must_use]
+    pub fn deciding(&self, key: &str) -> Deciding<'_> {
+        let doing = &self.workflows.doing;
+        if let Some((_, choice)) = doing.answered.get(key) {
+            Deciding::Answered(choice)
+        } else if let Some(choice) = doing.sending.get(key) {
+            Deciding::Sending(choice)
+        } else if let Some(problem) = doing.refused.get(key) {
+            Deciding::Refused(problem)
+        } else if let Some((question, choice)) = &doing.armed
+            && question == key
+        {
+            Deciding::NeedsReason(choice)
+        } else {
+            Deciding::Open
+        }
+    }
+
+    /// Takes back a choice that waits for its reason.
+    pub fn disarm(&mut self) {
+        self.workflows.doing.armed = None;
+    }
+
+    /// The reason a person has written for a question.
+    #[must_use]
+    pub fn reason(&self, key: &str) -> Option<&TextEdit> {
+        self.workflows.doing.reasons.get(key)
+    }
+
+    pub(crate) fn reason_mut(&mut self, key: &str) -> &mut TextEdit {
+        let reasons = &mut self.workflows.doing.reasons;
+        reasons
+            .entry(key.to_owned())
+            .or_insert_with(|| TextEdit::new(""))
+    }
+
+    /// Opens the reason of a question, to be written.
+    pub fn add_reason(&mut self, key: &str) {
+        self.reason_mut(key);
+    }
+
+    /// Enter in the reason of a question: sends the choice that waited for it.
+    pub fn send_armed(&mut self, question: &Question) {
+        let key = question.key();
+        let Some((armed, choice)) = self.workflows.doing.armed.clone() else {
+            return;
+        };
+        if armed == key {
+            let choice = Choice {
+                value: choice,
+                description: None,
+                require_reason: true,
+            };
+            self.answer_workflow_question(question, &choice);
+        }
+    }
+
+    /// Answers a question with one of its choices. One that needs a reason waits for it.
+    pub fn answer_workflow_question(&mut self, question: &Question, choice: &Choice) {
+        let key = question.key();
+        let doing = &mut self.workflows.doing;
+        if doing.sending.contains_key(&key) || doing.answered.contains_key(&key) {
+            return;
+        }
+        let reason = doing
+            .reasons
+            .get(&key)
+            .map(|field| field.text.trim().to_owned())
+            .unwrap_or_default();
+        doing.refused.remove(&key);
+        if choice.require_reason && reason.is_empty() {
+            doing.armed = Some((key, choice.value.clone()));
+            return;
+        }
+        doing.armed = None;
+        doing.sending.insert(key.clone(), choice.value.clone());
+        let payload = workflows::answer(&question.run_id, &question.name, &choice.value, &reason);
+        let chosen = choice.value.clone();
+        // As it is listed, before the server drops it from the list.
+        let row = self.workflow_question_row(&key);
+        self.call(
+            Call::change(workflows::ANSWER, payload),
+            move |main, answer| {
+                main.workflows.doing.sending.remove(&key);
+                match answer {
+                    Ok(_) => {
+                        main.workflows.doing.reasons.remove(&key);
+                        if let Some(row) = row {
+                            main.workflows
+                                .doing
+                                .answered
+                                .insert(key.clone(), (row, chosen));
+                        }
+                        main.move_on(&key);
+                        main.read_run();
+                    }
+                    Err(refusal) => {
+                        main.workflows.doing.refused.insert(key, refusal.text);
+                    }
+                }
+            },
+        );
+    }
+
+    /// Under "Needs you", which is worked through, the next open question after an answered one.
+    fn move_on(&mut self, from: &str) {
+        if self.workflows_scope() != Scope::NeedsYou
+            || self
+                .picked_workflow_row()
+                .is_none_or(|picked| picked.key != from)
+        {
+            return;
+        }
+        let rows = self.question_queue("");
+        let doing = &self.workflows.doing;
+        let at = rows.iter().position(|row| row.key == from);
+        let open = |row: &&Row| row.key != from && doing.is_open(&row.key);
+        let next = at.and_then(|at| {
+            rows[at + 1..]
+                .iter()
+                .find(open)
+                .or_else(|| rows[..at].iter().rev().find(open))
+        });
+        if let Some(next) = next {
+            let (key, run) = (next.key.clone(), next.run_id.clone());
+            self.pick_workflow_row(&key, &run);
+        }
+    }
+}

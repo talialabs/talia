@@ -1,0 +1,34 @@
+# Native app: workflows
+
+The page of `_chat.workflows.tsx`, entered from the sidebar's foot while the server has workflows
+switched on.
+
+## What exists
+
+- "All runs" and "Needs you", a filter, skipped runs on request.
+- A run with its steps, followed while it goes on; child runs; its agents' threads open.
+- Resume a paused run, stop one after a question, answer what a run asks, with the reason a choice
+  needs.
+- The definition files: list, a code editor, new, save, delete. Ctrl/⌘ S saves. A draft stays when
+  the page is left.
+
+Where it lives: `client/src/workflows.rs` and `workflows/` (requests and pure rules),
+`app/src/app/workflows.rs` and `workflows/` (state), `app/src/workflows_view.rs` and
+`workflows_view/`.
+
+## What is missing
+
+- The keys of the web page (J and K, a number to pick a choice).
+- The linked item beside a run, and filters by workflow, kind and order.
+- The narrow window, where the web shows the list or the run, not both.
+- A question closed somewhere else does not stay with a word about it; the list moves on.
+- Runs of linked environments, and opening their threads.
+- Markers at the lines of a definition's problems; they are listed with their line numbers.
+- Workflows inside a thread (Claude's own `Workflow` tool): the phases in the details panel and the
+  opening block of a workflow's thread.
+
+## What surprised
+
+- Steps do not move a run's `updatedAt`, so a run under way is read again on any change of the list.
+- The stream sends the whole list again on every reload of the definitions; its `revision` is the
+  sign to read the files again.

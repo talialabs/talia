@@ -9,13 +9,23 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM};
 use crate::settings_page;
+use crate::workflows_view;
 
 /// The pages that have an entry, in the web app's order.
-const ENTRIES: &[Page] = &[];
+const ENTRIES: &[Page] = &[Page::Workflows];
 
 /// The page in the thread's place, if one is open.
-pub fn view(_app: &App, main: &Main, _dark: bool) -> Option<El> {
-    match main.page()? {}
+pub fn view(app: &App, main: &Main, dark: bool) -> Option<El> {
+    match main.page()? {
+        Page::Workflows => Some(workflows_view::page(app, main, dark)),
+    }
+}
+
+/// A page whose feature the server has switched off has no button.
+fn available(main: &Main, page: Page) -> bool {
+    match page {
+        Page::Workflows => main.workflows_on(),
+    }
 }
 
 /// The bottom row of the sidebar.
@@ -23,11 +33,14 @@ pub fn footer(look: &Look, main: &Main) -> El {
     if main.page().is_some() {
         return back(look);
     }
-    settings_page::footer(look).children(ENTRIES.iter().map(|&page| entry(look, page)))
+    let pages = ENTRIES.iter().filter(|&&page| available(main, page));
+    settings_page::footer(look).children(pages.map(|&page| entry(look, page)))
 }
 
-fn entry(_look: &Look, page: Page) -> El {
-    match page {}
+fn entry(look: &Look, page: Page) -> El {
+    match page {
+        Page::Workflows => workflows_view::entry(look),
+    }
 }
 
 fn back(look: &Look) -> El {

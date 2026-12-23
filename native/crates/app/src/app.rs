@@ -391,9 +391,16 @@ impl App {
             .map(|_| self.now - self.now % 1_000 + 1_000);
         let git = main.git_changes_at(self.now);
         let tasks = main.scheduled_changes_at(self.now);
-        { ages.into_iter().chain(second).chain(git).chain(tasks) }
-            .chain(main.advance_at)
-            .min()
+        let runs = main.workflows_changes_at(self.now);
+        {
+            ages.into_iter()
+                .chain(second)
+                .chain(git)
+                .chain(tasks)
+                .chain(runs)
+        }
+        .chain(main.advance_at)
+        .min()
     }
 
     fn take_pairing(&mut self) -> bool {

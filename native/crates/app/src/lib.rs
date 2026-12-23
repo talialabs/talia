@@ -63,6 +63,8 @@ pub mod terminal_view;
 pub mod thread;
 mod threads_scenes;
 pub mod turns_scenes;
+pub mod workflows_scenes;
+mod workflows_view;
 
 use app::{App, Screen};
 
@@ -190,6 +192,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(add_project::overlay(look, main))
         .children(project_menu::menu(look, main))
         .children(project_menu::dialog(look, main))
+        .children(workflows_view::dialogs(look, main, cx.window_size()))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(menus)
         .children(terminal_view::layers(app, main, dark))

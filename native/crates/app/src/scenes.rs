@@ -33,6 +33,7 @@ use crate::sign_in_scenes;
 use crate::terminal_scenes;
 use crate::threads_scenes;
 use crate::turns_scenes;
+use crate::workflows_scenes;
 
 /// 2026-12-21 12:00 UTC.
 pub const NOW: Millis = 1_797_854_400_000;
@@ -75,6 +76,30 @@ pub const ALL: &[(&str, Scene)] = &[
     ("account", |app| sign_in_scenes::account(app, false, true)),
     ("sign-in", |app| sign_in_scenes::dialog(app, false)),
     ("sign-in-dark", |app| sign_in_scenes::dialog(app, true)),
+    ("workflows", |app| {
+        workflows_scenes::page(app, false, Some(("r-ship", workflows_scenes::ship())));
+    }),
+    ("workflows-dark", |app| {
+        workflows_scenes::page(app, true, Some(("r-ship", workflows_scenes::ship())));
+    }),
+    ("workflows-paused", |app| {
+        workflows_scenes::page(app, false, Some(("r-nightly", workflows_scenes::nightly())));
+    }),
+    ("workflows-question", |app| {
+        workflows_scenes::question(app, false)
+    }),
+    ("workflows-question-dark", |app| {
+        workflows_scenes::question(app, true)
+    }),
+    ("workflows-definitions", |app| {
+        workflows_scenes::definitions(app, false, None);
+    }),
+    ("workflows-definition", |app| {
+        workflows_scenes::definitions(app, false, Some("ship.ts"));
+    }),
+    ("workflows-definition-dark", |app| {
+        workflows_scenes::definitions(app, true, Some("tides.ts"));
+    }),
     ("scheduled", |app| {
         scheduled_scenes::page(app, false, &scheduled_scenes::list())
     }),
