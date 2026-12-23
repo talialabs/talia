@@ -3210,9 +3210,11 @@ and the frame rate by `preview.reportProfiles`.
 
 ## SnapShots: taking the picture
 
-"Take snapshot" in the command palette takes a picture of another window and puts it, with what it
+"Take snapshot" in the command palette takes a picture of a window and puts it, with what it
 is of (`source`), into the draft of the thread that was in front when it was asked for. On a Mac
-and on Linux under Wayland: elsewhere there is no row. The server drops `source` when it saves the file, so
+and on Linux under Wayland: elsewhere there is no row. On a Mac, asked from inside talia, it is the
+window behind; on Linux, as in the web app, it is the window that has the focus, which is then
+talia's own (where the desktop lets the person choose, what they choose). The server drops `source` when it saves the file, so
 `send::with_sources` puts it back, on every way of sending. A draft on disk keeps it.
 
 - A way of taking it is behind `talia_native_client::snapshot::Desktop`. `mac.rs`: `osascript` (the

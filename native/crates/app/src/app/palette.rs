@@ -102,7 +102,7 @@ pub enum Command {
     NewThread(String),
     ChooseProject,
     AddProject,
-    /// A picture of another window for the message ([`super::snapshot`]).
+    /// A picture of a window for the message ([`super::snapshot`]).
     TakeSnapShot,
     ChooseAppearance,
     Appearance(Appearance),
