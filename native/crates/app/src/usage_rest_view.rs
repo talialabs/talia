@@ -179,6 +179,8 @@ fn grid(look: &Look, editor: &Editor, table: &Table, window: (f32, f32)) -> El {
         .role("table")
         .label("Custom model prices")
         .gap(6.0)
+        // The last row's fields have their shadow inside what is scrolled.
+        .pb(4.0)
         .max_h((window.1 - 340.0).max(120.0))
         .scroll(ScrollSpec {
             stick_bottom: false,
