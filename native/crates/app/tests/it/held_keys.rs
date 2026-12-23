@@ -140,18 +140,35 @@ fn a_second_key_does_not_switch_the_branch() {
 #[test]
 fn a_double_click_does_not_switch_the_branch() {
     let mut runtime = scene("banners");
+    let switched = |runtime: &Runtime<App>| {
+        actions(runtime)
+            .iter()
+            .any(|one| matches!(one, talia_native_client::Action::Switch { .. }))
+    };
     let (x, y) = runtime.find("restore-branch").expect("the button");
     for _ in 0..2 {
         runtime.pointer_down(x, y);
         runtime.pointer_up(x, y);
         settle(&mut runtime);
     }
-    // The second press landed on a button of the question, and it was the one that says no.
-    assert!(runtime.find("confirm-switch").is_none());
+    assert!(runtime.find("confirm-switch").is_some() && !switched(&runtime));
+    // A press that is meant, a moment later, switches.
+    runtime.frame(1.0);
+    click(&mut runtime, "confirm-switch");
+    assert!(switched(&runtime));
+}
+
+#[test]
+fn a_fresh_return_switches_the_branch_at_once() {
+    let mut runtime = scene("banners");
+    tab_to(&mut runtime, "restore-branch");
+    stroke(&mut runtime, SPACE, false);
+    tab_to(&mut runtime, "confirm-switch");
+    stroke(&mut runtime, ENTER, false);
     let switched = |one: &talia_native_client::Action| {
         matches!(one, talia_native_client::Action::Switch { .. })
     };
-    assert!(!actions(&runtime).iter().any(switched));
+    assert!(actions(&runtime).iter().any(switched));
 }
 
 #[test]
