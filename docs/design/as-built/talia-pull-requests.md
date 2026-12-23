@@ -37,9 +37,9 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
   cancel, with its output limited while it is read.
 - Also here: `cloneRepository`, discovery, the pull request
   of a branch for thread status and settling, checking one out as a thread, link commands.
-- `sourceControl.publishRepository` (`publish.rs`: the repository is made at GitHub or GitLab,
-  added as a remote and pushed to, HTTPS tried after a refused SSH key; for another forge it says
-  that this is not built), `publishHost`, `star` and `starred`
+- `sourceControl.publishRepository` (`publish.rs`: the repository is made at GitHub, GitLab,
+  Forgejo or Bitbucket, added as a remote and pushed to, HTTPS tried after a refused SSH key; for
+  Azure DevOps and Cursor Origin it says that this is not built), `publishHost`, `star` and `starred`
   (`account.rs`). `pingdotgg/t3code` always counts as starred, so the app never asks talia's
   users to star upstream.
 - `dyn ForgeLogins` (`discovery/claim.rs`): which forge holds a login for a host that
@@ -326,7 +326,7 @@ approves, ticks a file and merges. All of it against a server of our own, never 
 - GitLab pages read neither a file GitLab withholds nor instances too old for `/diffs`.
   Nothing done on one has run against a GitLab: a script plays `glab`.
 - Forgejo rows have no counts from `listStats` (upstream reads none either), and `gt` is asked who
-  is signed in before each read. Publishing to Forgejo is not built.
+  is signed in before each read.
 - `fj`: a server mounted under a path is not found. Upstream resolves an SSH remote's web
   address from the account (`webUrl`); here such a project's host has no port, so a pull request
   link that has one is not taken for the project's. `gt`'s `ssh_host` setting is not read.
@@ -348,6 +348,13 @@ approves, ticks a file and merges. All of it against a server of our own, never 
   request to make the project that got no clear answer says it may be there. The address pushed
   to is the one GitLab answers with, as upstream. `tests/upstream/publish_gitlab.mjs` records
   upstream's host and calls. Not seen against a GitLab or a real `glab`.
+- Publishing to Forgejo and Bitbucket asks what upstream asks (`publish_forgejo.mjs`,
+  `publish_bitbucket.mjs`). Unlike upstream: a write without a clear answer (no answer, a 5xx or
+  408, a reply that cannot be read) says the repository may have been made; and a name alone
+  goes to a Forgejo server only if it is the host of the `gt` account discovery reports, or to
+  `fj`'s one server when discovery names none (a full URL names its own). The web client says
+  only "your server" for Forgejo, so it sends no host to hold it to. Never run against a Forgejo,
+  a Gitea or Bitbucket.
 - A read that reuses an `etag` under the app's sign-in is not asked again with the user's own
   credential when refused.
 
@@ -427,4 +434,5 @@ When the lookup of a branch's pull request fails, storage clean-up shows why in 
 
 ## Next on these forges, not begun
 
-- Publishing: `publish.rs` needs Forgejo's `createRepository` (`ForgejoSourceControlProvider.ts`).
+- Publishing: Azure DevOps (`az repos create`, which needs a say on which organisation and
+  project it goes to) and Cursor Origin (`OriginSourceControlProvider.ts`).

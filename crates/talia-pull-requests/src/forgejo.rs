@@ -18,6 +18,7 @@ use crate::github::Transport;
 use crate::tool::{Tool, Unrun};
 
 mod repository;
+pub(crate) use repository::Unpublished;
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_BYTES: usize = 16 * 1024 * 1024;

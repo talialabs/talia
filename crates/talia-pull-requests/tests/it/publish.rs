@@ -10,9 +10,11 @@ use serde_json::{Value, json};
 use talia_git::{GitDriver, GitSettings};
 use talia_prims::{SystemClock, SystemRandom, Uuids};
 use talia_pull_requests::Repositories;
+use talia_pull_requests::github::HostSettings;
 
 use crate::branch::git;
 use crate::fake::{Answer, Fake};
+use crate::forgejo::{program, replay};
 
 /// Git as the server runs it, with `bin` before the machine's own.
 fn driver(home: &Path, bin: &Path) -> GitDriver {
@@ -470,12 +472,241 @@ async fn publishing_to_a_provider_without_it_says_so() -> anyhow::Result<()> {
     let fake = Fake::start().await?;
     let dir = fake.dir.path().to_owned();
     let repositories = with_glab(&fake, &dir, &Value::Null)?;
-    let input = json!({ "cwd": dir, "provider": "bitbucket", "repository": "a/b" });
+    let input = json!({ "cwd": dir, "provider": "azure-devops", "repository": "a/b" });
     let refused = repositories.publish(&input).await.expect_err("not built");
     assert!(
         refused["detail"]
             .as_str()
             .is_some_and(|detail| detail.starts_with("Publishing to this provider is not built"))
     );
+    Ok(())
+}
+
+/// Repositories whose `gt` is the one in `home`, with nothing to commit in
+/// `home/app`.
+fn with_gt(fake: &Fake, home: &Path) -> anyhow::Result<Repositories> {
+    let cwd = home.join("app");
+    std::fs::create_dir_all(&cwd)?;
+    git(&cwd, &["init", "-q"]);
+    let env = std::collections::HashMap::from([
+        (
+            "PATH".to_owned(),
+            format!("{}:/usr/bin:/bin", home.display()),
+        ),
+        ("HOME".to_owned(), home.to_string_lossy().into_owned()),
+    ]);
+    let repositories = Repositories::new(
+        driver(home, home),
+        fake.github(),
+        home.to_owned(),
+        home.to_owned(),
+        None,
+    );
+    Ok(repositories.with_hosts(env, Arc::new(NoSettings)))
+}
+
+struct NoSettings;
+
+impl HostSettings for NoSettings {
+    fn github(&self) -> (Value, Value) {
+        (Value::Null, Value::Null)
+    }
+}
+
+/// The API requests the made-up `gt` got, each as method, path and body.
+fn gt_calls(home: &Path) -> Vec<Value> {
+    let log = std::fs::read_to_string(home.join("gt-calls")).unwrap_or_default();
+    log.lines()
+        .map(|line| {
+            let mut parts = line.splitn(3, ' ');
+            let (method, path) = (parts.next().unwrap(), parts.next().unwrap());
+            let body = parts.next().filter(|body| !body.is_empty());
+            let body = body.map(|body| serde_json::from_str::<Value>(body).unwrap());
+            json!([method, path, body])
+        })
+        .collect()
+}
+
+async fn published(repositories: &Repositories, home: &Path, asked: &str) -> Result<Value, Value> {
+    let input = json!({
+        "cwd": home.join("app"),
+        "provider": "forgejo",
+        "repository": asked,
+        "visibility": "private",
+    });
+    repositories.publish(&input).await
+}
+
+/// What a publish asks a Forgejo server, as upstream does (`record.sh
+/// publish_forgejo`). Where the answer leaves it open whether the repository
+/// was made, talia says so and upstream does not.
+#[tokio::test]
+async fn a_forgejo_publish_asks_what_upstream_asks() -> anyhow::Result<()> {
+    let recorded: Vec<Value> =
+        serde_json::from_str(include_str!("../upstream/expected/publish_forgejo.json"))?;
+    let fake = Fake::start().await?;
+    for (index, case) in recorded.iter().enumerate() {
+        let name = case["name"].as_str().unwrap();
+        let home = fake.dir.path().join(format!("forgejo-{index}"));
+        std::fs::create_dir_all(&home)?;
+        replay(&home, case)?;
+        let repositories = with_gt(&fake, &home)?;
+        let input = json!({
+            "cwd": home.join("app"),
+            "provider": "forgejo",
+            "repository": case["repository"],
+            "visibility": case["visibility"],
+        });
+        let done = repositories.publish(&input).await;
+        let asked = case["asked"].as_array().unwrap();
+        let asked: Vec<Value> = asked
+            .iter()
+            .map(|one| json!([one["method"], one["path"], one["body"]]))
+            .collect();
+        assert_eq!(gt_calls(&home), asked, "{name}");
+        if let Some(made) = case["published"].get("ok") {
+            let done = done.map_err(|error| anyhow::anyhow!("{name}: {error}"))?;
+            assert_eq!(done["status"], "remote_added", "{name}");
+            assert_eq!(done["remoteUrl"], made["sshUrl"], "{name}");
+            for key in ["nameWithOwner", "url", "sshUrl"] {
+                assert_eq!(done["repository"][key], made[key], "{name}");
+            }
+            continue;
+        }
+        let detail = detail(done);
+        let open = case["refused"] == 500 || case.get("text").is_some();
+        assert_eq!(
+            detail.contains("may already have been made on forgejo.example.test"),
+            open,
+            "{name}: {detail}"
+        );
+        assert!(lines(&home.join("app"), &["remote"]).is_empty(), "{name}");
+    }
+    Ok(())
+}
+
+/// With `gt` on two servers, discovery names one and `gt`'s default is the
+/// other: a name alone goes to neither, a URL to the one it names.
+#[tokio::test]
+async fn a_forgejo_publish_goes_to_no_server_that_was_not_shown() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    let home = fake.dir.path().join("two");
+    std::fs::create_dir_all(&home)?;
+    program(
+        &home,
+        r#"#!/bin/sh
+here=$(dirname "$0")
+if [ "$1" = auth ]; then
+  echo '[{"host":"https://other.example.test","user":"octo","active":true,"verified":true},{"host":"https://forgejo.example.test","user":"octo","active":true}]'
+  exit 0
+fi
+if [ "$1" = config ]; then
+  echo https://forgejo.example.test
+  exit 0
+fi
+echo "$@" >> "$here/asked-api"
+echo "HTTP/1.1 404" >&2
+echo '{}'
+exit 1
+"#,
+    )?;
+    let repositories = with_gt(&fake, &home)?;
+
+    let told = detail(published(&repositories, &home, "octo/made").await);
+    assert!(told.contains("full server URL"), "{told}");
+    assert!(!home.join("asked-api").exists());
+
+    let url = "https://forgejo.example.test/octo/made";
+    let told = detail(published(&repositories, &home, url).await);
+    assert!(!told.contains("full server URL"), "{told}");
+    let asked = std::fs::read_to_string(home.join("asked-api"))?;
+    assert!(
+        asked.contains("forgejo.example.test/api/v1/user"),
+        "{asked}"
+    );
+    Ok(())
+}
+
+/// What a publish asks Bitbucket, as upstream does (`record.sh
+/// publish_bitbucket`), and what the reader is told when it may have been made.
+#[tokio::test]
+async fn a_bitbucket_publish_asks_what_upstream_asks() -> anyhow::Result<()> {
+    let recorded: Vec<Value> =
+        serde_json::from_str(include_str!("../upstream/expected/publish_bitbucket.json"))?;
+    let fake = Fake::start().await?;
+    let home = fake.dir.path().to_owned();
+    let cwd = home.join("app");
+    std::fs::create_dir_all(&cwd)?;
+    git(&cwd, &["init", "-q"]);
+    let env = std::collections::HashMap::from([
+        (
+            "T3CODE_BITBUCKET_API_BASE_URL".to_owned(),
+            format!("{}/2.0", fake.base),
+        ),
+        (
+            "T3CODE_BITBUCKET_ACCESS_TOKEN".to_owned(),
+            "invented".to_owned(),
+        ),
+    ]);
+    let repositories = Repositories::new(
+        driver(&home, &home),
+        fake.github(),
+        home.clone(),
+        home.clone(),
+        None,
+    )
+    .with_hosts(env, Arc::new(NoSettings));
+    for case in &recorded {
+        let name = case["name"].as_str().unwrap();
+        for one in case["asked"].as_array().unwrap() {
+            let reply = &one["reply"];
+            let text = reply["text"].as_str().map(str::to_owned);
+            fake.server.queue(Answer {
+                status: u16::try_from(reply["status"].as_u64().unwrap())?,
+                headers: Vec::new(),
+                body: text.unwrap_or_else(|| reply["body"].to_string()),
+            });
+        }
+        let done = repositories
+            .publish(&json!({
+                "cwd": cwd,
+                "provider": "bitbucket",
+                "repository": case["repository"],
+                "visibility": case["visibility"],
+            }))
+            .await;
+        let sent: Vec<Value> = fake
+            .server
+            .take_seen()
+            .iter()
+            .map(|seen| {
+                let path = seen.path.strip_prefix("/2.0").unwrap_or(&seen.path);
+                json!([seen.method, path, seen.body])
+            })
+            .collect();
+        let asked = case["asked"].as_array().unwrap();
+        let asked: Vec<Value> = asked
+            .iter()
+            .map(|one| json!([one["method"], one["path"], one["body"]]))
+            .collect();
+        assert_eq!(sent, asked, "{name}");
+        if let Some(made) = case["published"].get("ok") {
+            let done = done.map_err(|error| anyhow::anyhow!("{name}: {error}"))?;
+            for key in ["nameWithOwner", "url", "sshUrl"] {
+                assert_eq!(done["repository"][key], made[key], "{name}");
+            }
+            continue;
+        }
+        let detail = detail(done);
+        if let Some(told) = case["published"]["refused"].as_str() {
+            assert_eq!(detail, told, "{name}");
+        }
+        let open = case["status"] == 500 || case.get("text").is_some();
+        assert_eq!(
+            detail.contains("may already have been made"),
+            open,
+            "{name}: {detail}"
+        );
+    }
     Ok(())
 }

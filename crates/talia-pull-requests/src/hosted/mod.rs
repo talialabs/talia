@@ -6,16 +6,20 @@ pub(crate) mod bitbucket;
 mod gitlab;
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::Arc;
 
 use talia_git::GitDriver;
 use talia_prims::Clock;
 
-use crate::forgejo::ForgejoCli;
+use crate::discovery;
+use crate::forgejo::{ForgejoCli, Unpublished};
 use crate::github::{HostSettings, Transport};
 use crate::gitlab::Glab;
 
-pub(crate) use bitbucket::{Configured, configured as bitbucket_configured};
+pub(crate) use bitbucket::{
+    Configured, configured as bitbucket_configured, slug as bitbucket_slug,
+};
 
 /// Where a repository is cloned from.
 pub(crate) struct Urls {
@@ -59,6 +63,23 @@ pub(crate) struct Hosted {
 }
 
 impl Hosted {
+    /// Forgejo's `createRepository`. `server_cwd` is where discovery asks who
+    /// is signed in.
+    pub(crate) async fn create_on_forgejo(
+        &self,
+        server_cwd: &Path,
+        cwd: &str,
+        asked: &str,
+        private: bool,
+    ) -> Result<Urls, Unpublished> {
+        let clock = Arc::clone(&self.clock);
+        let shown = discovery::forgejo_account_host(&self.env, clock, server_cwd).await;
+        let shown = shown.as_deref();
+        self.forgejo
+            .create_repository(cwd, asked, private, shown)
+            .await
+    }
+
     pub(crate) fn new(
         env: HashMap<String, String>,
         git: GitDriver,

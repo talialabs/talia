@@ -8,12 +8,13 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use hyper::header::{ACCEPT, AUTHORIZATION, HeaderMap, HeaderValue};
-use serde_json::Value;
+use hyper::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue};
+use serde_json::{Value, json};
 use talia_kernel::{SecretReader, read_secret, secret_reference};
 
 use super::{Hosted, Unanswered, Urls, text};
 use crate::github::Method;
+use crate::gitlab::Unmade;
 use crate::remote::encode_component;
 
 pub(crate) const DEFAULT_API: &str = "https://api.bitbucket.org/2.0";
@@ -140,7 +141,7 @@ pub(crate) async fn configured(
 }
 
 /// `parseBitbucketRepositorySlug`: the last two parts of a name or a URL.
-fn slug(value: &str) -> Option<(&str, &str)> {
+pub(crate) fn slug(value: &str) -> Option<(&str, &str)> {
     let value = talia_prims::js::trim(value);
     let value = value.strip_suffix(".git").unwrap_or(value);
     let mut parts = value.rsplit('/').filter(|part| !part.is_empty());
@@ -149,8 +150,14 @@ fn slug(value: &str) -> Option<(&str, &str)> {
 }
 
 impl Hosted {
-    /// The answer to one request for `path` of the API.
-    async fn api(&self, path: &str) -> Result<(u16, Vec<u8>), Unanswered> {
+    /// The answer to one request for `path` of the API. A request that writes
+    /// follows no redirect.
+    async fn api(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<(u16, Vec<u8>), Unanswered> {
         let (settings, _) = self.settings.bitbucket();
         let secrets = self.settings.secrets();
         let credential = credential(&settings, &self.env, secrets.as_deref()).await;
@@ -160,15 +167,21 @@ impl Hosted {
         if let Some(value) = credential.as_ref().and_then(Credential::header) {
             headers.insert(AUTHORIZATION, value);
         }
+        let follow = if body.is_some() {
+            headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+            0
+        } else {
+            MAX_REDIRECTS
+        };
         let base = self.env.get("T3CODE_BITBUCKET_API_BASE_URL");
         let base = base.map_or(DEFAULT_API, String::as_str);
         let url = format!("{}{path}", base.trim_end_matches('/'));
         let asked = self.http.send_following(
-            MAX_REDIRECTS,
-            Method::GET,
+            follow,
+            method,
             &url,
             headers,
-            None,
+            body.map(|body| body.to_string().into_bytes()),
             MAX_BYTES,
             None,
         );
@@ -186,7 +199,7 @@ impl Hosted {
             encode_component(workspace),
             encode_component(name)
         );
-        let (status, body) = self.api(&path).await?;
+        let (status, body) = self.api(Method::GET, &path, None).await?;
         match status {
             200..300 => {}
             404 => return Err(Unanswered::not_found(&format!("{workspace}/{name}"))),
@@ -194,6 +207,38 @@ impl Hosted {
         }
         let found: Value = serde_json::from_slice(&body).map_err(|_| Unanswered::default())?;
         cloned_from(&found).ok_or_else(Unanswered::default)
+    }
+}
+
+impl Hosted {
+    /// Bitbucket's `createRepository`. A token that cannot be read sends
+    /// nothing.
+    pub(crate) async fn create_on_bitbucket(
+        &self,
+        workspace: &str,
+        name: &str,
+        private: bool,
+    ) -> Result<Urls, Unmade> {
+        let (settings, _) = self.settings.bitbucket();
+        let secrets = self.settings.secrets();
+        let readable = credential(&settings, &self.env, secrets.as_deref()).await;
+        readable.map_err(|_| Unmade::Refused)?;
+        let path = format!(
+            "/repositories/{}/{}",
+            encode_component(workspace),
+            encode_component(name)
+        );
+        let body = json!({ "scm": "git", "is_private": private });
+        let answer = self.api(Method::POST, &path, Some(&body)).await;
+        let (status, body) = answer.map_err(|_| Unmade::Unsure)?;
+        match status {
+            200..300 => {}
+            408 => return Err(Unmade::Unsure),
+            400..500 => return Err(Unmade::Refused),
+            _ => return Err(Unmade::Unsure),
+        }
+        let made: Option<Value> = serde_json::from_slice(&body).ok();
+        made.as_ref().and_then(cloned_from).ok_or(Unmade::Unsure)
     }
 }
 

@@ -218,6 +218,14 @@ async fn gitlab_auth(runner: &Runner, cwd: &Path) -> Auth {
     first
 }
 
+const GT_STATUS: &[&str] = &[
+    "auth",
+    "status",
+    "--verify",
+    "--json",
+    "host,user,active,verified,error",
+];
+
 /// The host of the account discovery reports for GitLab, asked as it asks.
 pub(crate) async fn gitlab_account_host(
     env: &HashMap<String, String>,
@@ -231,6 +239,26 @@ pub(crate) async fn gitlab_account_host(
     };
     let auth = gitlab_auth(&runner, cwd).await;
     auth.host.filter(|_| auth.status == "authenticated")
+}
+
+/// The host of the account discovery reports for `gt`, signed in or not.
+pub(crate) async fn forgejo_account_host(
+    env: &HashMap<String, String>,
+    clock: Arc<dyn Clock>,
+    cwd: &Path,
+) -> Option<String> {
+    let env = env.iter().map(|(name, value)| (name.into(), value.into()));
+    let runner = Runner {
+        env: env.collect(),
+        clock,
+    };
+    let gt = cli("gt", &["version"], FORGEJO_HINT);
+    if !runner.found(gt.executable) {
+        return None;
+    }
+    asked(&runner, &gt, GT_STATUS, cwd, &[], parse::gitea)
+        .await
+        .host
 }
 
 impl Discovery {
@@ -521,19 +549,7 @@ impl Discovery {
                 "Forgejo / Gitea",
                 &gt,
                 &self.cwd,
-                self.auth(
-                    &gt,
-                    &[
-                        "auth",
-                        "status",
-                        "--verify",
-                        "--json",
-                        "host,user,active,verified,error",
-                    ],
-                    &self.cwd,
-                    &[],
-                    parse::gitea,
-                ),
+                self.auth(&gt, GT_STATUS, &self.cwd, &[], parse::gitea),
             )
             .await;
         let absent = !first.probed.available && first.probed.install_hint == FORGEJO_HINT;
