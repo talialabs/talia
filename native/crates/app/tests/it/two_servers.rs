@@ -1,0 +1,494 @@
+//! Threads of two real servers side by side: what is done in a pane is done on the server of that
+//! pane, whichever has the keyboard, also when it is heard late.
+
+use std::path::Path;
+
+use rune::{ClipboardContent, Key, KeyEvent, Mods, Runtime};
+use talia_native::app::right::Surface;
+use talia_native::app::{App, Main};
+use talia_native_client::Store;
+use talia_native_client::thread::Kind;
+use talia_native_testing::{Home, Server};
+
+use crate::one_list::{pair_both, started};
+use crate::server::until;
+use crate::threads::{choose, right_click, wait_out_a_double_click};
+use crate::{FRAME, enter, settle};
+
+/// Two servers with a thread each that asks before it does something, and the app that knows both.
+struct Two {
+    tokio: tokio::runtime::Runtime,
+    homes: [Home; 2],
+    servers: [Option<Server>; 2],
+    store: Store,
+    _own: Home,
+    ids: [String; 2],
+    runtime: Runtime<App>,
+}
+
+const THREADS: [&str; 2] = ["one", "two"];
+const A: usize = 0;
+const B: usize = 1;
+
+impl Two {
+    fn new() -> Self {
+        let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+        let homes = [Home::new(), Home::new()];
+        for home in &homes {
+            let folder = home.path().join("project");
+            std::fs::create_dir_all(&folder).expect("the project's folder");
+            std::fs::write(folder.join("notes.txt"), "start\n").expect("a file");
+        }
+        let serve = |at: usize| {
+            tokio.block_on(async {
+                let server = Server::start(&homes[at], 0).await;
+                let session = server.pair().await;
+                server.create_project(&homes[at], &session).await;
+                let access = "approval-required";
+                let thread = THREADS[at];
+                server
+                    .create_thread_in(&session, thread, thread, access)
+                    .await;
+                let link = server.new_pairing_url(&session).await;
+                (server, link)
+            })
+        };
+        let ((a, link_a), (b, link_b)) = (serve(A), serve(B));
+        let own = Home::new();
+        let store = Store::in_home(&own.path().join("home"));
+        let (id_a, id_b) = pair_both(&store, &link_a, &link_b);
+        let runtime = started(&store);
+        let mut two = Self {
+            tokio,
+            homes,
+            servers: [Some(a), Some(b)],
+            store,
+            _own: own,
+            ids: [id_a, id_b],
+            runtime,
+        };
+        two.until("both threads in the list", |two| {
+            two.of(B).is_some_and(|main| main.thread().is_some())
+                && two.runtime.find("one/card").is_some()
+        });
+        two
+    }
+
+    /// The second server's thread is shown, and the first one's is opened to its side.
+    fn side_by_side() -> Self {
+        let mut two = Self::new();
+        right_click(&mut two.runtime, "one");
+        choose(&mut two.runtime, "Open to the side");
+        two.until("both threads", Self::shows_both);
+        assert_eq!(two.front(), A);
+        two
+    }
+
+    fn shows_both(&self) -> bool {
+        [A, B].into_iter().all(|at| {
+            let open = self.of(at).and_then(|main| main.thread());
+            open.is_some_and(|thread| thread.id == THREADS[at])
+                && self.find(at, "message").is_some()
+        })
+    }
+
+    fn until(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
+        let start = std::time::Instant::now();
+        while !done(self) {
+            let patience = talia_native_testing::PATIENCE;
+            assert!(start.elapsed() < patience, "{what}: {}", self.said());
+            self.runtime.frame(FRAME);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        // What is there now is drawn before it is pressed.
+        self.runtime.frame(FRAME);
+    }
+
+    fn said(&self) -> String {
+        let elements = self.runtime.elements();
+        let words = elements.iter().filter_map(|one| one.text.as_deref());
+        words.collect::<Vec<_>>().join(" | ")
+    }
+
+    /// Which one has the keyboard.
+    fn front(&self) -> usize {
+        let current = self.runtime.state.machines.current.as_ref();
+        { self.ids.iter() }
+            .position(|id| Some(id) == current)
+            .expect("one is shown")
+    }
+
+    fn of(&self, at: usize) -> Option<&Main> {
+        if self.front() == at {
+            self.runtime.state.main()
+        } else {
+            self.runtime.state.machines.parked(&self.ids[at])
+        }
+    }
+
+    fn change<T>(&mut self, at: usize, change: impl FnOnce(&mut Main) -> T) -> T {
+        let pane = self.of(at).expect("a server").keyboard_pane();
+        let mut change = Some(change);
+        let mut result = None;
+        self.runtime.update(|app, _| {
+            let main = app.main_with_mut(pane).expect("a server on the window");
+            result = change.take().map(|change| change(main));
+        });
+        result.expect("it ran")
+    }
+
+    /// The path of what stands in the pane of this server.
+    fn find(&self, at: usize, path: &str) -> Option<String> {
+        let main = self.of(at)?;
+        let place = main.pane_ref(main.keyboard_pane())?.place();
+        let (inside, end) = (format!("pane:{place}/"), format!("/{path}"));
+        let elements = self.runtime.elements();
+        let mut paths = elements.iter().map(|one| &*one.path);
+        let found = paths.find(|path| path.contains(&inside) && path.ends_with(&end));
+        found.map(str::to_owned)
+    }
+
+    fn click(&mut self, at: usize, path: &str) {
+        let found = self.find(at, path);
+        let found = found.unwrap_or_else(|| panic!("no {path}: {}", self.said()));
+        self.runtime.click(&found);
+        self.runtime.frame(FRAME);
+    }
+
+    fn types(&mut self, words: &str) {
+        for letter in words.chars() {
+            self.runtime
+                .key(KeyEvent::from(Key::Text(letter.to_string())));
+        }
+        self.runtime.frame(FRAME);
+    }
+
+    fn draft(&self, at: usize) -> String {
+        self.of(at).expect("a server").draft.text.to_string()
+    }
+
+    /// All that was said in the thread of this server.
+    fn talk(&self, at: usize) -> Vec<String> {
+        let thread = self.of(at).and_then(|main| main.thread());
+        let items = thread.into_iter().flat_map(|thread| thread.items.iter());
+        items
+            .filter_map(|item| match &item.kind {
+                Kind::User { text, .. } | Kind::Assistant { text, .. } => Some(text.to_string()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn has_said(&self, at: usize, words: &str) -> bool {
+        self.talk(at).iter().any(|one| one == words) && !self.of(at).is_some_and(Main::is_running)
+    }
+
+    fn asks(&self, at: usize) -> bool {
+        self.of(at)
+            .is_some_and(|main| main.approvals().next().is_some())
+            && self.find(at, "approve").is_some()
+    }
+
+    fn disk(&self, at: usize, file: &str) -> String {
+        let path = self.homes[at].path().join("project").join(file);
+        std::fs::read_to_string(path).unwrap_or_default()
+    }
+
+    fn end(self) {
+        drop(self.runtime);
+        for server in self.servers.into_iter().flatten() {
+            self.tokio.block_on(server.kill());
+        }
+    }
+}
+
+fn has(path: &Path) -> bool {
+    path.exists()
+}
+
+#[test]
+fn a_message_an_approval_and_an_answer_go_to_the_server_of_their_pane() {
+    let mut two = Two::side_by_side();
+
+    // What is written in one field is in no other, and stays while the other is used.
+    two.click(A, "message");
+    two.types("for one");
+    two.click(B, "message");
+    assert_eq!(two.front(), B);
+    two.types("for two");
+    assert_eq!([two.draft(A), two.draft(B)], ["for one", "for two"]);
+    enter(&mut two.runtime, "");
+    two.until("the second's answer", |two| {
+        two.has_said(B, "You said: for two")
+    });
+    assert_eq!(two.talk(A), Vec::<String>::new());
+    assert_eq!(
+        [two.draft(A).as_str(), two.draft(B).as_str()],
+        ["for one", ""]
+    );
+    two.click(A, "message");
+    assert_eq!(two.front(), A);
+    enter(&mut two.runtime, "");
+    two.until("the first's answer", |two| {
+        two.has_said(A, "You said: for one")
+    });
+    assert_eq!(two.talk(B), ["for two", "You said: for two"]);
+
+    // The button of the other pane sends that pane's message.
+    two.click(B, "message");
+    two.types("by the button");
+    two.click(A, "message");
+    two.click(B, "send");
+    two.until("the answer to the button", |two| {
+        two.has_said(B, "You said: by the button")
+    });
+    assert_eq!(two.talk(A).len(), 2);
+
+    // Both ask. The one without the keyboard is answered, and the other goes on asking.
+    for at in [A, B] {
+        two.click(at, "message");
+        enter(&mut two.runtime, "need a permission");
+    }
+    two.until("both ask", |two| two.asks(A) && two.asks(B));
+    assert_eq!(two.front(), B);
+    two.click(A, "approve");
+    two.until("the first is allowed", |two| {
+        two.has_said(A, "I was allowed to.")
+    });
+    assert!(two.asks(B));
+    two.click(A, "message");
+    two.click(B, "decline");
+    two.until("the second is not", |two| {
+        two.has_said(B, "I was not allowed to.")
+    });
+    assert!(!two.talk(A).iter().any(|one| one == "I was not allowed to."));
+
+    // A question is answered where it was asked.
+    for at in [A, B] {
+        two.click(at, "message");
+        enter(&mut two.runtime, "wonder Which colour?");
+    }
+    two.until("both questions", |two| {
+        two.find(A, "choice:1").is_some() && two.find(B, "choice:1").is_some()
+    });
+    two.click(A, "choice:1");
+    let blue = r#"They said: {"Which colour?":"Blue"}"#;
+    two.until("the first's answer", |two| two.has_said(A, blue));
+    assert!(two.find(B, "choice:1").is_some());
+    assert!(!two.talk(B).iter().any(|one| one == blue));
+    two.end();
+}
+
+#[test]
+fn a_paste_that_comes_late_goes_to_the_field_it_was_asked_for() {
+    let mut two = Two::side_by_side();
+    two.click(A, "message");
+    let mac = cfg!(target_os = "macos");
+    two.runtime.key(KeyEvent {
+        key: Key::Command('v'),
+        mods: Mods {
+            cmd: true,
+            ctrl: !mac,
+            logo: mac,
+            ..Mods::default()
+        },
+    });
+    two.runtime.frame(FRAME);
+    let asked = two.runtime.take_clipboard_read_requests();
+    let read = asked.first().expect("the clipboard is read");
+    two.click(B, "message");
+    two.types("mine");
+    two.runtime
+        .complete_clipboard_read(read.id, ClipboardContent::new("late"));
+    two.runtime.frame(FRAME);
+    assert_eq!(two.draft(B), "mine");
+    assert!(["", "late"].contains(&two.draft(A).as_str()));
+    two.end();
+}
+
+#[test]
+fn a_file_and_a_shell_are_those_of_the_panes_server() {
+    let mut two = Two::side_by_side();
+    // Both have the same file open, and each changes its own.
+    for at in [A, B] {
+        two.change(at, |main| {
+            main.open_surface(Surface::File("notes.txt".to_owned()));
+        });
+    }
+    two.until("both editors", |two| {
+        two.find(A, "editor").is_some() && two.find(B, "editor").is_some()
+    });
+    for (at, letter) in [(A, "a"), (B, "b"), (A, "A")] {
+        two.click(at, "editor");
+        two.change(at, |main| {
+            let edit = main.file_editor_mut("notes.txt").expect("the editor");
+            (edit.anchor, edit.focus) = (0, 0);
+        });
+        two.types(letter);
+    }
+    two.until("both are written", |two| {
+        two.disk(A, "notes.txt") == "Aastart\n" && two.disk(B, "notes.txt") == "bstart\n"
+    });
+
+    // A shell of each, in the same folder of two machines.
+    for at in [A, B] {
+        two.click(at, "new-tab");
+        two.until("the new tab", |two| two.find(at, "new-tab-list").is_some());
+        assert_eq!(two.front(), at);
+        two.runtime.click("open:t");
+        two.until("the terminal", |two| {
+            let main = two.of(at).expect("a server");
+            main.held_terminal()
+                .and_then(|id| main.terminal(&id))
+                .is_some_and(|term| term.screen.text().contains('$'))
+        });
+    }
+    let screen = |two: &Two, at: usize| {
+        let terminal = two.of(at).and_then(Main::held_terminal);
+        format!("screen:{}", terminal.expect("a terminal"))
+    };
+    for (at, words) in [(A, "alpha"), (B, "beta"), (A, "gamma")] {
+        let path = screen(&two, at);
+        two.click(at, &path);
+        enter(&mut two.runtime, &format!("echo {words} >> shell.txt"));
+        two.until("the shell has done it", |two| {
+            two.disk(at, "shell.txt").contains(words)
+        });
+    }
+    assert_eq!(two.disk(A, "shell.txt"), "alpha\ngamma\n");
+    assert_eq!(two.disk(B, "shell.txt"), "beta\n");
+    two.end();
+}
+
+#[test]
+fn a_deleted_thread_is_that_of_its_own_server() {
+    let mut two = Two::side_by_side();
+    two.click(B, "message");
+    assert_eq!(two.front(), B);
+    right_click(&mut two.runtime, "one");
+    choose(&mut two.runtime, "Delete…");
+    // Another pane is pressed on between the question and the answer.
+    wait_out_a_double_click(&mut two.runtime);
+    two.runtime.click("delete-confirm");
+    two.until("it is gone", |two| {
+        two.runtime.find("one/card").is_none()
+            && two
+                .of(A)
+                .expect("a server")
+                .view
+                .shell
+                .thread("one")
+                .is_none()
+    });
+    let left = two.of(B).expect("a server");
+    assert!(left.view.shell.thread("two").is_some());
+    assert_eq!(left.thread_id(), Some("two"));
+    two.end();
+}
+
+#[test]
+fn both_are_there_after_a_restart_and_a_server_that_is_away_leaves_its_pane() {
+    let mut two = Two::side_by_side();
+    two.click(B, "message");
+    settle(&mut two.runtime);
+    two.runtime = started(&two.store);
+    two.until("both threads again", Two::shows_both);
+    let ids = two.ids.clone();
+    assert_eq!(two.front(), B);
+
+    // The first one goes away: its pane stays, says so and sends nothing to the other.
+    let first = two.servers[A].take().expect("it runs");
+    two.tokio.block_on(first.kill());
+    two.until("a word about it", |two| {
+        two.find(A, "connection").is_some() && two.find(A, "server-name").is_some()
+    });
+    two.click(A, "message");
+    enter(&mut two.runtime, "is anyone there");
+    two.click(B, "message");
+    enter(&mut two.runtime, "still here");
+    two.until("the other goes on", |two| {
+        two.has_said(B, "You said: still here")
+    });
+    assert_eq!(two.talk(B), ["still here", "You said: still here"]);
+
+    // So it is when it is away at the start.
+    two.runtime = started(&two.store);
+    two.until("the other", |two| {
+        two.of(B).is_some_and(|main| main.thread().is_some())
+    });
+    two.until("the pane of the one that is away", |two| {
+        two.find(A, "server-name").is_some() && two.find(A, "connection").is_some()
+    });
+
+    // Its cross takes it off the window, also for the next start.
+    two.click(A, "take-off");
+    two.until("only the other", |two| {
+        two.runtime.find("server-name").is_none()
+    });
+    assert_eq!(two.front(), B);
+    assert!(two.runtime.state.machines.parked(&ids[A]).is_some());
+    two.runtime = started(&two.store);
+    two.until("the other alone", |two| {
+        two.of(B).is_some_and(|main| main.thread().is_some()) && two.of(A).is_some()
+    });
+    assert!(two.runtime.find("server-name").is_none());
+    assert!(!has(&two.homes[A].path().join("project/shell.txt")));
+    two.end();
+}
+
+#[test]
+fn the_keyboard_goes_from_server_to_server_and_the_last_tab_takes_one_off() {
+    let mut two = Two::side_by_side();
+    let go = |two: &mut Two, key: Key| {
+        let mac = cfg!(target_os = "macos");
+        let mods = Mods {
+            cmd: mac,
+            logo: mac,
+            shift: !mac,
+            alt: true,
+            ctrl: false,
+        };
+        two.runtime.key(KeyEvent { key, mods });
+        two.runtime.frame(FRAME);
+        two.runtime.frame(FRAME);
+    };
+    // The first stands right of the second.
+    go(&mut two, Key::Left);
+    assert_eq!(two.front(), B);
+    two.types("left");
+    go(&mut two, Key::Left);
+    assert_eq!(two.front(), B);
+    go(&mut two, Key::Right);
+    assert_eq!(two.front(), A);
+    two.types("right");
+    assert_eq!([two.draft(A), two.draft(B)], ["right", "left"]);
+
+    // `mod+w` closes the only tab of the first: the second is alone, and has the keyboard.
+    let mac = cfg!(target_os = "macos");
+    let mods = Mods {
+        cmd: true,
+        ctrl: !mac,
+        logo: mac,
+        ..Mods::default()
+    };
+    two.runtime.key(KeyEvent {
+        key: Key::Command('w'),
+        mods,
+    });
+    two.until("the second alone", |two| {
+        two.runtime.find("server-name").is_none()
+    });
+    assert_eq!(two.front(), B);
+    two.types("!");
+    assert_eq!(two.draft(B), "left!");
+
+    // Its thread and what was written are there when it is opened again.
+    until(&mut two.runtime, "the row", |runtime| {
+        runtime.find("one/card").is_some()
+    });
+    two.runtime.click("one/card");
+    two.until("the first again", |two| two.front() == A);
+    assert_eq!(two.draft(A), "right");
+    assert!(two.runtime.find("server-name").is_none());
+    two.end();
+}
