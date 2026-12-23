@@ -278,7 +278,7 @@ fn host_in(
     // Only a Mac has a menu bar of its own here.
     let host = if cfg!(target_os = "macos") {
         let standard = host.standard_menus();
-        menu::items(false)
+        menu::items(false, talia_native_client::shortcuts::defaults())
             .into_iter()
             .fold(standard, Host::menu_item)
     } else {
@@ -300,9 +300,9 @@ fn host_in(
             tx.instant();
             app.notices.system = system;
             if cfg!(target_os = "macos") {
-                app.menu_bar = Some(Box::new(move |paired| {
+                app.menu_bar = Some(Box::new(move |paired, rules| {
                     // Where the menu bar cannot be changed it stays as it is.
-                    let _ = menus.set_menu(menu::items(paired));
+                    let _ = menus.set_menu(menu::items(paired, rules));
                 }));
             }
             app.resume();

@@ -46,6 +46,8 @@ pub struct State {
     now: Millis,
     /// The Keybindings page of the settings.
     settings: settings::State,
+    /// The rules whose keys the menu bar shows.
+    in_menu: Option<Rc<[Rule]>>,
 }
 
 /// Where the keys of a command work.
@@ -485,7 +487,7 @@ impl Main {
     }
 
     /// The rules in effect now.
-    fn rules(&mut self) -> Rc<[Rule]> {
+    pub(crate) fn rules(&mut self) -> Rc<[Rule]> {
         let sent = &self.server_config().value()["keybindings"];
         if let Some((of, rules)) = &self.shortcuts.rules
             && of == sent
@@ -573,6 +575,43 @@ impl Main {
                 self.in_pane(pane, |main| run(main, tx)) == Some(true)
             }
             _ => run(self, tx),
+        }
+    }
+}
+
+/// Puts the menu bar up anew: whether there is a server, and the bindings that are in effect.
+pub type MenuBar = Box<dyn Fn(bool, &[Rule])>;
+
+impl App {
+    pub(crate) fn tell_menu_bar(&mut self) {
+        if self.menu_bar.is_none() {
+            return;
+        }
+        let rules = self.main_mut().map(|main| {
+            let rules = main.rules();
+            main.shortcuts.in_menu = Some(rules.clone());
+            rules
+        });
+        if let Some(menu_bar) = &self.menu_bar {
+            match rules {
+                Some(rules) => menu_bar(true, &rules),
+                None => menu_bar(false, shortcuts::defaults()),
+            }
+        }
+    }
+
+    /// The menu bar is put up anew when the server's bindings changed.
+    pub(crate) fn follow_menu_keys(&mut self) {
+        if self.menu_bar.is_none() {
+            return;
+        }
+        let changed = self.main_mut().is_some_and(|main| {
+            let rules = main.rules();
+            let shown = main.shortcuts.in_menu.as_ref();
+            shown.is_none_or(|shown| !Rc::ptr_eq(shown, &rules))
+        });
+        if changed {
+            self.tell_menu_bar();
         }
     }
 }

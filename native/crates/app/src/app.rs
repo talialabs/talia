@@ -64,6 +64,7 @@ pub mod schedule_form;
 pub mod scheduled;
 pub mod settings;
 pub mod shortcuts;
+pub use shortcuts::MenuBar;
 pub mod sign_in;
 pub mod starts;
 pub mod tabs;
@@ -143,7 +144,7 @@ pub struct App {
     /// Where a file that is downloaded goes. Without one there is nothing to download with.
     pub downloads: Option<PathBuf>,
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
-    pub menu_bar: Option<Box<dyn Fn(bool)>>,
+    pub menu_bar: Option<MenuBar>,
     /// What dictation records with. Tests give their own, or none.
     pub microphone: Option<dictation::Microphone>,
     store: Store,
@@ -603,12 +604,6 @@ impl App {
         }
     }
 
-    pub(crate) fn tell_menu_bar(&self) {
-        if let Some(menu_bar) = &self.menu_bar {
-            menu_bar(self.main().is_some());
-        }
-    }
-
     pub fn pair(&mut self) {
         let waker = self.waker.clone();
         let Screen::Pairing(pairing) = &mut self.screen else {
@@ -829,6 +824,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.send_held(tx);
         changed |= main.follow_suggestion();
     }
+    app.follow_menu_keys();
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
     // Nothing of the server says that a snooze is over.
