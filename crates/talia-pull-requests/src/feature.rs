@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use axum::http::Method;
+use futures_util::StreamExt as _;
 use futures_util::stream::BoxStream;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -44,6 +45,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::guides::{self, Guides};
+use crate::kept::Kept;
 use crate::link_subjects::LinkReader;
 use crate::linked::linked_threads;
 use crate::list::Listing;
@@ -143,7 +145,7 @@ impl WatchHost for Shared {
     async fn invalidate(&self, reference: &Value) {
         let named = serde_json::from_value::<PullRequestRef>(reference.clone()).ok();
         self.0.summaries.invalidate(named.as_ref());
-        self.0.listing.forget_detail(reference).await;
+        self.0.listing.forget_named(reference).await;
     }
 }
 
@@ -370,7 +372,7 @@ struct Services {
     settlement: Settlement,
     repositories: Repositories,
     sign_in: Arc<SignIn>,
-    listing: Listing,
+    listing: Arc<Listing>,
     live: Arc<Live>,
     media: Arc<Fetcher>,
     settings: Arc<dyn SettingsReader>,
@@ -378,6 +380,12 @@ struct Services {
     shells: Want<dyn ProjectShells>,
     notices: Arc<Notices>,
     links: LinkReader,
+}
+
+/// `input` as one that wants no earlier answer.
+fn strict(mut input: Value) -> Value {
+    input["allowStale"] = Value::Bool(false);
+    input
 }
 
 /// Made at its first use: features get their services only after all have
@@ -478,7 +486,11 @@ impl Shared {
             return Ok(Value::Null);
         }
         self.0.summaries.invalidate(reference.as_ref());
-        self.0.listing.invalidate();
+        match &named {
+            // One pull request's answers, and no other's.
+            Some(named) => self.0.listing.forget_named(named).await,
+            None => self.0.listing.invalidate(),
+        }
         let scope = match named {
             Some(named) => {
                 self.sync(&named).await;
@@ -720,12 +732,11 @@ impl Needs {
         let notices = Arc::new(Notices::default());
         let branches = BranchLookup::new(git.clone(), github.clone(), variables);
         let branches = Arc::new(branches.with_notices(Arc::clone(&notices)));
-        let summaries = Arc::new(Summaries::new(
-            git.clone(),
-            github.clone(),
-            self.projects,
-            clock,
-        ));
+        // Upstream keeps them in `caches/pull-requests` of the state.
+        let kept = options.base_dir.join("caches").join("pull-requests");
+        let kept = Arc::new(Kept::new(kept, Arc::clone(&env.clock)));
+        let summaries = Summaries::new(git.clone(), github.clone(), self.projects, clock);
+        let summaries = Arc::new(summaries.with_kept(Arc::clone(&kept)));
         let listing = Listing::new(
             github.clone(),
             git.clone(),
@@ -735,7 +746,8 @@ impl Needs {
         .with_forgejo(glab_env.clone())
         .with_gitlab(glab_env)
         .with_sign_in(Arc::clone(&sign_in))
-        .with_notices(Arc::clone(&notices));
+        .with_notices(Arc::clone(&notices))
+        .with_kept(kept);
         let live = Arc::new(Live::new(Arc::clone(&env.clock), env.uuids.v4()));
         let media = Arc::new(media::of(github.clone(), Arc::clone(&env.clock)));
         let agent = AgentLogins::new(git.clone(), github.clone());
@@ -755,7 +767,7 @@ impl Needs {
             settlement,
             repositories,
             sign_in,
-            listing,
+            listing: Arc::new(listing),
             live,
             media,
             settings: Arc::clone(self.settings.get()),
@@ -1026,7 +1038,8 @@ impl PullRequestActions for Shared {
                 Ok(Value::Null)
             }
             "list" => listing.list(&input).await,
-            "detail" => listing.detail(&input).await,
+            // The agents' tools decide by it, so never an earlier answer.
+            "detail" => listing.detail(&strict(input)).await,
             "activity" => listing.activity(&input).await,
             "diff" => listing.diff(&input).await,
             "stack" => listing.stack(&input).await,
@@ -1041,14 +1054,14 @@ impl PullRequestActions for Shared {
             "threadComments" => listing.thread_comments(&input).await,
             "reviewerCandidates" => listing.choices(method, &input).await,
             "checkLogs" => {
-                let detail = listing.detail(&input).await?;
+                let detail = listing.detail(&strict(input.clone())).await?;
                 let checks = detail["checks"].as_array().map(Vec::as_slice);
                 listing.check_logs(&input, checks.unwrap_or_default()).await
             }
             "rerunChecks" => {
                 // A failed job read a while ago may have run again since.
                 listing.invalidate();
-                let detail = listing.detail(&input).await?;
+                let detail = listing.detail(&strict(input.clone())).await?;
                 let checks = detail["checks"].as_array().map(Vec::as_slice);
                 let done = listing
                     .rerun_checks(&input, checks.unwrap_or_default())
@@ -1622,6 +1635,42 @@ fn register_talk(app: &mut Registry, services: &Shared) {
     register_choices::<PullRequestReviewerCandidatesInput>(app, services, "reviewerCandidates");
 }
 
+/// Account choices decide who reads which repository, so a change to them
+/// drops everything read as the previous account at once and tells readers to
+/// ask again.
+fn follow_account_choices(app: &mut Registry, services: &Shared) {
+    let settings = app.needs::<dyn SettingsReader>();
+    let services = services.clone();
+    app.on_start(Phase::Background, move |stopping| {
+        let (settings, services) = (settings.clone(), services.clone());
+        async move {
+            let settings = Arc::clone(settings.get());
+            let hosts = move |settings: &dyn SettingsReader| {
+                let current = settings.current();
+                serde_json::to_value(&current.source_control_hosts).unwrap_or_default()
+            };
+            // Subscribed before the first look, so that no change is missed.
+            let mut changes = settings.changes();
+            let mut held = hosts(settings.as_ref());
+            tokio::spawn(async move {
+                let follow = async {
+                    while changes.next().await.is_some() {
+                        let next = hosts(settings.as_ref());
+                        if next != held {
+                            held = next;
+                            services.0.summaries.invalidate(None);
+                            services.0.listing.invalidate();
+                            services.refresh(None, "invalidate");
+                        }
+                    }
+                };
+                stopping.run_until_cancelled(follow).await;
+            });
+            Ok(())
+        }
+    });
+}
+
 /// A stopping server ends the guides being written and waits until their
 /// checkouts are gone.
 fn stop_guides(app: &mut Registry, stopping: CancellationToken, writes: TaskTracker) {
@@ -1695,5 +1744,6 @@ impl Feature for PullRequestsFeature {
         }
         watch_pull_requests(app, &services);
         sync_pull_requests(app, &services);
+        follow_account_choices(app, &services);
     }
 }
