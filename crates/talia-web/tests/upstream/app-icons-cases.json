@@ -1,0 +1,497 @@
+[
+ {
+  "name": "a bundle by its path, asked twice",
+  "app": {
+   "_tag": "app-path",
+   "path": "$ROOT/Apps/Notes.app"
+  },
+  "files": {
+   "Apps/Notes.app/Contents/Info.plist": "plist",
+   "Apps/Notes.app/Contents/Resources/Notes.icns": "icon"
+  },
+  "plist": {
+   "CFBundleIconFile": "Notes",
+   "CFBundleVersion": "7"
+  },
+  "asks": 2
+ },
+ {
+  "name": "a path under home",
+  "app": {
+   "_tag": "app-path",
+   "path": "~/Apps/Notes.app"
+  },
+  "files": {
+   "home/Apps/Notes.app/Contents/Info.plist": "plist",
+   "home/Apps/Notes.app/Contents/Resources/Notes.png": "icon"
+  },
+  "plist": {
+   "CFBundleIconFile": "Notes.png",
+   "CFBundleVersion": "7"
+  }
+ },
+ {
+  "name": "a relative path",
+  "app": {
+   "_tag": "app-path",
+   "path": "Apps/Notes.app"
+  },
+  "files": {
+   "Apps/Notes.app/Contents/Info.plist": "plist",
+   "Apps/Notes.app/Contents/Resources/Notes.icns": "icon"
+  },
+  "plist": {
+   "CFBundleIconFile": "Notes",
+   "CFBundleVersion": "7"
+  }
+ },
+ {
+  "name": "a path that is no bundle",
+  "app": {
+   "_tag": "app-path",
+   "path": "$ROOT/Apps/Notes"
+  },
+  "files": {
+   "Apps/Notes.app/Contents/Info.plist": "plist",
+   "Apps/Notes.app/Contents/Resources/Notes.icns": "icon"
+  },
+  "plist": {
+   "CFBundleIconFile": "Notes",
+   "CFBundleVersion": "7"
+  }
+ },
+ {
+  "name": "the icon's other key and the short version",
+  "app": {
+   "_tag": "app-path",
+   "path": "$ROOT/Apps/Notes.app"
+  },
+  "files": {
+   "Apps/Notes.app/Contents/Info.plist": "plist",
+   "Apps/Notes.app/Contents/Resources/Notes.icns": "icon"
+  },
+  "plist": {
+   "CFBundleIconName": "Notes",
+   "CFBundleShortVersionString": "1.2"
+  }
+ },
+ {
+  "name": "an icon name that is a path",
+  "app": {
+   "_tag": "app-path",
+   "path": "$ROOT/Apps/Notes.app"
+  },
+  "files": {
+   "Apps/Notes.app/Contents/Info.plist": "plist",
+   "Apps/Notes.app/Contents/Resources/Notes.icns": "icon"
+  },
+  "plist": {
+   "CFBundleIconFile": "../Notes"
+  }
+ },
+ {
+  "name": "no named icon",
+  "app": {
+   "_tag": "app-path",
+   "path": "$ROOT/Apps/Notes.app"
+  },
+  "files": {
+   "Apps/Notes.app/Contents/Info.plist": "plist",
+   "Apps/Notes.app/Contents/Resources/AppIcon.icns": "icon",
+   "Apps/Notes.app/Contents/Resources/Other.icns": "icon"
+  },
+  "plist": {}
+ },
+ {
+  "name": "the named icon is not there",
+  "app": {
+   "_tag": "app-path",
+   "path": "$ROOT/Apps/Notes.app"
+  },
+  "files": {
+   "Apps/Notes.app/Contents/Info.plist": "plist",
+   "Apps/Notes.app/Contents/Resources/AppIcon.icns": "icon"
+  },
+  "plist": {
+   "CFBundleIconFile": "Notes",
+   "CFBundleVersion": "7"
+  }
+ },
+ {
+  "name": "the first icns by name",
+  "app": {
+   "_tag": "app-path",
+   "path": "$ROOT/Apps/Notes.app"
+  },
+  "files": {
+   "Apps/Notes.app/Contents/Info.plist": "plist",
+   "Apps/Notes.app/Contents/Resources/b.icns": "icon",
+   "Apps/Notes.app/Contents/Resources/a.ICNS": "icon",
+   "Apps/Notes.app/Contents/Resources/Z.icns": "icon",
+   "Apps/Notes.app/Contents/Resources/0.png": "icon"
+  },
+  "plist": {}
+ },
+ {
+  "name": "no icon at all",
+  "app": {
+   "_tag": "app-path",
+   "path": "$ROOT/Apps/Notes.app"
+  },
+  "files": {
+   "Apps/Notes.app/Contents/Info.plist": "plist",
+   "Apps/Notes.app/Contents/Resources/0.png": "icon"
+  },
+  "plist": {},
+  "asks": 2
+ },
+ {
+  "name": "an icon that leads out of the bundle",
+  "app": {
+   "_tag": "app-path",
+   "path": "$ROOT/Apps/Notes.app"
+  },
+  "files": {
+   "Apps/Notes.app/Contents/Info.plist": "plist",
+   "outside.icns": "icon"
+  },
+  "plist": {
+   "CFBundleIconFile": "Notes",
+   "CFBundleVersion": "7"
+  },
+  "links": {
+   "Apps/Notes.app/Contents/Resources/Notes.icns": "$ROOT/outside.icns"
+  }
+ },
+ {
+  "name": "resources that lead elsewhere",
+  "app": {
+   "_tag": "app-path",
+   "path": "$ROOT/Apps/Notes.app"
+  },
+  "files": {
+   "Apps/Notes.app/Contents/Info.plist": "plist",
+   "Shared/Notes.icns": "icon"
+  },
+  "plist": {
+   "CFBundleIconFile": "Notes",
+   "CFBundleVersion": "7"
+  },
+  "links": {
+   "Apps/Notes.app/Contents/Resources": "$ROOT/Shared"
+  }
+ },
+ {
+  "name": "a bundle that is a link",
+  "app": {
+   "_tag": "app-path",
+   "path": "$ROOT/Link.app"
+  },
+  "files": {
+   "Apps/Notes.app/Contents/Info.plist": "plist",
+   "Apps/Notes.app/Contents/Resources/Notes.icns": "icon"
+  },
+  "plist": {
+   "CFBundleIconFile": "Notes",
+   "CFBundleVersion": "7"
+  },
+  "links": {
+   "Link.app": "$ROOT/Apps/Notes.app"
+  }
+ },
+ {
+  "name": "no such bundle",
+  "app": {
+   "_tag": "app-path",
+   "path": "$ROOT/Apps/Gone.app"
+  },
+  "files": {
+   "Apps/Notes.app/Contents/Info.plist": "plist",
+   "Apps/Notes.app/Contents/Resources/Notes.icns": "icon"
+  },
+  "plist": {
+   "CFBundleIconFile": "Notes",
+   "CFBundleVersion": "7"
+  },
+  "asks": 2
+ },
+ {
+  "name": "the cached picture is gone",
+  "app": {
+   "_tag": "app-path",
+   "path": "$ROOT/Apps/Notes.app"
+  },
+  "files": {
+   "Apps/Notes.app/Contents/Info.plist": "plist",
+   "Apps/Notes.app/Contents/Resources/Notes.icns": "icon"
+  },
+  "plist": {
+   "CFBundleIconFile": "Notes",
+   "CFBundleVersion": "7"
+  },
+  "asks": 2,
+  "forget": true
+ },
+ {
+  "name": "a conversion that makes nothing",
+  "app": {
+   "_tag": "app-path",
+   "path": "$ROOT/Apps/Notes.app"
+  },
+  "files": {
+   "Apps/Notes.app/Contents/Info.plist": "plist",
+   "Apps/Notes.app/Contents/Resources/Notes.icns": "icon"
+  },
+  "plist": {
+   "CFBundleIconFile": "Notes",
+   "CFBundleVersion": "7"
+  },
+  "sips": "nothing",
+  "asks": 2
+ },
+ {
+  "name": "an app by its id",
+  "app": {
+   "_tag": "app-id",
+   "appId": "com.example.notes"
+  },
+  "files": {
+   "Apps/Notes.app/Contents/Info.plist": "plist",
+   "Apps/Notes.app/Contents/Resources/Notes.icns": "icon"
+  },
+  "plist": {
+   "CFBundleIconFile": "Notes",
+   "CFBundleVersion": "7"
+  },
+  "mdfind": [
+   "$ROOT/Apps/Notes.app"
+  ]
+ },
+ {
+  "name": "the one used last",
+  "app": {
+   "_tag": "app-id",
+   "appId": "com.example.many"
+  },
+  "files": {
+   "Apps/Alpha.app/Contents/Info.plist": "plist",
+   "Apps/Alpha.app/Contents/Resources/Notes.icns": "icon",
+   "Apps/Beta.app/Contents/Info.plist": "plist",
+   "Apps/Beta.app/Contents/Resources/Notes.icns": "icon",
+   "Apps/Gamma.app/Contents/Info.plist": "plist",
+   "Apps/Gamma.app/Contents/Resources/Notes.icns": "icon"
+  },
+  "plist": {
+   "CFBundleIconFile": "Notes",
+   "CFBundleVersion": "7"
+  },
+  "mdfind": [
+   "$ROOT/Apps/Alpha.app",
+   "$ROOT/Apps/Beta.app",
+   "$ROOT/Apps/Gamma.app"
+  ],
+  "mdls": {
+   "$ROOT/Apps/Alpha.app": "(null)",
+   "$ROOT/Apps/Beta.app": "2025-03-01 10:00:00 +0000",
+   "$ROOT/Apps/Gamma.app": "2024-12-31 10:00:00 +0000"
+  }
+ },
+ {
+  "name": "never used, any of them",
+  "app": {
+   "_tag": "app-id",
+   "appId": "com.example.many"
+  },
+  "files": {
+   "Apps/Alpha.app/Contents/Info.plist": "plist",
+   "Apps/Alpha.app/Contents/Resources/Notes.icns": "icon",
+   "Apps/Beta.app/Contents/Info.plist": "plist",
+   "Apps/Beta.app/Contents/Resources/Notes.icns": "icon",
+   "Apps/Gamma.app/Contents/Info.plist": "plist",
+   "Apps/Gamma.app/Contents/Resources/Notes.icns": "icon"
+  },
+  "plist": {
+   "CFBundleIconFile": "Notes",
+   "CFBundleVersion": "7"
+  },
+  "mdfind": [
+   "$ROOT/Apps/Alpha.app",
+   "$ROOT/Apps/Beta.app",
+   "$ROOT/Apps/Gamma.app"
+  ],
+  "mdls": {}
+ },
+ {
+  "name": "an id Spotlight knows nothing of",
+  "app": {
+   "_tag": "app-id",
+   "appId": "com.example.none"
+  },
+  "files": {
+   "Apps/Notes.app/Contents/Info.plist": "plist",
+   "Apps/Notes.app/Contents/Resources/Notes.icns": "icon"
+  },
+  "plist": {
+   "CFBundleIconFile": "Notes",
+   "CFBundleVersion": "7"
+  },
+  "mdfind": [],
+  "asks": 2
+ },
+ {
+  "name": "a search that fails",
+  "app": {
+   "_tag": "app-id",
+   "appId": "com.example.notes"
+  },
+  "files": {
+   "Apps/Notes.app/Contents/Info.plist": "plist",
+   "Apps/Notes.app/Contents/Resources/Notes.icns": "icon"
+  },
+  "plist": {
+   "CFBundleIconFile": "Notes",
+   "CFBundleVersion": "7"
+  },
+  "mdfind": null,
+  "asks": 2
+ },
+ {
+  "name": "lines that name no bundle",
+  "app": {
+   "_tag": "app-id",
+   "appId": "com.example.notes"
+  },
+  "files": {
+   "Apps/Notes.app/Contents/Info.plist": "plist",
+   "Apps/Notes.app/Contents/Resources/Notes.icns": "icon"
+  },
+  "plist": {
+   "CFBundleIconFile": "Notes",
+   "CFBundleVersion": "7"
+  },
+  "mdfind": [
+   "",
+   "  $ROOT/Apps/Notes.app  ",
+   "$ROOT/readme.txt"
+  ]
+ },
+ {
+  "name": "a name, told apart by the file's",
+  "app": {
+   "_tag": "display-name",
+   "displayName": "Notes"
+  },
+  "files": {
+   "Apps/Notes.app/Contents/Info.plist": "plist",
+   "Apps/Notes.app/Contents/Resources/Notes.icns": "icon",
+   "Apps/Old Notes.app/Contents/Info.plist": "plist",
+   "Apps/Old Notes.app/Contents/Resources/Notes.icns": "icon"
+  },
+  "plist": {
+   "CFBundleIconFile": "Notes",
+   "CFBundleVersion": "7"
+  },
+  "mdfind": [
+   "$ROOT/Apps/Old Notes.app",
+   "$ROOT/Apps/Notes.app"
+  ]
+ },
+ {
+  "name": "a name in other letters",
+  "app": {
+   "_tag": "display-name",
+   "displayName": "NOTES"
+  },
+  "files": {
+   "Apps/Notes.app/Contents/Info.plist": "plist",
+   "Apps/Notes.app/Contents/Resources/Notes.icns": "icon",
+   "Apps/Old Notes.app/Contents/Info.plist": "plist",
+   "Apps/Old Notes.app/Contents/Resources/Notes.icns": "icon"
+  },
+  "plist": {
+   "CFBundleIconFile": "Notes",
+   "CFBundleVersion": "7"
+  },
+  "mdfind": [
+   "$ROOT/Apps/Old Notes.app",
+   "$ROOT/Apps/Notes.app"
+  ]
+ },
+ {
+  "name": "a name no file has",
+  "app": {
+   "_tag": "display-name",
+   "displayName": "Memo"
+  },
+  "files": {
+   "Apps/Alpha.app/Contents/Info.plist": "plist",
+   "Apps/Alpha.app/Contents/Resources/Notes.icns": "icon",
+   "Apps/Beta.app/Contents/Info.plist": "plist",
+   "Apps/Beta.app/Contents/Resources/Notes.icns": "icon",
+   "Apps/Gamma.app/Contents/Info.plist": "plist",
+   "Apps/Gamma.app/Contents/Resources/Notes.icns": "icon"
+  },
+  "plist": {
+   "CFBundleIconFile": "Notes",
+   "CFBundleVersion": "7"
+  },
+  "mdfind": [
+   "$ROOT/Apps/Alpha.app",
+   "$ROOT/Apps/Beta.app",
+   "$ROOT/Apps/Gamma.app"
+  ],
+  "mdls": {
+   "$ROOT/Apps/Gamma.app": "2025-01-01 00:00:00 +0000"
+  }
+ },
+ {
+  "name": "a name with quotes and stars",
+  "app": {
+   "_tag": "display-name",
+   "displayName": "O'Brien *? \\x"
+  },
+  "files": {
+   "Apps/Notes.app/Contents/Info.plist": "plist",
+   "Apps/Notes.app/Contents/Resources/Notes.icns": "icon"
+  },
+  "plist": {
+   "CFBundleIconFile": "Notes",
+   "CFBundleVersion": "7"
+  },
+  "mdfind": []
+ },
+ {
+  "name": "a name with a control character",
+  "app": {
+   "_tag": "display-name",
+   "displayName": "No\ttes"
+  },
+  "files": {
+   "Apps/Notes.app/Contents/Info.plist": "plist",
+   "Apps/Notes.app/Contents/Resources/Notes.icns": "icon"
+  },
+  "plist": {
+   "CFBundleIconFile": "Notes",
+   "CFBundleVersion": "7"
+  },
+  "mdfind": [
+   "$ROOT/Apps/Notes.app"
+  ]
+ },
+ {
+  "name": "not on a Mac",
+  "app": {
+   "_tag": "app-path",
+   "path": "$ROOT/Apps/Notes.app"
+  },
+  "files": {
+   "Apps/Notes.app/Contents/Info.plist": "plist",
+   "Apps/Notes.app/Contents/Resources/Notes.icns": "icon"
+  },
+  "plist": {
+   "CFBundleIconFile": "Notes",
+   "CFBundleVersion": "7"
+  },
+  "platform": "linux"
+ }
+]

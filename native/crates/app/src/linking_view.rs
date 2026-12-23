@@ -198,7 +198,7 @@ fn form(look: &Look, form: &Form) -> El {
             .on_press(move |app: &mut App| act(app, |main| main.pick_link_access(value)))
             .build(&look.kit)
             .key(format!("link-access:{value}"))
-            .a11y_selected(on)
+            .checked(on)
     });
     let meaning = linking::ACCESS
         .iter()

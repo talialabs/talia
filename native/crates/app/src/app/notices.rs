@@ -199,6 +199,20 @@ impl Main {
         }
     }
 
+    /// The errors of the screen this one takes the place of, which nobody may have read. Their
+    /// buttons stay with it: what they would act on is not here.
+    pub(super) fn take_over_errors(&mut self, old: &mut State) {
+        let errors = old.stack.entries().iter().rev();
+        let errors = errors.filter(|entry| entry.item.kind == Kind::Error);
+        let errors: Vec<u64> = errors.map(|entry| entry.id).collect();
+        for id in errors {
+            if let Some(mut notice) = old.stack.remove(id) {
+                notice.button = None;
+                self.notify(notice);
+            }
+        }
+    }
+
     pub(crate) fn open_notice(&mut self, id: u64) {
         if let Some(notice) = self.notices.stack.get_mut(id) {
             notice.open = !notice.open;

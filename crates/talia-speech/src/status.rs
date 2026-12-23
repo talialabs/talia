@@ -4,7 +4,9 @@ use serde::Serialize;
 use serde_json::Value;
 use talia_contracts::{ServerSettings, SpeechAcceleration, SpeechModelUnloadTimeout};
 
-use crate::catalog::{self, Model};
+use crate::catalog::{Catalog, Model};
+use crate::recognizer::Recognizer;
+use crate::slot::Slot;
 use crate::store::Store;
 
 #[derive(Serialize)]
@@ -16,11 +18,11 @@ struct Unsupported {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Supported {
+struct Supported<'a> {
     supported: bool,
     state: &'static str,
-    model_id: &'static str,
-    model: &'static str,
+    model_id: &'a str,
+    model: &'a str,
     size: u64,
     supports_streaming: bool,
     supports_buffered_streaming: bool,
@@ -28,7 +30,7 @@ struct Supported {
     supports_stream_pcm16: bool,
     supports_concurrent_preparation: bool,
     supports_translation: bool,
-    languages: &'static [String],
+    languages: &'a [String],
     supports_language_detection: bool,
     acceleration: SpeechAcceleration,
     benchmark_tier: &'static str,
@@ -37,13 +39,37 @@ struct Supported {
     gpu_devices: [Value; 0],
 }
 
+/// What the status and the list of models are made of.
+pub(crate) struct Looked<'a> {
+    pub settings: &'a ServerSettings,
+    pub catalog: &'a Catalog,
+    pub store: &'a Store,
+    pub dictation: &'a Slot,
+    pub recognizer: &'a Recognizer,
+    /// The bytes of the engine that are still to be downloaded.
+    pub engine: u64,
+}
+
+impl Looked<'_> {
+    /// Whether `model` can be used: its file is here, and the engine that
+    /// runs it. Without either it is offered for download, which fetches what
+    /// is missing.
+    fn installed(&self, model: &Model) -> bool {
+        self.engine == 0 && self.store.is_ready(&model.file())
+    }
+
+    /// What getting `model` takes: its file, and the engine until it is here.
+    fn size(&self, model: &Model) -> u64 {
+        model.size + self.engine
+    }
+}
+
 /// `unsupported` is why nothing here writes speech down, if nothing does.
 pub(crate) fn status(
-    settings: &ServerSettings,
-    store: &Store,
+    looked: &Looked<'_>,
     unsupported: Option<String>,
 ) -> serde_json::Result<Value> {
-    let model = catalog::selected(&settings.speech_model_id);
+    let model = looked.catalog.selected(&looked.settings.speech_model_id);
     let (Some(model), None) = (model, &unsupported) else {
         return serde_json::to_value(Unsupported {
             supported: false,
@@ -51,21 +77,24 @@ pub(crate) fn status(
                 .unwrap_or_else(|| "voice transcription is not available".to_owned()),
         });
     };
-    // No engine, so no graphics devices: `auto` is the CPU.
-    let tier = match &settings.speech_acceleration {
+    // No graphics devices are asked for yet: `auto` is the CPU.
+    let tier = match &looked.settings.speech_acceleration {
         SpeechAcceleration::Cpu(_) | SpeechAcceleration::Auto(_) => "cpu",
         SpeechAcceleration::String(_) => "accelerated",
     };
+    let ready = looked.installed(model);
     serde_json::to_value(Supported {
         supported: true,
-        state: if store.is_ready(model) {
+        state: if looked.recognizer.is_transcribing() {
+            "transcribing"
+        } else if ready {
             "ready"
         } else {
             "missing-model"
         },
         model_id: &model.id,
         model: &model.name,
-        size: model.size,
+        size: looked.size(model),
         supports_streaming: model.supports_streaming,
         supports_buffered_streaming: true,
         supports_model_linking: true,
@@ -74,22 +103,28 @@ pub(crate) fn status(
         supports_translation: model.supports_translation,
         languages: &model.languages,
         supports_language_detection: model.supports_language_detection,
-        acceleration: settings.speech_acceleration.clone(),
+        acceleration: looked.settings.speech_acceleration.clone(),
         benchmark_tier: tier,
-        model_unload_timeout: settings.speech_model_unload_timeout,
-        model_load_state: "unloaded",
+        model_unload_timeout: looked.settings.speech_model_unload_timeout,
+        model_load_state: if looked.dictation.busy() || looked.recognizer.is_loading() {
+            "busy"
+        } else if looked.recognizer.is_loaded() {
+            "loaded"
+        } else {
+            "unloaded"
+        },
         gpu_devices: [],
     })
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Listed {
-    id: &'static str,
-    name: &'static str,
-    description: &'static str,
+struct Listed<'a> {
+    id: &'a str,
+    name: &'a str,
+    description: &'a str,
     size: u64,
-    languages: &'static [String],
+    languages: &'a [String],
     accuracy: u8,
     speed: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -101,29 +136,34 @@ struct Listed {
     active: bool,
     state: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
+    downloaded: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     linked_from: Option<String>,
 }
 
 #[derive(Serialize)]
-pub(crate) struct Models {
-    models: Vec<Listed>,
+pub(crate) struct Models<'a> {
+    models: Vec<Listed<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cancelled: Option<bool>,
 }
 
 /// `paths` is whether the client may see where a linked model is.
-pub(crate) fn models(
-    settings: &ServerSettings,
-    store: &Store,
-    benchmarks: bool,
-    paths: bool,
-) -> Models {
-    let selected = catalog::selected(&settings.speech_model_id);
-    let listed = |model: &'static Model| {
-        let ready = store.is_ready(model);
+pub(crate) fn models<'a>(looked: &Looked<'a>, benchmarks: bool, paths: bool) -> Models<'a> {
+    let selected = looked.catalog.selected(&looked.settings.speech_model_id);
+    let transfer = looked.dictation.transfer();
+    let listed = |model: &'a Model| {
+        let file = model.file();
+        let ready = looked.installed(model);
+        let downloading = transfer.as_ref().filter(|t| t.model == model.id);
         Listed {
             id: &model.id,
             name: &model.name,
             description: &model.description,
-            size: model.size,
+            size: match downloading {
+                Some(transfer) => model.size + transfer.engine_size,
+                None => looked.size(model),
+            },
             languages: &model.languages,
             accuracy: 0,
             speed: 0,
@@ -133,11 +173,20 @@ pub(crate) fn models(
             supports_language_detection: model.supports_language_detection,
             supports_translation: model.supports_translation,
             active: ready && selected.is_some_and(|selected| selected.id == model.id),
-            state: if ready { "installed" } else { "downloadable" },
-            linked_from: (ready && paths).then(|| store.linked_from(model)).flatten(),
+            state: match downloading {
+                Some(transfer) if transfer.verifying() => "verifying",
+                Some(_) => "downloading",
+                None if ready => "installed",
+                None => "downloadable",
+            },
+            downloaded: downloading.map(|transfer| transfer.downloaded()),
+            linked_from: (ready && paths)
+                .then(|| looked.store.linked_from(&file))
+                .flatten(),
         }
     };
     Models {
-        models: catalog::models().iter().map(listed).collect(),
+        models: looked.catalog.models().iter().map(listed).collect(),
+        cancelled: None,
     }
 }
