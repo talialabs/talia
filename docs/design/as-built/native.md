@@ -2883,8 +2883,9 @@ whichever server is shown. A server elsewhere is not asked for its themes.
   names a theme that is not there yet waits for it.
 - `client/src/themes/published.rs`, `app/src/app/appearance/server_themes.rs`;
   what the web app's code makes of both is recorded by
-  `tests/upstream/environment_themes.mjs`. A theme's background image is not
-  shown.
+  `tests/upstream/environment_themes.mjs`. The image published beside a theme
+  is not fetched: the web app shows it only where the theme's style sheet asks,
+  and that sheet is not applied here.
 
 ## Compacting idle threads
 
