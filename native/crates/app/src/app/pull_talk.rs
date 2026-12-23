@@ -333,7 +333,7 @@ impl Main {
     /// Posts the comment and then closes the pull request, or opens it again. Closing takes a
     /// second press.
     pub fn comment_and(&mut self, page: &str, action: &'static str, now: Millis) {
-        if !self.talk_on(page) || self.pull_reviewing() {
+        if !self.talk_on(page) || self.pull_reviewing() || self.pull_stack_held() {
             return;
         }
         let body = self.pull_draft().text.clone();
@@ -390,6 +390,18 @@ impl Main {
 
     /// The second half of "with comment": the composer stays busy until it is answered.
     fn act_after_comment(&mut self, write: Write, action: &'static str, kind: &str) {
+        // A stack action may have begun while the comment was on its way.
+        if self.pull_stack_holds(&write.shown) {
+            let at = (write.shown.key.clone(), write.slot.clone());
+            self.pull_talk.sending.remove(&at);
+            let failed = pull_review::failed_words(action, kind);
+            let said = format!(
+                "#{}: its stack is being worked on. The comment was posted.",
+                write.shown.number
+            );
+            self.notify(Notice::error(failed).text(said));
+            return self.reread_pull(write.shown);
+        }
         let mut payload = write.shown.payload.clone();
         payload["action"] = action.into();
         let failed = pull_review::failed_words(action, kind);

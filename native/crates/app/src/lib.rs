@@ -26,6 +26,7 @@ pub mod add_project;
 mod agent_sign;
 mod alerts_scenes;
 mod alerts_view;
+mod annotation_card;
 mod answer;
 pub mod app;
 mod appearance_scenes;
@@ -41,8 +42,6 @@ pub mod background_view;
 mod banners_view;
 mod browse_scenes;
 mod browse_view;
-pub mod browser_draw_scenes;
-mod browser_draw_view;
 mod browser_extras;
 mod browser_extras_more;
 pub mod browser_extras_scenes;
@@ -56,6 +55,7 @@ pub mod browser_scenes;
 mod browser_settings_scenes;
 mod browser_settings_view;
 mod browser_view;
+mod callouts;
 pub mod choose;
 pub mod clipboard;
 mod clone_banner;
@@ -213,6 +213,8 @@ mod pull_media_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
 mod pull_sharing_view;
+pub mod pull_stack_scenes;
+mod pull_stack_view;
 mod pull_talk_view;
 pub mod pull_timeline_scenes;
 mod pull_timeline_view;
@@ -327,6 +329,7 @@ mod voice_device_view;
 mod voice_engines_view;
 mod voice_keys_view;
 mod voice_mic_view;
+mod voice_models_view;
 mod voice_words_view;
 mod waits_scenes;
 mod warnings_view;
@@ -739,6 +742,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
+    pull_stack_view::dialog(app, main, dark, &mut questions);
     restore_view::question(app, main, dark, &mut questions);
     actions::question(app, main, dark, &mut questions);
     snooze_dialog::view(app, main, dark, &mut questions);
@@ -766,6 +770,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(quotes_view::popover(look, main))
         .children(viewer_view::view(look, main))
         .children(diff_comments::peek(look, main))
+        .children(annotation_card::peek(look, main))
         .children(html_view::dialog(app, main, dark, cx.window_size()))
         .children(mcp_frame_view::full(app, main, dark, cx.window_size()))
         .children(add_project::overlay(look, main))

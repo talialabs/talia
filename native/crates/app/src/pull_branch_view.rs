@@ -27,7 +27,7 @@ pub(crate) fn behind(look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
         head: detail.head_sha.clone(),
     };
     let running = main.pull_branch_running();
-    let busy = running.is_some() || page.merging || !page.fresh;
+    let busy = running.is_some() || page.merging || !page.fresh || main.pull_stack_held();
     let armed = main.pull_rebase_armed();
     let buttons = { behind.methods.iter() }
         .filter(|_| main.pull_may_write())
@@ -156,7 +156,13 @@ pub(crate) fn auto_merge(look: &Look, main: &Main, page: &Page, detail: &Detail)
     };
     let button = Button::new(words)
         .variant(variant)
-        .disabled(running.is_some() || page.merging || !page.fresh || unknown.is_some())
+        .disabled(
+            running.is_some()
+                || page.merging
+                || !page.fresh
+                || unknown.is_some()
+                || main.pull_stack_held(),
+        )
         .on_press(move |app: &mut App| {
             let now = app.time();
             act(app, |main| {
@@ -234,7 +240,7 @@ pub(crate) fn approve(look: &Look, main: &Main, page: &Page, detail: &Detail) ->
     let button = Button::new(words)
         .variant(ButtonVariant::Neutral)
         .icon(&icons::PLAY)
-        .disabled(running.is_some() || page.merging || !page.fresh)
+        .disabled(running.is_some() || page.merging || !page.fresh || main.pull_stack_held())
         .on_press(move |app: &mut App| {
             let now = app.time();
             act(app, |main| main.press_pull_action(&drawn, ACTION, now));
@@ -280,7 +286,7 @@ pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
         )
     });
     let running = main.pull_branch_running();
-    let busy = running.is_some() || page.merging || !page.fresh;
+    let busy = running.is_some() || page.merging || !page.fresh || main.pull_stack_held();
     let copy = |key: &'static str, words: &'static str, what: String, said: &'static str| {
         Button::new(words)
             .variant(ButtonVariant::Ghost)
@@ -376,6 +382,7 @@ pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
             .key("pull-more")
             .gap(6.0)
             .child(row)
-            .children(question),
+            .children(question)
+            .children(crate::pull_stack_view::held(look, main)),
     )
 }

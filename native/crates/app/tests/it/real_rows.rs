@@ -236,20 +236,28 @@ pub(crate) fn github_says(name: &str, asked: &[(String, Value)]) -> Option<Value
     Some(answer)
 }
 
+/// What the test's `gh` answers, by the name of what it was asked and all asked so far.
+type Says = fn(&str, &[(String, Value)]) -> Option<Value>;
+
 /// A real server with the project and one thread, and the app paired to it.
-struct Real {
+pub(crate) struct Real {
     tokio: tokio::runtime::Runtime,
     home: Home,
-    github: GitHub,
+    pub(crate) github: GitHub,
     server: Server,
-    runtime: Runtime<App>,
+    pub(crate) runtime: Runtime<App>,
 }
 
 impl Real {
-    fn start() -> Self {
+    pub(crate) fn start() -> Self {
+        Self::start_with(github_says)
+    }
+
+    /// [`Real::start`] with a `gh` that answers as `says` has it.
+    pub(crate) fn start_with(says: Says) -> Self {
         let tokio = tokio::runtime::Runtime::new().expect("a runtime");
         let home = Home::new();
-        let github = scripted_gh(&home, github_says);
+        let github = scripted_gh(&home, says);
         let (server, link) = tokio.block_on(async {
             let server = Server::start(&home, 0).await;
             let session = server.pair().await;
@@ -278,17 +286,17 @@ impl Real {
         }
     }
 
-    fn sees(&mut self, key: &str) {
+    pub(crate) fn sees(&mut self, key: &str) {
         until(&mut self.runtime, key, |runtime| {
             runtime.find(key).is_some()
         });
     }
 
-    fn reads(&mut self, words: &str) {
+    pub(crate) fn reads(&mut self, words: &str) {
         until(&mut self.runtime, words, |runtime| says(runtime, words));
     }
 
-    fn press(&mut self, key: &str) {
+    pub(crate) fn press(&mut self, key: &str) {
         self.sees(key);
         reach(&mut self.runtime, key);
     }
@@ -299,14 +307,14 @@ impl Real {
     }
 
     /// What the server's `gh` sent last under this name.
-    fn sent(&mut self, name: &str) -> Value {
+    pub(crate) fn sent(&mut self, name: &str) -> Value {
         let github = &self.github;
         until(&mut self.runtime, name, |_| github.sent(name).is_some());
         github.sent(name).expect("just seen")
     }
 
     /// A press that asks, and after the moment a double click takes, the one that means it.
-    fn twice(&mut self, key: &str) {
+    pub(crate) fn twice(&mut self, key: &str) {
         self.press(key);
         let asked = std::time::Instant::now();
         until(&mut self.runtime, "a moment", |_| {
@@ -315,7 +323,7 @@ impl Real {
         self.press(key);
     }
 
-    fn opens_the_pull_request(&mut self) {
+    pub(crate) fn opens_the_pull_request(&mut self) {
         self.press("open-pulls");
         self.press("pull:github.com:Acme/App#7");
         self.sees("pull-page");
@@ -338,7 +346,7 @@ impl Real {
         self.runtime.pointer_up(x, y);
     }
 
-    fn end(self) {
+    pub(crate) fn end(self) {
         drop(self.runtime);
         self.tokio.block_on(self.server.kill());
         drop(self.home);

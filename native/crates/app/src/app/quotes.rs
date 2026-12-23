@@ -7,6 +7,8 @@
 
 use crate::app::notices::Notice;
 use rune::{Mark, MarkRange, TextEdit, Tx};
+use std::cell::RefCell;
+use std::collections::HashSet;
 use std::ops::Range;
 use talia_native_client::composer_tokens::{self, Kind as TokenKind};
 use talia_native_client::quotes::{self, Part, Quote};
@@ -423,7 +425,7 @@ impl Main {
     /// A press on a quote's chip opens its comment. False for a chip of something else.
     pub fn open_comment(&mut self, link: &str, at: [f32; 2]) -> bool {
         let Some(found) = quotes::collect(link).into_iter().next() else {
-            return self.peek_line_comment(link, at);
+            return self.peek_line_comment(link, at) || self.peek_annotation(link, at);
         };
         self.close_comment();
         self.quotes.peek = None;
@@ -601,6 +603,24 @@ fn in_words(words: &mut String, change: impl FnOnce(&mut TextEdit)) {
     put(&mut edit, words);
     change(&mut edit);
     *words = written(&edit);
+}
+
+thread_local! {
+    /// The links of the chips this app has put on the clipboard.
+    static COPIED: RefCell<HashSet<String>> = RefCell::default();
+}
+
+/// What a copy or a cut takes for a chip: its source, which pastes as a chip again.
+pub(crate) fn copy_of(link: &str) -> Option<String> {
+    COPIED.with_borrow_mut(|copied| copied.insert(link.to_owned()));
+    Some(link.to_owned())
+}
+
+/// What stands in place of pasted words that another program wrote and that would hide something
+/// in a chip. None where they are pasted as they are.
+pub(crate) fn foreign(text: &str) -> Option<String> {
+    let ours = |link: &str| COPIED.with_borrow(|copied| copied.contains(link));
+    composer_tokens::foreign_paste(text, &ours)
 }
 
 /// The links in a field that are not chips yet become chips, where no skills are known.
