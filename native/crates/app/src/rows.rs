@@ -47,12 +47,15 @@ pub struct Shown<'a> {
     pub machines: &'a [Machine],
     /// What the links of answers are read against.
     pub links: &'a Main,
+    /// The side chat or subagent whose rows these are; `None` for the thread's.
+    pub beside: Option<&'a str>,
 }
 
 pub fn view(row: &Row, shown: &Shown) -> El {
     let look = shown.look;
     match row {
         Row::Older(older) => earlier(look, *older),
+        Row::Viewed { pictures, .. } => media::strip(look, pictures, shown.seen, shown.beside),
         Row::Item(item) if is_step(item) => {
             let room = if shown.tight { 0.0 } else { 8.0 };
             item_row(item, shown).pb(room)
@@ -207,11 +210,9 @@ fn item_row(item: &Item, shown: &Shown) -> El {
     match &item.kind {
         Kind::User { .. } => events_view::user(item, shown),
         // As deep as under an answer with its copy button, which it becomes when the turn ends.
-        Kind::Assistant { text, streaming } => {
-            col()
-                .pb(10.0)
-                .child(said(look, &item.id, text, *streaming, shown.links))
-        }
+        Kind::Assistant { text, streaming } => col()
+            .pb(10.0)
+            .child(said(look, &item.id, text, *streaming, shown)),
         Kind::Plan { text, streaming } => plan::card(item, text, *streaming, shown),
         Kind::Reasoning { text, .. } => {
             let words = work::line(item, shown.root);
@@ -347,7 +348,8 @@ pub fn action_button(
 }
 
 /// What the agent said, with a button under each table that copies it, as in the web app.
-pub fn said(look: &Look, id: &str, words: &str, streaming: bool, main: &Main) -> El {
+pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) -> El {
+    let (main, beside) = (shown.links, shown.beside);
     let words = &*main.relabelled(words);
     let code = &main.code_blocks;
     let parts = tables::parts(words);
@@ -369,7 +371,7 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, main: &Main) ->
                 streaming && index + 1 == count,
             ),
         );
-        let text = media::inline(text, id, part.words, main.seen());
+        let text = media::inline(text, id, part.words, main.seen(), beside);
         let text = code_blocks_view::frames(
             text,
             look,
@@ -403,13 +405,20 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, main: &Main) ->
     if streaming || !words.contains("![") {
         return answer;
     }
-    let item = id.to_owned();
-    let answer = answer.on_layout(move |app: &mut App, _| {
-        if let Some(main) = app.main_mut() {
-            main.want_answer_media(&item);
-        }
-    });
-    let played = media::played(look, id, words, main.seen());
+    let (again, of) = (id.to_owned(), beside.map(str::to_owned));
+    let (item, shown_beside) = (id.to_owned(), of.clone());
+    let answer = answer
+        .on_mount(move |app: &mut App, _| {
+            if let Some(main) = app.main_mut() {
+                main.retry_answer_media(of.as_deref(), &again);
+            }
+        })
+        .on_layout(move |app: &mut App, _| {
+            if let Some(main) = app.main_mut() {
+                main.want_answer_media_of(shown_beside.as_deref(), &item);
+            }
+        });
+    let played = media::played(look, id, words, main.seen(), beside);
     answer.children(played)
 }
 
@@ -445,7 +454,7 @@ fn answer(item: &Item, shown: &Shown) -> El {
     col()
         .hover_group()
         .pb(16.0)
-        .child(said(look, &item.id, words, false, shown.links))
+        .child(said(look, &item.id, words, false, shown))
         .child(meta)
 }
 
@@ -580,9 +589,13 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
                     return body;
                 }
                 let entries = viewer::tool_entries(item, tool, count);
-                col()
-                    .child(body)
-                    .child(media::of_tool(look, &item.id, entries, shown.seen))
+                col().child(body).child(media::of_tool(
+                    look,
+                    &item.id,
+                    entries,
+                    shown.seen,
+                    shown.beside,
+                ))
             })
         })
         .map(|body| body.unwrap_or_else(el));

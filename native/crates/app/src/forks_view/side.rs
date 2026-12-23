@@ -11,7 +11,7 @@ use crate::app::forks::{Chat, SideLine};
 use crate::app::{App, Main, Screen};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
-use crate::{icons, thread};
+use crate::{icons, pane_view, thread};
 
 mod ask;
 
@@ -321,14 +321,23 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str) -> El {
                     code: &main.code_blocks,
                     machines: &app.machines.known,
                     links: main,
+                    beside: Some(&of_row),
                 };
                 let now =
                     matches!(line, Row::Working { paused: None, .. }).then_some(app.now / 1_000);
-                let deps = (revision, dark, now, main.code_blocks.version());
-                memo(line.key(), deps, || rows::view(line, &shown))
+                let drawn = (main.code_blocks.version(), main.viewer_version());
+                let deps = (revision, dark, now, drawn);
+                // It is built when it is scrolled to, so the walk over the pane misses it.
+                memo(line.key(), deps, || {
+                    pane_view::own(main.pane(), rows::view(line, &shown))
+                })
             },
         )
-        .virtual_rows_version(revision)
+        .virtual_rows_version(
+            revision
+                .wrapping_mul(1_000_003)
+                .wrapping_add(main.viewer_version()),
+        )
         .virtual_row_estimates(move |app: &App, index| {
             let chat = app.main()?.side_chat(&of_height)?;
             Some(thread::estimate(chat.rows.get(index)?))

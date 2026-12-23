@@ -87,6 +87,11 @@ impl Chat {
         }
     }
 
+    /// What it holds, once that is here.
+    pub(crate) fn view(&self) -> Option<&ThreadView> {
+        self.view.as_ref()
+    }
+
     /// Why there is nothing to read, if so.
     #[must_use]
     pub fn problem(&self) -> Option<&str> {
@@ -521,6 +526,7 @@ impl Main {
             }
         }
         self.refold_side();
+        self.reask_written();
     }
 }
 
