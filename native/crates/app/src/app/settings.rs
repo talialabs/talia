@@ -253,23 +253,24 @@ impl Main {
             .map(|one| one.instance.clone())
     }
 
+    /// Takes the settings a change answered with.
+    pub(crate) fn settings_saved(&mut self, settings: Value) {
+        if self.settings.config.saved(settings) {
+            self.settings.reread();
+            self.aim_drafts();
+            self.sync_tools();
+            self.follow_action_form();
+        }
+    }
+
     /// Changes settings of the server; the web app hears of it from the server.
     pub fn change_settings(&mut self, payload: Value) {
         self.settings.problem = None;
         let call = Call::change(settings::UPDATE, payload);
         self.call(call, |main, answer| match answer {
-            Ok(settings) => main.take_settings(settings),
+            Ok(settings) => main.settings_saved(settings),
             Err(refusal) => main.settings.problem = Some(refusal.text),
         });
-    }
-
-    /// The answer of a change of the settings: all of them.
-    pub(super) fn take_settings(&mut self, settings: Value) {
-        if self.settings.config.saved(settings) {
-            self.settings.reread();
-            self.aim_drafts();
-            self.sync_tools();
-        }
     }
 
     pub(super) fn clear_settings_problem(&mut self) {
@@ -308,6 +309,7 @@ impl Main {
             self.sync_browser();
             self.usage_settings_arrived();
             self.sync_tools();
+            self.follow_action_form();
         }
     }
 

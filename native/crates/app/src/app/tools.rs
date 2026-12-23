@@ -662,7 +662,7 @@ impl Main {
                 if signs_in && self.on_tools_page() {
                     self.tools.sign_in_next = Some(name.to_owned());
                 }
-                self.take_settings(settings);
+                self.settings_saved(settings);
                 if signs_in {
                     self.check_servers();
                 }
@@ -676,7 +676,7 @@ impl Main {
     fn change_tools(&mut self, call: Call) {
         self.clear_settings_problem();
         self.call(call, |main, answer| match answer {
-            Ok(settings) => main.take_settings(settings),
+            Ok(settings) => main.settings_saved(settings),
             Err(refusal) => main.settings_failed(refusal.text),
         });
     }
@@ -733,7 +733,7 @@ impl Main {
             main.call(tools::remove(&name), move |main, answer| match answer {
                 Ok(settings) => {
                     main.tools.removal = None;
-                    main.take_settings(settings);
+                    main.settings_saved(settings);
                 }
                 Err(refusal) => main.removal_failed(&name, &refusal),
             });
