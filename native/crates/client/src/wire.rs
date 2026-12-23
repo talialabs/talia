@@ -147,6 +147,10 @@ pub struct Thread {
     pub pinned_at: Option<String>,
     /// Set while the server is writing a new title.
     pub title_regeneration: Option<serde_json::Value>,
+    pub last_title_regeneration: Option<serde_json::Value>,
+    pub auto_settle_disabled_at: Option<String>,
+    /// A move to another machine that waits, is under way or was made.
+    pub handoff: Option<serde_json::Value>,
     pub pull_requests: Vec<crate::thread_pulls::Link>,
     pub linked_pull_request: Option<crate::commits::pulls::Linked>,
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,

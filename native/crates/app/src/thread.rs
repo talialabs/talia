@@ -5,9 +5,9 @@ use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
 
 use crate::app::{App, Main};
-use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM};
+use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL};
 use crate::rows::{self, Shown};
-use crate::{composer, find_view, setup_card, sidebar, subagent};
+use crate::{composer, find_view, setup_card, subagent};
 
 /// The key of the scrolled rows.
 pub const SCROLL: &str = "timeline";
@@ -15,25 +15,7 @@ pub const SCROLL: &str = "timeline";
 /// `details`: the details card is beside it.
 pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
     let look = app.look(dark);
-    let tab = main.thread_row().map(|thread| {
-        row()
-            .key("tab")
-            .role("heading")
-            .h(36.0)
-            .max_w(320.0)
-            .px(10.0)
-            .gap(7.0)
-            .items_center()
-            .corners([9.0, 9.0, 0.0, 0.0])
-            .fill(look.panel)
-            .child(sidebar::badge(look, &thread.project))
-            .child(
-                text(thread.title.as_str())
-                    .font(SMALL_MEDIUM)
-                    .color(look.text)
-                    .truncate(),
-            )
-    });
+    let tab = crate::thread_menu_view::tab(app, main, dark);
     col()
         .grow(1.0)
         .min_w(0.0)
