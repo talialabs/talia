@@ -109,10 +109,7 @@ impl Main {
                 let sources = providers::sources(self.server_config().value());
                 let known = sources.iter().any(|one| one.id == provider);
                 let path = &form.source.reference.text;
-                if providers::parse(known, provider, path).is_none() {
-                    return false;
-                }
-                true
+                providers::parse(known, provider, path).is_some()
             }
         };
         rules::can_add(form.kind, &form.url.text, keyed)
