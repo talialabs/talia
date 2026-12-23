@@ -115,6 +115,7 @@ fn line(look: &Look, line: Line, picked: bool, current: bool) -> El {
         .key(format!("workflow-{}", line.key))
         .role("button")
         .focusable(true)
+        .checked(picked)
         .label(line.name.clone())
         .h(30.0)
         .pl(if line.sub { 26.0 } else { 4.0 })
