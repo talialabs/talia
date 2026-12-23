@@ -30,9 +30,17 @@ fn thread(older: Older) -> ThreadView {
     let mut items: Vec<Arc<Item>> = Vec::new();
     for (turn, run) in ids.iter().enumerate() {
         let question = format!("Question {} about the lighthouse", turn + 1);
-        items.push(message(scenes::user(&format!("ask-{turn}"), run, &question)));
+        items.push(message(scenes::user(
+            &format!("ask-{turn}"),
+            run,
+            &question,
+        )));
         let said = ANSWERS[turn % ANSWERS.len()];
-        items.push(message(scenes::answer(&format!("answer-{turn}"), run, said)));
+        items.push(message(scenes::answer(
+            &format!("answer-{turn}"),
+            run,
+            said,
+        )));
     }
     let runs: Vec<(&str, RunStatus)> = { ids.iter() }
         .map(|id| (id.as_str(), RunStatus::Completed))

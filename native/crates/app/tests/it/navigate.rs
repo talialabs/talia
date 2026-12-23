@@ -47,7 +47,9 @@ fn finds(runtime: &Runtime<App>) -> Vec<(u64, Call)> {
 /// Lets the time pass for which the find field rests.
 fn rest(runtime: &mut Runtime<App>) {
     runtime.update(|app, _| {
-        app.main_mut().expect("the main screen").find_tick(NOW + 500);
+        app.main_mut()
+            .expect("the main screen")
+            .find_tick(NOW + 500);
     });
     settle(runtime);
 }
@@ -70,12 +72,32 @@ fn found(total: u64, index: u64, entry: &str, listed: &[(&str, u64, u64)]) -> Va
 }
 
 fn count(runtime: &Runtime<App>) -> String {
-    let find = main_of(runtime).navigate.find.as_ref().expect("find is open");
+    let find = main_of(runtime)
+        .navigate
+        .find
+        .as_ref()
+        .expect("find is open");
     find.label()
 }
 
 fn there(runtime: &Runtime<App>, key: &str) -> bool {
     runtime.find(key).is_some()
+}
+
+/// A press of the pointer. `Runtime::click` first lands every motion there is, which takes a
+/// conversation that was scrolled up back to its end.
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    let found =
+        (runtime.elements().into_iter()).find(|element| element.key.as_deref() == Some(key));
+    let Some(element) = found else {
+        panic!("no {key}");
+    };
+    let [x, y, width, height] = element.rect;
+    let (x, y) = (x + width / 2.0, y + height / 2.0);
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(runtime);
 }
 
 #[test]
@@ -90,7 +112,7 @@ fn the_button_to_the_end_shows_only_away_from_it_and_leads_there_at_once() {
     settle(&mut runtime);
     assert!(there(&runtime, "ask-0"), "the first message is in sight");
     assert!(there(&runtime, "to-end"));
-    runtime.click("to-end");
+    press(&mut runtime, "to-end");
     for _ in 0..600 {
         runtime.frame(FRAME);
     }
@@ -106,14 +128,11 @@ fn the_turns_are_stepped_through_and_the_overview_jumps() {
     // At the end there is no next one.
     assert_eq!(main_of(&runtime).turn_beside(true), None);
     let before = main_of(&runtime).current_turn().expect("a turn is read");
-    runtime.click("overview-previous");
-    settle(&mut runtime);
+    press(&mut runtime, "overview-previous");
     assert_eq!(main_of(&runtime).current_turn(), Some(before - 1));
-    runtime.click("overview-previous");
-    settle(&mut runtime);
+    press(&mut runtime, "overview-previous");
     assert_eq!(main_of(&runtime).current_turn(), Some(before - 2));
-    runtime.click("overview-next");
-    settle(&mut runtime);
+    press(&mut runtime, "overview-next");
     assert_eq!(main_of(&runtime).current_turn(), Some(before - 1));
     // The top of the rail is the first message.
     let rail = (runtime.elements().into_iter())
@@ -160,8 +179,7 @@ fn find_asks_once_the_field_rests_and_steps_through_the_hits() {
     assert_eq!(count(&runtime), "2/3");
     assert!(there(&runtime, "answer-1"), "the hit is in sight");
     // A listed hit needs no request.
-    runtime.click("thread-find-next");
-    settle(&mut runtime);
+    press(&mut runtime, "thread-find-next");
     assert_eq!(count(&runtime), "3/3");
     assert!(there(&runtime, "answer-39"));
     // Return in the field goes on, round to the first.
@@ -209,8 +227,7 @@ fn a_search_that_fails_says_so_and_is_tried_again() {
     };
     answer(&mut runtime, asked[0].0, Err(refused));
     assert_eq!(count(&runtime), "Search failed");
-    runtime.click("thread-find-retry");
-    settle(&mut runtime);
+    press(&mut runtime, "thread-find-retry");
     assert_eq!(finds(&runtime).len(), 2);
     let asked = finds(&runtime);
     answer(&mut runtime, asked[1].0, Ok(found(0, 0, "answer-1", &[])));
@@ -260,6 +277,7 @@ fn a_find_in_a_turn_that_is_not_loaded_loads_it_from_the_real_server() {
     let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
     runtime.frame(FRAME);
     runtime.click("link");
+    settle(&mut runtime);
     enter(&mut runtime, &link);
     until(&mut runtime, "opening the thread", |runtime| {
         let main = runtime.state.main();
@@ -270,6 +288,7 @@ fn a_find_in_a_turn_that_is_not_loaded_loads_it_from_the_real_server() {
     words.extend((2..=13).map(|turn| format!("turn number {turn}")));
     for said in &words {
         runtime.click("message");
+        settle(&mut runtime);
         enter(&mut runtime, said);
         let echo = format!("You said: {said}");
         until(&mut runtime, "an answer", |runtime| {
@@ -308,7 +327,11 @@ fn a_find_in_a_turn_that_is_not_loaded_loads_it_from_the_real_server() {
     assert!(label.ends_with("/2"), "{label}");
     until(&mut runtime, "the hit in sight", |runtime| {
         let main = runtime.state.main().expect("the main screen");
-        let row = main.navigate.find.as_ref().and_then(|find| find.row.clone());
+        let row = main
+            .navigate
+            .find
+            .as_ref()
+            .and_then(|find| find.row.clone());
         row.is_some_and(|row| runtime.find(&row).is_some())
     });
     let first = main_of(&runtime).rows.iter().any(|entry| {

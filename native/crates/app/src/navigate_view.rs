@@ -3,8 +3,7 @@
 //! `TimelineMinimap.tsx` and `ThreadFindBar.tsx`.
 
 use rune::{
-    Align, El, Key, KeyEvent, PointerEvent, Side, TextHighlight, Tx, col, el, icon, row,
-    text,
+    Align, El, Key, KeyEvent, PointerEvent, Side, TextHighlight, Tx, col, el, icon, row, text,
 };
 use rune_kit::TextInput;
 use talia_native_client::navigate::{self, TARGET_OFFSET};
@@ -178,7 +177,12 @@ fn to_end(look: &Look, main: &Main) -> El {
         .box_shadow(look.raised_shadow)
         .hover_fill(look.hover)
         .hit()
-        .anchored(own_key(main, SCROLL), Side::Bottom, Align::Center, -(28.0 + 10.0))
+        .anchored(
+            own_key(main, SCROLL),
+            Side::Bottom,
+            Align::Center,
+            -(28.0 + 10.0),
+        )
         .children((total > 0).then(|| icon(&icons::SHIELD, 14.0).color(look.waiting)))
         .child(text(words).font(TINY_MEDIUM).color(look.text))
         .child(icon(&icons::CHEVRON_DOWN, 14.0).color(look.muted))
@@ -286,11 +290,9 @@ fn overview(look: &Look, main: &Main) -> Option<El> {
             .child(icon(sign, 14.0).color(look.text))
             .hit();
         if main.turn_beside(forward).is_none() {
-            return button.aria_disabled(true).opacity(if main.navigate.over {
-                0.35
-            } else {
-                0.0
-            });
+            return button
+                .aria_disabled(true)
+                .opacity(if main.navigate.over { 0.35 } else { 0.0 });
         }
         button
             .hover_fill(look.hover)
@@ -310,7 +312,12 @@ fn overview(look: &Look, main: &Main) -> Option<El> {
             .w(wide.max(20.0))
             .h(room)
             .gap(6.0)
-            .anchored(own_key(main, SCROLL), Side::Left, Align::Center, -(left + wide.max(20.0)))
+            .anchored(
+                own_key(main, SCROLL),
+                Side::Left,
+                Align::Center,
+                -(left + wide.max(20.0)),
+            )
             .on_hover_change(|app: &mut App, over: bool, _: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.navigate.over = over;
@@ -367,7 +374,10 @@ fn card(look: &Look, main: &Main, at: usize, mark: usize) -> El {
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
         .anchored(
-            own_key(main, &format!("overview/overview-rail/overview-mark-{mark}")),
+            own_key(
+                main,
+                &format!("overview/overview-rail/overview-mark-{mark}"),
+            ),
             Side::Right,
             Align::Center,
             16.0,
@@ -482,7 +492,9 @@ fn find_bar(look: &Look, main: &Main, find: &Find) -> El {
         if !find.steps() {
             return one.aria_disabled(true).opacity(0.4);
         }
+        // The keyboard stays in the field, so that Return goes on from where the press led.
         one.hover_fill(look.hover)
+            .preserve_focus_on_press(true)
             .on_press(move |app: &mut App, tx: &mut Tx| step(app, forward, tx))
     };
     let none = !find.words.is_empty() && !find.searching && !find.failed && !find.steps();

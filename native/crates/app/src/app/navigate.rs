@@ -118,7 +118,11 @@ impl Find {
     /// There is a hit to step from.
     #[must_use]
     pub fn steps(&self) -> bool {
-        !self.failed && self.found.as_ref().is_some_and(|found| found.total_matches > 0)
+        !self.failed
+            && self
+                .found
+                .as_ref()
+                .is_some_and(|found| found.total_matches > 0)
     }
 
     /// The words to mark in the conversation: only while something was found for them.
@@ -200,7 +204,10 @@ impl Main {
 
     /// Goes to the message at `number` of the overview.
     pub fn go_to_turn(&mut self, number: usize) {
-        if let Some(key) = self.turn_row(number).map(|entry| entry.row.key().to_owned()) {
+        if let Some(key) = self
+            .turn_row(number)
+            .map(|entry| entry.row.key().to_owned())
+        {
             self.navigate.scroll = Some(Scroll::Top(key));
         }
     }
@@ -320,7 +327,9 @@ impl Main {
 
     /// Asks the server. `moves` brings the answered hit into sight.
     fn find_ask(&mut self, moves: bool) {
-        let provider = self.thread_row().map(|row| row.selection.instance_id.clone());
+        let provider = self
+            .thread_row()
+            .map(|row| row.selection.instance_id.clone());
         let thread = self.thread_id().map(str::to_owned);
         let (Some(thread), Some(find)) = (thread, self.navigate.find.as_mut()) else {
             return;
