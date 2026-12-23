@@ -16,6 +16,7 @@ use talia_native_client::store::Machine;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
 use talia_native_client::timeline::{Row, Warning};
+use talia_native_client::tool_sentences::Icon as OwnSign;
 use talia_native_client::work::{self, Action as Did, Sign};
 
 use crate::app::code_blocks;
@@ -651,6 +652,10 @@ fn sign_icon(sign: Sign) -> &'static Icon {
         Sign::One(Did::Search) => &icons::SEARCH,
         Sign::One(Did::Web) => &icons::GLOBE,
         Sign::One(Did::Other) => &icons::TOOL,
+        Sign::One(Did::Own(OwnSign::Own)) => &icons::OWN_TOOL,
+        Sign::One(Did::Own(OwnSign::Browser)) => &icons::APP_WINDOW,
+        Sign::One(Did::Own(OwnSign::Device)) => &icons::PHONE,
+        Sign::One(Did::Own(OwnSign::PullRequest)) => &icons::PULL_REQUEST,
         Sign::Mixed => &icons::HAMMER,
     }
 }

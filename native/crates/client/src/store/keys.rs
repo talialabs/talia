@@ -430,8 +430,14 @@ mod tests {
 
     /// Who opens a connection itself. Nothing of the session goes over one of these: what is sent
     /// with the token, or to the session's server, asks [`Keys`](super::Keys). The updater's goes to
-    /// GitHub alone and says nothing of whoever asks.
-    const OPENS: [&str; 3] = ["http.rs", "store/keys.rs", "updater/fetch.rs"];
+    /// GitHub alone and says nothing of whoever asks. That of the community themes begins at
+    /// open-vsx.org, follows it over `https`, and says no more than "talia" (tests of `web.rs`).
+    const OPENS: [&str; 4] = [
+        "http.rs",
+        "store/keys.rs",
+        "themes/open_vsx/web.rs",
+        "updater/fetch.rs",
+    ];
 
     #[test]
     fn who_opens_a_connection_is_known() {

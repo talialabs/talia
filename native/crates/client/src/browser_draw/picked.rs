@@ -10,11 +10,134 @@ const URL_MOST: usize = 2_048;
 const TAG_MOST: usize = 255;
 const SHORT_MOST: usize = 2_048;
 const TEXT_MOST: usize = 4_000;
+/// What is read of any field at all: taking the tokens out costs more than its length, and the
+/// server is another machine's, which may be older and send the page's text uncut.
+const RAW_MOST: usize = 32_000;
+
+/// The longest words of a changed look (`COMPOSER_CONTEXT_ELEMENT_STYLES_MAX_CHARS`).
+const VALUE_MOST: usize = 8_000;
+/// A page cannot have more selected than this in one message.
+const SELECTED_MOST: usize = 200;
+
+/// One property of a selected element that was changed before sending.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StyleChange {
+    pub target: String,
+    pub selector: Option<String>,
+    pub property: String,
+    pub previous: String,
+    pub value: String,
+}
+
+/// A place in the page's view: left, top, width and height.
+pub type Place = (f64, f64, f64, f64);
+
+/// What the page told of the whole selection when it was to be sent.
+#[derive(Clone, Debug, Default)]
+pub struct Submitted {
+    /// The elements the record can hold, by id.
+    pub elements: Vec<(String, Value)>,
+    /// How many were selected.
+    pub selected: usize,
+    /// Where each one is in the view.
+    pub places: Vec<Place>,
+    pub changes: Vec<StyleChange>,
+    /// The width and height of the page's view.
+    pub view: Option<(f64, f64)>,
+}
+
+/// The message `picked` of the server, held to the limits. The page is not trusted.
+#[must_use]
+pub fn submitted(message: &Value) -> Submitted {
+    let short = |value: &Value| truncated(value.as_str().unwrap_or_default(), SHORT_MOST);
+    let many = |value: &Value| {
+        let list = value.as_array().map_or(&[][..], Vec::as_slice);
+        list.iter().take(SELECTED_MOST).cloned().collect::<Vec<_>>()
+    };
+    let number = |value: &Value| value.as_f64().filter(|one| one.is_finite());
+    let chosen = many(&message["elements"]);
+    let mut sent = Submitted {
+        selected: chosen.len(),
+        view: number(&message["view"][0])
+            .zip(number(&message["view"][1]))
+            .filter(|(width, height)| *width >= 1.0 && *height >= 1.0),
+        ..Submitted::default()
+    };
+    for one in &chosen {
+        let rect = &one["rect"];
+        let place = (number(&rect["x"]), number(&rect["y"]));
+        let size = (number(&rect["width"]), number(&rect["height"]));
+        if let ((Some(x), Some(y)), (Some(width), Some(height))) = (place, size) {
+            sent.places.push((x, y, width, height));
+        }
+        if let Some(record) = element(&one["element"]) {
+            sent.elements.push((short(&one["id"]), record));
+        }
+    }
+    for change in many(&message["styleChanges"]) {
+        let words = |name: &str| truncated(change[name].as_str().unwrap_or_default(), VALUE_MOST);
+        sent.changes.push(StyleChange {
+            target: short(&change["targetId"]),
+            selector: change["selector"].as_str().map(|one| {
+                let at = chosen
+                    .first()
+                    .and_then(|one| one["element"]["pageUrl"].as_str());
+                truncated(
+                    &without_asset_token(start(one), at.and_then(|at| origin(start(at).trim()))),
+                    SHORT_MOST,
+                )
+            }),
+            property: short(&change["property"]),
+            previous: words("previousValue"),
+            value: words("value"),
+        });
+    }
+    sent
+}
+
+/// The part of a picture of the page to keep: the box round all that is marked, with room round it,
+/// as upstream crops it. None where nothing marked is on the picture.
+#[must_use]
+pub fn crop(marked: &[Place], view: f64, (width, height): (u32, u32)) -> Option<[u32; 4]> {
+    const ROOM: f64 = 20.0;
+    let scale = f64::from(width) / view.max(1.0);
+    let (wide, high) = (f64::from(width), f64::from(height));
+    let seen = |&(x, y, w, h): &Place| {
+        (w > 0.0 || h > 0.0)
+            && x * scale < wide
+            && y * scale < high
+            && (if w == 0.0 { x >= 0.0 } else { x + w > 0.0 })
+            && (if h == 0.0 { y >= 0.0 } else { y + h > 0.0 })
+    };
+    if !marked.iter().any(seen) {
+        return None;
+    }
+    let edge = |start: f64, pick: fn(f64, f64) -> f64, of: fn(&Place) -> f64| {
+        marked.iter().map(of).fold(start, pick)
+    };
+    let left = edge(f64::INFINITY, f64::min, |one| one.0) - ROOM;
+    let top = edge(f64::INFINITY, f64::min, |one| one.1) - ROOM;
+    let right = edge(f64::NEG_INFINITY, f64::max, |one| one.0 + one.2) + ROOM;
+    let bottom = edge(f64::NEG_INFINITY, f64::max, |one| one.1 + one.3) + ROOM;
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "pixels of a picture"
+    )]
+    let pixel = |at: f64, most: f64| at.clamp(0.0, most) as u32;
+    let (x, y) = (
+        pixel((left * scale).floor(), wide),
+        pixel((top * scale).floor(), high),
+    );
+    let right = pixel((right * scale).ceil(), wide);
+    let bottom = pixel((bottom * scale).ceil(), high);
+    (right > x && bottom > y).then(|| [x, y, right - x, bottom - y])
+}
 
 /// The record's element; none where the page named no address or tag.
 #[must_use]
 pub fn element(raw: &Value) -> Option<Value> {
-    let words = |value: &Value| value.as_str().map(str::to_owned);
+    let words = |value: &Value| value.as_str().map(|text| start(text).to_owned());
     let url = words(&raw["pageUrl"]).unwrap_or_default();
     let origin = origin(url.trim());
     let cut = |text: &str| without_asset_token(text, origin);
@@ -31,10 +154,10 @@ pub fn element(raw: &Value) -> Option<Value> {
         (!text.is_empty()).then(|| truncated(text, SHORT_MOST))
     };
     let lines = |value: &Value| {
-        let text = cut(value.as_str().unwrap_or_default()).replace("\r\n", "\n");
+        let text = cut(start(value.as_str().unwrap_or_default())).replace("\r\n", "\n");
         truncated(text.trim_matches('\n'), TEXT_MOST)
     };
-    let title = raw["pageTitle"].as_str().map(str::trim);
+    let title = raw["pageTitle"].as_str().map(|title| start(title).trim());
     let source = &raw["source"];
     let number = |value: &Value| value.as_u64().filter(|one| *one < (1 << 53));
     let source = source.is_object().then(|| {
@@ -55,6 +178,18 @@ pub fn element(raw: &Value) -> Option<Value> {
         "source": source,
         "styles": lines(&raw["styles"]),
     }))
+}
+
+fn start(text: &str) -> &str {
+    text.char_indices()
+        .nth(RAW_MOST)
+        .map_or(text, |(end, _)| &text[..end])
+}
+
+/// A page's own address as a record keeps it: without the token of a file talia opened.
+#[must_use]
+pub fn page_url(url: &str) -> String {
+    without_asset_token(url, origin(url))
 }
 
 /// `location.origin` of an address on the web; none of another.
@@ -193,6 +328,21 @@ mod tests {
     }
 
     #[test]
+    fn the_picture_is_cut_to_what_is_marked_with_room_round_it() {
+        let size = (200, 100);
+        assert_eq!(
+            crop(&[(50.0, 20.0, 10.0, 10.0)], 100.0, size),
+            Some([60, 0, 100, 100])
+        );
+        // Two marks, one box; held inside the picture.
+        let two = [(1.0, 1.0, 2.0, 2.0), (90.0, 40.0, 30.0, 30.0)];
+        assert_eq!(crop(&two, 100.0, size), Some([0, 0, 200, 100]));
+        // Scrolled out of view: no picture.
+        assert_eq!(crop(&[(10.0, -80.0, 5.0, 5.0)], 100.0, size), None);
+        assert_eq!(crop(&[], 100.0, size), None);
+    }
+
+    #[test]
     fn what_is_not_of_the_record_is_not_taken_and_the_place_is_in_the_picture() {
         let raw = json!({
             "pageUrl": "http://here/", "tagName": "a", "cookie": "not taken",
@@ -202,5 +352,24 @@ mod tests {
         assert_eq!(element(&raw).unwrap().get("cookie"), None);
         assert_eq!(place(&raw, (200, 400)), Some(((20.0, 40.0), (80.0, 120.0))));
         assert_eq!(place(&json!({}), (200, 400)), None);
+    }
+
+    #[test]
+    fn a_page_of_an_opened_file_keeps_no_token_and_a_huge_text_is_read_in_part() {
+        let token = format!("eyJ-made_up.{}", "s".repeat(43));
+        let url = format!("http://127.0.0.1:3773/api/assets/{token}/shots/a.html");
+        assert!(!super::page_url(&url).contains(&token));
+        assert_eq!(
+            super::page_url("http://127.0.0.1:5173/x"),
+            "http://127.0.0.1:5173/x"
+        );
+        let huge = "/api/assets/".repeat(400_000);
+        let raw = serde_json::json!({ "pageUrl": url, "tagName": "p", "htmlPreview": huge });
+        let element = super::element(&raw);
+        assert!(element.is_some_and(|one| {
+            one["htmlPreview"]
+                .as_str()
+                .is_some_and(|text| text.len() <= 4_100)
+        }));
     }
 }
