@@ -27,6 +27,8 @@ pub enum CdpError {
 /// Something the browser told a session.
 #[derive(Clone, Debug)]
 pub struct Event {
+    /// The session that was told, which a listener of several reads.
+    pub session: String,
     pub method: String,
     pub params: Value,
 }
@@ -97,7 +99,8 @@ impl Frames {
 struct State {
     frames: Frames,
     next_id: u64,
-    pending: HashMap<u64, (String, oneshot::Sender<Reply>)>,
+    /// The calls on their way: method, session and who waits.
+    pending: HashMap<u64, (String, String, oneshot::Sender<Reply>)>,
     listeners: HashMap<String, mpsc::UnboundedSender<Event>>,
     closed: bool,
 }
@@ -121,7 +124,7 @@ impl Shared {
             state.listeners.clear();
             std::mem::take(&mut state.pending)
         };
-        for (_, (_, reply)) in pending {
+        for (_, (_, _, reply)) in pending {
             let _ = reply.send(Err(CdpError::Closed));
         }
         self.closed.cancel();
@@ -133,7 +136,7 @@ impl Shared {
             return;
         };
         if let Some(id) = message["id"].as_u64() {
-            let Some((method, reply)) = self.lock().pending.remove(&id) else {
+            let Some((method, _, reply)) = self.lock().pending.remove(&id) else {
                 return;
             };
             let outcome = match message.get("error") {
@@ -159,7 +162,11 @@ impl Shared {
             state.frames.see(frame, session);
         }
         if let Some(listener) = state.listeners.get(session) {
-            let _ = listener.send(Event { method, params });
+            let _ = listener.send(Event {
+                session: session.to_owned(),
+                method,
+                params,
+            });
         }
     }
 }
@@ -260,7 +267,7 @@ impl Connection {
         method: &str,
         params: Value,
     ) -> impl Future<Output = Reply> + Send + use<> {
-        reply(self.queue(method, |id| {
+        reply(self.queue(session, method, |id| {
             let mut bytes = envelope(id, session, method, params).into_bytes();
             bytes.push(0);
             Outgoing::Whole(bytes)
@@ -277,7 +284,7 @@ impl Connection {
         key: &str,
         body: &Encoded,
     ) -> impl Future<Output = Reply> + Send + use<> {
-        reply(self.queue(method, |id| {
+        reply(self.queue(session, method, |id| {
             // The message with `params` as its last member, open again.
             let mut head = envelope(id, session, method, params);
             head.truncate(head.len() - 2);
@@ -297,6 +304,7 @@ impl Connection {
     /// Puts a call on its way. `None` when the browser is gone.
     fn queue(
         &self,
+        session: &str,
         method: &str,
         message: impl FnOnce(u64) -> Outgoing,
     ) -> Option<oneshot::Receiver<Reply>> {
@@ -307,7 +315,8 @@ impl Connection {
         }
         state.next_id += 1;
         let id = state.next_id;
-        state.pending.insert(id, (method.to_owned(), reply));
+        let call = (method.to_owned(), session.to_owned(), reply);
+        state.pending.insert(id, call);
         // Under the lock, so messages leave in the order of their ids.
         self.0.outbox.send(message(id)).ok()?;
         Some(answer)
@@ -323,6 +332,38 @@ impl Connection {
             state.listeners.insert(session.to_owned(), sender);
         }
         receiver
+    }
+
+    /// From now on the events of `session` come where those of `into` do.
+    pub(crate) fn join_events(&self, session: &str, into: &str) {
+        let mut state = self.0.lock();
+        if let Some(listener) = state.listeners.get(into).cloned() {
+            state.listeners.insert(session.to_owned(), listener);
+        }
+    }
+
+    /// Forgets a session that the browser has ended, failing the calls to it
+    /// that it will not answer.
+    pub(crate) fn end_session(&self, session: &str) {
+        self.forget(session);
+        let pending: Vec<_> = {
+            let mut state = self.0.lock();
+            let ids: Vec<u64> = state
+                .pending
+                .iter()
+                .filter(|(_, (_, of, _))| of == session)
+                .map(|(id, _)| *id)
+                .collect();
+            ids.iter()
+                .filter_map(|id| state.pending.remove(id))
+                .collect()
+        };
+        for (method, _, reply) in pending {
+            let _ = reply.send(Err(CdpError::Refused {
+                method,
+                message: "Session with given id not found.".to_owned(),
+            }));
+        }
     }
 
     /// Ends the events of a session.

@@ -9,6 +9,7 @@ mod calls;
 mod download_limits;
 mod downloads;
 mod frame_chooser;
+mod frames;
 mod host_setup;
 mod install;
 mod lifetimes;
