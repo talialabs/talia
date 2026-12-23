@@ -478,6 +478,7 @@ impl Checkout {
     /// The status, with the lines of the diff where there is one.
     fn changes(&self) -> Option<Changes> {
         let mut changes = self.status.clone()?;
+        changes.cwd.clone_from(&self.cwd);
         if let Some((base, insertions, deletions)) = &self.preview {
             changes.base.clone_from(base);
             changes.insertions = *insertions;

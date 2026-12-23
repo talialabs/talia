@@ -506,6 +506,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
         branches: Arc::new(("/work/lighthouse".into(), branches())),
         run: None,
         changes: Some(Changes {
+            cwd: "/work/lighthouse".into(),
             branch: Some("feat/fog-signal".into()),
             base: Some("main".into()),
             insertions: 42,
