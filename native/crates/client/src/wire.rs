@@ -40,7 +40,7 @@ pub enum ShellItem {
     #[serde(rename = "cursor")]
     Cursor { sequence: i64 },
     #[serde(rename = "project.updated")]
-    ProjectUpdated { sequence: i64, project: Project },
+    ProjectUpdated { sequence: i64, project: Box<Project> },
     #[serde(rename = "project.removed", rename_all = "camelCase")]
     ProjectRemoved { sequence: i64, project_id: String },
     #[serde(rename = "thread.updated")]
@@ -85,6 +85,14 @@ pub struct Project {
     /// The repository it is a checkout of; the server may say so only later.
     #[serde(default)]
     pub repository_identity: Option<crate::thread_pulls::identity::Identity>,
+    /// The user pinned it (the server says when); it is offered first.
+    #[serde(default, rename = "pinnedAt", deserialize_with = "is_said")]
+    pub pinned: bool,
+}
+
+/// Whether a member that is a value or null is a value.
+fn is_said<'de, D: serde::Deserializer<'de>>(from: D) -> Result<bool, D::Error> {
+    Ok(Option::<serde::de::IgnoredAny>::deserialize(from)?.is_some())
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

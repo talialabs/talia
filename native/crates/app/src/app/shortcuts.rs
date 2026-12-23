@@ -22,6 +22,7 @@ use talia_native_client::time::Millis;
 use crate::app::browser::{ADDRESS, PAGE};
 use crate::app::pages::Page;
 use crate::app::right::Surface;
+use crate::app::threads::Menu as DraftMenu;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::{
@@ -83,6 +84,64 @@ const DONE: &[(&str, Reach, Run)] = &[
         true
     }),
     ("commandPalette.toggle", Reach::Everywhere, |_, _| false),
+    ("layout.splitRight", Reach::List, |main, _| {
+        main.lay_out("layout.splitRight")
+    }),
+    ("layout.splitDown", Reach::List, |main, _| {
+        main.lay_out("layout.splitDown")
+    }),
+    ("layout.focusLeft", Reach::List, |main, _| {
+        main.lay_out("layout.focusLeft")
+    }),
+    ("layout.focusRight", Reach::List, |main, _| {
+        main.lay_out("layout.focusRight")
+    }),
+    ("layout.focusUp", Reach::List, |main, _| {
+        main.lay_out("layout.focusUp")
+    }),
+    ("layout.focusDown", Reach::List, |main, _| {
+        main.lay_out("layout.focusDown")
+    }),
+    ("layout.moveLeft", Reach::List, |main, _| {
+        main.lay_out("layout.moveLeft")
+    }),
+    ("layout.moveRight", Reach::List, |main, _| {
+        main.lay_out("layout.moveRight")
+    }),
+    ("layout.moveUp", Reach::List, |main, _| {
+        main.lay_out("layout.moveUp")
+    }),
+    ("layout.moveDown", Reach::List, |main, _| {
+        main.lay_out("layout.moveDown")
+    }),
+    ("layout.focusFirstColumn", Reach::List, |main, _| {
+        main.lay_out("layout.focusFirstColumn")
+    }),
+    ("layout.focusLastColumn", Reach::List, |main, _| {
+        main.lay_out("layout.focusLastColumn")
+    }),
+    ("layout.cycleColumnWidth", Reach::List, |main, _| {
+        main.lay_out("layout.cycleColumnWidth")
+    }),
+    ("layout.pullLeft", Reach::List, |main, _| {
+        main.lay_out("layout.pullLeft")
+    }),
+    ("layout.pullRight", Reach::List, |main, _| {
+        main.lay_out("layout.pullRight")
+    }),
+    ("workspace.focusNext", Reach::List, |main, tx| {
+        main.focus_area(false, tx)
+    }),
+    ("workspace.focusPrevious", Reach::List, |main, tx| {
+        main.focus_area(true, tx)
+    }),
+    ("composer.workspace", Reach::Thread, |main, _| {
+        let drafting = main.new_draft().is_some();
+        if drafting {
+            main.open_draft_menu(DraftMenu::Mode);
+        }
+        drafting
+    }),
     ("diff.toggle", Reach::Thread, |main, _| {
         right_panel::toggle_diff(main);
         true
@@ -187,32 +246,16 @@ pub const WAITING: &[&str] = &[
     "composer.sendAndNextThread",
     "composer.sendBackground",
     "composer.stash",
-    "composer.workspace",
     "layout.centerColumn",
-    "layout.cycleColumnWidth",
     "layout.fill",
-    "layout.focusDown",
-    "layout.focusFirstColumn",
-    "layout.focusLastColumn",
-    "layout.focusLeft",
-    "layout.focusRight",
-    "layout.focusUp",
     "layout.focusWorkspaceDown",
     "layout.focusWorkspaceUp",
-    "layout.moveDown",
-    "layout.moveLeft",
-    "layout.moveRight",
     "layout.moveToWorkspaceDown",
     "layout.moveToWorkspaceUp",
-    "layout.moveUp",
     "layout.moveWorkspaceDown",
     "layout.moveWorkspaceUp",
     "layout.overview",
-    "layout.pullLeft",
-    "layout.pullRight",
     "layout.shortcutSheet",
-    "layout.splitDown",
-    "layout.splitRight",
     "modelPicker.jump",
     "modelPicker.nextProvider",
     "modelPicker.previousProvider",
@@ -245,8 +288,6 @@ pub const WAITING: &[&str] = &[
     "usage.period.quarter",
     "usage.period.week",
     "usage.tokens",
-    "workspace.focusNext",
-    "workspace.focusPrevious",
 ];
 
 fn step(main: &mut Main, tx: &mut Tx, back: bool) -> bool {
