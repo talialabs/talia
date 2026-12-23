@@ -9,6 +9,7 @@ use talia_native_client::preferences::Return;
 
 use talia_native_client::requests::Reply;
 
+use crate::app::threads::Stage;
 use crate::app::{App, Main, Screen};
 use crate::field::Menu;
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY};
@@ -261,7 +262,10 @@ fn action(look: &Look, main: &Main) -> El {
     }
     // A message waits until the server has its files, and the project its repository.
     let held = main.open_clone().and_then(ProjectClone::holds_back);
-    let can = has_text && connected && main.files_ready() && held.is_none();
+    // Nor before it is known whether the thread was started.
+    let asked = main.new_draft().map(|draft| &draft.stage);
+    let asked = matches!(asked, Some(Stage::Asked(_)));
+    let can = has_text && connected && main.files_ready() && held.is_none() && !asked;
     // Into the turn that runs, or behind it: the "Follow-up behavior".
     let queues = main.follow_up_queues(false);
     let (name, sign) = if editing {
