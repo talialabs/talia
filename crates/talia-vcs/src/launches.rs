@@ -35,7 +35,8 @@ use crate::scripts::{self, Completion, End, OnLine, ScriptError, SetupScript};
 use crate::settings::{project_scripts, temporary_branch};
 use crate::setup::{Begin, Cancel};
 use crate::tasks::{
-    Asker, Chosen, Commands, Creation, Folder, Plan, left_out_detail, require_some_repository,
+    Asker, Chosen, Commands, Creation, Folder, MadeBranch, Plan, left_out_detail,
+    require_some_repository,
 };
 use crate::worktree_base;
 
@@ -484,7 +485,7 @@ impl WorktreeLaunches for Shared {
 }
 
 /// A task folder, and the repositories where the launch made its branch.
-type MadeFolder = (Folder, Vec<String>);
+type MadeFolder = (Folder, Vec<MadeBranch>);
 
 struct Attempt {
     services: Shared,

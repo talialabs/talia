@@ -1,9 +1,12 @@
 //! What the views show and what their handlers do, with a list in place of a server.
 
+use std::sync::Arc;
+
 use rune::Runtime;
 use talia_native::app::{App, Main, Server};
-use talia_native_client::Action;
+use talia_native::scenes::NOW;
 use talia_native_client::timeline::Row;
+use talia_native_client::{Action, Event, Refusal};
 
 use crate::{FRAME, enter, scene, settle};
 
@@ -89,12 +92,83 @@ fn the_button_stops_a_running_turn_until_there_is_something_to_send() {
     let mut runtime = scene("streaming");
     runtime.click("stop");
     runtime.frame(FRAME);
-    assert!(matches!(actions(&runtime).last(), Some(Action::Stop { thread }) if thread == "t1"));
+    assert_eq!(stops_of(&runtime, "t1").len(), 1);
     runtime.click("message");
     runtime.key(rune::KeyEvent::from(rune::Key::Text("a".to_owned())));
     runtime.frame(FRAME);
     runtime.frame(FRAME);
     assert!(runtime.find("send").is_some() && runtime.find("stop").is_none());
+}
+
+/// The numbers of the `thread.stop` commands that were sent for a thread.
+pub(crate) fn stops_of(runtime: &Runtime<App>, thread: &str) -> Vec<u64> {
+    let stops = actions(runtime).iter().filter_map(|action| match action {
+        Action::Call { number, call }
+            if call.payload["type"] == "thread.stop" && call.payload["threadId"] == thread =>
+        {
+            Some(*number)
+        }
+        _ => None,
+    });
+    stops.collect()
+}
+
+#[test]
+fn a_stop_that_is_under_way_is_not_sent_again() {
+    let mut runtime = scene("streaming");
+    let name = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        let mut all = elements.iter();
+        all.find(|one| one.key.as_deref() == Some("stop"))
+            .and_then(|stop| stop.label.clone())
+    };
+    runtime.click("stop");
+    settle(&mut runtime);
+    assert_eq!(name(&runtime).as_deref(), Some("Stopping"));
+    runtime.click("stop");
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").stop(NOW + 9_999);
+    });
+    assert_eq!(stops_of(&runtime, "t1").len(), 1);
+
+    // Refused: it can be pressed again, and the person is told why.
+    let number = stops_of(&runtime, "t1")[0];
+    runtime.update(move |app, _| {
+        let refusal = Refusal {
+            tag: String::new(),
+            text: "The server is restarting.".into(),
+        };
+        let answer = Err(refusal);
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered { number, answer });
+    });
+    settle(&mut runtime);
+    assert_eq!(name(&runtime).as_deref(), Some("Stop"));
+    let said = main_of(&runtime).notice.as_deref();
+    assert_eq!(said, Some("The server is restarting."));
+    runtime.click("stop");
+    settle(&mut runtime);
+    assert_eq!(stops_of(&runtime, "t1").len(), 2);
+
+    // Nothing was said about it for ten seconds: it can be pressed again.
+    assert!(main_of(&runtime).turn_stopping(NOW + 9_999));
+    assert!(!main_of(&runtime).turn_stopping(NOW + 10_000));
+
+    // The turn ends, and the next one has its own Stop.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
+        let mut next = thread.runs[0].clone();
+        next.id = "r2".into();
+        thread.runs = vec![next].into();
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    assert_eq!(name(&runtime).as_deref(), Some("Stop"));
+    runtime.click("stop");
+    assert_eq!(stops_of(&runtime, "t1").len(), 3);
 }
 
 #[test]

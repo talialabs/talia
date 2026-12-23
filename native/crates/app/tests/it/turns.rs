@@ -125,6 +125,51 @@ fn a_plan_is_saved_to_the_workspace_once() {
     );
 }
 
+/// Saving replaces the file, so another plan never starts from the path of the first.
+#[test]
+fn each_plan_is_offered_its_own_path() {
+    let mut runtime = scene("plan");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
+        let mut items = thread.items.to_vec();
+        let mut second: Item = (**items.last().expect("the plan")).clone();
+        second.id = "second".into();
+        second.kind = Kind::Plan {
+            text: "# Clean the lens\n\nTwice a week.".into(),
+            streaming: false,
+        };
+        items.push(Arc::new(second));
+        thread.items = items.into();
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    let mut offered = |plan: &str, typed: Option<&str>| {
+        let (plan, typed) = (plan.to_owned(), typed.map(str::to_owned));
+        let mut path = String::new();
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.open_plan_menu(&plan);
+            main.ask_where_to_save_plan();
+            let save = main.turns.plan_save.as_mut().expect("the question");
+            path = save.path.text.to_string();
+            if let Some(typed) = typed {
+                save.path = rune::TextEdit::new(&typed);
+                main.save_plan();
+            }
+            main.turns.plan_save = None;
+        });
+        path
+    };
+    let first = "start-the-fog-signal-at-once.md";
+    assert_eq!(offered("proposed", Some("docs/fog.md")), first);
+    assert_eq!(offered("second", None), "clean-the-lens.md");
+    // The same plan again: where it was saved.
+    assert_eq!(offered("proposed", None), "docs/fog.md");
+}
+
 /// Stop pressed right after a message was queued behind the first turn of a session, which had
 /// hardly begun. The app sends both in order; the server holds the queued message and lets the turn
 /// go on.

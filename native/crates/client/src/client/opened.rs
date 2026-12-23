@@ -1,4 +1,7 @@
 //! The threads that are followed: the open one, and those that are shown beside it.
+//!
+//! A stream that the server ends with a failure, say because this client read too slowly, is asked
+//! for again from where it stopped (`rpc/client.ts`); the thread stays as it was meanwhile.
 
 use super::details::Published;
 use super::*;
@@ -9,8 +12,12 @@ pub(super) struct Opened {
     /// Of its rows that are open.
     pub(super) details: Details,
     pub(super) request: Option<RequestId>,
-    /// It was asked for on this socket. A stream that the server ended is not asked for again.
+    /// It was asked for on this socket.
     pub(super) asked: bool,
+    /// How often in a row its stream has failed. The problem shown is that failure's.
+    pub(super) failed: u32,
+    /// When the failed stream is asked for again.
+    pub(super) again_at: Option<Instant>,
     /// Made anew when the thread changes, so that the others stay the same.
     shown: Arc<ThreadView>,
     printed: Published,
@@ -25,9 +32,22 @@ impl Opened {
             details: Details::default(),
             request: None,
             asked: false,
+            failed: 0,
+            again_at: None,
             printed: Published::default(),
         }
     }
+}
+
+/// How long after its stream failed for the `failed`th time in a row it is asked for again.
+pub(super) fn ask_again_after(failed: u32) -> Duration {
+    let wait = Duration::from_millis(250) * 2_u32.saturating_pow(failed);
+    wait.min(Duration::from_secs(30))
+}
+
+/// Whether the server says that this may not be asked for: then it is not asked again.
+pub(super) fn denied(refusal: &Refusal) -> bool {
+    refusal.tag == "EnvironmentAuthorizationError"
 }
 
 /// A thread that is shown beside the open one. The fields are those of [`View`].
@@ -50,6 +70,7 @@ impl Worker {
         // Opened once more: it may have been refused before.
         if let Some(opened) = self.opened(None) {
             opened.asked &= opened.request.is_some();
+            opened.again_at = None;
         }
         self.settle_threads()
     }
@@ -152,12 +173,29 @@ impl Worker {
             one.details.forget_requests();
             one.request = None;
             one.asked = false;
+            one.again_at = None;
             if one.fold.view().older == crate::thread::Older::Loading {
                 one.fold.older_failed();
                 one.shown = Arc::new(one.fold.view());
             }
         }
         self.checkouts.clear();
+    }
+
+    /// The soonest of the failed streams that are to be asked for again.
+    pub(super) fn threads_again_at(&self) -> Option<Instant> {
+        self.threads.iter().filter_map(|one| one.again_at).min()
+    }
+
+    pub(super) async fn ask_threads_again(&mut self, link: &mut Link) -> Result<(), Ended> {
+        let now = Instant::now();
+        for one in &mut self.threads {
+            if one.again_at.is_some_and(|at| at <= now) {
+                one.again_at = None;
+                one.asked = false;
+            }
+        }
+        self.subscribe_threads(link).await
     }
 
     pub(super) async fn subscribe_threads(&mut self, link: &mut Link) -> Result<(), Ended> {
@@ -216,3 +254,6 @@ impl Worker {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;
