@@ -948,8 +948,11 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   prepare the picked agent, add it under its name and open its sign-in on its
   card (`client/src/acp_registry.rs`, compared with the web app's code;
   `app/acp_registry.rs`, `acp_registry_view.rs`). The web app's sign-in is a
-  step of the dialog instead. Not built: "Enter manually", "Local ACP command",
-  the agents' icons and their sessions on the card.
+  step of the dialog instead. "Enter manually" types an official agent in by
+  its id; "Local ACP command" adds an installed program. The card of an agent
+  has its settings and, for a program, its arguments. Unlike the web app, the
+  dialog has no variables for a local program (they are added on its card), and
+  there are no agents' icons and no list of their sessions.
 - "Runtime" at the head of a card's "Setup", where the server can install the
   program (Claude Code, Codex on the existing CLI, Antigravity): install,
   progress, cancel, and Antigravity's "Remove downloaded runtime" after a
