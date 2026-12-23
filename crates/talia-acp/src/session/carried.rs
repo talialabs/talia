@@ -23,6 +23,11 @@ impl State {
         turn: &mut Turn,
         ending: Ending,
     ) {
+        // What is held back of their words is written, however the turn ends
+        // (`flushPendingSubagentAssistant`).
+        for subagent in turn.subagents.values_mut() {
+            subagent.flush(emit);
+        }
         if ending == Ending::Completed && turn.subagents_outlive {
             let mut working = turn.working_subagents(emit);
             // A child that is told of as a session is kept with its turn.
@@ -35,7 +40,10 @@ impl State {
             self.work.children.left_working |= !self.carried.is_empty();
             return;
         }
-        turn.settle_subagents(emit, ending);
+        // A child that is told of as a session is not its turn's to end: it
+        // works on until it says otherwise, or Stop or its process ends it.
+        let children = self.work.children.cards(turn);
+        turn.settle_subagents(emit, ending, &children);
         if ending != Ending::Completed {
             let status = match ending {
                 Ending::Interrupted => SubagentStatus::Interrupted,

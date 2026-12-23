@@ -347,7 +347,7 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
                 let body = &main.pull_draft().text;
                 dictated || pull_talk::can_send_review(mode, body, held, &detail.provider)
             })
-            || (!plain && main.pull_review_held_back()),
+            || (!plain && (main.pull_review_held_back() || main.pull_approving(&page))),
     )
     .on_press(send_with())
     .build(&look.kit)

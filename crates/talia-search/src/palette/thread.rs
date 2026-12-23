@@ -189,7 +189,7 @@ fn replace(pattern: &Regex, text: &str, with: &str) -> String {
     }
 }
 
-fn searchable_branch(branch: Option<&str>) -> Option<String> {
+pub(crate) fn searchable_branch(branch: Option<&str>) -> Option<String> {
     branch
         .filter(|branch| !branch.is_empty())
         .map(|branch| replace(&WORKTREE_PREFIX, branch, ""))

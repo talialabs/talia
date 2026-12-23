@@ -177,7 +177,8 @@ const DONE: &[(&str, Reach, Run)] = &[
         browse_view::find_in_file(main, tx) || navigate_view::find_in_thread(main, tx)
     }),
     ("thread.copyReference", Reach::Thread, |main, tx| {
-        let target = main.reference();
+        // The page of pull requests copies the one that stands beside its list.
+        let target = main.pull_beside_reference().or_else(|| main.reference());
         if let Some(target) = &target {
             tx.copy(target.value.clone());
             main.copied_reference(target.done, &target.value);
@@ -792,12 +793,13 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     // With more than one server, or with groups, the list these go by is not the screen's rows as
     // they come.
     let Some(to) = to.filter(|_| by_list) else {
-        let taken = main.run_command(&command, now, tx);
+        let ran = main.run_command(&command, now, tx);
         // A send by a command of the field is looked at in the same press, as Return is.
         if name.starts_with("composer.") {
             app.spread_tick(tx);
         }
-        return taken;
+        app.window_asks(tx);
+        return ran;
     };
     if !main.reaches(name, Reach::List) {
         return false;
@@ -938,10 +940,12 @@ impl Main {
         match reach {
             Reach::Everywhere => true,
             Reach::List => list,
-            // A field of a pull request's page is dictated into on its page.
             Reach::Thread => {
+                // A field of a pull request's page is dictated into on its page.
                 let field = name == "composer.dictation" && self.speaking_field().is_some();
-                list && (field || self.page().is_none())
+                let beside =
+                    || name == "thread.copyReference" && self.pull_beside_reference().is_some();
+                list && (field || self.page().is_none() || beside())
             }
         }
     }

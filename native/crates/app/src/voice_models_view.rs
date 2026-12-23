@@ -1,7 +1,7 @@
 //! The model browser on Settings → Voice (`SpeechModelBrowser`): search, the languages and the
 //! order, and what a row says of its model (`ModelBenchmarks`, the badges).
 
-use rune::{El, ScrollSpec, Tx, col, row, text};
+use rune::{El, Icon, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, TextInput};
 use talia_native_client::dictation::browser::{
     Role, Sort, Tier, decimal, language_label, order_languages,
@@ -11,6 +11,7 @@ use talia_native_client::pull_edit::fold;
 
 use crate::app::dictation::Pick;
 use crate::app::{App, Main, Screen};
+use crate::icons;
 use crate::look::{Look, SMALL, TINY};
 use crate::voice_device_view::{entry, list};
 
@@ -246,16 +247,19 @@ pub fn region(look: &Look, rows: Vec<El>) -> El {
         .children(rows)
 }
 
-fn badge(look: &Look, key: &str, words: &str, means: &str) -> El {
+fn badge(look: &Look, sign: &'static Icon, key: &str, words: &str, means: &str) -> El {
     row()
         .key(key.to_owned())
         .role("status")
         .label(format!("{words}: {means}"))
+        .help(means.to_owned())
+        .gap(4.0)
         .px(6.0)
         .h(18.0)
         .radius(6.0)
         .border(1.0, look.line)
         .items_center()
+        .child(icon(sign, 12.0).color(look.muted))
         .child(text(words.to_owned()).font(TINY).color(look.muted).nowrap())
 }
 
@@ -279,16 +283,18 @@ pub fn badges(look: &Look, model: &Model, role: Option<Role>) -> Vec<El> {
                  languages.",
             ),
         };
-        badge(look, "model-role", words, means)
+        badge(look, &icons::STAR, "model-role", words, means)
     }));
     if model.supports_streaming {
         let means = "This model can transcribe speech while you record.";
-        badges.push(badge(look, "model-streams", "Streaming", means));
+        let sign = &icons::AUDIO_LINES;
+        badges.push(badge(look, sign, "model-streams", "Streaming", means));
     }
     if model.supports_translation {
         let means = "Can write English text from speech in another language. Turn on Translate \
                      to English to use it.";
-        badges.push(badge(look, "model-translates", "Translate", means));
+        let sign = &icons::LANGUAGES;
+        badges.push(badge(look, sign, "model-translates", "Translate", means));
     }
     badges
 }

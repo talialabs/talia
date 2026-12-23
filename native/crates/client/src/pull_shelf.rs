@@ -14,6 +14,9 @@ pub const MOST_PER_PAGE: usize = 300;
 /// What the pictures that are here may take together: their files and their pixels.
 pub const MOST_BYTES: usize = 192 * 1024 * 1024;
 
+/// With less than this left beside what is on the screen, the room is filled and no more is got.
+const FILLED: usize = 4 * 1024 * 1024;
+
 /// What a picture is asked for: it names the page it is shown on.
 pub trait OnPage: Clone + Eq + Hash {
     fn page(&self) -> &str;
@@ -25,8 +28,10 @@ pub enum Miss {
     Failed,
     /// It is something else, such as a video: its address stays a link.
     Other,
-    /// The page names more than are got, or they would take too much room.
+    /// The page names more than are got.
     TooMany,
+    /// Those on the screen fill the room there is. It is got once it fits, or on a press.
+    NoRoom,
 }
 
 #[derive(Debug)]
@@ -48,6 +53,10 @@ pub struct Shelf<K, T> {
     seen: HashMap<String, Vec<K>>,
     /// How many were got for each page.
     got: HashMap<String, usize>,
+    /// Asked for by name: got though no block shows them.
+    wanted: HashSet<K>,
+    /// What each one that found no room would have taken.
+    needed: HashMap<K, usize>,
 }
 
 impl<K, T> Default for Shelf<K, T> {
@@ -60,6 +69,8 @@ impl<K, T> Default for Shelf<K, T> {
             tick: 0,
             seen: HashMap::new(),
             got: HashMap::new(),
+            wanted: HashSet::new(),
+            needed: HashMap::new(),
         }
     }
 }
@@ -85,12 +96,14 @@ impl<K: OnPage, T> Shelf<K, T> {
     pub fn see(&mut self, name: &str, keys: &[K]) {
         self.seen.insert(name.to_owned(), keys.to_vec());
         for key in keys {
-            self.want(key);
+            self.line_up(key);
         }
+        self.make_way();
     }
 
     pub fn unsee(&mut self, name: &str) {
         self.seen.remove(name);
+        self.make_way();
     }
 
     #[must_use]
@@ -102,8 +115,20 @@ impl<K: OnPage, T> Shelf<K, T> {
         self.seen.values().flatten().collect()
     }
 
-    /// Puts it in line, unless it is here, on its way or known to be missing.
+    /// Puts it in line to be got though no block shows it.
     pub fn want(&mut self, key: &K) {
+        self.wanted.insert(key.clone());
+        self.line_up(key);
+    }
+
+    /// Whether it is on its way: asked for, and its page not left since.
+    #[must_use]
+    pub fn on_its_way(&self, key: &K) -> bool {
+        matches!(self.slots.get(key), Some(Slot::Busy))
+    }
+
+    /// Puts it in line, unless it is here, on its way or known to be missing.
+    fn line_up(&mut self, key: &K) {
         self.tick += 1;
         match self.slots.get_mut(key) {
             Some(Slot::Here { used, .. }) => *used = self.tick,
@@ -119,14 +144,27 @@ impl<K: OnPage, T> Shelf<K, T> {
     ///
     /// [`done`]: Self::done
     pub fn next_key(&mut self) -> Option<K> {
-        while self.busy < AT_ONCE {
-            let key = self.line.pop_front()?;
+        if self.busy >= AT_ONCE || self.line.is_empty() {
+            return None;
+        }
+        let shown: HashSet<&K> = self.seen.values().flatten().collect();
+        // While what is on the screen fills the room, more would be got only to be thrown away.
+        // How large one is shows once it is here, so one that would not fit says nothing of the
+        // next.
+        let full = self.pinned(&shown) + FILLED > MOST_BYTES;
+        while let Some(key) = self.line.pop_front() {
             if !matches!(self.slots.get(&key), Some(Slot::Waiting)) {
                 continue;
             }
-            // Scrolled past before its turn: asked again when it is seen again.
-            if !self.seen.is_empty() && !self.shown().contains(&key) {
+            // Scrolled past before its turn, or its block is gone: asked again when seen.
+            if !shown.contains(&key) && !self.wanted.contains(&key) {
                 self.slots.remove(&key);
+                continue;
+            }
+            // A press is tried whatever the room.
+            if full && !self.wanted.contains(&key) {
+                self.needed.insert(key.clone(), FILLED);
+                self.slots.insert(key, Slot::Missing(Miss::NoRoom));
                 continue;
             }
             let got = self.got.entry(key.page().to_owned()).or_default();
@@ -142,14 +180,47 @@ impl<K: OnPage, T> Shelf<K, T> {
         None
     }
 
+    /// What those of `shown` that are here take: they are not let go.
+    fn pinned(&self, shown: &HashSet<&K>) -> usize {
+        let pinned = self.slots.iter().filter_map(|(key, slot)| match slot {
+            Slot::Here { weight, .. } if shown.contains(key) => Some(*weight),
+            _ => None,
+        });
+        pinned.sum()
+    }
+
+    /// Puts back in line what is on the screen and found no room, where it now fits.
+    fn make_way(&mut self) {
+        if self.needed.is_empty() {
+            return;
+        }
+        let shown: HashSet<&K> = self.seen.values().flatten().collect();
+        let mut taken = self.pinned(&shown);
+        let back: Vec<K> = (self.needed.iter())
+            .filter(|(key, weight)| {
+                let way = shown.contains(*key) && taken + **weight <= MOST_BYTES;
+                if way {
+                    taken += **weight;
+                }
+                way
+            })
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in back {
+            self.needed.remove(&key);
+            self.slots.remove(&key);
+            self.line_up(&key);
+        }
+    }
+
     /// What became of one that [`next`](Self::next) gave, with the bytes it takes. Returns what
     /// was let go for it.
     pub fn done(&mut self, key: &K, outcome: Result<(T, usize), Miss>) -> Vec<T> {
-        self.busy = self.busy.saturating_sub(1);
-        // Its page was left meanwhile.
+        // Its page was left meanwhile, and its place given up with it.
         if !matches!(self.slots.get(key), Some(Slot::Busy)) {
             return outcome.map(|(value, _)| value).into_iter().collect();
         }
+        self.busy = self.busy.saturating_sub(1);
         let (value, weight) = match outcome {
             Ok(got) => got,
             Err(miss) => {
@@ -168,7 +239,8 @@ impl<K: OnPage, T> Shelf<K, T> {
             }
         }
         if self.held + weight > MOST_BYTES {
-            self.slots.insert(key.clone(), Slot::Missing(Miss::TooMany));
+            self.needed.insert(key.clone(), weight);
+            self.slots.insert(key.clone(), Slot::Missing(Miss::NoRoom));
             gone.push(value);
         } else {
             self.tick += 1;
@@ -202,23 +274,34 @@ impl<K: OnPage, T> Shelf<K, T> {
             .collect();
         let mut values = Vec::new();
         for key in &gone {
-            if let Some(Slot::Here { value, weight, .. }) = self.slots.remove(key) {
-                self.held -= weight;
-                values.push(value);
+            match self.slots.remove(key) {
+                Some(Slot::Here { value, weight, .. }) => {
+                    self.held -= weight;
+                    values.push(value);
+                }
+                // Its place is free for the page that is open.
+                Some(Slot::Busy) => self.busy = self.busy.saturating_sub(1),
+                _ => {}
             }
+            self.wanted.remove(key);
+            self.needed.remove(key);
         }
         self.line.retain(|key| self.slots.contains_key(key));
         self.got.retain(|page, _| open.contains(page));
         if !gone.is_empty() {
-            self.seen
-                .retain(|_, keys| keys.iter().any(|key| !gone.contains(key)));
+            self.seen.retain(|_, keys| {
+                keys.iter()
+                    .any(|key| open.iter().any(|one| one == key.page()))
+            });
+            self.make_way();
         }
         values
     }
 
     /// A press on one that could not be got.
     pub fn retry(&mut self, key: &K) {
-        if self.missing(key) == Some(Miss::Failed) {
+        if matches!(self.missing(key), Some(Miss::Failed | Miss::NoRoom)) {
+            self.needed.remove(key);
             self.slots.remove(key);
             self.want(key);
         }
@@ -302,7 +385,60 @@ mod tests {
         // All that are here are seen: the next is not got rather than one of them again.
         books.see("five", &[Name("a", 4)]);
         assert_eq!(run(&mut books, third).1, [4]);
-        assert_eq!(books.missing(&Name("a", 4)), Some(Miss::TooMany));
+        assert_eq!(books.missing(&Name("a", 4)), Some(Miss::NoRoom));
+        // While there is no room the next is not downloaded either; once there is, it is.
+        books.see("six", &[Name("a", 5)]);
+        assert_eq!(books.next_key(), None);
+        assert_eq!(books.missing(&Name("a", 5)), Some(Miss::NoRoom));
+        books.unsee("two");
+        assert_eq!(run(&mut books, third).0, 1);
+        assert!(books.held() <= MOST_BYTES);
+    }
+
+    #[test]
+    fn pull_shelf_one_too_large_refuses_no_smaller_one() {
+        let mut books = Books::default();
+        let third = MOST_BYTES / 3;
+        books.see("two", &names("a", 2));
+        run(&mut books, third);
+        books.see("large", &[Name("a", 2)]);
+        run(&mut books, third + 1);
+        books.unsee("large");
+        books.see("small", &[Name("a", 3)]);
+        assert_eq!(run(&mut books, FILLED).0, 1);
+        assert_eq!(books.here(&Name("a", 3)), Some(&3));
+    }
+
+    #[test]
+    fn pull_shelf_gets_nothing_that_no_block_shows() {
+        let mut books = Books::default();
+        books.see("text", &names("a", 20));
+        let first: Vec<Name> = std::iter::from_fn(|| books.next_key()).collect();
+        // Scrolled past, or another tab is shown: the line is not got.
+        books.unsee("text");
+        for key in &first {
+            books.done(key, Ok((key.1, 10)));
+        }
+        assert_eq!(books.next_key(), None);
+        books.see("text", &names("a", 20));
+        assert_eq!(run(&mut books, 10).0, 20 - AT_ONCE);
+    }
+
+    #[test]
+    fn pull_shelf_gives_the_places_of_a_left_page_to_the_open_one() {
+        let mut books = Books::default();
+        books.see("text", &names("a", 9));
+        let busy: Vec<Name> = std::iter::from_fn(|| books.next_key()).collect();
+        books.see("other", &names("b", 9));
+        books.unsee("text");
+        books.keep_pages(&["b".to_owned()]);
+        assert!(!books.on_its_way(&busy[0]));
+        let now: Vec<Name> = std::iter::from_fn(|| books.next_key()).collect();
+        assert_eq!(now.len(), AT_ONCE);
+        assert!(now.iter().all(|key| key.0 == "b"), "{now:?}");
+        // What comes back for the left page takes no place of theirs.
+        assert_eq!(books.done(&busy[0], Ok((0, 5))), [0]);
+        assert_eq!(books.next_key(), None);
     }
 
     #[test]

@@ -441,7 +441,8 @@ pub(crate) fn mark(look: &Look, main: &Main, provider: &str) -> El {
     if let Some(own) = agent_sign::of(look, main, provider, 14.0, look.muted) {
         return drawn.child(own);
     }
-    let (sign, ink) = if provider == "claudeAgent" {
+    let entry = main.catalog().list.provider(provider);
+    let (sign, ink) = if entry.map_or(provider, |one| one.driver.as_str()) == "claudeAgent" {
         (&icons::CLAUDE, look.claude)
     } else {
         (&icons::AGENT, look.muted)
@@ -549,20 +550,24 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
         Shape::Thread {
             project,
             time: when,
+            why,
         } => line
             .items_start()
             .child(drawn(look, sign_of(&entry.command)))
             .child(
-                stack().child(title(look, entry)).child(
-                    row()
-                        .gap(4.0)
-                        .items_center()
-                        .child(match &entry.command {
-                            Command::Thread(id, _) => icon::of_thread(look, main, id, 16.0),
-                            _ => el(),
-                        })
-                        .child(dim(look, project)),
-                ),
+                stack()
+                    .child(title(look, entry))
+                    .child(
+                        row()
+                            .gap(4.0)
+                            .items_center()
+                            .child(match &entry.command {
+                                Command::Thread(id, _) => icon::of_thread(look, main, id, 16.0),
+                                _ => el(),
+                            })
+                            .child(dim(look, project)),
+                    )
+                    .children(why.as_deref().map(|why| dim(look, why))),
             )
             .child(time(look, when)),
         Shape::Message {

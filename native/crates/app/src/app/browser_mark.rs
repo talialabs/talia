@@ -454,6 +454,7 @@ impl Main {
         let key = (thread.clone(), tab.clone());
         let comments = &mut self.browser_mark.comments;
         comments.entry(key).or_insert_with(|| TextEdit::new(""));
+        self.style_begins();
         self.browser_mark.on = Some(Marking {
             picks,
             asked_to_type: false,
@@ -603,6 +604,7 @@ impl Main {
         {
             on.selected = count;
             on.places = places;
+            self.style_selection(message);
         }
         self.mark_emptied();
     }

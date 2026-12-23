@@ -446,6 +446,17 @@ fn a_row_says_what_its_model_was_measured_at_and_is_good_for() {
     let first = |one: &&String| one.starts_with("Recommended: ");
     assert_eq!(roles.iter().filter(first).count(), 1, "{roles:?}");
     assert_eq!(labels(&runtime, "model-streams").len(), 1);
+    // Nothing is on its way, so there is no bar.
+    assert!(runtime.find("model-bar").is_none());
+}
+
+#[test]
+fn a_download_that_runs_is_drawn_as_a_bar_too() {
+    let (_home, mut runtime) = resting();
+    let main = runtime.state.main_mut().expect("the main screen");
+    listed(main, &[("Small", "downloading", 100, false)]);
+    settle(&mut runtime);
+    assert_eq!(labels(&runtime, "model-bar"), ["Small download progress"]);
 }
 
 #[test]

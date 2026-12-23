@@ -358,7 +358,7 @@ fn restarting_lets_go_of_the_session_and_reads_the_agent_again_once() {
         let Some(&(number, _)) = asked(&runtime, "orchestration.dispatchCommand").last() else {
             break;
         };
-        answered(&mut runtime, number, Ok(json!({"sequence": 1})));
+        answered(&mut runtime, number, Ok(json!({})));
         if !asked(&runtime, "server.refreshProviders").is_empty() {
             break;
         }
@@ -500,7 +500,7 @@ fn a_project_is_pinned_where_the_server_keeps_pins() {
     let (number, payload) = asked(&runtime, "projects.mutate").pop().expect("asked");
     assert_eq!(payload["type"], "project.update");
     assert_eq!(payload["pinned"], true);
-    answered(&mut runtime, number, Ok(json!({"sequence": 1})));
+    answered(&mut runtime, number, Ok(json!({})));
     let mut old = scene("tools");
     chord(&mut old, 'k', false);
     assert_eq!(place(&old, "Pin project"), None);
@@ -735,4 +735,19 @@ fn a_thread_is_put_into_a_group_from_it() {
     press(&mut runtime, Key::Up);
     press(&mut runtime, Key::Enter);
     assert!(runtime.find("thread-group-dialog").is_some());
+}
+
+#[test]
+fn a_sent_message_gives_a_link_that_asks_for_the_same_words() {
+    let mut runtime = scene("rewind");
+    runtime.update(|app, _| {
+        app.main_mut().expect("main").origin = "https://box.example".to_owned();
+    });
+    settle(&mut runtime);
+    runtime.click("again/sent/buttons/copy-message-link");
+    let link = copied(&mut runtime).expect("something copied");
+    assert!(
+        link.starts_with("https://box.example/new?prompt="),
+        "{link}"
+    );
 }

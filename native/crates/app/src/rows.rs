@@ -1,7 +1,6 @@
 //! One row of a thread. A row is built from its [`Row`] alone, so that `memo` can keep it: what else
 //! it depends on belongs into the version in `thread.rs`.
 
-use std::borrow::Cow;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -393,7 +392,19 @@ fn user_buttons(item: &Item, words: &str, shown: &Shown) -> Vec<El> {
         let (ink, hover) = (look.muted, look.hover);
         copy_button(ink, hover, "copy-message", "Copy message", words)
     });
-    [edit, copy].into_iter().flatten().collect()
+    let link = crate::app::palette_rest::links(words).then(|| {
+        let words = words.to_owned();
+        let press = move |main: &mut Main, tx: &mut Tx| main.copy_prompt_link_of(&words, tx);
+        action_button(
+            look,
+            "copy-message-link",
+            "Copy prompt link",
+            &icons::LINK,
+            false,
+            press,
+        )
+    });
+    [edit, copy, link].into_iter().flatten().collect()
 }
 
 /// A small button of a row of actions; `off` shows it but takes no press.
