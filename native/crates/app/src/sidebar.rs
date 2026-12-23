@@ -472,6 +472,7 @@ fn surface(look: &Look, row: El, it: Row) -> El {
         server,
         shown,
         chosen,
+        ..
     } = it;
     let (fill, hover) = if chosen {
         (look.card, look.card)
