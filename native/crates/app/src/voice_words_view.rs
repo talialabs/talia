@@ -2,8 +2,11 @@
 
 use rune::{El, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, TextArea, TextInput};
+use talia_native_client::catalog::{self, Catalog};
 use talia_native_client::dictation::vocabulary::{ALIASES, Word, added};
 use talia_native_client::dictation::{Provider, Shortcut, VoiceDevice, Way};
+use talia_native_client::settings::{self, Config};
+use talia_native_client::wire::ModelSelection;
 
 use crate::app::dictation::{Book, SHARED_WORDS};
 use crate::app::settings::Choice;
@@ -311,6 +314,7 @@ fn model(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<El> {
     }
     let config = main.scoped_config();
     let catalog = able(&config, false);
+    let config = cleaning_with(main, config, &catalog, KEY);
     let start = seed(
         &catalog,
         &[&config.settings()["textGenerationModelSelection"]],
@@ -328,6 +332,38 @@ fn model(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<El> {
         locked: main.voice_setting_off(KEY),
     };
     Some(model_row(look, main, layer, &config, &catalog, start, own))
+}
+
+/// The configuration as the row reads it: the server cleans with the text generation model while
+/// the chosen model's provider is off or gone (`resolveSpeechPostProcessingModelSelection`), and
+/// the transcript goes where that one is.
+fn cleaning_with(main: &Main, config: Config, catalog: &Catalog, key: &str) -> Config {
+    let generators = main.generators();
+    let usable = |one: &ModelSelection| {
+        let id = one.instance_id.as_str();
+        let providers = config.value()["providers"].as_array();
+        let gone = (providers.into_iter().flatten()).any(|provider| {
+            provider["instanceId"] == id && provider["availability"] == "unavailable"
+        });
+        match generators.iter().find(|generator| generator.id == id) {
+            Some(generator) => generator.enabled(),
+            None => !gone && catalog.provider(id).is_some(),
+        }
+    };
+    let kept = config.settings();
+    if settings::selection(&kept[key]).is_none_or(|one| usable(&one)) {
+        return config;
+    }
+    let other = &kept["textGenerationModelSelection"];
+    let other = settings::selection(other)
+        .filter(|one| usable(one))
+        .or_else(|| seed(catalog, &[other]));
+    let Some(other) = other else {
+        return config;
+    };
+    let mut shown = kept.clone();
+    shown[key] = catalog::selection(&other);
+    config.with_settings(shown)
 }
 
 /// Built-in instructions, or the person's own.

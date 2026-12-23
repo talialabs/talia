@@ -2007,6 +2007,37 @@ fn a_model_of_its_own_for_cleanup_is_a_setting_of_the_server() {
     }
 }
 
+/// What the server cleans with is what the row says: not a model whose provider is gone.
+#[test]
+fn a_cleanup_model_whose_provider_is_gone_gives_way_to_the_text_model() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let (mut runtime, _) = ready_in(Store::new(folder.path().to_owned()));
+    let mut config = dictation_scenes::config();
+    let provider = config["providers"][0].clone();
+    let model = provider["models"][0].clone();
+    config["settings"]["textGenerationModelSelection"] =
+        json!({"instanceId": provider["instanceId"], "model": model["slug"]});
+    config["settings"]["speechPostProcessingModelSelection"] =
+        json!({"instanceId": "gone-away", "model": "ghost-model"});
+    runtime.update(move |app, _| {
+        app.choose_voice_device(VoiceDevice::switch_cleanup);
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&config);
+        main.open_settings(Page::Voice);
+    });
+    settle(&mut runtime);
+    let elements = runtime.elements();
+    let says = |words: &str| {
+        let has = |one: &Option<String>| one.as_deref().is_some_and(|one| one.contains(words));
+        elements.iter().any(|one| has(&one.text) || has(&one.label))
+    };
+    // A Claude model's button leaves out the "Claude" of its name.
+    let name = model["name"].as_str().expect("a name");
+    let name = name.strip_prefix("Claude ").unwrap_or(name);
+    assert!(!says("ghost-model"));
+    assert!(says(name), "{name}");
+}
+
 #[test]
 fn every_look_for_microphones_says_what_came_of_it() {
     let folder = tempfile::tempdir().expect("a folder");
