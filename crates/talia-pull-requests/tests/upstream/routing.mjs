@@ -16,6 +16,8 @@ lab.repositoryIdentity.canonicalKey = "gitlab.com/acme/lab";
 lab.repositoryIdentity.locator.remoteUrl = "https://gitlab.com/Acme/Lab.git";
 lab.repositoryIdentity.provider = "gitlab";
 const projects = [project("app", "Acme/App"), project("tool", "Acme/Tool"), elsewhere, lab];
+// One whose folder names no repository.
+const bare = { ...project("bare", "Acme/Bare"), repositoryIdentity: null };
 const user = { status: 200, body: { id: 42, login: "octo" } };
 
 const answering = (reply) => (request) => (request.path === "/user" ? reply : { status: 404, body: { message: "Not Found" } });
@@ -53,11 +55,14 @@ const cases = [
 const without = [
   ["github.com with no checkout", "routing", asked({ projectId: "ent", repository: "Other/Repo" }), answering(user)],
   ["github.com with no checkout, a project nobody has", "routing", asked({ projectId: "gone", repository: "Other/Repo" }), answering(user)],
+  ["a project with no remote, github.com", "routing", asked({ projectId: "bare", repository: "Other/Repo" }), answering(user)],
+  ["a project with no remote, a host with no checkout", "routing", asked({ projectId: "bare", host: "other.ghe.com", repository: "Other/Repo" }), answering(user)],
+  ["a project with no remote, no host named", "routing", { ...ref, projectId: "bare", repository: "Other/Repo" }, answering(user)],
 ];
 
 for (const [file, among, asks] of [
   ["routing", projects, cases],
-  ["routing_elsewhere", [elsewhere], without],
+  ["routing_elsewhere", [elsewhere, bare], without],
 ]) {
   const recorded = [];
   for (const [name, method, input, answer] of asks) {
