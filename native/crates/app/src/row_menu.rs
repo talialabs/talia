@@ -46,6 +46,14 @@ pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
                 main.close_row_menu();
             }
         });
+    // Another tab's menu has "Split right".
+    if !open.only_times
+        && main.tab_menu().is_none()
+        && main.title_menu().is_none()
+        && app.opens_to_the_side(&server, &row.id)
+    {
+        menu = menu.item(side_item(&server, &row.id)).separator();
+    }
     // Into the message being written, which is on this server's screen.
     let adds = std::ptr::eq(main, shown)
         && main.thread_id().is_some_and(|open| open != row.id)
@@ -71,14 +79,6 @@ pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
     } else {
         actions::entries(row, app.now, main.offers())
     };
-    // Another tab's menu has "Split right".
-    if !open.only_times
-        && main.tab_menu().is_none()
-        && main.title_menu().is_none()
-        && app.opens_to_the_side(&server, &row.id)
-    {
-        menu = menu.item(side_item(&server, &row.id)).separator();
-    }
     for entry in entries {
         menu = crate::thread_menu_view::organize(menu, main, &server, row, open.open, &entry);
         // With what hands the thread on, ahead of "Delete".
@@ -161,7 +161,7 @@ pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
     menu.build_overlay(&app.look(dark).kit, layer);
 }
 
-/// "Add to message": the thread goes with the message as a chip, as when it is dragged there.
+/// What dragging the thread to the right of the open one does.
 fn side_item(server: &Arc<str>, thread: &str) -> MenuItem {
     let (server, id) = (Arc::clone(server), thread.to_owned());
     MenuItem::new("Open to the side")
@@ -174,6 +174,7 @@ fn side_item(server: &Arc<str>, thread: &str) -> MenuItem {
         })
 }
 
+/// "Add to message": the thread goes with the message as a chip, as when it is dragged there.
 fn add_item(server: &Arc<str>, thread: &str) -> MenuItem {
     let (server, id) = (Arc::clone(server), thread.to_owned());
     MenuItem::new("Add to message")

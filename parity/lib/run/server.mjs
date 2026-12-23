@@ -66,7 +66,8 @@ export function killEverything() {
   killStragglers(sandboxes);
 }
 
-export async function startServer({ command, upstream, sandbox, port, readyTimeoutMs = 120_000 }) {
+/** `onDeath` hears of a server that ends without `stop` having been called. */
+export async function startServer({ command, upstream, sandbox, port, readyTimeoutMs = 120_000, onDeath }) {
   const line = command
     .replaceAll("{port}", String(port))
     .replaceAll("{base_dir}", sandbox.base)
@@ -90,12 +91,23 @@ export async function startServer({ command, upstream, sandbox, port, readyTimeo
   child.stdout.on("data", collect);
   child.stderr.on("data", collect);
   let exit;
+  let stopping = false;
+  /** How it ended: `signal SIGKILL`, `code 101`, or nothing while it runs. */
+  const ended = () =>
+    exit === undefined ? undefined : typeof exit === "number" ? `code ${exit}` : `signal ${exit}`;
+  const tail = () => output.split("\n").slice(-30).join("\n");
   const exited = new Promise((resolve) => {
-    child.on("exit", (code, signal) => resolve((exit = signal ?? code)));
-    child.on("error", (error) => resolve((exit = error.message)));
+    const gone = (how) => {
+      exit = how;
+      if (!stopping) onDeath?.({ ended, tail });
+      resolve(how);
+    };
+    child.on("exit", (code, signal) => gone(signal ?? code));
+    child.on("error", (error) => gone(error.message));
   });
 
   const stop = async () => {
+    stopping = true;
     // The whole group, not only the shell: the server is still writing its
     // database after the shell that started it has gone.
     signalGroup(child.pid, "SIGTERM");
@@ -111,14 +123,13 @@ export async function startServer({ command, upstream, sandbox, port, readyTimeo
 
   const origin = `http://127.0.0.1:${port}`;
   const deadline = Date.now() + readyTimeoutMs;
-  const tail = () => output.split("\n").slice(-30).join("\n");
   for (;;) {
     // eslint-disable-next-line no-control-regex
     const plain = output.replace(/\u001b\[[0-9;]*m/g, "");
     const token = /^Token:[ \t]*([\w-]+)[ \t]*$/m.exec(plain)?.[1] ?? /#token=([\w-]+)/.exec(plain)?.[1];
     if (token) {
       const answer = await fetch(`${origin}/.well-known/t3/environment`).catch(() => undefined);
-      if (answer?.ok) return { origin, port, token, stop, output: () => output };
+      if (answer?.ok) return { origin, port, token, stop, output: () => output, ended, tail };
     }
     if (exit !== undefined || Date.now() > deadline) {
       await stop();

@@ -234,6 +234,11 @@ of a shared lookup whose first reader gave up.
   A patch of the last ten minutes is given the same way. The agents' tools, the watch and the
   workflows are never given an earlier detail, and neither is the check of which files a diff
   lists.
+- A diff that names no commit is held under the `updatedAt` the newest detail or summary gave
+  (`readings.rs`, upstream's `lastGoodSummary`; lists give none, as upstream's do not), so once
+  one of them has seen a push the earlier patch is not given. Which files a diff lists is held a
+  minute whatever was seen, as upstream holds it. On Azure DevOps `updatedAt` is the creation or
+  closing time, so a push shows only when the patch's minute is over (upstream too).
 - Summaries and stacks outlive a restart for a minute, a file each in `caches/pull-requests/`
   of the state (0700, files 0600), named by a hash of what was asked, the login among it.
   Upstream keeps the same there; there is no table.
@@ -318,7 +323,8 @@ approves, ticks a file and merges. All of it against a server of our own, never 
 
 - A push from the git menu sends no `turn-pushed` refresh (a turn's end does send one).
 - A summary is not answered from a detail read a moment before (upstream's `lastGoodSummary`
-  is fed by both), so it asks GitHub once more.
+  is fed by both), so it asks GitHub once more. A merged pull request's conversation is held a
+  minute, where upstream holds it ten.
 - GitLab, Forgejo and Gitea have one login a host: their answers name none.
 - No Enterprise variant of the core query.
 - Approving workflows says only that the waiting ones could not be determined, where upstream's

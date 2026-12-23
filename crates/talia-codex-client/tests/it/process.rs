@@ -18,12 +18,12 @@ fn shell(script: &str, marker: &str) -> Command {
 }
 
 fn is_running(pid: &str) -> bool {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
-    let state = stat
-        .rsplit(") ")
-        .next()
-        .and_then(|rest| rest.chars().next());
-    state.is_some_and(|state| state != 'Z')
+    let said = std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", pid])
+        .output()
+        .expect("ps");
+    let state = String::from_utf8_lossy(&said.stdout);
+    !state.trim().is_empty() && !state.trim().starts_with('Z')
 }
 
 #[tokio::test]
@@ -40,11 +40,18 @@ async fn it_talks_and_says_how_it_ended() {
     assert_eq!(connection.control.stderr_tail().await, "error: bad\n");
 }
 
+/// A Mac has no `setsid` program; `perl` does what it does.
+const SETSID: &str = if cfg!(target_os = "macos") {
+    "setsid() { exec /usr/bin/perl -MPOSIX -e 'setsid; exec @ARGV' \"$@\"; }\n"
+} else {
+    ""
+};
+
 #[tokio::test]
 async fn close_ends_what_left_the_group() {
     let marker = format!("group-{}", std::process::id());
     let script = "setsid sleep 60 & echo $!; trap '' TERM; echo ready; while :; do sleep 60; done";
-    let connection = spawn(&shell(script, &marker)).unwrap();
+    let connection = spawn(&shell(&format!("{SETSID}{script}"), &marker)).unwrap();
     let mut lines = BufReader::new(connection.stdout).lines();
     let away = lines.next_line().await.unwrap().unwrap();
     lines.next_line().await.unwrap();

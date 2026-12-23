@@ -750,6 +750,7 @@ impl App {
             // A merge that was confirmed there is not sent late either.
             main.note_time(now);
             changed |= main.hear_while_away();
+            changed |= main.hear_pictures();
         }
         changed
     }
@@ -762,6 +763,8 @@ impl Main {
         old.hear_while_away();
         old.hear_closing();
         old.hear_behind();
+        old.hear_pictures();
+        self.field.coming = std::mem::take(&mut old.field.coming);
         let untold = old.tidy_let_go("The connection was replaced.");
         // The tabs of the last time bring back what was shown. Without them a file's thread is
         // where its text can be found again.
@@ -770,6 +773,7 @@ impl Main {
             of.map(str::to_owned)
         });
         old.stop_writing();
+        old.close_live_pages();
         old.each_pane(|old| {
             // An answer in the field stays with its question; the message comes back.
             old.park();
@@ -790,6 +794,7 @@ impl Main {
             old.in_pane(pane, Self::put_queued_edits_aside);
         }
         self.take_over_files(&mut old);
+        self.take_over_app_sends(&mut old.mcp_frame);
         self.take_over_undos(&mut old);
         self.take_over_records(&mut old);
         let lost = self.take_over_dictation(&mut old);

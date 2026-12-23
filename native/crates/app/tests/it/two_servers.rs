@@ -519,6 +519,70 @@ fn the_keyboard_goes_from_server_to_server_and_the_last_tab_takes_one_off() {
     two.end();
 }
 
+#[test]
+fn a_stop_is_for_the_server_of_their_pane() {
+    let mut two = Two::side_by_side();
+    for at in [A, B] {
+        two.click(at, "message");
+        enter(&mut two.runtime, "wait for me");
+    }
+    let runs = |two: &Two, at: usize| two.of(at).is_some_and(Main::is_running);
+    two.until("both work", |two| {
+        [A, B].into_iter().all(|at| {
+            let works = two.of(at).is_some_and(|main| main.works_since().is_some());
+            works && runs(two, at) && two.find(at, "stop").is_some()
+        })
+    });
+    // The second has the keyboard, the first is stopped.
+    assert_eq!(two.front(), B);
+    two.click(A, "stop");
+    two.until("the first is stopped", |two| !runs(two, A));
+    settle(&mut two.runtime);
+    assert!(runs(&two, B));
+    two.click(A, "message");
+    two.click(B, "stop");
+    two.until("the second too", |two| !runs(two, B));
+    two.end();
+}
+
+#[test]
+fn a_server_that_is_removed_takes_its_panes_along_and_what_is_left_keeps_its_own() {
+    // The one without the keyboard, and the one with it.
+    for removed in [A, B] {
+        let left = 1 - removed;
+        let mut two = Two::side_by_side();
+        for (at, words) in [(A, "for one"), (B, "for two")] {
+            two.click(at, "message");
+            two.types(words);
+        }
+        assert_eq!(two.front(), B);
+        let pane = two.of(removed).expect("a server").keyboard_pane();
+        let gone = two.ids[removed].clone();
+        two.runtime.click("environments");
+        two.runtime.click(&format!("remove-environment:{gone}"));
+        two.runtime.click("remove-confirm");
+        two.until("only the other", |two| {
+            two.shown() == Some(left) && two.runtime.find("server-name").is_none()
+        });
+        assert!(two.runtime.state.main_with(pane).is_none());
+        assert!(two.runtime.state.machines.parked(&gone).is_none());
+        assert_eq!(two.draft(left), ["for one", "for two"][left]);
+        two.click(left, "message");
+        enter(&mut two.runtime, "");
+        let said = ["You said: for one", "You said: for two"][left];
+        two.until("the answer", |two| two.has_said(left, said));
+
+        // Nor is it there at the next start.
+        two.runtime = started(&two.store);
+        two.until("the other alone", |two| {
+            two.of(left).is_some_and(|main| main.thread().is_some())
+        });
+        assert!(two.of(removed).is_none());
+        assert!(two.runtime.find("server-name").is_none());
+        two.end();
+    }
+}
+
 /// Three servers on the window leave little room over each.
 #[test]
 fn the_name_of_a_server_covers_no_tab() {

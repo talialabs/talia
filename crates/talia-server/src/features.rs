@@ -5,8 +5,9 @@ use talia_app::Feature;
 /// whoever runs turns comes after the sessions they run in.
 ///
 /// `private_network_only` is `--lan`: the config then offers no address of a
-/// cloud machine's private network.
-pub fn features(private_network_only: bool) -> Vec<Box<dyn Feature>> {
+/// cloud machine's private network. `serves`: the server is the user's service,
+/// which can update itself.
+pub fn features(private_network_only: bool, serves: bool) -> Vec<Box<dyn Feature>> {
     vec![
         // The first to start and the last to stop: it holds the agents of all others.
         Box::new(talia_agent_scope::AgentScopeFeature),
@@ -93,6 +94,7 @@ pub fn features(private_network_only: bool) -> Vec<Box<dyn Feature>> {
         Box::new(talia_triage::TriageFeature::default()),
         Box::new(talia_tunnel::TunnelFeature::default()),
         Box::new(talia_guest::GuestFeature::default()),
+        Box::new(crate::service::self_update(serves)),
         // Only for methods none of the others has; the log names each one used.
         Box::new(talia_placeholders::PlaceholdersFeature),
     ]

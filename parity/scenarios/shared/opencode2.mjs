@@ -14,14 +14,15 @@ const TALIAS = /^\/api\/session\/[^/]+\/inbox$/;
 /** The keys whose values differ between servers. */
 const OWN = new Set(["url", "Authorization", "value", "config"]);
 
-/** The user's servers are added and removed together, so they arrive in any order. */
-const USERS = /^\/api\/experimental\/mcp\/t3u-/;
+/** The user's servers are added and removed together, and the goals of all sessions read: they arrive in any order. */
+const TOGETHER = /^\/api\/(experimental\/mcp\/t3u-|rpc\/opencode\.goal\/get$)/;
+const which = ({ path, body }) => `${path} ${body?.input?.sessionID ?? ""}`;
 function sortTogether(entries) {
   for (let start = 0; start < entries.length; start += 1) {
     let end = start;
-    while (USERS.test(entries[end]?.path ?? "") && entries[end].method === entries[start].method) end += 1;
+    while (TOGETHER.test(entries[end]?.path ?? "") && entries[end].method === entries[start].method) end += 1;
     if (end - start > 1) {
-      const together = entries.slice(start, end).sort((a, b) => a.path.localeCompare(b.path));
+      const together = entries.slice(start, end).sort((a, b) => which(a).localeCompare(which(b)));
       entries.splice(start, end - start, ...together);
       start = end - 1;
     }

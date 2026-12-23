@@ -148,7 +148,8 @@ impl Shared {
         }
         let mut known = self.skills_of(directory).await;
         if mentions.iter().any(|name| !known.contains(*name)) {
-            let read = self.api().list("/api/model", Some(directory));
+            let api = self.api();
+            let read = api.list("/api/model", Some(directory));
             let _ = timeout(&*self.instance.host.env.clock, INVENTORY, read).await;
             known.extend(self.skills_of(directory).await);
         }
@@ -157,7 +158,8 @@ impl Shared {
     }
 
     async fn skills_of(&self, directory: &str) -> HashSet<String> {
-        let read = self.api().list("/api/skill", Some(directory));
+        let api = self.api();
+        let read = api.list("/api/skill", Some(directory));
         let read = timeout(&*self.instance.host.env.clock, INVENTORY, read).await;
         let listed = read.and_then(Result::ok).unwrap_or_default();
         let id = |skill: &Value| skill["id"].as_str().map(str::to_owned);

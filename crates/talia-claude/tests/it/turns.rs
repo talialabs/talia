@@ -292,10 +292,18 @@ async fn play(case: &Value) -> Result<(), String> {
         install(&dir, "1");
         config["binaryPath"] = json!(dir.join("claude"));
     }
+    let mut environment: std::collections::BTreeMap<String, String> =
+        serde_json::from_value(case.get("environment").cloned().unwrap_or(json!({}))).unwrap();
+    // The build of Claude for macOS does not look at `TMPDIR`, where the
+    // recorded scripts write what a command prints.
+    if cfg!(target_os = "macos")
+        && let Some(folder) = environment.get("TMPDIR").cloned()
+    {
+        environment.insert("CLAUDE_CODE_TMPDIR".to_owned(), folder);
+    }
     let setup = Setup {
         config,
-        environment: serde_json::from_value(case.get("environment").cloned().unwrap_or(json!({})))
-            .unwrap(),
+        environment: environment.into_iter().collect(),
         selection: case["selection"].clone(),
         policy: case["policy"].clone(),
         title: case["title"].as_str().unwrap().to_owned(),
@@ -679,6 +687,8 @@ fn compare(case: &Value, dir: &Path, scripts: &Scripts, outcome: &[Value]) -> Re
             .iter()
             .map(|(name, value)| (name.to_str().unwrap(), value.to_str().unwrap()))
             .filter(|(name, _)| *name != "PATH")
+            // Added for a Mac where a scenario is set up.
+            .filter(|(name, _)| !(cfg!(target_os = "macos") && *name == "CLAUDE_CODE_TMPDIR"))
             .collect();
         // In the order in which the oracle numbered the ids.
         let argv = stable.walk(&json!(command.args));
@@ -734,6 +744,13 @@ async fn turns_as_upstream() {
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
+/// A Mac has no `setsid` program; `perl` does what it does.
+const SETSID: &str = if cfg!(target_os = "macos") {
+    "setsid() { exec /usr/bin/perl -MPOSIX -e 'setsid; exec @ARGV' \"$@\"; }\n"
+} else {
+    ""
+};
+
 /// The default host, with real processes: a shell script answers as the CLI. A
 /// closed session has waited for its last words and leaves nothing running.
 #[tokio::test]
@@ -759,6 +776,7 @@ while read -r line; do
 done
 echo bye > ../bye
 "#;
+    let text = text.replacen('\n', &format!("\n{SETSID}"), 1);
     std::fs::write(&binary, text).unwrap();
     std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
     let setup = Setup {
@@ -786,9 +804,14 @@ echo bye > ../bye
         left = std::fs::read_to_string(dir.join("left")).unwrap_or_default();
         tokio::task::yield_now().await;
     }
-    let environ = std::path::PathBuf::from(format!("/proc/{}/environ", left.trim()));
-    let runs = || std::fs::read(&environ).is_ok_and(|it| !it.is_empty());
-    // While the shell is turning into the sleep, its environment reads as empty.
+    let runs = || {
+        let said = std::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", left.trim()])
+            .output()
+            .unwrap();
+        let state = String::from_utf8_lossy(&said.stdout);
+        !state.trim().is_empty() && !state.trim().starts_with('Z')
+    };
     let asked = std::time::Instant::now();
     while !runs() {
         assert!(asked.elapsed().as_secs() < 5, "not running: {left}");

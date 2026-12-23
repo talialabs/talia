@@ -14,6 +14,7 @@ use talia_native_client::shell::{self, Section, ThreadRow};
 use talia_native_client::time::Millis;
 
 use super::thread_groups::Entry;
+use super::tidy::working_shelf;
 use super::{App, Main, Screen};
 use crate::composer;
 
@@ -273,7 +274,10 @@ impl App {
             };
             screen.is_some_and(|screen| screen.lists(&row.project_id, narrowed))
         };
-        let listed = self.grouped_list(main, shown, |listed| self.dragging.arrange(listed));
+        let shelved = working_shelf(main);
+        let listed = self.grouped_list(main, shown, |listed| {
+            self.dragging.arrange(listed, shelved);
+        });
         let names = self.project_names(main);
         let mut ids: HashMap<&str, usize> = HashMap::new();
         for (_, row, ..) in &listed {
@@ -330,7 +334,7 @@ impl App {
             hidden.extend(folded.map(|(_, it)| it.key));
         }
         // Without its Working section the list holds what runs, in an order of its own.
-        let shelved = main.device().on("sidebarWorkingShelfEnabled");
+        let shelved = working_shelf(main);
         let drawn = all.iter().filter(|it| !hidden.contains(&it.key)).cloned();
         let (mixed, rest): (Vec<Listed>, Vec<Listed>) = drawn.partition(|it| {
             !shelved && matches!(it.row.section, Section::Active | Section::Working)

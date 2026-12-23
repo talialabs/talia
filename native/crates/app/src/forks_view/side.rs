@@ -442,6 +442,7 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
         seen: main.seen(),
         code: &main.code_blocks,
         html: &main.html,
+        apps: &main.mcp_frame,
         dark,
         place: crate::app::html::Place::Side,
         pane: main.pane(),
@@ -463,7 +464,13 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
         main.pane(),
         around.clone(),
     );
-    let deps = (revision, dark, now, drawn);
+    let deps = (
+        revision,
+        dark,
+        now,
+        drawn,
+        talia_native_client::time::hour12(),
+    );
     // It is built when it is scrolled to, so the walk over the pane misses it.
     memo(line.key(), deps, || {
         pane_view::own(main.pane(), rows::view(line, &shown))

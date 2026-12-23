@@ -10,7 +10,7 @@ use talia_native_client::Action;
 use talia_native_client::issues::Link;
 
 use crate::window::{actions, main_of};
-use crate::{scene, scene_timed, settle};
+use crate::{scene, scene_timed, settle, walk};
 
 fn press(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
@@ -157,4 +157,25 @@ fn the_card_of_an_issue_says_who_has_it_and_how_much_was_said() {
             .count()
             == 2
     );
+}
+
+#[test]
+fn a_grip_under_the_card_of_an_issue_is_there_again_when_the_pointer_went_round() {
+    let mut runtime = scene_timed("issue-cards", || scenes::NOW + PASSED.get());
+    let grip = |runtime: &Runtime<App>| {
+        { walk::controls(runtime).into_iter() }
+            .find(|one| one.accessible_name.as_deref() == Some("Move Branch and pull request"))
+    };
+    let [left, top, width, height] = grip(&runtime).expect("the grip").rect;
+    let row = runtime.find(&card(41)).expect("the row");
+    point(&mut runtime, row);
+    pass(&mut runtime, 600);
+    assert!(says(&runtime, "Issue #41"));
+    assert!(grip(&runtime).is_none(), "the card lies over it");
+    point(&mut runtime, (1.0, 1.0));
+    pass(&mut runtime, 100);
+    point(&mut runtime, (left + width / 2.0, top + height / 2.0));
+    runtime.frame(1.0);
+    let found = grip(&runtime).expect("the grip");
+    assert!(found.opacity > 0.9, "the pointer is over its part");
 }

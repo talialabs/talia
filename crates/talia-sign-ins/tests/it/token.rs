@@ -193,7 +193,9 @@ async fn a_folder_that_will_not_do_is_passed_over() {
         Broker::open(parents, "here".to_owned(), env, &SystemRandom, recorded()).await
     };
     let broker = opened(&[&gone, &open, &deep, &good]).await.unwrap();
-    assert!(Path::new(broker.endpoint()).starts_with(&good));
+    // A Mac's `/tmp` is a link, which the broker resolves.
+    let resolved = good.canonicalize().unwrap();
+    assert!(Path::new(broker.endpoint()).starts_with(resolved));
     assert!(opened(&[&gone, &open, &deep]).await.is_err());
     let is_empty = |folder: &Path| std::fs::read_dir(folder).unwrap().next().is_none();
     assert!(is_empty(&open) && is_empty(&deep));

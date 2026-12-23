@@ -15,6 +15,8 @@ use talia_native_client::first_run::{self, Local};
 use talia_native_client::time::Millis;
 use talia_native_client::{Store, Wake};
 
+mod about_view;
+mod access_extras_view;
 mod access_scenes;
 mod access_view;
 mod acp_registry_view;
@@ -45,6 +47,8 @@ mod browser_draw_view;
 mod browser_extras;
 mod browser_extras_more;
 pub mod browser_extras_scenes;
+mod browser_float_scenes;
+mod browser_float_view;
 pub mod browser_scenes;
 mod browser_view;
 pub mod choose;
@@ -72,6 +76,8 @@ pub mod diff_scenes;
 mod diff_stat;
 mod diff_tree;
 mod drafts_view;
+mod drag_scenes;
+mod drag_view;
 pub mod draw;
 mod draw_view;
 pub mod environments;
@@ -93,6 +99,7 @@ mod forges_scenes;
 mod forks_scenes;
 mod forks_view;
 pub mod git_actions;
+mod glance_card_view;
 mod glance_scenes;
 mod glance_view;
 mod group_icon_view;
@@ -119,16 +126,20 @@ mod link_scenes;
 mod linking_view;
 mod links_scenes;
 mod links_view;
+pub mod live_html_view;
 pub mod look;
 mod many_scenes;
 mod many_view;
 mod mcp_apps_view;
+pub mod mcp_frame_scenes;
+mod mcp_frame_view;
 mod mcp_sign_in_card;
 mod mcp_sign_in_scenes;
 mod media;
 pub mod mentions;
 pub mod menu;
 pub mod microphone;
+mod model_editor_view;
 mod model_picker_scenes;
 pub mod model_picker_view;
 pub mod navigate_scenes;
@@ -189,6 +200,7 @@ mod release_view;
 pub mod rest_scenes;
 pub mod rewind_scenes;
 mod rewind_view;
+mod row_layout_view;
 mod row_menu;
 pub mod rows;
 mod saved_views_view;
@@ -246,6 +258,7 @@ mod tools_scenes;
 mod tools_view;
 pub mod trackers_scenes;
 pub mod trackers_view;
+mod trackers_writing_view;
 pub mod turns_scenes;
 pub mod updates_scenes;
 mod updates_view;
@@ -348,6 +361,14 @@ fn host_in(
         app.microphone = notify.then(|| Rc::new(microphone::open) as app::dictation::Microphone);
         app.microphones = notify.then(|| Rc::new(microphone::list) as app::dictation::Microphones);
         app.speaker = notify.then(speaker::machine);
+        // Only the app itself installs the command; a test says its own computer.
+        app.about.computer = here.as_ref().filter(|_| notify).and_then(|here| {
+            Some(app::about::Computer {
+                home: here.home.clone(),
+                program: here.program.clone()?,
+                path: std::env::var("PATH").ok(),
+            })
+        });
         app.here.config = here;
         app
     })
@@ -532,9 +553,10 @@ impl Columns {
         let columns = main.pane_columns();
         let shares: f32 = columns.iter().map(|column| column.width).sum();
         let grows = share(columns.len()) / shares.max(f32::EPSILON);
-        let columns = columns.iter().enumerate().map(|(at, column)| {
-            let index = self.first + at;
-            self.column(app, main, dark, beside, (index, column, grows))
+        let count = columns.len();
+        let columns = columns.iter().enumerate().flat_map(|(at, column)| {
+            let (index, more) = (self.first + at, at + 1 < count);
+            self.column(app, main, dark, beside, (index, column, grows, more))
         });
         columns.collect()
     }
@@ -545,9 +567,10 @@ impl Columns {
         main: &Main,
         dark: bool,
         beside: bool,
-        (index, column, grows): (usize, &app::tabs::PaneColumn, f32),
-    ) -> El {
+        (index, column, grows, more): (usize, &app::tabs::PaneColumn, f32, bool),
+    ) -> impl Iterator<Item = El> {
         let (last, split) = (self.last, self.split);
+        let look = app.look(dark);
         let below = column.panes.len() - 1;
         let all = share(main.pane_columns().len());
         let wide = self.room * column.width * grows / all
@@ -557,9 +580,9 @@ impl Columns {
             .panes
             .iter()
             .enumerate()
-            .filter_map(|(row, (id, height))| {
+            .flat_map(|(row, (id, height))| {
                 let (id, height) = (*id, *height);
-                main.with_pane(id, |main| {
+                let drawn = main.with_pane(id, |main| {
                     let shown = if let Some(held) = main.held() {
                         tabs_view::held(app, main, dark, held, wide)
                     } else if main.on_new_tab() {
@@ -578,16 +601,27 @@ impl Columns {
                         .pt(if row > 0 { HALF_GAP } else { 0.0 })
                         .pb(if row < below { HALF_GAP } else { 0.0 })
                         .child(pane_view::own(id, shown.pr(0.0).pb(0.0)));
-                    if split { claims(pane, id) } else { pane }
-                })
+                    let pane = drag_view::pane(main, pane);
+                    let pane = if split { claims(pane, id) } else { pane };
+                    let edge = (row < below)
+                        .then(|| pane_view::own(id, drag_view::below(look, main, main.place())));
+                    [Some(pane), edge]
+                });
+                drawn.into_iter().flatten().flatten()
             });
-        self.beside(
+        let drawn = self.beside(
             index,
             col()
                 .key(column.key.clone())
                 .grow(column.width * grows)
                 .children(panes.collect::<Vec<_>>()),
-        )
+        );
+        // Only between two columns of this server: another one's have their own widths.
+        let edge = column.panes.first().filter(|_| more).map(|(id, _)| {
+            let edge = drag_view::beside(look, main, &column.id);
+            pane_view::own(*id, edge)
+        });
+        [Some(drawn), edge].into_iter().flatten()
     }
 }
 
@@ -682,6 +716,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     thread_pulls_view::menus(app, main, dark, &mut menus);
     code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
     links_view::card(app, main, dark, &mut menus);
+    glance_card_view::view(app, main, dark, &mut menus);
     link_menu_view::view(app, main, dark, &mut menus);
     browse_view::menu(app, main, dark, &mut menus);
     handoff_card::menu(app, main, dark, &mut menus);
@@ -700,7 +735,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     starts_view::dialog(app, main, dark, cx.window_size().1, &mut questions);
     thread_groups_view::dialog(app, main, dark, &mut questions);
     questions.extend(file_tools_view::quit_dialog(app, dark));
-    row()
+    drag_view::takes_rows(row())
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
         .w_full()
         .h_full()
@@ -718,6 +753,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(viewer_view::view(look, main))
         .children(diff_comments::peek(look, main))
         .children(html_view::dialog(app, main, dark, cx.window_size()))
+        .children(mcp_frame_view::full(app, main, dark, cx.window_size()))
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
         .children(shortcut_sheet_view::dialog(look, main, cx.window_size()))
@@ -746,6 +782,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))
         .children(questions)
+        .children(
+            { app.blocks(main).into_iter() }.find_map(|block| match block {
+                Block::Open(_, main) => drag_view::overlay(app, main, dark),
+                Block::Closed(_) => None,
+            }),
+        )
         .children(themes_view::editor(app, dark, cx.window_size().1))
         .children(
             app.main()

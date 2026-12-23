@@ -2,12 +2,14 @@
 
 use std::collections::{HashMap, HashSet};
 
+use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::RunStatus;
-use talia_native_client::thread::panel::{self, Child, Line, Target};
+use talia_native_client::thread::agent::Remote;
+use talia_native_client::thread::panel::{self, Child, Elsewhere, Line, Target};
 use talia_native_client::time::{Millis, age_changes_in};
 
-use crate::app::Main;
 use crate::app::right::Surface;
+use crate::app::{App, Main};
 
 /// What is open and closed under the workflows of the panel, by thread and row.
 #[derive(Default)]
@@ -18,10 +20,33 @@ pub struct Shown {
     phases: HashMap<(String, String, u64), bool>,
 }
 
+impl App {
+    /// The rows of `main`'s panel, with what paired machines say of the tasks sent to them.
+    #[must_use]
+    pub fn subagent_lines(&self, main: &Main) -> Vec<Line> {
+        main.subagent_lines_with(&|remote| self.thread_elsewhere(remote))
+    }
+
+    /// What a paired machine says of the thread a task was sent to.
+    fn thread_elsewhere(&self, remote: &Remote) -> Option<Elsewhere> {
+        let there = self.server_screen(&remote.environment_id)?;
+        let row = there.view.shell.thread(&remote.thread_id)?;
+        let connected = matches!(there.view.connection, Connection::Connected { .. });
+        Some(Elsewhere {
+            title: Some(row.title.clone()),
+            working: connected && row.state.is_running() && !row.facts.blocked_on_wait(),
+        })
+    }
+}
+
 impl Main {
     /// Every subagent the open thread has started, the working ones first.
     #[must_use]
     pub fn subagent_lines(&self) -> Vec<Line> {
+        self.subagent_lines_with(&|_| None)
+    }
+
+    fn subagent_lines_with(&self, elsewhere: &dyn Fn(&Remote) -> Option<Elsewhere>) -> Vec<Line> {
         let Some(id) = self.thread_id() else {
             return Vec::new();
         };
@@ -50,7 +75,7 @@ impl Main {
             .collect();
         let records = open.map(|open| &*open.subagents).unwrap_or_default();
         let workflows = open.map(|open| &*open.workflows).unwrap_or_default();
-        panel::overview(id, records, &rolled_back, workflows, &children)
+        panel::overview(id, records, &rolled_back, workflows, &children, elsewhere)
     }
 
     /// The thread has a tab beside the open one.

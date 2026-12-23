@@ -85,6 +85,12 @@ impl App {
         server == self.fronted() || self.window.servers.iter().any(|one| one == server)
     }
 
+    /// It is so of a server on the window.
+    pub(crate) fn any_on_window(&self, is: impl Fn(&Main) -> bool) -> bool {
+        let mut parked = self.machines.parked_screens().filter(|main| !main.aside);
+        self.main().is_some_and(&is) || parked.any(is)
+    }
+
     pub(crate) fn blocks<'a>(&'a self, front: &'a Main) -> Vec<Block<'a>> {
         if !self.side_by_side() {
             return vec![Block::Open(self.fronted(), front)];
@@ -296,10 +302,15 @@ impl App {
         let Some(main) = self.main() else {
             return false;
         };
-        let pane = main.keyboard_pane();
-        let open = main.with_pane(pane, |main| main.thread_id().map(str::to_owned));
-        open.flatten()
-            .is_some_and(|open| open != thread || server != self.shown_server())
+        let here = server == self.shown_server();
+        let offers = main.with_pane(main.keyboard_pane(), |main| {
+            if here {
+                main.has_side_for(thread)
+            } else {
+                main.thread_id().is_some()
+            }
+        });
+        offers == Some(true)
     }
 
     /// Opens a thread of any server in a pane beside the one with the keyboard. A thread of another
@@ -581,6 +592,7 @@ impl Main {
     pub(super) fn put_aside(&mut self) {
         // A server put aside is not polled: its microphone would stay open, unseen.
         self.dictation_parks();
+        self.close_live_pages();
         self.stop_reading();
         // A setting that was typed is for this server, not for the next one.
         self.commit_typed();
@@ -637,6 +649,9 @@ impl Main {
         self.close_tab_menu();
         self.dictation_parks();
         self.stop_reading();
+        // An app that fills the window is drawn for the server with the keyboard alone.
+        self.leave_full();
+        self.give_up_drag();
         self.lose_the_keyboard();
     }
 

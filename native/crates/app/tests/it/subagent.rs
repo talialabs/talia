@@ -429,3 +429,30 @@ fn a_workflows_row_of_the_panel_has_its_phases_and_agents() {
     runtime.frame(FRAME);
     assert_eq!(open_thread(&runtime), Some("thread-tests"));
 }
+
+#[test]
+fn a_subagent_on_a_linked_machine_has_its_rows_and_opens_there() {
+    let mut runtime = crate::scene("subagent-panel-linked");
+    let found = |runtime: &Runtime<App>, key: &str| {
+        let elements = runtime.elements();
+        let one = elements.iter().find(|one| one.key.as_deref() == Some(key));
+        one.cloned().expect(key)
+    };
+    let said = |runtime: &Runtime<App>, words: &str| {
+        let elements = runtime.elements();
+        { elements.iter() }.any(|one| one.text.as_deref() == Some(words))
+    };
+    assert!(said(&runtime, "on Reef"));
+    assert!(said(&runtime, "on Tide"));
+    // The paired machine's title for the thread is the row's.
+    let paired = "subagent-open:remote:env-reef:reef-thread";
+    let words = found(&runtime, paired).label;
+    assert_eq!(words.as_deref(), Some("Sound the reef"));
+    let other = "subagent-open:remote:env-tide:tide-thread";
+    runtime.click(other);
+    runtime.frame(FRAME);
+    assert_eq!(open_thread(&runtime), Some("t1"));
+    runtime.click(paired);
+    runtime.frame(FRAME);
+    assert_eq!(open_thread(&runtime), Some("reef-thread"));
+}

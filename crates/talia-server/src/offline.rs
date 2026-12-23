@@ -46,7 +46,7 @@ pub(crate) async fn open(options: ServerOptions) -> Result<Local, LocalError> {
         store: store.clone(),
         env: system_env(),
     };
-    let mut features = features(false);
+    let mut features = features(false, false);
     features.insert(0, Box::new(core));
     let Assembled {
         mut app,

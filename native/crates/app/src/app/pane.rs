@@ -754,6 +754,15 @@ impl Main {
         }
     }
 
+    /// Shows the thread of the tab with the keyboard, and in the pane that is worked for, which is
+    /// another one, the thread that is its tab now.
+    pub(super) fn follow_front(&mut self) {
+        self.at_pane(self.panes.front, |main| {
+            main.follow_tab();
+            main.follow_tabs_behind();
+        });
+    }
+
     /// Shows in the other panes the thread of their tab.
     fn follow_tabs_behind(&mut self) {
         let here = self.id;
