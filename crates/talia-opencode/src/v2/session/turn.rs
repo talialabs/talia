@@ -5,6 +5,7 @@
 mod recovered;
 
 use std::collections::{HashMap, HashSet};
+use std::ops::Deref;
 use std::sync::Arc;
 
 use indexmap::{IndexMap, IndexSet};
@@ -19,23 +20,18 @@ use talia_prims::js;
 use talia_provider::failure::{FailureInput, FailurePlace, provider_failure, retry_item};
 use talia_provider::{AdapterEvent, Disposition, McpSessions, TerminalStatus, TurnFailure};
 
+use super::place::{Place, Running, Shown};
 use super::steer::Steer;
 
 use crate::permissions::request_kind;
 use crate::session::{Out, events, record};
-use crate::tool_items::{self, File, Tool};
+use crate::tool_items::File;
 
 /// A text or reasoning block that has not ended.
 struct Block {
     kind: &'static str,
     started: Timestamp,
     text: String,
-}
-
-struct Running {
-    name: String,
-    input: Value,
-    started: Timestamp,
 }
 
 #[derive(Default)]
@@ -80,24 +76,15 @@ impl End {
 }
 
 pub(crate) struct Turn {
-    pub thread: ThreadId,
-    pub run: Option<RunId>,
-    pub root: NodeId,
-    pub run_ordinal: i64,
-    /// What its items name: the record the session holds, which for a fork is
-    /// not the one the run planned (`state.providerThread.id`).
-    pub provider_thread: ProviderThreadId,
+    pub place: Arc<Place>,
     /// The thread the run planned, which its end names.
     pub planned_thread: ProviderThreadId,
-    pub id: ProviderTurnId,
     /// The provider turn as it was started.
     pub record: Map<String, Value>,
     /// The tokens the model takes, when the folder's list says.
     pub window: Option<i64>,
     texts: IndexMap<String, Block>,
     tools: IndexMap<String, Running>,
-    ordinals: HashMap<String, i64>,
-    next_ordinal: i64,
     usage: Usage,
     last_step: Option<Value>,
     steps: u32,
@@ -119,11 +106,6 @@ pub(crate) struct Turn {
     /// The sent messages a script's calls were looked up for, and its pages.
     taken_messages: HashMap<String, Option<String>>,
     taken_pages: HashSet<String>,
-    /// What its items' ids begin with: a subagent's calls are named apart.
-    pub scope: String,
-    /// The thread it is of, for the threads of its subagents.
-    pub app_thread: Box<talia_model::Thread>,
-    pub model: String,
     pub used_subagents: bool,
     /// The last text it ended.
     pub answer: Option<String>,
@@ -141,37 +123,30 @@ pub(crate) struct Turn {
     pub held_end: Option<End>,
 }
 
+impl Deref for Turn {
+    type Target = Place;
+
+    fn deref(&self) -> &Place {
+        &self.place
+    }
+}
+
 impl Turn {
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
-        thread: ThreadId,
-        run: Option<RunId>,
-        root: NodeId,
-        run_ordinal: i64,
-        provider_thread: ProviderThreadId,
-        id: ProviderTurnId,
+        place: Place,
+        planned_thread: ProviderThreadId,
         record: Map<String, Value>,
         window: Option<i64>,
-        provider_turn_ordinal: i64,
         mcp: Arc<McpSessions>,
-        app_thread: Box<talia_model::Thread>,
-        model: String,
     ) -> Self {
         Self {
-            tools_thread: thread.clone(),
-            thread,
-            run,
-            root,
-            run_ordinal,
-            planned_thread: provider_thread.clone(),
-            provider_thread,
-            id,
+            tools_thread: place.thread.clone(),
+            place: Arc::new(place),
+            planned_thread,
             record,
             window,
             texts: IndexMap::new(),
             tools: IndexMap::new(),
-            ordinals: HashMap::new(),
-            next_ordinal: provider_turn_ordinal * 100 + 1,
             usage: Usage::default(),
             last_step: None,
             steps: 0,
@@ -185,9 +160,6 @@ impl Turn {
             mcp,
             taken_messages: HashMap::new(),
             taken_pages: HashSet::new(),
-            scope: String::new(),
-            app_thread,
-            model,
             used_subagents: false,
             answer: None,
             closing: None,
@@ -197,78 +169,6 @@ impl Turn {
             settled_inbox: HashSet::new(),
             held_end: None,
         }
-    }
-
-    pub fn ordinal(&mut self, native: &str) -> i64 {
-        if let Some(known) = self.ordinals.get(native) {
-            return *known;
-        }
-        let next = self.next_ordinal;
-        self.next_ordinal += 1;
-        self.ordinals.insert(native.to_owned(), next);
-        next
-    }
-
-    /// The fields every item of a turn has (`itemBase`).
-    fn base(
-        &mut self,
-        out: &Out,
-        native: &str,
-        status: &str,
-        started: Timestamp,
-        completed: Option<Timestamp>,
-    ) -> Map<String, Value> {
-        let driver = out.driver().clone();
-        let ordinal = self.ordinal(native);
-        let value = json!({
-            "id": derive::turn_item_from_provider_item(&driver, native),
-            "threadId": self.thread,
-            "runId": self.run,
-            "nodeId": derive::node_from_provider_item(&driver, native),
-            "providerThreadId": self.provider_thread,
-            "providerTurnId": self.id,
-            "nativeItemRef": out.native_ref(native, "strong"),
-            "parentItemId": null,
-            "ordinal": ordinal,
-            "status": status,
-            "title": null,
-            "startedAt": started,
-            "completedAt": completed,
-            "updatedAt": out.now,
-        });
-        match value {
-            Value::Object(fields) => fields,
-            _ => Map::new(),
-        }
-    }
-
-    fn node(
-        &self,
-        out: &mut Out,
-        native: &str,
-        kind: &str,
-        status: &str,
-        started: Timestamp,
-        completed: Option<Timestamp>,
-    ) {
-        let driver = out.driver().clone();
-        out.node(json!({
-            "id": derive::node_from_provider_item(&driver, native),
-            "threadId": self.thread,
-            "runId": self.run,
-            "parentNodeId": self.root,
-            "rootNodeId": self.root,
-            "kind": kind,
-            "status": status,
-            "countsForRun": false,
-            "providerThreadId": self.provider_thread,
-            "providerTurnId": self.id,
-            "nativeItemRef": out.native_ref(native, "strong"),
-            "runtimeRequestId": null,
-            "checkpointScopeId": null,
-            "startedAt": started,
-            "completedAt": completed,
-        }));
     }
 
     /// `emitText` of a block: what the event adds, replaces or ends.
@@ -406,11 +306,19 @@ impl Turn {
         out.item(Value::Object(item));
     }
 
-    /// The tool of a call, and the command if it is a shell.
-    pub fn called(&self, id: &str) -> Option<(String, Option<String>)> {
-        let tool = self.tools.get(id)?;
-        let command = tool.input["command"].as_str().map(str::to_owned);
-        Some((tool.name.clone(), command))
+    /// The tool of a call.
+    pub fn called(&self, id: &str) -> Option<&Running> {
+        self.tools.get(id)
+    }
+
+    /// Takes a call out of the turn, which it outlasts.
+    pub fn release(&mut self, id: &str) -> Option<Running> {
+        self.tools.shift_remove(id)
+    }
+
+    /// Whether OpenCode can let one of the calls go on beside the turn.
+    pub fn can_background(&self) -> bool {
+        self.tools.values().any(|it| it.can_background)
     }
 
     /// The name of the tool a permission request names.
@@ -423,7 +331,7 @@ impl Turn {
         let Some(tool) = self.tools.get(id) else {
             return;
         };
-        let (name, input, started) = (tool.name.clone(), tool.input.clone(), tool.started);
+        let (tool, name) = (tool.clone(), tool.name.clone());
         if name == "todowrite" {
             if status == "running" {
                 return;
@@ -436,22 +344,14 @@ impl Turn {
                 return;
             }
         }
-        let completed = (status != "running").then_some(out.now);
         let metadata = &result["metadata"];
-        let status = if status == "completed" && tool_items::command_failed(&name, metadata) {
-            "failed"
-        } else {
-            status
-        };
         let native = format!("{}{id}", self.scope);
-        self.node(out, &native, "tool_call", status, started, completed);
         // A call that still runs has shown nothing.
         let shown_to_user = if status == "running" {
             recovered::Shown::default()
         } else {
             self.sent_messages(&native, result)
         };
-        let mut item = self.base(out, &native, status, started, completed);
         let content = result["content"].as_array().map_or(&[][..], Vec::as_slice);
         let text = content
             .iter()
@@ -481,18 +381,15 @@ impl Turn {
         } else {
             &Value::Null
         };
-        tool_items::describe(
-            &mut item,
-            &Tool {
-                name: &name,
-                input: &input,
-                output: stripped.as_deref(),
-                metadata: shown,
-                files: &files,
-            },
-        );
-        out.item(Value::Object(item.clone()));
+        let shown = Shown {
+            output: stripped.as_deref(),
+            metadata: shown,
+            files: &files,
+            task: None,
+        };
+        let item = self.place.tool(out, id, &tool, status, &shown);
         if status != "running" {
+            let started = tool.started.unwrap_or(out.now);
             self.recovered(out, &native, &item, result, shown_to_user, started);
         }
     }
@@ -616,11 +513,21 @@ impl Turn {
 
     /// `emitProviderTurn`
     pub fn send(&self, out: &mut Out, fields: Map<String, Value>) {
+        self.send_with(out, fields, None);
+    }
+
+    /// `kept`: the requests that outlast the turn.
+    fn send_with(
+        &self,
+        out: &mut Out,
+        fields: Map<String, Value>,
+        kept: Option<Vec<RuntimeRequestId>>,
+    ) {
         match record::<ProviderTurn>(out.driver(), Value::Object(fields)) {
             Ok(turn) => out.push(AdapterEvent::TurnUpdated {
                 thread: Some(self.thread.clone()),
                 turn: Box::new(turn),
-                retained_requests: None,
+                retained_requests: kept,
             }),
             Err(error) => tracing::error!(%error, "dropped a provider turn of OpenCode"),
         }
@@ -765,6 +672,7 @@ impl Turn {
         out: &mut Out,
         end: End,
         disposition: Disposition,
+        kept: Option<Vec<RuntimeRequestId>>,
     ) -> Option<AdapterEvent> {
         let status = end.status();
         if self.run.is_none() {
@@ -797,7 +705,7 @@ impl Turn {
             let usage = self.step_usage(step, out.now);
             fields.insert("tokenUsage".to_owned(), usage);
         }
-        self.send(out, fields);
+        self.send_with(out, fields, kept.clone());
         self.run.as_ref()?;
         let terminal = match failure {
             Some(failure) => {
@@ -823,7 +731,7 @@ impl Turn {
             status: terminal,
             disposition,
             prompt_dropped: dropped,
-            retained_requests: None,
+            retained_requests: kept,
         })
     }
 
@@ -857,7 +765,8 @@ impl Turn {
                         Running {
                             name: name.to_owned(),
                             input: json!({}),
-                            started: out.now,
+                            started: Some(out.now),
+                            can_background: false,
                         },
                     );
                     self.tool(out, id, "running", &Value::Null);
@@ -866,8 +775,15 @@ impl Turn {
             "session.tool.called" => {
                 if let Some(tool) = self.tools.get_mut(id) {
                     tool.input = data["input"].clone();
+                    tool.can_background = tool.name == "shell" && tool.input["background"] != true;
                 }
                 self.tool(out, id, "running", &Value::Null);
+            }
+            // Of the scripts only those that run as jobs can go on by themselves.
+            "session.tool.progress" => {
+                if let Some(tool) = self.tools.get_mut(id).filter(|it| it.name == "execute") {
+                    tool.can_background = data["metadata"]["background"] == true;
+                }
             }
             "session.tool.success" => {
                 self.tool(out, id, "completed", data);
@@ -1023,7 +939,7 @@ impl Pending {
     /// `showRequest`: the node, the item and the request, in that order.
     #[allow(clippy::too_many_arguments)]
     pub fn show(
-        turn: &mut Turn,
+        turn: &Place,
         out: &mut Out,
         session: &str,
         provider_session: &ProviderSessionId,

@@ -2,6 +2,8 @@
 //! waits in OpenCode's inbox until the model reads it. A turn whose execution
 //! ends before that stays open for the execution that reads it.
 
+use std::sync::Arc;
+
 use hyper::Method;
 use serde_json::{Value, json};
 use talia_model::*;
@@ -109,7 +111,7 @@ impl State {
 }
 
 impl Shared {
-    pub(super) async fn steer(&self, input: &SteerTurn) -> Result<(), AdapterError> {
+    pub(super) async fn steer(self: &Arc<Self>, input: &SteerTurn) -> Result<(), AdapterError> {
         let native = self.native_id(&input.provider_thread)?;
         let turn_id = &input.provider_turn_id;
         let inactive = || self.protocol(format!("OpenCode turn {turn_id} is not active"));
@@ -177,6 +179,8 @@ impl Shared {
         submission.uncertain = true;
         let Err(error) = self.call(Method::POST, &path, Some(body)).await else {
             submission.over = true;
+            drop(submission);
+            self.make_way(&native, turn_id, &id);
             return Ok(());
         };
         let refused = match &error {
@@ -195,6 +199,32 @@ impl Shared {
             turn: turn_id.clone(),
             cause: cause(Refused(error.to_string())),
         })
+    }
+
+    /// The step that reads the steer waits for the tools that run: OpenCode is
+    /// asked to let those go on beside the turn that can. That it could not is
+    /// no reason to send the message again.
+    fn make_way(self: &Arc<Self>, native: &str, turn: &ProviderTurnId, id: &str) {
+        let waits = {
+            let state = self.lock();
+            let running = state.threads.get(native).and_then(|it| it.turn.as_ref());
+            running.is_some_and(|it| {
+                it.id == *turn
+                    && !it.interrupted
+                    && it.steers.contains_key(id)
+                    && it.can_background()
+            })
+        };
+        if !waits {
+            return;
+        }
+        let shared = Arc::clone(self);
+        let path = format!("/api/session/{}/background", encoded(native));
+        tokio::spawn(async move {
+            if let Err(error) = shared.call(Method::POST, &path, None).await {
+                tracing::warn!(%error, "could not move a tool of OpenCode to the background");
+            }
+        });
     }
 
     /// The steers that a session of talia's that is gone left in OpenCode's

@@ -70,7 +70,7 @@ impl Second {
     }
 
     /// The turn calls a subagent that works beside it.
-    fn delegated(&self, call: &str, child: &str) {
+    pub(super) fn delegated(&self, call: &str, child: &str) {
         let of = |more: Value| {
             let mut data = json!({"sessionID": SESSION, "id": call});
             data.as_object_mut()

@@ -12,10 +12,6 @@ export default {
   priority: 2,
   // Upstream against itself differs in this too.
   racing: { "provider-session.updated": "written by the session's own writer beside the events of the run" },
-  // What talia does not offer yet of OpenCode 2; take each out as it is built.
-  unbuilt: Object.fromEntries(
-    ["canWaitForSubagents", "supportsBackgroundWait"].map((key) => [key, "not built"]),
-  ),
   agent: "opencode2",
   model: { instanceId: "opencode", model: "anthropic/claude-parity" },
   settings: {

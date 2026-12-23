@@ -4,7 +4,7 @@
 //! `runWake`, `takeRunningWake`, `replay` and `discardWakes` of
 //! `v2/adapter.ts`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use hyper::Method;
@@ -14,7 +14,8 @@ use talia_model::*;
 use talia_prims::timeout;
 use talia_provider::{AdapterError, ContinuationDelivery, ContinuationRequest, StartTurn};
 
-use super::background::{Ended, Reported};
+use super::background::Reported;
+use super::shells::Ended;
 use super::turn::End;
 use super::{CONFIRM, Shared, State, encoded, gone};
 use crate::session::Out;
@@ -31,8 +32,16 @@ pub(super) struct Wake {
     /// The subagents it started, which nothing else names before it is
     /// replayed.
     children: Vec<String>,
-    /// Shells it launched that are known to be over.
-    ended: HashMap<String, Ended>,
+    shells: HeldShells,
+}
+
+/// What became of the shells a wake launched, before a run shows them.
+#[derive(Default)]
+pub(super) struct HeldShells {
+    pub ended: HashMap<String, Ended>,
+    /// Those the agent waits for, and those only a person can end.
+    pub awaited: HashSet<String>,
+    pub needs_user: HashSet<String>,
 }
 
 /// A run that was asked for and has not begun.
@@ -131,10 +140,65 @@ impl State {
             let wakes = self.threads.get_mut(&session).map(|it| &mut it.wakes);
             let mut wakes = wakes.into_iter().flatten();
             if let Some(wake) = wakes.find(|wake| wake.launched(shell)) {
-                wake.ended.insert(shell.to_owned(), ended);
+                wake.shells.ended.insert(shell.to_owned(), ended);
                 return;
             }
         }
+    }
+
+    /// The wake of `native`, or of a subagent of its, that launched `shell`,
+    /// which is not known to be over (`wakeLaunchingShell`).
+    fn wake_with(&mut self, native: &str, shell: &str) -> Option<&mut Wake> {
+        if { self.known_shells.get(shell) }.is_some_and(Option::is_some) {
+            return None;
+        }
+        let sessions = self.sessions_of(native);
+        let sessions = { self.threads.iter_mut() }.filter(|(id, _)| sessions.contains(id));
+        let mut wakes = sessions.flat_map(|(_, thread)| &mut thread.wakes);
+        let wake = wakes.find(|wake| wake.launched(shell))?;
+        // Its report is held behind its launch.
+        let reported = wake.events.iter().any(|event| {
+            let item = &event["data"]["item"];
+            let metadata = &item["payload"]["metadata"];
+            event["type"] == "session.inbox.enqueued"
+                && item["type"] == "synthetic"
+                && metadata["source"] == "shell"
+                && metadata["shellID"] == shell
+        });
+        (!reported && !wake.shells.ended.contains_key(shell)).then_some(wake)
+    }
+
+    /// Marks a shell that no run shows yet. False when no wake launched it.
+    pub(super) fn mark_in_wake(
+        &mut self,
+        native: &str,
+        shell: &str,
+        awaited: bool,
+        needs_user: bool,
+    ) -> bool {
+        let Some(wake) = self.wake_with(native, shell) else {
+            return false;
+        };
+        let mark = |marked: &mut HashSet<String>, on: bool| {
+            if on {
+                marked.insert(shell.to_owned());
+            } else {
+                marked.remove(shell);
+            }
+        };
+        mark(&mut wake.shells.awaited, awaited);
+        mark(&mut wake.shells.needs_user, needs_user);
+        true
+    }
+
+    /// Whether a shell that no run shows yet is waited for, and whether only a
+    /// person can end it.
+    pub(super) fn marks_in_wake(&mut self, native: &str, shell: &str) -> (bool, bool) {
+        self.wake_with(native, shell)
+            .map(|it| &it.shells)
+            .map_or((false, false), |it| {
+                (it.awaited.contains(shell), it.needs_user.contains(shell))
+            })
     }
 
     /// An execution of `native` began that nobody asked for (`onWake`). It
@@ -156,7 +220,7 @@ impl State {
             running: true,
             first: leading.or_else(|| reports.first().map(|it| it.inbox.clone())),
             children: Vec::new(),
-            ended: HashMap::new(),
+            shells: HeldShells::default(),
         });
         let texts: Vec<&str> = reports.iter().map(|it| it.text.as_str()).collect();
         let detail = (!texts.is_empty()).then(|| texts.join("\n\n"));
@@ -306,11 +370,11 @@ impl Shared {
     }
 
     async fn replay(self: &Arc<Self>, wake: Wake) {
-        self.lock().replaying = wake.ended;
+        self.lock().replaying = wake.shells;
         for event in &wake.events {
-            self.route(event, true);
+            self.route(event, true).await;
         }
-        self.lock().replaying = HashMap::new();
+        self.lock().replaying = HeldShells::default();
     }
 
     /// One after the other; one that does not answer must not hold up the

@@ -4,6 +4,9 @@
 
 mod background;
 mod history;
+mod images;
+mod place;
+mod shells;
 mod steer;
 mod subagents;
 mod submit;
@@ -23,18 +26,22 @@ use talia_contracts::OrchestrationV2ProviderFailureClass as FailureClass;
 use talia_model::*;
 use talia_prims::{js, timeout};
 use talia_provider::{
-    AdapterError, AdapterEvent, Disposition, EnsureThread, ForkThread, InterruptTurn,
+    AdapterError, AdapterEvent, AwaitTasks, Disposition, EnsureThread, ForkThread, InterruptTurn,
     OpenAdapterSession, OpenSession, RequestResponse, ResumeThread, RollbackTarget, RollbackThread,
     RuntimePolicy, SessionFeatures, SessionRuntime, StartTurn, SteerTurn, ThreadSnapshot,
+    UnmatchedTasks,
 };
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
-use self::background::{Ended, Known, Reported, Shell};
+use self::background::Reported;
 use self::history::HistoryError;
+use self::images::Image;
+use self::place::Place;
+use self::shells::{Ended, Shell};
 use self::subagents::{Call, CallKey, Child};
 use self::turn::{End, Native, Pending, Turn};
-use self::wakes::{AskedRun, External, Wake};
+use self::wakes::{AskedRun, External, HeldShells, Wake};
 use super::api::{Api, Failure};
 use super::rules;
 use super::server::Connection;
@@ -82,11 +89,6 @@ fn cause(
     Some(Arc::new(error))
 }
 
-const NOT_BUILT: [(&str, &str); 2] = [
-    ("subagents", "canWaitForSubagents"),
-    ("tools", "supportsBackgroundWait"),
-];
-
 /// `OpenCode2ProviderCapabilities`, with goals from the version on that has
 /// them.
 pub(crate) fn capabilities(probed: &str) -> ProviderCapabilities {
@@ -98,10 +100,6 @@ pub(crate) fn capabilities(probed: &str) -> ProviderCapabilities {
         })
         .clone();
     value["turns"]["supportsNativeGoals"] = version::native_goals(probed).into();
-    // What is not built yet is not offered.
-    for (part, key) in NOT_BUILT {
-        value[part][key] = false.into();
-    }
     talia_contracts::stored::as_written(|| serde_json::from_value(value))
         .expect("the embedded capabilities are generated and tested")
 }
@@ -146,10 +144,13 @@ struct Thread {
     starts: u64,
     /// Steers of an ended turn that OpenCode may still hold.
     stranded: IndexSet<String>,
-    /// The scripts that run beside its turns, and the images that are made
-    /// there, each with its model.
+    /// The scripts that run beside its turns.
     scripts: IndexSet<String>,
-    images: IndexMap<String, String>,
+    /// OpenCode has not yet said which scripts run; those that are over since
+    /// (`pendingScriptDiscovery`).
+    unread_scripts: Option<HashSet<String>>,
+    /// The images its turns asked for.
+    images: IndexMap<String, Image>,
     /// The reports of such work that wait in its inbox, by their ids there.
     reports: IndexMap<String, Reported>,
     /// What another client sent and the model has not read.
@@ -189,6 +190,7 @@ impl Thread {
             starts: 0,
             stranded: IndexSet::new(),
             scripts: IndexSet::new(),
+            unread_scripts: None,
             images: IndexMap::new(),
             reports: IndexMap::new(),
             external: IndexMap::new(),
@@ -221,13 +223,14 @@ struct State {
     /// Sessions of subagents nobody will hear of, each with its caller: they
     /// are stopped, and refused what they ask.
     strays: IndexMap<String, String>,
-    /// The shells that run beside the turns, and what is known of others.
+    /// The shells that outlast their calls, and how those ended that OpenCode
+    /// spoke of (`shellInfo`).
     shells: IndexMap<String, Shell>,
-    known_shells: IndexMap<String, Known>,
+    known_shells: IndexMap<String, Option<Ended>>,
     /// How many wakes there were.
     wakes: u64,
-    /// The shells of the wake that is replayed that are over already.
-    replaying: HashMap<String, Ended>,
+    /// The shells of the wake that is replayed.
+    replaying: HeldShells,
 }
 
 struct Shared {
@@ -247,6 +250,8 @@ struct Shared {
     /// Events are taken one after the other, and what a run replays goes in
     /// between two of them (`lock`).
     order: tokio::sync::Mutex<()>,
+    /// Told when a shell may have begun.
+    shells_begun: tokio::sync::Notify,
 }
 
 pub(crate) async fn open(
@@ -320,15 +325,17 @@ pub(crate) async fn open(
             shells: IndexMap::new(),
             known_shells: IndexMap::new(),
             wakes: 0,
-            replaying: HashMap::new(),
+            replaying: HeldShells::default(),
         }),
         models: Mutex::default(),
         gates: Mutex::default(),
         ended: CancellationToken::new(),
         order: tokio::sync::Mutex::default(),
+        shells_begun: tokio::sync::Notify::new(),
         instance,
     });
     tokio::spawn(read(Arc::clone(&shared), events));
+    tokio::spawn(Arc::clone(&shared).follow_shells());
     Ok(OpenAdapterSession {
         runtime: Arc::new(Session { shared }),
         events: receiver,
@@ -434,13 +441,19 @@ impl State {
         turn.close_blocks(out, &end);
         let status = end.status();
         self.settle_calls_of(out, native, &turn.id, status);
+        // What a subagent in the background asks is asked on.
+        let kept: Vec<RuntimeRequestId> = { self.pending.values() }
+            .filter(|it| it.turn == turn.id)
+            .map(|it| it.id.clone())
+            .collect();
+        let kept = (!kept.is_empty()).then_some(kept);
         if child {
             let answer = turn.answer.take();
-            turn.finish(out, end.clone(), disposition);
+            turn.finish(out, end.clone(), disposition, kept);
             self.child_turn_ended(out, native, &end, answer);
             return;
         }
-        let terminal = turn.finish(out, end, disposition);
+        let terminal = turn.finish(out, end, disposition, kept);
         let status = match disposition {
             Disposition::Reusable => "idle",
             Disposition::Broken => "error",
@@ -494,10 +507,6 @@ impl State {
         };
         if kind == "session.inbox.enqueued" {
             let (item, payload) = (&data["item"], &data["item"]["payload"]);
-            if item["type"] == "synthetic" {
-                self.reported(out, native, inbox, payload);
-                return;
-            }
             let Some(thread) = self.threads.get_mut(native) else {
                 return;
             };
@@ -649,10 +658,8 @@ impl Shared {
         let _one = self.order.lock().await;
         let kind = event["type"].as_str().unwrap_or_default();
         let data = &event["data"];
-        if matches!(kind, "shell.exited" | "shell.deleted") {
-            if let Some(id) = data["id"].as_str() {
-                self.update(|state, out| state.shell_ended(out, id));
-            }
+        if matches!(kind, "shell.created" | "shell.exited" | "shell.deleted") {
+            self.shell_event(kind, data).await;
             return;
         }
         let Some(native) = session_of(event) else {
@@ -694,7 +701,7 @@ impl Shared {
         }
         let held = self.lock().hold(native, event, ended);
         if !held {
-            self.route(event, false);
+            self.route(event, false).await;
         }
         if ended || started || kind.starts_with("session.inbox.") {
             self.update(|state, out| state.sync_roster(out, native));
@@ -703,7 +710,7 @@ impl Shared {
 
     /// What an event means to the threads. `held`: it is one that a wake kept
     /// (`route`).
-    fn route(self: &Arc<Self>, event: &Value, held: bool) {
+    async fn route(self: &Arc<Self>, event: &Value, held: bool) {
         let kind = event["type"].as_str().unwrap_or_default();
         let data = &event["data"];
         let Some(native) = session_of(event) else {
@@ -726,9 +733,16 @@ impl Shared {
                 self.update(|state, out| put_goal(state, out, native, &data["goal"]));
             }
             STARTED if self.lock().is_idle(native) => self.started(native),
+            "session.inbox.enqueued" if data["item"]["type"] == "synthetic" => {
+                if let Some(inbox) = data["inboxID"].as_str() {
+                    self.reported(native, inbox, &data["item"]["payload"]).await;
+                }
+            }
             _ if kind.starts_with("session.inbox.") => {
                 self.update(|state, out| state.inbox_changed(out, native, kind, data, held));
             }
+            // One that leaves a shell running has said what it does.
+            "session.tool.success" if self.shell_launched(native, data).await => {}
             _ => self.hear(native, kind, data, event["created"].as_i64().unwrap_or(0)),
         }
     }
@@ -788,14 +802,15 @@ impl Shared {
             if turn.unsent && ended {
                 return None;
             }
-            // Read first: the turn forgets a tool that answered.
-            let answered = (kind == "session.tool.success")
-                .then(|| turn.called(data["id"].as_str()?))
-                .flatten();
-            // That a script runs on is said before its call is over.
-            if let Some((tool, command)) = answered {
-                state.job_launched(native, &tool, command, &data["metadata"]);
-                state.sync_roster(out, native);
+            if kind == "session.tool.success" {
+                if state.image_launched(out, native, data) {
+                    return None;
+                }
+                let turn = state.threads.get(native)?.turn.as_ref()?;
+                let called = turn.called(data["id"].as_str()?);
+                if called.is_some_and(|it| it.name == "execute") {
+                    state.script_launched(out, native, &data["metadata"]);
+                }
             }
             let turn = state.threads.get_mut(native)?.turn.as_mut()?;
             if let Some(end) = turn.event(out, kind, data, created) {
@@ -888,14 +903,12 @@ impl Shared {
                 .map(str::to_owned),
             _ => None,
         };
-        let root = state.root_of(session).to_owned();
-        let turn = state.threads.get_mut(&root).and_then(|it| it.turn.as_mut());
-        let Some(turn) = turn else {
+        let Some(turn) = state.place_for(session) else {
             return;
         };
         let uuid = self.instance.host.env.uuids.v4();
         let shown = Pending::show(
-            turn,
+            &turn,
             out,
             session,
             &self.session_id,
@@ -949,11 +962,15 @@ impl Shared {
             else {
                 return false;
             };
-            match &thread.turn {
-                Some(turn) if !turn.awaiting_start => return true,
-                Some(_) => {}
-                None if !thread.unsettled => return false,
-                None => {}
+            let waits = thread.turn.as_ref().filter(|it| it.awaiting_start);
+            let place = state.place_for(session);
+            if let Some(place) = place
+                && waits.is_none_or(|it| it.id != place.id)
+            {
+                return true;
+            }
+            if !thread.unsettled && waits.is_none() {
+                return false;
             }
         }
         let shared = Arc::clone(self);
@@ -1322,6 +1339,14 @@ impl Shared {
             self.find_stranded(&native).await;
             self.recover(&native).await;
         }
+        let unread = {
+            let state = self.lock();
+            let thread = state.threads.get(&native);
+            thread.is_some_and(|it| it.unread_scripts.is_some())
+        };
+        if unread {
+            self.recover_scripts(&native).await;
+        }
         let asked = |error: Failure| failed(error.to_string());
         self.write_rules(&native, &policy).await.map_err(asked)?;
         let moved = input
@@ -1349,18 +1374,17 @@ impl Shared {
             self.read_goal(native).await;
         }
         // After the goal, whose event no run hears yet.
-        self.recover_background(native).await;
-        self.update(|state, out| {
+        self.recover_shells(native).await;
+        if version::precomputes(&probed) {
+            let mut state = self.lock();
             let beside = state.has_background(native);
-            if !beside && !version::precomputes(&probed) {
-                return;
-            }
             if let Some(thread) = state.threads.get_mut(native) {
-                thread.session_scoped = thread.turn.is_none();
+                if !beside {
+                    thread.session_scoped = true;
+                }
+                thread.unread_scripts = Some(HashSet::new());
             }
-            // Nothing new is not said again: reading the goal already did.
-            state.sync_roster(out, native);
-        });
+        }
     }
 
     /// `readGoal`
@@ -1797,21 +1821,21 @@ impl Shared {
             let Some(thread) = state.threads.get_mut(native) else {
                 return false;
             };
-            let mut turn = Turn::new(
+            let place = Place::new(
                 input.thread_id.clone(),
                 Some(input.run_id.clone()),
                 input.root_node_id.clone(),
                 input.run_ordinal,
-                input.provider_thread.id.clone(),
+                thread.record.id.clone(),
                 id.clone(),
-                record.clone(),
-                window,
-                input.provider_turn_ordinal,
-                Arc::clone(&self.instance.host.mcp),
+                String::new(),
                 Box::new(input.app_thread.clone()),
                 input.model_selection.model.to_string(),
+                input.provider_turn_ordinal,
             );
-            turn.provider_thread = thread.record.id.clone();
+            let mcp = Arc::clone(&self.instance.host.mcp);
+            let planned = input.provider_thread.id.clone();
+            let mut turn = Turn::new(place, planned, record.clone(), window, mcp);
             if let Ok(plan) = PlanId::try_from(plan) {
                 turn.set_plan(plan);
             }
@@ -2077,6 +2101,27 @@ impl Shared {
         Ok(())
     }
 
+    /// Forgets a thread that rests, with its subagents (`unloadThread`).
+    async fn unload(&self, native: &str) {
+        let added = {
+            let mut state = self.lock();
+            if !state.is_idle(native) || state.has_background(native) {
+                return;
+            }
+            let added = state.threads.shift_remove(native).and_then(|it| it.mcp);
+            let below = { state.owners.iter() }.filter(|(_, top)| *top == native);
+            let below: Vec<String> = below.map(|(child, _)| child.clone()).collect();
+            for child in below {
+                state.owners.remove(&child);
+                state.threads.shift_remove(&child);
+            }
+            added
+        };
+        if let Some((name, directory, _)) = added {
+            self.remove_mcp(&name, &directory).await;
+        }
+    }
+
     async fn close(&self) {
         let (running, added) = {
             let state = self.lock();
@@ -2247,6 +2292,9 @@ impl SessionRuntime for Session {
     fn features(&self) -> SessionFeatures {
         SessionFeatures {
             compact: true,
+            await_background_tasks: true,
+            stop_task: true,
+            unload_thread: true,
             ..SessionFeatures::default()
         }
     }
@@ -2332,6 +2380,51 @@ impl SessionRuntime for Session {
                     cause,
                 })
         })
+    }
+
+    fn model_context_window(&self, selection: &ModelSelection) -> Option<u64> {
+        let shared = &self.shared;
+        if selection.instance_id != shared.instance.id {
+            return None;
+        }
+        let window = shared.listed_window(&shared.cwd, selection.model.as_ref());
+        window.and_then(|it| u64::try_from(it).ok())
+    }
+
+    async fn await_background_tasks(
+        &self,
+        input: AwaitTasks,
+    ) -> Result<Result<Vec<String>, UnmatchedTasks>, AdapterError> {
+        let Ok(native) = self.shared.native_id(&input.provider_thread) else {
+            return Ok(Err(UnmatchedTasks::Unknown));
+        };
+        let _one = self.shared.order.lock().await;
+        let matched = self
+            .shared
+            .update(|state, out| state.await_shells(out, &native, &input));
+        Ok(if matched.is_empty() {
+            Err(UnmatchedTasks::Unknown)
+        } else {
+            Ok(matched)
+        })
+    }
+
+    async fn stop_task(&self, thread: &ProviderThread, task: String) -> Result<(), AdapterError> {
+        let Ok(native) = self.shared.native_id(thread) else {
+            return Ok(());
+        };
+        self.shared.stop_one(&native, &task).await
+    }
+
+    async fn unload_thread(
+        &self,
+        thread: &ProviderThread,
+        _await_closed: bool,
+    ) -> Result<(), AdapterError> {
+        if let Ok(native) = self.shared.native_id(thread) {
+            self.shared.unload(&native).await;
+        }
+        Ok(())
     }
 
     async fn has_background_work(&self, thread: Option<&ProviderThread>) -> bool {

@@ -1,8 +1,8 @@
-//! What runs beside the turns of a session: shells, scripts and images that
-//! outlast the call that began them, and the reports they and subagents leave
-//! in the session's inbox (`owesWork`, `onReport`, `takeReports`,
-//! `recoverShells`, `recoverScripts` and `stopBackground` of `v2/adapter.ts`).
-//! It is counted, so that nothing is cut or closed under it, and Stop ends it.
+//! What runs beside the turns of a session: shells, scripts, images and
+//! subagents that outlast the call that began them, and the reports they leave
+//! in the session's inbox (`syncRoster`, `owesWork`, `onReport`, `takeReports`,
+//! `recoverScripts` and `stopBackground` of `v2/adapter.ts`). A person sees it
+//! running, nothing is cut or closed under it, and Stop ends it.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -13,29 +13,10 @@ use talia_claude_events::shared::{Kind, Report};
 use talia_contracts::OrchestrationV2NotificationSourceMonitorPullRequestSectionOutcome as Outcome;
 use talia_prims::{js, timeout};
 
+use super::images::Image;
+use super::shells::Ended;
 use super::{INVENTORY, Shared, State, Thread, encoded};
 use crate::session::Out;
-use crate::version;
-
-/// How many shells are remembered (`shellInfo`).
-const REMEMBERED: usize = 128;
-
-/// A shell that runs on after the tool that began it.
-pub(super) struct Shell {
-    /// The session that runs it.
-    pub session: String,
-    pub command: String,
-}
-
-/// What OpenCode said of a shell, whether or not a tool has named it.
-#[derive(Default)]
-pub(super) struct Known {
-    pub ended: Option<Ended>,
-}
-
-/// How a shell ended.
-#[derive(Clone, Copy)]
-pub(super) struct Ended;
 
 /// A report that waits in the inbox.
 pub(super) struct Reported {
@@ -46,35 +27,17 @@ pub(super) struct Reported {
     pub report: Report,
 }
 
-/// The job a tool's answer says it left running.
-enum Launched {
-    Shell(String),
-    Script(String),
-    Image { id: String, model: String },
+/// What is still to be done about a report that was taken in.
+enum Settles {
+    /// The row of a shell, which ended like this.
+    Shell(String, &'static str),
+    Image,
 }
 
 /// Whether the answer of a shell holds the end of its command, which then ran
 /// in the foreground.
 pub(super) fn is_over(metadata: &Value) -> bool {
     !metadata["exit"].is_null() || !metadata["signal"].is_null() || metadata["timeout"] == true
-}
-
-fn launched(tool: &str, metadata: &Value) -> Option<Launched> {
-    let text = |key: &str| metadata[key].as_str().map(str::to_owned);
-    match tool {
-        "shell" => (!is_over(metadata))
-            .then(|| text("shellID"))?
-            .map(Launched::Shell),
-        "execute" => text("jobID").map(Launched::Script),
-        "experimental_image_generate" => {
-            text("path")?;
-            Some(Launched::Image {
-                id: text("jobID")?,
-                model: text("model")?,
-            })
-        }
-        _ => None,
-    }
 }
 
 /// `reportOutcome`
@@ -87,12 +50,25 @@ fn outcome(state: Option<&str>) -> Outcome {
     }
 }
 
+impl Thread {
+    /// A script ended or was stopped: a list that is read from now on may still
+    /// name it.
+    fn script_over(&mut self, id: &str) {
+        self.scripts.shift_remove(id);
+        if let Some(over) = &mut self.unread_scripts {
+            over.insert(id.to_owned());
+        }
+    }
+}
+
 impl State {
     /// `owesWork`
     fn owes_work(&self, session: &str, thread: &Thread) -> bool {
-        !thread.scripts.is_empty()
-            || self.shells.values().any(|it| it.session == session)
-            || !thread.images.is_empty()
+        // A list of scripts that could not be read may name some.
+        thread.unread_scripts.is_some()
+            || !thread.scripts.is_empty()
+            || self.runs_shell(session)
+            || thread.images.values().any(Image::runs)
             || !thread.wakes.is_empty()
             || !thread.reports.is_empty()
             || (thread.child.is_some() && thread.busy)
@@ -137,13 +113,19 @@ impl State {
             roster.extend(made.filter_map(|(_, call)| call.task()));
         }
         for (id, shell) in &self.shells {
-            if !sessions.contains(&shell.session) {
+            if !shell.running || !sessions.contains(&shell.session) {
                 continue;
             }
             let mut task = json!({ "taskId": id, "kind": "command" });
             let command = js::trim(&shell.command);
             if !command.is_empty() {
                 task["description"] = command.into();
+            }
+            if shell.awaited {
+                task["awaited"] = true.into();
+            }
+            if shell.needs_user {
+                task["needsUserAction"] = true.into();
             }
             let child = self
                 .threads
@@ -160,9 +142,10 @@ impl State {
             roster.extend(thread.scripts.iter().map(|id| work(id, "Code Mode script")));
         }
         for thread in threads() {
-            let images = thread.images.iter();
-            roster
-                .extend(images.map(|(id, model)| work(id, &format!("Image generation ({model})"))));
+            let images = thread.images.iter().filter(|(_, it)| it.runs());
+            roster.extend(
+                images.map(|(id, it)| work(id, &format!("Image generation ({})", it.model))),
+            );
         }
         roster
     }
@@ -203,59 +186,28 @@ impl State {
         }
     }
 
-    /// A tool of `native`'s turn, called with `command` if it is a shell,
-    /// answered.
-    pub(super) fn job_launched(
-        &mut self,
-        native: &str,
-        tool: &str,
-        command: Option<String>,
-        metadata: &Value,
-    ) {
-        match launched(tool, metadata) {
-            Some(Launched::Shell(id)) => {
-                // A quick one can end before the tool says that it runs.
-                let known = self.known_shells.get(&id).and_then(|it| it.ended);
-                if known.is_none() && !self.replaying.contains_key(&id) {
-                    let shell = Shell {
-                        session: native.to_owned(),
-                        command: command.unwrap_or_else(|| "Shell command".to_owned()),
-                    };
-                    self.shells.insert(id, shell);
-                }
-            }
-            Some(Launched::Script(id)) => {
-                if let Some(thread) = self.threads.get_mut(native)
-                    && !thread.reports.values().any(|it| it.of == id)
-                {
-                    thread.scripts.insert(id);
-                }
-            }
-            Some(Launched::Image { id, model }) => {
-                if let Some(thread) = self.threads.get_mut(native) {
-                    thread.images.insert(id, model);
-                }
-            }
-            None => {}
-        }
-    }
-
-    /// OpenCode names no session when a shell ends.
-    pub(super) fn shell_ended(&mut self, out: &mut Out, id: &str) {
-        if let Some(shell) = self.shells.shift_remove(id) {
-            self.sync_roster(out, &shell.session);
-            return;
-        }
-        let known = self.known_shells.entry(id.to_owned()).or_default();
-        known.ended = Some(Ended);
-        if self.known_shells.len() > REMEMBERED {
-            self.known_shells.shift_remove_index(0);
+    /// A tool of `native`'s turn answered with `metadata`. If that is a script
+    /// that goes on, it is said before the call is over.
+    pub(super) fn script_launched(&mut self, out: &mut Out, native: &str, metadata: &Value) {
+        if let Some(id) = metadata["jobID"].as_str()
+            && let Some(thread) = self.threads.get_mut(native)
+            // A quick one can report before its call answers.
+            && !thread.reports.values().any(|it| it.of == id)
+        {
+            thread.scripts.insert(id.to_owned());
+            self.sync_roster(out, native);
         }
     }
 
     /// `onReport`: work that ran beside the turns ended, and its report waits
     /// in the inbox of `native` as `inbox`.
-    pub(super) fn reported(&mut self, out: &mut Out, native: &str, inbox: &str, payload: &Value) {
+    fn take_in(
+        &mut self,
+        out: &mut Out,
+        native: &str,
+        inbox: &str,
+        payload: &Value,
+    ) -> Option<Settles> {
         let metadata = &payload["metadata"];
         let text = |key: &str| metadata[key].as_str().map(str::to_owned);
         let outcome = outcome(metadata["state"].as_str());
@@ -269,9 +221,9 @@ impl State {
         };
         let (of, report) = match metadata["source"].as_str() {
             Some("codemode") => {
-                let Some(id) = text("jobID") else { return };
+                let id = text("jobID")?;
                 if let Some(thread) = self.threads.get_mut(native) {
-                    thread.scripts.shift_remove(&id);
+                    thread.script_over(&id);
                 }
                 (id, report(Kind::Task, Some("Code Mode script".to_owned())))
             }
@@ -279,40 +231,43 @@ impl State {
                 let id = text("shellID");
                 let shell = id.as_deref().and_then(|id| self.shells.get(id));
                 if shell.is_some_and(|it| it.session != native) {
-                    return;
+                    return None;
                 }
+                let tracked = shell.is_some();
                 let described = payload["description"].as_str().map(str::to_owned);
                 let label = shell.map(|it| it.command.clone()).or(described);
-                if let Some(id) = &id {
-                    if self.shells.shift_remove(id).is_none() {
-                        self.ended_in_wake(native, id, Ended);
-                    }
-                    self.known_shells.shift_remove(id);
+                let report = report(Kind::Command, label);
+                let Some(id) = id else {
+                    self.keep_report(native, inbox, inbox.to_owned(), words, report);
+                    return None;
+                };
+                self.keep_report(native, inbox, id.clone(), words, report);
+                let status = match outcome {
+                    Outcome::Failed => "failed",
+                    Outcome::Cancelled => "interrupted",
+                    _ => "completed",
+                };
+                if !tracked {
+                    // What is known outranks the report, which calls a timeout
+                    // completed.
+                    let known = self.known_shells.get(&id).copied().flatten();
+                    let ended = known.unwrap_or(Ended { status, exit: None });
+                    self.ended_in_wake(native, &id, ended);
                 }
-                (
-                    id.unwrap_or_else(|| inbox.to_owned()),
-                    report(Kind::Command, label),
-                )
+                return Some(Settles::Shell(id, status));
             }
-            Some("experimental_image_generate") => {
-                if outcome != Outcome::Unknown
-                    && let Some(id) = text("jobID")
-                    && let Some(thread) = self.threads.get_mut(native)
-                {
-                    thread.images.shift_remove(&id);
-                }
-                return;
-            }
+            Some("experimental_image_generate") => return Some(Settles::Image),
             Some("subagent") => {
-                let Some(child) = text("childID") else { return };
+                let child = text("childID")?;
                 self.strays.shift_remove(&child);
                 let label = text("description");
                 self.subagent_reported(out, native, inbox, &child, outcome, label, words);
-                return;
+                return None;
             }
-            _ => return,
+            _ => return None,
         };
         self.keep_report(native, inbox, of, words, report);
+        None
     }
 
     fn keep_report(&mut self, native: &str, inbox: &str, of: String, text: &str, report: Report) {
@@ -385,6 +340,7 @@ impl State {
         self.shells.clear();
         for thread in self.threads.values_mut() {
             thread.scripts.clear();
+            thread.unread_scripts = None;
             thread.images.clear();
             thread.wakes.clear();
             thread.reports.clear();
@@ -396,129 +352,135 @@ impl State {
 }
 
 impl Shared {
-    /// What still runs beside the turns of a session that talia loads. An end
-    /// it did not hear of would be waited for, so only what OpenCode lists
-    /// counts.
-    pub(super) async fn recover_background(&self, native: &str) {
-        let probed = self.instance.probed_version().unwrap_or_default();
-        if !version::lists_shells(&probed) {
+    /// The report `inbox` came into the inbox of `native`.
+    pub(super) async fn reported(&self, native: &str, inbox: &str, payload: &Value) {
+        let settles = self.update(|state, out| state.take_in(out, native, inbox, payload));
+        match settles {
+            Some(Settles::Shell(id, status)) => self.shell_reported(native, &id, status).await,
+            Some(Settles::Image) => self.image_reported(native, payload).await,
+            None => {}
+        }
+    }
+
+    /// The scripts OpenCode runs for a session (`recoverScripts`). As long as
+    /// the list could not be read, the session counts as at work.
+    pub(super) async fn recover_scripts(&self, native: &str) {
+        let looked = |thread: &Thread| thread.unread_scripts.is_some();
+        let Some((unread, known)) = ({
+            let state = self.lock();
+            let thread = state.threads.get(native);
+            thread.map(|it| (looked(it), it.scripts.clone()))
+        }) else {
             return;
-        }
-        let clock = &*self.instance.host.env.clock;
-        let jobs = |query: String| async move {
-            let path = format!(
-                "/api/experimental/job?sessionID={}&{query}",
-                encoded(native)
-            );
-            let read = timeout(clock, INVENTORY, self.api().list(&path, None)).await;
-            read.and_then(Result::ok)
         };
-        let running = |found: Vec<Value>, key: &'static str| {
-            let runs = found.into_iter().filter(|it| it["status"] == "running");
-            runs.filter_map(move |it| it[key].as_str().map(str::to_owned))
-                .collect::<Vec<_>>()
-        };
-        // Those of its subagents too: their sessions are not loaded.
-        let listed = if version::slow_tools(&probed) {
-            None
-        } else {
-            jobs("kind=shell&descendants=true".to_owned()).await
-        };
-        let shells = match listed {
-            Some(listed) => running(listed, "shellID"),
-            None => {
-                let directory = {
-                    let state = self.lock();
-                    state.threads.get(native).map(|it| it.directory.clone())
-                };
-                let read = self.api().list("/api/shell", directory.as_deref());
-                let read = timeout(clock, INVENTORY, read).await;
-                let mut found = read.and_then(Result::ok).unwrap_or_default();
-                found.retain(|it| it["metadata"]["sessionID"] == native);
-                running(found, "id")
-            }
-        };
-        let scripts = if version::precomputes(&probed) {
-            let read = jobs("kind=codemode&status=running".to_owned()).await;
-            running(read.unwrap_or_default(), "id")
-        } else {
-            Vec::new()
-        };
-        let mut state = self.lock();
-        for id in shells {
-            let shell = Shell {
-                session: native.to_owned(),
-                command: "Shell command".to_owned(),
+        let running = self.running_scripts(native).await;
+        let _one = self.order.lock().await;
+        self.update(|state, out| {
+            // Another read may have been quicker.
+            let Some(thread) = { state.threads.get_mut(native) }.filter(|it| looked(it) == unread)
+            else {
+                return;
             };
-            let known = state.known_shells.get(&id);
-            if known.is_none_or(|it| it.ended.is_none()) {
-                state.shells.insert(id, shell);
+            if let Some(running) = running {
+                if let Some(over) = thread.unread_scripts.take() {
+                    let new = running.iter().filter(|id| !over.contains(*id));
+                    thread.scripts.extend(new.cloned());
+                }
+                thread
+                    .scripts
+                    .retain(|id| !known.contains(id) || running.contains(id));
+            }
+            state.sync_roster(out, native);
+        });
+    }
+
+    async fn running_scripts(&self, native: &str) -> Option<Vec<String>> {
+        let path = format!(
+            "/api/experimental/job?sessionID={}&kind=codemode&status=running",
+            encoded(native)
+        );
+        for _ in 0..2 {
+            let read = self.api().list(&path, None);
+            match timeout(&*self.instance.host.env.clock, INVENTORY, read).await {
+                Some(Ok(jobs)) => {
+                    let mine = jobs.iter().filter(|it| it["sessionID"] == native);
+                    let ids = mine.filter_map(|it| it["id"].as_str().map(str::to_owned));
+                    return Some(ids.collect());
+                }
+                // It would be refused again.
+                Some(Err(error)) if error.is_permanent() => break,
+                _ => {}
             }
         }
-        if let Some(thread) = state.threads.get_mut(native) {
-            thread.scripts.extend(scripts);
+        tracing::warn!("could not list the scripts of an OpenCode session");
+        None
+    }
+
+    pub(super) async fn stop_script(&self, native: &str, id: &str) -> Result<(), String> {
+        let _one = self.order.lock().await;
+        let runs = {
+            let state = self.lock();
+            let thread = state.threads.get(native);
+            thread.is_some_and(|it| it.scripts.contains(id))
+        };
+        if !runs {
+            return Ok(());
+        }
+        let path = format!("/api/experimental/job/{}/cancel", encoded(id));
+        let cancel = self.call(Method::POST, &path, None);
+        match timeout(&*self.instance.host.env.clock, INVENTORY, cancel).await {
+            Some(Ok(_)) => {}
+            Some(Err(error)) => return Err(error.to_string()),
+            None => return Err("OpenCode did not answer in time.".to_owned()),
+        }
+        self.update(|state, out| {
+            if let Some(thread) = state.threads.get_mut(native) {
+                thread.script_over(id);
+                thread.stopped.insert(id.to_owned());
+            }
+            state.sync_roster(out, native);
+        });
+        Ok(())
+    }
+
+    /// The scripts of `native` and of its subagents.
+    async fn stop_scripts(&self, native: &str) {
+        let below = self.lock().sessions_of(native);
+        for session in below {
+            let unread = {
+                let state = self.lock();
+                let thread = state.threads.get(&session);
+                thread.is_some_and(|it| it.unread_scripts.is_some())
+            };
+            if unread {
+                self.recover_scripts(&session).await;
+            }
+            let running = {
+                let state = self.lock();
+                let thread = state.threads.get(&session);
+                thread.map(|it| it.scripts.clone()).unwrap_or_default()
+            };
+            for id in running {
+                if let Err(error) = self.stop_script(&session, &id).await {
+                    tracing::warn!(%error, "could not stop an OpenCode script");
+                }
+            }
         }
     }
 
     /// Stop ends what runs beside the turns too: it would go on, and its
     /// reports would wake the model again (`stopBackground`).
     pub(super) async fn stop_background(self: &Arc<Self>, native: &str) {
-        let clock = &*self.instance.host.env.clock;
-        let (shells, scripts, calls, follow_ups) = {
+        self.stop_shells(native).await;
+        self.stop_scripts(native).await;
+        let (calls, follow_ups) = {
             let state = self.lock();
-            let below = state.sessions_of(native);
-            let directory = |session: &str| {
-                let thread = state.threads.get(session);
-                thread.map(|it| it.directory.clone()).unwrap_or_default()
-            };
-            let shells: Vec<(String, String)> = { state.shells.iter() }
-                .filter(|(_, it)| below.contains(&it.session))
-                .map(|(id, it)| (id.clone(), directory(&it.session)))
-                .collect();
-            let mut scripts = Vec::new();
-            for session in &below {
-                let thread = state.threads.get(session);
-                let running = thread.into_iter().flat_map(|it| &it.scripts);
-                scripts.extend(running.map(|id| (session.clone(), id.clone())));
-            }
             // One whose call has ended can run again to read reports of its own.
-            let follow_ups: Vec<String> = { below.into_iter() }
+            let follow_ups: Vec<String> = { state.sessions_of(native).into_iter() }
                 .filter(|session| state.answers_reports(session))
                 .collect();
-            (shells, scripts, state.background_calls(native), follow_ups)
+            (state.background_calls(native), follow_ups)
         };
-        let stop = |method: Method, path: String| async move {
-            let stop = self.call(method, &path, None);
-            let stopped = matches!(timeout(clock, INVENTORY, stop).await, Some(Ok(_)));
-            if !stopped {
-                tracing::warn!("could not stop what an OpenCode session runs in the background");
-            }
-            stopped
-        };
-        for (id, directory) in shells {
-            let path = format!(
-                "/api/shell/{}?location%5Bdirectory%5D={}",
-                encoded(&id),
-                encoded(&directory)
-            );
-            if stop(Method::DELETE, path).await {
-                let mut state = self.lock();
-                if let Some(shell) = state.shells.shift_remove(&id)
-                    && let Some(thread) = state.threads.get_mut(&shell.session)
-                {
-                    thread.stopped.insert(id);
-                }
-            }
-        }
-        for (session, id) in scripts {
-            let path = format!("/api/experimental/job/{}/cancel", encoded(&id));
-            if stop(Method::POST, path).await
-                && let Some(thread) = self.lock().threads.get_mut(&session)
-            {
-                thread.scripts.shift_remove(&id);
-                thread.stopped.insert(id);
-            }
-        }
         let mut unreached = HashSet::new();
         for ((caller, _), children) in &calls {
             for child in children {

@@ -11,6 +11,7 @@ use talia_prims::js;
 use talia_provider::AdapterEvent;
 use talia_rules::subagent_thread_title;
 
+use super::place::Place;
 use super::with_model;
 use super::{End, Shared, State, Thread, Turn};
 use crate::session::{Out, child_thread, record};
@@ -18,21 +19,10 @@ use crate::session::{Out, child_thread, record};
 /// A call by the session it was made in and its id there.
 pub(super) type CallKey = (String, String);
 
-/// What a call keeps of the turn it was made in, which it can outlive.
-struct CallTurn {
-    thread: ThreadId,
-    run: Option<RunId>,
-    root: NodeId,
-    id: ProviderTurnId,
-    provider_thread: ProviderThreadId,
-    app_thread: Box<talia_model::Thread>,
-    model: String,
-    run_ordinal: i64,
-}
-
 /// One `subagent` call (`SubagentCall`).
 pub(super) struct Call {
-    turn: CallTurn,
+    /// The turn it was made in, which it can outlive.
+    turn: Arc<Place>,
     native: String,
     ordinal: i64,
     started: Timestamp,
@@ -152,6 +142,26 @@ impl State {
         false
     }
 
+    /// The turn that shows what `session` asks or runs: of a subagent in the
+    /// background that of its call, also when it has ended, else the one that
+    /// runs in the thread at the top (`requestTurn`).
+    pub(super) fn place_for(&self, session: &str) -> Option<Arc<Place>> {
+        let (mut current, mut background) = (session, None);
+        for _ in 0..=self.calls.len() {
+            let Some(child) = self.threads.get(current).and_then(|it| it.child.as_ref()) else {
+                break;
+            };
+            let call = self.calls.get(&child.call);
+            background = call.filter(|it| it.background).or(background);
+            current = &child.call.0;
+        }
+        if let Some(call) = background {
+            return call.runs().then(|| Arc::clone(&call.turn));
+        }
+        let top = self.threads.get(self.root_of(session))?;
+        top.turn.as_ref().map(|it| Arc::clone(&it.place))
+    }
+
     /// OpenCode names a subagent's session before the call says it is one.
     pub(super) fn session_created(&mut self, data: &Value) {
         let (Some(id), Some(parent)) = (data["sessionID"].as_str(), data["parentID"].as_str())
@@ -252,16 +262,7 @@ impl State {
         let native = format!("{}{}", turn.scope, key.1);
         let call = Call {
             ordinal: turn.ordinal(&native),
-            turn: CallTurn {
-                thread: turn.thread.clone(),
-                run: turn.run.clone(),
-                root: turn.root.clone(),
-                id: turn.id.clone(),
-                provider_thread: turn.provider_thread.clone(),
-                app_thread: turn.app_thread.clone(),
-                model: turn.model.clone(),
-                run_ordinal: turn.run_ordinal,
-            },
+            turn: Arc::clone(&turn.place),
             native,
             started: out.now,
             prompt: String::new(),
@@ -752,21 +753,21 @@ impl Shared {
         };
         let model = child.app_thread.model_selection.model.to_string();
         let window = self.listed_window(&thread.directory, &model);
-        let mut turn = Turn::new(
+        let place = Place::new(
             child.app_thread.id.clone(),
             None,
             root.clone(),
             call.turn.run_ordinal,
             thread.record.id.clone(),
             id.clone(),
-            record.clone(),
-            window,
-            child.turns,
-            Arc::clone(&self.instance.host.mcp),
+            format!("{session}:"),
             child.app_thread.clone(),
             model,
+            child.turns,
         );
-        turn.scope = format!("{session}:");
+        let mcp = Arc::clone(&self.instance.host.mcp);
+        let planned = thread.record.id.clone();
+        let mut turn = Turn::new(place, planned, record.clone(), window, mcp);
         if let Some(top) = top {
             turn.tools_thread = top;
         }

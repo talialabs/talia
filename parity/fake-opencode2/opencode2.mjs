@@ -7,10 +7,14 @@
 // stopped, FAIL; SCRIPT shows the user a message and a page from inside a Code
 // Mode script, over T3's own tools; DELEGATE has a subagent do the work, which
 // asks before it runs a command; anything else is answered. With BACKGROUND a
-// SCRIPT or a DELEGATE goes on after its turn, until `opencode2.wake` in the
-// sandbox names it: then its report wakes the model, or is read by the turn that
-// runs, if that waits for it (READ). The word `other` there is a prompt of
-// another client.
+// SCRIPT, a SHELL or a DELEGATE goes on after its turn, until `opencode2.wake`
+// in the sandbox names it: then its report wakes the model, or is read by the
+// turn that runs, if that waits for it (READ). `output` there has the shell
+// write more, and `other` is a prompt of another client. With AWAIT the model
+// says that it waits for the shell, and a DELEGATE with ASKS has its subagent
+// ask for a permission when it is told to end. Shells and scripts outlast a
+// restart, as on a server that somebody else runs; `opencode2.deaf` makes the
+// next reads of the running scripts fail, as often as it says.
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
@@ -208,6 +212,74 @@ const WAKE = join(sandbox, "opencode2.wake");
 /** What runs on after its turn, by the word that ends it. */
 const beside = new Map();
 const ends = (word) => new Promise((resolve) => beside.set(word, resolve));
+
+const DEAF = join(sandbox, "opencode2.deaf");
+/** Whether this read of the scripts is one to fail. */
+function deaf() {
+  const left = existsSync(DEAF) ? Number(readFileSync(DEAF, "utf8")) : 0;
+  if (left > 0) writeFileSync(DEAF, String(left - 1));
+  return left > 0;
+}
+
+const JOBS = join(sandbox, "opencode2-jobs.json");
+/** The shells and scripts that run, by their ids. */
+const jobs = existsSync(JOBS) ? JSON.parse(readFileSync(JOBS, "utf8")) : {};
+const keepJobs = () => writeFileSync(JOBS, JSON.stringify(jobs));
+/** The sessions that work beside the turns, each with how to stop it. */
+const working = new Map();
+
+const shellInfo = (id) => {
+  const { command, sessionID, status, exit, started } = jobs[id];
+  return {
+    id,
+    status,
+    command,
+    cwd: sessions[sessionID].location.directory,
+    shell: "/bin/bash",
+    file: `/tmp/${id}.out`,
+    ...(exit === undefined ? {} : { exit }),
+    metadata: { sessionID },
+    time: { started },
+  };
+};
+/** A shell of `sessionID` ends when it is told to, and its report comes. */
+function follow(id) {
+  const job = jobs[id];
+  if (job.kind === "codemode") {
+    ends("script").then(async () => {
+      if (jobs[id] === undefined) return;
+      delete jobs[id];
+      keepJobs();
+      const metadata = { source: "codemode", jobID: id, state: "completed" };
+      await reported(job.sessionID, { text: "The script is done.", metadata }, "The script has ended.");
+    });
+    return;
+  }
+  const write = () =>
+    ends("output").then(() => {
+      if (jobs[id] === undefined) return;
+      job.output += "more of it\n";
+      keepJobs();
+      write();
+    });
+  write();
+  ends("shell").then(async () => {
+    if (jobs[id] === undefined) return;
+    Object.assign(job, { output: `${job.output}the end\n`, status: "exited", exit: 0 });
+    keepJobs();
+    emit("shell.exited", { id, exit: 0, status: "exited" });
+    await delay(150);
+    delete jobs[id];
+    keepJobs();
+    const metadata = { source: "shell", shellID: id, state: "completed" };
+    await reported(
+      job.sessionID,
+      { text: `<shell id="${id}" state="completed">\nthe end\n</shell>`, description: job.command, metadata },
+      "The shell has ended.",
+    );
+  });
+}
+for (const id of Object.keys(jobs)) follow(id);
 setInterval(() => {
   if (!existsSync(WAKE)) return;
   const word = readFileSync(WAKE, "utf8").trim();
@@ -379,27 +451,40 @@ async function turn(sessionID, inboxID, words, reply) {
       step("session.tool.success", { id, content: [{ type: "text", text: words }], metadata, executed: false }, 2);
   };
   if (words.includes("BACKGROUND")) {
-    if (words.includes("SCRIPT")) {
+    if (words.includes("SHELL")) {
+      const input = { command: "watch parity", description: "Watches", background: true };
+      const launched = await called("shell", input);
+      const id = `sh_parity${messages}`;
+      jobs[id] = { kind: "shell", sessionID, command: input.command, status: "running", started: Date.now(), output: "watching\n" };
+      keepJobs();
+      emit("shell.created", { info: shellInfo(id) });
+      await delay(50);
+      launched({ shellID: id }, "The command runs in the background.");
+      follow(id);
+      if (words.includes("AWAIT")) {
+        // Apart, so that a server's own writes keep one order.
+        await delay(300);
+        const needsUserAction = words.includes("PERSON");
+        await script([["t3_background_wait", { taskIds: [id], ...(needsUserAction ? { needsUserAction } : {}) }]]);
+      }
+    } else if (words.includes("SCRIPT")) {
       const launched = await called("execute", { code: "work()" });
       const jobID = `cm_parity${messages}`;
+      jobs[jobID] = { kind: "codemode", sessionID, status: "running" };
+      keepJobs();
       launched({ jobID }, "The script runs in the background.");
-      ends("script").then(() =>
-        reported(
-          sessionID,
-          { text: "The script is done.", metadata: { source: "codemode", jobID, state: "completed" } },
-          "The script has ended.",
-        ),
-      );
+      follow(jobID);
     } else {
       const description = "Look around";
       const launched = await called("subagent", { description, prompt: "Look around the project.", agent: "general", background: true });
       const childID = `ses_parity_child${messages}`;
-      const working = work(sessionID, childID);
+      const over = work(sessionID, childID, words.includes("ASKS"));
       await delay(150);
       launched({ sessionID: childID, status: "running" }, "The subagent works in the background.");
-      working.then(() => {
-        const report = `<subagent sessionID="${childID}" state="completed" description="${description}">\nA project with a README.\n</subagent>`;
-        const metadata = { source: "subagent", childID, agent: "General", state: "completed" };
+      over.then((state) => {
+        const said = state === "completed" ? "A project with a README." : "Cancelled";
+        const report = `<subagent sessionID="${childID}" state="${state}" description="${description}">\n${said}\n</subagent>`;
+        const metadata = { source: "subagent", childID, agent: "General", state };
         return reported(sessionID, { text: report, description, metadata }, "The subagent has reported.");
       });
     }
@@ -507,7 +592,7 @@ async function delegate(parent, progress) {
 }
 
 /** A subagent of `parent` that works beside its turns until it is told to end. */
-async function work(parent, childID) {
+async function work(parent, childID, asks) {
   const { model, location } = sessions[parent];
   const about = { title: "Look around (@general subagent)", agent: "general", model, location };
   sessions[childID] = { id: childID, parentID: parent, ...about };
@@ -516,10 +601,31 @@ async function work(parent, childID) {
   const assistantMessageID = `msg_parity_child${messages}`;
   const say = (type, data, version) => tell(childID, type, { assistantMessageID, ...data }, version);
   await delay(300);
-  const over = ends("subagent");
+  const stopped = new Promise((resolve) => working.set(childID, () => resolve("stopped")));
+  const over = Promise.race([ends("subagent"), stopped]);
   tell(childID, "session.execution.started", {});
   say("session.step.started", { agent: "general", model, started: Date.now() });
-  await over;
+  if ((await over) === "stopped") {
+    working.delete(childID);
+    tell(childID, "session.execution.interrupted", { reason: "user" });
+    await delay(30);
+    return "cancelled";
+  }
+  if (asks) {
+    const id = `call_parity_child${messages}`;
+    const input = { command: "ls" };
+    say("session.tool.input.started", { id, name: "shell" });
+    say("session.tool.input.ended", { id, text: JSON.stringify(input) });
+    say("session.tool.called", { id, input, executed: false });
+    await delay(150);
+    const request = `per_parity_child${messages}`;
+    const source = { type: "tool", messageID: assistantMessageID, id };
+    tell(childID, "permission.asked", { id: request, action: "shell", resources: [input.command], save: ["ls *"], source });
+    await asked(request);
+    await delay(30);
+    say("session.tool.success", { id, content: [{ type: "text", text: "README.md\n" }], metadata: { exit: 0 }, executed: false }, 2);
+  }
+  working.delete(childID);
   say("session.text.started", { ordinal: 0 });
   say("session.text.delta", { ordinal: 0, delta: "A project with a README." });
   say("session.text.ended", { ordinal: 0, text: "A project with a README." });
@@ -527,6 +633,7 @@ async function work(parent, childID) {
   await delay(20);
   tell(childID, "session.execution.succeeded", {});
   await delay(30);
+  return "completed";
 }
 
 /** T3's own server, as added for a folder: its name and how to reach it. */
@@ -598,7 +705,7 @@ function sessionRoute(method, path, body, query) {
     return { data: sessions[id] };
   }
   if (method === "GET" && path === "/api/session/active") {
-    return { data: Object.fromEntries([...held.keys()].map((id) => [id, { type: "running" }])) };
+    return { data: Object.fromEntries([...held.keys(), ...working.keys()].map((id) => [id, { type: "running" }])) };
   }
   if (method === "POST" && path === "/api/rpc/opencode.goal/get") return { location: {}, output: null };
   const added = /^\/api\/experimental\/mcp\/([^/]+)$/.exec(path);
@@ -714,7 +821,7 @@ function sessionRoute(method, path, body, query) {
     return admitted("compaction", {});
   }
   if (method === "POST" && rest === "/interrupt") {
-    const stop = held.get(sessionID);
+    const stop = held.get(sessionID) ?? working.get(sessionID);
     held.delete(sessionID);
     if (stop) delay(30).then(stop);
     return { interrupted: stop !== undefined };
@@ -732,6 +839,41 @@ function sessionRoute(method, path, body, query) {
   return undefined;
 }
 
+/** What the shells and scripts beside the turns are asked; `undefined` for anything else. */
+function jobRoute(method, path, query, directory) {
+  const located = (data) => ({ location: { directory }, data });
+  if (method === "GET" && path === "/api/experimental/job") {
+    const [kind, of] = [query.get("kind"), query.get("sessionID")];
+    if (kind === "codemode" && deaf()) return refused(503, "ServiceUnavailableError");
+    const mine = Object.entries(jobs).filter(([, job]) => job.kind === kind && job.sessionID === of);
+    return {
+      data: mine.map(([id, { sessionID, status, command }]) =>
+        kind === "shell" ? { kind, shellID: id, sessionID, command, status } : { kind, id, sessionID, status },
+      ),
+    };
+  }
+  const cancelled = /^\/api\/experimental\/job\/([^/]+)\/cancel$/.exec(path);
+  if (method === "POST" && cancelled) {
+    delete jobs[cancelled[1]];
+    keepJobs();
+    return null;
+  }
+  const [, id, rest = ""] = /^\/api\/shell\/([^/]+)(\/output)?$/.exec(path) ?? [];
+  if (id === undefined) return undefined;
+  if (method === "DELETE") {
+    if (jobs[id]) delay(30).then(() => emit("shell.deleted", { id }));
+    delete jobs[id];
+    keepJobs();
+    return null;
+  }
+  if (jobs[id] === undefined) return refused(404, "ShellNotFoundError");
+  if (rest === "") return located(shellInfo(id));
+  const { output } = jobs[id];
+  const from = Number(query.get("cursor") ?? 0);
+  const data = output.slice(from, from + Number(query.get("limit") ?? 65_536));
+  return located({ output: data, cursor: from + data.length, size: output.length, truncated: false });
+}
+
 function route(method, path, directory) {
   const located = (data) => ({ location: { directory }, data });
   if (method !== "GET") return undefined;
@@ -739,8 +881,6 @@ function route(method, path, directory) {
   if (path === "/api/info") return { version: VERSION, pid: process.pid, urls: [`http://${hostname}:${port}`], paths: { tmp: sandbox } };
   if (path === "/api/model") return located(models(directory));
   if (path === "/api/model/default") return located(models(directory)[1]);
-  // Nothing outlasts a turn here.
-  if (path === "/api/experimental/job") return { data: [] };
   if (path === "/api/provider") return located(providers(directory));
   // Without it the server has no such route, as before OpenCode 2.1.
   if (path === "/api/experimental/usage/limits" && process.env.PARITY_CONSOLE) return located(consoleBudgets());
@@ -783,6 +923,7 @@ const server = createServer((request, response) => {
       return;
     }
     let answer = await sessionRoute(request.method, url.pathname, body ?? {}, url.searchParams);
+    if (answer === undefined) answer = jobRoute(request.method, url.pathname, url.searchParams, directory);
     if (answer === undefined) answer = route(request.method, url.pathname, directory);
     if (answer?.refused) {
       response.writeHead(answer.refused, { "content-type": "application/json" }).end(JSON.stringify(answer.body));

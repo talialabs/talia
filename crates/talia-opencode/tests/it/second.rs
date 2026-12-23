@@ -2,6 +2,7 @@
 //! turn that its events do not carry: a command that runs nothing, a deleted or
 //! a stopped session, a request that hangs.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -24,6 +25,7 @@ use super::fake::{open, policy, selection, start_turn};
 
 mod again;
 mod beside;
+mod left;
 mod wakes;
 
 const SESSION: &str = "ses_1";
@@ -42,6 +44,10 @@ struct World {
     inbox: Vec<Value>,
     /// What it says runs beside the turns.
     jobs: Vec<Value>,
+    /// What it knows of shells: the state and the whole output, by the id.
+    shells: HashMap<String, Value>,
+    /// How many reads of the scripts fail.
+    deaf: usize,
 }
 
 #[derive(Clone)]
@@ -73,8 +79,35 @@ impl Server {
         self.world.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// A shell, or all it wrote.
+    fn shell(&self, id: &str) -> (StatusCode, Value) {
+        let world = self.world();
+        let (id, wants_output) = match id.strip_suffix("/output") {
+            Some(id) => (id, true),
+            None => (id, false),
+        };
+        let Some(shell) = world.shells.get(id) else {
+            let gone = json!({"_tag": "ShellNotFoundError", "id": id, "message": "gone"});
+            return (StatusCode::NOT_FOUND, gone);
+        };
+        let output = shell["output"].as_str().unwrap_or_default();
+        let size = output.len();
+        let read = json!({"output": output, "cursor": size, "size": size, "truncated": false});
+        let info = json!({
+            "id": id, "status": shell["status"], "exit": shell["exit"],
+            "command": "watch", "time": {"started": 1000},
+        });
+        let data = if wants_output { read } else { info };
+        (StatusCode::OK, json!({ "data": data }))
+    }
+
     /// The answer about what the server keeps; `None` leaves it to the script.
     fn keep(&self, method: &Method, path: &str, body: &Value) -> Option<(StatusCode, Value)> {
+        if let Some(id) = path.strip_prefix("/api/shell/")
+            && method == Method::GET
+        {
+            return Some(self.shell(id));
+        }
         let rest = path.strip_prefix("/api/session/")?;
         let (id, rest) = rest.split_once('/').unwrap_or((rest, ""));
         let mut world = self.world();
@@ -196,10 +229,17 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
         }
         ("GET", "/api/experimental/job") => {
             let asked = uri.query().unwrap_or_default();
-            let mut jobs = server.world().jobs.clone();
+            let mut world = server.world();
+            if asked.contains("kind=codemode") && world.deaf > 0 {
+                world.deaf -= 1;
+                let busy = json!({"_tag": "ServiceUnavailableError"});
+                return json(StatusCode::SERVICE_UNAVAILABLE, busy);
+            }
+            let mut jobs = world.jobs.clone();
             jobs.retain(|it| asked.contains(&format!("kind={}", it["kind"].as_str().unwrap())));
             json(StatusCode::OK, json!({ "data": jobs }))
         }
+        ("GET", path) if path.starts_with("/api/fs/read/") => "not really".into_response(),
         ("GET", "/api/session/active") => json(StatusCode::OK, json!({"data": {}})),
         ("GET", "/api/command") => json(StatusCode::OK, json!({"data": [{"name": "parity"}]})),
         ("GET", _) => json(StatusCode::OK, json!({"data": [], "cursor": {}})),
