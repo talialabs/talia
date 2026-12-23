@@ -344,9 +344,25 @@ impl Main {
         self.pull_head.approving.contains_key(page)
     }
 
+    /// Whether "Approve" of the shown page asks, and whether it is on its way.
+    #[must_use]
+    pub fn pull_approve_state(&self) -> (bool, bool) {
+        let offered = self.pull_approval();
+        (
+            matches!(offered, Some(Approval::Offered { armed: true })),
+            matches!(offered, Some(Approval::Sending)),
+        )
+    }
+
     /// True when the question was there.
     pub(crate) fn disarm_pull_approval(&mut self) -> bool {
         self.pull_head.armed.take().is_some()
+    }
+
+    pub(crate) fn disarm_pull_approval_of(&mut self, key: &str) {
+        if { self.pull_head.armed.as_ref() }.is_some_and(|armed| armed.page == key) {
+            self.pull_head.armed = None;
+        }
     }
 
     pub(super) fn pull_head_tick(&mut self, now: Millis) -> bool {

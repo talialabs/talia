@@ -2,6 +2,8 @@
 
 use serde_json::{Value, json};
 
+use crate::app::App;
+use crate::app::right::Surface;
 use crate::pull_review_scenes;
 use crate::scenes::Scene;
 
@@ -19,6 +21,20 @@ pub const ALL: &[(&str, Scene)] = &[
         pull_review_scenes::open(app, true, &armed());
     }),
 ];
+
+/// Two servers side by side, each with a pull request behind its base in a tab of its thread.
+pub fn on_two_servers(app: &mut App) {
+    let tools = |app: &mut App| crate::scenes::tools(app, false);
+    crate::beside_scenes::both(app, tools, |main| {
+        main.open_surface(Surface::PullRequest {
+            project: Some("p1".into()),
+            host: Some("github.com".into()),
+            repository: "Harbour/Lighthouse".into(),
+            number: 44,
+        });
+        crate::scenes::answer_pull(main, &behind(), &pull_review_scenes::talk_activity());
+    });
+}
 
 /// Three commits behind, with a check still running.
 #[must_use]

@@ -352,22 +352,42 @@ impl BranchLookup {
             .map_err(failed_git)
     }
 
-    /// Notes the branch of a private pull request. One `made` for it goes
-    /// again when that fails; one that was there stays.
-    async fn tanstack_note(
-        &self,
-        folder: &Path,
-        branch: &str,
-        repository: &str,
-        made: bool,
-    ) -> talia_git::Result<()> {
-        match made {
-            true => self.git.keep_note(folder, branch, repository).await,
-            false => {
-                let git = &self.git;
-                git.write_private_note(folder, branch, repository).await
+    /// What the setting `key` says now, if anything.
+    async fn tanstack_setting(&self, cwd: &str, key: &str) -> talia_git::Result<Option<String>> {
+        // An empty default: only a config that cannot be read fails.
+        let args = ["config", "--default", "", "--get", key];
+        let read = self.checkout_git(cwd, GIT, &args).await?;
+        let read = talia_prims::js::trim(&read);
+        Ok((!read.is_empty()).then(|| read.to_owned()))
+    }
+
+    /// Puts a setting of a branch back to what it said before.
+    async fn tanstack_put_back(&self, cwd: &str, key: &str, older: Option<&str>) {
+        let args = match older {
+            Some(older) => vec!["config", key, older],
+            None => vec!["config", "--unset", key],
+        };
+        // Unsetting what is not there fails too.
+        if let Err(error) = self.checkout_git(cwd, GIT, &args).await
+            && !matches!(self.tanstack_setting(cwd, key).await, Ok(None))
+        {
+            tracing::warn!(%error, key, "could not put a setting of a branch back");
+        }
+    }
+
+    /// Puts the note of `branch` back to what it was, after the commits it was
+    /// written for did not come. A branch that somebody else made since stays
+    /// noted: it may hold them.
+    async fn tanstack_unnote(&self, cwd: &str, branch: &str, held: bool, older: Option<&str>) {
+        let folder = Path::new(cwd);
+        if !held {
+            let names = self.git.list_local_branch_names(folder).await;
+            if names.map_or(true, |names| names.iter().any(|name| name == branch)) {
+                return;
             }
         }
+        let key = format!("branch.{branch}.talia-private");
+        self.tanstack_put_back(cwd, &key, older).await;
     }
 
     /// Checks the pull request's branch out in the folder itself
@@ -400,7 +420,8 @@ impl BranchLookup {
         let noted = found.head_repository.as_deref();
         let noted = noted.map(str::to_ascii_lowercase);
         let noted = noted.filter(|head| head.ends_with(".private"));
-        let branch = if !cross || companion.is_some() {
+        // With the branch, the `pushRemote` to put back if the checkout fails.
+        let (branch, pushed) = if !cross || companion.is_some() {
             let branch = found.head_ref.clone();
             if !plain(&branch) {
                 return Err(failed(NOT_CHECKED_OUT));
@@ -416,36 +437,87 @@ impl BranchLookup {
                 }
                 None => remote,
             };
-            if held.contains(&branch) {
-                self.git
-                    .fetch_tracking_branch(folder, &from, &branch)
-                    .await
-                    .map_err(failed_git)?;
-            } else {
-                self.git
-                    .fetch_into_local_branch(folder, &from, &branch, &branch)
-                    .await
-                    .map_err(failed_git)?;
-            }
-            if let Some(noted) = &noted {
-                let made = !held.contains(&branch);
-                self.tanstack_note(folder, &branch, noted, made)
-                    .await
-                    .map_err(failed_git)?;
-            }
-            self.git
-                .set_branch_upstream(folder, &branch, &from, &branch)
-                .await
-                .map_err(failed_git)?;
+            let here = held.contains(&branch);
+            let push_key = format!("branch.{branch}.pushRemote");
+            let older_push = match companion {
+                Some(_) => {
+                    let older = self.tanstack_setting(cwd, &push_key).await;
+                    Some(older.map_err(failed_git)?)
+                }
+                None => None,
+            };
+            // The note first: stopped anywhere after it, no branch has the
+            // private commits without it.
+            let older = match &noted {
+                Some(noted) => {
+                    let key = format!("branch.{branch}.talia-private");
+                    let older = self.tanstack_setting(cwd, &key).await;
+                    let older = older.map_err(failed_git)?;
+                    let written = self.git.write_private_note(folder, &branch, noted);
+                    written.await.map_err(failed_git)?;
+                    Some(older)
+                }
+                None => None,
+            };
             // Whatever push defaults say, this branch is not for the public
             // remote.
-            if companion.is_some() {
-                let key = format!("branch.{branch}.pushRemote");
-                self.checkout_git(cwd, GIT, &["config", &key, &from])
-                    .await
-                    .map_err(failed_git)?;
+            let push_away = async || match companion {
+                Some(_) => {
+                    let args = ["config", &push_key, &from];
+                    self.checkout_git(cwd, GIT, &args).await.map(drop)
+                }
+                None => Ok(()),
+            };
+            let came = async {
+                self.git
+                    .fetch_tracking_branch(folder, &from, &branch)
+                    .await?;
+                push_away().await?;
+                // Only made, never moved: one that somebody else made in the
+                // meantime is theirs. From the ref, which its log then names:
+                // by that too the guard knows it. One step, so a failure has
+                // made nothing.
+                if !here {
+                    let tracking = format!("refs/remotes/{from}/{branch}");
+                    let args = ["branch", "--no-track", "--", &branch, &tracking];
+                    self.checkout_git(cwd, GIT, &args).await?;
+                }
+                talia_git::Result::Ok(())
+            };
+            if let Err(error) = came.await {
+                if let Some(older) = older {
+                    let older = older.as_deref();
+                    self.tanstack_unnote(cwd, &branch, here, older).await;
+                }
+                if let Some(older) = &older_push {
+                    let older = older.as_deref();
+                    self.tanstack_put_back(cwd, &push_key, older).await;
+                }
+                return Err(failed_git(error));
             }
-            branch
+            let followed = async {
+                // Again: a call beside this one that failed may have taken
+                // them.
+                if let Some(noted) = &noted {
+                    self.git.write_private_note(folder, &branch, noted).await?;
+                }
+                push_away().await?;
+                self.git
+                    .set_branch_upstream(folder, &branch, &from, &branch)
+                    .await
+            };
+            // A branch made here has the private commits, so its `pushRemote`
+            // stays.
+            let pushed = older_push
+                .filter(|_| here)
+                .map(|older| (push_key.clone(), older));
+            if let Err(error) = followed.await {
+                if let Some((key, older)) = &pushed {
+                    self.tanstack_put_back(cwd, key, older.as_deref()).await;
+                }
+                return Err(failed_git(error));
+            }
+            (branch, pushed)
         } else {
             // A fork's head, or one synced from GitHub, is only reachable
             // through its pull ref.
@@ -479,41 +551,61 @@ impl BranchLookup {
                     )));
                 }
                 if let Some(noted) = &noted {
-                    self.tanstack_note(folder, &branch, noted, false)
-                        .await
-                        .map_err(failed_git)?;
+                    let written = self.git.write_private_note(folder, &branch, noted);
+                    written.await.map_err(failed_git)?;
                 }
                 let moved = ["checkout", "--no-track", "-B", &branch, &tracking, "--"];
                 self.checkout_git(cwd, GIT, &moved)
                     .await
                     .map_err(failed_git)?;
             } else {
-                self.git
-                    .create_branch(folder, &branch, &tracking)
-                    .await
-                    .map_err(failed_git)?;
+                // The note first, as above.
+                let older = match &noted {
+                    Some(noted) => {
+                        let key = format!("branch.{branch}.talia-private");
+                        let older = self.tanstack_setting(cwd, &key).await;
+                        let older = older.map_err(failed_git)?;
+                        let written = self.git.write_private_note(folder, &branch, noted);
+                        written.await.map_err(failed_git)?;
+                        Some(older)
+                    }
+                    None => None,
+                };
+                if let Err(error) = self.git.create_branch(folder, &branch, &tracking).await {
+                    if let Some(older) = older {
+                        let older = older.as_deref();
+                        self.tanstack_unnote(cwd, &branch, false, older).await;
+                    }
+                    return Err(failed_git(error));
+                }
+                // Again, as above.
                 if let Some(noted) = &noted {
-                    self.tanstack_note(folder, &branch, noted, true)
-                        .await
-                        .map_err(failed_git)?;
+                    let written = self.git.write_private_note(folder, &branch, noted);
+                    written.await.map_err(failed_git)?;
                 }
             }
             self.checkout_git(cwd, GIT, &["config", &key, &owner])
                 .await
                 .map_err(failed_git)?;
-            branch
+            (branch, None)
         };
         let (Ok(folder_name), Ok(ref_name)) = (NonBlankString::new(cwd), GitRefName::new(&*branch))
         else {
             return Err(failed(NOT_CHECKED_OUT));
         };
-        self.git
+        let switched = self
+            .git
             .switch_ref(&VcsSwitchRefInput {
                 cwd: folder_name,
                 ref_name,
             })
-            .await
-            .map_err(failed_git)?;
+            .await;
+        if let Err(error) = switched {
+            if let Some((key, older)) = &pushed {
+                self.tanstack_put_back(cwd, key, older.as_deref()).await;
+            }
+            return Err(failed_git(error));
+        }
         Ok(())
     }
 }

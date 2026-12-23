@@ -711,6 +711,7 @@ impl Main {
         self.pasted.attach_menu = None;
         self.drop_thread_card();
         self.drop_issue_card();
+        self.drop_pull_size();
     }
 
     /// One conversation is on the window and nothing beside it.
