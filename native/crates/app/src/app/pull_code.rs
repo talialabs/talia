@@ -88,6 +88,8 @@ pub struct Code {
     /// The digest of the last link followed: its file is shown even while tests are hidden.
     revealed: Option<String>,
     files: Vec<File>,
+    /// How many conversations and held comments stand under lines of each file.
+    pub(super) notes: HashMap<usize, usize>,
     hidden_tests: usize,
     /// Counts what changes the files that the view is given.
     version: u64,
@@ -100,6 +102,11 @@ pub struct Code {
 }
 
 impl Code {
+    #[must_use]
+    pub fn notes(&self, file: usize) -> usize {
+        self.notes.get(&file).copied().unwrap_or(0)
+    }
+
     #[must_use]
     pub fn files(&self) -> &[File] {
         &self.files

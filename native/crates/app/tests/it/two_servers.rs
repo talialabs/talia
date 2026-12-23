@@ -870,8 +870,12 @@ fn what_is_typed_next_goes_to_the_server_where_the_list_or_the_menu_was() {
         // A choice of the `@` list.
         two.click(at, "message");
         two.types("@note");
+        // The row an older search found stands while the newer one is under way, and Return
+        // takes no file of an older search.
         two.until("the file in the list", |two| {
-            two.find(at, "suggestion:path:notes.txt").is_some()
+            let list = two.of(at).and_then(|main| main.suggestions());
+            list.is_some_and(|list| !list.loading)
+                && two.find(at, "suggestion:path:notes.txt").is_some()
         });
         key(&mut two, Key::Enter);
         two.types("too");
