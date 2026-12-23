@@ -85,16 +85,16 @@ fn title_field(look: &Look, title: &rune::TextEdit) -> El {
             }
             escape
         })
+        .on_blur(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.commit_title_rename();
+            }
+        })
         .build(&look.kit)
         .key(RENAME)
         .fill(look.panel)
         .radius(6.0)
         .w(220.0)
-        .on_focus_change(|app: &mut App, focused, _: &mut Tx| {
-            if !focused && let Some(main) = app.main_mut() {
-                main.commit_title_rename();
-            }
-        })
 }
 
 fn icon(item: Item) -> Option<&'static Icon> {

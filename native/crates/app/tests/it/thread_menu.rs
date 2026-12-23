@@ -392,6 +392,18 @@ fn a_rows_menu_moves_a_thread_too_and_the_title_is_written_over() {
         Some(&json!({"type": "thread.metadata.update", "threadId": "t1", "title": "Winter lamps"}))
     );
     assert!(runtime.find("title-rename").is_none());
+
+    // Leaving the field keeps what was written.
+    open(&mut runtime);
+    choose(&mut runtime, "Rename thread");
+    runtime.key(KeyEvent::from(Key::Text("Oil".into())));
+    runtime.key(KeyEvent::from(Key::Tab));
+    settle(&mut runtime);
+    assert_eq!(
+        commands(&runtime).last(),
+        Some(&json!({"type": "thread.metadata.update", "threadId": "t1", "title": "Oil"}))
+    );
+    assert!(runtime.find("title-rename").is_none());
 }
 
 #[test]

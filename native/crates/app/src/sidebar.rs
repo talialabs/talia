@@ -561,16 +561,16 @@ fn title_field(look: &Look, title: &TextEdit) -> El {
             }
             escape
         })
+        .on_blur(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.commit_rename();
+            }
+        })
         .build(&look.kit)
         .key(RENAME)
         .fill(look.panel)
         .radius(6.0)
         .grow(1.0)
-        .on_focus_change(|app: &mut App, focused, _: &mut Tx| {
-            if !focused && let Some(main) = app.main_mut() {
-                main.commit_rename();
-            }
-        })
 }
 
 /// What the buttons of a row depend on.

@@ -596,6 +596,18 @@ fn the_menu_of_a_row_settles_and_renames_it() {
     settle(&mut runtime);
     assert!(runtime.find("rename").is_none());
     assert_eq!(commands(&runtime).len(), 2);
+
+    // Leaving the field keeps what was written.
+    right_click(&mut runtime, "t3");
+    choose(&mut runtime, "Rename…");
+    runtime.key(KeyEvent::from(Key::Text("Oil".into())));
+    runtime.key(KeyEvent::from(Key::Tab));
+    settle(&mut runtime);
+    assert_eq!(
+        commands(&runtime).last(),
+        Some(&json!({"type": "thread.metadata.update", "threadId": "t3", "title": "Oil"}))
+    );
+    assert!(runtime.find("rename").is_none());
 }
 
 /// The row of the open thread.
