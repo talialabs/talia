@@ -3946,11 +3946,16 @@ the record. In a low pane the looks scroll and the buttons stay. The marking's
 panel is 400 wide, not upstream's 360: at 360 the count of elements ran under the
 button that unfolds the looks; in a narrower pane the count is cut with an ellipsis.
 
-A marked page that is left (another thread, a tab in front of it) ends the marking
-and is put back, as in the web app, so that the agent is not held up by a marking
-nobody sees. The typed comment stays with its thread and tab for the next marking,
-and one sentence says that what was marked is gone. The web app drops all of it
-without a word.
+A marked page that is left ends the marking and is put back, as in the web app, so
+that the agent is not held up by a marking nobody sees. Left is: another thread, a
+tab in front of it, a pane that is not drawn (another fills the window, or the
+window is narrow) and a server put aside. Its socket is closed, which also ends the
+person's control, and it is watched again when it is seen again. A page that is
+recorded keeps its socket for the movie and is sent `releaseControl`, since our
+server never ends control by itself. The typed comment stays with its thread and
+tab, and one sentence says that what was marked is gone, for a server put aside on
+the one that is shown. The web app drops all of it without a word. Settings or Usage
+over the window leave the page as it is.
 
 
 ## The review guide of a pull request

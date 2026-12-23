@@ -54,6 +54,8 @@ pub struct State {
     side_fill: Option<SideFill>,
     /// The window was last drawn too narrow for panes beside each other.
     narrow: Cell<bool>,
+    /// And what it was when the pages were last followed.
+    followed_narrow: bool,
     companions: companions::State,
     /// Counts the ids of a scene.
     ids: u64,
@@ -257,6 +259,25 @@ impl Main {
         self.tabs.narrow.set(window < NARROW);
     }
 
+    /// The window was laid out this wide: what that hides or shows again is followed.
+    pub(super) fn follow_width(&mut self, window: f32) {
+        self.drawn_in(window);
+        if self.tabs.narrow.get() != self.tabs.followed_narrow {
+            self.sync_browser();
+        }
+    }
+
+    pub(super) fn note_width_followed(&mut self) {
+        self.tabs.followed_narrow = self.tabs.narrow.get();
+    }
+
+    /// Whether the pane is on the screen: not behind the one that fills the window, or that a
+    /// narrow window shows alone.
+    pub(super) fn is_drawn(&self) -> bool {
+        let front = || self.drawn_layout().and_then(Layout::pane);
+        !self.shows_one_pane() || front().is_none_or(|front| front.id == self.place)
+    }
+
     /// "Fill the window" and "Show every pane", for the tab with the keyboard. It fills again when
     /// the user comes back to it, until every pane is asked for. Nothing behind a page.
     pub fn fill(&mut self, filled: bool) {
@@ -269,6 +290,7 @@ impl Main {
         } else {
             self.tabs.filled.remove(&key);
         }
+        self.sync_browser();
     }
 
     /// `rightPanel.toggleMaximized` (`toggleThreadSidePaneFill`): what stands beside the
@@ -411,6 +433,8 @@ impl Main {
             }
         });
         self.follow_turned();
+        // The keyboard may have gone to a pane that is drawn alone.
+        self.sync_browser();
     }
 
     /// [`Main::rearrange`] for the user going to a tab: a conversation that comes to the front

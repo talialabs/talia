@@ -503,10 +503,10 @@ impl Main {
     /// The page that is shown is being left: the marking ends and the page is put back, as in the
     /// web app, so that nothing of it holds the page for the agent. What was typed stays with its
     /// thread and tab, for the next marking.
-    pub(super) fn leave_marking(&mut self) {
+    pub(super) fn leave_marking(&mut self) -> Option<String> {
         let Some(on) = self.marking() else {
             self.end_element_pick();
-            return;
+            return None;
         };
         let comment = self.mark_comment(&on.thread, &on.tab);
         let typed = comment.is_some_and(|edit| !edit.text.trim().is_empty());
@@ -517,17 +517,14 @@ impl Main {
         }
         self.browser_mark.pressed = false;
         self.end_element_pick();
-        if marked || typed || spoken {
-            let kept = if typed { "; your comment is kept" } else { "" };
-            let lost = if spoken {
-                " What you were saying was not added."
-            } else {
-                ""
-            };
-            self.notify(Notice::error(format!(
-                "What you marked is gone{kept}.{lost}"
-            )));
-        }
+        let gone = marked.then_some(if typed {
+            "What you marked is gone; your comment is kept."
+        } else {
+            "What you marked is gone."
+        });
+        let lost = spoken.then_some("What you were saying was not added.");
+        let said: Vec<&str> = gone.into_iter().chain(lost).collect();
+        (!said.is_empty()).then(|| said.join(" "))
     }
 
     /// Ends it on the page that is shown; the page goes back to how it was. Another pane's is
