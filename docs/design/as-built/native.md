@@ -217,8 +217,13 @@ own; what it cannot keep up with is left out. Ten seconds of 1280x800 at 30 are
 about 1.1 MB standing and 1.5 MB scrolling text. A `<video>` of
 chrome-headless-shell reads its size and length; no Mac has played one. Missing:
 key and mouse presses drawn into the movie; a movie that is open when the
-program ends is left unfinished; a movie above the attachment limit is not
+program is killed is left unfinished; a movie above the attachment limit is not
 offered as a path; no floating-page button to start one.
+
+A device's screen is recorded the same way, from the button of its rail, out of
+the pictures that are drawn (turned as shown); it is saved when no pane watches
+the screen any more. Quitting, pairing and showing another server end every
+recording first, waiting two seconds at most.
 
 ## Devices
 
@@ -281,13 +286,15 @@ input messages, the screen's sockets), `app/src/app/devices.rs`,
   tried only with scripted stand-ins.
 - The floating player is the browser's (`client/src/browser_float.rs` takes the
   shape of what it shows): "Float device over chat" in the rail's menu, and the
-  list's "Float over chat" switch for a device that is opened (kept until the
-  app quits; the web app keeps it on disk). A thread has one player, a page or a
+  list's "Float over chat" switch for a device that is opened (kept among this
+  computer's preferences, under the web app's key). A thread has one player, a page or a
   device, and a device floats only while the panel shows none.
-- Missing: the host setup and update boxes (`DeviceHostUpdates.tsx`;
-  `supportsHostRetry` is not read yet; check whether Settings needs
-  `DeviceHostAvailability.tsx` and `DeviceToolVersions.tsx`), the 3D view,
-  renaming a tab.
+- A host whose tools are installing, starting or failed has a box over the
+  panel and in the setup (`DeviceHostUpdates`), with Retry where the server
+  offers it.
+- A device's tab is renamed by a double press or its menu's "Rename"
+  (`app/devices_rename.rs`); an empty name gives the device's own again.
+- Missing: the 3D view.
 - Left of the video's row, none of it begun:
   - Recording: no record button was found in the web app's device views, so
     check what it offers for a device before building (`browserRecording.ts`
@@ -1430,7 +1437,8 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
 Page Voice also holds "Your dictionary" (this device; other spellings; at most 100 words) and the
 switches translate (only where the server's model translates), silence filtering (off for OpenAI)
 and filler words; all go with each recording. Spellings are not brought to one Unicode form, as the
-web app does. Missing: cleanup, the project's dictionary editor, raw audio, the shortcut's mode,
+web app does. The dictation shortcut's mode (Auto, Hold, Toggle) is chosen there too.
+Missing: cleanup, the project's dictionary editor, raw audio,
 the model test and the engine rows.
 
 ## Reading aloud

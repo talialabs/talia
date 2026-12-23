@@ -8,6 +8,7 @@ mod claude;
 mod configuration;
 mod copilot;
 mod devin;
+mod devin_words;
 mod forms;
 mod install;
 mod status;

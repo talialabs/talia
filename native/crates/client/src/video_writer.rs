@@ -77,7 +77,12 @@ impl<W: Write + Seek> Movie<W> {
         config.num_ref_frames = 1;
         config.gop_size = GROUP;
         config.qp = QUALITY;
-        config.level_idc = 42;
+        // Level 4.2 holds up to 8704 squares of 16; a tablet's or a phone's screen may be more.
+        config.level_idc = if width.div_ceil(16) * height.div_ceil(16) > 8704 {
+            51
+        } else {
+            42
+        };
         let encoder = Encoder::new(config).map_err(|e| VideoError::Encode(format!("{e:?}")))?;
         to.write_all(HEAD)?;
         Ok(Self {

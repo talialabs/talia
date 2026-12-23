@@ -103,10 +103,23 @@ pub struct VoiceDevice {
     pub silence_filtering: bool,
     #[serde(default = "on", rename = "speechRemoveFillerWords")]
     pub remove_fillers: bool,
+    #[serde(rename = "voiceShortcutMode", default)]
+    pub shortcut: Shortcut,
 }
 
 fn on() -> bool {
     true
+}
+
+/// What a held shortcut does when it is let go (`voiceShortcutMode`).
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Shortcut {
+    /// Held long, it records while held; tapped, it starts and stops.
+    #[default]
+    Auto,
+    Hold,
+    Toggle,
 }
 
 impl VoiceDevice {
@@ -141,6 +154,7 @@ impl Default for VoiceDevice {
             translate: false,
             silence_filtering: true,
             remove_fillers: true,
+            shortcut: Shortcut::Auto,
         }
     }
 }
