@@ -113,7 +113,17 @@ impl Launch {
             survives_restart: false,
             shared: false,
         });
-        let wrapped = wrapped.await;
+        let mut wrapped = wrapped.await;
+        if wrapped.command != executable {
+            // Chrome asks the user's systemd over D-Bus for a scope of its own,
+            // `app-org.chromium.Chromium-….scope`, and would leave this one and
+            // its limit a moment after the start. Upstream's does.
+            let last = wrapped.args.len().saturating_sub(1);
+            let without_bus = ["/usr/bin/env", "DBUS_SESSION_BUS_ADDRESS=disabled:"];
+            wrapped
+                .args
+                .splice(last..last, without_bus.map(str::to_owned));
+        }
         let mut command = Command::new(wrapped.command);
         command.args(wrapped.args);
         command
@@ -342,6 +352,14 @@ while read -r _ <&3; do :; done
             word.starts_with("--unit=talia-preview-browser-") && word.ends_with(".scope")
         });
         assert_eq!(browsers.count(), 1);
+        let program = asked.executable.display().to_string();
+        let without_bus = [
+            "/usr/bin/env",
+            "DBUS_SESSION_BUS_ADDRESS=disabled:",
+            &program,
+        ];
+        let started = |call: &Vec<String>| call.windows(3).any(|words| words == without_bus);
+        assert!(calls.iter().any(started), "{calls:?}");
         running.close_within(Duration::ZERO).await;
         // It is ended by its group as always. systemd is asked for nothing.
         let calls = systemd.calls().expect("the calls");

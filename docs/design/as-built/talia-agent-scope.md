@@ -2,8 +2,8 @@
 
 Agents on Linux in scopes of the user's systemd (`process/agentScope.ts`, `packages/shared/src/AgentScope.ts`):
 all agents together have a limit on their memory, an agent that runs out of it says so, and nothing it started
-outlives it. **Off** unless the server has `TALIA_AGENT_SCOPES=1`, and never tried on a real systemd: every test
-uses two scripts (`src/scripted.sh`) in a folder that is the whole `PATH`.
+outlives it. **Off** unless the server has `TALIA_AGENT_SCOPES=1`. Every automatic test uses two scripts
+(`src/scripted.sh`) in a folder that is the whole `PATH`; the real systemd was tried once, on Ubuntu 24.04.
 
 ## What exists
 
@@ -92,9 +92,14 @@ arguments, and the scripts not called; `talia-host` then reads the agents from t
 - Without systemd a program starts exactly as before; upstream still raises its OOM score through a shell. A
   server with a negative score (`talia service protect`) takes 100 instead when scopes are off, because agents
   would have the same. An agent that systemd makes no scope for gives itself 300 when the server's is negative.
-- When scopes are on, `agent-scopes/on` holds the server's process id and start, and `part` while terminals and
-  the preview's browser start without one: `protect` refuses then, because they would have the server's score.
-  **When both start through `wrap`, take out `PART` in `owner.rs`.**
+- When scopes are on, `agent-scopes/on` holds the server's process id and start, for `talia service protect`. A
+  word behind them says that something starts without a scope and would have the server's score: `protect` refuses
+  then. An earlier version wrote `part` for its terminals and the preview's browser; this one writes nothing.
+- The preview's browser gets `DBUS_SESSION_BUS_ADDRESS=disabled:` in its scope. Chrome asks the user's systemd for
+  `app-org.chromium.Chromium-<pid>.scope` a second after its start and moves itself there, out of its scope and the
+  limit. Seen in the trial; upstream does not prevent it. A Chrome that somebody starts in
+  a terminal still does that (seen), and so will an agent's. That one has no limit then, and ends with the agent
+  only if talia finds it by the variable that marks what an agent started.
 - No agent and no terminal gets `TALIA_AGENT_SCOPES`, in a scope or not: a talia started there has it off.
 - Every scope has a description (`talia-claude`). Without one `systemd-run` puts the whole command line there and
   systemd writes it to the journal; Claude's has the user's settings in it, with any key in their `env`.
@@ -112,7 +117,8 @@ arguments, and the scripts not called; `talia-host` then reads the agents from t
 
 ## To try on a real systemd
 
-`docs/design/agent-scopes-trial.md` has the steps.
+`docs/design/agent-scopes-trial.md` has the steps and what was seen, `crates/talia-service/tests/trial/run-protect`
+does them on a machine to throw away.
 
 ## Another agent
 
