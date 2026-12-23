@@ -268,13 +268,7 @@ fn quoted(look: &Look, one: &Thread) -> Option<El> {
             .gap(10.0)
             .px(8.0)
             .items_center()
-            .child(
-                text(number)
-                    .font(TINY.mono())
-                    .color(look.faint)
-                    .w(28.0)
-                    .flex_none(),
-            )
+            .child(text(number).font(TINY.mono()).color(look.faint).w(28.0))
             .child(
                 text(line.text.clone())
                     .font(TINY.mono())
