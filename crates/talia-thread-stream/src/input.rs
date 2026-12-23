@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 use talia_model::ThreadId;
-use talia_timeline::{SnapshotOptions, WireOptions, policy};
+use talia_timeline::{Fold, SnapshotOptions, WireOptions, policy};
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -30,6 +30,10 @@ pub(crate) struct Input {
     pub accept_pruned_off_window_messages: bool,
     #[serde(default)]
     pub accept_history_gap: bool,
+    #[serde(default)]
+    pub accept_deferred_work: bool,
+    #[serde(default)]
+    pub accept_deferred_turns: bool,
 }
 
 impl Input {
@@ -43,7 +47,7 @@ impl Input {
             user_turn_limit: Some(policy::PAGE.max_user_turns),
             prune_off_window_messages: self.prune(),
             detach_prompt: self.accept_history_gap,
-            fold: None,
+            fold: Fold::asked(self.accept_deferred_work, self.accept_deferred_turns),
         }
     }
 

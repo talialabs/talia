@@ -168,6 +168,9 @@ impl SharedThreads {
             accept_text_deltas: options.text_deltas,
             accept_pruned_off_window_messages: options.prune_off_window_messages,
             accept_history_gap: false,
+            // Upstream sends a linked environment nothing folded.
+            accept_deferred_work: false,
+            accept_deferred_turns: false,
         };
         let id = thread_id.clone();
         let (window, wire) = (input.snapshot_options(), input.wire_options());
