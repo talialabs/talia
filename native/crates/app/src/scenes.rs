@@ -630,6 +630,18 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("unshown", |app| waits_scenes::unshown(app, false)),
     ("unshown-dark", |app| waits_scenes::unshown(app, true)),
+    ("lineage-remote", |app| {
+        forks_scenes::lineage_remote(app, false, "env-reef", "Reef")
+    }),
+    ("lineage-remote-dark", |app| {
+        forks_scenes::lineage_remote(app, true, "env-reef", "Reef")
+    }),
+    ("lineage-remote-away", |app| {
+        forks_scenes::lineage_remote(app, false, "env-cove", "Cove")
+    }),
+    ("lineage-remote-away-dark", |app| {
+        forks_scenes::lineage_remote(app, true, "env-cove", "Cove")
+    }),
     ("lineage", |app| forks_scenes::lineage(app, false)),
     ("lineage-dark", |app| forks_scenes::lineage(app, true)),
     ("lineage-unlisted", |app| {
