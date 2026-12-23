@@ -615,15 +615,9 @@ impl Listing {
                 .map(drop);
         }
 
-        let base = &state["baseRef"];
-        let linear = base["refUpdateRule"]["requiresLinearHistory"] == true;
-        let applied = base["rules"]["nodes"].as_array();
-        let applied = applied.map_or(&[][..], Vec::as_slice);
-        let allowed = allowed_methods(&found, linear, applied);
         // A queue merges its own way.
         let wanted = wanted.filter(|_| !queued);
-        let branch = state["baseRefName"].as_str().unwrap_or_default();
-        let method = chosen_method(&allowed, wanted, branch)?;
+        let method = self.landing_method(target, &found, wanted).await?;
         // The message without agents' credits, and the head it was written of.
         let mut body = None;
         let mut written_of = None;
@@ -659,6 +653,31 @@ impl Listing {
         self.send(target, name, json!({ "input": merge }))
             .await
             .map(drop)
+    }
+
+    /// The method `found`'s merge is made with, by every rule of the branch it
+    /// lands on: for a layer of a stack the one under the whole stack.
+    pub(crate) async fn landing_method(
+        &self,
+        target: &Target<'_>,
+        found: &Value,
+        wanted: Option<&str>,
+    ) -> Result<&'static str, Refused> {
+        let rules = self.merge_rules(&target.repository, found, true).await;
+        let rules = rules.map_err(|failure| {
+            let mut wire = failure.wire();
+            if wire["_tag"] == "PullRequestOperationError" {
+                wire["operation"] = json!(target.operation);
+            }
+            Refused(wire)
+        })?;
+        let applied = rules["rules"].as_array().map_or(&[][..], Vec::as_slice);
+        let linear = rules["requiresLinearHistory"] == true;
+        let allowed = allowed_methods(&rules, linear, applied);
+        let pr = &found["pullRequest"];
+        let base = pr["baseRefName"].as_str().unwrap_or_default();
+        let branch = pr["stack"]["baseRefName"].as_str().unwrap_or(base);
+        chosen_method(&allowed, wanted, branch)
     }
 
     async fn delete_branch(&self, target: &Target<'_>) -> Result<(), Refused> {

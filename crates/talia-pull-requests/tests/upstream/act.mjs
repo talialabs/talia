@@ -159,6 +159,16 @@ const cases = [
   ["auto-merge where GitHub has no ref for the head", action("enable-auto-merge", { mergeMethod: "merge" }), github({ pull: { ...uncompared, mergeStateStatus: "BLOCKED" }, problems: [noRef] })],
   ["updated where GitHub has no ref for the head", action("update-branch"), github({ pull: uncompared, problems: [noRef] })],
   ["another problem beside the missing ref", action("merge"), github({ pull: uncompared, problems: [noRef, { type: "FORBIDDEN", path: ["repository", "autoMergeAllowed"], message: "Resource not accessible by integration" }] })],
+  ["a layer merged alone takes the rules under its stack", action("merge"), github({ pull: layer, replies: { PullRequestBaseMergeRules: branchRules(rules([squashOnly])) } })],
+  ["a method the branch under the stack refuses", action("merge", { mergeMethod: "merge" }), github({ pull: layer, replies: { PullRequestBaseMergeRules: branchRules(rules([squashOnly])) } })],
+  [
+    "the rules of a second page hold",
+    action("merge"),
+    github({
+      pull: { baseRef: { compare: { behindBy: 2 }, rules: rules([], "page-2"), refUpdateRule: null } },
+      replies: { PullRequestBaseMergeRules: branchRules(rules([squashOnly])) },
+    }),
+  ],
   ["refused without write access", action("merge"), github({ repo: { viewerPermission: "READ" } })],
   ["refused by GitHub", action("close"), github({ fail: { ClosePullRequest: "Pull request is already closed" } })],
   ["a comment", ["comment", { body: "Looks good to me." }], github()],

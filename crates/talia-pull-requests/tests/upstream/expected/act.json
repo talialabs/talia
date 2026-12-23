@@ -5385,6 +5385,778 @@
   }
  },
  {
+  "name": "a layer merged alone takes the rules under its stack",
+  "method": "runAction",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "action": "merge"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ViewerPermissions($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){autoMergeAllowed viewerPermission pullRequest(number:$number){viewerCanUpdate viewerDidAuthor headRepository{viewerPermission}}}}",
+      "operationName": "ViewerPermissions",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": false,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "id": "PR_7",
+         "number": 7,
+         "state": "OPEN",
+         "isDraft": false,
+         "headRefOid": "1111111111111111111111111111111111111111",
+         "headRefName": "feature/one",
+         "baseRefName": "feature/zero",
+         "mergeStateStatus": "CLEAN",
+         "isMergeQueueEnabled": false,
+         "isInMergeQueue": false,
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "viewerCanUpdateBranch": true,
+         "headRef": {
+          "id": "ref-1"
+         },
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "ADMIN"
+         },
+         "stack": {
+          "baseRefName": "main"
+         },
+         "baseRef": {
+          "compare": {
+           "behindBy": 2
+          },
+          "rules": {
+           "nodes": [],
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+           }
+          },
+          "refUpdateRule": null
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestActionState($owner:String!$name:String!$number:Int!$headRef:String!$branchRules:Boolean!){rateLimit{cost} repository(owner:$owner name:$name){...RepositoryMergeMethods autoMergeAllowed pullRequest(number:$number){...PullRequestActionFields stack@include(if:$branchRules){baseRefName}baseRef{compare(headRef:$headRef){behindBy}rules(first:100)@include(if:$branchRules){...PullRequestMergeRules}...PullRequestLinearHistory@include(if:$branchRules)}}}}fragment RepositoryMergeMethods on Repository{mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed}fragment PullRequestActionFields on PullRequest{id headRefOid baseRefName isMergeQueueEnabled isInMergeQueue mergeStateStatus}fragment PullRequestMergeRules on RepositoryRuleConnection{nodes{type parameters{__typename...on PullRequestParameters{allowedMergeMethods}}}pageInfo{hasNextPage endCursor}}fragment PullRequestLinearHistory on Ref{refUpdateRule{requiresLinearHistory}}",
+      "operationName": "PullRequestActionState",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "headRef": "refs/pull/7/head",
+       "branchRules": true
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": false,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "id": "PR_7",
+         "number": 7,
+         "state": "OPEN",
+         "isDraft": false,
+         "headRefOid": "1111111111111111111111111111111111111111",
+         "headRefName": "feature/one",
+         "baseRefName": "feature/zero",
+         "mergeStateStatus": "CLEAN",
+         "isMergeQueueEnabled": false,
+         "isInMergeQueue": false,
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "viewerCanUpdateBranch": true,
+         "headRef": {
+          "id": "ref-1"
+         },
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "ADMIN"
+         },
+         "stack": {
+          "baseRefName": "main"
+         },
+         "baseRef": {
+          "compare": {
+           "behindBy": 2
+          },
+          "rules": {
+           "nodes": [],
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+           }
+          },
+          "refUpdateRule": null
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestBaseMergeRules($owner:String!$name:String!$ref:String!$after:String){rateLimit{cost} repository(owner:$owner name:$name){...RepositoryMergeMethods ref(qualifiedName:$ref){...PullRequestLinearHistory rules(first:100 after:$after){...PullRequestMergeRules}}}}fragment RepositoryMergeMethods on Repository{mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed}fragment PullRequestLinearHistory on Ref{refUpdateRule{requiresLinearHistory}}fragment PullRequestMergeRules on RepositoryRuleConnection{nodes{type parameters{__typename...on PullRequestParameters{allowedMergeMethods}}}pageInfo{hasNextPage endCursor}}",
+      "operationName": "PullRequestBaseMergeRules",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "ref": "refs/heads/main",
+       "after": null
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": false,
+        "ref": {
+         "refUpdateRule": null,
+         "rules": {
+          "nodes": [
+           {
+            "type": "PULL_REQUEST",
+            "parameters": {
+             "__typename": "PullRequestParameters",
+             "allowedMergeMethods": [
+              "SQUASH"
+             ]
+            }
+           }
+          ],
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "mutation MergePullRequest($input:MergePullRequestInput!){mergePullRequest(input:$input){pullRequest{...PullRequestActionSummary}}}fragment PullRequestActionSummary on PullRequest{number title url headRefName baseRefName state isDraft updatedAt mergedAt closedAt headRefOid author{__typename login avatarUrl...on User{name}}autoMergeRequest{mergeMethod}isInMergeQueue mergeQueueEntry{state position}}",
+      "operationName": "MergePullRequest",
+      "variables": {
+       "input": {
+        "mergeMethod": "SQUASH",
+        "pullRequestId": "PR_7"
+       }
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "mergePullRequest": null
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSummaryWithStacks($_0_owner:String!$_0_name:String!$_0_number:Int!){rateLimit{cost} _0_repository:repository(owner:$_0_owner name:$_0_name){pullRequest(number:$_0_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}}fragment PullRequestSummaryFields on PullRequest{number title url state isDraft mergeable reviewDecision additions deletions changedFiles updatedAt mergedAt closedAt headRefName baseRefName author{__typename login avatarUrl...on User{name}}latestReviews(first:20){nodes{state isMinimized author{__typename login}}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}",
+      "operationName": "PullRequestSummaryWithStacks",
+      "variables": {
+       "_0_owner": "Acme",
+       "_0_name": "App",
+       "_0_number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "_0_repository": {
+        "pullRequest": {
+         "number": 7,
+         "title": "Add the thing",
+         "url": "https://github.com/Acme/App/pull/7",
+         "state": "MERGED",
+         "isDraft": false,
+         "mergeable": "UNKNOWN",
+         "reviewDecision": null,
+         "additions": 1,
+         "deletions": 1,
+         "changedFiles": 1,
+         "updatedAt": "2026-01-03T00:00:00Z",
+         "mergedAt": "2026-01-03T00:00:00Z",
+         "closedAt": "2026-01-03T00:00:00Z",
+         "headRefName": "feature/one",
+         "baseRefName": "main",
+         "author": null,
+         "latestReviews": {
+          "nodes": []
+         },
+         "commits": {
+          "nodes": []
+         },
+         "stack": null,
+         "stackEntry": null
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": null
+  }
+ },
+ {
+  "name": "a method the branch under the stack refuses",
+  "method": "runAction",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "action": "merge",
+   "mergeMethod": "merge"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ViewerPermissions($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){autoMergeAllowed viewerPermission pullRequest(number:$number){viewerCanUpdate viewerDidAuthor headRepository{viewerPermission}}}}",
+      "operationName": "ViewerPermissions",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": false,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "id": "PR_7",
+         "number": 7,
+         "state": "OPEN",
+         "isDraft": false,
+         "headRefOid": "1111111111111111111111111111111111111111",
+         "headRefName": "feature/one",
+         "baseRefName": "feature/zero",
+         "mergeStateStatus": "CLEAN",
+         "isMergeQueueEnabled": false,
+         "isInMergeQueue": false,
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "viewerCanUpdateBranch": true,
+         "headRef": {
+          "id": "ref-1"
+         },
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "ADMIN"
+         },
+         "stack": {
+          "baseRefName": "main"
+         },
+         "baseRef": {
+          "compare": {
+           "behindBy": 2
+          },
+          "rules": {
+           "nodes": [],
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+           }
+          },
+          "refUpdateRule": null
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestActionState($owner:String!$name:String!$number:Int!$headRef:String!$branchRules:Boolean!){rateLimit{cost} repository(owner:$owner name:$name){...RepositoryMergeMethods autoMergeAllowed pullRequest(number:$number){...PullRequestActionFields stack@include(if:$branchRules){baseRefName}baseRef{compare(headRef:$headRef){behindBy}rules(first:100)@include(if:$branchRules){...PullRequestMergeRules}...PullRequestLinearHistory@include(if:$branchRules)}}}}fragment RepositoryMergeMethods on Repository{mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed}fragment PullRequestActionFields on PullRequest{id headRefOid baseRefName isMergeQueueEnabled isInMergeQueue mergeStateStatus}fragment PullRequestMergeRules on RepositoryRuleConnection{nodes{type parameters{__typename...on PullRequestParameters{allowedMergeMethods}}}pageInfo{hasNextPage endCursor}}fragment PullRequestLinearHistory on Ref{refUpdateRule{requiresLinearHistory}}",
+      "operationName": "PullRequestActionState",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "headRef": "refs/pull/7/head",
+       "branchRules": true
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": false,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "id": "PR_7",
+         "number": 7,
+         "state": "OPEN",
+         "isDraft": false,
+         "headRefOid": "1111111111111111111111111111111111111111",
+         "headRefName": "feature/one",
+         "baseRefName": "feature/zero",
+         "mergeStateStatus": "CLEAN",
+         "isMergeQueueEnabled": false,
+         "isInMergeQueue": false,
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "viewerCanUpdateBranch": true,
+         "headRef": {
+          "id": "ref-1"
+         },
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "ADMIN"
+         },
+         "stack": {
+          "baseRefName": "main"
+         },
+         "baseRef": {
+          "compare": {
+           "behindBy": 2
+          },
+          "rules": {
+           "nodes": [],
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+           }
+          },
+          "refUpdateRule": null
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestBaseMergeRules($owner:String!$name:String!$ref:String!$after:String){rateLimit{cost} repository(owner:$owner name:$name){...RepositoryMergeMethods ref(qualifiedName:$ref){...PullRequestLinearHistory rules(first:100 after:$after){...PullRequestMergeRules}}}}fragment RepositoryMergeMethods on Repository{mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed}fragment PullRequestLinearHistory on Ref{refUpdateRule{requiresLinearHistory}}fragment PullRequestMergeRules on RepositoryRuleConnection{nodes{type parameters{__typename...on PullRequestParameters{allowedMergeMethods}}}pageInfo{hasNextPage endCursor}}",
+      "operationName": "PullRequestBaseMergeRules",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "ref": "refs/heads/main",
+       "after": null
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": false,
+        "ref": {
+         "refUpdateRule": null,
+         "rules": {
+          "nodes": [
+           {
+            "type": "PULL_REQUEST",
+            "parameters": {
+             "__typename": "PullRequestParameters",
+             "allowedMergeMethods": [
+              "SQUASH"
+             ]
+            }
+           }
+          ],
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "runAction",
+    "detail": "The merge merge method is unavailable for main. Allowed methods: squash."
+   }
+  }
+ },
+ {
+  "name": "the rules of a second page hold",
+  "method": "runAction",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "action": "merge"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ViewerPermissions($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){autoMergeAllowed viewerPermission pullRequest(number:$number){viewerCanUpdate viewerDidAuthor headRepository{viewerPermission}}}}",
+      "operationName": "ViewerPermissions",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": false,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "id": "PR_7",
+         "number": 7,
+         "state": "OPEN",
+         "isDraft": false,
+         "headRefOid": "1111111111111111111111111111111111111111",
+         "headRefName": "feature/one",
+         "baseRefName": "main",
+         "mergeStateStatus": "CLEAN",
+         "isMergeQueueEnabled": false,
+         "isInMergeQueue": false,
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "viewerCanUpdateBranch": true,
+         "headRef": {
+          "id": "ref-1"
+         },
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "ADMIN"
+         },
+         "stack": null,
+         "baseRef": {
+          "compare": {
+           "behindBy": 2
+          },
+          "rules": {
+           "nodes": [],
+           "pageInfo": {
+            "hasNextPage": true,
+            "endCursor": "page-2"
+           }
+          },
+          "refUpdateRule": null
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestActionState($owner:String!$name:String!$number:Int!$headRef:String!$branchRules:Boolean!){rateLimit{cost} repository(owner:$owner name:$name){...RepositoryMergeMethods autoMergeAllowed pullRequest(number:$number){...PullRequestActionFields stack@include(if:$branchRules){baseRefName}baseRef{compare(headRef:$headRef){behindBy}rules(first:100)@include(if:$branchRules){...PullRequestMergeRules}...PullRequestLinearHistory@include(if:$branchRules)}}}}fragment RepositoryMergeMethods on Repository{mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed}fragment PullRequestActionFields on PullRequest{id headRefOid baseRefName isMergeQueueEnabled isInMergeQueue mergeStateStatus}fragment PullRequestMergeRules on RepositoryRuleConnection{nodes{type parameters{__typename...on PullRequestParameters{allowedMergeMethods}}}pageInfo{hasNextPage endCursor}}fragment PullRequestLinearHistory on Ref{refUpdateRule{requiresLinearHistory}}",
+      "operationName": "PullRequestActionState",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "headRef": "refs/pull/7/head",
+       "branchRules": true
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": false,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "id": "PR_7",
+         "number": 7,
+         "state": "OPEN",
+         "isDraft": false,
+         "headRefOid": "1111111111111111111111111111111111111111",
+         "headRefName": "feature/one",
+         "baseRefName": "main",
+         "mergeStateStatus": "CLEAN",
+         "isMergeQueueEnabled": false,
+         "isInMergeQueue": false,
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "viewerCanUpdateBranch": true,
+         "headRef": {
+          "id": "ref-1"
+         },
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "ADMIN"
+         },
+         "stack": null,
+         "baseRef": {
+          "compare": {
+           "behindBy": 2
+          },
+          "rules": {
+           "nodes": [],
+           "pageInfo": {
+            "hasNextPage": true,
+            "endCursor": "page-2"
+           }
+          },
+          "refUpdateRule": null
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestBaseMergeRules($owner:String!$name:String!$ref:String!$after:String){rateLimit{cost} repository(owner:$owner name:$name){...RepositoryMergeMethods ref(qualifiedName:$ref){...PullRequestLinearHistory rules(first:100 after:$after){...PullRequestMergeRules}}}}fragment RepositoryMergeMethods on Repository{mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed}fragment PullRequestLinearHistory on Ref{refUpdateRule{requiresLinearHistory}}fragment PullRequestMergeRules on RepositoryRuleConnection{nodes{type parameters{__typename...on PullRequestParameters{allowedMergeMethods}}}pageInfo{hasNextPage endCursor}}",
+      "operationName": "PullRequestBaseMergeRules",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "ref": "refs/heads/main",
+       "after": "page-2"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": false,
+        "ref": {
+         "refUpdateRule": null,
+         "rules": {
+          "nodes": [
+           {
+            "type": "PULL_REQUEST",
+            "parameters": {
+             "__typename": "PullRequestParameters",
+             "allowedMergeMethods": [
+              "SQUASH"
+             ]
+            }
+           }
+          ],
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "mutation MergePullRequest($input:MergePullRequestInput!){mergePullRequest(input:$input){pullRequest{...PullRequestActionSummary}}}fragment PullRequestActionSummary on PullRequest{number title url headRefName baseRefName state isDraft updatedAt mergedAt closedAt headRefOid author{__typename login avatarUrl...on User{name}}autoMergeRequest{mergeMethod}isInMergeQueue mergeQueueEntry{state position}}",
+      "operationName": "MergePullRequest",
+      "variables": {
+       "input": {
+        "mergeMethod": "SQUASH",
+        "pullRequestId": "PR_7"
+       }
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "mergePullRequest": null
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSummaryWithStacks($_0_owner:String!$_0_name:String!$_0_number:Int!){rateLimit{cost} _0_repository:repository(owner:$_0_owner name:$_0_name){pullRequest(number:$_0_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}}fragment PullRequestSummaryFields on PullRequest{number title url state isDraft mergeable reviewDecision additions deletions changedFiles updatedAt mergedAt closedAt headRefName baseRefName author{__typename login avatarUrl...on User{name}}latestReviews(first:20){nodes{state isMinimized author{__typename login}}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}",
+      "operationName": "PullRequestSummaryWithStacks",
+      "variables": {
+       "_0_owner": "Acme",
+       "_0_name": "App",
+       "_0_number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "_0_repository": {
+        "pullRequest": {
+         "number": 7,
+         "title": "Add the thing",
+         "url": "https://github.com/Acme/App/pull/7",
+         "state": "MERGED",
+         "isDraft": false,
+         "mergeable": "UNKNOWN",
+         "reviewDecision": null,
+         "additions": 1,
+         "deletions": 1,
+         "changedFiles": 1,
+         "updatedAt": "2026-01-03T00:00:00Z",
+         "mergedAt": "2026-01-03T00:00:00Z",
+         "closedAt": "2026-01-03T00:00:00Z",
+         "headRefName": "feature/one",
+         "baseRefName": "main",
+         "author": null,
+         "latestReviews": {
+          "nodes": []
+         },
+         "commits": {
+          "nodes": []
+         },
+         "stack": null,
+         "stackEntry": null
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": null
+  }
+ },
+ {
   "name": "refused without write access",
   "method": "runAction",
   "input": {
