@@ -480,6 +480,22 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   so ask first and send once), own model prices, several environments, keeping
   the chosen period, metric and left-out providers across starts.
 
+## Provider instances
+
+- Settings, Providers adds an instance in the web app's three steps, edits the
+  shown one (name, colour, its driver's settings, variables) and removes or
+  resets it after a question (`app/providers.rs`, `providers_view.rs`; the
+  drivers and their fields are a table in `client/src/providers.rs`). A test
+  adds a second Claude account with a secret variable to a real server and runs
+  a turn on it.
+- A typed secret is in its secure field, then in one `Call` marked `private()`
+  (not printed). The app keeps the redacted entry until the answer, and shows
+  its own words when a refusal repeats a secret. A secret is saved by Return or
+  "Save", never by leaving its field as the web app does.
+- Not built here: the models list and own models, models for titles, install
+  and update, the ACP Registry, choosing a secret provider (a reference is shown
+  and kept), managed Codex, per-project overrides.
+
 ## Keys, notifications, "looked at"
 
 - The thread keys (`client/src/keyboard.rs`) read the server's `keybindings`, so

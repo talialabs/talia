@@ -207,6 +207,7 @@ impl Main {
         self.close_menu();
         self.sync_sign_in();
         self.sync_scheduled();
+        self.sync_providers();
         self.sync_archive();
     }
 
@@ -217,6 +218,7 @@ impl Main {
         self.settings.choosing = None;
         self.close_sign_in();
         self.sync_scheduled();
+        self.sync_providers();
         self.sync_archive();
     }
 
@@ -243,6 +245,16 @@ impl Main {
         self.settings.problem = Some(why);
     }
 
+    /// Before a change is sent: what the last one could not do is no longer said.
+    pub(super) fn settings_trying(&mut self) {
+        self.settings.problem = None;
+    }
+
+    /// The shown provider is gone.
+    pub(super) fn forget_provider(&mut self) {
+        self.settings.provider = None;
+    }
+
     #[must_use]
     pub fn server_config(&self) -> &Config {
         &self.settings.config
@@ -256,6 +268,7 @@ impl Main {
     pub fn show_provider(&mut self, instance: &str) {
         self.settings.provider = Some(instance.to_owned());
         self.sync_sign_in();
+        self.sync_providers();
     }
 
     /// The provider whose state the page shows: the chosen one, else the first.
@@ -287,11 +300,6 @@ impl Main {
         });
     }
 
-    pub fn enable_provider(&mut self, instance: &str, driver: &str, on: bool) {
-        let payload = settings::enable(&self.settings.config, instance, driver, on);
-        self.change_settings(payload);
-    }
-
     /// Follows the server's configuration from now on: every new connection asks again.
     pub fn watch_config(&mut self) {
         let follow = Follow::always(settings::SUBSCRIBE, settings::subscribe());
@@ -318,6 +326,7 @@ impl Main {
             self.sync_sign_in();
             // What a provider can do decides which messages have the button to edit them.
             self.refold();
+            self.sync_providers();
             self.sync_browser();
             self.usage_settings_arrived();
             self.follow_action_form();
