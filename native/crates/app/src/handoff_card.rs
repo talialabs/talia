@@ -87,8 +87,8 @@ fn first_message(look: &Look, message: Option<&str>) -> El {
         .children(message)
 }
 
-/// Which project there the work goes into when the agent named one, open to a change. The web
-/// app shows less, since the server takes the agent's choice as it is.
+/// Which project there the work goes into where none has to be chosen, open to a change. The web
+/// app shows less, since it takes the agent's or the server's choice as it is.
 fn named_project(item: &str, form: &Form, around: &Around, off: bool, look: &Look) -> Option<El> {
     if form.needs_project() {
         return None;
@@ -100,10 +100,10 @@ fn named_project(item: &str, form: &Form, around: &Around, off: bool, look: &Loo
         || format!("the project with the id {current}"),
         |one| format!("the project {} ({})", one.title, one.workspace_root),
     );
-    let who = if form.changed() {
-        ""
-    } else {
-        ", chosen by the agent"
+    let who = match () {
+        () if form.changed() => "",
+        () if form.agents() => ", chosen by the agent",
+        () => ", found there by the same repository",
     };
     let said = format!("Into {what}{who}");
     let other = projects.iter().any(|one| one.id != current);

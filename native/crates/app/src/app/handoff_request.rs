@@ -13,6 +13,8 @@ use super::notices::Notice;
 use crate::app::{App, Main, Pane, second_machine};
 
 const UNANSWERED: &str = "The server did not answer. Try again.";
+/// Of an answer that was sent and never answered itself.
+const MAYBE: &str = "It may have been done. Look at the thread once connected.";
 
 /// What goes on for a card whatever thread is on the screen.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -118,16 +120,27 @@ impl Form {
                 .is_some_and(|one| one.project_selection_required)
     }
 
-    /// The project "Move" names where none has to be chosen: the user's, else the agent's.
+    /// The project "Move" names where none has to be chosen: the user's, else the agent's, else
+    /// the one the server found there.
     #[must_use]
     pub fn named(&self) -> Option<&str> {
-        self.project.as_deref().or_else(|| self.suggested())
+        { self.project.as_deref() }
+            .or_else(|| self.suggested())
+            .or_else(|| self.found())
     }
 
-    /// The user chose the project, not the agent.
+    /// The project the server found there by the same repository.
+    fn found(&self) -> Option<&str> {
+        let target = self.target()?;
+        let found = target.project_id.as_deref();
+        found.filter(|_| !target.project_selection_required)
+    }
+
+    /// The user chose the project, not the agent or the server.
     #[must_use]
     pub fn changed(&self) -> bool {
-        self.project.is_some() && self.project.as_deref() != self.suggested()
+        let own = self.suggested().or_else(|| self.found());
+        self.project.is_some() && self.project.as_deref() != own
     }
 
     /// The projects of the machine the card is on: what the server offers, then what this app
@@ -147,6 +160,12 @@ impl Form {
             }
         }
         found
+    }
+
+    /// The agent named the project, on this machine.
+    #[must_use]
+    pub fn agents(&self) -> bool {
+        self.suggested().is_some()
     }
 
     /// The project chosen for the machine the card is on.
@@ -409,6 +428,19 @@ impl Main {
         self.answer_card(item, &thread, call);
     }
 
+    /// A pane shows the ask answered or withdrawn. One that no pane shows may still be open, and
+    /// the server has the say.
+    pub(super) fn card_closed(&mut self, item: &str) -> bool {
+        let mut closed = false;
+        self.each_pane(|pane| {
+            closed |= pane.card_items().into_iter().flatten().any(|one| {
+                let pending = |asked: &Asked| asked.state == handoff::State::Pending;
+                one.id == item && matches!(&one.kind, Kind::Handoff(asked) if !pending(asked))
+            });
+        });
+        closed
+    }
+
     /// Sends an answer once. What is wrong with it is also a notice, for a card out of sight.
     pub(super) fn answer_card(&mut self, item: &str, thread: &str, call: Call) {
         self.hold_card(item, thread, Some(Held::Sent));
@@ -421,11 +453,13 @@ impl Main {
         self.call(call, move |main, answer| {
             let failed = answer.err().map(|refusal| {
                 let lost = refusal.tag == NOT_REACHED && !refusal.never_sent();
-                let words = told(refusal);
+                let words = match () {
+                    () if lost => MAYBE.to_owned(),
+                    () => told(refusal),
+                };
                 let title = main.named_thread(&thread);
                 let notice = if lost {
-                    Notice::warning(format!("No answer about moving {title}"))
-                        .text("It may have been done. Look at the thread once connected.")
+                    Notice::warning(format!("No answer about moving {title}")).text(words.clone())
                 } else {
                     Notice::error(format!("Could not {what} {title}")).text(words.clone())
                 };

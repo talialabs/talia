@@ -6,7 +6,7 @@ use talia_native::app::App;
 use talia_native::{SIZE, host_with};
 use talia_native_client::handoff_request::{CANCEL, State};
 use talia_native_client::thread::Kind;
-use talia_native_client::{NOT_REACHED, Refusal, Store};
+use talia_native_client::{NOT_CONNECTED, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::mcp_sign_in::{heard, on_screen, press, sent};
@@ -46,12 +46,21 @@ fn a_move_names_the_machine_and_project_and_a_lost_answer_is_no_refusal() {
         text: "socket closed".to_owned(),
     };
     heard(&mut runtime, START, Err(lost));
-    assert!(on_screen(&runtime, UNANSWERED));
+    assert!(on_screen(&runtime, "It may have been done."));
+    assert!(!on_screen(&runtime, "Try again."));
     assert!(!on_screen(&runtime, "socket closed"));
+    // Only what was never sent is to be tried again.
+    press(&mut runtime, "Not now");
+    let unsent = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: NOT_CONNECTED.to_owned(),
+    };
+    heard(&mut runtime, CANCEL, Err(unsent));
+    assert!(on_screen(&runtime, UNANSWERED));
     press(&mut runtime, "Not now");
     let calls = sent(&runtime, CANCEL);
-    assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].1, json!({"threadId": "t1", "turnItemId": "waits"}));
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[1].1, json!({"threadId": "t1", "turnItemId": "waits"}));
 }
 
 fn refused(runtime: &mut Runtime<App>, words: &str) {

@@ -600,7 +600,22 @@ impl App {
         }
     }
 
+    /// The ask a job's move answers is no longer open: nothing more is done for it.
+    fn withdrawn(&mut self, job: &Job) -> bool {
+        let Some(Then::Card { item, .. }) = &job.then else {
+            return false;
+        };
+        let source = self.screen_of_mut(&job.source);
+        source.is_some_and(|main| main.card_closed(item))
+    }
+
     fn start_clone(&mut self, job: &mut Job) -> Step {
+        if self.withdrawn(job) {
+            let about = format!("Did not add “{}” to {}", job.title, job.label);
+            let words = "The request to move is no longer open. Nothing was cloned.";
+            self.give_up(job, &about, words);
+            return Step::Over;
+        }
         let now = self.time();
         let number = job.number;
         let project = talia_native_client::new_id("project");
@@ -664,6 +679,8 @@ impl App {
                 && main.view.shell.loaded
                 && !main.view.shell.copied;
             if !heard {
+                // The time runs again once it can be asked; a wake in the past would spin.
+                *gone = None;
                 return Step::Wait;
             }
             let mut projects = main.view.shell.projects.iter();
@@ -757,6 +774,11 @@ impl App {
             let about = format!("Could not copy {count} {files} to {}", job.label);
             self.say_adding(Notice::error(about).text(words.clone()).stays());
         }
+        let withdrawn = self.withdrawn(job);
+        if withdrawn && !stays {
+            let words = "The request to move is no longer open. The thread stayed here.";
+            self.say_adding(Notice::info(words).stays());
+        }
         let target = job.target.clone();
         let project = job.project.clone();
         let Some(main) = self.screen_of_mut(&job.source) else {
@@ -766,6 +788,9 @@ impl App {
         match &job.then {
             Some(Then::Move { thread }) if !stays => {
                 main.move_to(thread, &target, &job.label, Some(&project));
+            }
+            Some(Then::Card { item, thread }) if withdrawn => {
+                main.hold_card(item, thread, None);
             }
             Some(Then::Card { item, thread }) if !stays => {
                 let call = handoff_request::start(thread, item, &target, Some(&project));
@@ -894,6 +919,21 @@ mod tests {
     }
 
     #[test]
+    fn an_ask_that_was_answered_meanwhile_gets_no_clone_and_no_move() {
+        let then = Then::Card {
+            item: "declined".into(),
+            thread: "t1".into(),
+        };
+        let (mut app, mut job) = waiting("talia-native-add-closed", Some(then));
+        app.finish(&job);
+        assert!(matches!(app.start_clone(&mut job), Step::Over));
+        let main = app.main().expect("the screen");
+        assert_eq!(sent(main, "threadHandoff.start"), 0);
+        let there = app.machines.parked_main("env-reef").expect("Reef");
+        assert_eq!(sent(there, "projects.clone"), 0);
+    }
+
+    #[test]
     fn a_clone_that_left_the_list_during_a_break_is_judged_by_its_project() {
         let (mut app, mut job) = waiting("talia-native-add-break", None);
         assert!(matches!(app.watch_clone(&mut job, "About"), Step::Wait));
@@ -910,6 +950,17 @@ mod tests {
         app.second.jobs.push(job);
         assert_eq!(app.adding_due(), Some(NAMING));
         let mut job = app.second.jobs.pop().expect("the job");
+        // Another break: nothing to wake for until it can be asked again.
+        let there = app.machines.parked_main("env-reef").expect("Reef");
+        there.handoff.connections = 2;
+        app.second.jobs.push(job);
+        app.step_adding();
+        assert_eq!(app.adding_due(), None);
+        let there = app.machines.parked_main("env-reef").expect("Reef");
+        there.cloned(&[serde_json::json!([])]);
+        app.step_adding();
+        assert_eq!(app.adding_due(), Some(NAMING));
+        job = app.second.jobs.pop().expect("the job");
         app.clock = || NAMING;
         assert!(matches!(app.watch_clone(&mut job, "About"), Step::Over));
     }
