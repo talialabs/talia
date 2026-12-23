@@ -973,9 +973,10 @@ impl Main {
             return false;
         };
         let news = client.news();
-        let events: Vec<_> = std::iter::from_fn(|| client.event()).collect();
+        let mut events: Vec<_> = std::iter::from_fn(|| client.event()).collect();
         let changed = news.is_some() || !events.is_empty();
         if let Some(view) = news {
+            events = self.hear_refused(&view, events);
             self.show_at_once(view);
         }
         for event in events {

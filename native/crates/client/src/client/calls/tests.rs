@@ -65,6 +65,7 @@ pub(in crate::client) fn worker() -> (
         run: None,
         commands: Vec::new(),
         followed: Vec::new(),
+        early: None,
         watches: Default::default(),
         dictation: Default::default(),
         reading: Default::default(),
@@ -455,4 +456,59 @@ async fn what_the_actions_send_is_in_the_contracts() {
             break;
         }
     }
+}
+
+/// The answer to the call with this number, and what was answered before it.
+async fn answered(client: &mut crate::client::Client) -> (u64, bool) {
+    loop {
+        match client.next_event().await {
+            Some(Event::Answered { number, answer }) => {
+                return (number, answer.is_err_and(|refusal| refusal.never_sent()));
+            }
+            Some(Event::Streamed { number, news }) => panic!("stream {number}: {news:?}"),
+            _ => {}
+        }
+    }
+}
+
+#[tokio::test]
+async fn restored_reads_wait_for_the_first_attempt_and_changes_do_not() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let session = Session {
+        origin: format!("http://{}", listener.local_addr().unwrap()),
+        environment_id: String::new(),
+        label: String::new(),
+        token: "made-up".into(),
+    };
+    let mut client = crate::client::Client::start(session, || {}).unwrap();
+    // Taken and not answered: the first attempt is under way.
+    let (held_open, _) = listener.accept().await.unwrap();
+    let call = Call::read("server.getConfig", json!({}));
+    client.act(Action::Call { number: 1, call });
+    let call = Call::change("server.updateSettings", json!({}));
+    client.act(Action::Call { number: 2, call });
+    // A stream that stays is kept too, and is not ended.
+    let follow = Follow::always("subscribeTerminalMetadata", json!({}));
+    client.act(Action::Follow { number: 3, follow });
+    assert_eq!(answered(&mut client).await, (2, true));
+    // The attempt fails: what waited is told so.
+    drop(listener);
+    drop(held_open);
+    assert_eq!(answered(&mut client).await, (1, true));
+}
+
+#[tokio::test]
+async fn restored_reads_are_asked_once_when_the_connection_opens() {
+    let (mut worker, _actions, mut said) = worker();
+    let (mut link, mut server) = link().await;
+    let call = Call::read("server.getConfig", json!({}));
+    worker.early = Some(vec![Action::Call { number: 1, call }]);
+    assert!(worker.ask_early(&mut link).await.is_ok());
+    assert!(worker.ask_early(&mut link).await.is_ok());
+    let methods: Vec<String> = (arrived(&mut server).await.into_iter())
+        .map(|(method, _)| method)
+        .collect();
+    assert_eq!(methods, ["server.getConfig"]);
+    assert!(worker.early.is_none());
+    assert!(said.try_recv().is_err());
 }

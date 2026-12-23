@@ -152,6 +152,7 @@ mod real_rows_c;
 mod real_rows_e;
 mod releases;
 mod requests;
+mod restored;
 mod restoring;
 mod rewind;
 mod scheduled;
