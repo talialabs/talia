@@ -1,4 +1,4 @@
-//! From a pull request's page into a thread: a question or an explanation, its checkout, and one
+//! From a pull request's page into a thread: a question or an explanation, and one
 //! remark of its conversation.
 
 use talia_native_client::pull_ask;
@@ -145,20 +145,6 @@ impl Main {
         });
         self.choose_pull_tab(Tab::Guide);
         true
-    }
-
-    /// A new thread on the pull request: the checkout dialog, with its address, asks where.
-    pub fn check_out_pull(&mut self, page: &str) {
-        let Some((project, _)) = self.pull_asked(page) else {
-            return;
-        };
-        let detail = self.pull_page().and_then(|page| page.detail.as_ref());
-        let Some(url) = detail.map(|detail| detail.url.clone()) else {
-            return;
-        };
-        if self.asked_thread(&project).is_some() {
-            self.open_checkout(&url);
-        }
     }
 
     /// "Add to chat" on a remark: the pull request's chip once, then the remark's.

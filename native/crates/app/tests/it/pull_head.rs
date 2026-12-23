@@ -2,7 +2,7 @@
 
 use rune::{Runtime, clipboard};
 use serde_json::{Value, json};
-use talia_native::app::App;
+use talia_native::app::{App, Main};
 use talia_native::app::pages::Page;
 use talia_native::issues_scenes;
 use talia_native::pull_head_scenes::detail;
@@ -12,7 +12,7 @@ use talia_native_client::{NOT_REACHED, Refusal};
 
 use crate::pulls::{asked, press, says};
 use crate::window::main_of;
-use crate::{scene, scene_timed, settle};
+use crate::{beside, scene, scene_timed, settle};
 
 thread_local! {
     static LATER: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
@@ -214,4 +214,66 @@ fn maintainer_edits_are_switched_once_and_go_back_when_refused() {
         sent.last().map(|one| one["maintainerCanModify"].clone()),
         Some(json!(true))
     );
+}
+
+const PREPARE: &str = "git.preparePullRequestThread";
+
+/// An item of the header's menu of more actions.
+fn pick(runtime: &mut Runtime<App>, key: &str) {
+    press(runtime, "pull-more-actions");
+    press(runtime, key);
+}
+
+fn prepared(url: &Value) -> Value {
+    json!({"branch": "work/44", "worktreePath": "/made/up/tree",
+        "pullRequest": {"url": url}, "isOnPullRequestHead": true})
+}
+
+#[test]
+fn fix_findings_checks_the_request_out_and_puts_the_task_into_the_new_thread() {
+    let mut runtime = scene("pull-head");
+    press(&mut runtime, "pull-refresh");
+    reply(&mut runtime, "pullRequests.invalidate", Ok(Value::Null));
+    reply(&mut runtime, "pullRequests.detail", Ok(detail()));
+    reply(&mut runtime, "pullRequests.activity", Ok(talk_activity()));
+    pick(&mut runtime, "pull-fix-findings");
+    let sent = asked(&runtime, PREPARE);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["mode"], "worktree");
+    assert_eq!(sent[0]["reference"], detail()["url"]);
+    assert!(sent[0]["threadId"].is_string());
+    assert!(says(&runtime, "Preparing the pull request checkout..."));
+    reply(&mut runtime, PREPARE, Ok(prepared(&detail()["url"])));
+    let words = beside::talk(&runtime, Main::draft_words);
+    assert!(words.contains("Fix the actionable findings on PR #44"), "{words}");
+    assert!(words.contains("Work in the prepared checkout"), "{words}");
+    assert!(says(&runtime, "Checkout ready"));
+}
+
+#[test]
+fn a_checkout_here_switches_the_repository_and_a_lost_answer_may_have_done_it() {
+    let mut runtime = scene("pull-head");
+    pick(&mut runtime, "pull-checkout-local");
+    let sent = asked(&runtime, PREPARE);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["mode"], "local");
+    assert!(sent[0].get("threadId").is_none());
+    reply(&mut runtime, PREPARE, Err(refusal(NOT_REACHED, "")));
+    assert!(says(&runtime, "No answer came; it may have been done"));
+    assert!(main_of(&runtime).new_draft().is_some());
+}
+
+#[test]
+fn the_menu_copies_the_link_the_number_and_the_checkout_command() {
+    let mut runtime = scene("pull-head");
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    for (key, copied) in [
+        ("pull-copy-link", detail()["url"].as_str().expect("an address").to_owned()),
+        ("pull-copy-number", "#44".to_owned()),
+        ("pull-copy-checkout", "gh pr checkout 44".to_owned()),
+    ] {
+        pick(&mut runtime, key);
+        assert_eq!(board.text().expect("a copy").to_string(), copied, "{key}");
+    }
 }

@@ -337,6 +337,7 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
                 .role("radiogroup")
                 .label("Merge method")
                 .gap(6.0)
+                .flex_wrap()
                 .children(methods.iter().map(|method| {
                     let method = (*method).to_owned();
                     let words = pulls::method_words(&method);

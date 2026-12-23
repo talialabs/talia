@@ -491,6 +491,7 @@ fn lines_are_opened_a_question_asked_and_reviewers_named_on_a_real_server() {
     let sent = real.sent("POST /repos/Acme/App/pulls/7/requested_reviewers");
     assert_eq!(sent["reviewers"], json!(["toucher"]), "{sent}");
 
+    real.press("pull-more-actions");
     real.press("pull-ask-question");
     until(&mut real.runtime, "the question in a thread", |runtime| {
         let words = main_of(runtime).draft_words();
