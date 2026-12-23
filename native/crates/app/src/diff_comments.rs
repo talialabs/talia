@@ -1,19 +1,22 @@
-//! The cards of comments under the lines of the diff, and the tray beneath it
+//! The cards of comments under the lines of the diff and beneath a file, and the diff's tray
 //! (`DiffCommentAnnotation`, `DiffReviewTray`).
 
-use rune::{El, Key, KeyEvent, Tx, col, icon, row, text};
+use rune::{Align, El, Key, KeyEvent, ScrollSpec, Side, Tx, col, el, icon, row, text};
 use rune_kit::diff::Annotation;
 use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
 use serde_json::Value;
-use talia_native_client::review;
+use talia_native_client::review::{self, Record};
 
 use crate::app::review::{WRITING, Writing};
 use crate::app::{App, Main, Screen};
-use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::{composer, icons};
 
 /// The key of the field a comment is written in.
 pub const FIELD: &str = "diff-comment";
+/// The key of the card a chip of the message field opens.
+pub const PEEK: &str = "comment-peek";
+const MONO: rune::TextStyle = TINY.mono().lh(18.0);
 
 fn button(words: &str, variant: ButtonVariant, off: bool) -> Button {
     Button::new(words)
@@ -64,10 +67,13 @@ pub fn card(app: &App, mark: &Annotation, dark: bool) -> El {
             .writing_line_comment()
             .map_or_else(col, |writing| field(look, writing));
     }
-    let Some(record) = main.line_comment(&mark.id) else {
-        return col();
-    };
-    let id = mark.id.clone();
+    main.line_comment(&mark.id)
+        .map_or_else(col, |record| kept(look, record))
+}
+
+/// A comment that is in the message, with its bin.
+fn kept(look: &Look, record: &Record) -> El {
+    let id = record.context_id.clone();
     let delete = row()
         .key(format!("comment-delete:{id}"))
         .role("button")
@@ -84,13 +90,37 @@ pub fn card(app: &App, mark: &Annotation, dark: bool) -> El {
         })
         .child(icon(&icons::TRASH, 13.0).color(look.muted));
     card_of(look)
-        .key(format!("diff-comment:{}", mark.id))
+        .key(format!("diff-comment:{}", record.context_id))
         .child(
             head(look, &record.range_label)
                 .child(col().grow(1.0))
                 .child(delete),
         )
         .child(text(&record.text).font(SMALL).color(look.text).wrap())
+}
+
+/// What stands beneath a file: its comments, and the one being written. The editor has no room
+/// between its lines, so they are not under them.
+pub(crate) fn of_file(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
+    let look = app.look(dark);
+    let kept: Vec<El> = main
+        .file_comments(path)
+        .into_iter()
+        .map(|record| kept(look, record))
+        .collect();
+    let writing = main.writing_line_comment();
+    if kept.is_empty() && writing.is_none() {
+        return None;
+    }
+    Some(
+        col()
+            .key("file-comments")
+            .max_h(260.0)
+            .scroll(ScrollSpec::default())
+            .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+            .children(kept)
+            .children(writing.map(|writing| field(look, writing))),
+    )
 }
 
 fn field(look: &Look, writing: &Writing) -> El {
@@ -169,27 +199,131 @@ fn field(look: &Look, writing: &Writing) -> El {
         .child(foot)
 }
 
+/// What a comment is about: the file, its lines, what it says and the quoted lines
+/// (`UserMessageReviewCommentCard`).
+pub fn details(look: &Look, record: &Record) -> Vec<El> {
+    let mut about = record.range_label.clone();
+    if !record.section_title.is_empty() {
+        about = format!("{about}\n{}", record.section_title);
+    }
+    let path = (!record.file_path.is_empty()).then(|| {
+        text(record.file_path.clone())
+            .font(SMALL_MEDIUM)
+            .color(look.text)
+            .wrap_anywhere()
+    });
+    let about = (!about.is_empty()).then(|| text(about).font(TINY).color(look.muted).wrap());
+    let said = (!record.text.is_empty()).then(|| {
+        text(record.text.clone())
+            .font(SMALL)
+            .color(look.text)
+            .wrap()
+            .selectable(true)
+    });
+    let lines = record.quoted();
+    let quoted = (!lines.is_empty()).then(|| {
+        let lines = lines.into_iter().map(|line| {
+            let colour = match line.sign {
+                '+' => Some(look.added),
+                '-' => Some(look.removed),
+                _ => None,
+            };
+            let number = line.number.map(|number| {
+                col()
+                    .w(34.0)
+                    .items_end()
+                    .child(text(number.to_string()).font(MONO).color(look.faint))
+            });
+            let sign = text(line.sign.to_string())
+                .font(MONO)
+                .color(colour.unwrap_or(look.faint));
+            let words = col().grow(1.0).min_w(0.0).child(
+                text(line.text)
+                    .font(MONO)
+                    .color(look.text)
+                    .wrap_anywhere()
+                    .selectable(true),
+            );
+            let row = row()
+                .gap(8.0)
+                .px(8.0)
+                .children(number)
+                .child(sign)
+                .child(words);
+            match colour {
+                Some(colour) => row.fill(colour.alpha(0.12)),
+                None => row,
+            }
+        });
+        col()
+            .key("quoted")
+            .role("group")
+            .label("Quoted lines")
+            .max_h(256.0)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .py(4.0)
+            .radius(8.0)
+            .fill(look.code)
+            .children(lines)
+    });
+    [path, about, said, quoted].into_iter().flatten().collect()
+}
+
 /// The comments a sent message took along, each in a card of its own.
 pub fn sent(look: &Look, context: &Value) -> Vec<El> {
     let cards = review::sent(context).into_iter().enumerate();
     cards
         .map(|(index, record)| {
-            let said = (!record.text.is_empty())
-                .then(|| text(record.text).font(SMALL).color(look.text).wrap());
             col()
                 .key(format!("sent-comment:{index}"))
                 .role("article")
                 .label(format!("Comment on {}", record.label))
-                .max_w_frac(0.8)
+                .w_frac(0.8)
                 .px(12.0)
                 .py(8.0)
                 .gap(4.0)
                 .radius(10.0)
                 .border(1.0, look.line)
-                .child(text(record.label).font(TINY).color(look.muted))
-                .children(said)
+                .children(details(look, &record))
         })
         .collect()
+}
+
+/// The card of a comment's chip in the message field, over the point it was pressed at.
+pub fn peek(look: &Look, main: &Main) -> Vec<El> {
+    let Some((record, [x, y])) = main.peeked_line_comment() else {
+        return Vec::new();
+    };
+    let close = |app: &mut App, tx: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.quotes.peek = None;
+            tx.focus(composer::FIELD, false);
+        }
+    };
+    let scrim = el()
+        .key("comment-peek-scrim")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .on_press(close);
+    let panel = col()
+        .key(PEEK)
+        .role("dialog")
+        .label(format!("Review comment, {}", record.label))
+        .focusable(true)
+        .anchored_rect([x, y, 0.0, 0.0], Side::Top, Align::Start, 10.0)
+        .w(440.0)
+        .padding(12.0)
+        .gap(6.0)
+        .radius(12.0)
+        .fill(look.raised)
+        .border(1.0, look.edge)
+        .box_shadow(look.raised_shadow)
+        .on_escape(close)
+        .children(details(look, record));
+    vec![scrim, panel]
 }
 
 /// "N comments added to the composer", with "Undo" and "Keep reviewing".

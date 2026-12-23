@@ -5,5 +5,6 @@ mod narrow;
 mod snapshot;
 mod world;
 
+mod carried;
 mod feature;
 mod upstream;

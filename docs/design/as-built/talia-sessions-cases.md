@@ -18,9 +18,9 @@ against what upstream's own manager stored. Test names are those of
 | 9 | keeps a shared session a sibling is busy on | same: `release_after_first_run`, used by `a_refused_turn_does_not_keep_the_session` |
 | 10 | stays live while a second thread attaches | same: replay "a thread joins while the process idles" |
 | 11 | releases an idle session after 2 or 30 minutes | same: replay "idle", "idle, an agent that forgets", "idle, an agent with a time of its own"; with a viewer (repaired) "idle, somebody looks at the thread" and the five beside it |
-| 12 | defers idle release for a background compaction | missing: compaction in the background is not built (T59) |
+| 12 | defers idle release for a background compaction | same: `a_copy_compacted_in_the_background_keeps_the_process`, `a_copy_nobody_takes_holds_its_process_for_four_hours` |
 | 13 | keeps a session while its baseline waits | same: replay "idle after a start that was held", `a_held_turn_keeps_the_session` |
-| 14 | ends event subscriptions on server shutdown | read: talia's streams go silent instead (`a_shutdown_leaves_the_runs_as_they_are`); either way the run records no failure |
+| 14 | ends event subscriptions on server shutdown | differs inside only: talia's streams go silent instead (`a_shutdown_leaves_the_runs_as_they_are`); either way the run records no failure |
 | 15 | drains subscribers when the provider stops | same: `an_agent_that_stops_ends_its_streams_without_an_error` |
 | 16 | sweeps cut-off tool calls once, not once per subscriber | read: `released.rs` sweeps once per thread after the last reader drained |
 | 17 | issues MCP credentials before opening, revokes on close | same: `a_credential_ends_with_the_process` |

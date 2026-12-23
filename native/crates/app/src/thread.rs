@@ -38,6 +38,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .children(
                     { main.thread_row() }
                         .and_then(|row| row.asking.as_ref())
+                        // An approval is answered on its card in this conversation.
+                        .filter(|asking| !asking.approval)
                         .map(|asking| subagent::asks(app.look(dark), asking)),
                 )
                 .child(under(app, main, dark, details, narrow)),
@@ -55,7 +57,7 @@ fn under(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El 
     };
     let listed = main.catalog().model(&row.selection);
     let model = listed.map_or(row.model.as_str(), |model| model.short.as_str());
-    subagent::bar(app.look(dark), model, &row.provider, parent)
+    subagent::bar(app.look(dark), model, &row.provider, Some(parent))
 }
 
 fn conversation(app: &App, main: &Main, dark: bool) -> El {
@@ -148,6 +150,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         root: main.thread_row().map(|row| &*row.root),
         tight,
         pictures: main.sent_pictures(),
+        seen: main.seen(),
         code: &main.code_blocks,
         machines: &app.machines.known,
         links: main,
@@ -158,6 +161,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
     let drawn = (
         main.pictures_arrived(),
         main.code_blocks.version(),
+        main.viewer_version(),
         main.links.stamp(entry.row.key()),
     );
     let deps = (entry.version, dark, now, tight, drawn);

@@ -40,7 +40,10 @@ pub enum ShellItem {
     #[serde(rename = "cursor")]
     Cursor { sequence: i64 },
     #[serde(rename = "project.updated")]
-    ProjectUpdated { sequence: i64, project: Project },
+    ProjectUpdated {
+        sequence: i64,
+        project: Box<Project>,
+    },
     #[serde(rename = "project.removed", rename_all = "camelCase")]
     ProjectRemoved { sequence: i64, project_id: String },
     #[serde(rename = "thread.updated")]
@@ -77,6 +80,11 @@ pub struct ShellSnapshot {
 pub struct Project {
     pub id: String,
     pub title: String,
+    /// The user named it, so it keeps that name among the copies of one repository.
+    #[serde(default)]
+    pub has_custom_title: bool,
+    #[serde(default)]
+    pub updated_at: String,
     #[serde(default)]
     pub workspace_root: String,
     /// Its actions, as the server has them: what is not read here goes back unchanged.
@@ -85,6 +93,24 @@ pub struct Project {
     /// The repository it is a checkout of; the server may say so only later.
     #[serde(default)]
     pub repository_identity: Option<crate::thread_pulls::identity::Identity>,
+    /// It is a project of several: folders in it are tracked, each asked for by
+    /// `workspace.listFolders`.
+    #[serde(default, rename = "trackedFolders", deserialize_with = "any")]
+    pub tracks_folders: bool,
+    /// The user pinned it (the server says when); it is offered first.
+    #[serde(default, rename = "pinnedAt", deserialize_with = "is_said")]
+    pub pinned: bool,
+}
+
+/// Whether a list that may be left out has anything in it.
+fn any<'de, D: serde::Deserializer<'de>>(list: D) -> Result<bool, D::Error> {
+    let list = Option::<Vec<serde::de::IgnoredAny>>::deserialize(list)?;
+    Ok(list.is_some_and(|list| !list.is_empty()))
+}
+
+/// Whether a member that is a value or null is a value.
+fn is_said<'de, D: serde::Deserializer<'de>>(from: D) -> Result<bool, D::Error> {
+    Ok(Option::<serde::de::IgnoredAny>::deserialize(from)?.is_some())
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -498,6 +524,8 @@ pub struct Run {
     pub queue_held: Option<bool>,
     /// Its place among the runs that wait, once one was moved.
     pub queue_position: Option<i64>,
+    /// How its worktree or branch is made before the agent starts, of a run that needs that.
+    pub workspace_preparation: serde_json::Value,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -566,6 +594,8 @@ pub struct TurnItem {
     pub input: Value,
     pub description: Option<String>,
     pub output: Value,
+    /// The picture file a tool looked at.
+    pub viewed_image_path: Option<String>,
     /// The output, or a subagent's result, is not sent until it is asked for.
     pub output_omitted: Option<bool>,
     pub result_omitted: Option<bool>,
@@ -619,6 +649,8 @@ pub struct TurnItem {
     pub linked_sender: Value,
     /// The message started the agent anew.
     pub fresh_context: Option<bool>,
+    /// The message is the script of a workflow, or is said not to be.
+    pub workflow_script: Option<bool>,
     /// An object on an `error` item, words on a card that failed.
     pub failure: Value,
     pub steps: Option<Vec<Step>>,

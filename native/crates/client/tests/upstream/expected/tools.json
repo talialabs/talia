@@ -2214,6 +2214,124 @@
    "off": false
   }
  ],
+ "own": {
+  "settings": {
+   "mcpServers": {
+    "a": {
+     "enabled": true,
+     "transport": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+       "-y",
+       "files"
+      ],
+      "env": [
+       {
+        "name": "DIR",
+        "value": "/srv",
+        "sensitive": false
+       },
+       {
+        "name": "KEY",
+        "value": "",
+        "sensitive": true
+       }
+      ]
+     }
+    }
+   },
+   "projectSettingsOverrides": {
+    "p": {
+     "mcpServers": {
+      "b": {
+       "enabled": true,
+       "transport": {
+        "type": "stdio",
+        "command": "npx",
+        "args": [
+         "-y",
+         "files"
+        ],
+        "env": [
+         {
+          "name": "DIR",
+          "value": "/srv",
+          "sensitive": false
+         },
+         {
+          "name": "KEY",
+          "value": "",
+          "sensitive": true
+         }
+        ]
+       }
+      },
+      "c": {
+       "enabled": false
+      }
+     }
+    },
+    "q": {}
+   }
+  },
+  "ours": [
+   {
+    "name": "a",
+    "ours": true
+   },
+   {
+    "name": "b",
+    "ours": true
+   },
+   {
+    "name": "c",
+    "ours": false
+   },
+   {
+    "name": "d",
+    "ours": false
+   }
+  ],
+  "projects": [
+   {
+    "project": "p",
+    "configs": {
+     "b": {
+      "enabled": true,
+      "transport": {
+       "type": "stdio",
+       "command": "npx",
+       "args": [
+        "-y",
+        "files"
+       ],
+       "env": [
+        {
+         "name": "DIR",
+         "value": "/srv",
+         "sensitive": false
+        },
+        {
+         "name": "KEY",
+         "value": "",
+         "sensitive": true
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "project": "q",
+    "configs": {}
+   },
+   {
+    "project": "r",
+    "configs": {}
+   }
+  ]
+ },
  "list": [
   {
    "name": "s0-00",

@@ -521,12 +521,20 @@ pub(crate) fn right_click(runtime: &mut Runtime<App>, thread: &str) {
 }
 
 /// Presses the entry of the open menu that says `words`.
+fn entries(runtime: &Runtime<App>) -> Vec<String> {
+    let elements = runtime.elements().into_iter();
+    let entries = elements.filter(|one| one.role == "menuitem");
+    entries
+        .filter_map(|one| Some(one.accessible_name?.to_string()))
+        .collect()
+}
+
 pub(crate) fn choose(runtime: &mut Runtime<App>, words: &str) {
     let found = runtime.elements().iter().find_map(|one| {
         let entry = one.role == "menuitem" && one.accessible_name.as_deref() == Some(words);
         entry.then(|| one.path.clone())
     });
-    runtime.click(&found.unwrap_or_else(|| panic!("no entry {words}")));
+    runtime.click(&found.unwrap_or_else(|| panic!("no entry {words} in {:?}", entries(runtime))));
     settle(runtime);
 }
 
