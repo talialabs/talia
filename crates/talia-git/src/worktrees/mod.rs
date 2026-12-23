@@ -346,6 +346,7 @@ impl GitDriver {
         } else {
             self.qualify_branch(cwd, start).await?
         };
+        let note = self.note_of_start(cwd, &start).await?;
         let exec = Exec::new(
             operations.create,
             cwd,
@@ -354,6 +355,9 @@ impl GitDriver {
         .stable()
         .fallback(operations.fallback);
         self.run_git(exec).await?;
+        if let Some(note) = note {
+            self.keep_note(cwd, branch, &note).await?;
+        }
         Ok(())
     }
 
@@ -626,8 +630,12 @@ impl GitDriver {
         };
         // Read before the branch exists, so a missing pattern file leaves nothing.
         let sparse = self.read_sparse_patterns(cwd, &request.ref_name).await?;
-        let lock_reason = match new_branch {
-            Some(_) => {
+        // Upstream locks only what comes with a new branch. A sparse checkout has
+        // neither an index nor a lock of git's between `worktree add` and
+        // `checkout`: without ours, a server killed there leaves what reads as a
+        // person's own `--no-checkout` worktree.
+        let lock_reason = match new_branch.is_some() || sparse.is_some() {
+            true => {
                 let exec = Exec::new(
                     "GitVcsDriver.createWorktree.capabilities",
                     cwd,
@@ -638,7 +646,7 @@ impl GitDriver {
                 (help.stdout.contains("--reason") || help.stderr.contains("--reason"))
                     .then(|| format!("t3-create-{}", self.ids.v4()))
             }
-            None => None,
+            false => None,
         };
         let workers = self
             .read_config(cwd, "checkout.workers")

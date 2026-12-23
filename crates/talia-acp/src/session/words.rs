@@ -56,6 +56,14 @@ impl Own {
         (!text.is_empty()).then(|| text.clone())
     }
 
+    /// Drops what was said, so that a message that comes under an id of
+    /// before begins anew.
+    pub fn forget_words(&mut self) {
+        self.messages.clear();
+        self.held.clear();
+        self.restart();
+    }
+
     /// A new start: what was said before is not its result.
     pub fn restart(&mut self) {
         self.spoke = false;
@@ -269,6 +277,20 @@ impl Own {
                 known.clone_from(&call);
             }
             self.write_call(emit, place, &call, "interrupted");
+        }
+    }
+
+    /// Writes the calls that are still open once more, as its turn is now
+    /// another (`syncNativeChildren`).
+    pub fn show_open_calls(&mut self, emit: &mut Emit<'_>, place: &Place<'_>) {
+        let open: Vec<ToolCall> = self
+            .tools
+            .values()
+            .filter(|(call, _)| matches!(status_name(call.status), "running" | "pending"))
+            .map(|(call, _)| call.clone())
+            .collect();
+        for call in open {
+            self.write_call(emit, place, &call, status_name(call.status));
         }
     }
 
