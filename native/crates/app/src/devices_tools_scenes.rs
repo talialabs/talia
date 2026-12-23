@@ -69,7 +69,7 @@ pub fn phone(app: &mut App, dark: bool) {
         platform: Platform::Ios,
         name: "iPhone 18".into(),
     };
-    main.put_surface(&thread, Surface::Device(Some(tab)), &Surface::Device(None));
+    main.open_surface(Surface::Device(Some(tab)));
     main.sync_devices();
     let mut said = detail();
     said["deviceId"] = json!("PHONE");
