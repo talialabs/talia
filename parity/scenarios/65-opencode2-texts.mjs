@@ -2,7 +2,7 @@
 // session of its own that is refused what it asks to do and is removed again,
 // and what OpenCode was asked for them.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createProject, threadPayload, turnEnds } from "./shared/flows.mjs";
 
@@ -51,6 +51,14 @@ export default {
     await t.connect();
     const projectId = await createProject(t);
     const threadId = t.id("titled");
+    // The folder is held until the title is stored: each event carries the whole
+    // thread, so which of the two comes first shows in both. The wait has an end
+    // of its own, in case no title comes.
+    const titled = join(dirname(t.project), "titled");
+    const hooks = join(t.project, ".git/hooks");
+    mkdirSync(hooks, { recursive: true });
+    const held = `#!/bin/sh\nn=0\nwhile [ ! -e '${titled}' ] && [ $n -lt 200 ]; do sleep 0.05; n=$((n + 1)); done\n`;
+    writeFileSync(join(hooks, "post-checkout"), held, { mode: 0o755 });
     // The turn is held until the title is there, so that their order is one.
     const text = "PARITY WAIT, say hello";
     await t.call("launch", "orchestration.launchThread", {
@@ -68,6 +76,11 @@ export default {
       workspaceStrategy: { type: "worktree", baseRef: "main", branch: "t3/0123abcd" },
       initialMessage: { messageId: t.id("message-titled"), text, attachments: [] },
     });
+    const stored = () =>
+      t.database("SELECT 1 FROM orchestration_events WHERE command_id = ?", `${t.id("launch-titled")}:title-complete`).length > 0;
+    await until(stored);
+    if (!stored()) throw new Error("the title was never stored");
+    writeFileSync(titled, "");
     await until(() => removed(t, 2));
     // Watched without being recorded: how many events the preparation of a
     // worktree writes before and after the texts arrive is a race.
