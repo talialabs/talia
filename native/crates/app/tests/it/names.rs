@@ -113,9 +113,15 @@ fn a_dialog_does_not_let_the_keyboard_out() {
     for (name, _) in scenes::ALL {
         still::forget();
         let mut runtime = scene(name);
+        // Not the card that stands by what is pointed at, nor what stands within one pane: the
+        // rest of the window stays in use beside them, as in the web app.
+        let holds = |element: &&ElementInfo| {
+            !element.path.ends_with("-card-card") && !element.path.contains("/panel/")
+        };
         let dialogs = |elements: &[ElementInfo]| {
             { elements.iter() }
                 .filter(|element| dialog(element) && !element.exiting && !element.inert)
+                .filter(holds)
                 .map(|element| element.path.clone())
                 .collect::<Vec<_>>()
         };
