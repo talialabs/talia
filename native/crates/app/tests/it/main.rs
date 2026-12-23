@@ -99,6 +99,7 @@ mod publish;
 mod pull_ask;
 mod pull_branch;
 mod pull_code;
+mod pull_diff;
 mod pull_guide;
 mod pull_lines;
 mod pull_real;

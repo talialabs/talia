@@ -2,8 +2,38 @@
 //! `talia-contracts`, which takes a minute to compile and is only needed to check these in the tests.
 //! Unknown fields and unknown kinds are ignored, as upstream's clients do.
 
-use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer};
 use serde_json::Value;
+
+/// The rows of a list. One that cannot be read is left out alone: a shape this client does not
+/// know must not cost the rows around it, the list or the conversation. Null reads as none.
+fn rows<'de, D: Deserializer<'de>, T: DeserializeOwned>(from: D) -> Result<Vec<T>, D::Error> {
+    let rows: Vec<Value> = or_default(from)?;
+    let read = rows.into_iter().filter_map(|row| T::deserialize(row).ok());
+    Ok(read.collect())
+}
+
+/// The server may write `null` for a member it may also leave out.
+fn or_default<'de, D: Deserializer<'de>, T>(from: D) -> Result<T, D::Error>
+where
+    T: Default + Deserialize<'de>,
+{
+    Ok(Option::<T>::deserialize(from)?.unwrap_or_default())
+}
+
+/// The place in the list's stream of an item about one row of it, for an item that cannot be
+/// read: the row keeps what was last read of it, and the list goes on. Asking for the whole
+/// list again would not read it any better, and would be asked again at its every change.
+pub(crate) fn unread_row(item: &str) -> Option<i64> {
+    #[derive(Deserialize)]
+    struct Row {
+        kind: String,
+        sequence: i64,
+    }
+    let row: Row = serde_json::from_str(item).ok()?;
+    matches!(row.kind.as_str(), "thread.updated" | "project.updated").then_some(row.sequence)
+}
 
 /// `GET /.well-known/t3/environment`.
 #[derive(Clone, Debug, Deserialize)]
@@ -71,7 +101,9 @@ pub enum Location {
 #[serde(rename_all = "camelCase")]
 pub struct ShellSnapshot {
     pub snapshot_sequence: i64,
+    #[serde(deserialize_with = "rows")]
     pub threads: Vec<Thread>,
+    #[serde(deserialize_with = "rows")]
     pub projects: Vec<Project>,
 }
 
@@ -81,7 +113,7 @@ pub struct Project {
     pub id: String,
     pub title: String,
     /// The user named it, so it keeps that name among the copies of one repository.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub has_custom_title: bool,
     #[serde(default)]
     pub updated_at: String,
@@ -140,12 +172,16 @@ pub struct Thread {
     pub active_run_id: Option<String>,
     // What being told of a thread needs (`alerts.rs`).
     pub latest_run_id: Option<String>,
+    #[serde(deserialize_with = "or_default")]
     pub latest_run_stop_requested: bool,
+    #[serde(deserialize_with = "or_default")]
     pub latest_run_quiet: bool,
+    #[serde(deserialize_with = "or_default")]
     pub latest_run_background_wake: bool,
     /// Absent from a server that does not say, null while nothing is at work.
     #[serde(deserialize_with = "said")]
     pub activity_run_status: Option<Option<String>>,
+    #[serde(deserialize_with = "or_default")]
     pub blocked_on_thread_wait: bool,
     pub last_error_class: Option<String>,
     pub last_error_code: Option<String>,
@@ -153,8 +189,10 @@ pub struct Thread {
     pub usage_limit_reset_at: Option<String>,
     pub limit_recovery: Option<crate::turns::banners::Recovery>,
     pub goal: Option<crate::turns::banners::Goal>,
+    #[serde(deserialize_with = "or_default")]
     pub pending_guest_message_count: u64,
     /// What still runs after its runs; left out while a run is live.
+    #[serde(deserialize_with = "rows")]
     pub pending_background_tasks: Vec<BackgroundTask>,
     pub snoozed_until: Option<String>,
     pub snoozed_at: Option<String>,
@@ -166,6 +204,7 @@ pub struct Thread {
     pub item_count: u64,
     /// The account its latest work ran on, and the ones it has run on.
     pub provider_instance_id: Option<String>,
+    #[serde(deserialize_with = "rows")]
     pub provider_instance_history: Vec<String>,
     pub latest_user_message_at: Option<String>,
     /// Who handed this work to the thread, for one that another delegated.
@@ -177,6 +216,7 @@ pub struct Thread {
     /// `{role, text, …}` of the newest message a reader sees.
     pub latest_visible_message: Value,
     /// The issues it is linked to.
+    #[serde(deserialize_with = "rows")]
     pub issues: Vec<crate::issues::Link>,
     pub unsettled_at: Option<String>,
     pub last_visited_at: Option<String>,
@@ -193,6 +233,7 @@ pub struct Thread {
     pub title_regeneration: Option<serde_json::Value>,
     pub last_title_regeneration: Option<serde_json::Value>,
     pub auto_settle_disabled_at: Option<String>,
+    #[serde(deserialize_with = "rows")]
     pub pull_requests: Vec<crate::thread_pulls::Link>,
     pub linked_pull_request: Option<crate::commits::pulls::Linked>,
     pub handoff: Option<crate::handoff::Handoff>,
@@ -255,6 +296,7 @@ pub struct PendingRequest {
     pub id: String,
     pub kind: String,
     pub created_at: Option<String>,
+    #[serde(deserialize_with = "or_default")]
     pub user_only: bool,
 }
 
@@ -268,8 +310,11 @@ fn said<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Option<Strin
 #[serde(rename_all = "camelCase", default)]
 pub struct BackgroundTask {
     pub task_id: String,
+    #[serde(deserialize_with = "or_default")]
     pub kind: String,
+    #[serde(deserialize_with = "or_default")]
     pub awaited: bool,
+    #[serde(deserialize_with = "or_default")]
     pub needs_user_action: bool,
     pub needs_user_action_at: Option<String>,
     // What the lines over the message field say of it (`background.rs`).
@@ -350,32 +395,35 @@ pub struct Lines {
 pub struct Projection {
     #[serde(default)]
     pub thread: crate::rewind::ThreadRecord,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "rows")]
     pub checkpoint_scopes: Vec<crate::rewind::Scope>,
+    #[serde(deserialize_with = "rows")]
     pub runs: Vec<Run>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "rows")]
     pub messages: Vec<Sent>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "rows")]
     pub attempts: Vec<Attempt>,
+    #[serde(deserialize_with = "rows")]
     pub turn_items: Vec<TurnItem>,
+    #[serde(deserialize_with = "rows")]
     pub visible_turn_items: Vec<VisibleItem>,
     /// Read where each kind is shown: rows by [`crate::thread::agent`], workflows by
     /// [`crate::workflows::tool`].
     #[serde(default)]
     pub subagents: Vec<Value>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "rows")]
     pub provider_threads: Vec<ProviderThread>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "rows")]
     pub provider_sessions: Vec<crate::forks::Session>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "rows")]
     pub context_transfers: Vec<crate::forks::lineage::Transfer>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "rows")]
     pub provider_turns: Vec<ProviderTurn>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "rows")]
     pub checkpoints: Vec<crate::changes::Checkpoint>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "rows")]
     pub runtime_requests: Vec<RuntimeRequest>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "rows")]
     pub plans: Vec<crate::details_card::tasks::Plan>,
 }
 
@@ -478,7 +526,7 @@ pub struct ProviderThread {
     pub native_thread_ref: Option<serde::de::IgnoredAny>,
     #[serde(default)]
     pub status: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "rows")]
     pub pending_background_tasks: Vec<BackgroundTask>,
 }
 
@@ -540,11 +588,12 @@ pub struct VisibleItem {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryPage {
+    #[serde(deserialize_with = "rows")]
     pub items: Vec<VisibleItem>,
     pub next_cursor: Option<String>,
     pub has_more_history: bool,
     /// Of the page's subagent rows.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "rows")]
     pub subagents: Vec<crate::thread::agent::Record>,
 }
 
@@ -770,7 +819,7 @@ pub struct ForkSource {
     /// The turn a fork was made at.
     pub run_id: Option<String>,
     /// What a `notification` tells of, which its `source` names: a command, a monitor and so on.
-    #[serde(rename = "kind")]
+    #[serde(rename = "kind", deserialize_with = "or_default")]
     pub work: String,
     /// The subagent's thread a `notification` is about.
     pub child_thread_id: Option<String>,
@@ -841,4 +890,88 @@ pub struct Failure {
 pub struct Step {
     pub text: String,
     pub status: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::{ShellItem, ThreadItem};
+
+    fn shell(value: Value) -> super::ShellSnapshot {
+        match serde_json::from_value(value).expect("the list is read") {
+            ShellItem::Snapshot { snapshot, .. } => snapshot,
+            other => panic!("not a list: {other:?}"),
+        }
+    }
+
+    /// The contract lets an optional member be `null`, and one row the client cannot read is
+    /// that row's loss alone: the list is never empty for it.
+    #[test]
+    fn a_row_or_a_null_does_not_empty_the_list() {
+        let thread = json!({
+            "id": "t1", "latestRunStopRequested": null, "latestRunQuiet": null,
+            "latestRunBackgroundWake": null, "blockedOnThreadWait": null,
+            "pendingGuestMessageCount": null, "pendingBackgroundTasks": null,
+            "providerInstanceHistory": null, "issues": null, "pullRequests": null,
+            "pendingRuntimeRequest": { "id": "r", "userOnly": null },
+        });
+        let snapshot = shell(json!({ "kind": "snapshot", "snapshot": {
+            "snapshotSequence": 1,
+            "threads": [thread, { "id": "t2", "itemCount": "a word of a newer server" }],
+            "projects": [
+                { "id": "p1", "title": "One", "hasCustomTitle": null },
+                { "id": "p2" },
+            ],
+        }}));
+        let threads: Vec<&str> = snapshot.threads.iter().map(|one| one.id.as_str()).collect();
+        assert_eq!(threads, ["t1"]);
+        let projects: Vec<&str> = snapshot
+            .projects
+            .iter()
+            .map(|one| one.id.as_str())
+            .collect();
+        assert_eq!(projects, ["p1"]);
+    }
+
+    /// An update of one row that cannot be read is passed over at its place, so that the list
+    /// is not asked for whole at its every change.
+    #[test]
+    fn an_update_of_one_row_that_cannot_be_read_is_passed_over() {
+        let update =
+            r#"{"kind":"thread.updated","sequence":7,"location":"active","thread":{"id":7}}"#;
+        assert!(serde_json::from_str::<ShellItem>(update).is_err());
+        assert_eq!(super::unread_row(update), Some(7));
+        let list = r#"{"kind":"snapshot","snapshot":[]}"#;
+        assert_eq!(super::unread_row(list), None);
+    }
+
+    #[test]
+    fn a_row_does_not_empty_the_conversation() {
+        let odd = json!({ "id": "odd", "type": "newer", "ordinal": "first" });
+        let good = json!({ "id": "good", "type": "assistant_message", "ordinal": 1 });
+        let item = serde_json::from_value(json!({
+            "kind": "snapshot", "snapshotSequence": 3,
+            "projection": {
+                "runs": [{ "id": "run", "ordinal": "first" }],
+                "messages": [{ "id": 7 }],
+                "turnItems": [odd, good],
+                "visibleTurnItems": [
+                    { "visibility": "local", "item": odd },
+                    { "visibility": "local", "item": good },
+                ],
+                "plans": [{ "id": "plan", "steps": [{ "text": "x", "status": "newer" }] }],
+                "runtimeRequests": [{ "id": "r", "status": 1 }],
+            },
+        }));
+        let ThreadItem::Snapshot(snapshot) = item.expect("the conversation is read") else {
+            panic!("not a conversation");
+        };
+        let projection = snapshot.projection;
+        assert_eq!(projection.turn_items.len(), 1);
+        assert_eq!(projection.visible_turn_items.len(), 1);
+        assert_eq!(projection.visible_turn_items[0].item.id, "good");
+        assert!(projection.runs.is_empty() && projection.messages.is_empty());
+        assert!(projection.plans.is_empty() && projection.runtime_requests.is_empty());
+    }
 }
