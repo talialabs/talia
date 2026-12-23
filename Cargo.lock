@@ -3102,6 +3102,7 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-provider",
+ "talia-providers",
  "talia-rules",
  "talia-web",
  "tempfile",
