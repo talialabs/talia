@@ -189,6 +189,9 @@ pub fn access(app: &mut App, dark: bool) {
         asked["accessRequests"] = json!([
             {"instanceId": "claudeAgent", "driver": "claudeAgent", "provider": "claude", "paths": []},
             {"instanceId": "codex", "driver": "codex", "provider": "codex", "paths": []},
+            // Of no provider the configuration lists: asked about only once it does.
+            {"instanceId": "claude_spare", "driver": "claudeAgent", "provider": "claude",
+                "paths": []},
         ]);
         answer(main, asked);
     }
