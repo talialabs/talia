@@ -1,0 +1,176 @@
+{
+ "environments": [
+  {
+   "environmentId": "here",
+   "label": "HERE",
+   "connected": true,
+   "config": {
+    "directEndpoints": []
+   },
+   "origins": [
+    "https://here.example.test"
+   ]
+  },
+  {
+   "environmentId": "far",
+   "label": "FAR",
+   "connected": true,
+   "config": {
+    "directEndpoints": [
+     {
+      "httpBaseUrl": "http://127.0.0.1:4773"
+     },
+     {
+      "httpBaseUrl": "http://192.0.2.7:4773"
+     },
+     {
+      "httpBaseUrl": "https://far.example.test"
+     }
+    ]
+   },
+   "origins": [
+    "https://far.example.test",
+    "http://localhost:4773",
+    "http://10.0.0.9:4773"
+   ]
+  },
+  {
+   "environmentId": "loop",
+   "label": "LOOP",
+   "connected": true,
+   "config": {
+    "directEndpoints": [
+     {
+      "httpBaseUrl": "http://[::1]:4773"
+     }
+    ]
+   },
+   "origins": [
+    "http://127.1.2.3:1",
+    "http://LOCALHOST:2"
+   ]
+  },
+  {
+   "environmentId": "away",
+   "label": "AWAY",
+   "connected": false,
+   "config": {
+    "directEndpoints": []
+   },
+   "origins": [
+    "https://away.example.test"
+   ]
+  },
+  {
+   "environmentId": "linked",
+   "label": "LINKED",
+   "connected": true,
+   "config": {
+    "directEndpoints": []
+   },
+   "origins": [
+    "https://linked.example.test"
+   ]
+  },
+  {
+   "environmentId": "lapsed",
+   "label": "LAPSED",
+   "connected": true,
+   "config": {
+    "directEndpoints": []
+   },
+   "origins": [
+    "https://lapsed.example.test"
+   ]
+  },
+  {
+   "environmentId": "odd",
+   "label": "ODD",
+   "connected": true,
+   "config": {
+    "directEndpoints": []
+   },
+   "origins": [
+    "http://0.0.0.0:4773",
+    "http://tower.localhost:4773"
+   ]
+  }
+ ],
+ "links": [
+  {
+   "environmentId": "linked",
+   "status": "reachable"
+  },
+  {
+   "environmentId": "lapsed",
+   "status": "expired"
+  }
+ ],
+ "candidates": [
+  {
+   "environmentId": "far",
+   "urls": [
+    "http://192.0.2.7:4773",
+    "https://far.example.test",
+    "http://10.0.0.9:4773"
+   ]
+  },
+  {
+   "environmentId": "lapsed",
+   "urls": [
+    "https://lapsed.example.test"
+   ]
+  },
+  {
+   "environmentId": "odd",
+   "urls": [
+    "http://0.0.0.0:4773",
+    "http://tower.localhost:4773"
+   ]
+  }
+ ],
+ "failures": [
+  {
+   "failure": {
+    "_tag": "PeerPairingCodeError",
+    "message": "No code."
+   },
+   "said": "No code."
+  },
+  {
+   "failure": {
+    "_tag": "EnvironmentAuthorizationError",
+    "message": "This session may not."
+   },
+   "said": "This session may not."
+  },
+  {
+   "failure": {
+    "_tag": "EnvironmentAuthorizationError",
+    "message": "  "
+   },
+   "said": "Could not answer the request. Try again."
+  },
+  {
+   "failure": {
+    "_tag": "PeerLinkRequestError",
+    "message": "Already answered."
+   },
+   "said": "Already answered."
+  },
+  {
+   "failure": {
+    "_tag": "PeerLinkError",
+    "message": "It said no."
+   },
+   "said": "Could not answer the request. Try again."
+  },
+  {
+   "failure": {
+    "_tag": "SchemaError",
+    "message": "bad request: SECRET"
+   },
+   "said": "Could not answer the request. Try again."
+  }
+ ]
+}

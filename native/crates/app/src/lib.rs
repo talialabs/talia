@@ -94,6 +94,7 @@ mod glance_scenes;
 mod glance_view;
 mod group_icon_view;
 mod handoff_card;
+mod handoff_link_view;
 mod handoff_request_scenes;
 mod handoff_scenes;
 mod handoff_view;
@@ -145,6 +146,9 @@ mod pane_view;
 pub mod panel;
 mod pasted_scenes;
 mod pasted_view;
+pub mod pdf;
+pub mod pdf_scenes;
+mod pdf_view;
 pub mod plan;
 mod preferences_scenes;
 mod preferences_view;
@@ -203,10 +207,13 @@ pub mod sidebar;
 pub mod sign_in_scenes;
 mod sign_in_view;
 mod snooze_dialog;
+mod snooze_options_view;
 pub mod speaker;
 mod speech_models_view;
 mod spread_scenes;
 mod spread_view;
+mod ssh_scenes;
+mod ssh_view;
 mod starts_scenes;
 mod starts_view;
 pub mod subagent;
@@ -218,6 +225,7 @@ mod tabs_view;
 pub mod terminal_scenes;
 pub mod terminal_view;
 mod text_generators_view;
+mod themes_view;
 pub mod thread;
 mod thread_groups_scenes;
 mod thread_groups_view;
@@ -542,6 +550,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 .child(page)
                 .children(file_tools_view::quit_dialog(app, dark))
                 .children(workflows_view::parting(app, look, cx.window_size()))
+                .children(ssh_view::question(app, look, cx.window_size()))
                 .children(quit);
         }
         Screen::Main(main) => main,
@@ -649,8 +658,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))
         .children(questions)
+        .children(themes_view::editor(app, dark, cx.window_size().1))
+        .children(
+            app.main()
+                .and_then(|main| themes_view::adding(app, main, dark)),
+        )
         .children(notices_view::view(app, main, dark, width))
         .children(recent_view::overlay(app, main, dark))
+        .children(ssh_view::question(app, look, cx.window_size()))
         // Last, so that it renames nothing when it comes and goes.
         .children(code_blocks_view::picture(look, main))
         .children(window_frame_view::quit_hint(app, dark))

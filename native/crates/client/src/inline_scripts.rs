@@ -1,8 +1,8 @@
 //! The script a command hands to another program in its arguments, as in `bash -c '…'`, so that it
 //! can be coloured in its own language (`embeddedScripts.ts`, the shells, Python and Node).
 //!
-//! The web app parses the shell. This reads words and quotes only, and finds nothing where that is
-//! not enough: a heredoc, a command substitution, a script with a `\` in double quotes.
+//! The web app parses the shell. This reads words, quotes and heredocs only, and finds nothing
+//! where that is not enough: a command substitution, a script with a `\` in double quotes.
 
 use std::ops::Range;
 
@@ -16,6 +16,32 @@ struct Word {
     quoted: Option<Range<usize>>,
 }
 
+/// One simple command.
+#[derive(Default)]
+struct Command {
+    words: Vec<Word>,
+    heredocs: Vec<Heredoc>,
+    /// The file its output goes to.
+    written: Option<String>,
+}
+
+struct Heredoc {
+    delimiter: String,
+    /// `<<-`, whose last line may be indented with tabs.
+    tabbed: bool,
+    /// It is the command's standard input.
+    input: bool,
+    body: Range<usize>,
+}
+
+/// What a program that reads scripts is given.
+enum Given<'a> {
+    Script(&'a Word),
+    /// It reads one from its input.
+    Input,
+    Neither,
+}
+
 /// Where the scripts of a command stand, and their languages. A script inside another comes after
 /// it.
 #[must_use]
@@ -26,62 +52,117 @@ pub fn inline_scripts(command: &str) -> Vec<(Range<usize>, &'static str)> {
 }
 
 fn scan(source: &str, at: usize, depth: usize, found: &mut Vec<(Range<usize>, &'static str)>) {
-    for words in commands(source).unwrap_or_default() {
-        let Some((range, language)) = script(&words) else {
-            continue;
-        };
-        let inner = &source[range.clone()];
-        if inner.trim().is_empty() {
-            continue;
-        }
-        found.push((at + range.start..at + range.end, language));
-        if language == "shellscript" && depth + 1 < DEPTH {
-            scan(inner, at + range.start, depth + 1, found);
+    for command in commands(source).unwrap_or_default() {
+        for (range, language) in scripts(&command, source) {
+            let inner = &source[range.clone()];
+            if inner.trim().is_empty() {
+                continue;
+            }
+            found.push((at + range.start..at + range.end, language));
+            if language == "shellscript" && depth + 1 < DEPTH {
+                scan(inner, at + range.start, depth + 1, found);
+            }
         }
     }
 }
 
-/// The words of each simple command, or nothing for what is not read here.
-fn commands(source: &str) -> Option<Vec<Vec<Word>>> {
+/// The simple commands, or nothing for what is not read here.
+fn commands(source: &str) -> Option<Vec<Command>> {
     let bytes = source.as_bytes();
     let mut all = Vec::new();
-    let mut words: Vec<Word> = Vec::new();
+    let mut command = Command::default();
     let mut at = 0;
-    // The next word is where a redirection goes.
-    let mut target = false;
+    // The next word is where a redirection goes, and whether the output is written there.
+    let mut target = None;
+    // The number before a redirection.
+    let mut stream = None;
+    // Heredocs whose bodies begin with the next line, and the commands they are of.
+    let mut waiting: Vec<(usize, Heredoc)> = Vec::new();
     while at < bytes.len() {
         match bytes[at] {
             b' ' | b'\t' | b'\r' => at += 1,
             b'#' => at += source[at..].find('\n').unwrap_or(source.len() - at),
-            b'<' if bytes.get(at + 1) == Some(&b'<') => return None,
+            b'<' if bytes.get(at + 1) == Some(&b'<') => {
+                // `<<<` is not read here.
+                if bytes.get(at + 2) == Some(&b'<') {
+                    return None;
+                }
+                let tabbed = bytes.get(at + 2) == Some(&b'-');
+                at += if tabbed { 3 } else { 2 };
+                at += source[at..].len() - source[at..].trim_start_matches([' ', '\t']).len();
+                let (delimiter, end) = word(source, at)?;
+                let input = matches!(stream.take(), None | Some("0"));
+                let heredoc = Heredoc {
+                    delimiter: delimiter.value,
+                    tabbed,
+                    input,
+                    body: 0..0,
+                };
+                waiting.push((all.len(), heredoc));
+                at = end;
+            }
             b'<' | b'>' => {
-                target = true;
+                let output = bytes[at] == b'>' && matches!(stream.take(), None | Some("1"));
                 at += 1;
-                // `>>`, `>&`, `>|`
+                // `>>`, `>&`, `>|`; what follows `>&` is a stream and no file.
+                let mut copies = false;
                 while matches!(bytes.get(at), Some(b'>' | b'&' | b'|')) {
+                    copies |= bytes[at] == b'&';
                     at += 1;
                 }
+                target = Some(output && !copies);
             }
             b'&' if bytes.get(at + 1) == Some(&b'>') => at += 1,
-            b';' | b'&' | b'|' | b'(' | b')' | b'\n' => {
-                all.push(std::mem::take(&mut words));
-                target = false;
+            end @ (b';' | b'&' | b'|' | b'(' | b')' | b'\n') => {
+                all.push(std::mem::take(&mut command));
+                target = None;
                 at += 1;
+                if end == b'\n' {
+                    for (of, mut heredoc) in waiting.drain(..) {
+                        let (body, after) = body(source, at, &heredoc)?;
+                        heredoc.body = body;
+                        at = after;
+                        all.get_mut(of)?.heredocs.push(heredoc);
+                    }
+                }
             }
             _ => {
                 let (word, end) = word(source, at)?;
                 // The number of `2>` is no word.
                 let number = matches!(bytes.get(end), Some(b'<' | b'>'))
                     && source[at..end].bytes().all(|byte| byte.is_ascii_digit());
-                if !number && !std::mem::take(&mut target) {
-                    words.push(word);
+                if number {
+                    stream = Some(&source[at..end]);
+                } else if let Some(output) = target.take() {
+                    if output {
+                        command.written = Some(word.value);
+                    }
+                } else {
+                    command.words.push(word);
                 }
                 at = end;
             }
         }
     }
-    all.push(words);
-    Some(all)
+    all.push(command);
+    // A heredoc with no line after it has no body.
+    waiting.is_empty().then_some(all)
+}
+
+/// The body of a heredoc that starts at `from`, and where its last line ends.
+fn body(source: &str, from: usize, heredoc: &Heredoc) -> Option<(Range<usize>, usize)> {
+    let mut at = from;
+    for line in source[from..].split_inclusive('\n') {
+        let mut said = line.strip_suffix('\n').unwrap_or(line);
+        if heredoc.tabbed {
+            said = said.trim_start_matches('\t');
+        }
+        if said == heredoc.delimiter {
+            return Some((from..at, at + line.len()));
+        }
+        at += line.len();
+    }
+    None
 }
 
 /// The word that starts at `from`, and where it ends.
@@ -226,19 +307,89 @@ fn called(words: &[Word]) -> Option<(String, &[Word])> {
     }
 }
 
-fn script(words: &[Word]) -> Option<(Range<usize>, &'static str)> {
-    let (name, args) = called(words)?;
+fn scripts(command: &Command, source: &str) -> Vec<(Range<usize>, &'static str)> {
+    let mut found = Vec::new();
+    let Some((name, args)) = called(&command.words) else {
+        return found;
+    };
     let python = name
         .strip_prefix("python")
         .is_some_and(|version| version.chars().all(|c| c.is_ascii_digit() || c == '.'))
         || matches!(name.as_str(), "pypy" | "pypy3" | "py");
-    let (word, language) = match name.as_str() {
-        "sh" | "bash" | "zsh" | "dash" | "ash" | "ksh" => (shell(&name, args)?, "shellscript"),
-        "node" => (inline(args, false)?, "javascript"),
-        _ if python => (inline(args, true)?, "python"),
-        _ => return None,
+    let (given, language) = match name.as_str() {
+        "sh" | "bash" | "zsh" | "dash" | "ash" | "ksh" => (shell(&name, args), Some("shellscript")),
+        "node" => (inline(args, false), Some("javascript")),
+        _ if python => (inline(args, true), Some("python")),
+        _ => (Given::Neither, None),
     };
-    Some((word.quoted.clone()?, language))
+    if let (Given::Script(word), Some(language)) = (&given, language) {
+        found.extend(word.quoted.clone().map(|range| (range, language)));
+    }
+    let read = language.filter(|_| matches!(given, Given::Input));
+    let file = match name.as_str() {
+        "cat" => command.written.as_deref(),
+        "tee" => (args.iter())
+            .map(|word| word.value.as_str())
+            .find(|word| !word.starts_with('-')),
+        _ => None,
+    };
+    let written = file.and_then(|file| language_of_file(file.rsplit_once('.')?.1));
+    for heredoc in &command.heredocs {
+        let piped = heredoc.input.then(|| read.or(written)).flatten();
+        let language = piped.or_else(|| language_of(&heredoc.delimiter));
+        // The line break before the delimiter is the body's.
+        if let Some(language) = language.filter(|_| !source[heredoc.body.clone()].is_empty()) {
+            found.push((heredoc.body.clone(), language));
+        }
+    }
+    found
+}
+
+/// The language a heredoc's delimiter names.
+fn language_of(name: &str) -> Option<&'static str> {
+    Some(match name.to_ascii_lowercase().as_str() {
+        "py" | "python" => "python",
+        "js" | "javascript" => "javascript",
+        "ts" | "typescript" => "typescript",
+        "sql" => "sql",
+        "json" => "json",
+        "yaml" | "yml" => "yaml",
+        "toml" => "toml",
+        "sh" | "bash" | "shell" => "shellscript",
+        "rb" | "ruby" => "ruby",
+        "html" => "html",
+        "css" => "css",
+        "md" | "markdown" => "markdown",
+        "xml" => "xml",
+        "diff" | "patch" => "diff",
+        _ => return None,
+    })
+}
+
+/// The language of a file with this ending, as the web app's `getFiletypeFromFileName` names it.
+fn language_of_file(ending: &str) -> Option<&'static str> {
+    Some(match ending {
+        "py" => "python",
+        "js" | "mjs" | "cjs" => "javascript",
+        "jsx" => "jsx",
+        "ts" => "typescript",
+        "tsx" => "tsx",
+        "sh" | "bash" | "zsh" => "zsh",
+        "json" => "json",
+        "yaml" => "yaml",
+        "yml" => "yml",
+        "toml" => "toml",
+        "sql" => "sql",
+        "rb" => "ruby",
+        "rs" => "rust",
+        "go" => "go",
+        "html" => "html",
+        "css" => "css",
+        "md" => "markdown",
+        "xml" => "xml",
+        "diff" | "patch" => "diff",
+        _ => return None,
+    })
 }
 
 /// Whether `flag` is a bundle of short options with `letter` in it.
@@ -251,10 +402,12 @@ fn bundle(flag: &str, plus: bool, letter: char) -> bool {
     })
 }
 
-/// The script of `sh -c`: the first word after the options.
-fn shell<'a>(program: &str, args: &'a [Word]) -> Option<&'a Word> {
+/// The script of `sh -c` is the first word after the options; without it, or with `-s`, a shell
+/// reads its input.
+fn shell<'a>(program: &str, args: &'a [Word]) -> Given<'a> {
     let attached = matches!(program, "zsh" | "ksh");
     let mut inline = false;
+    let mut input = false;
     let mut ended = false;
     let mut at = 0;
     while let Some(word) = args.get(at) {
@@ -265,16 +418,23 @@ fn shell<'a>(program: &str, args: &'a [Word]) -> Option<&'a Word> {
             continue;
         }
         if ended || !flag.starts_with(['-', '+']) || flag == "-" {
-            return inline.then_some(word);
+            return if inline {
+                Given::Script(word)
+            } else if input || flag == "-" {
+                Given::Input
+            } else {
+                Given::Neither
+            };
         }
         if inline && flag.starts_with("--") && matches!(program, "bash" | "dash" | "sh") {
-            return None;
+            return Given::Neither;
         }
         let options = match flag.split_once('o') {
             Some((before, _)) if attached => before,
             _ => flag,
         };
         inline |= bundle(options, program == "zsh", 'c');
+        input |= bundle(options, false, 's');
         at += if flag.starts_with("--") {
             let takes = match program {
                 "zsh" => flag == "--emulate",
@@ -291,11 +451,11 @@ fn shell<'a>(program: &str, args: &'a [Word]) -> Option<&'a Word> {
         };
         ended |= program == "zsh" && bundle(options, true, 'b');
     }
-    None
+    if inline { Given::Neither } else { Given::Input }
 }
 
 /// The script of `python -c` or `node -e`.
-fn inline(args: &[Word], python: bool) -> Option<&Word> {
+fn inline(args: &[Word], python: bool) -> Given<'_> {
     let takes = if python {
         "-W -X --check-hash-based-pycs"
     } else {
@@ -310,8 +470,11 @@ fn inline(args: &[Word], python: bool) -> Option<&Word> {
         at += 1;
         let flag = word.value.as_str();
         // The first word that is no option is a file, and ends what is the program's.
-        if flag == "--" || flag == "-" || !flag.starts_with('-') {
-            return None;
+        if flag == "-" || flag == "--" && args.get(at).is_none_or(|next| next.value == "-") {
+            return Given::Input;
+        }
+        if flag == "--" || !flag.starts_with('-') {
+            return Given::Neither;
         }
         // Python's `-uc`, and `-c` with its script against it.
         let mut name = flag.to_owned();
@@ -326,7 +489,7 @@ fn inline(args: &[Word], python: bool) -> Option<&Word> {
             }
         }
         if python && name == "-m" {
-            return None;
+            return Given::Neither;
         }
         let script = if python {
             name == "-c"
@@ -334,18 +497,24 @@ fn inline(args: &[Word], python: bool) -> Option<&Word> {
             matches!(name.as_str(), "-e" | "--eval" | "-pe" | "-p" | "--print")
         };
         if script {
-            let next = args.get(at)?;
+            let Some(next) = args.get(at) else {
+                return Given::Neither;
+            };
             let print = matches!(name.as_str(), "-p" | "--print");
             if print && next.value.starts_with('-') {
                 continue;
             }
-            return (!attached).then_some(next);
+            return if attached {
+                Given::Neither
+            } else {
+                Given::Script(next)
+            };
         }
         if !attached && takes.split_whitespace().any(|one| one == name) {
             at += 1;
         }
     }
-    None
+    Given::Input
 }
 
 #[cfg(test)]

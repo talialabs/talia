@@ -1,7 +1,6 @@
 // Writes expected/subagents-panel.json: the rows the redesigned web app's panel "Subagents" makes
 // of made-up records and threads (its own `deriveThreadSubagentsOverview`, stop target, title,
-// preview and footer). No workflows, linked environments or finished-run times of a thread, which
-// the native panel does not have.
+// preview and footer). No workflows or linked environments, which the native panel does not have.
 // Needs `. scripts/upstream-env.sh`, then `node subagents_panel.mjs`.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -142,6 +141,10 @@ const shell = (id, ofRecord) => {
     activityRunStartedAt: activity === null ? null : moment(),
     createdAt: moment(),
     updatedAt: moment(),
+    latestRunRequestedAt: often(null, moment()),
+    latestRunStartedAt: often(null, moment()),
+    latestRunCompletedAt: often(null, moment(), 1),
+    latestVisibleMessage: one([null, { role: "user", text: "Go on" }, { role: "assistant", text: one(TEXTS) ?? "" }]),
   };
 };
 
@@ -188,7 +191,12 @@ for (let index = 0; index < 400; index += 1) {
       stop: stop === null ? null : `${stop.kind}:${stop.input.subagentId ?? stop.input.threadId}`,
       started: row.startedAt,
       completed: row.completedAt,
-      preview: web.formatCompactPreview(subagent ? web.subagentDetailPreview(subagent) : null),
+      preview: web.formatCompactPreview(
+        (subagent ? web.subagentDetailPreview(subagent) : null) ??
+          (childShell?.latestVisibleMessage?.role === "assistant"
+            ? childShell.latestVisibleMessage.text
+            : null),
+      ),
     };
   });
   cases.push({
@@ -207,6 +215,10 @@ for (let index = 0; index < 400; index += 1) {
       created: each.createdAt,
       updated: each.updatedAt,
       since: each.activityRunStartedAt,
+      requested: each.latestRunRequestedAt,
+      ran: each.latestRunStartedAt,
+      completed: each.latestRunCompletedAt,
+      said: each.latestVisibleMessage?.role === "assistant" ? each.latestVisibleMessage.text : null,
       provider: each.creationSource === "provider",
     })),
     rows,

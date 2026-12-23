@@ -14,7 +14,7 @@ use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{BODY, Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 use crate::project_setup_view::icon;
-use crate::tidy_view;
+use crate::{sidebar, tidy_view};
 
 /// The button of the project filter.
 pub const SCOPE: &str = "project-list";
@@ -173,6 +173,8 @@ fn project_lines(app: &App, main: &Main) -> Vec<Line> {
 
 /// Picks a line's projects, or with Shift adds them to the ones picked or takes them out.
 fn pick(app: &mut App, tx: &mut Tx, members: &[ProjectOf], on: bool) {
+    // Another list is read from its start.
+    tx.scroll_into_view(sidebar::LIST_TOP);
     let now = app.time();
     let due = if tx.mods().shift {
         let mut due = None;
