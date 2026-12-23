@@ -290,8 +290,10 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
     }
     let methods = detail.merge_methods();
     if methods.len() > 1 {
+        // By key: the methods come once the stack is known, above the button.
         card = card.child(
             row()
+                .key("pull-methods")
                 .role("radiogroup")
                 .label("Merge method")
                 .gap(6.0)
@@ -350,7 +352,7 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
                 main.disarm_pulls();
             }
         });
-    Some(card.child(row().child(merge)))
+    Some(card.child(row().key("pull-merge-row").child(merge)))
 }
 
 fn checks(look: &Look, checks: &[Check]) -> El {
