@@ -8,6 +8,8 @@ use crate::app::Main;
 
 pub struct Form {
     thread: String,
+    /// Others that are snoozed with it.
+    also: Vec<String>,
     /// "Date and time", else "Snooze for".
     pub on_date: bool,
     days: TextEdit,
@@ -48,11 +50,24 @@ impl Form {
 }
 
 impl Main {
+    /// The same form for several threads of this server.
+    pub(in crate::app) fn open_snooze_form_for(&mut self, mut ids: Vec<String>, now: Millis) {
+        if ids.is_empty() {
+            return;
+        }
+        let first = ids.remove(0);
+        self.open_snooze_form(&first, now);
+        if let Some(form) = &mut self.threads.snooze_form {
+            form.also = ids;
+        }
+    }
+
     pub fn open_snooze_form(&mut self, thread: &str, now: Millis) {
         self.close_row_menu();
         let (date, time) = snooze::typed_start(now);
         self.threads.snooze_form = Some(Form {
             thread: thread.to_owned(),
+            also: Vec::new(),
             on_date: false,
             days: TextEdit::new("0"),
             hours: TextEdit::new("2"),
@@ -115,9 +130,11 @@ impl Main {
             });
             return false;
         };
-        let thread = form.thread.clone();
+        let mut threads = vec![form.thread.clone()];
+        threads.append(&mut form.also);
         self.threads.snooze_form = None;
-        self.snooze(&thread, &Preset::at(until), now);
+        let preset = Preset::at(until);
+        self.on_leaving(&threads, |main, id| main.snooze(id, &preset, now));
         true
     }
 }

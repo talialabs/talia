@@ -283,7 +283,17 @@ impl Main {
             .filter(|row| row.section == Section::Active)
             .skip_while(|row| row.id != id);
         shown.next()?;
-        shown.next().map(|row| row.id.clone())
+        let stays = |row: &&Arc<ThreadRow>| !self.threads.leaving.contains(&row.id);
+        shown.find(stays).map(|row| row.id.clone())
+    }
+
+    /// Does the same to each of several threads; one of them is not what is opened next.
+    pub(in crate::app) fn on_leaving(&mut self, ids: &[String], act: impl Fn(&mut Self, &str)) {
+        self.threads.leaving = ids.to_vec();
+        for id in ids {
+            act(self, id);
+        }
+        self.threads.leaving.clear();
     }
 
     fn start_rename(&mut self, row: &ThreadRow) {

@@ -33,6 +33,10 @@ use crate::store::Store;
 
 /// The ids of the settings this app can find. Each page has its own block.
 pub const BUILT: &[&str] = &[
+    // Labs
+    "thread-groups",
+    "workflows-beta",
+    "mcp-gateway-beta",
     // Appearance
     "color-scheme",
     "word-wrap",

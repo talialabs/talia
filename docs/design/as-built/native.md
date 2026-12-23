@@ -1885,6 +1885,14 @@ are picked in the page's header. Details are in
 `thread_groups_view.rs`, scenes `thread-group*`. Shown only where a server has
 `threadGroupsEnabled`: the row menu's entries, the window, and a heading in the
 list with "Edit group" and "Ungroup threads". Which headings are turned is kept
-on the device. Missing: the switch itself (no Labs page here yet), the group's
-icon, colour and tint, the heading's other menu entries, dragging in a block
-with headings, and the numbers beside rows while groups are on.
+on the device. A heading's menu is the web app's: new thread in the group, pin,
+settle, snooze or wake, edit, ungroup (`app/thread_group_actions.rs`). The jump
+numbers count the list as it is drawn. The switch is on the Labs page
+(`labs_view.rs`), with the other two Labs switches this app obeys (Workflows, MCP
+gateway), behind the web app's warning, shown once per device.
+
+Missing: the group's icon, colour and tint, and dragging in a block with
+headings. "Custom…" snooze is offered only when a group's threads are all on one
+server. A failed action on a group says so on each thread, not once with a count.
+The Labs warning is not drawn over the blurred rows. "Background compaction" is
+left off: the server obeys it, this app does not read it.

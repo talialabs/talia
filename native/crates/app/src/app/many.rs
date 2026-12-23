@@ -94,6 +94,7 @@ struct Shared {
     access: &'static str,
     workspace: Workspace,
     context: Option<Value>,
+    group: Option<talia_native_client::thread_groups::Group>,
     pictures: Vec<Picture>,
     files: Vec<File>,
 }
@@ -232,6 +233,7 @@ impl Main {
             text,
             project,
             access,
+            group: self.draft_group(&id),
             workspace,
             context,
             pictures: pictures.clone(),
@@ -305,6 +307,7 @@ impl Main {
             workspace: shared.workspace.clone(),
             files: shared.files.clone(),
             context: shared.context.clone(),
+            group: shared.group.clone(),
         };
         let title = shared.title.clone();
         if shared.pictures.is_empty() {
