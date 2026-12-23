@@ -29,6 +29,8 @@ pub enum PortAct {
     Stop(u16),
     /// Forwards this port of the server that is shown.
     Start(u16),
+    /// Puts the keyboard in the field, for a port's number.
+    Type,
 }
 
 /// A row, for the palette to draw.
@@ -133,7 +135,7 @@ impl Main {
             start.terms = vec![port.to_string(), "forward".to_owned()];
             rows.push(start);
         } else if starts.is_empty() {
-            rows.push(row(PortAct::List, "Type a port number to forward it", ""));
+            rows.push(row(PortAct::Type, "Type a port number to forward it", ""));
         }
         rows
     }
@@ -193,6 +195,10 @@ pub fn run(app: &mut App, tx: &mut Tx, act: PortAct) {
     }
     let Some(main) = app.main_mut() else { return };
     match act {
+        PortAct::Type => {
+            let field = crate::palette_view::FIELD.to_owned();
+            tx.focus_when_shown_in(main.keyboard_key(), field, false);
+        }
         PortAct::List => main.palette_enter(Page::Forwards),
         PortAct::Show(local) => main.palette_enter(Page::Forwarded(local)),
         PortAct::Open(local) => {

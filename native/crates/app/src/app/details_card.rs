@@ -184,6 +184,12 @@ impl Main {
         self.may_forward_ports() && self.details_card.shares == Some(false)
     }
 
+    /// A press may forward: the server lets, and it is not known to be this computer.
+    #[must_use]
+    pub fn may_come_to_forward(&self) -> bool {
+        self.may_forward_ports() && self.details_card.shares != Some(true)
+    }
+
     /// The port of this machine that `port` of the server's is forwarded to.
     #[must_use]
     pub fn forwarded_to(&self, port: u16) -> Option<u16> {
@@ -285,6 +291,18 @@ impl Main {
     /// Forwards `port` of the server's machine, and then opens `then_open` through it. What is
     /// returned can be opened at once: the port was forwarded already.
     pub fn forward_port(&mut self, port: u16, then_open: Option<String>) -> Option<String> {
+        self.forward_by(port, then_open, Forward::Port(port))
+    }
+
+    /// [`Main::forward_port`] with the way named: a test's server is on this computer, and its
+    /// port is forwarded without the question.
+    #[doc(hidden)]
+    pub fn forward_by(
+        &mut self,
+        port: u16,
+        then_open: Option<String>,
+        forward: Forward,
+    ) -> Option<String> {
         if let Some(one) = self.details_card.forwards.get_mut(&port) {
             match one.local {
                 Some(local) => return then_open.and_then(|url| forwarded_url(local, &url)),
@@ -300,10 +318,7 @@ impl Main {
             tell: false,
         };
         self.details_card.forwards.insert(port, one);
-        self.act(Action::Forward {
-            number,
-            forward: Forward::Port(port),
-        });
+        self.act(Action::Forward { number, forward });
         None
     }
 

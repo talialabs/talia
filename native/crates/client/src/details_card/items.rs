@@ -30,10 +30,8 @@ pub const ITEMS: [(&str, &str, bool); 16] = [
 ];
 
 /// Items split out of an older one start as that one was set, until changed themselves.
-const SPLIT_FROM: [(&str, &str); 2] = [
-    ("repositories", "gitActions"),
-    ("workspace", "environment"),
-];
+const SPLIT_FROM: [(&str, &str); 2] =
+    [("repositories", "gitActions"), ("workspace", "environment")];
 
 /// The card's movable blocks in their first order: each its id and what its grip calls it.
 pub const BLOCKS: [(&str, &str); 14] = [
@@ -63,9 +61,7 @@ fn default_of(saved: &Value, id: &str) -> bool {
 /// Whether `saved`, the value of [`SHOWN`], has the item on the card.
 #[must_use]
 pub fn visible(saved: &Value, id: &str) -> bool {
-    saved[id]
-        .as_bool()
-        .unwrap_or_else(|| default_of(saved, id))
+    saved[id].as_bool().unwrap_or_else(|| default_of(saved, id))
 }
 
 /// `saved` with the item shown or not (`setThreadDetailsItem`).
@@ -77,7 +73,9 @@ pub fn set(saved: &Value, id: &str, shown: bool) -> Value {
     // Changing the older item would otherwise change the split one's default with it.
     let held = split.and_then(|(split, _)| {
         let held = saved[id].as_bool().unwrap_or(true);
-        rest.get(*split).is_none().then(|| ((*split).to_owned(), held))
+        rest.get(*split)
+            .is_none()
+            .then(|| ((*split).to_owned(), held))
     });
     if shown != default_of(saved, id) {
         rest.insert(id.to_owned(), shown.into());

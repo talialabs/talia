@@ -185,7 +185,7 @@ fn server_row(look: &Look, main: &Main, server: &LocalServer) -> El {
         } else {
             "Open in the browser panel. Ctrl-click for your browser."
         }
-    } else if main.can_forward() {
+    } else if main.may_come_to_forward() {
         // The press opens a port of this machine that stays open: it says so.
         "Open in your browser. The port is forwarded to this machine until you stop it."
     } else {

@@ -353,21 +353,7 @@ fn a_forward_whose_server_has_ended_is_stopped_from_the_palette() {
     let (number, _) = { made.into_iter() }
         .find(|(_, forward)| *forward == Forward::Port(3000))
         .expect("a forward");
-    let followed = actions(&runtime).iter().find_map(|action| match action {
-        Action::Follow { number, follow } if follow.method == "subscribeDiscoveredLocalServers" => {
-            Some(*number)
-        }
-        _ => None,
-    });
-    let news = News::Values(vec![json!({"servers": []})]);
-    let stream = followed.expect("the servers followed");
-    hear(
-        &mut runtime,
-        Event::Streamed {
-            number: stream,
-            news,
-        },
-    );
+    servers_now(&mut runtime, &[]);
     assert!(!has(&runtime, "localhost:3000 Forwarded to :3001"));
 
     open_palette(&mut runtime);
@@ -380,6 +366,49 @@ fn a_forward_whose_server_has_ended_is_stopped_from_the_palette() {
     assert!(stopped);
     let main = runtime.state.main().expect("the main screen");
     assert_eq!(main.forwarded_to(3000), None);
+}
+
+/// Says these are the thread's servers now, as the stream of them does.
+fn servers_now(runtime: &mut Runtime<App>, ports: &[u16]) {
+    let followed = actions(runtime).iter().find_map(|action| match action {
+        Action::Follow { number, follow } if follow.method == "subscribeDiscoveredLocalServers" => {
+            Some(*number)
+        }
+        _ => None,
+    });
+    let number = followed.expect("the servers followed");
+    let server = |port: &u16| {
+        json!({"host": "localhost", "port": port, "url": format!("http://localhost:{port}/"),
+            "processName": "node", "pid": 4000, "terminal": null, "agent": {"threadId": "t1"}})
+    };
+    let servers: Vec<Value> = ports.iter().map(server).collect();
+    let news = News::Values(vec![json!({ "servers": servers })]);
+    hear(runtime, Event::Streamed { number, news });
+}
+
+#[test]
+fn a_port_that_appears_does_not_take_the_palettes_press() {
+    let mut runtime = scene("details-servers");
+    open_palette(&mut runtime);
+    pick(&mut runtime, "Forwarded ports");
+    // The first row, "Forward localhost:3000", is lit; a lower port appears above it.
+    servers_now(&mut runtime, &[2000, 3000]);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let asked = forwards(&runtime).last().map(|(_, forward)| *forward);
+    assert_eq!(asked, Some(Forward::Port(3000)));
+}
+
+#[test]
+fn the_row_that_asks_for_a_port_keeps_the_list_open() {
+    let mut runtime = scene("details-servers");
+    open_palette(&mut runtime);
+    pick(&mut runtime, "Forwarded ports");
+    servers_now(&mut runtime, &[]);
+    pick(&mut runtime, "Type a port number to forward it");
+    assert!(has(&runtime, "Type a port number to forward it"));
+    let asked = forwards(&runtime);
+    assert_eq!(asked.len(), 1, "only whose machine it is: {asked:?}");
 }
 
 /// Until nothing, or something, listens on a port of this machine.
@@ -448,4 +477,72 @@ fn a_forward_ends_when_its_server_is_removed_and_when_the_app_quits() {
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_put_aside_servers_forward_is_listed_and_stopped_from_the_palette() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let serve = |home: &Home| {
+        tokio.block_on(async {
+            let server = Talia::start(home, 0).await;
+            let session = server.pair().await;
+            server.create_project(home, &session).await;
+            let link = server.new_pairing_url(&session).await;
+            (server, session.environment_id.clone(), link)
+        })
+    };
+    let (a, id_a, link_a) = serve(&first);
+    let (b, id_b, link_b) = serve(&second);
+    let store = Store::in_home(&own.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    let shown = |runtime: &mut Runtime<App>, id: &str| {
+        until(runtime, "the server", |runtime| {
+            let current = runtime.state.machines.current.as_deref();
+            let main = runtime.state.main();
+            current == Some(id)
+                && main.is_some_and(|main| matches!(main.view.connection, State::Connected { .. }))
+        });
+    };
+    runtime.click("link");
+    enter(&mut runtime, &link_a);
+    shown(&mut runtime, &id_a);
+    let port = TcpListener::bind("127.0.0.1:0")
+        .and_then(|free| free.local_addr())
+        .expect("a port")
+        .port();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.forward_by(port, None, Forward::Unprobed(port));
+    });
+    until(&mut runtime, "the forward", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.forwarded_to(port).is_some())
+    });
+    let main = runtime.state.main().expect("the main screen");
+    let local = main.forwarded_to(port).expect("a forward");
+
+    runtime.click("environments");
+    runtime.click("add-environment");
+    runtime.click("link");
+    enter(&mut runtime, &link_b);
+    shown(&mut runtime, &id_b);
+    assert!(runtime.state.machines.parked(&id_a).is_some());
+    settle(&mut runtime);
+    until_listening(&mut runtime, local, true);
+
+    open_palette(&mut runtime);
+    pick(&mut runtime, "Forwarded ports");
+    pick(&mut runtime, &format!("localhost:{local}"));
+    pick(&mut runtime, "Stop forwarding");
+    until_listening(&mut runtime, local, false);
+    let parked = runtime.state.machines.parked(&id_a).expect("still beside");
+    assert_eq!(parked.forwarded_to(port), None);
+    drop(runtime);
+    tokio.block_on(async {
+        a.kill().await;
+        b.kill().await;
+    });
 }

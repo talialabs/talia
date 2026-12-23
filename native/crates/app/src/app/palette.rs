@@ -43,6 +43,9 @@ pub struct Palette {
     search: Searcher,
     /// The row Return runs, counted through the groups.
     highlighted: usize,
+    /// The lit row of the list of ports, kept by what it does: the list changes under the keys,
+    /// and Return must not act on another port.
+    held: Option<PortAct>,
     pub page: Page,
     /// Ranking is relative to this, so that rows do not move as time passes.
     opened: Millis,
@@ -302,6 +305,7 @@ impl Main {
             input: TextEdit::default(),
             search: Searcher::default(),
             highlighted: 0,
+            held: None,
             page: Page::Root,
             opened: now,
         });
@@ -318,6 +322,7 @@ impl Main {
     pub fn palette_changed(&mut self, now: Millis) -> Option<Millis> {
         let palette = self.palette.open.as_mut()?;
         palette.highlighted = 0;
+        palette.held = None;
         let query = find::normalize(&palette.input.text);
         let actions_only = query.starts_with('>');
         let query = if actions_only { String::new() } else { query };
@@ -344,8 +349,16 @@ impl Main {
 
     /// Goes into a list of choices, or back to the first page.
     pub fn palette_enter(&mut self, page: Page) {
+        // The first row of a list of ports is lit from the start.
+        let held = match page {
+            Page::Forwards => self.port_rows(None, ""),
+            Page::Forwarded(of) => self.port_rows(Some(of), ""),
+            _ => Vec::new(),
+        };
+        let held = held.first().map(|row| row.act);
         if let Some(palette) = &mut self.palette.open {
             palette.page = page;
+            palette.held = held;
             palette.highlighted = 0;
             palette.input.replace_text(String::new());
             palette.search.changed(String::new(), 0);
@@ -369,7 +382,32 @@ impl Main {
     pub fn palette_point(&mut self, row: usize) {
         if let Some(palette) = &mut self.palette.open {
             palette.highlighted = row;
+            palette.held = None;
         }
+    }
+
+    /// Keeps `command`'s row lit, however the rows around it change.
+    pub fn palette_hold(&mut self, command: &Command) {
+        if let Some(palette) = &mut self.palette.open {
+            palette.held = match command {
+                Command::Ports(act) => Some(*act),
+                _ => None,
+            };
+        }
+    }
+
+    /// The row that is lit in `commands`, which are the rows as they are now.
+    #[must_use]
+    pub fn palette_lit<'a>(
+        &self,
+        mut commands: impl ExactSizeIterator<Item = &'a Command>,
+    ) -> usize {
+        let count = commands.len();
+        let held = self.palette().and_then(|one| one.held);
+        let at = held.and_then(|held| {
+            commands.position(|command| matches!(command, Command::Ports(act) if *act == held))
+        });
+        at.unwrap_or_else(|| self.palette_highlighted(count))
     }
 
     /// The row Return runs, of `count`.
