@@ -7,7 +7,7 @@ use axum::body::Body;
 use http_body_util::{BodyExt as _, Limited};
 use hyper::body::{Bytes, Incoming};
 use hyper::{Method, Request, Response};
-use hyper_rustls::{ConfigBuilderExt as _, HttpsConnector, HttpsConnectorBuilder};
+use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::TokioExecutor;
@@ -48,22 +48,12 @@ impl Reply {
 pub struct HttpError(pub String);
 
 /// What a device host's certificate is checked against, for requests and for
-/// the sockets of the panel alike. ring: aws-lc-rs is a C library that takes
-/// minutes to build.
-#[allow(deprecated, reason = "ring has no post-quantum algorithms")]
+/// the sockets of the panel alike.
 fn trusted() -> Option<Arc<ClientConfig>> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let config = ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map_err(|error| error.to_string())
-        .and_then(|builder| {
-            builder
-                .with_native_roots()
-                .map_err(|error| error.to_string())
-        })
+    let config = talia_tls::client_config()
         .map_err(|error| tracing::warn!(%error, "no TLS for device hosts"))
         .ok()?;
-    Some(Arc::new(config.with_no_client_auth()))
+    Some(Arc::new(config))
 }
 
 fn secure(config: &ClientConfig) -> Tls {

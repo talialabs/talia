@@ -54,16 +54,13 @@ impl Online {
     }
 }
 
-#[allow(
-    deprecated,
-    reason = "ring: aws-lc-rs is a C library that takes minutes to build"
-)]
 fn connect() -> Option<Pool> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
     let connector = HttpsConnectorBuilder::new()
-        .with_provider_and_native_roots(provider)
-        .map_err(|error| tracing::warn!(%error, "no TLS for the model manifest"))
-        .ok()?
+        .with_tls_config(
+            talia_tls::client_config()
+                .map_err(|error| tracing::warn!(%error, "no TLS for the model manifest"))
+                .ok()?,
+        )
         .https_or_http()
         .enable_http1()
         .build();

@@ -46,6 +46,7 @@ talia-settings = { path = "../talia-settings" }
 talia-shell = { path = "../talia-shell" }
 talia-store = { path = "../talia-store" }
 talia-timeline = { path = "../talia-timeline" }
+talia-tls = { path = "../talia-tls" }
 talia-web = { path = "../talia-web" }
 talia-widgets = { path = "../talia-widgets" }
 thiserror.workspace = true

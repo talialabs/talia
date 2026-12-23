@@ -38,6 +38,7 @@ talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
 talia-rules = { path = "../talia-rules" }
 talia-timeline = { path = "../talia-timeline" }
+talia-tls = { path = "../talia-tls" }
 tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

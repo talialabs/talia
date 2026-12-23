@@ -71,15 +71,9 @@ fn may_fetch(url: &Url, local: bool) -> bool {
 impl Http {
     /// Nothing if this machine has no TLS roots.
     #[must_use]
-    #[allow(
-        deprecated,
-        reason = "ring: aws-lc-rs is a C library that takes minutes to build"
-    )]
     pub fn new(local: bool) -> Option<Self> {
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
         let connector = HttpsConnectorBuilder::new()
-            .with_provider_and_native_roots(provider)
-            .ok()?
+            .with_tls_config(talia_tls::client_config().ok()?)
             .https_or_http()
             .enable_http1()
             .build();

@@ -16,16 +16,13 @@ const TIMEOUT: Duration = Duration::from_millis(2_500);
 /// The descriptor is a few hundred bytes.
 const LIMIT: usize = 64 * 1024;
 
-#[allow(
-    deprecated,
-    reason = "ring: aws-lc-rs is a C library that takes minutes to build"
-)]
 async fn environment_id(url: &str) -> Option<String> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
     let connector = HttpsConnectorBuilder::new()
-        .with_provider_and_native_roots(provider)
-        .map_err(|error| tracing::warn!(%error, "no TLS for requests"))
-        .ok()?
+        .with_tls_config(
+            talia_tls::client_config()
+                .map_err(|error| tracing::warn!(%error, "no TLS for requests"))
+                .ok()?,
+        )
         .https_or_http()
         .enable_http1()
         .build();

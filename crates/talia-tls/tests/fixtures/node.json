@@ -1,0 +1,181 @@
+{
+  "node": "v26.14.0",
+  "cases": [
+    {
+      "file": null,
+      "servers": {
+        "host": "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        "elsewhere": "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        "self": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "self-elsewhere": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "expired": "CERT_HAS_EXPIRED"
+      },
+      "ignored": false
+    },
+    {
+      "file": "ca.pem",
+      "servers": {
+        "host": "ok",
+        "elsewhere": "ERR_TLS_CERT_ALTNAME_INVALID",
+        "self": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "self-elsewhere": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "expired": "CERT_HAS_EXPIRED"
+      },
+      "ignored": false
+    },
+    {
+      "file": "missing.pem",
+      "servers": {
+        "host": "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        "elsewhere": "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        "self": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "self-elsewhere": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "expired": "CERT_HAS_EXPIRED"
+      },
+      "ignored": true
+    },
+    {
+      "file": "self.pem",
+      "servers": {
+        "host": "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        "elsewhere": "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        "self": "ok",
+        "self-elsewhere": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "expired": "CERT_HAS_EXPIRED"
+      },
+      "ignored": false
+    },
+    {
+      "file": "self-elsewhere.pem",
+      "servers": {
+        "host": "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        "elsewhere": "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        "self": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "self-elsewhere": "ERR_TLS_CERT_ALTNAME_INVALID",
+        "expired": "CERT_HAS_EXPIRED"
+      },
+      "ignored": false
+    },
+    {
+      "file": "expired.pem",
+      "servers": {
+        "host": "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        "elsewhere": "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        "self": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "self-elsewhere": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "expired": "CERT_HAS_EXPIRED"
+      },
+      "ignored": false
+    },
+    {
+      "file": "none.pem",
+      "servers": {
+        "host": "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        "elsewhere": "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        "self": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "self-elsewhere": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "expired": "CERT_HAS_EXPIRED"
+      },
+      "ignored": false
+    },
+    {
+      "file": "nothing.pem",
+      "servers": {
+        "host": "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        "elsewhere": "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        "self": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "self-elsewhere": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "expired": "CERT_HAS_EXPIRED"
+      },
+      "ignored": false
+    },
+    {
+      "file": "authority-then-broken.pem",
+      "servers": {
+        "host": "ok",
+        "elsewhere": "ERR_TLS_CERT_ALTNAME_INVALID",
+        "self": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "self-elsewhere": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "expired": "CERT_HAS_EXPIRED"
+      },
+      "ignored": true
+    },
+    {
+      "file": "broken-then-authority.pem",
+      "servers": {
+        "host": "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        "elsewhere": "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        "self": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "self-elsewhere": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "expired": "CERT_HAS_EXPIRED"
+      },
+      "ignored": true
+    },
+    {
+      "file": "authority-then-not-one.pem",
+      "servers": {
+        "host": "ok",
+        "elsewhere": "ERR_TLS_CERT_ALTNAME_INVALID",
+        "self": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "self-elsewhere": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "expired": "CERT_HAS_EXPIRED"
+      },
+      "ignored": true
+    },
+    {
+      "file": "not-one-then-authority.pem",
+      "servers": {
+        "host": "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        "elsewhere": "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        "self": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "self-elsewhere": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "expired": "CERT_HAS_EXPIRED"
+      },
+      "ignored": true
+    },
+    {
+      "file": "other-block-then-authority.pem",
+      "servers": {
+        "host": "ok",
+        "elsewhere": "ERR_TLS_CERT_ALTNAME_INVALID",
+        "self": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "self-elsewhere": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "expired": "CERT_HAS_EXPIRED"
+      },
+      "ignored": false
+    },
+    {
+      "file": "trusted-block.pem",
+      "servers": {
+        "host": "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        "elsewhere": "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        "self": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "self-elsewhere": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "expired": "CERT_HAS_EXPIRED"
+      },
+      "ignored": false
+    },
+    {
+      "file": "among-words.pem",
+      "servers": {
+        "host": "ok",
+        "elsewhere": "ERR_TLS_CERT_ALTNAME_INVALID",
+        "self": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "self-elsewhere": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "expired": "CERT_HAS_EXPIRED"
+      },
+      "ignored": false
+    },
+    {
+      "file": "crlf.pem",
+      "servers": {
+        "host": "ok",
+        "elsewhere": "ERR_TLS_CERT_ALTNAME_INVALID",
+        "self": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "self-elsewhere": "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "expired": "CERT_HAS_EXPIRED"
+      },
+      "ignored": false
+    }
+  ]
+}

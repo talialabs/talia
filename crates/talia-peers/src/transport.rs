@@ -68,16 +68,15 @@ pub(crate) struct Transport {
     proxy: Option<Arc<Matcher>>,
 }
 
-#[allow(
-    deprecated,
-    reason = "ring: aws-lc-rs is a C library that takes minutes to build"
-)]
 fn connect(proxy: Option<Arc<Matcher>>) -> Option<Pool> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
     let connector = HttpsConnectorBuilder::new()
-        .with_provider_and_native_roots(provider)
-        .inspect_err(|error| tracing::error!(%error, "could not read the system's certificates"))
-        .ok()?
+        .with_tls_config(
+            talia_tls::client_config()
+                .inspect_err(
+                    |error| tracing::error!(%error, "could not read the system's certificates"),
+                )
+                .ok()?,
+        )
         // `address::origin` decides which plain addresses may be used.
         .https_or_http()
         .enable_http1()

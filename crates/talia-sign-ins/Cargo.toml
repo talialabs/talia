@@ -43,6 +43,7 @@ talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
 talia-providers = { path = "../talia-providers" }
+talia-tls = { path = "../talia-tls" }
 tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

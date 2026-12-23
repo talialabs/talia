@@ -24,6 +24,7 @@ serde_json.workspace = true
 talia-app = { path = "../talia-app" }
 talia-json = { path = "../talia-json" }
 talia-prims = { path = "../talia-prims" }
+talia-tls = { path = "../talia-tls" }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "sync", "rt"] }
 tokio-util.workspace = true

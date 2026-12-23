@@ -27,6 +27,7 @@ talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-prims = { path = "../talia-prims" }
 talia-settings = { path = "../talia-settings" }
+talia-tls = { path = "../talia-tls" }
 tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true

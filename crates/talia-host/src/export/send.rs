@@ -37,15 +37,9 @@ const LAST: Duration = Duration::from_secs(3);
 type Pool = Client<HttpsConnector<HttpConnector>, Full<Bytes>>;
 
 /// Follows no redirect. Nothing if this machine has no TLS roots.
-#[allow(
-    deprecated,
-    reason = "ring: aws-lc-rs is a C library that takes minutes to build"
-)]
 pub(super) fn client() -> Option<Pool> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
     let connector = HttpsConnectorBuilder::new()
-        .with_provider_and_native_roots(provider)
-        .ok()?
+        .with_tls_config(talia_tls::client_config().ok()?)
         .https_or_http()
         .enable_http1()
         .build();
