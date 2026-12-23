@@ -220,6 +220,11 @@ task).
   and on what a subagent asks (`glance::shown` at drawing time).
   Missing: "Monitoring" (the web app has no such word in the row), pull
   request, linked issue, terminal, worktree and machine marks, drafts.
+  Where the web app draws them, at 6deba9acf3 under `apps/web/src/components/`:
+  `ThreadStatusIndicators.tsx:451`, `sidebar/SidebarThreadRow.tsx`,
+  `sidebar/SidebarDraftBlock.tsx:209`. Pull request states also come from
+  `pullRequests.summary` and `subscribeLinkedThreadRefreshes`, terminals from
+  the terminal metadata stream. Take drafts from where the app keeps them.
 - Side chats, subagents and workflow steps are in no list
   (`Section::Unlisted`), except a workflow's step while it waits for an approval
   or an answer: for the others the parent's row says it. A deletion
