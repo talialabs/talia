@@ -235,10 +235,15 @@ struct Player<R, W> {
 }
 
 impl<R: AsyncRead + Unpin + Send, W: AsyncWrite + Unpin + Send> Player<R, W> {
+    async fn line(&mut self, host: &mut dyn Host) -> Option<String> {
+        let line = self.lines.next_line().await.ok().flatten()?;
+        host.received(&line);
+        Some(line)
+    }
+
     async fn read(&mut self, host: &mut dyn Host) -> Option<Value> {
         loop {
-            let line = self.lines.next_line().await.ok().flatten()?;
-            host.received(&line);
+            let line = self.line(host).await?;
             if let Some(value) = self.unanswered(&line).await {
                 return Some(value);
             }
@@ -249,6 +254,10 @@ impl<R: AsyncRead + Unpin + Send, W: AsyncWrite + Unpin + Send> Player<R, W> {
     /// which is answered here, or no JSON.
     async fn unanswered(&mut self, line: &str) -> Option<Value> {
         let value = talia_json::parse(line).ok()?;
+        self.unless_answered(value).await
+    }
+
+    async fn unless_answered(&mut self, value: Value) -> Option<Value> {
         let asked = value["type"] == "control_request";
         let answer = asked
             .then(|| {
@@ -301,11 +310,17 @@ impl<R: AsyncRead + Unpin + Send, W: AsyncWrite + Unpin + Send> Player<R, W> {
             return self.unmatched.remove(at);
         }
         loop {
-            let value = self.read(host).await?;
+            let line = self.line(host).await?;
+            let Ok(value) = talia_json::parse(&line) else {
+                continue;
+            };
+            // A question the step expects is the script's to answer.
             if matches(pattern, &value) {
                 return Some(value);
             }
-            self.unmatched.push_back(value);
+            if let Some(value) = self.unless_answered(value).await {
+                self.unmatched.push_back(value);
+            }
         }
     }
 
