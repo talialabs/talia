@@ -75,6 +75,50 @@ fn filled(choice: &Value, key: &str) -> bool {
     choice[key].as_object().is_some_and(|map| !map.is_empty())
 }
 
+/// GitHub's choices as the web app and the server read them (`HostCredentialSettings`): hosts,
+/// owners and repositories are trimmed and in lower case, and names of logins trimmed. Of keys that
+/// then collide the last stays. One entry that cannot be read, and nothing is chosen at all.
+#[must_use]
+pub fn decoded_hosts(saved: &Value) -> Value {
+    keyed(saved, choice).unwrap_or_else(|| json!({}))
+}
+
+fn keyed(table: &Value, read: impl Fn(&Value) -> Option<Value>) -> Option<Value> {
+    let mut all = Map::new();
+    for (key, value) in table.as_object()? {
+        let key = key.trim().to_lowercase();
+        if key.is_empty() {
+            return None;
+        }
+        all.insert(key, read(value)?);
+    }
+    Some(Value::Object(all))
+}
+
+fn login(value: &Value) -> Option<Value> {
+    let login = value.as_str()?.trim();
+    (!login.is_empty()).then(|| json!(login))
+}
+
+fn choice(saved: &Value) -> Option<Value> {
+    let saved = saved.as_object()?;
+    let mut choice = Map::new();
+    let enabled = match saved.get("enabled") {
+        Some(enabled) => enabled.as_bool()?,
+        None => true,
+    };
+    choice.insert("enabled".to_owned(), json!(enabled));
+    if let Some(account) = saved.get("account") {
+        choice.insert("account".to_owned(), login(account)?);
+    }
+    for rules in ["owners", "repositories"] {
+        if let Some(table) = saved.get(rules) {
+            choice.insert(rules.to_owned(), keyed(table, login)?);
+        }
+    }
+    Some(Value::Object(choice))
+}
+
 /// The found hosts, then every other host that still has saved rules.
 #[must_use]
 pub fn with_ruled_hosts(mut groups: Vec<Group>, hosts: &Value) -> Vec<Group> {
@@ -466,6 +510,14 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn saved_choices_are_read_as_the_web_app_reads_them() {
+        let said = said();
+        for case in list(&said["decoded"]) {
+            assert_eq!(decoded_hosts(&case["saved"]), case["read"], "{case}");
         }
     }
 

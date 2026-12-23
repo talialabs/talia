@@ -94,6 +94,9 @@ pub fn page(app: &mut App, dark: bool) {
         main.may_write_trackers(Some(true));
         answer(main, trackers::DISCOVER, Ok(found()));
         answer(main, trackers::LIST, Ok(accounts()));
+        // The scene's server has just connected, so the settings are read again.
+        let settings = main.server_config().settings().clone();
+        answer(main, "server.getSettings", Ok(settings));
     }
 }
 

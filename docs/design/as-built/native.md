@@ -2543,7 +2543,8 @@ account rules per host, owner and repository, and the tracker scopes a project r
 
 What is left, with the web files (`apps/web/src/components/settings/`, commit `6deba9acf3`):
 
-- Signing in with the GitHub app: `SourceControlAppSignInSettings.tsx`.
+- Signing in with the GitHub app is not in this version, and the page has no button for it:
+  `SourceControlAppSignInSettings.tsx`.
 - A project's own account on its page of defaults (`ProjectSourceControlAccountRow`).
 Math: `$…$`, `$$…$$`, `\(…\)`, `\[…\]` and ```` ```math ```` are typeset when the web app's setting "Render
 math" is on (off by default, kept on the device; Appearance). `Look::typeset` must wrap every `Markdown`:

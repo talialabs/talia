@@ -1234,3 +1234,141 @@ fn the_writing_styles_arrow_also_takes_the_instructions_back() {
     let cleared = json!({"sourceControlWritingStyle": {"customInstructions": ""}});
     assert!(sent.iter().any(|one| one["patch"] == cleared), "{sent:?}");
 }
+
+#[test]
+fn rules_saved_in_other_letters_are_the_servers_and_are_written_clean() {
+    let mut runtime = scene("source-control-accounts");
+    settings_now(
+        &mut runtime,
+        json!({"sourceControlHosts": {"github": {"hosts": {"GitHub.com":
+            {"account": " mira-works ", "owners": {"Harbour": "octo-keeper"}}}}}}),
+    );
+    assert!(says(&runtime, "GitHub account for github.com: mira-works"));
+    reach(&mut runtime, "drop:github.com:owner:harbour");
+    assert_eq!(
+        github_hosts(&runtime),
+        json!({"github.com": {"enabled": true, "account": "mira-works"}})
+    );
+}
+
+#[test]
+fn after_a_lost_answer_the_rules_wait_for_the_settings_as_they_are_now() {
+    let mut runtime = scene("source-control-accounts");
+    reach(&mut runtime, "use:github.com");
+    // While it is not answered another press sends nothing.
+    reach(&mut runtime, "drop:github.com:owner:harbour");
+    assert_eq!(sent(&runtime, "server.updateSettings").len(), 1);
+    answer(&mut runtime, "server.updateSettings", Err(broke()));
+    answer(
+        &mut runtime,
+        trackers::DISCOVER,
+        Ok(trackers_scenes::two_logins()),
+    );
+    answer(
+        &mut runtime,
+        trackers::LIST,
+        Ok(trackers_scenes::accounts()),
+    );
+    assert!(says(&runtime, "Reading the settings again…"));
+    reach(&mut runtime, "drop:github.com:owner:harbour");
+    assert_eq!(sent(&runtime, "server.updateSettings").len(), 1);
+    // The change had landed: the next one is made from it.
+    let mut now = main_of(&runtime).server_config().settings().clone();
+    now["sourceControlHosts"]["github"]["hosts"]["github.com"]["enabled"] = json!(false);
+    answer(&mut runtime, "server.getSettings", Ok(now));
+    reach(&mut runtime, "use:github.com");
+    assert_eq!(sent(&runtime, "server.updateSettings").len(), 2);
+    assert_eq!(github_hosts(&runtime)["github.com"]["enabled"], true);
+}
+
+#[test]
+fn a_managed_policy_leaves_the_rules_and_tokens_as_they_are() {
+    let mut runtime = scene("source-control-accounts");
+    let main = main_of_mut(&mut runtime);
+    let mut config = main.server_config().value().clone();
+    config["managedPolicy"] =
+        json!({"organization": "Example Corp", "lockedSettings": ["sourceControlHosts"]});
+    main.set_config(&config);
+    settle(&mut runtime);
+    assert!(says(&runtime, "Managed by Example Corp."));
+    reach(&mut runtime, "use:github.com");
+    reach(&mut runtime, "drop:github.com:owner:harbour");
+    reach(&mut runtime, "remove:token:github:github.com");
+    assert!(main_of(&runtime).forget_asked().is_none());
+    assert!(sent(&runtime, "server.updateSettings").is_empty());
+}
+
+#[test]
+fn a_repositorys_rule_with_a_login_that_is_gone_says_which_is_used() {
+    let mut runtime = scene("source-control-accounts");
+    settings_now(
+        &mut runtime,
+        json!({"sourceControlHosts": {"github": {"hosts": {"github.com": {
+            "owners": {"harbour": "mira-works"},
+            "repositories": {"harbour/buoys": "old-mira"}}}}}}),
+    );
+    assert!(says(
+        &runtime,
+        "harbour/buoys: this login is no longer signed in, so the owner's mira-works is used."
+    ));
+}
+
+#[test]
+fn a_rule_not_answered_when_the_server_is_paired_again_is_mentioned() {
+    let mut runtime = scene("source-control-accounts");
+    reach(&mut runtime, "use:github.com");
+    crate::rewind::pair_the_same_again(&mut runtime);
+    assert!(says(&runtime, "The change may have been made."));
+}
+
+/// The projects of the scene, by id.
+fn project_ids(runtime: &Runtime<App>) -> Vec<String> {
+    let projects = &main_of(runtime).view.shell.projects;
+    projects.iter().map(|one| one.id.clone()).collect()
+}
+
+#[test]
+fn a_second_accounts_project_is_unbound_under_its_id() {
+    let mut runtime = scene("source-control-teams");
+    let project = project_ids(&runtime).remove(0);
+    let mut list = trackers_scenes::accounts();
+    let second = &mut list["accounts"][0];
+    second["account"] = json!("juno@example.com");
+    second["scopes"] = json!([{"key": "QUAY", "name": "Quay"}]);
+    second["scopeNoun"] = json!("team");
+    list["accountBindings"] =
+        json!({&project: {"tracker": "linear", "scope": "QUAY", "accountId": "a2"}});
+    let main = main_of_mut(&mut runtime);
+    main.read_accounts();
+    answer(&mut runtime, trackers::LIST, Ok(list));
+    main_of_mut(&mut runtime).toggle_tracker_form(Target::Account("linear:a2".to_owned()));
+    settle(&mut runtime);
+    open_with(&mut runtime, &format!("bind:linear:a2:{project}"), "QUAY");
+    assert_eq!(
+        sent(&runtime, "issueTrackers.bindProject").pop(),
+        Some(json!({"projectId": project, "accountId": "a2", "binding": null}))
+    );
+    // Another press while it is not answered sends nothing.
+    open_with(&mut runtime, &format!("bind:linear:a2:{project}"), "QUAY");
+    assert_eq!(sent(&runtime, "issueTrackers.bindProject").len(), 1);
+}
+
+#[test]
+fn a_project_with_as_many_scopes_as_it_can_read_is_offered_no_more() {
+    let mut runtime = scene("source-control-teams");
+    let project = project_ids(&runtime).remove(0);
+    let keys: Vec<String> = (0..250).map(|at| format!("S{at}")).collect();
+    let mut list = trackers_scenes::teams(std::slice::from_ref(&project));
+    let offered = ["TIDE", "BUOY"].map(str::to_owned);
+    let offered = offered.iter().chain(&keys);
+    list["trackers"][0]["scopes"] = offered
+        .map(|key| json!({"key": key, "name": key}))
+        .collect();
+    list["bindings"][&project]["additionalScopes"] = json!(keys);
+    main_of_mut(&mut runtime).read_accounts();
+    answer(&mut runtime, trackers::LIST, Ok(list));
+    let chooser = format!("bind:linear::{project}");
+    reach(&mut runtime, &chooser);
+    assert!(runtime.find(&format!("{chooser}:S249")).is_some());
+    assert!(runtime.find(&format!("{chooser}:BUOY")).is_none());
+}

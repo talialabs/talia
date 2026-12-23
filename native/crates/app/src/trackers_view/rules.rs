@@ -107,7 +107,7 @@ pub fn accounts(look: &Look, main: &Main) -> El {
             "Sign in with `gh auth login` on the server host, then rescan to choose accounts here.",
         ));
     }
-    let why = main.locked(false);
+    let why = main.rules_locked();
     section
         .child(words(
             look,
@@ -272,7 +272,7 @@ fn overrides(
     );
     let rows = saved
         .into_iter()
-        .map(|(owner, name, account)| rule(look, main, group, (owner, name, account), off));
+        .map(|(owner, name, account)| rule(look, main, group, choice, (owner, name, account), off));
     let rows: Vec<El> = rows.collect();
     let empty = rows.is_empty().then(|| {
         words(
@@ -293,6 +293,7 @@ fn rule(
     look: &Look,
     main: &Main,
     group: &Group,
+    choice: &Value,
     (owner, name, account): (bool, String, String),
     off: bool,
 ) -> El {
@@ -330,7 +331,15 @@ fn rule(
     )
     .label(format!("Remove override for {name}"));
     let about = if stale {
-        format!("{name}: this login is no longer signed in, so the default account is used.")
+        let owners = name
+            .split_once('/')
+            .and_then(|(owner, _)| choice["owners"][owner].as_str())
+            .filter(|login| group.selectable.iter().any(|one| one == login));
+        let used = match owners {
+            Some(login) => format!("the owner's {login}"),
+            None => "the default account".to_owned(),
+        };
+        format!("{name}: this login is no longer signed in, so {used} is used.")
     } else if owner {
         format!("{name} · all of this owner's repositories")
     } else {

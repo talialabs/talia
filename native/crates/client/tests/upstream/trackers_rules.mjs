@@ -175,11 +175,48 @@ export { issueTrackerBindingIsFor };
     accountBindings: { p2: BINDINGS[3] },
   });
 
+  const definition = read("packages/source-control-core/src/shared/definition.ts");
+  const base = read("packages/contracts/src/baseSchemas.ts");
+  const constant = (source, name) =>
+    source.match(new RegExp(`^(export )?const ${name}\\b[\\s\\S]*?;\\n`, "m"))[0];
+  const effect = `${process.env.TALIA_UPSTREAM}/packages/source-control-core/node_modules/effect/dist`;
+  const trimming = base.slice(base.indexOf("export const TrimmedString"), base.indexOf("// Keeps edge whitespace"));
+  const helpers = base.slice(0, base.indexOf("export const TrimmedString")).replace(/^import .*\n/gm, "");
+  put(
+    "schema.ts",
+    `import * as Effect from "${effect}/Effect.js";
+import * as Schema from "${effect}/Schema.js";
+import * as SchemaTransformation from "${effect}/SchemaTransformation.js";
+${helpers}
+${trimming}
+${constant(definition, "SourceControlHostName")}
+${constant(definition, "AccountRuleKey")}
+${constant(definition, "HostAccountChoice")}
+export const Hosts = Schema.Record(SourceControlHostName, HostAccountChoice);
+export const decode = (saved) => Schema.decodeUnknownOption(Hosts)(saved);
+`,
+  );
+  const schema = await import(join(dir, "schema.ts"));
+  const SAVED = [
+    { "GitHub.com": { account: " work ", owners: { Acme: "juno" }, repositories: { " Harbour/Quay ": "mira" } } },
+    { " github.com ": { enabled: false, extra: 1 } },
+    { "github.com": { account: "first" }, "GitHub.com": { account: "last" } },
+    { "github.com": { owners: { Acme: "first", " acme": "last" } } },
+    { "github.com": { account: "" } },
+    { "github.com": { account: "mira" }, "other.example": { owners: { " ": "x" } } },
+    { "github.com": { enabled: "no" } },
+    {},
+  ];
+  const decoded = SAVED.map((saved) => {
+    const read = schema.decode(saved);
+    return { saved, read: read._tag === "Some" ? read.value : {} };
+  });
+
   const out = new URL("./expected/trackers_rules.json", import.meta.url);
   mkdirSync(new URL("./expected/", import.meta.url), { recursive: true });
   writeFileSync(
     out,
-    `${JSON.stringify({ account, identities: IDENTITIES, repositories: REPOSITORIES, changes: CHANGES, offered: OFFERED, binds, merged })}\n`,
+    `${JSON.stringify({ account, identities: IDENTITIES, repositories: REPOSITORIES, changes: CHANGES, offered: OFFERED, binds, merged, decoded })}\n`,
   );
 } finally {
   rmSync(dir, { recursive: true, force: true });

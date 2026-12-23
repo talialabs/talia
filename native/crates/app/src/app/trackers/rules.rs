@@ -1,10 +1,11 @@
 //! What is done with GitHub's account rules and with the scopes a project reads from a tracker.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_native_client::thread_pulls::identity::Identity;
 use talia_native_client::trackers;
 use talia_native_client::trackers::Account;
 use talia_native_client::trackers_rules::{self as rules, Change, Group};
+use talia_native_client::{Call, tools};
 
 use super::{Main, lost};
 use crate::app::notices::Notice;
@@ -25,10 +26,52 @@ impl Main {
         self.trackers.chooser = None;
     }
 
-    /// GitHub's choices for each host, as the settings have them.
+    /// GitHub's choices for each host, under the keys the server compares.
     #[must_use]
-    pub fn github_hosts(&self) -> &Value {
-        &self.server_config().settings()["sourceControlHosts"]["github"]["hosts"]
+    pub fn github_hosts(&self) -> Value {
+        rules::decoded_hosts(
+            &self.server_config().settings()["sourceControlHosts"]["github"]["hosts"],
+        )
+    }
+
+    /// Why the organisation's policy keeps what is at `path` of the settings, if it does.
+    #[must_use]
+    pub fn hosts_managed(&self, path: &str) -> Option<String> {
+        let path = format!("sourceControlHosts.{path}");
+        tools::managed(self.server_config().value(), &path)
+    }
+
+    /// Why no account rule can be changed now. The whole map of them is sent, so one that may be
+    /// old would undo a change.
+    #[must_use]
+    pub fn rules_locked(&self) -> Option<String> {
+        self.hosts_managed("github.hosts").or_else(|| {
+            let unread = self
+                .trackers
+                .unread
+                .then_some("Reading the settings again…");
+            self.locked(false).or(unread).map(str::to_owned)
+        })
+    }
+
+    /// Asks for the settings as they are now: what is here may miss a change.
+    pub(super) fn read_settings_again(&mut self) {
+        self.trackers.unread = true;
+        self.trackers.serial += 1;
+        let number = self.trackers.serial;
+        self.trackers.reading = number;
+        let call = Call::read("server.getSettings", json!({}));
+        self.call(call, move |main, answer| {
+            if main.trackers.reading != number {
+                return;
+            }
+            if let Ok(settings) = answer
+                && settings.is_object()
+            {
+                main.trackers.unread = false;
+                main.settings_saved(settings);
+            }
+        });
     }
 
     /// The hosts the rules are shown for: those `gh` holds a login on, and those with rules.
@@ -40,7 +83,7 @@ impl Main {
             .flatten()
             .find(|one| one.kind == "github");
         let found = github.map(|one| one.logins.as_slice()).unwrap_or_default();
-        rules::with_ruled_hosts(rules::groups(found), self.github_hosts())
+        rules::with_ruled_hosts(rules::groups(found), &self.github_hosts())
     }
 
     /// The repositories of the projects, for the rules' candidates.
@@ -51,10 +94,10 @@ impl Main {
 
     /// Changes one host's rules. Nothing while another change is not answered.
     pub fn change_host_rule(&mut self, host: &str, change: &Change) {
-        if self.locked(false).is_some() {
+        if self.rules_locked().is_some() {
             return;
         }
-        let next = rules::next_hosts(self.github_hosts(), host, change);
+        let next = rules::next_hosts(&self.github_hosts(), host, change);
         self.close_chooser();
         let number = self.begin_change("GitHub accounts");
         self.call(rules::set_hosts(&next), move |main, answer| {
@@ -67,6 +110,9 @@ impl Main {
                 Err(refusal) => {
                     if !refusal.never_sent() {
                         main.after_a_change();
+                    }
+                    if lost(&refusal) && !refusal.never_sent() {
+                        main.read_settings_again();
                     }
                     let words = if lost(&refusal) {
                         "No answer from the server: the GitHub account choice may have been saved."
