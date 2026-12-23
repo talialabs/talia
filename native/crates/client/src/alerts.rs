@@ -734,18 +734,30 @@ fn alert(row: &ThreadRow, kind: Kind, status: Status) -> Alert {
     }
 }
 
-/// What the device does with alerts (`notificationMode`). The web app's "Sound only" is not here:
-/// this app plays no sounds of its own, only the system's with a notification.
+/// What the device does with alerts (`notificationMode`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mode {
     #[default]
     Off,
     Notifications,
+    Sound,
     WithSound,
 }
 
 impl Mode {
-    pub const ALL: [Self; 3] = [Self::Off, Self::Notifications, Self::WithSound];
+    pub const ALL: [Self; 4] = [Self::Off, Self::Notifications, Self::Sound, Self::WithSound];
+
+    /// Whether the system shows a notification.
+    #[must_use]
+    pub fn notifies(self) -> bool {
+        matches!(self, Self::Notifications | Self::WithSound)
+    }
+
+    /// Whether an alert is heard.
+    #[must_use]
+    pub fn sounds(self) -> bool {
+        matches!(self, Self::Sound | Self::WithSound)
+    }
 
     /// As the web app writes it.
     #[must_use]
@@ -753,6 +765,7 @@ impl Mode {
         match self {
             Self::Off => "off",
             Self::Notifications => "notifications",
+            Self::Sound => "sound",
             Self::WithSound => "notifications-and-sound",
         }
     }
@@ -762,6 +775,7 @@ impl Mode {
         match self {
             Self::Off => "Off",
             Self::Notifications => "Notifications only",
+            Self::Sound => "Sound only",
             Self::WithSound => "Notifications with sound",
         }
     }

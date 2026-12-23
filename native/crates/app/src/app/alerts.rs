@@ -1,21 +1,22 @@
 //! Being told of threads: what each server's list says is put to a `Watch` of its own, and what
-//! one finds worth telling goes to the system as a notification. The number on the Dock icon adds
-//! them all up.
+//! one finds worth telling goes to the system as a notification, or is heard as a sound. The number
+//! on the Dock icon adds the notifications up.
 //!
 //! [`tick`] decides and leaves its orders in [`Device::orders`]; [`System`], which only the app a
 //! user starts has, carries them out. Without one they stay there.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use rune::{AppHandle, Taskbar, Tx, WakeKey, WindowHandle};
 use rune_notify::{Notification, Permission, PermissionOptions};
-use talia_native_client::alerts::{Alert, Mode, Preferences, Watch};
+use talia_native_client::alerts::{Alert, Kind, Preferences, Watch};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::ShellView;
 use talia_native_client::time::Millis;
 
 use super::{App, Main, Screen};
+use crate::sounds::Sounds;
 
 /// The end of a completion's grace.
 const GRACE_OVER: WakeKey = WakeKey::new(3);
@@ -46,8 +47,9 @@ pub enum Order {
         of: Told,
         title: &'static str,
         body: String,
-        sound: bool,
     },
+    /// The app's own sound for an alert.
+    Sound(Kind),
     Remove {
         of: Told,
     },
@@ -85,28 +87,33 @@ pub struct Device {
 pub struct System {
     window: WindowHandle,
     handle: AppHandle<App>,
+    sounds: Arc<Mutex<Sounds>>,
 }
 
 impl System {
     #[must_use]
     pub fn new(window: WindowHandle, handle: AppHandle<App>) -> Self {
-        Self { window, handle }
+        Self {
+            window,
+            handle,
+            sounds: Arc::default(),
+        }
     }
 
     fn carry_out(&self, order: Order) {
         match order {
-            Order::Post {
-                of,
-                title,
-                body,
-                sound,
-            } => {
+            Order::Post { of, title, body } => {
+                // Silent, as the web app's: what is heard is the app's own sound.
                 let note = Notification::new(of.id(), title)
                     .body(body)
                     .info(SERVER, of.server)
                     .info(THREAD, of.thread)
-                    .sound(sound);
+                    .sound(false);
                 rune_notify::post(&note);
+            }
+            Order::Sound(kind) => {
+                let mut sounds = self.sounds.lock().unwrap_or_else(PoisonError::into_inner);
+                sounds.play(kind);
             }
             Order::Remove { of } => rune_notify::remove(&[&of.id()]),
             Order::Badge(count) => {
@@ -118,7 +125,7 @@ impl System {
 
     /// Asks to be allowed, and keeps the choice if so.
     fn ask(&self, chosen: Preferences) {
-        let options = PermissionOptions::new().sound(chosen.mode == Mode::WithSound);
+        let options = PermissionOptions::new().sound(false);
         let handle = self.handle.clone();
         rune_notify::request_permission_with_options(options, move |permission| {
             handle.update(move |app, _| app.permitted(chosen, permission));
@@ -127,8 +134,16 @@ impl System {
 }
 
 impl Device {
-    fn tell(&mut self, server: &str, alert: Alert, preferences: Preferences) {
+    /// `here`: the user is at the window, where the lists say it themselves. A sound is heard there
+    /// too, as in the web app.
+    fn tell(&mut self, server: &str, alert: Alert, preferences: Preferences, here: bool) {
         if !preferences.tells(alert.kind) {
+            return;
+        }
+        if preferences.mode.sounds() {
+            self.orders.push(Order::Sound(alert.kind));
+        }
+        if here || !preferences.mode.notifies() {
             return;
         }
         let of = Told {
@@ -139,7 +154,6 @@ impl Device {
         self.orders.push(Order::Post {
             of,
             title: alert.title(),
-            sound: preferences.mode == Mode::WithSound,
             body: alert.body,
         });
     }
@@ -219,7 +233,8 @@ impl App {
     /// Takes a choice of the settings page. Turning notifications on asks the system first.
     pub fn choose_alerts(&mut self, chosen: Preferences) {
         self.notices.problem = None;
-        let turned_on = chosen.mode != Mode::Off && chosen.mode != self.alerts().mode;
+        // Only notifications are asked for: a sound needs no permission.
+        let turned_on = chosen.mode.notifies() && chosen.mode != self.alerts().mode;
         match &self.notices.system {
             Some(system) if turned_on => system.ask(chosen),
             _ => self.keep_alerts(chosen),
@@ -232,9 +247,10 @@ impl App {
             Permission::Unavailable => {
                 self.notices.problem = Some(
                     if cfg!(target_os = "macos") {
-                        "Notifications need talia as an app: this one runs outside an app bundle."
+                        "Notifications need talia as an app: this one runs outside an app bundle. \
+                         Sound only is still available."
                     } else {
-                        "No notification service answers here."
+                        "No notification service answers here. Sound only is still available."
                     }
                     .to_owned(),
                 );
@@ -242,7 +258,7 @@ impl App {
             _ => {
                 self.notices.problem = Some(
                     "Allow notifications for talia in your system settings, then choose this \
-                     option again."
+                     option again. Sound only is still available."
                         .to_owned(),
                 );
             }
@@ -282,9 +298,7 @@ pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     let mut due: Option<Millis> = None;
     for (server, main) in shown.into_iter().chain(machines.parked_mut()) {
         for alert in main.watch_threads(now) {
-            if !here {
-                notices.tell(server, alert, preferences);
-            }
+            notices.tell(server, alert, preferences, here);
         }
         notices.close(|of, seen| of.server == server && main.has_read(&of.thread, seen));
         let next = main.alerts.watch.next_due();
@@ -295,7 +309,7 @@ pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(GRACE_OVER, due);
     }
     // Everything once the user is here; and what is of a server that was removed.
-    let all = here || preferences.mode == Mode::Off;
+    let all = here || !preferences.mode.notifies();
     notices.close(|of, _| all || !servers.contains(&of.server));
     let count = u32::try_from(notices.pending.len()).unwrap_or(u32::MAX);
     if count != notices.badge {
