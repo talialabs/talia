@@ -14,7 +14,7 @@ use talia_git::{GitDriver, resolve_path};
 use crate::VcsError;
 use crate::feature::Services;
 use crate::records;
-use crate::tasks::{is_gone, is_unfinished};
+use crate::tasks::is_unfinished;
 use crate::undo::{as_git_writes, is_record_of, quoted};
 
 const WAIT: &str = "If git is still at work there, wait for it.";
@@ -338,13 +338,20 @@ pub(crate) async fn held(git: &GitDriver, folder: &Path) -> Option<String> {
     .await
 }
 
-/// Whether the worktree whose top folder is `folder` has a lock, anyone's. Also
-/// where that cannot be told.
+/// What git writes into the lock of `git worktree add --lock` without `--reason`.
+const LOCKED_BY_ADD: &[u8] = b"added with --lock";
+
+/// Whether the worktree whose top folder is `folder` has a lock that keeps the
+/// project's own command away: any but the one of a bare `add --lock`, which the
+/// project's commands take on and off. Also where that cannot be told.
 pub(crate) async fn is_locked(folder: &Path) -> bool {
     let at = folder.to_owned();
     let found = looked(move || {
         let found = worktree_around(&at).filter(|it| it.at == at)?;
-        Some(!is_gone(found.record.join("locked")))
+        Some(match fs::read(found.record.join("locked")) {
+            Ok(reason) => reason.trim_ascii_end() != LOCKED_BY_ADD,
+            Err(error) => error.kind() != ErrorKind::NotFound,
+        })
     });
     found.await.unwrap_or(true)
 }

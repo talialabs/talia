@@ -27,6 +27,27 @@ use crate::places::threads_in;
 use crate::restore::real_location;
 use talia_contracts_rpc::WorktreeLayoutCommandKind as Kind;
 
+/// What became of the project's remove command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Teardown {
+    Ran,
+    /// There is none, or something else kept it from running.
+    NotRun,
+    /// It was left out, because it would take what is not to go.
+    Unsaved,
+}
+
+/// Why, when a checkout is locked or holds work.
+const UNSAVED: &str = "a checkout is locked, or the folder holds work that is nowhere else.";
+
+fn left_out(folder: &Folder, reason: &str) {
+    tracing::info!(
+        root = folder.root,
+        reason,
+        "the layout remove command was left out"
+    );
+}
+
 /// Unlinks links and removes the folders that leaves empty; files and
 /// checkouts stay. True when nothing of `target` is left.
 pub(crate) fn remove_links(target: &Path) -> bool {
@@ -537,9 +558,9 @@ impl Services {
 
         // The project's own teardown goes first, only when every checkout may
         // go: it cannot be told which to keep.
-        if self
-            .run_remove_command(cwd, &folder, commands, None)
-            .await?
+        let teardown = self.run_remove_command(cwd, &folder, commands, None);
+        let teardown = teardown.await?;
+        if teardown == Teardown::Ran
             && let Some(reason) = self.program_to_wait_for(&real).await
         {
             return Err(VcsError::Kept(reason));
@@ -556,7 +577,13 @@ impl Services {
             .iter()
             .map(|(path, reason)| format!("{path} ({reason})"))
             .collect();
-        Err(VcsError::Kept(format!("Kept {}.", kept.join(", "))))
+        // It may clean up more than folders, and the thread is gone after this.
+        let left_out = match teardown {
+            Teardown::Unsaved => " The project's remove command was not run.",
+            Teardown::Ran | Teardown::NotRun => "",
+        };
+        let kept = kept.join(", ");
+        Err(VcsError::Kept(format!("Kept {kept}.{left_out}")))
     }
 
     /// Removes the checkouts that may go, then what links to the project. With
@@ -672,59 +699,48 @@ impl Services {
     }
 
     /// Runs the project's remove command, if it may run and nothing would be
-    /// lost by it. `may_run` is asked last. True when it ran.
+    /// lost by it. `may_run` is asked last.
     pub(crate) async fn run_remove_command(
         &self,
         cwd: &str,
         folder: &Folder,
         commands: Commands,
         may_run: Option<MayGo<'_>>,
-    ) -> Result<bool, VcsError> {
+    ) -> Result<Teardown, VcsError> {
         let asker = Asker::Request(commands);
         let command = match self.layout_command(folder, Kind::Remove, &asker).await {
             Some(Cleared::Run(command)) => command,
             Some(Cleared::Refused(reason)) => {
-                tracing::info!(
-                    root = folder.root,
-                    reason,
-                    "the layout remove command was left out"
-                );
-                return Ok(false);
+                left_out(folder, reason);
+                return Ok(Teardown::NotRun);
             }
-            None => return Ok(false),
+            None => return Ok(Teardown::NotRun),
         };
         if !self.all_saved(folder).await {
-            return Ok(false);
+            left_out(folder, UNSAVED);
+            return Ok(Teardown::Unsaved);
         }
         let never = tokio_util::sync::CancellationToken::new();
         let Some(turn) = self.layout_turn(&folder.project_root, &never).await else {
-            return Ok(false);
+            return Ok(Teardown::NotRun);
         };
         // The wait for a turn can be long: who uses the folder, the command,
         // its approval and the work are looked at again.
         self.refuse_task_folder_in_use(cwd, folder).await?;
         let cleared = self.still_cleared(folder, Kind::Remove, &asker, &command);
         if let Err(reason) = cleared.await {
-            tracing::info!(
-                root = folder.root,
-                reason,
-                "the layout remove command was left out"
-            );
-            return Ok(false);
+            left_out(folder, reason);
+            return Ok(Teardown::NotRun);
         }
         if !self.all_saved(folder).await {
-            return Ok(false);
+            left_out(folder, UNSAVED);
+            return Ok(Teardown::Unsaved);
         }
         if let Some(may_run) = may_run
             && let Err(stop) = may_run().await
         {
-            let reason = stop.into_reason();
-            tracing::info!(
-                root = folder.root,
-                reason,
-                "the layout remove command was left out"
-            );
-            return Ok(false);
+            left_out(folder, &stop.into_reason());
+            return Ok(Teardown::NotRun);
         }
         let repositories: Vec<String> = folder
             .repositories
@@ -748,7 +764,7 @@ impl Services {
         if let Err(error) = ran.await {
             tracing::warn!(%error, "the layout remove command failed");
         }
-        Ok(true)
+        Ok(Teardown::Ran)
     }
 
     /// Whether nothing that is nowhere else would go with the whole folder:

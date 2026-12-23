@@ -386,8 +386,31 @@ async fn the_remove_command_is_left_out_while_a_checkout_is_locked() -> Result<(
         "{why}"
     );
     assert!(!why.contains("-f -f"), "{why}");
+    assert!(
+        why.ends_with("The project's remove command was not run."),
+        "{why}"
+    );
     assert!(!shop.ran());
     assert!(Path::new(&api).join(".git").is_file());
+    Ok(())
+}
+
+/// A create command that locks what it makes keeps its teardown.
+#[tokio::test]
+async fn the_lock_of_the_projects_own_command_leaves_its_remove_command() -> Result<()> {
+    let shop = shop(false, &[]).await?;
+    let locked = CHECK_OUT.replace("worktree add", "worktree add --lock");
+    let unlock = "for of in api .; do git -C \"$T3_PROJECT_ROOT/$of\" worktree remove -f -f \
+        \"$T3_WORKTREE_PROJECT_PATH/$of\"; done";
+    let commands = [("create", locked.as_str()), ("remove", unlock)];
+    lay_out(&shop.server, &shop.project, &commands).await?;
+    let second = made_path(&shop.create("second").await)?;
+
+    let removed = shop.remove_path(&shop.project, &second).await;
+    assert_eq!(removed["_tag"], "Success", "{removed}");
+    let ran = std::fs::read_to_string(format!("{}/ran", shop.server.root))?;
+    assert_eq!(ran, "create\nremove\n");
+    assert!(!Path::new(&second).exists());
     Ok(())
 }
 
