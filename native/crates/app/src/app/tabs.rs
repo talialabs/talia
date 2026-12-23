@@ -32,6 +32,13 @@ pub struct State {
     ids: u64,
 }
 
+/// A column of the shown panes. Widths and heights are shares.
+pub struct PaneColumn {
+    pub key: String,
+    pub width: f32,
+    pub panes: Vec<(PaneId, f32)>,
+}
+
 /// What a tab says.
 pub struct Name<'a> {
     pub title: &'a str,
@@ -97,13 +104,114 @@ impl Main {
         Some((places.collect(), layout.pane()?.id.clone()))
     }
 
+    /// The panes as they stand on the screen.
+    #[must_use]
+    pub fn pane_columns(&self) -> Vec<PaneColumn> {
+        let layout = self.tabs.layout.as_ref().filter(|_| !self.tabs.kept);
+        let shown: HashMap<String, PaneId> =
+            { self.of_panes(|main| (main.place.clone(), main.pane())) }
+                .into_iter()
+                .collect();
+        let columns = layout
+            .into_iter()
+            .flat_map(|layout| &layout.workspace().columns);
+        let columns = columns.map(|column| PaneColumn {
+            key: format!("column:{}", column.id),
+            width: column.width as f32,
+            panes: { column.panes.iter() }
+                .filter_map(|pane| Some((*shown.get(&pane.id)?, pane.size as f32)))
+                .collect(),
+        });
+        let columns: Vec<_> = columns.filter(|column| !column.panes.is_empty()).collect();
+        if columns.is_empty() {
+            let only = PaneColumn {
+                key: "column:".to_owned(),
+                width: 1.0,
+                panes: vec![(self.pane(), 1.0)],
+            };
+            return vec![only];
+        }
+        columns
+    }
+
+    /// Nothing is above the pane but the window's edge.
+    #[must_use]
+    pub fn is_at_top(&self) -> bool {
+        let layout = self.tabs.layout.as_ref();
+        let mut columns = layout
+            .into_iter()
+            .flat_map(|layout| &layout.workspace().columns);
+        columns.all(|column| {
+            !column
+                .panes
+                .iter()
+                .skip(1)
+                .any(|pane| pane.id == self.place)
+        })
+    }
+
+    /// Goes to the pane beside, above or below. False when there is none.
+    pub fn go_to_pane(&mut self, direction: Direction) -> bool {
+        let before = self.keyboard_key();
+        self.rearrange_behind(|layout, ids| layout.focus_direction(direction, ids));
+        self.keyboard_key() != before
+    }
+
+    /// Puts a tab into a pane of its own beside or below this one. The only tab of its pane stays,
+    /// and a new one stands there.
+    pub fn split_tab(&mut self, tab: &str, side: Direction) {
+        let alone = self
+            .layout_pane_of(tab)
+            .is_none_or(|pane| pane.tabs.len() < 2);
+        if alone {
+            self.show_tab(tab);
+            self.new_pane(side);
+            return;
+        }
+        self.rearrange(|layout, ids| {
+            let Some(at) = layout.find_tab(tab) else {
+                return;
+            };
+            let to = Destination::split(&layout.pane_at(at).id, side);
+            layout.move_tab(tab, &to, ids);
+        });
+    }
+
+    /// Puts a tab into a column of its own.
+    pub fn tab_to_column(&mut self, tab: &str) {
+        self.rearrange(|layout, ids| {
+            let Some(at) = layout.find_tab(tab) else {
+                return;
+            };
+            let to = Destination::Column {
+                workspace: layout.workspace_at(at).id.clone(),
+                index: at.column + 1,
+            };
+            layout.move_tab(tab, &to, ids);
+        });
+    }
+
+    fn layout_pane_of(&self, tab: &str) -> Option<&Pane> {
+        let layout = self.tabs.layout.as_ref()?;
+        Some(layout.pane_at(layout.find_tab(tab)?))
+    }
+
+    /// A new tab in a pane of its own.
+    pub fn new_pane(&mut self, side: Direction) {
+        self.open_new_tab(if side == Direction::Down {
+            Open::SplitDown
+        } else {
+            Open::NewColumn
+        });
+    }
+
     pub(super) fn focus_place(&mut self, place: &str) {
         self.rearrange(|layout, ids| layout.focus_pane(place, ids));
     }
 
     /// [`Main::arrange`], after which the thread of the tab with the keyboard is shown.
     fn rearrange(&mut self, change: impl FnOnce(&mut Layout, Ids)) {
-        self.tabs.menu = None;
+        self.close_tab_menu();
         self.close_page();
         self.arrange(change);
         self.follow_tab();
@@ -421,7 +529,7 @@ impl Main {
 
     /// The tab stays when another thread is opened.
     pub fn keep_tab(&mut self, tab: &str) {
-        self.tabs.menu = None;
+        self.close_tab_menu();
         self.arrange(|layout, _| layout.keep(tab));
     }
 
@@ -434,10 +542,14 @@ impl Main {
 
     /// An empty tab, which offers what can be opened.
     pub fn new_tab(&mut self) {
+        self.open_new_tab(Open::InPane);
+    }
+
+    fn open_new_tab(&mut self, place: Open) {
         let context = self.thread_id().map(|id| self.target(id));
         self.rearrange(|layout, ids| {
             let launcher = Content::launcher(context, ids);
-            layout.open(launcher, Open::InPane, NewTabAt::AfterCurrent, ids);
+            layout.open(launcher, place, NewTabAt::AfterCurrent, ids);
         });
     }
 
@@ -537,7 +649,10 @@ impl Main {
     }
 
     pub fn close_tab_menu(&mut self) {
-        self.tabs.menu = None;
+        // For a tab with a thread it is the first part of the thread's menu.
+        if self.tabs.menu.take().is_some() {
+            self.threads.row_menu = None;
+        }
     }
 
     /// The tab whose menu is open, and where.
