@@ -1016,6 +1016,7 @@ fn the_library_is_read_once_for_each_change_of_it() {
 
     add(&mut runtime, "Skiff");
     assert_eq!(themes::reads(), read + 1);
+}
 
 /// A window on the thread of `appearance-thread`, with `choose` made before anything was drawn.
 fn thread_window(choose: impl FnOnce(&mut App)) -> (tempfile::TempDir, Runtime<App>) {
