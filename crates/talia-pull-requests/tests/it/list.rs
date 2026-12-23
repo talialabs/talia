@@ -162,9 +162,8 @@ pub async fn against_recording(
             if !writes(&request["body"], request["method"].as_str()) {
                 continue;
             }
-            let same = |path: &Value, body: &Value| {
-                *path == request["path"] && *body == request["body"]
-            };
+            let same =
+                |path: &Value, body: &Value| *path == request["path"] && *body == request["body"];
             let upstream = exchanges
                 .iter()
                 .filter(|other| same(&other["request"]["path"], &other["request"]["body"]))

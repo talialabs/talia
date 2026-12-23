@@ -304,8 +304,7 @@ impl Listing {
         // the rest of the state stands, and how far behind it is stays unknown.
         answer
             .and_then(|answer| {
-                if name == "PullRequestActionState"
-                    && answer.problems.iter().all(missing_pull_ref)
+                if name == "PullRequestActionState" && answer.problems.iter().all(missing_pull_ref)
                 {
                     Ok(answer.data)
                 } else {
