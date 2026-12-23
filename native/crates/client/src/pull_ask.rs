@@ -65,7 +65,8 @@ fn html_comments(body: &str) -> Vec<(usize, usize)> {
             found.push((at, end));
             at = end;
         } else {
-            at += 1;
+            // Past the whole letter, which may take several bytes.
+            at += body[at..].chars().next().map_or(1, char::len_utf8);
         }
     }
     found
@@ -314,6 +315,17 @@ mod tests {
         assert_eq!(json!(record.start_index), expected["startIndex"], "{why}");
         assert_eq!(record.text, text("text"), "{why}");
         assert_eq!(record.fence_language, text("fenceLanguage"), "{why}");
+    }
+
+    #[test]
+    fn words_of_letters_that_take_several_bytes_are_read() {
+        let read = |raw: &str| readable_body(raw).unwrap_or_default();
+        assert_eq!(read("Größe 🙂<!-- é --> gut"), "Größe 🙂 gut");
+        assert_eq!(read("`ü <!-- bleibt -->` ñ"), "`ü <!-- bleibt -->` ñ");
+        assert_eq!(
+            read("```\nü <!-- x -->\n```\nя<!-- 🙂"),
+            "```\nü <!-- x -->\n```\nя"
+        );
     }
 
     #[test]
