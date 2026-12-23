@@ -15,6 +15,8 @@ use crate::server::until;
 use crate::threads::on_a_real_server;
 use crate::{scene, settle};
 
+const READ_COMMANDS: &str = "workspace.layoutCommands";
+
 /// ⌘ on a Mac and Ctrl elsewhere, with a key.
 fn command(key: Key) -> KeyEvent {
     let mac = cfg!(target_os = "macos");
@@ -241,6 +243,10 @@ fn a_new_thread_is_started_in_the_background() {
     write(&mut runtime, "Count the gulls.");
     settle(&mut runtime);
     press(&mut runtime, command(Key::Enter));
+    // Before a new worktree is made, the project's commands are read: it has none here.
+    if !calls(&runtime, READ_COMMANDS).is_empty() {
+        answer(&mut runtime, READ_COMMANDS, Ok(json!({"commands": []})));
+    }
     assert_ne!(open(&runtime), draft, "the next one is being written");
     assert!(main_of(&runtime).new_draft().is_some());
     assert!(main_of(&runtime).draft.text.is_empty());

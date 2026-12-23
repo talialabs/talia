@@ -684,6 +684,12 @@ fn a_project_is_pinned_from_the_filter() {
     assert_eq!(calls[0].payload["pinned"], true);
 }
 
+/// What files do is heard in the next frame; a change before it would only draw first.
+fn files_settle(runtime: &mut Runtime<App>) {
+    runtime.frame(crate::FRAME);
+    settle(runtime);
+}
+
 /// The scene's server, made to have its data in `folder`, so that its paths are this machine's.
 fn keeps_data_in(runtime: &mut Runtime<App>, folder: &Path) {
     std::fs::write(folder.join("environment-id"), "here").expect("written");
@@ -707,16 +713,15 @@ fn folders_dropped_on_the_list_become_projects_one_after_the_other() {
     std::fs::write(&note, "x").expect("written");
     // Over the list's head: a row takes what is dropped on it.
     let over = Some((100.0, 26.0));
-
     runtime.drag_files(vec![first.clone()], over);
-    settle(&mut runtime);
+    files_settle(&mut runtime);
     assert!(runtime.find("folder-drop").is_some());
     runtime.drag_files_leave();
-    settle(&mut runtime);
+    files_settle(&mut runtime);
     assert!(runtime.find("folder-drop").is_none());
 
     runtime.drop_files(vec![first.clone(), note, second.clone()], over);
-    settle(&mut runtime);
+    files_settle(&mut runtime);
     assert!(runtime.find("folder-drop").is_none());
     let refused = (
         "Only folders can be added as projects".to_owned(),
@@ -744,7 +749,7 @@ fn many_folders_dropped_together_are_all_taken() {
         })
         .collect();
     runtime.drop_files(folders, Some((100.0, 26.0)));
-    settle(&mut runtime);
+    files_settle(&mut runtime);
     assert!(toasts(&runtime).is_empty());
     assert_eq!(runtime.state.outside_waiting(), 11);
     let mut sent = actions(&runtime).iter().rev();

@@ -312,7 +312,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
             pitch,
             move |_: &App, index| {
                 if index >= count {
-                    return "more".into();
+                    return "settled-more".into();
                 }
                 let at = match keyed.as_ref().map(|lines| lines.get(index)) {
                     Some(Some(Entry::Head(head))) => {

@@ -440,7 +440,7 @@ fn a_change_waits_for_a_key_and_is_made_on_what_the_server_has() {
     let key = send_a_key(&mut runtime);
     let sent = calls_made(&runtime);
     rename(&mut runtime, "Night");
-    assert_eq!(actions(&runtime).len(), sent, "it was not held");
+    assert_eq!(calls_made(&runtime), sent, "it was not held");
 
     answer(&mut runtime, key, Err("No."));
     let (number, payload) = asked(&runtime);
@@ -562,7 +562,7 @@ fn nothing_is_sent_for_an_instance_that_is_being_removed() {
     answer(&mut runtime, key, Ok(settings));
     let sent = calls_made(&runtime);
     answer(&mut runtime, removal, Err("No."));
-    assert_eq!(actions(&runtime).len(), sent + 1);
+    assert_eq!(calls_made(&runtime), sent + 1);
     let (_, payload) = asked(&runtime);
     let instance = &payload["providerInstanceMutation"]["instance"];
     assert_eq!(instance["displayName"], "Night");
