@@ -5346,6 +5346,93 @@ async function pullRequestParts(walk) {
   }
 }
 
+/**
+ * A stack of two pull requests is rebased from the page of the lower one: the
+ * branches move on the remote. A layer that conflicts then is named, and stays.
+ */
+async function stackRebase(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, env: sandbox.env, encoding: "utf8" }).trim();
+  const github = join(sandbox.dir, "github-stack");
+  mkdirSync(github);
+  const socket = join(github, "api.sock");
+  writeGh(sandbox.bin, github, socket);
+  writeNoSsh(sandbox.bin);
+  if (git(sandbox.project, "remote").includes("origin")) git(sandbox.project, "remote", "remove", "origin");
+  git(sandbox.project, "remote", "add", "origin", "git@github.com:Acme/App.git");
+  // The repository the branches are fetched from and pushed to is a folder.
+  const remote = join(github, "app.git");
+  const work = join(github, "work");
+  const instead = `url.file://${remote}.insteadOf`;
+  git(github, "init", "-q", "--bare", "-b", "main", remote);
+  git(github, "init", "-q", "-b", "main", work);
+  const commit = (branch, file, text) => {
+    git(work, "switch", "-q", branch);
+    writeFileSync(join(work, file), text);
+    git(work, "add", "-A");
+    git(work, "commit", "-q", "-m", `${branch}: ${file}`);
+  };
+  git(work, "commit", "-q", "--allow-empty", "-m", "Start");
+  git(work, "branch", "step-7");
+  commit("step-7", "seven.txt", "seven\n");
+  git(work, "branch", "step-8");
+  commit("step-8", "eight.txt", "eight\n");
+  commit("main", "ahead.txt", "ahead\n");
+  git(work, "push", "-q", remote, "main", "step-7", "step-8");
+  git(sandbox.project, "config", "--global", instead, "https://github.com/Acme/App.git");
+  const at = (name) => git(remote, "rev-parse", name);
+  const layer = (number, title) => ({
+    number, title, state: "open", draft: false, merged_at: null, head: { ref: `step-${number}`, sha: at(`step-${number}`) },
+  });
+  const stack = () => ({
+    id: 91, number: 3, url: "https://api.github.com/repos/Acme/App/stacks/3", base: { ref: "main" },
+    pull_requests: [layer(7, "The lower step"), layer(8, "The upper step")],
+  });
+  const fake = await servePage(socket, (name, body) => {
+    if (name === "GET /repos/Acme/App/stacks") return [stack()];
+    if (name === "GET /repos/Acme/App/stacks/3") return stack();
+    if (name !== "PullRequestBranchAccess") return undefined;
+    const access = { maintainerCanModify: false, headRepository: { nameWithOwner: "Acme/App", viewerPermission: "WRITE" } };
+    const asked = [...body.query.matchAll(/(\w+)\s*:\s*repository\s*\(/g)].map(([, alias]) => alias);
+    return { data: Object.fromEntries(asked.map((alias) => [alias, { pullRequest: access }])) };
+  });
+  const rebase = async () => {
+    await page.getByRole("button", { name: /^Stack 3, layer 1 of 2/ }).click();
+    await page.getByRole("menuitem", { name: "Rebase stack" }).click();
+    const dialog = page.getByRole("dialog", { name: "Rebase 2 pull requests?" });
+    await dialog.getByText("The upper step").waitFor();
+    await dialog.getByRole("button", { name: "Rebase stack" }).click();
+  };
+  try {
+    await walk.restart();
+    await page.goto(`${origin}/pull-requests`);
+    await page.getByText(PAGE.row, { exact: true }).first().click();
+    await page.getByText(PAGE.title, { exact: true }).first().waitFor();
+    await rebase();
+    await page.getByText("Stack rebased", { exact: true }).waitFor();
+    assert.equal(at("step-7~1"), at("main"), "the lower layer is on the base");
+    assert.equal(at("step-8~1"), at("step-7"), "the upper layer is on the lower one");
+    await settle();
+    await shoot("stack-rebased");
+
+    const upper = at("step-8");
+    commit("main", "eight.txt", "of main\n");
+    git(work, "push", "-q", remote, "main");
+    await rebase();
+    await page.getByText("Could not rebase the stack", { exact: true }).waitFor();
+    await page.getByText(/PR #8 conflicts with the layer below it\. 1 layers were rebased/).waitFor();
+    assert.equal(at("step-7~1"), at("main"), "the lower layer moved again");
+    assert.equal(at("step-8"), upper, "the layer that conflicts is as it was");
+    await settle();
+    await shoot("stack-conflict");
+    await page.keyboard.press("Escape");
+    await newThread(walk);
+  } finally {
+    git(sandbox.project, "config", "--global", "--unset", instead);
+    fake.close();
+  }
+}
+
 /** An MCP server of one tool, named after the word its variable holds. */
 const WALK_SERVER = `
 import { createInterface } from "node:readline";
@@ -6714,6 +6801,7 @@ const STEPS = [
   { name: "the issues of Forgejo", run: forgejoIssues, needs: ["add a project"] },
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
+  { name: "a stack of pull requests rebased", run: stackRebase, needs: ["add a project"] },
   { name: "a secret kept in 1Password", run: secretProvider, ours: true },
   { name: "a review guide of a pull request", run: reviewGuide, needs: ["add a project"] },
   { name: "a tool of an added MCP server", run: mcpServer, needs: ["add a project"] },
