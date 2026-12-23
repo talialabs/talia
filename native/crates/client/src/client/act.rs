@@ -164,6 +164,10 @@ impl Worker {
                 self.put(number, path, mime, bytes);
                 Ok(())
             }
+            Action::Voice(ask) => {
+                self.voice(ask);
+                Ok(())
+            }
             Action::Call { number, call } => {
                 let call = call.ready();
                 let mut command = Command {

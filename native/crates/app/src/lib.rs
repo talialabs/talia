@@ -7,10 +7,12 @@
 //! - [`scenes`] fills the state with made-up data, for pictures.
 
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rune::{App as Host, AppSpec, Cx, El, Titlebar, Tx, row};
 use talia_native_client::Store;
+use talia_native_client::dictation::open_microphone;
 use talia_native_client::time::Millis;
 
 pub mod actions;
@@ -27,6 +29,8 @@ mod diff_panel;
 pub mod diff_scenes;
 mod diff_stat;
 mod diff_tree;
+pub mod dictation_scenes;
+mod dictation_view;
 pub mod failed;
 pub mod field;
 mod file_view;
@@ -81,17 +85,22 @@ const FAMILIES: (&str, &str) = if cfg!(target_os = "macos") {
 #[must_use]
 pub fn host() -> Host<App> {
     let home = home();
-    host_in(Store::in_home(&home), clock, Some(home.join("Downloads")))
+    host_in(Store::in_home(&home), clock, Some(home.join("Downloads")), true)
 }
 
 /// The app with another home and another clock.
 #[must_use]
 pub fn host_with(store: Store, clock: fn() -> Millis) -> Host<App> {
-    host_in(store, clock, None)
+    host_in(store, clock, None, false)
 }
 
 /// `downloads`: where a file that is downloaded goes.
-fn host_in(store: Store, clock: fn() -> Millis, downloads: Option<PathBuf>) -> Host<App> {
+fn host_in(
+    store: Store,
+    clock: fn() -> Millis,
+    downloads: Option<PathBuf>,
+    microphone: bool,
+) -> Host<App> {
     let spec = AppSpec {
         min_size: Some((640.0, 420.0)),
         scenes: scenes::ALL,
@@ -104,6 +113,8 @@ fn host_in(store: Store, clock: fn() -> Millis, downloads: Option<PathBuf>) -> H
     let host = Host::new_with(spec, move || {
         let mut app = App::new(store, clock);
         app.downloads = downloads;
+        // Only the app itself records: a picture or a test is given no microphone.
+        app.microphone = microphone.then(|| Rc::new(open_microphone) as app::dictation::Microphone);
         app
     })
     .titlebar(Titlebar::new(44.0));

@@ -11,7 +11,7 @@ use talia_native_client::requests::Reply;
 use crate::app::{App, Main, Screen};
 use crate::field::Menu;
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY, TINY_MEDIUM};
-use crate::{ask, attachments, choose, icons, keys, limits, mentions};
+use crate::{ask, attachments, choose, dictation_view, icons, keys, limits, mentions};
 
 pub const FIELD: &str = "message";
 
@@ -65,6 +65,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .children(attachments::view(look, main))
         .children(ask::panel(look, main))
         .children(notice)
+        .children(dictation_view::preview(look, main))
         .child(
             row()
                 .pl(6.0)
@@ -74,6 +75,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
                 .items_end()
                 .child(col().grow(1.0).min_w(0.0).child(field))
                 .child(attach(look, is_there))
+                .children(dictation_view::button(look, main, is_there && takes_text(main)))
                 .child(action(look, main)),
         )
         .children(choose::menu(look, main).filter(|_| !elsewhere));
@@ -118,6 +120,9 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut()
         && main.suggestion_key(event, tx)
     {
+        return true;
+    }
+    if dictation_view::key(app, event, tx) {
         return true;
     }
     if !event.mods.cmd {

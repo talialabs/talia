@@ -14,6 +14,7 @@ use crate::choose::access_sign;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::scheduled_view;
+use crate::dictation_view;
 use crate::sign_in_view;
 
 const NAV: f32 = 230.0;
@@ -54,6 +55,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     let mut layer = Vec::new();
     let body = match page {
         Page::Appearance => appearance(look, app),
+        Page::Voice => dictation_view::page(look, main, &mut layer),
         Page::Providers => providers(look, main),
         Page::Threads => threads(look, main, &mut layer),
         Page::Scheduled => scheduled_view::page(look, main, &mut layer, app.now),
@@ -80,7 +82,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                 main.close_settings();
             }
         })
-        .child(nav(look, page))
+        .child(nav(look, main, page))
         .child(
             col()
                 .grow(1.0)
@@ -161,7 +163,7 @@ fn header(look: &Look, page: Page) -> El {
         )
 }
 
-fn nav(look: &Look, page: Page) -> El {
+fn nav(look: &Look, main: &Main, page: Page) -> El {
     let item = |one: Page, sign: &'static Icon| {
         let on = one == page;
         let entry = row()
@@ -203,6 +205,11 @@ fn nav(look: &Look, page: Page) -> El {
         .fill(look.panel)
         .border_sides([0.0, 1.0, 0.0, 0.0], look.line)
         .child(item(Page::Appearance, &icons::PALETTE))
+        // Without a microphone there is nothing to set.
+        .children(
+            main.has_microphone()
+                .then(|| item(Page::Voice, &icons::MIC)),
+        )
         .child(
             row()
                 .h(32.0)

@@ -16,6 +16,7 @@ use super::{App, Main};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Appearance,
+    Voice,
     Providers,
     Threads,
     Scheduled,
@@ -27,6 +28,7 @@ impl Page {
     pub fn key(self) -> &'static str {
         match self {
             Self::Appearance => "appearance",
+            Self::Voice => "voice",
             Self::Providers => "providers",
             Self::Threads => "threads",
             Self::Scheduled => "scheduled",
@@ -37,6 +39,7 @@ impl Page {
     pub fn name(self) -> &'static str {
         match self {
             Self::Appearance => "Appearance",
+            Self::Voice => "Voice",
             Self::Providers => "Providers",
             Self::Threads => "Threads",
             Self::Scheduled => "Scheduled tasks",
@@ -124,6 +127,9 @@ impl Main {
         self.close_menu();
         self.sync_sign_in();
         self.sync_scheduled();
+        if page == Page::Voice {
+            self.ask_voice_again();
+        }
     }
 
     pub fn close_settings(&mut self) {
@@ -220,6 +226,7 @@ impl Main {
             // looked at them has no model until then.
             self.aim_drafts();
             self.sync_sign_in();
+            self.watch_voice();
         }
     }
 

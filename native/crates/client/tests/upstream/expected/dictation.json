@@ -1,0 +1,6068 @@
+{
+ "captured": [
+  {
+   "rate": 48000,
+   "channels": 1,
+   "frames": 9600,
+   "seed": 1,
+   "levels": [
+    0.486582880967408,
+    0.7364028618842733,
+    0.8646647167633873,
+    0.9305165487771985
+   ],
+   "lengths": [
+    1600,
+    1600,
+    21
+   ],
+   "first": [
+    -0.0005088528851047158,
+    0.0011025446001440287,
+    -0.0001533465983811766,
+    0.00014196503616403788,
+    0.0015044815372675657,
+    -0.0022742280270904303
+   ],
+   "hash": 715538465
+  },
+  {
+   "rate": 48000,
+   "channels": 2,
+   "frames": 9600,
+   "seed": 2,
+   "levels": [
+    0.486582880967408,
+    0.7364028618842733,
+    0.8646647167633873,
+    0.9305165487771985
+   ],
+   "lengths": [
+    1600,
+    1600,
+    21
+   ],
+   "first": [
+    -0.000156645750394091,
+    -0.000048328922275686637,
+    0.0012898625573143363,
+    -0.002344034845009446,
+    0.004798761568963528,
+    -0.009579936042428017
+   ],
+   "hash": 3881656690
+  },
+  {
+   "rate": 44100,
+   "channels": 1,
+   "frames": 12000,
+   "seed": 3,
+   "levels": [
+    0.486582880967408,
+    0.7364028618842733,
+    0.8646647167633873,
+    0.9305165487771985,
+    0.9643260066527476
+   ],
+   "lengths": [
+    1600,
+    1600,
+    1176
+   ],
+   "first": [
+    0.000553032208699733,
+    -0.0021587854716926813,
+    0.002486369339749217,
+    -0.0030789633747190237,
+    0.0023511925246566534,
+    -0.001186235575005412
+   ],
+   "hash": 3623212546
+  },
+  {
+   "rate": 16000,
+   "channels": 1,
+   "frames": 4000,
+   "seed": 4,
+   "levels": [
+    0.486582880967408,
+    0.7364028618842733,
+    0.8646647167633873,
+    0.9305165487771985,
+    0.9643260066527476
+   ],
+   "lengths": [
+    1600,
+    1600,
+    800
+   ],
+   "first": [
+    -0.6297164559364319,
+    0.33931660652160645,
+    0.14008040726184845,
+    0.7582376003265381,
+    -1,
+    0.2703622281551361
+   ],
+   "hash": 455010011
+  },
+  {
+   "rate": 8000,
+   "channels": 1,
+   "frames": 2000,
+   "seed": 5,
+   "levels": [
+    0.486582880967408,
+    0.7364028618842733,
+    0.8646647167633873,
+    0.9305165487771985,
+    0.9643260066527476
+   ],
+   "lengths": [
+    1600,
+    1600,
+    799
+   ],
+   "first": [
+    -0.6287863254547119,
+    -0.03589031100273132,
+    0.5570057034492493,
+    -0.029807060956954956,
+    -0.6166198253631592,
+    0.1152285635471344
+   ],
+   "hash": 3509997430
+  },
+  {
+   "rate": 96000,
+   "channels": 2,
+   "frames": 20000,
+   "seed": 6,
+   "levels": [
+    0.486582880967408,
+    0.7364028618842733,
+    0.8646647167633873,
+    0.9305165487771985
+   ],
+   "lengths": [
+    1600,
+    1600,
+    143
+   ],
+   "first": [
+    0.0006615793681703508,
+    -0.0016929853009060025,
+    0.0056558772921562195,
+    -0.016416292637586594,
+    0.07381660491228104,
+    0.16542814671993256
+   ],
+   "hash": 1041981921
+  }
+ ],
+ "commits": [
+  {
+   "captured": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "it",
+   "locale": "auto",
+   "result": {
+    "text": "it",
+    "start": 2,
+    "end": 2
+   }
+  },
+  {
+   "captured": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": " and more ",
+   "locale": "auto",
+   "result": {
+    "text": "and more",
+    "start": 8,
+    "end": 8
+   }
+  },
+  {
+   "captured": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "“quoted”",
+   "locale": "auto",
+   "result": {
+    "text": "“quoted”",
+    "start": 12,
+    "end": 12
+   }
+  },
+  {
+   "captured": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "(yes)",
+   "locale": "auto",
+   "result": {
+    "text": "(yes)",
+    "start": 5,
+    "end": 5
+   }
+  },
+  {
+   "captured": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": ".",
+   "locale": "auto",
+   "result": {
+    "text": ".",
+    "start": 1,
+    "end": 1
+   }
+  },
+  {
+   "captured": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": ", then",
+   "locale": "auto",
+   "result": {
+    "text": ", then",
+    "start": 6,
+    "end": 6
+   }
+  },
+  {
+   "captured": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "世界",
+   "locale": "auto",
+   "result": {
+    "text": "世界",
+    "start": 6,
+    "end": 6
+   }
+  },
+  {
+   "captured": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "Ещё",
+   "locale": "auto",
+   "result": {
+    "text": "Ещё",
+    "start": 6,
+    "end": 6
+   }
+  },
+  {
+   "captured": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "«bonjour»",
+   "locale": "auto",
+   "result": {
+    "text": "«bonjour»",
+    "start": 11,
+    "end": 11
+   }
+  },
+  {
+   "captured": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "🎉",
+   "locale": "auto",
+   "result": {
+    "text": "🎉",
+    "start": 4,
+    "end": 4
+   }
+  },
+  {
+   "captured": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "   ",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "don't",
+   "locale": "auto",
+   "result": {
+    "text": "don't",
+    "start": 5,
+    "end": 5
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "it",
+   "locale": "auto",
+   "result": {
+    "text": "Fix it",
+    "start": 6,
+    "end": 6
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": " and more ",
+   "locale": "auto",
+   "result": {
+    "text": "Fix and more",
+    "start": 12,
+    "end": 12
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "“quoted”",
+   "locale": "auto",
+   "result": {
+    "text": "Fix“quoted”",
+    "start": 15,
+    "end": 15
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "(yes)",
+   "locale": "auto",
+   "result": {
+    "text": "Fix(yes)",
+    "start": 8,
+    "end": 8
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": ".",
+   "locale": "auto",
+   "result": {
+    "text": "Fix.",
+    "start": 4,
+    "end": 4
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": ", then",
+   "locale": "auto",
+   "result": {
+    "text": "Fix, then",
+    "start": 9,
+    "end": 9
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "世界",
+   "locale": "auto",
+   "result": {
+    "text": "Fix世界",
+    "start": 9,
+    "end": 9
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "Ещё",
+   "locale": "auto",
+   "result": {
+    "text": "Fix Ещё",
+    "start": 10,
+    "end": 10
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "«bonjour»",
+   "locale": "auto",
+   "result": {
+    "text": "Fix«bonjour»",
+    "start": 14,
+    "end": 14
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "🎉",
+   "locale": "auto",
+   "result": {
+    "text": "Fix🎉",
+    "start": 7,
+    "end": 7
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "   ",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "Fix",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "don't",
+   "locale": "auto",
+   "result": {
+    "text": "Fix don't",
+    "start": 9,
+    "end": 9
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "it",
+   "locale": "auto",
+   "result": {
+    "text": "Fix it",
+    "start": 6,
+    "end": 6
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": " and more ",
+   "locale": "auto",
+   "result": {
+    "text": "Fix and more",
+    "start": 12,
+    "end": 12
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "“quoted”",
+   "locale": "auto",
+   "result": {
+    "text": "Fix “quoted”",
+    "start": 16,
+    "end": 16
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "(yes)",
+   "locale": "auto",
+   "result": {
+    "text": "Fix (yes)",
+    "start": 9,
+    "end": 9
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": ".",
+   "locale": "auto",
+   "result": {
+    "text": "Fix .",
+    "start": 5,
+    "end": 5
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": ", then",
+   "locale": "auto",
+   "result": {
+    "text": "Fix , then",
+    "start": 10,
+    "end": 10
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "世界",
+   "locale": "auto",
+   "result": {
+    "text": "Fix 世界",
+    "start": 10,
+    "end": 10
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "Ещё",
+   "locale": "auto",
+   "result": {
+    "text": "Fix Ещё",
+    "start": 10,
+    "end": 10
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "«bonjour»",
+   "locale": "auto",
+   "result": {
+    "text": "Fix «bonjour»",
+    "start": 15,
+    "end": 15
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "🎉",
+   "locale": "auto",
+   "result": {
+    "text": "Fix 🎉",
+    "start": 8,
+    "end": 8
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "   ",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "Fix ",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "don't",
+   "locale": "auto",
+   "result": {
+    "text": "Fix don't",
+    "start": 9,
+    "end": 9
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": "it",
+   "locale": "auto",
+   "result": {
+    "text": "Fix the bug. it",
+    "start": 15,
+    "end": 15
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": " and more ",
+   "locale": "auto",
+   "result": {
+    "text": "Fix the bug. and more",
+    "start": 21,
+    "end": 21
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": "“quoted”",
+   "locale": "auto",
+   "result": {
+    "text": "Fix the bug.“quoted”",
+    "start": 24,
+    "end": 24
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": "(yes)",
+   "locale": "auto",
+   "result": {
+    "text": "Fix the bug.(yes)",
+    "start": 17,
+    "end": 17
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": ".",
+   "locale": "auto",
+   "result": {
+    "text": "Fix the bug..",
+    "start": 13,
+    "end": 13
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": ", then",
+   "locale": "auto",
+   "result": {
+    "text": "Fix the bug., then",
+    "start": 18,
+    "end": 18
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": "世界",
+   "locale": "auto",
+   "result": {
+    "text": "Fix the bug.世界",
+    "start": 18,
+    "end": 18
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": "Ещё",
+   "locale": "auto",
+   "result": {
+    "text": "Fix the bug. Ещё",
+    "start": 19,
+    "end": 19
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": "«bonjour»",
+   "locale": "auto",
+   "result": {
+    "text": "Fix the bug.«bonjour»",
+    "start": 23,
+    "end": 23
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": "🎉",
+   "locale": "auto",
+   "result": {
+    "text": "Fix the bug.🎉",
+    "start": 16,
+    "end": 16
+   }
+  },
+  {
+   "captured": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": "",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": "   ",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Fix the bug.",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": "don't",
+   "locale": "auto",
+   "result": {
+    "text": "Fix the bug. don't",
+    "start": 18,
+    "end": 18
+   }
+  },
+  {
+   "captured": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "it",
+   "locale": "auto",
+   "result": {
+    "text": "(see it",
+    "start": 7,
+    "end": 7
+   }
+  },
+  {
+   "captured": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": " and more ",
+   "locale": "auto",
+   "result": {
+    "text": "(see and more",
+    "start": 13,
+    "end": 13
+   }
+  },
+  {
+   "captured": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "“quoted”",
+   "locale": "auto",
+   "result": {
+    "text": "(see“quoted”",
+    "start": 16,
+    "end": 16
+   }
+  },
+  {
+   "captured": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "(yes)",
+   "locale": "auto",
+   "result": {
+    "text": "(see(yes)",
+    "start": 9,
+    "end": 9
+   }
+  },
+  {
+   "captured": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": ".",
+   "locale": "auto",
+   "result": {
+    "text": "(see.",
+    "start": 5,
+    "end": 5
+   }
+  },
+  {
+   "captured": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": ", then",
+   "locale": "auto",
+   "result": {
+    "text": "(see, then",
+    "start": 10,
+    "end": 10
+   }
+  },
+  {
+   "captured": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "世界",
+   "locale": "auto",
+   "result": {
+    "text": "(see世界",
+    "start": 10,
+    "end": 10
+   }
+  },
+  {
+   "captured": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "Ещё",
+   "locale": "auto",
+   "result": {
+    "text": "(see Ещё",
+    "start": 11,
+    "end": 11
+   }
+  },
+  {
+   "captured": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "«bonjour»",
+   "locale": "auto",
+   "result": {
+    "text": "(see«bonjour»",
+    "start": 15,
+    "end": 15
+   }
+  },
+  {
+   "captured": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "🎉",
+   "locale": "auto",
+   "result": {
+    "text": "(see🎉",
+    "start": 8,
+    "end": 8
+   }
+  },
+  {
+   "captured": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "   ",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "(see",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "don't",
+   "locale": "auto",
+   "result": {
+    "text": "(see don't",
+    "start": 10,
+    "end": 10
+   }
+  },
+  {
+   "captured": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "current": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "transcript": "it",
+   "locale": "auto",
+   "result": {
+    "text": "say \" it",
+    "start": 8,
+    "end": 8
+   }
+  },
+  {
+   "captured": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "current": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "transcript": " and more ",
+   "locale": "auto",
+   "result": {
+    "text": "say \" and more",
+    "start": 14,
+    "end": 14
+   }
+  },
+  {
+   "captured": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "current": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "transcript": "“quoted”",
+   "locale": "auto",
+   "result": {
+    "text": "say \"“quoted”",
+    "start": 17,
+    "end": 17
+   }
+  },
+  {
+   "captured": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "current": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "transcript": "(yes)",
+   "locale": "auto",
+   "result": {
+    "text": "say \"(yes)",
+    "start": 10,
+    "end": 10
+   }
+  },
+  {
+   "captured": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "current": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "transcript": ".",
+   "locale": "auto",
+   "result": {
+    "text": "say \".",
+    "start": 6,
+    "end": 6
+   }
+  },
+  {
+   "captured": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "current": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "transcript": ", then",
+   "locale": "auto",
+   "result": {
+    "text": "say \", then",
+    "start": 11,
+    "end": 11
+   }
+  },
+  {
+   "captured": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "current": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "transcript": "世界",
+   "locale": "auto",
+   "result": {
+    "text": "say \"世界",
+    "start": 11,
+    "end": 11
+   }
+  },
+  {
+   "captured": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "current": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "transcript": "Ещё",
+   "locale": "auto",
+   "result": {
+    "text": "say \" Ещё",
+    "start": 12,
+    "end": 12
+   }
+  },
+  {
+   "captured": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "current": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "transcript": "«bonjour»",
+   "locale": "auto",
+   "result": {
+    "text": "say \"«bonjour»",
+    "start": 16,
+    "end": 16
+   }
+  },
+  {
+   "captured": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "current": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "transcript": "🎉",
+   "locale": "auto",
+   "result": {
+    "text": "say \"🎉",
+    "start": 9,
+    "end": 9
+   }
+  },
+  {
+   "captured": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "current": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "transcript": "",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "current": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "transcript": "   ",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "current": {
+    "text": "say \"",
+    "start": 5,
+    "end": 5
+   },
+   "transcript": "don't",
+   "locale": "auto",
+   "result": {
+    "text": "say \" don't",
+    "start": 11,
+    "end": 11
+   }
+  },
+  {
+   "captured": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": "it",
+   "locale": "auto",
+   "result": {
+    "text": "wait… it",
+    "start": 10,
+    "end": 10
+   }
+  },
+  {
+   "captured": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": " and more ",
+   "locale": "auto",
+   "result": {
+    "text": "wait… and more",
+    "start": 16,
+    "end": 16
+   }
+  },
+  {
+   "captured": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": "“quoted”",
+   "locale": "auto",
+   "result": {
+    "text": "wait…“quoted”",
+    "start": 19,
+    "end": 19
+   }
+  },
+  {
+   "captured": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": "(yes)",
+   "locale": "auto",
+   "result": {
+    "text": "wait…(yes)",
+    "start": 12,
+    "end": 12
+   }
+  },
+  {
+   "captured": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": ".",
+   "locale": "auto",
+   "result": {
+    "text": "wait….",
+    "start": 8,
+    "end": 8
+   }
+  },
+  {
+   "captured": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": ", then",
+   "locale": "auto",
+   "result": {
+    "text": "wait…, then",
+    "start": 13,
+    "end": 13
+   }
+  },
+  {
+   "captured": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": "世界",
+   "locale": "auto",
+   "result": {
+    "text": "wait…世界",
+    "start": 13,
+    "end": 13
+   }
+  },
+  {
+   "captured": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": "Ещё",
+   "locale": "auto",
+   "result": {
+    "text": "wait… Ещё",
+    "start": 14,
+    "end": 14
+   }
+  },
+  {
+   "captured": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": "«bonjour»",
+   "locale": "auto",
+   "result": {
+    "text": "wait…«bonjour»",
+    "start": 18,
+    "end": 18
+   }
+  },
+  {
+   "captured": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": "🎉",
+   "locale": "auto",
+   "result": {
+    "text": "wait…🎉",
+    "start": 11,
+    "end": 11
+   }
+  },
+  {
+   "captured": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": "",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": "   ",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "wait…",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": "don't",
+   "locale": "auto",
+   "result": {
+    "text": "wait… don't",
+    "start": 13,
+    "end": 13
+   }
+  },
+  {
+   "captured": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": "it",
+   "locale": "auto",
+   "result": {
+    "text": "Привет it",
+    "start": 15,
+    "end": 15
+   }
+  },
+  {
+   "captured": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": " and more ",
+   "locale": "auto",
+   "result": {
+    "text": "Привет and more",
+    "start": 21,
+    "end": 21
+   }
+  },
+  {
+   "captured": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": "“quoted”",
+   "locale": "auto",
+   "result": {
+    "text": "Привет“quoted”",
+    "start": 24,
+    "end": 24
+   }
+  },
+  {
+   "captured": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": "(yes)",
+   "locale": "auto",
+   "result": {
+    "text": "Привет(yes)",
+    "start": 17,
+    "end": 17
+   }
+  },
+  {
+   "captured": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": ".",
+   "locale": "auto",
+   "result": {
+    "text": "Привет.",
+    "start": 13,
+    "end": 13
+   }
+  },
+  {
+   "captured": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": ", then",
+   "locale": "auto",
+   "result": {
+    "text": "Привет, then",
+    "start": 18,
+    "end": 18
+   }
+  },
+  {
+   "captured": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": "世界",
+   "locale": "auto",
+   "result": {
+    "text": "Привет世界",
+    "start": 18,
+    "end": 18
+   }
+  },
+  {
+   "captured": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": "Ещё",
+   "locale": "auto",
+   "result": {
+    "text": "Привет Ещё",
+    "start": 19,
+    "end": 19
+   }
+  },
+  {
+   "captured": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": "«bonjour»",
+   "locale": "auto",
+   "result": {
+    "text": "Привет«bonjour»",
+    "start": 23,
+    "end": 23
+   }
+  },
+  {
+   "captured": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": "🎉",
+   "locale": "auto",
+   "result": {
+    "text": "Привет🎉",
+    "start": 16,
+    "end": 16
+   }
+  },
+  {
+   "captured": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": "",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": "   ",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "current": {
+    "text": "Привет",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": "don't",
+   "locale": "auto",
+   "result": {
+    "text": "Привет don't",
+    "start": 18,
+    "end": 18
+   }
+  },
+  {
+   "captured": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": "it",
+   "locale": "auto",
+   "result": {
+    "text": "שלום־it",
+    "start": 12,
+    "end": 12
+   }
+  },
+  {
+   "captured": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": " and more ",
+   "locale": "auto",
+   "result": {
+    "text": "שלום־and more",
+    "start": 18,
+    "end": 18
+   }
+  },
+  {
+   "captured": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": "“quoted”",
+   "locale": "auto",
+   "result": {
+    "text": "שלום־“quoted”",
+    "start": 22,
+    "end": 22
+   }
+  },
+  {
+   "captured": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": "(yes)",
+   "locale": "auto",
+   "result": {
+    "text": "שלום־(yes)",
+    "start": 15,
+    "end": 15
+   }
+  },
+  {
+   "captured": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": ".",
+   "locale": "auto",
+   "result": {
+    "text": "שלום־.",
+    "start": 11,
+    "end": 11
+   }
+  },
+  {
+   "captured": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": ", then",
+   "locale": "auto",
+   "result": {
+    "text": "שלום־, then",
+    "start": 16,
+    "end": 16
+   }
+  },
+  {
+   "captured": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": "世界",
+   "locale": "auto",
+   "result": {
+    "text": "שלום־世界",
+    "start": 16,
+    "end": 16
+   }
+  },
+  {
+   "captured": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": "Ещё",
+   "locale": "auto",
+   "result": {
+    "text": "שלום־Ещё",
+    "start": 16,
+    "end": 16
+   }
+  },
+  {
+   "captured": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": "«bonjour»",
+   "locale": "auto",
+   "result": {
+    "text": "שלום־«bonjour»",
+    "start": 21,
+    "end": 21
+   }
+  },
+  {
+   "captured": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": "🎉",
+   "locale": "auto",
+   "result": {
+    "text": "שלום־🎉",
+    "start": 14,
+    "end": 14
+   }
+  },
+  {
+   "captured": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": "",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": "   ",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "שלום־",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": "don't",
+   "locale": "auto",
+   "result": {
+    "text": "שלום־don't",
+    "start": 15,
+    "end": 15
+   }
+  },
+  {
+   "captured": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "current": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "transcript": "it",
+   "locale": "auto",
+   "result": {
+    "text": "こんにちはit",
+    "start": 17,
+    "end": 17
+   }
+  },
+  {
+   "captured": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "current": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "transcript": " and more ",
+   "locale": "auto",
+   "result": {
+    "text": "こんにちはand more",
+    "start": 23,
+    "end": 23
+   }
+  },
+  {
+   "captured": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "current": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "transcript": "“quoted”",
+   "locale": "auto",
+   "result": {
+    "text": "こんにちは“quoted”",
+    "start": 27,
+    "end": 27
+   }
+  },
+  {
+   "captured": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "current": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "transcript": "(yes)",
+   "locale": "auto",
+   "result": {
+    "text": "こんにちは(yes)",
+    "start": 20,
+    "end": 20
+   }
+  },
+  {
+   "captured": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "current": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "transcript": ".",
+   "locale": "auto",
+   "result": {
+    "text": "こんにちは.",
+    "start": 16,
+    "end": 16
+   }
+  },
+  {
+   "captured": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "current": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "transcript": ", then",
+   "locale": "auto",
+   "result": {
+    "text": "こんにちは, then",
+    "start": 21,
+    "end": 21
+   }
+  },
+  {
+   "captured": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "current": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "transcript": "世界",
+   "locale": "auto",
+   "result": {
+    "text": "こんにちは世界",
+    "start": 21,
+    "end": 21
+   }
+  },
+  {
+   "captured": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "current": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "transcript": "Ещё",
+   "locale": "auto",
+   "result": {
+    "text": "こんにちはЕщё",
+    "start": 21,
+    "end": 21
+   }
+  },
+  {
+   "captured": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "current": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "transcript": "«bonjour»",
+   "locale": "auto",
+   "result": {
+    "text": "こんにちは«bonjour»",
+    "start": 26,
+    "end": 26
+   }
+  },
+  {
+   "captured": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "current": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "transcript": "🎉",
+   "locale": "auto",
+   "result": {
+    "text": "こんにちは🎉",
+    "start": 19,
+    "end": 19
+   }
+  },
+  {
+   "captured": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "current": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "transcript": "",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "current": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "transcript": "   ",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "current": {
+    "text": "こんにちは",
+    "start": 15,
+    "end": 15
+   },
+   "transcript": "don't",
+   "locale": "auto",
+   "result": {
+    "text": "こんにちはdon't",
+    "start": 20,
+    "end": 20
+   }
+  },
+  {
+   "captured": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": "it",
+   "locale": "auto",
+   "result": {
+    "text": "éclair it",
+    "start": 10,
+    "end": 10
+   }
+  },
+  {
+   "captured": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": " and more ",
+   "locale": "auto",
+   "result": {
+    "text": "éclair and more",
+    "start": 16,
+    "end": 16
+   }
+  },
+  {
+   "captured": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": "“quoted”",
+   "locale": "auto",
+   "result": {
+    "text": "éclair“quoted”",
+    "start": 19,
+    "end": 19
+   }
+  },
+  {
+   "captured": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": "(yes)",
+   "locale": "auto",
+   "result": {
+    "text": "éclair(yes)",
+    "start": 12,
+    "end": 12
+   }
+  },
+  {
+   "captured": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": ".",
+   "locale": "auto",
+   "result": {
+    "text": "éclair.",
+    "start": 8,
+    "end": 8
+   }
+  },
+  {
+   "captured": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": ", then",
+   "locale": "auto",
+   "result": {
+    "text": "éclair, then",
+    "start": 13,
+    "end": 13
+   }
+  },
+  {
+   "captured": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": "世界",
+   "locale": "auto",
+   "result": {
+    "text": "éclair世界",
+    "start": 13,
+    "end": 13
+   }
+  },
+  {
+   "captured": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": "Ещё",
+   "locale": "auto",
+   "result": {
+    "text": "éclair Ещё",
+    "start": 14,
+    "end": 14
+   }
+  },
+  {
+   "captured": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": "«bonjour»",
+   "locale": "auto",
+   "result": {
+    "text": "éclair«bonjour»",
+    "start": 18,
+    "end": 18
+   }
+  },
+  {
+   "captured": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": "🎉",
+   "locale": "auto",
+   "result": {
+    "text": "éclair🎉",
+    "start": 11,
+    "end": 11
+   }
+  },
+  {
+   "captured": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": "",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": "   ",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "éclair",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": "don't",
+   "locale": "auto",
+   "result": {
+    "text": "éclair don't",
+    "start": 13,
+    "end": 13
+   }
+  },
+  {
+   "captured": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "it",
+   "locale": "auto",
+   "result": {
+    "text": "é it",
+    "start": 6,
+    "end": 6
+   }
+  },
+  {
+   "captured": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": " and more ",
+   "locale": "auto",
+   "result": {
+    "text": "é and more",
+    "start": 12,
+    "end": 12
+   }
+  },
+  {
+   "captured": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "“quoted”",
+   "locale": "auto",
+   "result": {
+    "text": "é“quoted”",
+    "start": 15,
+    "end": 15
+   }
+  },
+  {
+   "captured": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "(yes)",
+   "locale": "auto",
+   "result": {
+    "text": "é(yes)",
+    "start": 8,
+    "end": 8
+   }
+  },
+  {
+   "captured": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": ".",
+   "locale": "auto",
+   "result": {
+    "text": "é.",
+    "start": 4,
+    "end": 4
+   }
+  },
+  {
+   "captured": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": ", then",
+   "locale": "auto",
+   "result": {
+    "text": "é, then",
+    "start": 9,
+    "end": 9
+   }
+  },
+  {
+   "captured": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "世界",
+   "locale": "auto",
+   "result": {
+    "text": "é世界",
+    "start": 9,
+    "end": 9
+   }
+  },
+  {
+   "captured": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "Ещё",
+   "locale": "auto",
+   "result": {
+    "text": "é Ещё",
+    "start": 10,
+    "end": 10
+   }
+  },
+  {
+   "captured": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "«bonjour»",
+   "locale": "auto",
+   "result": {
+    "text": "é«bonjour»",
+    "start": 14,
+    "end": 14
+   }
+  },
+  {
+   "captured": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "🎉",
+   "locale": "auto",
+   "result": {
+    "text": "é🎉",
+    "start": 7,
+    "end": 7
+   }
+  },
+  {
+   "captured": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "   ",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "é",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "don't",
+   "locale": "auto",
+   "result": {
+    "text": "é don't",
+    "start": 9,
+    "end": 9
+   }
+  },
+  {
+   "captured": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "it",
+   "locale": "auto",
+   "result": {
+    "text": "a it",
+    "start": 5,
+    "end": 5
+   }
+  },
+  {
+   "captured": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": " and more ",
+   "locale": "auto",
+   "result": {
+    "text": "a and more",
+    "start": 11,
+    "end": 11
+   }
+  },
+  {
+   "captured": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "“quoted”",
+   "locale": "auto",
+   "result": {
+    "text": "a “quoted”",
+    "start": 15,
+    "end": 15
+   }
+  },
+  {
+   "captured": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "(yes)",
+   "locale": "auto",
+   "result": {
+    "text": "a (yes)",
+    "start": 8,
+    "end": 8
+   }
+  },
+  {
+   "captured": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": ".",
+   "locale": "auto",
+   "result": {
+    "text": "a .",
+    "start": 4,
+    "end": 4
+   }
+  },
+  {
+   "captured": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": ", then",
+   "locale": "auto",
+   "result": {
+    "text": "a , then",
+    "start": 9,
+    "end": 9
+   }
+  },
+  {
+   "captured": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "世界",
+   "locale": "auto",
+   "result": {
+    "text": "a 世界",
+    "start": 9,
+    "end": 9
+   }
+  },
+  {
+   "captured": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "Ещё",
+   "locale": "auto",
+   "result": {
+    "text": "a Ещё",
+    "start": 9,
+    "end": 9
+   }
+  },
+  {
+   "captured": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "«bonjour»",
+   "locale": "auto",
+   "result": {
+    "text": "a «bonjour»",
+    "start": 14,
+    "end": 14
+   }
+  },
+  {
+   "captured": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "🎉",
+   "locale": "auto",
+   "result": {
+    "text": "a 🎉",
+    "start": 7,
+    "end": 7
+   }
+  },
+  {
+   "captured": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "   ",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "a ",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "don't",
+   "locale": "auto",
+   "result": {
+    "text": "a don't",
+    "start": 8,
+    "end": 8
+   }
+  },
+  {
+   "captured": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": "it",
+   "locale": "auto",
+   "result": {
+    "text": "emoji 🎉it",
+    "start": 12,
+    "end": 12
+   }
+  },
+  {
+   "captured": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": " and more ",
+   "locale": "auto",
+   "result": {
+    "text": "emoji 🎉and more",
+    "start": 18,
+    "end": 18
+   }
+  },
+  {
+   "captured": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": "“quoted”",
+   "locale": "auto",
+   "result": {
+    "text": "emoji 🎉“quoted”",
+    "start": 22,
+    "end": 22
+   }
+  },
+  {
+   "captured": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": "(yes)",
+   "locale": "auto",
+   "result": {
+    "text": "emoji 🎉(yes)",
+    "start": 15,
+    "end": 15
+   }
+  },
+  {
+   "captured": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": ".",
+   "locale": "auto",
+   "result": {
+    "text": "emoji 🎉.",
+    "start": 11,
+    "end": 11
+   }
+  },
+  {
+   "captured": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": ", then",
+   "locale": "auto",
+   "result": {
+    "text": "emoji 🎉, then",
+    "start": 16,
+    "end": 16
+   }
+  },
+  {
+   "captured": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": "世界",
+   "locale": "auto",
+   "result": {
+    "text": "emoji 🎉世界",
+    "start": 16,
+    "end": 16
+   }
+  },
+  {
+   "captured": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": "Ещё",
+   "locale": "auto",
+   "result": {
+    "text": "emoji 🎉Ещё",
+    "start": 16,
+    "end": 16
+   }
+  },
+  {
+   "captured": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": "«bonjour»",
+   "locale": "auto",
+   "result": {
+    "text": "emoji 🎉«bonjour»",
+    "start": 21,
+    "end": 21
+   }
+  },
+  {
+   "captured": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": "🎉",
+   "locale": "auto",
+   "result": {
+    "text": "emoji 🎉🎉",
+    "start": 14,
+    "end": 14
+   }
+  },
+  {
+   "captured": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": "",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": "   ",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "current": {
+    "text": "emoji 🎉",
+    "start": 10,
+    "end": 10
+   },
+   "transcript": "don't",
+   "locale": "auto",
+   "result": {
+    "text": "emoji 🎉don't",
+    "start": 15,
+    "end": 15
+   }
+  },
+  {
+   "captured": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "it",
+   "locale": "auto",
+   "result": {
+    "text": "x=it",
+    "start": 4,
+    "end": 4
+   }
+  },
+  {
+   "captured": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": " and more ",
+   "locale": "auto",
+   "result": {
+    "text": "x=and more",
+    "start": 10,
+    "end": 10
+   }
+  },
+  {
+   "captured": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "“quoted”",
+   "locale": "auto",
+   "result": {
+    "text": "x=“quoted”",
+    "start": 14,
+    "end": 14
+   }
+  },
+  {
+   "captured": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "(yes)",
+   "locale": "auto",
+   "result": {
+    "text": "x=(yes)",
+    "start": 7,
+    "end": 7
+   }
+  },
+  {
+   "captured": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": ".",
+   "locale": "auto",
+   "result": {
+    "text": "x=.",
+    "start": 3,
+    "end": 3
+   }
+  },
+  {
+   "captured": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": ", then",
+   "locale": "auto",
+   "result": {
+    "text": "x=, then",
+    "start": 8,
+    "end": 8
+   }
+  },
+  {
+   "captured": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "世界",
+   "locale": "auto",
+   "result": {
+    "text": "x=世界",
+    "start": 8,
+    "end": 8
+   }
+  },
+  {
+   "captured": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "Ещё",
+   "locale": "auto",
+   "result": {
+    "text": "x=Ещё",
+    "start": 8,
+    "end": 8
+   }
+  },
+  {
+   "captured": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "«bonjour»",
+   "locale": "auto",
+   "result": {
+    "text": "x=«bonjour»",
+    "start": 13,
+    "end": 13
+   }
+  },
+  {
+   "captured": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "🎉",
+   "locale": "auto",
+   "result": {
+    "text": "x=🎉",
+    "start": 6,
+    "end": 6
+   }
+  },
+  {
+   "captured": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "   ",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "x=",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "don't",
+   "locale": "auto",
+   "result": {
+    "text": "x=don't",
+    "start": 7,
+    "end": 7
+   }
+  },
+  {
+   "captured": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "it",
+   "locale": "auto",
+   "result": {
+    "text": "Hello, it",
+    "start": 9,
+    "end": 9
+   }
+  },
+  {
+   "captured": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": " and more ",
+   "locale": "auto",
+   "result": {
+    "text": "Hello, and more",
+    "start": 15,
+    "end": 15
+   }
+  },
+  {
+   "captured": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "“quoted”",
+   "locale": "auto",
+   "result": {
+    "text": "Hello,“quoted”",
+    "start": 18,
+    "end": 18
+   }
+  },
+  {
+   "captured": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "(yes)",
+   "locale": "auto",
+   "result": {
+    "text": "Hello,(yes)",
+    "start": 11,
+    "end": 11
+   }
+  },
+  {
+   "captured": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": ".",
+   "locale": "auto",
+   "result": {
+    "text": "Hello,.",
+    "start": 7,
+    "end": 7
+   }
+  },
+  {
+   "captured": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": ", then",
+   "locale": "auto",
+   "result": {
+    "text": "Hello,, then",
+    "start": 12,
+    "end": 12
+   }
+  },
+  {
+   "captured": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "世界",
+   "locale": "auto",
+   "result": {
+    "text": "Hello,世界",
+    "start": 12,
+    "end": 12
+   }
+  },
+  {
+   "captured": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "Ещё",
+   "locale": "auto",
+   "result": {
+    "text": "Hello, Ещё",
+    "start": 13,
+    "end": 13
+   }
+  },
+  {
+   "captured": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "«bonjour»",
+   "locale": "auto",
+   "result": {
+    "text": "Hello,«bonjour»",
+    "start": 17,
+    "end": 17
+   }
+  },
+  {
+   "captured": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "🎉",
+   "locale": "auto",
+   "result": {
+    "text": "Hello,🎉",
+    "start": 10,
+    "end": 10
+   }
+  },
+  {
+   "captured": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "   ",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "Hello,",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "don't",
+   "locale": "auto",
+   "result": {
+    "text": "Hello, don't",
+    "start": 12,
+    "end": 12
+   }
+  },
+  {
+   "captured": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "it",
+   "locale": "auto",
+   "result": {
+    "text": "»word it",
+    "start": 9,
+    "end": 9
+   }
+  },
+  {
+   "captured": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": " and more ",
+   "locale": "auto",
+   "result": {
+    "text": "»word and more",
+    "start": 15,
+    "end": 15
+   }
+  },
+  {
+   "captured": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "“quoted”",
+   "locale": "auto",
+   "result": {
+    "text": "»word“quoted”",
+    "start": 18,
+    "end": 18
+   }
+  },
+  {
+   "captured": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "(yes)",
+   "locale": "auto",
+   "result": {
+    "text": "»word(yes)",
+    "start": 11,
+    "end": 11
+   }
+  },
+  {
+   "captured": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": ".",
+   "locale": "auto",
+   "result": {
+    "text": "»word.",
+    "start": 7,
+    "end": 7
+   }
+  },
+  {
+   "captured": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": ", then",
+   "locale": "auto",
+   "result": {
+    "text": "»word, then",
+    "start": 12,
+    "end": 12
+   }
+  },
+  {
+   "captured": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "世界",
+   "locale": "auto",
+   "result": {
+    "text": "»word世界",
+    "start": 12,
+    "end": 12
+   }
+  },
+  {
+   "captured": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "Ещё",
+   "locale": "auto",
+   "result": {
+    "text": "»word Ещё",
+    "start": 13,
+    "end": 13
+   }
+  },
+  {
+   "captured": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "«bonjour»",
+   "locale": "auto",
+   "result": {
+    "text": "»word«bonjour»",
+    "start": 17,
+    "end": 17
+   }
+  },
+  {
+   "captured": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "🎉",
+   "locale": "auto",
+   "result": {
+    "text": "»word🎉",
+    "start": 10,
+    "end": 10
+   }
+  },
+  {
+   "captured": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "   ",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "»word",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "don't",
+   "locale": "auto",
+   "result": {
+    "text": "»word don't",
+    "start": 12,
+    "end": 12
+   }
+  },
+  {
+   "captured": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "current": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "transcript": "it",
+   "locale": "auto",
+   "result": {
+    "text": "Il dit « it",
+    "start": 13,
+    "end": 13
+   }
+  },
+  {
+   "captured": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "current": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "transcript": " and more ",
+   "locale": "auto",
+   "result": {
+    "text": "Il dit « and more",
+    "start": 19,
+    "end": 19
+   }
+  },
+  {
+   "captured": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "current": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "transcript": "“quoted”",
+   "locale": "auto",
+   "result": {
+    "text": "Il dit « “quoted”",
+    "start": 23,
+    "end": 23
+   }
+  },
+  {
+   "captured": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "current": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "transcript": "(yes)",
+   "locale": "auto",
+   "result": {
+    "text": "Il dit « (yes)",
+    "start": 16,
+    "end": 16
+   }
+  },
+  {
+   "captured": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "current": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "transcript": ".",
+   "locale": "auto",
+   "result": {
+    "text": "Il dit « .",
+    "start": 12,
+    "end": 12
+   }
+  },
+  {
+   "captured": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "current": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "transcript": ", then",
+   "locale": "auto",
+   "result": {
+    "text": "Il dit « , then",
+    "start": 17,
+    "end": 17
+   }
+  },
+  {
+   "captured": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "current": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "transcript": "世界",
+   "locale": "auto",
+   "result": {
+    "text": "Il dit « 世界",
+    "start": 17,
+    "end": 17
+   }
+  },
+  {
+   "captured": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "current": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "transcript": "Ещё",
+   "locale": "auto",
+   "result": {
+    "text": "Il dit « Ещё",
+    "start": 17,
+    "end": 17
+   }
+  },
+  {
+   "captured": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "current": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "transcript": "«bonjour»",
+   "locale": "auto",
+   "result": {
+    "text": "Il dit « «bonjour»",
+    "start": 22,
+    "end": 22
+   }
+  },
+  {
+   "captured": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "current": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "transcript": "🎉",
+   "locale": "auto",
+   "result": {
+    "text": "Il dit « 🎉",
+    "start": 15,
+    "end": 15
+   }
+  },
+  {
+   "captured": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "current": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "transcript": "",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "current": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "transcript": "   ",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "current": {
+    "text": "Il dit « ",
+    "start": 11,
+    "end": 11
+   },
+   "transcript": "don't",
+   "locale": "auto",
+   "result": {
+    "text": "Il dit « don't",
+    "start": 16,
+    "end": 16
+   }
+  },
+  {
+   "captured": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "it",
+   "locale": "auto",
+   "result": {
+    "text": "end\nit",
+    "start": 6,
+    "end": 6
+   }
+  },
+  {
+   "captured": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": " and more ",
+   "locale": "auto",
+   "result": {
+    "text": "end\nand more",
+    "start": 12,
+    "end": 12
+   }
+  },
+  {
+   "captured": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "“quoted”",
+   "locale": "auto",
+   "result": {
+    "text": "end\n“quoted”",
+    "start": 16,
+    "end": 16
+   }
+  },
+  {
+   "captured": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "(yes)",
+   "locale": "auto",
+   "result": {
+    "text": "end\n(yes)",
+    "start": 9,
+    "end": 9
+   }
+  },
+  {
+   "captured": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": ".",
+   "locale": "auto",
+   "result": {
+    "text": "end\n.",
+    "start": 5,
+    "end": 5
+   }
+  },
+  {
+   "captured": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": ", then",
+   "locale": "auto",
+   "result": {
+    "text": "end\n, then",
+    "start": 10,
+    "end": 10
+   }
+  },
+  {
+   "captured": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "世界",
+   "locale": "auto",
+   "result": {
+    "text": "end\n世界",
+    "start": 10,
+    "end": 10
+   }
+  },
+  {
+   "captured": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "Ещё",
+   "locale": "auto",
+   "result": {
+    "text": "end\nЕщё",
+    "start": 10,
+    "end": 10
+   }
+  },
+  {
+   "captured": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "«bonjour»",
+   "locale": "auto",
+   "result": {
+    "text": "end\n«bonjour»",
+    "start": 15,
+    "end": 15
+   }
+  },
+  {
+   "captured": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "🎉",
+   "locale": "auto",
+   "result": {
+    "text": "end\n🎉",
+    "start": 8,
+    "end": 8
+   }
+  },
+  {
+   "captured": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "   ",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "end\n",
+    "start": 4,
+    "end": 4
+   },
+   "transcript": "don't",
+   "locale": "auto",
+   "result": {
+    "text": "end\ndon't",
+    "start": 9,
+    "end": 9
+   }
+  },
+  {
+   "captured": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "it",
+   "locale": "auto",
+   "result": {
+    "text": "  it",
+    "start": 4,
+    "end": 4
+   }
+  },
+  {
+   "captured": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": " and more ",
+   "locale": "auto",
+   "result": {
+    "text": "  and more",
+    "start": 10,
+    "end": 10
+   }
+  },
+  {
+   "captured": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "“quoted”",
+   "locale": "auto",
+   "result": {
+    "text": "  “quoted”",
+    "start": 14,
+    "end": 14
+   }
+  },
+  {
+   "captured": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "(yes)",
+   "locale": "auto",
+   "result": {
+    "text": "  (yes)",
+    "start": 7,
+    "end": 7
+   }
+  },
+  {
+   "captured": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": ".",
+   "locale": "auto",
+   "result": {
+    "text": "  .",
+    "start": 3,
+    "end": 3
+   }
+  },
+  {
+   "captured": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": ", then",
+   "locale": "auto",
+   "result": {
+    "text": "  , then",
+    "start": 8,
+    "end": 8
+   }
+  },
+  {
+   "captured": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "世界",
+   "locale": "auto",
+   "result": {
+    "text": "  世界",
+    "start": 8,
+    "end": 8
+   }
+  },
+  {
+   "captured": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "Ещё",
+   "locale": "auto",
+   "result": {
+    "text": "  Ещё",
+    "start": 8,
+    "end": 8
+   }
+  },
+  {
+   "captured": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "«bonjour»",
+   "locale": "auto",
+   "result": {
+    "text": "  «bonjour»",
+    "start": 13,
+    "end": 13
+   }
+  },
+  {
+   "captured": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "🎉",
+   "locale": "auto",
+   "result": {
+    "text": "  🎉",
+    "start": 6,
+    "end": 6
+   }
+  },
+  {
+   "captured": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "   ",
+   "locale": "auto",
+   "result": null
+  },
+  {
+   "captured": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "  ",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "don't",
+   "locale": "auto",
+   "result": {
+    "text": "  don't",
+    "start": 7,
+    "end": 7
+   }
+  },
+  {
+   "captured": {
+    "text": "ab cd",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "ab cd",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "mot",
+   "locale": "en",
+   "result": {
+    "text": "mot ab cd",
+    "start": 4,
+    "end": 4
+   }
+  },
+  {
+   "captured": {
+    "text": "ab cd",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "ab cd",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "mot",
+   "locale": "en",
+   "result": {
+    "text": "ab mot cd",
+    "start": 6,
+    "end": 6
+   }
+  },
+  {
+   "captured": {
+    "text": "ab cd",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "ab cd",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "mot",
+   "locale": "en",
+   "result": {
+    "text": "ab mot cd",
+    "start": 7,
+    "end": 7
+   }
+  },
+  {
+   "captured": {
+    "text": "«",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "«",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "mot",
+   "locale": "en",
+   "result": {
+    "text": "«mot",
+    "start": 5,
+    "end": 5
+   }
+  },
+  {
+   "captured": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "mot",
+   "locale": "en",
+   "result": {
+    "text": "mot",
+    "start": 3,
+    "end": 3
+   }
+  },
+  {
+   "captured": {
+    "text": "wort«",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "wort«",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "mot",
+   "locale": "en",
+   "result": {
+    "text": "wort« mot",
+    "start": 10,
+    "end": 10
+   }
+  },
+  {
+   "captured": {
+    "text": "ab cd",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "ab cd",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "mot",
+   "locale": "en-US",
+   "result": {
+    "text": "mot ab cd",
+    "start": 4,
+    "end": 4
+   }
+  },
+  {
+   "captured": {
+    "text": "ab cd",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "ab cd",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "mot",
+   "locale": "en-US",
+   "result": {
+    "text": "ab mot cd",
+    "start": 6,
+    "end": 6
+   }
+  },
+  {
+   "captured": {
+    "text": "ab cd",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "ab cd",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "mot",
+   "locale": "en-US",
+   "result": {
+    "text": "ab mot cd",
+    "start": 7,
+    "end": 7
+   }
+  },
+  {
+   "captured": {
+    "text": "«",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "«",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "mot",
+   "locale": "en-US",
+   "result": {
+    "text": "«mot",
+    "start": 5,
+    "end": 5
+   }
+  },
+  {
+   "captured": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "mot",
+   "locale": "en-US",
+   "result": {
+    "text": "mot",
+    "start": 3,
+    "end": 3
+   }
+  },
+  {
+   "captured": {
+    "text": "wort«",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "wort«",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "mot",
+   "locale": "en-US",
+   "result": {
+    "text": "wort« mot",
+    "start": 10,
+    "end": 10
+   }
+  },
+  {
+   "captured": {
+    "text": "ab cd",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "ab cd",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "mot",
+   "locale": "fr",
+   "result": {
+    "text": "mot ab cd",
+    "start": 4,
+    "end": 4
+   }
+  },
+  {
+   "captured": {
+    "text": "ab cd",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "ab cd",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "mot",
+   "locale": "fr",
+   "result": {
+    "text": "ab mot cd",
+    "start": 6,
+    "end": 6
+   }
+  },
+  {
+   "captured": {
+    "text": "ab cd",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "ab cd",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "mot",
+   "locale": "fr",
+   "result": {
+    "text": "ab mot cd",
+    "start": 7,
+    "end": 7
+   }
+  },
+  {
+   "captured": {
+    "text": "«",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "«",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "mot",
+   "locale": "fr",
+   "result": {
+    "text": "« mot",
+    "start": 6,
+    "end": 6
+   }
+  },
+  {
+   "captured": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "mot",
+   "locale": "fr",
+   "result": {
+    "text": "mot",
+    "start": 3,
+    "end": 3
+   }
+  },
+  {
+   "captured": {
+    "text": "wort«",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "wort«",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "mot",
+   "locale": "fr",
+   "result": {
+    "text": "wort« mot",
+    "start": 10,
+    "end": 10
+   }
+  },
+  {
+   "captured": {
+    "text": "ab cd",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "ab cd",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "mot",
+   "locale": "ja",
+   "result": {
+    "text": "motab cd",
+    "start": 3,
+    "end": 3
+   }
+  },
+  {
+   "captured": {
+    "text": "ab cd",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "ab cd",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "mot",
+   "locale": "ja",
+   "result": {
+    "text": "abmot cd",
+    "start": 5,
+    "end": 5
+   }
+  },
+  {
+   "captured": {
+    "text": "ab cd",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "ab cd",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "mot",
+   "locale": "ja",
+   "result": {
+    "text": "ab motcd",
+    "start": 6,
+    "end": 6
+   }
+  },
+  {
+   "captured": {
+    "text": "«",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "«",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "mot",
+   "locale": "ja",
+   "result": {
+    "text": "«mot",
+    "start": 5,
+    "end": 5
+   }
+  },
+  {
+   "captured": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "mot",
+   "locale": "ja",
+   "result": {
+    "text": "mot",
+    "start": 3,
+    "end": 3
+   }
+  },
+  {
+   "captured": {
+    "text": "wort«",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "wort«",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "mot",
+   "locale": "ja",
+   "result": {
+    "text": "wort«mot",
+    "start": 9,
+    "end": 9
+   }
+  },
+  {
+   "captured": {
+    "text": "ab cd",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "ab cd",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "mot",
+   "locale": "zh_CN",
+   "result": {
+    "text": "motab cd",
+    "start": 3,
+    "end": 3
+   }
+  },
+  {
+   "captured": {
+    "text": "ab cd",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "ab cd",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "mot",
+   "locale": "zh_CN",
+   "result": {
+    "text": "abmot cd",
+    "start": 5,
+    "end": 5
+   }
+  },
+  {
+   "captured": {
+    "text": "ab cd",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "ab cd",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "mot",
+   "locale": "zh_CN",
+   "result": {
+    "text": "ab motcd",
+    "start": 6,
+    "end": 6
+   }
+  },
+  {
+   "captured": {
+    "text": "«",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "«",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "mot",
+   "locale": "zh_CN",
+   "result": {
+    "text": "«mot",
+    "start": 5,
+    "end": 5
+   }
+  },
+  {
+   "captured": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "mot",
+   "locale": "zh_CN",
+   "result": {
+    "text": "mot",
+    "start": 3,
+    "end": 3
+   }
+  },
+  {
+   "captured": {
+    "text": "wort«",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "wort«",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "mot",
+   "locale": "zh_CN",
+   "result": {
+    "text": "wort«mot",
+    "start": 9,
+    "end": 9
+   }
+  },
+  {
+   "captured": {
+    "text": "ab cd",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "ab cd",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "mot",
+   "locale": "de",
+   "result": {
+    "text": "mot ab cd",
+    "start": 4,
+    "end": 4
+   }
+  },
+  {
+   "captured": {
+    "text": "ab cd",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "ab cd",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "mot",
+   "locale": "de",
+   "result": {
+    "text": "ab mot cd",
+    "start": 6,
+    "end": 6
+   }
+  },
+  {
+   "captured": {
+    "text": "ab cd",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "ab cd",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "mot",
+   "locale": "de",
+   "result": {
+    "text": "ab mot cd",
+    "start": 7,
+    "end": 7
+   }
+  },
+  {
+   "captured": {
+    "text": "«",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "«",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "mot",
+   "locale": "de",
+   "result": {
+    "text": "«mot",
+    "start": 5,
+    "end": 5
+   }
+  },
+  {
+   "captured": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "mot",
+   "locale": "de",
+   "result": {
+    "text": "mot",
+    "start": 3,
+    "end": 3
+   }
+  },
+  {
+   "captured": {
+    "text": "wort«",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "wort«",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "mot",
+   "locale": "de",
+   "result": {
+    "text": "wort« mot",
+    "start": 10,
+    "end": 10
+   }
+  },
+  {
+   "captured": {
+    "text": "ab cd",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "ab cd",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "mot",
+   "locale": "th",
+   "result": {
+    "text": "motab cd",
+    "start": 3,
+    "end": 3
+   }
+  },
+  {
+   "captured": {
+    "text": "ab cd",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "ab cd",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "mot",
+   "locale": "th",
+   "result": {
+    "text": "abmot cd",
+    "start": 5,
+    "end": 5
+   }
+  },
+  {
+   "captured": {
+    "text": "ab cd",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "ab cd",
+    "start": 3,
+    "end": 3
+   },
+   "transcript": "mot",
+   "locale": "th",
+   "result": {
+    "text": "ab motcd",
+    "start": 6,
+    "end": 6
+   }
+  },
+  {
+   "captured": {
+    "text": "«",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "«",
+    "start": 2,
+    "end": 2
+   },
+   "transcript": "mot",
+   "locale": "th",
+   "result": {
+    "text": "«mot",
+    "start": 5,
+    "end": 5
+   }
+  },
+  {
+   "captured": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "current": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "mot",
+   "locale": "th",
+   "result": {
+    "text": "mot",
+    "start": 3,
+    "end": 3
+   }
+  },
+  {
+   "captured": {
+    "text": "wort«",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "wort«",
+    "start": 6,
+    "end": 6
+   },
+   "transcript": "mot",
+   "locale": "th",
+   "result": {
+    "text": "wort«mot",
+    "start": 9,
+    "end": 9
+   }
+  },
+  {
+   "captured": {
+    "text": "one two three",
+    "start": 4,
+    "end": 7
+   },
+   "current": {
+    "text": "one two three",
+    "start": 4,
+    "end": 7
+   },
+   "transcript": "2",
+   "locale": "auto",
+   "result": {
+    "text": "one 2 three",
+    "start": 5,
+    "end": 5
+   }
+  },
+  {
+   "captured": {
+    "text": "one two three",
+    "start": 0,
+    "end": 13
+   },
+   "current": {
+    "text": "one two three",
+    "start": 0,
+    "end": 13
+   },
+   "transcript": "all anew",
+   "locale": "auto",
+   "result": {
+    "text": "one two three all anew",
+    "start": 22,
+    "end": 22
+   }
+  },
+  {
+   "captured": {
+    "text": "one two three",
+    "start": 13,
+    "end": 13
+   },
+   "current": {
+    "text": "zero one two three",
+    "start": 18,
+    "end": 18
+   },
+   "transcript": "four",
+   "locale": "auto",
+   "result": {
+    "text": "zero one two three four",
+    "start": 23,
+    "end": 23
+   }
+  },
+  {
+   "captured": {
+    "text": "one two three",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "one two, three",
+    "start": 0,
+    "end": 3
+   },
+   "transcript": "and a half",
+   "locale": "auto",
+   "result": {
+    "text": "one two, and a half three",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "captured": {
+    "text": "one two three",
+    "start": 7,
+    "end": 7
+   },
+   "current": {
+    "text": "",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "x",
+   "locale": "auto",
+   "result": {
+    "text": "x",
+    "start": 1,
+    "end": 1
+   }
+  },
+  {
+   "captured": {
+    "text": "abc",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "abc def",
+    "start": 7,
+    "end": 7
+   },
+   "transcript": "tail",
+   "locale": "auto",
+   "result": {
+    "text": "abc def tail",
+    "start": 12,
+    "end": 12
+   }
+  },
+  {
+   "captured": {
+    "text": "abcabc",
+    "start": 3,
+    "end": 3
+   },
+   "current": {
+    "text": "abcabcabc",
+    "start": 0,
+    "end": 0
+   },
+   "transcript": "mid",
+   "locale": "auto",
+   "result": {
+    "text": "abcabcmidabc",
+    "start": 0,
+    "end": 0
+   }
+  },
+  {
+   "captured": {
+    "text": "🎉🎉",
+    "start": 4,
+    "end": 4
+   },
+   "current": {
+    "text": "🎉🎊🎉",
+    "start": 12,
+    "end": 12
+   },
+   "transcript": "party",
+   "locale": "auto",
+   "result": {
+    "text": "🎉🎊party🎉",
+    "start": 17,
+    "end": 17
+   }
+  },
+  {
+   "captured": {
+    "text": "héllo wörld",
+    "start": 6,
+    "end": 6
+   },
+   "current": {
+    "text": "héllo, wörld",
+    "start": 3,
+    "end": 5
+   },
+   "transcript": "there",
+   "locale": "auto",
+   "result": {
+    "text": "héllo, there wörld",
+    "start": 3,
+    "end": 5
+   }
+  },
+  {
+   "captured": {
+    "text": "same",
+    "start": 0,
+    "end": 4
+   },
+   "current": {
+    "text": "same",
+    "start": 0,
+    "end": 4
+   },
+   "transcript": "replaced",
+   "locale": "auto",
+   "result": {
+    "text": "same replaced",
+    "start": 13,
+    "end": 13
+   }
+  },
+  {
+   "captured": {
+    "text": "same",
+    "start": 2,
+    "end": 2
+   },
+   "current": {
+    "text": "same",
+    "start": 0,
+    "end": 4
+   },
+   "transcript": "kept",
+   "locale": "auto",
+   "result": {
+    "text": "sakeptme",
+    "start": 6,
+    "end": 6
+   }
+  }
+ ],
+ "vocabularies": [
+  {
+   "words": [],
+   "project": "talia",
+   "hints": [
+    "talia"
+   ]
+  },
+  {
+   "words": [
+    {
+     "term": "Talia",
+     "aliases": []
+    }
+   ],
+   "project": "talia",
+   "hints": []
+  },
+  {
+   "words": [
+    {
+     "term": "x",
+     "aliases": [
+      "My  Project"
+     ]
+    }
+   ],
+   "project": "My Project",
+   "hints": [
+    "My Project"
+   ]
+  },
+  {
+   "words": [],
+   "project": "  a   spaced\tname ",
+   "hints": [
+    "a spaced name"
+   ]
+  },
+  {
+   "words": [],
+   "project": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "hints": []
+  },
+  {
+   "words": [],
+   "project": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "hints": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ]
+  },
+  {
+   "words": [],
+   "project": "",
+   "hints": []
+  },
+  {
+   "words": [
+    {
+     "term": "Zoë",
+     "aliases": []
+    }
+   ],
+   "project": "ZOË",
+   "hints": []
+  }
+ ],
+ "uploads": {
+  "samples": [
+   1,
+   -1,
+   0,
+   1.2000000476837158,
+   -1.2000000476837158,
+   0.5,
+   -0.5,
+   -0.6250658631324768,
+   -0.9722381234169006,
+   1.1565797328948975,
+   -1.197566032409668,
+   -0.2825431823730469,
+   -0.3571073114871979,
+   -0.6646579504013062,
+   0.9249893426895142,
+   -0.9930858016014099,
+   -0.9627984762191772,
+   0.9126151204109192,
+   0.9621002078056335,
+   -0.22660788893699646,
+   -0.11646094173192978,
+   -1.051945686340332,
+   0.5030585527420044,
+   -0.9933100938796997,
+   -0.12365283817052841,
+   -1.028936743736267,
+   0.3016917109489441,
+   0.5871308445930481,
+   0.2571958005428314,
+   -0.16222414374351501,
+   0.942134439945221,
+   -1.034407615661621
+  ],
+  "words": [
+   {
+    "term": "Talia",
+    "aliases": [
+     "Talya"
+    ]
+   }
+  ],
+  "hints": [
+   "lighthouse"
+  ],
+  "pcm16": "zwAAgHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOlt7InRlcm0iOiJUYWxpYSIsImFsaWFzZXMiOlsiVGFseWEiXX1dLCJzcGVlY2hIaW50cyI6WyJsaWdodGhvdXNlIl0sInNwZWVjaFJlbW92ZUZpbGxlcldvcmRzIjp0cnVlLCJzcGVlY2hTaWxlbmNlRmlsdGVyaW5nIjp0cnVlff9/AIAAAP9/AIAAQADA/q+Og/9/AIDW20rS7KplduOAw4TQdCV7/+IY8QCAZEDbgCzwAICeJidL7CA865d4AIA=",
+  "float32": "zwAAAHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOlt7InRlcm0iOiJUYWxpYSIsImFsaWFzZXMiOlsiVGFseWEiXX1dLCJzcGVlY2hIaW50cyI6WyJsaWdodGhvdXNlIl0sInNwZWVjaFJlbW92ZUZpbGxlcldvcmRzIjp0cnVlLCJzcGVlY2hTaWxlbmNlRmlsdGVyaW5nIjp0cnVlfQAAgD8AAIC/AAAAAJqZmT+amZm/AAAAPwAAAL9RBCC/meR4v84KlD/YSZm/gKmQvsXWtr4GJyq/GsxsP986fr/2eXa/JaFpPzNMdj/mC2i+E4PuvSimhr9yyAA/kkl+v7M9/b0ztIO/VneaPjVOFj8rr4M+Fh4mvrkvcT94Z4S/"
+ }
+}

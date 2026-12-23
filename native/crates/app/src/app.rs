@@ -81,6 +81,8 @@ pub struct App {
     pub clipboard: fn() -> Option<Picture>,
     /// Where a file that is downloaded goes. Without one there is nothing to download with.
     pub downloads: Option<PathBuf>,
+    /// What dictation records with. Tests give their own, or none.
+    pub microphone: Option<dictation::Microphone>,
     store: Store,
     waker: Option<Waker>,
 }
@@ -272,6 +274,7 @@ impl App {
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
             downloads: None,
+            microphone: None,
             looks: [Look::new(false), Look::new(true)],
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
@@ -329,6 +332,7 @@ impl App {
         let waker = self.waker.clone();
         let environment = session.label.clone();
         let origin = session.origin.clone();
+        let session_of = session.clone();
         let client = Client::start(session, move || {
             if let Some(waker) = &waker {
                 waker();
@@ -339,6 +343,10 @@ impl App {
                 let mut main = Main::new(Server::Live(client));
                 main.environment = environment;
                 main.sign_in = sign_in::State::at(&origin);
+                let chosen = self.store.voice_choice(&session_of.environment_id);
+                let microphone = self.microphone.clone();
+                main.dictation =
+                    dictation::State::of(&session_of, microphone, self.waker.clone(), chosen);
                 main.watch_config();
                 Screen::Main(Box::new(main))
             }
@@ -391,7 +399,8 @@ impl App {
             .map(|_| self.now - self.now % 1_000 + 1_000);
         let git = main.git_changes_at(self.now);
         let tasks = main.scheduled_changes_at(self.now);
-        { ages.into_iter().chain(second).chain(git).chain(tasks) }
+        let note = main.dictation_changes_at();
+        { ages.into_iter().chain(second).chain(git).chain(tasks).chain(note) }
             .chain(main.advance_at)
             .min()
     }
@@ -440,6 +449,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     if let Some(main) = app.main_mut() {
         changed |= main.tick_git(now);
+    }
+    if let Some(main) = app.main_mut() {
+        changed |= main.tick_dictation(now, tx);
     }
     changed |= app.next_change().is_some_and(|due| due <= now);
     if changed {
@@ -606,6 +618,7 @@ impl Main {
                 self.put_back(&thread, message.text);
             }
             Event::Failed { reason } => self.notice = Some(reason),
+            Event::Voice { number, heard } => self.voice_heard(number, heard),
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),
