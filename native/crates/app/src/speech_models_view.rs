@@ -217,7 +217,8 @@ pub fn section(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
             .child(text("Speech models").font(TITLE).color(look.text))
             .child(text(about).font(SMALL).color(look.muted).wrap())
             .children(locked)
-            .child(body)
+            // Keyed: the reason above comes and goes without moving what is below.
+            .child(col().key("speech-body").child(body))
             .child(el().h(2.0)),
     )
 }
