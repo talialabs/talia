@@ -3,7 +3,7 @@
 //! is removed. The list of models is `provider_models_view`'s. Words and order are those of the web app's `ProviderInstanceCard` and
 //! `AddProviderInstanceDialog`.
 
-use rune::{Color, El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{ButtonVariant, ColorPicker, Select, SelectOption, TextInput};
 use talia_native_client::providers::{self as rules, Control, DRIVERS, Driver, Field, Source};
 use talia_native_client::settings::Provider;
@@ -40,6 +40,7 @@ enum Saves {
     Label,
     /// The wizard's id.
     Id,
+    Arguments,
 }
 
 /// `asked` by Return or "Save", and not by leaving the field.
@@ -48,6 +49,7 @@ fn save(main: &mut Main, saves: Saves, asked: bool) {
         Saves::Name => main.commit_provider_name(),
         Saves::Config(key) => main.commit_config(key),
         Saves::Env(at) => main.commit_env(at),
+        Saves::Arguments => main.commit_arguments(),
         Saves::Reference(at) => main.commit_reference(at),
         Saves::Variables if asked => main.save_variables(),
         Saves::Variables => {
@@ -66,6 +68,9 @@ struct Input {
     saves: Saves,
     secure: bool,
 }
+
+/// Takes back what was typed into a field. True when there was something to take back.
+type Back = Box<dyn Fn(&mut Main) -> bool>;
 
 /// A field. It saves on Return, and, unless it holds a secret, when it is left.
 fn input(look: &Look, main: &Main, one: Input) -> Option<El> {
@@ -115,7 +120,7 @@ fn input(look: &Look, main: &Main, one: Input) -> Option<El> {
     field = field.on_submit(submit);
     let left = matches!(
         saves,
-        Saves::Name | Saves::Config(_) | Saves::Variables | Saves::Reference(_)
+        Saves::Name | Saves::Config(_) | Saves::Variables | Saves::Reference(_) | Saves::Arguments
     );
     if !secure && left {
         field = field.on_blur(move |app: &mut App, _: &mut Tx| {
@@ -125,12 +130,18 @@ fn input(look: &Look, main: &Main, one: Input) -> Option<El> {
         });
     }
     // The server runs what these say: Escape leaves them as they were.
-    if let Saves::Config(config @ ("binaryPath" | "launchArgs")) = saves {
+    let back: Option<Back> = match (saves, which) {
+        (Saves::Config(config @ ("binaryPath" | "commandPath" | "launchArgs")), _) => {
+            Some(Box::new(move |main: &mut Main| main.revert_config(config)))
+        }
+        (Saves::Arguments, Text::Argument(id)) => {
+            Some(Box::new(move |main: &mut Main| main.revert_argument(id)))
+        }
+        _ => None,
+    };
+    if let Some(back) = back {
         field = field.on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            event.key == Key::Escape
-                && app
-                    .main_mut()
-                    .is_some_and(|main| main.revert_config(config))
+            event.key == Key::Escape && app.main_mut().is_some_and(&back)
         });
     }
     Some(field.build(&look.kit).key(key))
@@ -436,11 +447,70 @@ fn config_rows(
     rows
 }
 
+/// "Arguments" of a local command, one to a row.
+fn arguments(look: &Look, main: &Main, scope: Scope, typed: &[(u64, TextEdit)]) -> El {
+    let prefix = match scope {
+        Scope::Detail => "provider",
+        Scope::Add => "add",
+    };
+    let rows: Vec<El> = typed
+        .iter()
+        .enumerate()
+        .filter_map(|(at, &(id, _))| {
+            let number = at + 1;
+            let field = input(
+                look,
+                main,
+                Input {
+                    scope,
+                    which: Text::Argument(id),
+                    key: format!("{prefix}-arg-{id}"),
+                    label: format!("Argument {number}"),
+                    placeholder: String::new(),
+                    saves: match scope {
+                        Scope::Detail => Saves::Arguments,
+                        Scope::Add => Saves::Nothing,
+                    },
+                    secure: false,
+                },
+            )?;
+            let remove = sign(
+                look,
+                &icons::CLOSE,
+                format!("{prefix}-arg-remove-{id}"),
+                format!("Remove argument {number}"),
+                Box::new(move |main: &mut Main| main.remove_argument(scope, id)),
+            );
+            let row = row()
+                .key(format!("{prefix}-arg-row-{id}"))
+                .gap(8.0)
+                .items_center()
+                .child(col().grow(1.0).min_w(0.0).child(field))
+                .child(remove);
+            Some(row)
+        })
+        .collect();
+    let add = button(
+        look,
+        &format!("{prefix}-arg-add"),
+        "Add argument",
+        ButtonVariant::Neutral,
+        false,
+        move |main| main.add_argument(scope),
+    );
+    let adding = row().key(format!("{prefix}-arg-adding")).child(add);
+    let control = col().gap(6.0).children(rows).child(adding);
+    let about =
+        "One literal argument per row, in launch order. The server runs the program with them.";
+    line(look, "Arguments", about, control)
+}
+
 /// What a field's description says, with who runs what is typed.
 fn about(field: &Field) -> String {
     let runs = match field.key {
         "binaryPath" => " The server runs this program.",
         "launchArgs" => " The server runs the program with them.",
+        "commandPath" => " The server runs this program.",
         _ => "",
     };
     format!("{}{runs}", field.about)
@@ -928,7 +998,11 @@ pub(crate) fn sections(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Prov
         let rows = if driver.kind == "codex" && main.codex_is_managed(&one.instance) {
             crate::codex_setup_view::runtime(look, main, &one.instance)
         } else {
-            config_rows(look, main, layer, Scope::Detail, driver, &entry)
+            let mut rows = config_rows(look, main, layer, Scope::Detail, driver, &entry);
+            if rules::is_local(driver, &entry) {
+                rows.push(arguments(look, main, Scope::Detail, &editor.arguments));
+            }
+            rows
         };
         if !rows.is_empty() {
             sections.push(section("provider-runtime", "Runtime", rows));
@@ -939,7 +1013,7 @@ pub(crate) fn sections(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Prov
         "Environment",
         vec![variables(look, main, layer, &sources, editor)],
     ));
-    sections.extend(crate::provider_models_view::section(look, main, one));
+    sections.extend(crate::provider_models_view::section(look, main, layer, one));
     sections
 }
 
@@ -1063,11 +1137,27 @@ fn steps(look: &Look, main: &Main) -> El {
         label.to_owned()
     };
     let of_registry = adding.of_registry();
-    let agent = adding.registry.picked.as_ref().filter(|_| of_registry);
-    let chosen = agent.map_or(driver.label, |agent| agent.name.as_str());
-    let summaries = [Some(chosen.to_owned()), Some(preview), None];
+    let local = adding.of_local_command();
+    let entry = adding.entry();
+    let chosen = if local {
+        Some("Local ACP command".to_owned())
+    } else if !of_registry {
+        Some(driver.label.to_owned())
+    } else if adding.manual {
+        let typed = rules::config_value(&entry, "agentId");
+        (!typed.is_empty()).then(|| typed.to_owned())
+    } else {
+        let agent = adding.registry.picked.as_ref();
+        agent.map(|agent| agent.name.clone())
+    };
+    let summaries = [chosen, Some(preview), None];
     let last = if of_registry { "Sign in" } else { "Config" };
-    let names = ["Provider", "Identity", last];
+    // An installed program is added from the identity: there is nothing to sign in to here.
+    let names: &[&str] = if local {
+        &["Provider", "Identity"]
+    } else {
+        &["Provider", "Identity", last]
+    };
     row()
         .key("add-steps")
         .gap(16.0)
@@ -1101,7 +1191,59 @@ fn steps(look: &Look, main: &Main) -> El {
         )
 }
 
-fn provider_step(look: &Look, main: &Main) -> Vec<El> {
+/// "Enter manually" and "Local ACP command": the agent's settings in the search's place.
+fn manual_agent(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
+    let Some(adding) = main.adding_provider() else {
+        return Vec::new();
+    };
+    let local = adding.of_local_command();
+    let (title, about) = if local {
+        let environment = main.server_config().value()["environment"]["label"].as_str();
+        let environment = environment.unwrap_or("this server");
+        let about = format!("Run an installed ACP executable on {environment}.");
+        ("Local ACP command", about)
+    } else {
+        let about = "Enter an official registry ID and any local executable or auth override.";
+        ("Enter manually", about.to_owned())
+    };
+    let back = button(
+        look,
+        "registry-back",
+        "Search registry",
+        ButtonVariant::Neutral,
+        false,
+        Main::search_agents,
+    );
+    let words = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(2.0)
+        .child(text(title).font(SMALL_MEDIUM).color(look.text))
+        .child(text(about).font(TINY).color(look.muted).wrap());
+    let head = row()
+        .key("add-agent-head")
+        .gap(12.0)
+        .child(words)
+        .child(back);
+    let entry = adding.entry();
+    let mut fields = config_rows(look, main, layer, Scope::Add, &rules::REGISTRY, &entry);
+    if local {
+        fields.push(arguments(look, main, Scope::Add, &adding.arguments));
+    }
+    let mut rows = vec![head, card(look, fields)];
+    let error = adding.selection_error().filter(|_| adding.attempted);
+    rows.extend(error.map(|words| {
+        text(words)
+            .key("add-agent-error")
+            .role("alert")
+            .font(TINY)
+            .color(look.failed)
+            .wrap()
+    }));
+    rows
+}
+
+fn provider_step(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
     let Some(adding) = main.adding_provider() else {
         return Vec::new();
     };
@@ -1126,7 +1268,12 @@ fn provider_step(look: &Look, main: &Main) -> Vec<El> {
     if more {
         rows.push(text("More providers").font(SMALL).color(look.muted));
         rows.push(grid(look, false, chosen).key("add-more-drivers"));
-        rows.extend(crate::acp_registry_view::search(look, main));
+        if adding.manual && adding.of_registry() && main.registry_allowed() {
+            rows.push(crate::acp_registry_view::divider(look));
+            rows.extend(manual_agent(look, main, layer));
+        } else {
+            rows.extend(crate::acp_registry_view::search(look, main));
+        }
     }
     if chosen == "codex" {
         let other = button(
@@ -1277,7 +1424,7 @@ fn footer(look: &Look, main: &Main) -> El {
                 saving || wrong,
                 |main| main.add_provider(true),
             ));
-    } else if step == 1 && adding.of_registry() {
+    } else if step == 1 && adding.of_registry() && !adding.of_local_command() {
         row_of = row_of.child(button(
             look,
             "add-instance",
@@ -1290,7 +1437,7 @@ fn footer(look: &Look, main: &Main) -> El {
             saving,
             |main| main.add_provider(true),
         ));
-    } else if step < 2 {
+    } else if step < 2 && !(step == 1 && adding.of_local_command()) {
         row_of = row_of.child(button(
             look,
             "add-next",
@@ -1322,7 +1469,7 @@ fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
         .to_owned();
     let mut layer = Vec::new();
     let body = match adding.step {
-        0 => provider_step(look, main),
+        0 => provider_step(look, main, &mut layer),
         1 => identity_step(look, main),
         _ => config_step(look, main, &mut layer),
     };

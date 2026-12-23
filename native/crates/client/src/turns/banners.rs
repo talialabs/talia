@@ -377,7 +377,7 @@ pub(crate) fn upcoming(then: Millis, now: Millis, zone: &TimeZone) -> String {
     let (Some(then), Some(now)) = (at(then), at(now)) else {
         return String::new();
     };
-    let time = then.strftime("%-I:%M %p").to_string();
+    let time = crate::time::of_day(&then);
     let (day, today) = (then.date(), now.date());
     if day == today {
         time

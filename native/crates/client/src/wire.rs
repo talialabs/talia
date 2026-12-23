@@ -106,6 +106,9 @@ pub struct Project {
     /// The user pinned it (the server says when); it is offered first.
     #[serde(default, rename = "pinnedAt", deserialize_with = "is_said")]
     pub pinned: bool,
+    /// The user put it away (the server says when): no picker offers it, its threads stay.
+    #[serde(default, rename = "archivedAt", deserialize_with = "is_said")]
+    pub archived: bool,
 }
 
 /// Whether a list that may be left out has anything in it.

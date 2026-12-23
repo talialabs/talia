@@ -12,6 +12,7 @@ use talia_native_client::provider_models::{self as rules, Change, Model, Own, Pr
 use talia_native_client::settings::UPDATE;
 
 use super::Main;
+use super::model_editor::Editing;
 use super::notices::Notice;
 
 /// What is open over the list. It goes with the instance's fields.
@@ -22,12 +23,23 @@ pub struct Models {
     pub held: BTreeMap<String, bool>,
     pub filter: TextEdit,
     pub adding: Option<NewModel>,
+    /// The added model whose name and options are open.
+    pub editing: Option<Editing>,
 }
 
 impl Models {
     /// Closes the field for a new model once the server has it, and lets it be typed in again
     /// when the server turned it down.
     pub(super) fn heard(&mut self, theirs: &Map<String, Value>, pending: bool) {
+        if let Some(editing) = &mut self.editing
+            && let Some(saving) = &editing.saving
+        {
+            if rules::own(theirs).contains(saving) {
+                self.editing = None;
+            } else if !pending {
+                editing.saving = None;
+            }
+        }
         let Some(slug) = self.adding.as_ref().and_then(|one| one.saving.clone()) else {
             return;
         };
@@ -220,6 +232,14 @@ impl Main {
         let changes = self.model_preferences(&instance).forget(slug);
         self.edit_shown(|entry, editor| {
             rules::set_own(entry, &own);
+            if editor
+                .models
+                .editing
+                .as_ref()
+                .is_some_and(|one| one.slug == slug)
+            {
+                editor.models.editing = None;
+            }
             if let Some(form) = &mut editor.models.adding {
                 form.error = None;
             }

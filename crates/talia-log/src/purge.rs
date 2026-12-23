@@ -9,14 +9,14 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use talia_kernel::{Cause, DeletedContent, EffectError, EffectHandler, PendingEffect, cause};
+use talia_kernel::{Cause, DeletedContent, EffectError, EffectHandler, Env, PendingEffect, cause};
 use talia_model::ThreadId;
 use talia_store::rusqlite::{Connection, params};
 use tokio_util::sync::CancellationToken;
 
 use crate::Log;
 use crate::error::Failure;
-use crate::maintain::Pace;
+use crate::maintain::{Pace, Report};
 
 /// Titles default to the first message, so a tombstone cannot keep the real one.
 const DELETED_TITLE: &str = "Deleted thread";
@@ -168,7 +168,8 @@ impl Log {
     /// released, or of every deleted thread. Returns the rows removed.
     pub async fn purge_deleted(&self, thread: Option<&ThreadId>) -> Result<u64, PurgeError> {
         let only = thread.map(ThreadId::as_str).map(str::to_owned);
-        self.purge(only, &mut Pace::none())
+        let report = &mut Report::new(Env::clone(self.0.env.get()));
+        self.purge(only, &mut Pace::none(), report)
             .await
             .map_err(PurgeError)
     }
@@ -179,14 +180,22 @@ impl Log {
         &self,
         only: Option<String>,
         pace: &mut Pace,
+        report: &mut Report,
     ) -> Result<u64, Failure> {
         let store = self.store();
+        let sweep = only.is_none();
         let threads = store
             .read(move |conn| purgeable(conn, only.as_deref()))
             .await?;
         let now = self.0.now().to_string();
         let mut purged = 0;
-        for thread in threads {
+        // A thread that was just deleted is not news; what a sweep finds is.
+        report.walk("deleted threads");
+        if sweep && !threads.is_empty() {
+            report.deletes();
+        }
+        let of = i64::try_from(threads.len()).unwrap_or(i64::MAX);
+        for (done, thread) in (0..).zip(threads) {
             let thread: Arc<str> = thread.into();
             let run = |sql: String| {
                 let thread = Arc::clone(&thread);
@@ -194,20 +203,23 @@ impl Log {
                     Ok(tx.execute(&sql, params![&*thread])?)
                 })
             };
-            run(format!(
-                "UPDATE orchestration_events
+            pace.write(|| {
+                run(format!(
+                    "UPDATE orchestration_events
                 SET payload_json = json_remove(
                   json_set(payload_json, '$.title', '{DELETED_TITLE}'), '$.guestShare')
                 WHERE application_event_version = 2 AND aggregate_kind = 'thread'
                   AND stream_id = ?1
                   AND event_type IN ('thread.created', 'thread.deleted')
                   AND {STILL_DELETED}"
-            ))
+                ))
+            })
             .await?;
             // The last row holds the stream's position, so any other one becomes
             // the tombstone. Before the deletes, so that it never borrows a
             // prompt from a row already gone.
-            run(format!(
+            pace.write(|| {
+                run(format!(
                 "UPDATE orchestration_events
                 SET event_type = 'thread.deleted', payload_json = {TOMBSTONE}, metadata_json = '{{}}'
                 WHERE sequence = (SELECT MAX(sequence) FROM orchestration_events
@@ -215,7 +227,8 @@ impl Log {
                       AND stream_id = ?1)
                   AND NOT ({KEPT_EVENTS})
                   AND {STILL_DELETED}"
-            ))
+                ))
+            })
             .await?;
             // In batches, so that a huge thread never holds the writer for long.
             for table in CONTENT_TABLES {
@@ -225,8 +238,9 @@ impl Log {
                       AND {STILL_DELETED}"
                 );
                 loop {
-                    let removed = run(batch.clone()).await?;
+                    let removed = pace.write(|| run(batch.clone())).await?;
                     purged += removed as u64;
+                    report.so_far(done, of, purged);
                     pace.rest().await;
                     if removed < BATCH {
                         break;
@@ -251,8 +265,9 @@ impl Log {
                   AND {STILL_DELETED}"
             );
             loop {
-                let removed = run(events.clone()).await?;
+                let removed = pace.write(|| run(events.clone())).await?;
                 purged += removed as u64;
+                report.so_far(done, of, purged);
                 pace.rest().await;
                 if removed < BATCH {
                     break;
@@ -260,14 +275,17 @@ impl Log {
             }
             // Settled requests can hold answers and titles. A failed one stays
             // as the mark that keeps a deleted thread's worktree; its text goes.
-            run(format!(
-                "DELETE FROM orchestration_v2_effect_outbox
+            pace.write(|| {
+                run(format!(
+                    "DELETE FROM orchestration_v2_effect_outbox
                 WHERE thread_id = ?1 AND status IN ('succeeded', 'cancelled')
                   AND {STILL_DELETED}"
-            ))
+                ))
+            })
             .await?;
-            run(format!(
-                "UPDATE orchestration_v2_effect_outbox
+            pace.write(|| {
+                run(format!(
+                    "UPDATE orchestration_v2_effect_outbox
                 SET payload_json = CASE
                     WHEN json_type(payload_json, '$.title') = 'text'
                       THEN json_set(payload_json, '$.title', '{DELETED_TITLE}')
@@ -275,12 +293,13 @@ impl Log {
                   END,
                   last_error = NULL
                 WHERE thread_id = ?1 AND status = 'failed' AND {STILL_DELETED}"
-            ))
+                ))
+            })
             .await?;
             // No import refills it.
             let (id, at) = (Arc::clone(&thread), now.clone());
-            store
-                .write(move |tx| -> Result<usize, Failure> {
+            pace.write(|| {
+                store.write(move |tx| -> Result<usize, Failure> {
                     let sql = format!(
                         "UPDATE orchestration_v2_legacy_imports SET transcript_imported_at = ?2
                         WHERE thread_id = ?1 AND transcript_imported_at IS NULL
@@ -288,20 +307,27 @@ impl Log {
                     );
                     Ok(tx.execute(&sql, params![&*id, at])?)
                 })
-                .await?;
-            // Last, because the new title is what marks the purge as done.
-            run(format!(
-                "UPDATE projection_threads SET title = '{DELETED_TITLE}'
-                WHERE thread_id = ?1 AND {STILL_DELETED}"
-            ))
+            })
             .await?;
-            run(format!(
-                "UPDATE orchestration_v2_projection_threads
+            // Last, because the new title is what marks the purge as done.
+            pace.write(|| {
+                run(format!(
+                    "UPDATE projection_threads SET title = '{DELETED_TITLE}'
+                WHERE thread_id = ?1 AND {STILL_DELETED}"
+                ))
+            })
+            .await?;
+            pace.write(|| {
+                run(format!(
+                    "UPDATE orchestration_v2_projection_threads
                 SET title = '{DELETED_TITLE}', payload_json = {TOMBSTONE}
                 WHERE thread_id = ?1 AND deleted_at IS NOT NULL"
-            ))
+                ))
+            })
             .await?;
+            pace.rest().await;
         }
+        report.end(purged);
         Ok(purged)
     }
 }

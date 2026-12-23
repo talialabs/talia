@@ -5,6 +5,8 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
+use super::settings_chat;
+
 use rune::{Key, KeyEvent, Pixels, TextEdit, Tx};
 use serde_json::Value;
 use talia_native_client::attached::{Decoded, Source};
@@ -22,7 +24,7 @@ use talia_native_client::places::{
     Trigger, detect, trigger,
 };
 use talia_native_client::pull_list;
-use talia_native_client::send::{LARGEST_PICTURE, MOST_PICTURES, Picture};
+use talia_native_client::send::{MOST_PICTURES, Picture};
 use talia_native_client::thread::Kind as ItemKind;
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal};
@@ -53,6 +55,8 @@ pub struct State {
     pub editing: Option<super::project::Editing>,
     /// The folder whose `t3.json` was read, and what it offers.
     pub(crate) offered: (String, Vec<Offered>),
+    /// That file cannot be read.
+    pub(crate) offered_invalid: bool,
     /// How many actions were run, by which each run is known again.
     pub(crate) runs: u64,
     /// The address to open once the command of this run is in its terminal: the run's number, the
@@ -745,7 +749,8 @@ impl Main {
             return;
         }
         let most = match kind {
-            FileKind::Picture => LARGEST_PICTURE as u64,
+            // A larger picture is brought down before it is attached.
+            FileKind::Picture => settings_chat::LARGEST_SOURCE,
             _ => LARGEST_FILE,
         };
         // Its size first: what is too large is not read.
@@ -764,10 +769,8 @@ impl Main {
         };
         if kind == FileKind::File {
             self.attach_file_to(thread, name, bytes);
-        } else if let Some(picture) = Picture::new(name, bytes) {
-            self.attach_to(thread, picture);
         } else {
-            self.notice = Some(format!("'{name}' could not be read as an image."));
+            self.take_picture(thread, name, bytes);
         }
     }
 
@@ -779,7 +782,8 @@ impl Main {
 
     /// The same for the message of `thread`.
     pub(crate) fn room_for(&mut self, thread: &str) -> bool {
-        let room = self.pictures_for(thread).len() + self.files_for(thread).len() < MOST_PICTURES;
+        let pictures = self.pictures_for(thread).len() + self.pictures_coming(thread);
+        let room = pictures + self.files_for(thread).len() < MOST_PICTURES;
         if !room {
             self.notice = Some(TOO_MANY.to_owned());
         }
@@ -899,7 +903,8 @@ impl Main {
     #[must_use]
     pub fn files_ready_of(&self, thread: &str) -> bool {
         let mut files = self.files_for(thread).iter();
-        files.all(|file| matches!(file.upload, Upload::Done(_)))
+        self.pictures_coming(thread) == 0
+            && files.all(|file| matches!(file.upload, Upload::Done(_)))
     }
 
     pub(super) fn attached_files(&self) -> &HashMap<String, Vec<File>> {
@@ -1318,6 +1323,7 @@ impl Main {
         }
         if let Some(existing) = self.project_at(path) {
             self.places.adding = None;
+            self.bring_project_back(&existing);
             self.new_thread_in(&existing);
             return;
         }
