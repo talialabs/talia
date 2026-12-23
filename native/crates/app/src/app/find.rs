@@ -109,7 +109,7 @@ pub struct State {
     /// Thread and item that a result led to.
     marked: Option<(String, String)>,
     /// The row to bring into sight.
-    jump: Option<String>,
+    pub(super) jump: Option<String>,
     /// Where the filter is kept, and for which server; none in scenes.
     store: Option<(Store, String)>,
     /// The projects the list is filtered by, as the user chose them; none means all.

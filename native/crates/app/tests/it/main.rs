@@ -91,6 +91,7 @@ mod secrets;
 mod secrets_page;
 mod server;
 mod settings;
+mod settings_chat;
 mod shortcuts;
 mod sign_in;
 mod split;

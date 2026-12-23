@@ -5,6 +5,8 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
+use super::settings_chat;
+
 use rune::{Key, KeyEvent, Pixels, TextEdit, Tx};
 use serde_json::Value;
 use talia_native_client::attached::{Decoded, Source};
@@ -22,7 +24,7 @@ use talia_native_client::places::{
     Trigger, detect, trigger,
 };
 use talia_native_client::pull_list;
-use talia_native_client::send::{LARGEST_PICTURE, MOST_PICTURES, Picture};
+use talia_native_client::send::{MOST_PICTURES, Picture};
 use talia_native_client::thread::Kind as ItemKind;
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal};
@@ -737,7 +739,8 @@ impl Main {
             return;
         }
         let most = match kind {
-            FileKind::Picture => LARGEST_PICTURE as u64,
+            // A larger picture is brought down before it is attached.
+            FileKind::Picture => settings_chat::LARGEST_SOURCE,
             _ => LARGEST_FILE,
         };
         // Its size first: what is too large is not read.
@@ -756,10 +759,13 @@ impl Main {
         };
         if kind == FileKind::File {
             self.attach_file(name, bytes);
-        } else if let Some(picture) = Picture::new(name, bytes) {
+        } else if let Some(picture) = self.picture_of(name, bytes) {
             self.attach(picture);
         } else {
-            self.notice = Some(format!("'{name}' could not be read as an image."));
+            self.notice = Some(format!(
+                "'{name}' could not be attached: it cannot be read, or is too large even after \
+                 compression."
+            ));
         }
     }
 

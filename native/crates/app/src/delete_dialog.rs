@@ -25,6 +25,7 @@ struct Question {
     /// What that button and Escape do.
     no: fn(&mut Main),
     confirm: fn(&mut Main),
+    variant: ButtonVariant,
     /// It is about several threads, whose servers' screens are reached from the app.
     several: bool,
 }
@@ -59,6 +60,7 @@ fn question(asking: &Asking) -> Question {
                 yes: "Delete thread",
                 no: Main::keep_thread,
                 confirm: Main::delete_confirmed,
+                variant: ButtonVariant::Danger,
                 several: false,
             }
         }
@@ -79,6 +81,7 @@ fn question(asking: &Asking) -> Question {
                 yes: "Delete worktree",
                 no: |main| main.answer_worktree(false),
                 confirm: |main| main.answer_worktree(true),
+                variant: ButtonVariant::Danger,
                 several: false,
             }
         }
@@ -96,9 +99,21 @@ fn question(asking: &Asking) -> Question {
                 yes,
                 no: Main::keep_thread,
                 confirm: |_| {},
+                variant: ButtonVariant::Danger,
                 several: true,
             }
         }
+        Step::Archive => Question {
+            key: "archive-thread",
+            title: format!("Archive thread \"{}\"?", asking.row.title),
+            said: String::new(),
+            keep: "Cancel",
+            yes: "Confirm",
+            no: Main::keep_thread,
+            confirm: Main::archive_confirmed,
+            variant: ButtonVariant::Contrast,
+            several: false,
+        },
     }
 }
 
@@ -145,6 +160,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let look = &app.look(dark);
     let question = question(asking);
     let (no, confirm, several) = (question.no, question.confirm, question.several);
+    let variant = question.variant;
     let card = col()
         .key(question.key)
         .role("alertdialog")
@@ -167,12 +183,12 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             }
         })
         .child(text(question.title).font(TITLE).color(look.text).wrap())
-        .child(
+        .children((!question.said.is_empty()).then(|| {
             text(question.said)
                 .font(SMALL.lh(18.0))
                 .color(look.muted)
-                .wrap(),
-        )
+                .wrap()
+        }))
         .child(
             row()
                 .gap(8.0)
@@ -202,7 +218,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                     &server,
                     "delete-confirm",
                     question.yes,
-                    ButtonVariant::Danger,
+                    variant,
                     {
                         let server = Arc::clone(&server);
                         move |app| {

@@ -136,6 +136,7 @@ impl Main {
         if !self.room_for_one() {
             return;
         }
+        let picture = self.resized(picture);
         self.make_thumbnail(&picture);
         self.field.pictures.entry(thread).or_default().push(picture);
     }

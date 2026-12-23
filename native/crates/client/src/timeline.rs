@@ -62,6 +62,8 @@ pub enum Row {
     },
     /// A turn runs; since when, and since when it has waited for the user.
     Working {
+        /// The latest line of the answer as it forms, when "Zen" hides the work.
+        preview: Option<String>,
         since: Option<Millis>,
         paused: Option<Millis>,
         /// What it works at is compacting the context.
@@ -189,7 +191,167 @@ pub fn rows_with(
     asks: bool,
     asking: &HashSet<String>,
 ) -> Vec<Row> {
-    let mut rows = Vec::with_capacity(thread.items.len() + 2);
+    rows_shown(thread, open, asks, asking, Calls::All)
+}
+
+/// "Tool calls in chat" (`toolCallVisibility`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Calls {
+    #[default]
+    All,
+    HideSuccessful,
+    HideAll,
+    /// Only the final answers.
+    Zen,
+}
+
+impl Calls {
+    #[must_use]
+    pub fn of_id(id: &str) -> Self {
+        match id {
+            "hideSuccessful" => Self::HideSuccessful,
+            "hideAll" => Self::HideAll,
+            "zen" => Self::Zen,
+            _ => Self::All,
+        }
+    }
+}
+
+/// The items that `calls` leaves in the conversation (`filterRowEntries`). Approvals, questions and
+/// errors always stay.
+fn shown_items(thread: &ThreadView, calls: Calls, asking: &HashSet<String>) -> Vec<Arc<Item>> {
+    let hidden_tool = |item: &Item| match &item.kind {
+        Kind::Tool(tool) => match calls {
+            Calls::HideAll => true,
+            Calls::HideSuccessful => {
+                item.status == Status::Done && !tool.declined && !work::failed(item)
+            }
+            Calls::All | Calls::Zen => false,
+        },
+        _ => false,
+    };
+    if calls != Calls::Zen {
+        return { thread.items.iter() }
+            .filter(|item| !hidden_tool(item))
+            .cloned()
+            .collect();
+    }
+    let answers = final_answers(thread);
+    { thread.items.iter() }
+        .filter(|item| match &item.kind {
+            Kind::User { .. }
+            | Kind::Error(_)
+            | Kind::Stopped(_)
+            | Kind::Fork { .. }
+            | Kind::Compaction { .. }
+            | Kind::Wake(_)
+            | Kind::Page(_)
+            | Kind::Plan { .. }
+            | Kind::Question(_)
+            | Kind::Secret(_)
+            | Kind::McpSignIn(_)
+            | Kind::Handoff(_)
+            | Kind::Link(_) => true,
+            Kind::Approval(approval) => approval.waiting.pending,
+            Kind::Notice { sign_in, .. } => *sign_in,
+            Kind::Unshown => item.status == Status::Running,
+            Kind::Agent(agent) => shown_state(agent, asking) == State::Waiting,
+            Kind::Assistant { .. } => answers.contains(item.id.as_str()),
+            Kind::Reasoning { .. } | Kind::Tool(_) | Kind::Todo(_) | Kind::Created { .. } => false,
+        })
+        .cloned()
+        .collect()
+}
+
+/// The last reply of each turn that no longer runs, and the first reply to a message sent into a
+/// running turn when the turn said more after it (`deriveInFlightSteerAnswerIds`).
+fn final_answers(thread: &ThreadView) -> HashSet<&str> {
+    let at_work = |run: Option<&str>| {
+        let status = thread.runs.iter().rfind(|times| Some(&*times.id) == run);
+        status.is_some_and(|times| matches!(times.status, RunStatus::Running | RunStatus::Held))
+    };
+    let mut shown = HashSet::new();
+    let mut seen: HashSet<(Option<&str>, usize)> = HashSet::new();
+    let mut messages = 0;
+    for item in thread.items.iter().rev() {
+        match &item.kind {
+            Kind::User { .. } => messages += 1,
+            Kind::Assistant { .. } => {
+                let run = item.run.as_deref();
+                let turn = (run, if run.is_some() { 0 } else { messages });
+                if seen.insert(turn) && !at_work(run) {
+                    shown.insert(item.id.as_str());
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut awaiting = false;
+    let mut candidate = None;
+    let mut runs: HashSet<&str> = HashSet::new();
+    for item in thread.items.iter() {
+        if matches!(item.kind, Kind::Reasoning { .. }) {
+            continue;
+        }
+        let reply = matches!(item.kind, Kind::Assistant { .. }).then_some(item.id.as_str());
+        if reply.is_some()
+            && let Some(one) = candidate
+        {
+            shown.insert(one);
+        }
+        candidate = None;
+        let run = item.run.as_deref();
+        match &item.kind {
+            // Sent into a turn that had begun.
+            Kind::User { .. } => awaiting = run.is_some_and(|run| runs.contains(run)),
+            _ => {
+                if awaiting && reply.is_some() {
+                    candidate = reply;
+                    awaiting = false;
+                }
+                runs.extend(run);
+            }
+        }
+    }
+    shown
+}
+
+/// The beginning of the newest reply or thought of `run`, since the last message of the user.
+fn preview_line(thread: &ThreadView, run: &str) -> Option<String> {
+    let since = thread
+        .items
+        .iter()
+        .rposition(|item| matches!(item.kind, Kind::User { .. }))
+        .map_or(0, |at| at + 1);
+    let mut said = thread.items[since..].iter().rev().filter_map(|item| {
+        let words = match &item.kind {
+            Kind::Assistant { text, .. } | Kind::Reasoning { text, .. }
+                if item.run.as_deref() == Some(run) =>
+            {
+                text
+            }
+            _ => return None,
+        };
+        let line = words.lines().find(|line| !line.trim().is_empty())?;
+        let line = line.trim().trim_start_matches(['#', '>', '-', ' ']);
+        let line: String = line.chars().filter(|c| !matches!(c, '*' | '`')).collect();
+        (!line.is_empty()).then(|| line.chars().take(120).collect())
+    });
+    said.next()
+}
+
+/// [`rows_with`] with "Tool calls in chat".
+#[must_use]
+#[expect(clippy::implicit_hasher, reason = "the app has one set")]
+pub fn rows_shown(
+    thread: &ThreadView,
+    open: &HashSet<String>,
+    asks: bool,
+    asking: &HashSet<String>,
+    calls: Calls,
+) -> Vec<Row> {
+    let shown = shown_items(thread, calls, asking);
+    let mut rows = Vec::with_capacity(shown.len() + 2);
     if thread.older != Older::None {
         rows.push(Row::Older(thread.older));
     }
@@ -198,7 +360,7 @@ pub fn rows_with(
         .iter()
         .rfind(|run| run.status != RunStatus::Held);
     // A segment is what follows one message of the user within one turn.
-    let mut items = &thread.items[..];
+    let mut items = &shown[..];
     while let Some(first) = items.first() {
         if let Kind::User { retried, .. } = &first.kind {
             // What a retry sends again is above already, under the failed run.
@@ -239,7 +401,8 @@ pub fn rows_with(
             run,
             latest,
             continued,
-            (open, asking),
+            // "Zen" has nothing to fold.
+            (open, asking, calls == Calls::Zen),
             diff,
         );
     }
@@ -258,6 +421,9 @@ pub fn rows_with(
         rows.insert(
             at.unwrap_or(rows.len()),
             Row::Working {
+                preview: (calls == Calls::Zen)
+                    .then(|| preview_line(thread, &run.id))
+                    .flatten(),
                 since: run.started,
                 paused: paused_since(thread, asks),
                 compacting: compacting(thread, &run.id),
@@ -530,7 +696,7 @@ fn segment_rows(
     run: Option<&RunTimes>,
     latest: Option<&RunTimes>,
     continued: bool,
-    (open, asking): (&HashSet<String>, &HashSet<String>),
+    (open, asking, unfolded): (&HashSet<String>, &HashSet<String>, bool),
     diff: Option<(u64, u64)>,
 ) {
     let all = |rows: &mut Vec<Row>| rows.extend(segment.iter().cloned().map(Row::Item));
@@ -550,7 +716,7 @@ fn segment_rows(
             }
         )
     });
-    if !is_over || streams {
+    if !is_over || streams || unfolded {
         return all(rows);
     }
     // The last thing said is the answer. What failed stays in sight.
@@ -1036,6 +1202,7 @@ mod tests {
         assert_eq!(
             paused.get(1),
             Some(&Row::Working {
+                preview: None,
                 since: Some(0),
                 paused: Some(300),
                 compacting: false,
@@ -1165,5 +1332,23 @@ mod tests {
         let asking = HashSet::from(["child".to_owned()]);
         let rows = rows_with(&thread, &HashSet::new(), false, &asking);
         assert_eq!(rows.iter().map(Row::key).nth(1), Some("one"));
+    }
+
+    #[test]
+    fn tool_calls_are_left_out_as_the_setting_says() {
+        let items = vec![tool("done", "r1"), tool("more", "r1")];
+        let held = thread(items, &[("r1", RunStatus::Running)]);
+        let shown = |calls| {
+            let rows = rows_shown(&held, &HashSet::new(), false, &HashSet::new(), calls);
+            (rows.iter())
+                .filter(|row| !matches!(row, Row::Working { .. }))
+                .count()
+        };
+        assert!(shown(Calls::All) > 0);
+        assert_eq!(shown(Calls::HideSuccessful), 0);
+        assert_eq!(shown(Calls::HideAll), 0);
+        assert_eq!(shown(Calls::Zen), 0);
+        assert_eq!(Calls::of_id("zen"), Calls::Zen);
+        assert_eq!(Calls::of_id("anything else"), Calls::All);
     }
 }

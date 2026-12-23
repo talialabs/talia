@@ -170,7 +170,7 @@ fn returns_in(at: Millis, now: Millis, zone: &TimeZone) -> String {
     };
     let wake = at.to_zoned_datetime(zone.clone());
     let today = now.to_zoned_datetime(zone.clone()).date();
-    let time = wake.strftime("%-I:%M %p");
+    let time = crate::time::of_day(&wake);
     if wake.date() == today {
         format!("Returns today at {time}")
     } else if today.tomorrow().is_ok_and(|next| wake.date() == next) {
@@ -272,7 +272,7 @@ fn preset(setting: &Value, now: Millis, today: &ZonedDateTime) -> Option<(Millis
 
 /// `3:04 PM`, with the day in front when neither the label nor today says it.
 fn said(wake: &ZonedDateTime, today: &ZonedDateTime, names_the_day: bool) -> String {
-    let time = wake.strftime("%-I:%M %p").to_string();
+    let time = crate::time::of_day(wake);
     if names_the_day || wake.date() == today.date() {
         return time;
     }

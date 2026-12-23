@@ -5,7 +5,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::agent::{Agent, title};
 use talia_native_client::thread::agent_model::{self, Place};
 use talia_native_client::thread::{Item, ThreadView};
-use talia_native_client::timeline::rows_with;
+use talia_native_client::timeline::{Calls, rows_shown};
 
 /// Where a thread is at work.
 fn place(row: &ThreadRow) -> Place<'_> {
@@ -24,8 +24,15 @@ impl Main {
         self.keep_cards();
         let asks = { self.thread_row() }.is_some_and(|row| row.state == ThreadState::NeedsInput);
         let thread = self.thread().filter(|_| self.held.is_none());
+        let calls = Calls::of_id(
+            self.device()
+                .value("toolCallVisibility")
+                .as_str()
+                .unwrap_or_default(),
+        );
         let mut rows = thread.map_or_else(Vec::new, |thread| {
-            rows_with(thread, &self.open, asks, &self.asking_subagents(thread))
+            let asking = self.asking_subagents(thread);
+            rows_shown(thread, &self.open, asks, &asking, calls)
         });
         self.add_child_cards(&mut rows);
         // Without a connection nobody knows how long a turn has run, or whether it still does.

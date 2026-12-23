@@ -188,7 +188,14 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         // What a row asks for is named by its pane.
         main.pane(),
     );
-    let deps = (entry.version, (dark, shown.look.math), now, tight, drawn);
+    let written = talia_native_client::time::hour12();
+    let deps = (
+        entry.version,
+        (dark, shown.look.math, written),
+        now,
+        tight,
+        drawn,
+    );
     let card = (first_sent == Some(index))
         .then(|| main.setup_card())
         .flatten();

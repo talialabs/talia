@@ -1658,6 +1658,21 @@ Only tried with scripted answers, not against a server with a fake GitHub: react
 - The rows carry the web app's setting ids (`preferences_view::marked`); the search finds them once
   `preferences::BUILT` has `color-scheme`, `default-model`, `fallback-model`, `default-permissions`, `new-threads`.
 
+## Settings of Chat and General on this device
+
+Image resizing, opening at the last message, tool calls in the chat, time format, usage shown as
+consumed and the question before archiving are rows of `preferences::TABLE`.
+`app/preferences.rs::apply_preferences` hands them out and folds every pane again;
+`tests/it/settings_chat.rs`.
+
+- The clock format and "used or left" are per UI thread (`client/time.rs::use_format`,
+  `client/limits.rs::use_consumed`), so whatever formats a time or a share follows.
+- "System default" reads `LC_ALL`/`LC_TIME`/`LANG` and, on macOS, the two `defaults` keys.
+  An app started without a locale shows 12 hours.
+- "Zen" tool calls show one line under "Working" taken from the answer; it approximates the web
+  app's live thought line.
+- The notice of a low limit stays in "left", as in the web app.
+
 ## Letting other devices in
 
 Settings → Sharing & access: `client/src/access.rs` (the plain `/api/auth/…`

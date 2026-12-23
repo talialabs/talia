@@ -36,6 +36,8 @@ pub struct State {
     pub find: Option<Find>,
     /// Where to scroll to, once.
     scroll: Option<Scroll>,
+    /// The thread has just been opened and its rows have not been seen.
+    opening: bool,
 }
 
 /// Where the conversation is to be scrolled to.
@@ -150,6 +152,7 @@ impl Main {
             self.navigate.find = None;
             self.navigate.hover = None;
             self.navigate.scroll = None;
+            self.navigate.opening = true;
         }
         let turns: Vec<usize> = (self.rows.iter().enumerate())
             .filter(|(_, entry)| {
@@ -168,6 +171,7 @@ impl Main {
         });
         self.navigate.turns = turns.into();
         self.navigate.approvals = approvals;
+        self.open_at_last_message();
         let items = self.thread().map(|thread| Arc::clone(&thread.items));
         if let Some(find) = &mut self.navigate.find
             && !find.words.is_empty()
@@ -177,6 +181,27 @@ impl Main {
             find.stale = true;
         }
         self.find_reveal();
+    }
+
+    /// "Open threads at your last message": once, when the opened thread's rows are there, its
+    /// last message of the user goes to the top, if something follows it.
+    fn open_at_last_message(&mut self) {
+        if !self.navigate.opening || !self.thread().is_some_and(|thread| thread.loaded) {
+            return;
+        }
+        self.navigate.opening = false;
+        // What a search has asked for goes before it.
+        if !self.device().on("openThreadsAtLastUserMessage") || self.find.jump.is_some() {
+            return;
+        }
+        let Some(&at) = self.navigate.turns.last() else {
+            return;
+        };
+        let replied = { self.rows.get(at + 1..).into_iter().flatten() }
+            .any(|entry| !matches!(entry.row, Row::Working { .. }));
+        if let Some(entry) = self.rows.get(at).filter(|_| replied) {
+            self.navigate.scroll = Some(Scroll::Top(entry.row.key().to_owned()));
+        }
     }
 
     /// The row that stands at `number` of the overview.

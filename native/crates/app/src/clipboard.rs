@@ -16,5 +16,11 @@ pub fn picture() -> Option<Picture> {
     let mut writer = encoder.write_header().ok()?;
     writer.write_image_data(&image.bytes).ok()?;
     writer.finish().ok()?;
-    Picture::new("pasted.png", bytes)
+    if bytes.len() <= talia_native_client::send::LARGEST_PICTURE {
+        return Picture::new("pasted.png", bytes);
+    }
+    match crate::app::settings_chat::fit(&bytes, true)? {
+        crate::app::settings_chat::Fit::Changed(bytes) => Picture::new("pasted.png", bytes),
+        crate::app::settings_chat::Fit::Same => None,
+    }
 }

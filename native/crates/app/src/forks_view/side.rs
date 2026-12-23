@@ -421,7 +421,13 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                     main.revision,
                     main.pane(),
                 );
-                let deps = (revision, dark, now, drawn);
+                let deps = (
+                    revision,
+                    dark,
+                    now,
+                    drawn,
+                    talia_native_client::time::hour12(),
+                );
                 // It is built when it is scrolled to, so the walk over the pane misses it.
                 memo(line.key(), deps, || {
                     pane_view::own(main.pane(), rows::view(line, &shown))
