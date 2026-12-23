@@ -181,7 +181,7 @@ pub fn turn_detail(items: &[Arc<Item>], root: Option<&str>, known_tail: Option<&
                 });
                 continued.insert(run);
             }
-            Kind::Plan { .. } | Kind::Page(_) => {
+            Kind::Plan { .. } | Kind::Page(_) | Kind::HomeWidget => {
                 if activity.is_none() {
                     activity = Some(None);
                 }

@@ -7,10 +7,11 @@ use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_code::comments::{self, Held};
 
+use crate::app::comment_help::Field;
 use crate::app::pull_lines::{WRITING, Writing};
 use crate::app::{App, Main, Screen};
-use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::{comment_help_view, icons};
 
 /// The key of the field a comment is written in.
 pub const FIELD: &str = "pull-line-comment";
@@ -62,7 +63,7 @@ pub fn card(app: &App, main: &Main, mark: &Annotation, dark: bool) -> El {
 }
 
 /// A comment that waits, with its bin. `placed` says where, when it is not under its line.
-fn held(look: &Look, main: &Main, one: &Held, placed: bool) -> El {
+pub(crate) fn held(look: &Look, main: &Main, one: &Held, placed: bool) -> El {
     let page = main.pull_key().unwrap_or_default();
     let id = one.id.clone();
     let delete = row()
@@ -222,9 +223,8 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
                 Screen::Pairing(_) => None,
             }
             .unwrap_or(&mut app.nowhere)
-        })
-        .build(&look.kit)
-        .key(FIELD);
+        });
+    let area = comment_help_view::field(look, main, Field::Line, FIELD, area);
     let add = button("Add to review", ButtonVariant::Contrast, empty)
         .on_press(|app: &mut App| act(app, Main::hold_pull_comment))
         .build(&look.kit)

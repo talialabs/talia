@@ -25,6 +25,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("details-automations-dark", |app| automations(app, true)),
     ("details-load", |app| load(app, false)),
     ("details-load-dark", |app| load(app, true)),
+    ("details-no-history", |app| plain(app, false)),
+    ("details-no-history-no-project", |app| plain(app, true)),
     ("details-repositories", |app| repositories(app, false)),
     ("details-repositories-add", |app| addable(app, false)),
     ("details-repositories-add-dark", |app| addable(app, true)),
@@ -127,6 +129,21 @@ pub fn context(app: &mut App, dark: bool) {
     if !main.breakdown_shown() {
         main.toggle_breakdown();
     }
+}
+
+/// A thread in a folder without a history: of a project, which may be made a repository, or of
+/// none, whose shared scratch folder never may.
+pub fn plain(app: &mut App, no_project: bool) {
+    scenes::git(app, false);
+    let Some(main) = app.main_mut() else { return };
+    let project = main.thread_row().map(|row| row.project_id.clone());
+    let root = (main.view.shell.projects.iter())
+        .find(|one| Some(&one.id) == project.as_ref())
+        .map(|one| one.workspace_root.clone());
+    let scratch = root.filter(|_| no_project);
+    let scratch = scratch.unwrap_or_else(|| "/home/keeper/scratch".to_owned());
+    main.set_config(&json!({"scratchWorkspaceRoot": scratch, "settings": {}}));
+    main.heard_git(&json!({"_tag": "localUpdated", "local": {"isRepo": false}}));
 }
 
 /// Five repositories that the open thread changed, of which the card lists four: one on a branch
