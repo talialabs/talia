@@ -18,6 +18,7 @@ use crate::app::{App, Main, Screen};
 use crate::composer;
 use crate::icons;
 use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::project_menu;
 use crate::settings_page;
 
 pub const WIDTH: f32 = 256.0;
@@ -58,14 +59,16 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
     let searching = !query.is_empty();
     let listed = if searching {
         these(&|row| {
-            row.title.to_lowercase().contains(&query) || row.project.to_lowercase().contains(&query)
+            row.section != Section::Unlisted
+                && (row.title.to_lowercase().contains(&query)
+                    || row.project.to_lowercase().contains(&query))
         })
     } else {
         these(&|row| row.section == Section::Active)
     };
     let nothing = if searching {
         "No threads found"
-    } else if all.is_empty() && main.view.shell.loaded {
+    } else if all.iter().all(|row| row.section == Section::Unlisted) && main.view.shell.loaded {
         "No threads yet."
     } else {
         ""
@@ -244,15 +247,15 @@ fn search(look: &Look, main: &Main) -> El {
             }
         },
     );
-    let add = tool(
+    let projects = tool(
         look,
-        "add-project",
-        &icons::FOLDER_PLUS,
-        "Add project",
+        project_menu::BUTTON,
+        &icons::FOLDER,
+        "Projects",
         true,
         |app, _| {
             if let Some(main) = app.main_mut() {
-                main.open_add_project();
+                main.toggle_projects();
             }
         },
     );
@@ -262,7 +265,7 @@ fn search(look: &Look, main: &Main) -> El {
         .gap(4.0)
         .items_center()
         .child(col().grow(1.0).min_w(0.0).child(field))
-        .child(add)
+        .child(projects)
         .child(new)
 }
 
@@ -286,7 +289,11 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                 };
                 let look = app.look(dark);
                 let chosen = main.thread_id() == Some(&thread.id);
-                let when = when(thread, app.now);
+                let when = if main.is_deleting(&thread.id) {
+                    DELETING.to_owned()
+                } else {
+                    when(thread, app.now)
+                };
                 let version = (
                     (
                         &thread.title,
@@ -334,6 +341,9 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
             },
         )
 }
+
+/// What a row says while its thread is being deleted.
+const DELETING: &str = "Deleting…";
 
 /// What the corner of a card counts: how long the turn has run, or how old the newest thing is.
 fn when(thread: &ThreadRow, now: Millis) -> String {
@@ -527,7 +537,16 @@ fn card(
                 .truncate(),
         )
         .children(thread.pinned.then(|| unpin(look, &thread.id)))
-        .child(corner(look, thread.state, when));
+        // Over how the thread is doing: it is on its way out.
+        .child(corner(
+            look,
+            if when == DELETING {
+                ThreadState::Idle
+            } else {
+                thread.state
+            },
+            when,
+        ));
     let agent = if thread.provider == "claudeAgent" {
         icon(&icons::CLAUDE, 12.0).color(look.claude.alpha(0.6))
     } else {

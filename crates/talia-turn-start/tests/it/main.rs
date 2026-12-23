@@ -5,6 +5,7 @@
 )]
 
 mod admission;
+mod compacted;
 mod effects;
 mod folders;
 mod refusals;

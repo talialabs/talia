@@ -8,6 +8,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use talia_app::Want;
 use talia_contracts::{
+    OrchestrationV2AppThreadRollbackUnrestored as Unrestored,
     OrchestrationV2CheckpointStatus as Status, OrchestrationV2ExecutionNodeStatus as NodeStatus,
     TrimmedNonEmptyString,
 };
@@ -15,7 +16,8 @@ use talia_git::GIT_INDEX_LOCKED_DETAIL;
 use talia_kernel::{
     Cause, DispatchOptions, EffectError, EffectHandler, EffectRequest, FolderLease, FolderLeases,
     ImportedWork, PendingEffect, PolicyAboveCeiling, PolicyResolver, ProjectFolders, ReadError,
-    RecordFilter, SessionError, Sessions, SinkError, ThreadShells, Write, cause,
+    RecordFilter, SessionError, Sessions, SinkError, ThreadRepositories, ThreadShells,
+    ThreadTaskFolder, Write, cause,
 };
 use talia_model::*;
 use talia_provider::{
@@ -25,12 +27,13 @@ use talia_rules::latest_provider_turn_for_attempt;
 use tokio_util::sync::CancellationToken;
 
 use crate::isolation::Isolation;
-use crate::request::{SHARED_WORKSPACE, can_go_back_to};
+use crate::request::{SHARED_WORKSPACE, can_go_back_to, is_linked};
 use crate::restore::{RestoreError, RestoreFailure};
 use crate::rewind::{
     Rewind, Target, is_baseline_between_runs, is_current, is_inline, ordinal_of, plan_fields,
     superseded,
 };
+use crate::undo::{self, Folders, unrestored_event};
 use crate::{Services, SharedCheckpoints};
 
 const ROLLBACK_FAILED: &str = "The provider could not roll back this conversation. Try again; if it keeps failing, check the provider and server logs.";
@@ -44,6 +47,8 @@ pub struct RollbackServices {
     pub projects: Want<dyn ProjectFolders>,
     pub shells: Want<dyn ThreadShells>,
     pub imported: Want<dyn ImportedWork>,
+    /// Without it a rewind changes only the thread's own folder.
+    pub repositories: Want<dyn ThreadRepositories>,
     /// Without it nobody else changes folders.
     pub leases: Want<dyn FolderLeases>,
 }
@@ -76,6 +81,8 @@ pub enum RollbackError {
     TurnUnavailable,
     #[error("{SHARED_WORKSPACE}")]
     SharedWorkspace,
+    #[error("The thread's repositories could not be read.")]
+    RepositoriesUnreadable,
     #[error("The server cannot {0}: nothing provides it.")]
     NotBuilt(&'static str),
     #[error("Provider instance {instance} runs {found}, not {expected}.")]
@@ -178,6 +185,12 @@ struct Checked<'a> {
     target: RollbackTarget,
 }
 
+/// What the commit discarded.
+struct Gone {
+    thread: Thread,
+    checkpoints: Vec<Checkpoint>,
+}
+
 impl RollbackEffect {
     pub fn new(
         services: Services,
@@ -195,6 +208,7 @@ impl RollbackEffect {
         &self,
         rewind: &'a Rewind,
         restores: bool,
+        task: Option<&ThreadTaskFolder>,
     ) -> Result<Checked<'a>, RollbackError> {
         let (Some(provider_thread), Some(checkpoint), Some(scope)) =
             (&rewind.provider_thread, &rewind.checkpoint, &rewind.scope)
@@ -204,7 +218,7 @@ impl RollbackEffect {
         if provider_thread.provider_session_id.is_none()
             || scope.repository_path.is_some()
             || checkpoint.scope_id != scope.id
-            || !can_go_back_to(checkpoint, restores)
+            || !can_go_back_to(checkpoint, restores, task.is_some_and(is_linked))
         {
             return Err(RollbackError::InvalidTarget);
         }
@@ -340,7 +354,7 @@ impl RollbackEffect {
         restores: bool,
         cancelled: &CancellationToken,
     ) -> Result<(), RollbackError> {
-        let thread_id = &effect.thread_id;
+        let (thread_id, request_id) = (&effect.thread_id, &effect.command_id);
         let reads = self.services.reads.get();
         // From before the checks, so that nobody comes to the folder between them
         // and the last file.
@@ -354,9 +368,24 @@ impl RollbackEffect {
         if rewind.is_running {
             return Err(RollbackError::InvalidTarget);
         }
-        let checked = self.check(&rewind, restores).await?;
+        if restores
+            && self.is_recorded(request_id, &rewind).await
+            && let (Some(scope), Some(checkpoint)) = (&rewind.scope, &rewind.checkpoint)
+        {
+            let gone = Gone {
+                thread: rewind.thread.clone(),
+                checkpoints: Vec::new(),
+            };
+            self.clean_up(&gone, scope, checkpoint).await;
+            return Ok(());
+        }
+        let repositories = &self.rollback.repositories;
+        let task = undo::task_folder(repositories, &rewind.thread).await;
+        let task = task.map_err(RollbackError::Other)?;
+        let checked = self.check(&rewind, restores, task.as_ref()).await?;
         let (scope, checkpoint) = (checked.scope, checked.checkpoint);
-        if restores {
+        let checkpoints = self.checkpoints.get();
+        let folders = if restores {
             // Another thread can have come to the folder since the request.
             let isolation = Isolation {
                 reads: Arc::clone(reads),
@@ -364,71 +393,109 @@ impl RollbackEffect {
                 projects: self.rollback.projects.clone(),
                 imported: self.rollback.imported.clone(),
             };
-            let holds = isolation.holds(&rewind.thread, scope).await;
+            let holds = isolation.holds(&rewind.thread, scope, task.as_ref()).await;
             if !holds.map_err(RollbackError::Other)? {
                 return Err(RollbackError::SharedWorkspace);
             }
-        }
+            let ordinal = ordinal_of(checkpoint);
+            let own = (scope, checkpoint);
+            let folders = Folders::choose(
+                checkpoints,
+                reads.as_ref(),
+                &rewind.thread,
+                own,
+                ordinal,
+                task.as_ref(),
+            );
+            Some(folders.await?)
+        } else {
+            None
+        };
         let before = checked.provider_thread;
         let conversation = self.rewind_conversation(checked);
         let conversation = cancelled.run_until_cancelled(conversation).await;
         let after = conversation.ok_or(RollbackError::Cancelled)??;
-        let checkpoints = self.checkpoints.get();
-        if restores {
+        let mut unrestored = None;
+        if let Some(folders) = &folders {
             // Cancelled, it still puts back what it changed.
             let checkpoints = checkpoints.with_cancel(cancelled.clone());
-            let (scope, checkpoint) = (scope.clone(), checkpoint.clone());
-            let request = effect.command_id.clone();
+            let (folders, request_id) = (folders.clone(), request_id.clone());
             // The engine drops an effect that is slow to end after its thread was
             // deleted. The folder must not stay half put back then, nor be free.
             let reserved = Arc::clone(&reserved);
             let restoring = self.checkpoints.restores.spawn(async move {
-                let restoring = checkpoints.restore(request.as_str(), &scope, &checkpoint);
-                let restored = restoring.await;
+                let restored = folders.restore(&checkpoints, &request_id).await;
                 drop(reserved);
                 restored
             });
             let restored = restoring.await;
-            restored.map_err(|error| RollbackError::Other(cause(error)))??;
+            unrestored = restored.map_err(|error| RollbackError::Other(cause(error)))??;
         }
-        let commit = self.commit(thread_id, target, before, after, checkpoint, cancelled);
+        let conversation = (before, after);
+        let commit = self.commit(
+            thread_id,
+            target,
+            conversation,
+            checkpoint,
+            unrestored,
+            cancelled,
+        );
         let recorded = commit.await?;
-        if restores {
-            let request = effect.command_id.as_str();
-            checkpoints.restore_recorded(request, scope).await;
-        }
-        let Some(stale) = recorded else {
+        let Some(gone) = recorded else {
             return Ok(());
         };
+        self.clean_up(&gone, scope, checkpoint).await;
+        Ok(())
+    }
+
+    /// Whether an earlier attempt did everything but [`Self::clean_up`]: then the
+    /// files are not put back again, nor the agent asked again.
+    async fn is_recorded(&self, request_id: &CommandId, rewind: &Rewind) -> bool {
+        let Some(scope) = &rewind.scope else {
+            return false;
+        };
+        let checkpoints = self.checkpoints.get();
+        rewind.checkpoint.is_some() && rewind.runs.is_empty() && rewind.stale.is_empty() && {
+            checkpoints.unfinished(request_id.as_str(), scope).await
+        }
+        .is_ok_and(|(is_done, _)| is_done)
+    }
+
+    /// Drops the snapshots of what is gone.
+    async fn clean_up(&self, gone: &Gone, scope: &CheckpointScope, checkpoint: &Checkpoint) {
+        let checkpoints = self.checkpoints.get();
         // After the commit: a capture can hold the folder's lock for long. Before
         // the effect ends, so that the next turn's baseline comes after it.
-        let stale: Vec<_> = { stale.into_iter() }
+        let stale: Vec<_> = { gone.checkpoints.iter() }
             .filter(|it| it.scope_id == scope.id && it.status != Status::Missing)
+            .cloned()
             .collect();
         if !stale.is_empty()
             && let Err(error) = checkpoints.delete_stale_refs(scope, &stale).await
         {
             tracing::warn!(
-                %thread_id,
+                thread_id = %scope.thread_id,
                 error = &error as &dyn Error,
                 "a rewind kept the refs of discarded checkpoints"
             );
         }
-        Ok(())
+        let (thread, last) = (&gone.thread, ordinal_of(checkpoint));
+        let discard = checkpoints.discard_repository_snapshots(scope, thread, last);
+        discard.await;
     }
 
     /// Records what is gone. A capture can commit during the work above, so the
-    /// thread is read again under its lock. Gives the discarded checkpoints;
-    /// `None` when the thread was deleted meanwhile.
+    /// thread is read again under its lock. `None` when the
+    /// thread was deleted meanwhile.
     async fn commit(
         &self,
         thread_id: &ThreadId,
         target: &Target<'_>,
-        before: &ProviderThread,
-        after: ProviderThread,
+        (before, after): (&ProviderThread, ProviderThread),
         checkpoint: &Checkpoint,
+        unrestored: Option<Unrestored>,
         cancelled: &CancellationToken,
-    ) -> Result<Option<Vec<Checkpoint>>, RollbackError> {
+    ) -> Result<Option<Gone>, RollbackError> {
         let _lock = self.services.dispatcher.get().lock_thread(thread_id).await;
         if cancelled.is_cancelled() {
             return Err(RollbackError::Cancelled);
@@ -442,24 +509,67 @@ impl RollbackEffect {
             return Err(RollbackError::ProviderChanged);
         }
         let env = self.services.env.get();
-        let stale = fresh.stale.clone();
+        let gone = Gone {
+            thread: fresh.thread.clone(),
+            checkpoints: fresh.stale.clone(),
+        };
+        // First, so that a client that sees the runs gone knows what was left.
+        let left = unrestored.map(|it| unrestored_event(&gone.thread, it, env.now()));
         let drafts = events(fresh, before, after, checkpoint, env.now());
-        let events = { drafts.into_iter() }.map(|draft| draft.with_id(env.event_id()));
+        let events = left
+            .into_iter()
+            .chain(drafts)
+            .map(|draft| draft.with_id(env.event_id()));
         let write = Write {
             events: events.collect(),
             ..Write::default()
         };
         self.services.sink.get().write(write).await?;
-        Ok(Some(stale))
+        Ok(Some(gone))
+    }
+
+    /// What an earlier attempt did to the files, or left in git: it can have
+    /// stopped with the server in the middle.
+    async fn earlier_attempt(
+        &self,
+        effect: &PendingEffect,
+        scope: &CheckpointScopeId,
+    ) -> Option<String> {
+        let reads = self.services.reads.get();
+        let fields = [RecordField::CheckpointScopes];
+        let found = reads.thread_records(&effect.thread_id, &fields, RecordFilter::default());
+        let scopes = found.await.ok()?.checkpoint_scopes;
+        let scope = scopes.iter().find(|it| it.id == *scope)?;
+        let checkpoints = self.checkpoints.get();
+        let unfinished = checkpoints.unfinished(effect.command_id.as_str(), scope);
+        match unfinished.await.ok()? {
+            (true, _) => Some("The files are already back as they were then.".to_owned()),
+            (false, refs) if refs.is_empty() => None,
+            (false, refs) => Some(format!(
+                "An earlier attempt was interrupted, so the files can be only partly put back. Git keeps them as they were before it under {}, here and in each submodule.",
+                refs.join(" and ")
+            )),
+        }
     }
 
     /// Tells the client that the last attempt failed.
-    async fn give_up(&self, effect: &PendingEffect, error: &RollbackError) {
+    async fn give_up(
+        &self,
+        effect: &PendingEffect,
+        error: &RollbackError,
+        restored: Option<&CheckpointScopeId>,
+    ) {
         let id = format!("{}:rollback-failed", effect.command_id);
-        let (Ok(command_id), Ok(message)) = (
-            CommandId::new(id),
-            TrimmedNonEmptyString::new(error.client_message()),
-        ) else {
+        let mut message = error.client_message();
+        // One that left the folder halfway names its own snapshot.
+        if let Some(scope) = restored.filter(|_| !is_half_done(error))
+            && let Some(earlier) = self.earlier_attempt(effect, scope).await
+        {
+            message = format!("{message} {earlier}");
+        }
+        let (Ok(command_id), Ok(message)) =
+            (CommandId::new(id), TrimmedNonEmptyString::new(message))
+        else {
             return;
         };
         let command = InternalCommand::CheckpointRollbackFail {
@@ -478,6 +588,17 @@ impl RollbackEffect {
             );
         }
     }
+}
+
+/// The folder is neither as it was before the rollback nor as it should be.
+fn is_half_done(error: &RollbackError) -> bool {
+    matches!(
+        error,
+        RollbackError::Restore(RestoreError {
+            source: RestoreFailure::NotPutBack { .. },
+            ..
+        })
+    )
 }
 
 /// Everything that a rollback changes in the thread, in upstream's order.
@@ -605,15 +726,10 @@ impl EffectHandler for RollbackEffect {
             return Ok(());
         };
         // Another try would take the folder as it is now for the person's work.
-        let is_half_done = matches!(
-            &error,
-            RollbackError::Restore(RestoreError {
-                source: RestoreFailure::NotPutBack { .. },
-                ..
-            })
-        );
+        let is_half_done = is_half_done(&error);
         if is_half_done || (!will_retry && !cancelled.is_cancelled()) {
-            self.give_up(effect, &error).await;
+            let restored = restores.then_some(scope_id);
+            self.give_up(effect, &error, restored).await;
         }
         Err(failed(!is_half_done, Arc::new(error)))
     }

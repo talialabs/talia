@@ -224,7 +224,8 @@ async fn compare(name: &str) -> Vec<String> {
         .collect();
     let left: Vec<_> = before
         .into_iter()
-        .filter(|at| !stale.contains(at))
+        // Upstream leaves those that an earlier undo should have deleted.
+        .filter(|at| !stale.contains(at) && *at <= target)
         .collect();
     same("refs", json!(case.refs()), &json!(left));
     wrong
