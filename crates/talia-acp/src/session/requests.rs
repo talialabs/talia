@@ -224,6 +224,7 @@ impl Shared {
             "session/request_permission" => self.permission(runtime, id, &params),
             "elicitation/create" | "session/elicitation" => self.elicitation(runtime, id, &params),
             "fs/read_text_file" => self.read_file(runtime, id, params),
+            _ if self.terminal(runtime, &id, method, &params) => {}
             _ => {
                 let error =
                     AcpError::request(METHOD_NOT_FOUND, format!("Method not found: {method}"));
@@ -292,7 +293,8 @@ impl Shared {
                 &with_changed_paths(&request, tracked.as_ref()),
             );
             let options = request.get("options").and_then(Value::as_array);
-            let options = options.cloned().unwrap_or_default();
+            let mut options = options.cloned().unwrap_or_default();
+            options.retain(|option| flavor.answers_with(option));
             match disposition {
                 Disposition::Allow => {
                     // `allow_always` can outlast the session.

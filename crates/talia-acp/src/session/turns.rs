@@ -373,6 +373,7 @@ impl Shared {
             });
             old.kill();
             old.gone().await;
+            self.end_terminals(false).await;
         }
         if self.runtime().is_some() {
             return Ok(());
@@ -1273,6 +1274,7 @@ impl Shared {
             // Under the same lock: from here on the run starts nothing.
             if stops {
                 state.quarantine(out, now);
+                self.stop_terminals();
             }
             Some((state.runtime.clone(), state.turn_over.clone()))
         });
@@ -1369,6 +1371,7 @@ impl Shared {
         if let Some(runtime) = runtime {
             runtime.kill();
             runtime.gone().await;
+            self.end_terminals(false).await;
         }
     }
 
@@ -1610,6 +1613,7 @@ impl Shared {
         {
             let mut state = self.lock();
             state.active = Some(forked.clone());
+            state.belongs(&forked, &input.target_thread);
             state.configured = None;
             state.history.clear();
             state.names.scoped = true;
@@ -1656,6 +1660,7 @@ impl Shared {
             runtime.kill();
             runtime.gone().await;
         }
+        self.end_terminals(true).await;
     }
 }
 
@@ -1689,6 +1694,9 @@ impl Drop for AcpSession {
         self.shared.ended.cancel();
         if let Some(runtime) = self.shared.runtime() {
             runtime.kill();
+        }
+        if let Some(terminals) = self.shared.terminals.get() {
+            terminals.end_now();
         }
     }
 }
