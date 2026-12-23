@@ -2578,6 +2578,8 @@ The issues page (`issues_view.rs`, `app/issues.rs`, `client/issues.rs`) and one 
 
 The panel beside the list of Issues and of Pull requests has a row of tabs (`app/pages/panel.rs`, `pages_view/panel.rs`): every issue and pull request opened there stays until it is closed by its cross, the middle button, the key that closes a tab or the tab's menu, and is dragged to another place. A pull request that the Issues page names (a linked row, a link in a text) opens in that page's panel. As in the web app the tabs are not kept over a restart; only what was chosen is.
 
+A session without the source-control write scope is offered no change to an issue (the composer says why), and one that may not operate is offered no link to a thread.
+
 Surprises: the web app has no "start a thread from an issue". A multi-line field of rune posts on Return unless `return_inserts_newline` is set. A refusal in `main.notice` is only drawn in the message field, so a page has to draw it itself.
 
 Only tried with scripted answers, not against a server with a fake GitHub: reactions, rewriting title or text, assignees.
@@ -3981,7 +3983,15 @@ Tried with the scripted server only.
 - A layer that stands alone in its group has the mark "1/3", under which `pullRequests.stack` is listed; an answer
   stays while it is asked again, and says so when it may be old.
 
-Not as in the web app: the size has no breakdown on hover, and a stack kept on a thread's link is not shown before the host answers.
+- Until the host answers, the stack comes from the links of this server's threads (`pull_list_stack::saved` and `shown`, held
+  against `savedPullRequestStack` and `pullRequestStackView`): the newest link that knows of the pull request decides,
+  also that there is no stack.
+- The card over a size (`pulls_stack_view::overlays`) says what the lines are of: `pullRequests.changeBreakdown`, asked
+  when the pointer comes onto a row's size, and for a folded stack's layers when its card opens. The waits of a card
+  over a resting pointer are `app/rest.rs`, shared with the card of a linked issue.
+
+The web app says what a size is made of in three more places, which do not yet: the page of a pull request, the panel
+of a thread's pull requests and the card over the one in the details.
 
 ## Menus of a right press on what had none
 
