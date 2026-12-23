@@ -268,11 +268,12 @@ task).
   and the open one says what it said when it was opened. A thread with words or
   attachments not sent has a pen, a tint and "Discard draft", unless it is the
   open one. "New thread" takes only an empty one, so a written one stays.
-  Discarding moves what was written into memory for as long as the message with
-  "Undo" stands (also `thread.undo`); the files on disk go at the next write, so
-  a quit in those seconds loses it, as a reload of the web app does. Undo
-  refuses where something new was written since. No second store: `begun` (the
-  order) is the one new field of `client/src/unsent.rs`.
+  Discarding moves what was written into the offer of "Undo" at the sidebar's
+  foot (`app/notices/undo.rs`, with `thread.undo`), where it lives as long as
+  the offer: the files on disk go at the next write, so a quit in those seconds
+  loses it, as a reload of the web app does. Undo refuses where something new
+  was written since, and offers it again. No second store: `begun` (the order)
+  is the one new field of `client/src/unsent.rs`.
   Missing: dropping files on a draft's row, its jump-hint label, unsent keys of
   a provider.
 - Side chats, subagents and workflow steps are in no list
@@ -678,8 +679,9 @@ dialog included; `notices_view.rs` draws it. An error that is about a thread
 (a send, a fork, a compaction) is `Main::say`: the line in the message field,
 and a message over the window where nobody can see the field (settings, Usage,
 a subagent, another thread). Never both on one screen. `notices/undo.rs` is the
-web app's "Undo" at the foot of the sidebar (settle, snooze, unpin, archive;
-five seconds); `Main::undo_last_thread_action` is what `thread.undo` will call.
+web app's "Undo" at the foot of the sidebar (settle, snooze, unpin, archive,
+discarded drafts; five seconds), and `thread.undo` presses it. Missing: the web
+app's newest offer takes that key in a text field too, until another is pressed.
 
 The web app's toasts with a button that are not here, because what they are for
 is not: "Open" after a start in the background, "Restore prompt" and "Copy
@@ -688,7 +690,6 @@ thread" after a retried first send, "Replace draft" (linked prompts), "Copy
 command" (triage), "Attach to chat", "Copy" and "Save" in the browser, "Install"
 (source control app), and those of T3 Connect, updates and the GitHub star. A
 thread made elsewhere has no toast in the web app either: it appears in the list.
-A draft cannot be discarded here, so there is no undo of that.
 
 `notices/spoken.rs` tells a screen reader of turns that change and names
 the window after the project and the thread. Missing: the settings for what is

@@ -233,11 +233,6 @@ impl Main {
             .collect()
     }
 
-    /// The message numbered `id` is still there.
-    pub(super) fn notice_stands(&mut self, id: u64) -> bool {
-        self.notices.stack.get_mut(id).is_some()
-    }
-
     pub(super) fn has_notice(&mut self, id: u64) -> bool {
         self.notices.stack.get_mut(id).is_some()
     }

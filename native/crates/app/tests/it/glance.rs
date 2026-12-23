@@ -5,6 +5,7 @@ use serde_json::Value;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, Server};
 use talia_native_client::Action;
+use talia_native_client::time::Millis;
 
 use crate::threads::choose;
 use crate::{scene, settle};
@@ -239,4 +240,28 @@ fn the_menu_of_a_draft_throws_it_away() {
     named(&runtime, "Project settings");
     choose(&mut runtime, "Discard");
     assert_eq!(says(&runtime), [first]);
+}
+
+thread_local! {
+    /// What the app's clock says; each test has its own thread.
+    static NOW: std::cell::Cell<Millis> = const { std::cell::Cell::new(talia_native::scenes::NOW) };
+}
+
+#[test]
+fn what_is_thrown_away_is_gone_with_the_offer() {
+    let mut runtime = crate::scene_timed("drafts", || NOW.get());
+    discard(&mut runtime, PAINT);
+    named(&runtime, "Undo");
+    NOW.set(NOW.get() + 60_000);
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    assert!(
+        runtime
+            .elements()
+            .iter()
+            .all(|one| one.accessible_name.as_deref() != Some("Undo")),
+        "the offer is over"
+    );
+    undo_key(&mut runtime);
+    assert_eq!(says(&runtime).len(), 1);
 }

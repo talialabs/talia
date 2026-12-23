@@ -1,5 +1,5 @@
-//! "Undo" of what was done to a thread of the list: what can be undone now, and doing it. It
-//! stands at the foot of the sidebar, as in the web app.
+//! "Undo" of what was done to a thread of the list, and of a draft thrown away: what can be
+//! undone now, and doing it. It stands at the foot of the sidebar, as in the web app.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -14,6 +14,7 @@ use talia_native_client::time::Millis;
 use super::Notice;
 use crate::app::Main;
 use crate::app::settings::Page;
+use crate::app::threads::drafts::Discarded;
 
 struct Entry {
     done: Done,
@@ -21,6 +22,8 @@ struct Entry {
     steps: Vec<Step>,
     /// It was the open thread, which the undo goes back to.
     reopen: bool,
+    /// What was thrown away, which is here and nowhere else: it goes when the offer does.
+    kept: Option<Box<Discarded>>,
 }
 
 #[derive(Default)]
@@ -100,6 +103,7 @@ impl Main {
             thread: row.id.clone(),
             steps: plan(done, row),
             reopen,
+            kept: None,
         };
         Undoable { token, entry }
     }
@@ -113,6 +117,21 @@ impl Main {
         }
         undos.claims.remove(&claim);
         undos.list.push(undoable.entry);
+        undos.fresh = true;
+    }
+
+    /// A draft of `thread` was thrown away: offers it back.
+    pub(crate) fn offer_draft_back(&mut self, thread: &str, kept: Discarded) {
+        self.forget_undo(thread, &[Claim::Discard]);
+        let entry = Entry {
+            done: Done::Discarded,
+            thread: thread.to_owned(),
+            steps: Vec::new(),
+            reopen: false,
+            kept: Some(Box::new(kept)),
+        };
+        let undos = &mut self.notices.undos;
+        undos.list.push(entry);
         undos.fresh = true;
     }
 
@@ -171,6 +190,17 @@ impl Main {
     }
 
     fn undo_step(&mut self, mut undoing: Undoing) {
+        if let Some(kept) = undoing.entry.kept.take() {
+            let refused = self.take_back(kept).err();
+            let done = refused.is_none();
+            if let Some((why, kept)) = refused {
+                self.notify(Notice::error(undoing.entry.done.failed()).text(why));
+                // It is still the only place of those words: offered again.
+                self.offer_draft_back(&undoing.entry.thread, *kept);
+            }
+            self.undid(&undoing, done);
+            return;
+        }
         if undoing.entry.steps.is_empty() {
             self.undid(&undoing, true);
             return;

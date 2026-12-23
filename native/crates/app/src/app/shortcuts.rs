@@ -79,7 +79,9 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("composer.stash", Reach::Thread, |main, _| main.stash_key()),
     ("commandPalette.toggle", Reach::Everywhere, |_, _| false),
     // What was last thrown away, while its message stands.
-    ("thread.undo", Reach::List, |main, _| main.undo_discarded()),
+    ("thread.undo", Reach::List, |main, _| {
+        main.undo_last_thread_action()
+    }),
     ("diff.toggle", Reach::Thread, |main, _| {
         right_panel::toggle_diff(main);
         true

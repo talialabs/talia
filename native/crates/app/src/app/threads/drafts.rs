@@ -2,8 +2,8 @@
 //! the mark of a thread's row): the new threads something is in, throwing that away, and the way
 //! back (`lib/discardComposerDraft.ts`).
 //!
-//! Throwing away deletes what a person wrote. It is moved here, whole, for as long as the message
-//! that says so stands; nothing else of any thread is touched.
+//! Throwing away deletes what a person wrote. It is moved, whole, into the offer of "Undo"
+//! (`app/notices/undo.rs`) and lives as long as that; nothing else of any thread is touched.
 
 use rune::PointerPress;
 use talia_native_client::glance::drafts::{has_content, preview};
@@ -13,7 +13,6 @@ use talia_native_client::send::Picture;
 
 use super::{Draft, Stage};
 use crate::app::Main;
-use crate::app::notices::Notice;
 use crate::field::Chosen;
 
 /// The row of a new thread that something is written in.
@@ -38,14 +37,11 @@ pub(super) struct State {
     /// The new thread the keyboard is on, and what its row said when the keyboard came to it: the
     /// row does not change under the hand that writes, and a thread that was empty then has none.
     arrived: Option<(String, Option<String>)>,
-    discarded: Vec<Discarded>,
-    /// The message that offers the way back.
-    notice: Option<u64>,
     menu: Option<DraftMenu>,
 }
 
 /// What was thrown away of one thread.
-struct Discarded {
+pub(crate) struct Discarded {
     thread: String,
     words: String,
     pictures: Vec<Picture>,
@@ -228,7 +224,7 @@ impl Main {
                 open,
             })
         });
-        self.offer_back(Discarded {
+        let kept = Discarded {
             thread: thread.to_owned(),
             words,
             pictures,
@@ -236,64 +232,8 @@ impl Main {
             comments,
             doubt,
             new: new.flatten(),
-        });
-    }
-
-    /// "Discarded 1 draft", and "Undo". Another one while the message stands goes with it.
-    fn offer_back(&mut self, discarded: Discarded) {
-        let notice = self.threads.listed.notice;
-        let standing = notice.filter(|&id| self.notice_stands(id));
-        if standing.is_none() {
-            self.threads.listed.discarded.clear();
-        }
-        self.threads.listed.discarded.push(discarded);
-        self.say_discarded(standing);
-    }
-
-    fn say_discarded(&mut self, standing: Option<u64>) {
-        let title = match self.threads.listed.discarded.len() {
-            1 => "Discarded 1 draft".to_owned(),
-            count => format!("Discarded {count} drafts"),
         };
-        let notice = Notice::success(title).action("Undo", Self::restore_discarded);
-        let id = match standing {
-            Some(id) => {
-                self.replace_notice(id, notice);
-                id
-            }
-            None => self.notify(notice),
-        };
-        self.threads.listed.notice = Some(id);
-    }
-
-    /// `thread.undo`: the way back, while its message stands.
-    pub fn undo_discarded(&mut self) -> bool {
-        let notice = self.threads.listed.notice;
-        let Some(id) = notice.filter(|&id| self.notice_stands(id)) else {
-            return false;
-        };
-        self.dismiss_notice(id);
-        self.restore_discarded();
-        true
-    }
-
-    fn restore_discarded(&mut self) {
-        self.threads.listed.notice = None;
-        let mut refused = Vec::new();
-        let mut why = None;
-        for one in std::mem::take(&mut self.threads.listed.discarded) {
-            if let Some(reason) = self.cannot_take_back(&one) {
-                why = Some(reason);
-                refused.push(one);
-            } else {
-                self.take_back(one);
-            }
-        }
-        if let Some(why) = why {
-            self.notify(Notice::error("Failed to restore draft").text(why));
-            self.threads.listed.discarded = refused;
-            self.say_discarded(None);
-        }
+        self.offer_draft_back(thread, kept);
     }
 
     fn cannot_take_back(&self, one: &Discarded) -> Option<&'static str> {
@@ -310,7 +250,15 @@ impl Main {
         }
     }
 
-    fn take_back(&mut self, one: Discarded) {
+    /// Puts back what was thrown away, or says why not and hands it back.
+    pub(crate) fn take_back(
+        &mut self,
+        one: Box<Discarded>,
+    ) -> Result<(), (&'static str, Box<Discarded>)> {
+        if let Some(why) = self.cannot_take_back(&one) {
+            return Err((why, one));
+        }
+        let one = *one;
         let id = one.thread;
         let started = self.view.shell.thread(&id).is_some();
         let new = one.new.filter(|_| !started);
@@ -344,6 +292,7 @@ impl Main {
         } else if let Some(pane) = self.pane_of(&id) {
             self.in_pane(pane, Self::mark_line_comments);
         }
+        Ok(())
     }
 
     pub fn open_draft_row_menu(&mut self, thread: &str, at: PointerPress) {
