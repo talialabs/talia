@@ -85,7 +85,9 @@ fn body() -> El {
         .px(14.0)
         .py(12.0)
         .gap(12.0)
-        .scroll(ScrollSpec::y())
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
 }
 
 /// No guide yet: being written, failed, or to be asked for.
