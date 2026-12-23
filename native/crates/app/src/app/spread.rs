@@ -818,6 +818,8 @@ impl Main {
             Some("Wait for the picture to be ready.")
         } else if self.files_coming(id) > 0 {
             Some("Wait for the dropped thread to be read.")
+        } else if self.awaits_spoken_words(id) {
+            Some("Wait for the words of your recording.")
         } else if self.writes_line_comment(id) {
             Some("Finish or cancel your comment first.")
         } else {

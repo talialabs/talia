@@ -1828,6 +1828,7 @@ impl Main {
         let was_loaded = self.view.shell.loaded;
         let was_there = self.thread().is_some();
         self.show_at_once(view);
+        self.leave_gone_thread(tx);
         let chosen = self.selected.is_some();
         if self.view.shell.loaded && self.resume_tabs() && !chosen {
             crate::composer::focus(self, tx);
