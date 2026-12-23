@@ -14,6 +14,10 @@ const PRIVATE_TABLES = /^(cluster_|talia_)/;
 // Compared per type and by command, not as tables.
 const EVENT_TABLES = ["orchestration_events", "orchestration_v2_events"];
 
+// Written when a server first tidies its log, a minute after it started: whether
+// a scenario lasts that long, and what was stored by then, is the machine's to say.
+const TIDIED = new Set(["event-log-prune-mark", "legacy-receipts-through"]);
+
 const parse = (text) => {
   try {
     return JSON.parse(text);
@@ -54,7 +58,8 @@ function databaseRecords(file, commands) {
         if (EVENT_TABLES.includes(name)) {
           events.push(...readRows(db, name, "order by sequence").map((row) => ({ table: name, ...row })));
         } else {
-          records.push({ label: `db ${name}`, kind: "db", scope: `db:${name}`, value: readRows(db, name, ""), unordered: true });
+          const rows = readRows(db, name, "").filter((row) => !TIDIED.has(row.projection_name));
+          records.push({ label: `db ${name}`, kind: "db", scope: `db:${name}`, value: rows, unordered: true });
         }
       } catch (error) {
         // A target's table of another shape is a difference, not the end of the run.

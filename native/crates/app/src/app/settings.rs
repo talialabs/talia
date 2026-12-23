@@ -121,6 +121,11 @@ pub enum Choice {
     Workspace,
     TextModel,
     TextModelEffort,
+    /// The model for commit and pull request text, and the one for review guides.
+    WriterModel,
+    WriterEffort,
+    GuideModel,
+    GuideEffort,
     /// For which project the page is.
     Scope,
     /// A select of the settings' table, by the setting's id.

@@ -33,7 +33,12 @@ esac
 case "$2 $3" in
   "show --property=UnitPath") echo "UnitPath=$here/systemd/user.control /run/x $here/systemd/user" ;;
   "show talia.service") cat "$here/state" ;;
+  "show talia-update.service") cat "$here/updater" ;;
   "restart talia.service")
+    if [ -e "$here/at-restart" ]; then . "$here/at-restart"; fi
+    if [ -e "$here/unstartable" ] && grep -q -f "$here/unstartable" "$(cat "$here/app")/VERSION"; then
+      echo "ActiveState=failed" > "$here/state"; echo "it cannot be started" >&2; exit 1
+    fi
     cp "$here/next" "$here/state"
     if [ -e "$here/silent-after-restart" ]; then cp "$here/silent-after-restart" "$here/silent"; fi
     if [ -e "$here/bad" ] && grep -q -f "$here/bad" "$here/systemd/user/talia.service"; then
@@ -52,6 +57,10 @@ case "$2 $3" in
       if [ -e "$here/last-ready" ]; then cp "$here/last-ready" "$(dirname "$(cat "$here/record-at")")"; fi
       echo "SubState=auto-restart" > "$here/state"; exit 0
     fi
+    if [ -e "$here/mute-version" ] && grep -q -f "$here/mute-version" "$(cat "$here/app")/VERSION"; then
+      # Runs, and never says that it is ready.
+      rm -f "$(cat "$here/record-at")"; exit 0
+    fi
     if [ -s "$here/record" ]; then
       unit="$here/systemd/user/talia.service"
       host=$(sed -n 's/.*"--host" "\([^"]*\)".*/\1/p' "$unit")
@@ -67,10 +76,35 @@ case "$2 $3" in
 esac
 "#;
 
+/// Notes the id of the update that it should finish. The tests do that.
+const SYSTEMD_RUN: &str = r#"#!/bin/sh
+here=$(dirname "$0")
+echo "systemd-run $*" >> "$here/calls"
+if [ -e "$here/no-run" ]; then echo "it is too busy" >&2; exit 1; fi
+while [ "$1" != -- ]; do shift; done
+echo "ActiveState=active" > "$here/updater"
+printf %s "$5" > "$here/handed.half"
+mv "$here/handed.half" "$here/handed"
+"#;
+
 /// The same for launchd: the file `job` is what it has of the service.
 const LAUNCHCTL: &str = r#"#!/bin/sh
 here=$(dirname "$0")
 echo "$*" >> "$here/calls"
+case "$1 $2 $3" in
+  # The job that finishes an update, which the tests do.
+  "print gui/1000/dev.talialabs.talia.update "*)
+    if [ -e "$here/update-job" ]; then cat "$here/update-job"; exit; fi
+    echo "Could not find service" >&2; exit 113 ;;
+  "bootout gui/1000/dev.talialabs.talia.update "*)
+    if [ -e "$here/update-job" ]; then rm "$here/update-job"; exit; fi
+    echo "Boot-out failed: 3: No such process" >&2; exit 3 ;;
+  "bootstrap gui/1000 "*/update.plist)
+    printf 'x = {\n\tstate = running\n\truns = 1\n\tpid = 7\n}\n' > "$here/update-job"
+    cp "$3" "$here/update.plist"
+    sed -n '/finish-update/{n;s|.*<string>\(.*\)</string>.*|\1|p}' "$3" | { IFS= read -r id; printf %s "$id"; } > "$here/handed.half"
+    mv "$here/handed.half" "$here/handed"; exit ;;
+esac
 case "$1" in
   print)
     if [ -e "$here/no-bus" ]; then echo "Could not find domain for user gui: 1000" >&2; exit 112; fi
@@ -204,6 +238,7 @@ impl Machine {
         std::fs::write(app.join("VERSION"), "talia 1111111").unwrap();
         for (name, script) in [
             ("systemctl", SYSTEMCTL),
+            ("systemd-run", SYSTEMD_RUN),
             ("loginctl", LOGINCTL),
             ("journalctl", JOURNALCTL),
             ("launchctl", LAUNCHCTL),
@@ -250,6 +285,7 @@ impl Machine {
                 exposure: |host, _| (host != "127.0.0.1").then(|| "Warning: open\n".to_owned()),
                 progress: |what| TOLD.with_borrow_mut(|told| told.push_str(&format!("{what}\n"))),
                 ask: |_, _| Answer::Nobody,
+                patience: 40,
                 machine: ("linux", "x86_64"),
                 own: "what the tests are".to_owned(),
                 program_file: None,
@@ -268,6 +304,7 @@ impl Machine {
         machine.set("app", &app.display().to_string());
         machine.set("linger", "yes");
         machine.set("state", "ActiveState=inactive\n");
+        machine.set("updater", "ActiveState=inactive\n");
         let own = std::process::id();
         machine.set(
             "next",

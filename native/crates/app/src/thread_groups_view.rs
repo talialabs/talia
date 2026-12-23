@@ -160,8 +160,7 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: boo
     let line = row().h(HEADING).pt(4.0).gap(2.0).items_center();
     // A heading of the pinned or the active block takes its group along when dragged, and
     // takes what is dragged over it.
-    let arranged = matches!(head.part, Part::Pinned | Part::Active)
-        && (app.main()).is_some_and(|main| main.device().on("sidebarWorkingShelfEnabled"));
+    let arranged = matches!(head.part, Part::Pinned | Part::Active);
     let (lifted, dropped) = if arranged {
         app.dragged_heading(head.part, &head.group.id)
     } else {
@@ -184,10 +183,9 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: boo
         .child(toggle)
         .child(menu(app, look, head.part, &head.group).build_trigger(&look.kit))
         .children(dropped.map(|dropped| drop_line(look, &dropped, HEADING)));
-    let shelved = (app.main()).is_some_and(|main| main.device().on("sidebarWorkingShelfEnabled"));
     if arranged {
         takes_group_row(line, head)
-    } else if shelved && head.part == Part::Settled {
+    } else if head.part == Part::Settled {
         takes_place(line, Marker::SettledHeader)
     } else {
         line

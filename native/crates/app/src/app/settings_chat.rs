@@ -50,7 +50,9 @@ impl Worker {
             for job in asked {
                 let made = Made {
                     tag: job.tag,
-                    picture: ready(&job.name, job.bytes, job.resize),
+                    // A decoder that gives up must not leave a message waiting for ever.
+                    picture: std::panic::catch_unwind(|| ready(&job.name, job.bytes, job.resize))
+                        .unwrap_or(None),
                     name: job.name,
                 };
                 if answer.send(made).is_err() {
