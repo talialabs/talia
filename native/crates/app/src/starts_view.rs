@@ -430,6 +430,7 @@ fn ref_line(
     let line = line(look, key, label, Some(chosen));
     mark(line, look, lit)
         .disabled(busy)
+        .on_secondary_press(crate::small_menu_view::branch(&name))
         .child(icon(&icons::BRANCH, 12.0).color(look.muted))
         .child(words(look, &name))
         .children(badge.map(|badge| dim(look, badge)))
