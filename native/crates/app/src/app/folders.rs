@@ -197,12 +197,15 @@ fn tree(screens: &Screens, main: &Main, shown: &str, all: &[Listed]) -> Tree {
         })
         .collect();
     newest_first(&mut threads);
-    // Where each of them stands in the list.
-    let places: Vec<usize> = threads
-        .iter()
+    // Where each of them stands in the list: looked up, as there can be thousands.
+    let listed_at: HashMap<(&str, &str), usize> = { open.iter() }
+        .map(|&(at, it)| ((&*it.server, it.row.id.as_str()), at))
+        .collect();
+    let places: Vec<usize> = { threads.iter() }
         .filter_map(|thread| {
-            let same = |it: &Listed| *it.server == *thread.server && it.row.id == thread.row.id;
-            open.iter().find(|(_, it)| same(it)).map(|&(at, _)| at)
+            listed_at
+                .get(&(thread.server, thread.row.id.as_str()))
+                .copied()
         })
         .collect();
     let selected = threads.iter().position(|thread| {
@@ -534,5 +537,80 @@ impl Main {
         top.filter_map(|&at| listed.get(at))
             .map(|it| it.row.id.clone())
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    use super::*;
+    use crate::app::Server;
+    use crate::folders_scenes::{fill, project, thread};
+
+    /// Two servers with threads of the same ids: each row of a folder is that of its server and its
+    /// project. It prints what one tree of them takes (`--no-capture`).
+    #[test]
+    fn every_row_of_a_long_list_is_found_in_its_folder() {
+        const PROJECTS: usize = 30;
+        const EACH: usize = 750;
+        let screen = |of: &str| {
+            let mut main = Main::new(Server::Scripted(Vec::new()));
+            let projects = (0..PROJECTS)
+                .map(|at| {
+                    let id = format!("p{at}");
+                    project(&id, &id, &format!("/{of}/{at}"), 1)
+                })
+                .collect();
+            let threads = (0..EACH)
+                .map(|at| {
+                    let of = format!("p{}", at % PROJECTS);
+                    thread(&format!("t{at}"), &of, "Count the berths", (at % 60) as u8)
+                })
+                .collect();
+            fill(&mut main, projects, threads);
+            main
+        };
+        let (here, there) = (screen("here"), screen("there"));
+        let screens = [("", &here), ("there", &there)];
+        let all: Vec<Listed> = screens
+            .iter()
+            .flat_map(|&(server, main)| {
+                let server: Arc<str> = Arc::from(server);
+                main.view.shell.threads.iter().map(move |row| Listed {
+                    server: Arc::clone(&server),
+                    there: !server.is_empty(),
+                    row: Arc::clone(row),
+                    key: format!("{server}:{}", row.id),
+                    group: None,
+                    pinned: false,
+                })
+            })
+            .collect();
+        assert_eq!(all.len(), 2 * EACH);
+
+        // Every folder shows all it has.
+        let folders = tree(&screens, &here, "", &all).folders;
+        let keys = folders.iter().map(|folder| folder.key.clone());
+        let keys: Vec<String> = keys.collect();
+        here.folder_window(|window| window.all = keys.into_iter().collect());
+
+        let started = Instant::now();
+        let found = tree(&screens, &here, "", &all);
+        let took = started.elapsed();
+
+        assert_eq!(found.folders.len(), 2 * PROJECTS);
+        let mut rows = HashSet::new();
+        for folder in &found.folders {
+            assert_eq!(folder.rows.len(), EACH / PROJECTS);
+            for &at in &folder.rows {
+                let it = &all[at];
+                let member = (Arc::clone(&it.server), it.row.project_id.clone());
+                assert!(folder.members.contains(&member), "{}", it.key);
+                rows.insert(at);
+            }
+        }
+        assert_eq!(rows.len(), all.len());
+        eprintln!("one folder tree of {} threads: {took:?}", all.len());
     }
 }

@@ -30,7 +30,7 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
 /// The id of the second server of the scene with two.
 pub(crate) const ELSEWHERE: &str = "elsewhere";
 
-fn thread(id: &str, project: &str, title: &str, sent: u8) -> Value {
+pub(crate) fn thread(id: &str, project: &str, title: &str, sent: u8) -> Value {
     json!({
         "id": id, "projectId": project, "title": title,
         "modelSelection": {"instanceId": "claudeAgent", "model": "claude-opus-5-5"},
@@ -77,7 +77,7 @@ fn threads() -> Vec<Value> {
     all
 }
 
-fn project(id: &str, title: &str, root: &str, made: u8) -> Value {
+pub(crate) fn project(id: &str, title: &str, root: &str, made: u8) -> Value {
     json!({
         "id": id, "title": title, "workspaceRoot": root,
         "createdAt": format!("2026-12-{made:02}T08:00:00Z"),
@@ -99,7 +99,7 @@ fn projects() -> Vec<Value> {
 }
 
 /// Puts these projects and threads into a screen.
-fn fill(main: &mut Main, projects: Vec<Value>, threads: Vec<Value>) {
+pub(crate) fn fill(main: &mut Main, projects: Vec<Value>, threads: Vec<Value>) {
     let item = json!({"kind": "snapshot", "snapshot": {
         "schemaVersion": 1, "snapshotSequence": 1, "archivedThreads": [],
         "projects": projects, "threads": threads,
