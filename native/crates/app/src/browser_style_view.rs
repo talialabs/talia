@@ -152,7 +152,7 @@ fn field_of(app: &mut App, field: Field) -> &mut rune::TextEdit {
     edit.unwrap_or(&mut app.nowhere)
 }
 
-fn input(look: &Look, panel: &Panel, name: &'static str, field: Field, hint: &str) -> TextInput {
+fn input(panel: &Panel, name: &'static str, field: Field, hint: &str) -> TextInput {
     let number = matches!(
         field,
         Field::FontSize | Field::Radius | Field::BorderWidth | Field::Width | Field::Height
@@ -198,7 +198,7 @@ fn typed(
     hint: &str,
     unit: Option<&'static str>,
 ) -> El {
-    let mut input = input(look, panel, name, field, hint);
+    let mut input = input(panel, name, field, hint);
     if let Some(unit) = unit {
         input = input.trailing(text(unit).font(TINY).color(look.muted));
     }
@@ -225,7 +225,7 @@ fn colour(look: &Look, main: &Main, panel: &Panel, name: &'static str, field: Fi
                 main.toggle_style_picker(field);
             }
         });
-    let words = input(look, panel, name, field, "")
+    let words = input(panel, name, field, "")
         .build(&look.kit)
         .key(format!("browser-style-{name}"));
     let beside = row()
@@ -291,11 +291,11 @@ fn sides(look: &Look, main: &Main, panel: &Panel) -> El {
         .fill(if locked { look.hover } else { look.card })
         .hover_fill(look.hover)
         .child(
-            icon(
-                if locked { &icons::LINK } else { &icons::UNLINK },
-                13.0,
-            )
-            .color(if locked { look.text } else { look.muted }),
+            icon(if locked { &icons::LINK } else { &icons::UNLINK }, 13.0).color(if locked {
+                look.text
+            } else {
+                look.muted
+            }),
         )
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {

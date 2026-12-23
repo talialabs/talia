@@ -149,6 +149,7 @@ impl Main {
         let key = (thread.clone(), tab.clone());
         let comments = &mut self.browser_mark.comments;
         comments.entry(key).or_insert_with(|| TextEdit::new(""));
+        self.style_begins();
         self.browser_mark.on = Some(Marking {
             socket,
             thread,
@@ -172,6 +173,7 @@ impl Main {
             && let Some(on) = &mut self.browser_mark.on
         {
             on.selected = count;
+            self.style_selection(message);
         }
     }
 

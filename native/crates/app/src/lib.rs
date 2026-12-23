@@ -53,6 +53,8 @@ mod browser_record_scenes;
 pub mod browser_scenes;
 mod browser_settings_scenes;
 mod browser_settings_view;
+mod browser_style_scenes;
+mod browser_style_view;
 mod browser_view;
 pub mod choose;
 pub mod clipboard;

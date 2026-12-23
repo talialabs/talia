@@ -115,6 +115,7 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str, count: usize) -> Opti
                 .min_w(0.0)
                 .child(text(elements).font(SMALL).color(look.muted)),
         )
+        .child(crate::browser_style_view::toggle(look, main))
         .child(cancel)
         .child(press(
             "Add to message",
@@ -134,6 +135,7 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str, count: usize) -> Opti
         col()
             .key("browser-mark-said")
             .gap(6.0)
+            .children(crate::browser_style_view::panel(look, main))
             .child(field)
             .child(buttons),
     )

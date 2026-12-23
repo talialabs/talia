@@ -227,7 +227,9 @@ impl Main {
 
     #[must_use]
     pub fn style_swatch(&self, field: Field) -> Hsv {
-        swatch(field).map_or(Hsv::new(0.0, 0.0, 0.0), |at| self.browser_style.swatches[at])
+        swatch(field).map_or(Hsv::new(0.0, 0.0, 0.0), |at| {
+            self.browser_style.swatches[at]
+        })
     }
 
     #[must_use]
