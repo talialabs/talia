@@ -136,6 +136,7 @@ impl Main {
 
     /// An entry of the menu, or its key.
     pub fn row_action(&mut self, thread: &str, action: RowAction) {
+        self.own_input();
         self.threads.row_menu = None;
         let Some(row) = self.listed(thread).map(Arc::clone) else {
             return;
