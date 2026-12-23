@@ -10,6 +10,7 @@ use talia_native_client::settings::Machine;
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::preferences_view::around;
 use crate::settings_page::{Pick, card, heading, pick, setting, switch};
 
 const ABOUT_TUNNEL: &str = "Lets other devices open this machine's local servers: browser tabs \
@@ -108,9 +109,10 @@ fn tunnel_row(look: &Look, main: &Main) -> El {
 /// The card, for a server that has said what it is.
 pub(crate) fn section(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<El> {
     main.server_config().loaded().then(|| {
-        let mut rows = vec![icon_row(look, main, layer)];
+        let icon = icon_row(look, main, layer);
+        let mut rows = vec![around(look, main, "environment-icon", icon)];
         if main.tunnel_offered() {
-            rows.push(tunnel_row(look, main));
+            rows.push(around(look, main, "preview-tunnel", tunnel_row(look, main)));
         }
         col()
             .key("this-machine")
