@@ -610,20 +610,35 @@ impl DriverFactory for LearnerDriver {
 /// the agent asked for them, and says when it could not.
 #[tokio::test]
 async fn models_asked_for_anew_are_learnt_before_the_answer() {
+    learns_models(json!({"driver": "antigravity"})).await;
+}
+
+/// Also when the agent was made with a secret that its instance names.
+#[tokio::test]
+async fn models_are_learnt_by_an_instance_that_names_a_secret() {
+    learns_models(json!({"driver": "antigravity", "environment": [
+        {"name": "KEY", "value": "", "sensitive": true,
+         "secret": {"provider": "vault", "reference": "key"}},
+    ]}))
+    .await;
+}
+
+async fn learns_models(entry: Value) {
     let machine = Machine::new();
     machine.configure(|instances| {
         instances.retain(|_, entry| entry["driver"] != "claudeAgent");
-        instances.insert("antigravity".to_owned(), json!({"driver": "antigravity"}));
+        instances.insert("antigravity".to_owned(), entry);
     });
     let learner = Arc::new(Learner::default());
     let drivers = DriverList(vec![Arc::new(LearnerDriver(Arc::clone(&learner)))]);
+    let vault: Arc<dyn SecretReader> = Arc::new(Rotating(Mutex::new("made-up")));
     let settings = Arc::clone(&machine.settings);
     let providers = Arc::new(Providers::new(
         machine.host(Timeouts::default()),
         Arc::new(move || Arc::clone(&settings.lock().unwrap())),
         Arc::new(move || drivers.clone()),
         || Arc::new(ManualClock::at(NOW)) as Arc<dyn talia_prims::Clock>,
-        Want::absent(),
+        Want::ready(vault),
     ));
     let models = |list: &[Value]| {
         let entry = list.iter().find(|one| one["instanceId"] == "antigravity");

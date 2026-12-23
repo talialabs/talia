@@ -980,7 +980,7 @@ impl Providers {
                 let shown = lock(&slot.snapshot);
                 shown["enabled"] == true && shown["installed"] == true
             };
-            let Answers::Status(status) = &slot.answers else {
+            let Some(status) = slot.status() else {
                 continue;
             };
             if !usable {
