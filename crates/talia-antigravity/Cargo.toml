@@ -23,6 +23,7 @@ serde_json.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
 talia-acp = { path = "../talia-acp" }
+talia-agent-scope = { path = "../talia-agent-scope" }
 talia-app = { path = "../talia-app" }
 talia-claude = { path = "../talia-claude" }
 talia-claude-cli = { path = "../talia-claude-cli" }

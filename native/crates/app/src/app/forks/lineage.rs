@@ -1,0 +1,286 @@
+//! The card's "Lineage": the thread's relatives, merging a fork back, and disconnecting the agent's
+//! session (`ThreadRelationshipsControl`).
+
+use std::collections::HashMap;
+
+use serde_json::{Value, json};
+use talia_native_client::Call;
+use talia_native_client::catalog;
+use talia_native_client::forks::lineage::{self, Kin, Relation, Relative};
+
+use crate::app::Main;
+
+/// How many relatives the card shows at first, and how many more for each press.
+const FIRST: usize = 5;
+const PAGE: usize = 12;
+
+#[derive(Default)]
+pub struct State {
+    /// The section is folded away.
+    folded: bool,
+    /// Of which thread more than the first are shown, and how many.
+    more: Option<(String, usize)>,
+    /// What is under way, and for which thread.
+    busy: Option<(String, Busy)>,
+    /// The thread whose "Lineage actions" are open.
+    actions: Option<String>,
+    /// The relatives the list does not have, by id.
+    named: HashMap<String, Named>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Busy {
+    Merge,
+    Disconnect,
+}
+
+/// What the server said of a thread the list does not have.
+enum Named {
+    Asked,
+    Title(String),
+    /// Deleted, or never there.
+    Gone,
+    Failed,
+}
+
+/// One relative, as the card shows it.
+pub struct Line {
+    pub thread: String,
+    pub title: String,
+    pub relation: Relation,
+    pub status: &'static str,
+    /// The agent's provider, its model and the effort that is set; of a listed thread.
+    pub agent: Option<(String, String, Option<String>)>,
+}
+
+/// The button that merges this fork back.
+pub struct Merge {
+    /// The thread it goes into, and its title where one is known.
+    pub into: String,
+    pub title: Option<String>,
+    /// There is a finished run to merge.
+    pub ready: bool,
+    pub busy: bool,
+}
+
+pub struct Section {
+    pub lines: Vec<Line>,
+    /// How many of them are shown.
+    pub shown: usize,
+    pub folded: bool,
+    pub merge: Option<Merge>,
+    /// "Lineage actions" is there, and whether it is open and busy.
+    pub actions: Option<(bool, bool)>,
+}
+
+impl Main {
+    /// The relatives of the open thread, before their titles are looked at.
+    fn relatives(&self) -> Vec<Relative> {
+        let Some(thread) = self.thread() else {
+            return Vec::new();
+        };
+        let threads: Vec<(&str, &Kin)> = { self.view.shell.threads.iter() }
+            .map(|row| (row.id.as_str(), &row.kin))
+            .collect();
+        lineage::relatives(&thread.id, &threads, &thread.origins.transfers)
+    }
+
+    /// The card's "Lineage", which a thread with no relatives does not have.
+    #[must_use]
+    pub fn lineage(&self) -> Option<Section> {
+        let thread = self.thread()?;
+        let state = &self.forks.lineage;
+        let relatives = self.relatives();
+        let lines: Vec<Line> = relatives
+            .into_iter()
+            .filter_map(|relative| self.line(relative))
+            .collect();
+        if lines.is_empty() {
+            return None;
+        }
+        let own = self.thread_row().map(|row| &row.kin);
+        let busy = { state.busy.as_ref() }
+            .filter(|(of, _)| *of == thread.id)
+            .map(|(_, busy)| *busy);
+        let merge = own.and_then(lineage::merge_target).and_then(|into| {
+            let line = lines.iter().find(|line| line.thread == into)?;
+            let listed = self.view.shell.thread(into);
+            Some(Merge {
+                into: line.thread.clone(),
+                title: listed.map(|row| row.title.clone()),
+                ready: thread.origins.merge_run.is_some(),
+                busy: busy == Some(Busy::Merge),
+            })
+        });
+        let talking_to = own.and_then(|kin| kin.provider_thread.as_deref());
+        let disconnects = thread.origins.sessions.can_detach(&thread.id, talking_to);
+        let more = { state.more.as_ref() }
+            .filter(|(of, _)| *of == thread.id)
+            .map_or(FIRST, |(_, shown)| *shown);
+        Some(Section {
+            shown: more.min(lines.len()),
+            lines,
+            folded: state.folded,
+            merge,
+            actions: disconnects.then(|| {
+                let open = state.actions.as_deref() == Some(&thread.id);
+                (open, busy.is_some())
+            }),
+        })
+    }
+
+    /// None for a relative that is gone, or a transfer's before the server has said it is there.
+    fn line(&self, relative: Relative) -> Option<Line> {
+        let row = self.view.shell.thread(&relative.thread);
+        let title = match (row, self.forks.lineage.named.get(&relative.thread)) {
+            (Some(row), _) => row.title.clone(),
+            (None, Some(Named::Title(title))) => title.clone(),
+            (None, Some(Named::Gone)) => return None,
+            (None, Some(Named::Failed)) => relative.thread.clone(),
+            (None, Some(Named::Asked) | None) if relative.relation == Relation::Transfer => {
+                return None;
+            }
+            (None, _) => relative.thread.clone(),
+        };
+        let agent = row.map(|row| {
+            let known = self.view.catalog.model(&row.selection);
+            let model = known.map_or_else(|| row.model.clone(), |model| model.short.clone());
+            // Only an effort that was set is named.
+            let effort = known.and_then(|model| {
+                let effort = { model.traits.iter() }.find(|one| {
+                    matches!(one.id.as_str(), "reasoningEffort" | "effort" | "reasoning")
+                })?;
+                let set = { row.selection.options.iter() }.any(|option| option.id == effort.id);
+                catalog::chosen(&row.selection, effort)
+                    .filter(|_| set)
+                    .map(|choice| choice.label.clone())
+            });
+            (row.provider.clone(), model, effort)
+        });
+        let title = match relative.relation {
+            Relation::ParentAgent => lineage::agent_title(&title),
+            _ => title,
+        };
+        Some(Line {
+            status: lineage::status_label(&relative.status),
+            thread: relative.thread,
+            title,
+            relation: relative.relation,
+            agent,
+        })
+    }
+
+    /// Asks for the titles of the relatives that the list does not have.
+    pub(crate) fn name_relatives(&mut self) {
+        let unknown: Vec<String> = (self.relatives().into_iter())
+            .map(|relative| relative.thread)
+            .filter(|id| {
+                self.view.shell.thread(id).is_none() && !self.forks.lineage.named.contains_key(id)
+            })
+            .collect();
+        if unknown.is_empty() {
+            return;
+        }
+        for id in &unknown {
+            self.forks.lineage.named.insert(id.clone(), Named::Asked);
+        }
+        let payload = json!({"threadIds": unknown});
+        let call = Call::read("orchestration.getThreadTitles", payload);
+        self.call(call, move |main, answer| {
+            for id in unknown {
+                let named = match &answer {
+                    Ok(titles) => titles[&id]
+                        .as_str()
+                        .map_or(Named::Gone, |title| Named::Title(title.to_owned())),
+                    Err(_) => Named::Failed,
+                };
+                main.forks.lineage.named.insert(id, named);
+            }
+        });
+    }
+
+    pub fn fold_lineage(&mut self) {
+        self.forks.lineage.folded = !self.forks.lineage.folded;
+    }
+
+    /// "Show more", or "Show less" when all are there.
+    pub fn more_lineage(&mut self) {
+        let Some(section) = self.lineage() else {
+            return;
+        };
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        self.forks.lineage.more =
+            (section.shown < section.lines.len()).then(|| (thread, section.shown + PAGE));
+    }
+
+    pub fn lineage_actions(&mut self) {
+        let thread = self.thread_id().map(str::to_owned);
+        let state = &mut self.forks.lineage;
+        state.actions = if state.actions == thread {
+            None
+        } else {
+            thread
+        };
+    }
+
+    /// "Merge back": hands what the fork did to the thread it came from, and goes there.
+    pub fn merge_back(&mut self) {
+        if self.forks.lineage.busy.is_some() {
+            return;
+        }
+        let found = self.thread().and_then(|thread| {
+            let target = lineage::merge_target(&self.thread_row()?.kin)?;
+            let run = thread.origins.merge_run.clone()?;
+            Some((thread.id.clone(), target.to_owned(), run))
+        });
+        let Some((source, target, run)) = found else {
+            return;
+        };
+        let command = self.new_id("command");
+        let payload = lineage::merge_back(&command, &source, &target, &run);
+        self.forks.lineage.busy = Some((source, Busy::Merge));
+        self.call(Call::command(payload), move |main, answer| {
+            main.forks.lineage.busy = None;
+            match answer {
+                Ok(_) => main.open_thread(&target),
+                Err(_) => main.notice = Some("Could not merge back".to_owned()),
+            }
+        });
+    }
+
+    /// "Disconnect agent session": every session of the thread is let go, one after another.
+    pub fn disconnect_session(&mut self) {
+        if self.forks.lineage.busy.is_some() {
+            return;
+        }
+        let Some(thread) = self.thread() else {
+            return;
+        };
+        let sessions: Vec<String> = (thread.origins.sessions.sessions.iter())
+            .map(|(id, _)| id.clone())
+            .collect();
+        let thread = thread.id.clone();
+        let command = self.new_id("command");
+        self.forks.lineage.actions = None;
+        self.forks.lineage.busy = Some((thread.clone(), Busy::Disconnect));
+        self.detach_sessions(command, thread, sessions);
+    }
+
+    fn detach_sessions(&mut self, command: String, thread: String, mut sessions: Vec<String>) {
+        if sessions.is_empty() {
+            self.forks.lineage.busy = None;
+            return;
+        }
+        let session = sessions.remove(0);
+        let payload: Value = lineage::detach(&command, &thread, &session);
+        self.call(Call::command(payload), move |main, answer| match answer {
+            Ok(_) => main.detach_sessions(command, thread, sessions),
+            Err(_) => {
+                main.forks.lineage.busy = None;
+                main.notice = Some("Could not disconnect agent session".to_owned());
+            }
+        });
+    }
+}

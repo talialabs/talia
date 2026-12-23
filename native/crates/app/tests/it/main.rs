@@ -5,6 +5,7 @@ use talia_native::app::App;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
 
+mod activity;
 mod alerts;
 mod background;
 mod browser;
