@@ -865,8 +865,18 @@ impl Main {
         id
     }
 
+    /// What was read of issues before the session said what it may do.
+    pub(super) fn lock_issues(&mut self, refused: bool) {
+        for opened in self.issues.opened.values_mut() {
+            if let Some(detail) = &mut opened.detail {
+                detail.session_refused = refused;
+            }
+        }
+    }
+
     /// Reads an issue, and the threads it is linked to.
     pub fn load_issue(&mut self, id: &str, refresh: bool) {
+        self.check_pull_session();
         let Some(opened) = self.issues.opened.get_mut(id) else {
             return;
         };
@@ -879,6 +889,7 @@ impl Main {
         let reference = opened.reference.clone();
         let of = id.to_owned();
         self.call(issues::detail(&reference, refresh), move |main, answer| {
+            let refused = !main.pull_may_write();
             let picking = main.issues.picking.as_deref() == Some(of.as_str());
             let Some(opened) = main.issues.opened.get_mut(&of) else {
                 return;
@@ -891,7 +902,8 @@ impl Main {
                 .map_err(|refusal| issues::said(&refusal))
                 .and_then(Detail::read)
             {
-                Ok(detail) => {
+                Ok(mut detail) => {
+                    detail.session_refused = refused;
                     // Picks made against an older read are not a later picker's.
                     for part in [Part::Labels, Part::Assignees] {
                         let picks = opened.picks_mut(part);
