@@ -25,8 +25,9 @@ struct Question {
     /// What that button and Escape do.
     no: fn(&mut Main),
     confirm: fn(&mut Main),
-    /// It is about several threads, whose servers' screens are reached from the app.
-    several: bool,
+    variant: ButtonVariant,
+    /// Where it is about several threads, whose servers' screens are reached from the app.
+    several: Option<fn(&mut App, &str)>,
 }
 
 fn question(asking: &Asking) -> Question {
@@ -59,7 +60,8 @@ fn question(asking: &Asking) -> Question {
                 yes: "Delete thread",
                 no: Main::keep_thread,
                 confirm: Main::delete_confirmed,
-                several: false,
+                variant: ButtonVariant::Danger,
+                several: None,
             }
         }
         Step::Worktree { along } => {
@@ -79,7 +81,8 @@ fn question(asking: &Asking) -> Question {
                 yes: "Delete worktree",
                 no: |main| main.answer_worktree(false),
                 confirm: |main| main.answer_worktree(true),
-                several: false,
+                variant: ButtonVariant::Danger,
+                several: None,
             }
         }
         Step::Several { count, whose } => {
@@ -96,7 +99,22 @@ fn question(asking: &Asking) -> Question {
                 yes,
                 no: Main::keep_thread,
                 confirm: |_| {},
-                several: true,
+                variant: ButtonVariant::Danger,
+                several: Some(tidy_state::delete_confirmed),
+            }
+        }
+        Step::Unpin { count } => {
+            let (title, said) = tidy::unpin_question(&asking.row.title, *count);
+            Question {
+                key: "unpin-thread",
+                title,
+                said: said.to_owned(),
+                keep: "Cancel",
+                yes: "Confirm",
+                no: Main::keep_thread,
+                confirm: Main::unpin_confirmed,
+                variant: ButtonVariant::Contrast,
+                several: count.map(|_| tidy_state::unpin_confirmed as fn(&mut App, &str)),
             }
         }
     }
@@ -145,6 +163,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let look = &app.look(dark);
     let question = question(asking);
     let (no, confirm, several) = (question.no, question.confirm, question.several);
+    let variant = question.variant;
     let card = col()
         .key(question.key)
         .role("alertdialog")
@@ -202,12 +221,12 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                     &server,
                     "delete-confirm",
                     question.yes,
-                    ButtonVariant::Danger,
+                    variant,
                     {
                         let server = Arc::clone(&server);
                         move |app| {
-                            if several {
-                                tidy_state::delete_confirmed(app, &server);
+                            if let Some(several) = several {
+                                several(app, &server);
                             } else if let Some(main) = app.server_mut(&server) {
                                 confirm(main);
                             }

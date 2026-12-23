@@ -37,6 +37,14 @@ fn main_do(runtime: &mut Runtime<App>, run: impl FnOnce(&mut talia_native::app::
     settle(runtime);
 }
 
+/// The same at the conversation: the diff beside it is a pane of its own, with the keyboard.
+fn talk_do(runtime: &mut Runtime<App>, run: impl FnOnce(&mut talia_native::app::Main)) {
+    main_do(runtime, |main| {
+        let talk = main.talk_pane();
+        main.in_pane(talk, run).expect("the conversation");
+    });
+}
+
 fn draft(runtime: &Runtime<App>) -> String {
     beside::talk(runtime, talia_native::app::Main::draft_words)
 }
@@ -72,7 +80,7 @@ fn a_comment_made_while_a_question_waits_outlives_a_choice() {
     comment(&mut runtime, "Why 900?");
     assert_kept(&mut runtime, "");
 
-    main_do(&mut runtime, |main| {
+    talk_do(&mut runtime, |main| {
         main.pick("200 m", 0);
         main.advance();
         main.pick("Fog", 0);
@@ -125,7 +133,7 @@ fn editing() -> (Runtime<App>, String) {
     let run = main_of(&runtime).thread().expect("a thread").queued[1]
         .run
         .clone();
-    main_do(&mut runtime, |main| main.edit_queued(&run));
+    talk_do(&mut runtime, |main| main.edit_queued(&run));
     let words = draft(&runtime);
     assert!(!words.is_empty());
     comment(&mut runtime, "Why 900?");
@@ -136,7 +144,7 @@ fn editing() -> (Runtime<App>, String) {
 #[test]
 fn a_comment_made_while_a_queued_message_is_edited_stays_when_the_edit_is_cancelled() {
     let (mut runtime, _) = editing();
-    main_do(&mut runtime, |main| main.cancel_queued_edit());
+    talk_do(&mut runtime, |main| main.cancel_queued_edit());
     assert!(draft(&runtime).contains(CHIP), "{}", draft(&runtime));
     sends_the_record(&mut runtime);
 }
@@ -227,12 +235,24 @@ fn terminal_output_added_while_a_queued_message_is_edited_goes_to_the_message() 
             editable: true,
         }]
         .into();
-        main.edit_queued("queued");
+    });
+    // Edited at the conversation, then added from the terminal below it, which has the keyboard.
+    runtime.click("edit-queued");
+    settle(&mut runtime);
+    let talk = main_of(&runtime).pane();
+    assert_eq!(draft(&runtime), "Later.");
+    runtime.click("screen:term-1");
+    settle(&mut runtime);
+    assert_ne!(main_of(&runtime).pane(), talk);
+    main_do(&mut runtime, |main| {
         main.terminal_select_all("term-1");
         assert!(main.terminal_add_to_chat("term-1"));
     });
-    assert_eq!(draft(&runtime), "Later.");
     assert!(says(&runtime, "Added to your message"));
+    runtime.click("message");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).pane(), talk);
+    assert_eq!(draft(&runtime), "Later.");
     main_do(&mut runtime, |main| main.cancel_queued_edit());
     let main = main_of(&runtime);
     let words = main.draft_words();
@@ -264,7 +284,7 @@ fn not_sent(thread: &str, text: &str) -> Event {
 
 #[test]
 fn with_split_panes_what_is_added_goes_to_the_thread_that_was_meant() {
-    let mut runtime = with_diff("question");
+    let mut runtime = scene("question");
     let mut split = KeyEvent::from(Key::Command('\\'));
     split.mods = Mods {
         cmd: true,

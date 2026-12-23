@@ -117,6 +117,7 @@ mod usage;
 mod usage_rest;
 mod viewer;
 mod waits;
+mod wake_keys;
 mod walk;
 mod ways;
 mod window;

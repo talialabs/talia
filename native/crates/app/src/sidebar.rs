@@ -20,6 +20,7 @@ use talia_native_client::time::{Millis, age, working};
 use crate::app::drag::{DISTANCE, Line, Over};
 use crate::app::glance::Marks;
 use crate::app::one_list::Listed;
+use crate::app::palette::Page;
 use crate::app::thread_groups::Entry;
 use crate::app::tidy as app_tidy;
 use crate::app::{App, Main, Screen};
@@ -81,7 +82,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let shelved = app_tidy::working_shelf(main);
     let listed: Threads = app_tidy::top_rows(&all, shelved).into();
     // What is written and not sent stands above the threads, and is not searched.
-    let drafts = if searching {
+    let drafts = if searching || main.hides(app.shown_server()) {
         Vec::new()
     } else {
         main.listed_drafts()
@@ -277,9 +278,17 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
         "New thread",
         true,
         |app, tx| {
+            let now = app.time();
             if let Some(main) = app.main_mut() {
-                main.new_thread();
-                composer::focus(main, tx);
+                // With a machine filtered out, the open thread may be one of its own: the
+                // project is asked for.
+                if main.hidden_servers().is_empty() {
+                    main.new_thread();
+                    composer::focus(main, tx);
+                } else {
+                    main.open_palette(now);
+                    main.palette_enter(Page::NewThreadIn);
+                }
             }
         },
     );
@@ -375,9 +384,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                 } else {
                     (false, None)
                 };
-                // Not with groups: the keys then go by the list as it is drawn.
                 let hint = app.row_hint(server, &thread.id);
-                let hint = hint.filter(|_| !app.lists_groups());
                 let version = (
                     (
                         &thread.title,

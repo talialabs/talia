@@ -14,6 +14,7 @@ use talia_native_client::commits::refusal_words;
 use talia_native_client::shell::across::{Placed, merged};
 use talia_native_client::shell::{self, Section, ThreadRow};
 use talia_native_client::thread_groups::{self, Group, Line, Part};
+use talia_native_client::threads::snooze::{self, Preset};
 
 use super::one_list::Listed;
 use super::tidy::working_shelf;
@@ -72,6 +73,17 @@ pub struct Groups {
     toggled: OnceCell<Vec<String>>,
     /// The heading whose menu is open.
     menu: Option<(Part, Group)>,
+    /// The list open beside that menu.
+    sub: Option<Beside>,
+    /// The times "Snooze group" offers, as of when the menu opened.
+    presets: Vec<Preset>,
+}
+
+/// A list beside a heading's menu.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Beside {
+    Places,
+    Times,
 }
 
 /// The heading of one group in one part of the list.
@@ -139,7 +151,7 @@ impl App {
     }
 
     /// The threads of the servers that have groups on, each with its server.
-    fn grouping_rows<'a>(
+    pub(super) fn grouping_rows<'a>(
         &'a self,
         main: &'a Main,
     ) -> impl Iterator<Item = (&'a str, &'a ThreadRow)> {
@@ -302,7 +314,9 @@ impl App {
         dragged: impl FnOnce(&mut Vec<(Arc<str>, Arc<ThreadRow>)>),
     ) -> Vec<Grouped> {
         let mut grouping = HashSet::new();
+        // A server that the filter by machine leaves out has no thread in the list.
         let lists: Vec<(&str, Cow<'_, [Arc<ThreadRow>]>)> = { self.every_screen(main) }
+            .filter(|(server, _)| !main.hides(server))
             .map(|(server, screen)| {
                 let rows = &screen.view.shell.threads[..];
                 if thread_groups::enabled(screen.server_config().value()) {
@@ -434,7 +448,26 @@ impl App {
     }
 
     pub(crate) fn set_group_menu(&mut self, menu: Option<(Part, Group)>) {
+        let first = menu
+            .as_ref()
+            .and_then(|(part, group)| self.heading_threads(*part, &group.id).into_iter().next());
+        let screen = first.and_then(|(server, _)| self.server_screen(&server));
+        let presets = screen.map(|main| snooze::presets(main.server_config().value(), self.now));
+        self.groups.presets = presets.unwrap_or_default();
+        self.groups.sub = None;
         self.groups.menu = menu;
+    }
+
+    pub(crate) fn group_list(&self) -> (Option<Beside>, &[Preset]) {
+        (self.groups.sub, &self.groups.presets)
+    }
+
+    pub(crate) fn show_group_list(&mut self, which: Beside, open: bool) {
+        if open {
+            self.groups.sub = Some(which);
+        } else if self.groups.sub == Some(which) {
+            self.groups.sub = None;
+        }
     }
 }
 

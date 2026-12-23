@@ -77,8 +77,14 @@ impl Main {
                 main.tabs.kept = true;
             }
         });
+        self.load_splits(&store, &environment);
         self.tabs.environment = environment;
         self.tabs.store = Some(store);
+    }
+
+    /// Where this server's things are kept on this device.
+    pub(super) fn kept_at(&self) -> Option<(&Store, &str)> {
+        Some((self.tabs.store.as_ref()?, &self.tabs.environment))
     }
 
     pub(super) fn with_ids<T>(&mut self, run: impl FnOnce(&mut Self, Ids) -> T) -> T {

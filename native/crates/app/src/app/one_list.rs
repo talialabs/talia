@@ -340,7 +340,8 @@ impl App {
             Section::Unlisted => false,
         }));
         // The shown server's drafts stand above them, and are not listed while a search is.
-        let drafts = (main.thread_query().is_empty()).then(|| main.listed_drafts());
+        let listed_here = main.thread_query().is_empty() && !main.hides(self.shown_server());
+        let drafts = listed_here.then(|| main.listed_drafts());
         let shown = Arc::<str>::from(self.shown_server());
         { drafts.into_iter().flatten() }
             .map(|draft| (draft.id.clone(), Arc::clone(&shown), draft.id))
@@ -354,7 +355,8 @@ impl App {
     pub fn row_hint(&self, server: &str, thread: &str) -> Option<String> {
         let keys = self.shown_jump_keys()?;
         let main = self.main()?;
-        let at = if self.several_servers() {
+        // With several servers or with groups the jump goes by the list as it is drawn.
+        let at = if self.several_servers() || self.lists_groups() {
             (self.stops(main, &self.one_list(main)).iter())
                 .position(|(_, on, id)| **on == *server && id == thread)?
         } else if server == self.shown_server() {

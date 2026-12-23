@@ -888,7 +888,13 @@ impl Core {
         tx: &mut WriteTx<'_>,
         caller: &str,
     ) -> Result<usize> {
-        self.revocations.fetch_add(1, Ordering::SeqCst);
+        // Counted once the rows are gone for every reader, as upstream counts
+        // last: whoever reads the new count can use none of them. The writer
+        // takes no other job before the hook has run.
+        let core = Arc::clone(self);
+        tx.after_commit(move || {
+            core.revocations.fetch_add(1, Ordering::SeqCst);
+        });
         let now = self.now();
         let key = rows::proof_key_of_session(tx, caller)?;
         let mut changes: Vec<Change> = rows::revoke_unspent_links_except(tx, key.as_deref(), now)?
@@ -971,4 +977,71 @@ impl Core {
 #[allow(clippy::cast_precision_loss)]
 fn claim(time: DateTimeUtc) -> f64 {
     time.millis() as f64
+}
+
+#[cfg(test)]
+mod tests {
+    use talia_app::ServerOptions;
+    use talia_prims::UuidSource;
+    use talia_store::{StateDir, Store};
+
+    use super::*;
+
+    struct Fixed;
+
+    impl UuidSource for Fixed {
+        fn v4(&self) -> String {
+            "00000000-0000-4000-8000-000000000001".to_owned()
+        }
+        fn v7(&self) -> String {
+            self.v4()
+        }
+    }
+
+    impl Random for Fixed {
+        fn next_f64(&self) -> f64 {
+            0.5
+        }
+        fn fill(&self, bytes: &mut [u8]) {
+            bytes.fill(1);
+        }
+    }
+
+    #[tokio::test]
+    async fn revoke_all_others_is_counted_once_the_rows_are_gone() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = StateDir::new(dir.path());
+        let store = Store::open(talia_store::Options::new(state)).await.unwrap();
+        let env = Env {
+            clock: Arc::new(talia_prims::ManualClock::at(0)),
+            uuids: Arc::new(Fixed),
+        };
+        let options = ServerOptions {
+            host: None,
+            port: 3773,
+            base_dir: dir.path().to_owned(),
+            state_dir: dir.path().to_owned(),
+            cwd: dir.path().to_owned(),
+            static_dir: None,
+            no_browser: true,
+            auto_bootstrap_project_from_cwd: false,
+        };
+        let setup = Setup {
+            dev: None,
+            desktop: None,
+        };
+        let core = crate::feature::core(env, Arc::new(Fixed), &options, setup, "env", &[7; 32]);
+        let core = Arc::new(core.unwrap());
+        let inside = Arc::clone(&core);
+        let before = store
+            .write(move |tx| {
+                inside.revoke_others(tx, "caller")?;
+                // A reader still finds every session now.
+                Ok::<_, AuthError>(inside.revocations.load(Ordering::SeqCst))
+            })
+            .await
+            .unwrap();
+        assert_eq!(before, 0);
+        assert_eq!(core.revocations.load(Ordering::SeqCst), 1);
+    }
 }

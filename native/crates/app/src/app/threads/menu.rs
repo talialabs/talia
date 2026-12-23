@@ -150,11 +150,31 @@ impl Main {
             self.regenerate_title(thread);
             return;
         }
+        // Several at once are asked about before the first of them.
+        if action == RowAction::Unpin
+            && !self.sends_together()
+            && self.device().on("confirmThreadUnpin")
+        {
+            self.ask_unpin(row, None);
+            return;
+        }
         let command = self.new_id("command");
         let Some(payload) = action.command(&command, thread) else {
             return;
         };
         self.send_row_action(&row, action, payload);
+    }
+
+    /// Unpins a thread the user has said yes to.
+    pub(in crate::app) fn unpin_asked(&mut self, thread: &str) {
+        let listed = self.listed(thread).filter(|row| row.pinned);
+        let Some(row) = listed.map(Arc::clone) else {
+            return;
+        };
+        let command = self.new_id("command");
+        if let Some(payload) = RowAction::Unpin.command(&command, thread) {
+            self.send_row_action(&row, RowAction::Unpin, payload);
+        }
     }
 
     /// A time of the "Snooze" entry.
@@ -284,8 +304,18 @@ impl Main {
             .filter(|row| row.section == Section::Active)
             .skip_while(|row| row.id != id);
         shown.next()?;
-        let next = shown.find(|row| !self.leaves_too(&row.id));
+        let next =
+            shown.find(|row| !self.leaves_too(&row.id) && !self.threads.leaving.contains(&row.id));
         next.map(|row| row.id.clone())
+    }
+
+    /// Does the same to each of several threads; one of them is not what is opened next.
+    pub(in crate::app) fn on_leaving(&mut self, ids: &[String], act: impl Fn(&mut Self, &str)) {
+        self.threads.leaving = ids.to_vec();
+        for id in ids {
+            act(self, id);
+        }
+        self.threads.leaving.clear();
     }
 
     fn start_rename(&mut self, row: &ThreadRow) {

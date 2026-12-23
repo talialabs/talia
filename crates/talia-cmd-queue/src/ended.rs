@@ -160,6 +160,15 @@ impl Reactor for Queue {
     }
 
     fn wants(&self, event: &StoredEvent) -> bool {
+        // These are delegation's, taken in this queue so that they come behind
+        // what a run's end does (`Orchestrator.ts:20300-20311`).
+        if matches!(
+            event.event.body,
+            EventBody::SubagentUpdated(_) | EventBody::ProviderThreadUpdated(_)
+        ) {
+            let delegation = self.services().delegation.get();
+            return delegation.is_some_and(|it| it.settles_child_work(event));
+        }
         // What startup repairs is not news; it starts the queues itself.
         let repaired = { event.command_id.as_ref() }
             .is_some_and(|id| id.as_str().starts_with("command:runtime-reconcile:"));
@@ -180,6 +189,13 @@ impl Reactor for Queue {
                     Some(run) => {
                         { self.end_stopped_load(&event.event.thread_id, run).await }.map_err(cause)
                     }
+                    None => Ok(()),
+                };
+            }
+            EventBody::SubagentUpdated(_) | EventBody::ProviderThreadUpdated(_) => {
+                let child = &event.event.thread_id;
+                return match self.services().delegation.get() {
+                    Some(it) => it.child_work_settled(child).await.map_err(cause),
                     None => Ok(()),
                 };
             }
