@@ -56,6 +56,12 @@ const made = () => {
   for (let hunk = 1 + random(3); hunk > 0; hunk -= 1) {
     const lines = [];
     for (let count = 1 + random(7); count > 0; count -= 1) lines.push([" ", "+", "-"][random(3)]);
+    // As git writes a patch: in a run of changed lines the removed ones come first.
+    for (let at = 1; at < lines.length; at += 1) {
+      for (let back = at; back > 0 && lines[back] === "-" && lines[back - 1] === "+"; back -= 1) {
+        [lines[back - 1], lines[back]] = [lines[back], lines[back - 1]];
+      }
+    }
     const olds = lines.filter((line) => line !== "+").length;
     const news = lines.filter((line) => line !== "-").length;
     const head = `@@ -${olds === 0 ? old - 1 : old},${olds} +${news === 0 ? now - 1 : now},${news} @@`;

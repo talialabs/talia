@@ -48,6 +48,8 @@ pub struct State {
     /// By page, so that going elsewhere does not lose the words.
     writing: HashMap<String, Writing>,
     pub orphans_open: bool,
+    /// The review is open under the diff.
+    pub review_open: bool,
 }
 
 /// What stands on no line of the diff that is shown.

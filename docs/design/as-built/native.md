@@ -616,8 +616,17 @@ timeline and body previews are held against the web's code by
   collapsed, which it is by default.
 - When a timeline was last looked at is kept in `pull-timeline-seen.json`.
 - Not built in Code: previews of changed images, showing the unchanged lines
-  around a hunk, links to a line, conversations and comments on lines, "Add to
+  around a hunk, links to a line, "Add to
   agent"; the tree and "hide tests" are not kept across starts.
+- Comments on lines (`client/src/pull_code/comments.rs`, held against
+  `resolveDiffReviewAnchor` by `tests/upstream/pull_lines.mjs`;
+  `app/src/app/pull_lines.rs`, `pull_lines_view.rs`, scenes `pull-lines*`) are
+  only held for a review, as in the web app, in `pull-drafts.json` beside its
+  summary. The composer sends them with the review and takes them out when the
+  host has taken it; after a lost answer they stay. Conversations stand under
+  their lines, those without a line above the diff.
+- Not built there: completion of names, dictation, and editing a comment that
+  is already held (remove it and write it again).
 - Not built in Timeline: "Add to chat", avatars, where it was scrolled to.
 
 ## Project actions

@@ -40,6 +40,7 @@ fn a_line_comment_waits_for_the_review_and_goes_with_it() {
     assert!(asked(&runtime, "pullRequests.comment").is_empty());
 
     // A comment review needs no summary once lines wait.
+    press(&mut runtime, "pull-code-review-toggle");
     press(&mut runtime, "pull-send");
     let sent = asked(&runtime, "pullRequests.submitReview");
     assert_eq!(sent.len(), 1);
@@ -62,6 +63,7 @@ fn a_line_comment_waits_for_the_review_and_goes_with_it() {
 #[test]
 fn what_is_held_stays_where_no_answer_came_and_nothing_is_sent_again() {
     let mut runtime = with_one();
+    press(&mut runtime, "pull-code-review-toggle");
     press(&mut runtime, "pull-send");
     answered(
         &mut runtime,

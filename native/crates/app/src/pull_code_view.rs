@@ -891,8 +891,30 @@ fn code_tab(app: &App, main: &Main, dark: bool, wide: f32, detail: &Detail) -> E
             detail.capabilities.viewed_files.is_some(),
         )
     };
-    // Where lines wait, the review is sent from here too.
-    let review = (!main.pull_held().is_empty())
+    // Where lines wait, the review is sent from here too. It stays shut until asked for, so
+    // that the diff keeps its room.
+    let open = main.pull_code.lines.review_open;
+    let waiting = main.pull_held().len();
+    let ask = (waiting > 0).then(|| {
+        let words = if waiting == 1 {
+            "Review, 1 comment pending".to_owned()
+        } else {
+            format!("Review, {waiting} comments pending")
+        };
+        row()
+            .key("pull-code-review-bar")
+            .h(34.0)
+            .px(8.0)
+            .items_center()
+            .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+            .child(
+                link(look, "pull-code-review-toggle", words, |main| {
+                    main.pull_code.lines.review_open = !main.pull_code.lines.review_open;
+                })
+                .expanded(open),
+            )
+    });
+    let review = (waiting > 0 && open)
         .then(|| crate::pull_talk_view::composer(look, main, detail))
         .flatten()
         .map(|composer| {
@@ -901,14 +923,14 @@ fn code_tab(app: &App, main: &Main, dark: bool, wide: f32, detail: &Detail) -> E
                 .max_h(320.0)
                 .scroll(ScrollSpec::default())
                 .px(12.0)
-                .py(8.0)
-                .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+                .pb(8.0)
                 .child(composer)
         });
     body.child(bar)
         .children(crate::pull_lines_view::orphans(look, main, detail))
         .child(content)
         .children(footer(look, tab))
+        .children(ask)
         .children(review)
         .children(menus(look, main, tab))
 }
