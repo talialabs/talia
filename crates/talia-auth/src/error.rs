@@ -1,5 +1,7 @@
 use talia_store::Error as StoreError;
 
+use crate::dpop::Failure;
+
 /// Why a session that once was good is not any more. The client signs out on
 /// these, and only on these.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,9 +20,11 @@ pub(crate) enum AuthError {
     Invalid(&'static str),
     #[error("the session has ended")]
     Ended(Ended),
-    /// A proof of possession (DPoP) is missing or was sent: talia checks none.
-    #[error("{0}")]
-    Proof(&'static str),
+    /// A proof of possession (DPoP) is missing, not wanted or not good.
+    #[error("{1}")]
+    Proof(Failure, &'static str),
+    #[error("could not record a proof: {0}")]
+    Record(#[from] std::io::Error),
     #[error("the credential does not grant the requested scopes")]
     ScopeNotGranted,
     #[error("a client cannot revoke its own session")]
@@ -41,7 +45,7 @@ impl AuthError {
     pub(crate) fn is_credential(&self) -> bool {
         matches!(
             self,
-            Self::Missing | Self::Invalid(_) | Self::Ended(_) | Self::Proof(_)
+            Self::Missing | Self::Invalid(_) | Self::Ended(_) | Self::Proof(..)
         )
     }
 }

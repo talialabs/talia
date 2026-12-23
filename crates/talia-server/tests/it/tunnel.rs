@@ -7,9 +7,13 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
-use serde_json::Value;
+use p256::ecdsa::signature::hazmat::PrehashSigner as _;
+use p256::ecdsa::{Signature, SigningKey};
+use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::process::Command;
@@ -484,6 +488,67 @@ async fn nobody_gets_in_from_the_internet_without_a_code() {
     let said = server.log.text();
     assert!(!said.contains(&token()), "the log has the run token");
     assert!(!said.contains(code), "the log has the code");
+    server.stop().await;
+}
+
+/// A phone's proof (DPoP) for a request at the tunnel's name.
+fn proof(method: &str, path: &str, id: &str, token: Option<&str>) -> String {
+    let base64 = |bytes: &[u8]| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
+    let key = SigningKey::from_slice(&Sha256::digest("a phone")).unwrap();
+    let point = key.verifying_key().to_sec1_point(false);
+    let (x, y) = point.as_bytes()[1..].split_at(32);
+    let header = json!({ "typ": "dpop+jwt", "alg": "ES256", "jwk": {
+        "kty": "EC", "crv": "P-256", "x": base64(x), "y": base64(y),
+    }});
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let url = format!("https://{HOST}{path}");
+    let mut claims = json!({ "htm": method, "htu": url, "jti": id, "iat": now.as_secs() });
+    if let Some(token) = token {
+        claims["ath"] = json!(base64(&Sha256::digest(token)));
+    }
+    let part = |value: &Value| base64(value.to_string().as_bytes());
+    let signed = format!("{}.{}", part(&header), part(&claims));
+    let signature: Signature = key.sign_prehash(&Sha256::digest(&signed)).unwrap();
+    format!("{signed}.{}", base64(&signature.to_bytes()))
+}
+
+/// The gate looks at the session before the route does: the two share the
+/// request's one proof.
+#[tokio::test]
+async fn a_bound_device_gets_in_from_the_internet_with_its_proofs() {
+    let bench = Bench::new().await;
+    bench.set_up().await;
+    let (mut server, tunnel) = bench.start().await;
+    let link = public_link(&mut server).await;
+    connected(&server).await;
+    let code = link.split_once("#token=").unwrap().1;
+
+    let form = format!(
+        "grant_type=urn:ietf:params:oauth:grant-type:token-exchange&subject_token={code}\
+         &subject_token_type=urn:t3:params:oauth:token-type:environment-bootstrap\
+         &requested_token_type=urn:ietf:params:oauth:token-type:access_token"
+    );
+    let pairing = proof("POST", "/oauth/token", "pair", None);
+    let sent = [
+        ("Content-Type", "application/x-www-form-urlencoded"),
+        ("DPoP", pairing.as_str()),
+    ];
+    let answer = tunnel.ask("POST /oauth/token", &sent, &form).await;
+    assert_eq!(answer.status, 200, "{}", answer.head);
+    let answer = talia_json::parse(&answer.body).unwrap();
+    let token = answer["access_token"].as_str().unwrap();
+
+    let shell = "/api/orchestration/shell";
+    let authorization = format!("DPoP {token}");
+    let first = proof("GET", shell, "shell", Some(token));
+    let sent = [
+        ("Authorization", authorization.as_str()),
+        ("DPoP", first.as_str()),
+        ("X-T3-Orchestration-Protocol", "2"),
+    ];
+    let line = format!("GET {shell}");
+    assert_eq!(tunnel.ask(&line, &sent, "").await.status, 200);
+    assert_eq!(tunnel.ask(&line, &sent, "").await.status, 401);
     server.stop().await;
 }
 

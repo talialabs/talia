@@ -4,9 +4,11 @@
 //! others" comes wholly before or after it. Upstream takes a lock for that.
 //! Upstream: `SessionStore.ts`, `PairingGrantStore.ts`, `EnvironmentAuth.ts`.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use axum::http::request::Parts;
 use rusqlite::Connection;
 use serde::Serialize;
 use talia_contracts::{
@@ -19,8 +21,9 @@ use talia_store::WriteTx;
 
 use crate::changes::{Change, Changes};
 use crate::check::TicketUse;
+use crate::dpop::{self, Failure};
 use crate::error::{AuthError, Ended, Result};
-use crate::request::CookieNames;
+use crate::request::{self, CookieNames};
 use crate::rows::{self, Client, Link, Session};
 use crate::scopes;
 use crate::token::{SessionClaims, SessionKind, Signer, TicketClaims, TicketKind};
@@ -28,6 +31,10 @@ use crate::token::{SessionClaims, SessionKind, Signer, TicketClaims, TicketKind}
 const MINUTE: i64 = 60_000;
 const DAY: i64 = 24 * 60 * MINUTE;
 const SESSION_TTL: i64 = 30 * DAY;
+/// A token bound to a key is short-lived; a session that renews lasts this long
+/// from each renewal (`RENEWABLE_ACCESS_TOKEN_TTL`, `RENEWABLE_SESSION_WINDOW`).
+const BOUND_TTL: i64 = 60 * MINUTE;
+const RENEWAL_WINDOW: i64 = 30 * DAY;
 const TICKET_TTL: i64 = 5 * MINUTE;
 const CODE_TTL: i64 = 5 * MINUTE;
 
@@ -75,6 +82,8 @@ pub(crate) struct Core {
     pub cookies: CookieNames,
     pub descriptor: Descriptor,
     pub changes: Changes,
+    /// Where the proofs used are written down.
+    pub secrets: PathBuf,
     /// How often "revoke all others" ran: a sign-in approved before it fails.
     pub revocations: AtomicU64,
 }
@@ -87,8 +96,8 @@ pub(crate) struct Verified {
     pub method: Method,
     pub scopes: Vec<Scope>,
     pub expires_at: DateTimeUtc,
-    /// Its token is bound to a key, so it needs a proof.
-    pub bound: bool,
+    /// The key its token is bound to: it is no good without a proof by it.
+    pub proof_key: Option<String>,
 }
 
 /// A session just made. No `Debug`: it holds the token.
@@ -114,6 +123,10 @@ struct IssueKind {
     ceiling: Option<RuntimeMode>,
     /// Instead of thirty days, in millis.
     lifetime: Option<i64>,
+    /// The key the token is bound to.
+    key: Option<String>,
+    /// The session renews, and lasts this long from now whatever its token.
+    window: Option<i64>,
 }
 
 pub(crate) fn later(time: DateTimeUtc, millis: i64) -> DateTimeUtc {
@@ -136,6 +149,10 @@ pub(crate) fn live(conn: &Connection, id: &str, now: DateTimeUtc) -> Result<Sess
         return Err(AuthError::Ended(Ended::Expired));
     }
     Ok(row)
+}
+
+pub(crate) fn replayed() -> AuthError {
+    AuthError::Proof(Failure::Replay, "DPoP proof replayed")
 }
 
 fn refuse_agents(session: Verified) -> Result<Verified> {
@@ -226,7 +243,7 @@ impl Core {
             } else {
                 token_expires_at
             },
-            bound: claims.jkt.is_some(),
+            proof_key: claims.jkt.clone(),
         })
     }
 
@@ -254,13 +271,10 @@ impl Core {
             method: row.method,
             scopes: row.scopes,
             expires_at: row.expires_at,
-            bound: claims.jkt.is_some(),
+            proof_key: claims.jkt.clone(),
         })?;
         if claims.aud.is_some_and(|issued_for| issued_for != route) {
             return Err(AuthError::Invalid("a ticket for the other kind of route"));
-        }
-        if session.bound {
-            return Err(AuthError::Proof("a ticket bound to a key"));
         }
         Ok(session)
     }
@@ -269,6 +283,7 @@ impl Core {
         &self,
         session: &str,
         route: Option<TicketUse>,
+        proof_key: Option<&str>,
     ) -> Result<(String, DateTimeUtc)> {
         let now = self.now();
         let expires_at = later(now, TICKET_TTL);
@@ -280,7 +295,10 @@ impl Core {
                 .try_into()
                 .map_err(|_| AuthError::Claims)?,
             aud: route,
-            jkt: None,
+            // Only a ticket for the socket that carries the commands is bound.
+            jkt: proof_key
+                .filter(|_| route == Some(TicketUse::Rpc))
+                .map(str::to_owned),
             iat: claim(now),
             exp: claim(expires_at),
         })?;
@@ -313,7 +331,7 @@ impl Core {
         let kind = IssueKind {
             link: true,
             ceiling,
-            lifetime: None,
+            ..IssueKind::default()
         };
         self.issue_as(tx, method, subject, scopes, client, None, kind)
     }
@@ -331,9 +349,9 @@ impl Core {
     ) -> Result<(String, Issued)> {
         let method = Method::BearerAccessToken;
         let kind = IssueKind {
-            link: false,
             ceiling,
             lifetime,
+            ..IssueKind::default()
         };
         let subject = subject.to_owned();
         let issued = self.issue_as(tx, method, subject, scopes, client, None, kind)?;
@@ -353,6 +371,7 @@ impl Core {
         kind: IssueKind,
     ) -> Result<Issued> {
         let now = self.now();
+        let token_expires_at = later(now, kind.lifetime.unwrap_or(SESSION_TTL));
         let session = Session {
             id: self.env.uuids.v4(),
             subject,
@@ -360,7 +379,9 @@ impl Core {
             method,
             client,
             issued_at: now,
-            expires_at: later(now, kind.lifetime.unwrap_or(SESSION_TTL)),
+            expires_at: kind
+                .window
+                .map_or(token_expires_at, |window| later(now, window)),
             last_connected_at: None,
             revoked_at: None,
         };
@@ -372,11 +393,12 @@ impl Core {
             sub: session.subject.clone(),
             scopes: session.scopes.clone(),
             method,
-            jkt: None,
-            plk: kind.link.then_some(1),
+            jkt: kind.key.clone(),
             rtc: kind.ceiling,
+            plk: kind.link.then_some(1),
+            rnw: kind.window.map(|_| 1),
             iat: claim(now),
-            exp: claim(session.expires_at),
+            exp: claim(token_expires_at),
         })?;
         let mut changes = Vec::new();
         if let Some(old) = replaces
@@ -384,12 +406,12 @@ impl Core {
         {
             changes.push(Change::SessionRemoved(old.to_owned()));
         }
-        rows::insert_session(tx, &session)?;
+        rows::insert_session(tx, &session, kind.key.as_deref())?;
         let issued = Issued {
             token,
             method,
             scopes: session.scopes.clone(),
-            expires_at: session.expires_at,
+            expires_at: token_expires_at,
         };
         changes.push(Change::SessionUpserted {
             session,
@@ -399,20 +421,23 @@ impl Core {
         Ok(issued)
     }
 
-    /// Spends a pairing code. `requested` must share a scope with it; a request
-    /// that is refused leaves the code as it was.
+    /// Spends a pairing code. `requested` must share a scope with it, and a
+    /// code bound to a key needs `proof_key` to be that one; a request that is
+    /// refused leaves the code as it was.
     fn consume(
         self: &Arc<Self>,
         tx: &mut WriteTx<'_>,
         credential: &str,
         requested: Option<&[Scope]>,
+        proof_key: Option<&str>,
     ) -> Result<Link> {
         let credential = code_as_issued(credential);
-        if let Some(link) = rows::consume_link(tx, &credential, requested, self.now())? {
+        let now = self.now();
+        if let Some(link) = rows::consume_link(tx, &credential, requested, proof_key, now)? {
             self.announce(tx, vec![Change::LinkRemoved(link.id.clone())]);
             return Ok(link);
         }
-        self.why_not(tx, &credential, |link| {
+        self.why_not(tx, &credential, proof_key, |link| {
             requested.is_none_or(|wanted| wanted.iter().any(|one| link.scopes.contains(one)))
         })
     }
@@ -434,7 +459,7 @@ impl Core {
             }
             return Ok(link);
         }
-        self.why_not(tx, &credential, |link| {
+        self.why_not(tx, &credential, None, |link| {
             required.iter().all(|one| link.scopes.contains(one))
         })
     }
@@ -443,6 +468,7 @@ impl Core {
         &self,
         conn: &Connection,
         credential: &str,
+        proof_key: Option<&str>,
         grants: impl Fn(&Link) -> bool,
     ) -> Result<Link> {
         let now = self.now();
@@ -459,7 +485,7 @@ impl Core {
         if link.expires_at <= now {
             return refused("expired pairing code");
         }
-        if link.proof_key.is_some() {
+        if link.proof_key.is_some() && link.proof_key.as_deref() != proof_key {
             return refused("pairing code bound to a key");
         }
         if !grants(&link) {
@@ -485,7 +511,7 @@ impl Core {
             Some(Err(error)) if !error.is_credential() => return Err(error),
             _ => None,
         };
-        let link = self.consume(tx, credential, None)?;
+        let link = self.consume(tx, credential, None, None)?;
         if link.label.is_some() {
             client.label = link.label;
         }
@@ -500,15 +526,19 @@ impl Core {
         )
     }
 
-    /// A pairing code for a bearer token.
-    pub(crate) fn pair_bearer(
+    /// A pairing code for a token of its own, bound to the key that signed
+    /// `proof` if one came with it. `None`: the proof had been used before; the
+    /// code is spent all the same, as upstream spends it.
+    pub(crate) fn pair_token(
         self: &Arc<Self>,
         tx: &mut WriteTx<'_>,
         credential: &str,
         mut client: Client,
         requested: Option<&[Scope]>,
-    ) -> Result<Issued> {
-        let link = self.consume(tx, credential, requested)?;
+        proof: Option<&dpop::Proof>,
+    ) -> Result<Option<Issued>> {
+        let key = proof.map(|proof| proof.thumbprint.clone());
+        let link = self.consume(tx, credential, requested, key.as_deref())?;
         let scopes = match requested {
             None => link.scopes,
             Some(requested) => requested
@@ -523,8 +553,99 @@ impl Core {
         if link.label.is_some() {
             client.label = link.label;
         }
-        let method = Method::BearerAccessToken;
-        self.issue(tx, method, link.subject, scopes, client, None)
+        // Only plain pairing links renew. The code of the startup address and
+        // every other keep their own lifetimes.
+        let renewing = proof.filter(|_| link.subject == PAIRING_SUBJECT);
+        if let Some(proof) = renewing
+            && !self.record_proof(proof)?
+        {
+            return Ok(None);
+        }
+        let method = match proof {
+            Some(_) => Method::DpopAccessToken,
+            None => Method::BearerAccessToken,
+        };
+        let kind = IssueKind {
+            lifetime: proof.map(|_| BOUND_TTL),
+            window: renewing.map(|_| RENEWAL_WINDOW),
+            key,
+            ..IssueKind::default()
+        };
+        self.issue_as(tx, method, link.subject, scopes, client, None, kind)
+            .map(Some)
+    }
+
+    /// A new token for a session that renews, asked for with its last one,
+    /// expired or not, and a proof by its key. The session then lasts another
+    /// thirty days.
+    pub(crate) fn renew_token(
+        self: &Arc<Self>,
+        tx: &mut WriteTx<'_>,
+        token: &str,
+        proof: &dpop::Proof,
+    ) -> Result<Issued> {
+        let claims = self.signer.session(token)?;
+        // The token's own end does not matter here: the session's row does.
+        if claims.rnw != Some(1) || claims.jkt.as_ref() != Some(&proof.thumbprint) {
+            return Err(AuthError::Invalid("a token that cannot be renewed"));
+        }
+        let now = self.now();
+        let row = live(tx, claims.sid.as_str(), now)?;
+        self.use_proof(proof)?;
+        if !rows::extend_session(tx, &row.id, later(now, RENEWAL_WINDOW))? {
+            return Err(AuthError::Invalid("a token that cannot be renewed"));
+        }
+        let expires_at = later(now, BOUND_TTL);
+        let method = claims.method;
+        let token = self.signer.sign(&SessionClaims {
+            iat: claim(now),
+            exp: claim(expires_at),
+            ..claims
+        })?;
+        let change = self.listed(tx, &row.id)?;
+        self.announce(tx, change.into_iter().collect());
+        Ok(Issued {
+            token,
+            method,
+            scopes: row.scopes,
+            expires_at,
+        })
+    }
+
+    /// The proof a request came with, good but for whether it was used before
+    /// ([`Self::use_proof`]).
+    pub(crate) fn proof(
+        &self,
+        parts: &Parts,
+        proof: Option<&str>,
+        proof_key: Option<&str>,
+        token: Option<&str>,
+    ) -> Result<dpop::Proof> {
+        let url = request::url_of(parts).ok_or(AuthError::Invalid("invalid DPoP request URL"))?;
+        let expected = dpop::Expected {
+            method: parts.method.as_str(),
+            url: &url,
+            now: self.now().millis().div_euclid(1000),
+            key: proof_key,
+            token,
+        };
+        dpop::verify(proof.unwrap_or_default(), &expected)
+            .map_err(|(failure, why)| AuthError::Proof(failure, why))
+    }
+
+    /// False if the proof was recorded before. Writes a file.
+    fn record_proof(&self, proof: &dpop::Proof) -> Result<bool> {
+        let uuids = self.env.uuids.as_ref();
+        Ok(dpop::record(&self.secrets, proof, self.now(), uuids)?)
+    }
+
+    /// Takes a proof that counts once. Writes a file.
+    pub(crate) fn use_proof(&self, proof: &dpop::Proof) -> Result<()> {
+        if self.record_proof(proof)? {
+            Ok(())
+        } else {
+            Err(replayed())
+        }
     }
 
     /// Twelve characters, each equally likely.
@@ -552,7 +673,7 @@ impl Core {
         ttl: Option<i64>,
     ) -> Result<Code> {
         let credential = self.random_code();
-        self.insert_code(tx, credential, subject, scopes, label, ttl)
+        self.insert_code(tx, credential, subject, scopes, label, ttl, None)
     }
 
     /// A code that approves one agent's sign-in at `access` and nothing else,
@@ -563,14 +684,16 @@ impl Core {
         caller: &str,
         access: Access,
         label: Option<String>,
+        proof_key: Option<String>,
     ) -> Result<Code> {
         live(tx, caller, self.now())?;
         let credential = format!("{}-{}", approval_prefix(access), self.random_code());
         let subject = format!("{APPROVAL_SUBJECT}{}", access.as_str());
         let scopes = crate::links::scopes_of(access);
-        self.insert_code(tx, credential, &subject, scopes, label, None)
+        self.insert_code(tx, credential, &subject, scopes, label, None, proof_key)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn insert_code(
         self: &Arc<Self>,
         tx: &mut WriteTx<'_>,
@@ -579,6 +702,7 @@ impl Core {
         scopes: Vec<Scope>,
         label: Option<String>,
         ttl: Option<i64>,
+        proof_key: Option<String>,
     ) -> Result<Code> {
         let id = self.env.uuids.v4();
         let now = self.now();
@@ -587,7 +711,7 @@ impl Core {
             scopes,
             subject: subject.to_owned(),
             label,
-            proof_key: None,
+            proof_key,
             created_at: now,
             expires_at: later(now, ttl.unwrap_or(CODE_TTL)),
             consumed_at: None,
@@ -604,17 +728,21 @@ impl Core {
         Ok(Code { link, credential })
     }
 
-    /// A code for another device. `caller` is checked again in here: a session
-    /// revoked a moment ago must not leave a code behind.
+    /// A code for another device, or with `proof_key` for the caller's own at
+    /// another address. `caller` is checked again in here: a session revoked a
+    /// moment ago must not leave a code behind.
     pub(crate) fn create_pairing_code(
         self: &Arc<Self>,
         tx: &mut WriteTx<'_>,
         caller: &str,
         scopes: Vec<Scope>,
         label: Option<String>,
+        proof_key: Option<String>,
     ) -> Result<Code> {
         live(tx, caller, self.now())?;
-        self.create_code(tx, PAIRING_SUBJECT, scopes, label, None)
+        let credential = self.random_code();
+        let subject = PAIRING_SUBJECT;
+        self.insert_code(tx, credential, subject, scopes, label, None, proof_key)
     }
 
     /// The code in the address a starting server prints.

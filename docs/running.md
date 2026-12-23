@@ -201,7 +201,10 @@ is enough to report a problem**; the times in the log are UTC.
 
 ## Opening it from elsewhere
 
-- The browser stays signed in for thirty days, over restarts too. To sign in another one,
+- A browser that opened talia's own link stays signed in for thirty days, over restarts too.
+  A phone, the desktop app or another browser that adds this server as an environment with a
+  link holds a token tied to a key of that device; it stays signed in as long as it comes back
+  within thirty days. To sign in another one,
   run `talia pair` while talia runs: it prints a new link and a QR code. For a phone or a
   second computer start talia (or install the service) with `--lan`; `talia serve --lan` prints the QR code too.
   `talia auth session list` shows who is signed in, and `talia auth session revoke <id>`
@@ -220,6 +223,8 @@ is enough to report a problem**; the times in the log are UTC.
   filters nothing. Both are plain HTTP: use them on a network you trust. The filter sees
   who connects, not where they came from: behind a router, proxy or tunnel that hands the
   connection on, sign-in is what keeps others out.
+- A proxy of your own that speaks https in front of talia has to hand on the `Host` the client
+  used and send `X-Forwarded-Proto: https`, or pairing a device is refused.
 - **A Cloudflare tunnel of your own**, for anywhere: make one at Cloudflare that leads
   `https://<host>` to `http://127.0.0.1:4773` and nothing else, put its run token in a file, and run
   `talia tunnel setup --token-file <file> --address https://<host>` once. `talia tunnel status`

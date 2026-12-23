@@ -113,7 +113,10 @@ pub struct Server {
     pub pairing: Arc<dyn StartupPairing>,
     pub app: App,
     router: Router,
-    _dir: TempDir,
+    host: Option<String>,
+    /// Ends what the start hooks left running.
+    stop: CancellationToken,
+    dir: TempDir,
 }
 
 pub struct Answer {
@@ -131,9 +134,29 @@ pub fn write_private_files(state: &Path) {
 impl Server {
     pub async fn start(host: Option<&str>) -> Self {
         let server = Self::assembled(host).await;
-        for (_, _, hook) in &server.app.start {
-            hook(CancellationToken::new()).await.unwrap();
+        server.run_hooks().await;
+        server
+    }
+
+    async fn run_hooks(&self) {
+        for (_, _, hook) in &self.app.start {
+            hook(self.stop.clone()).await.unwrap();
         }
+    }
+
+    /// Stops the server and starts it again on the same files, with the same
+    /// clock and script.
+    pub async fn restart(self) -> Self {
+        self.stop.cancel();
+        let Self {
+            host,
+            clock,
+            script,
+            dir,
+            ..
+        } = self;
+        let server = Self::in_dir(dir, host.as_deref(), clock, script).await;
+        server.run_hooks().await;
         server
     }
 
@@ -147,13 +170,21 @@ impl Server {
     /// All in place, but no start hook has run.
     pub async fn assembled(host: Option<&str>) -> Self {
         let dir = TempDir::new().unwrap();
+        write_private_files(&dir.path().join("userdata"));
+        let clock = ManualClock::at(START);
+        Self::in_dir(dir, host, clock, Arc::default()).await
+    }
+
+    async fn in_dir(
+        dir: TempDir,
+        host: Option<&str>,
+        clock: ManualClock,
+        script: Arc<Script>,
+    ) -> Self {
         let state = dir.path().join("userdata");
-        write_private_files(&state);
         let store = Store::open(talia_store::Options::new(StateDir::new(&state)))
             .await
             .unwrap();
-        let clock = ManualClock::at(START);
-        let script = Arc::new(Script::default());
         let found = Arc::default();
         let app = assemble(&[
             &AuthFeature::new(script.clone()),
@@ -210,7 +241,9 @@ impl Server {
             pairing: Arc::clone(provided.pairing.get()),
             app,
             router,
-            _dir: dir,
+            host: host.map(str::to_owned),
+            stop: CancellationToken::new(),
+            dir,
         }
     }
 
