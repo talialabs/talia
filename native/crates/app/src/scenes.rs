@@ -274,6 +274,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("queue", |app| turns_scenes::queue(app, false)),
     ("queue-dark", |app| turns_scenes::queue(app, true)),
     ("queue-edit", turns_scenes::queue_edit),
+    ("banners", |app| turns_scenes::banners(app, false)),
+    ("banners-dark", |app| turns_scenes::banners(app, true)),
+    ("limited", |app| turns_scenes::limited(app, false)),
+    ("limited-dark", |app| turns_scenes::limited(app, true)),
     ("compact", |app| turns_scenes::compact(app, false)),
     ("compact-dark", |app| turns_scenes::compact(app, true)),
     ("forked", |app| forks_scenes::forked(app, false)),
@@ -307,6 +311,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
     ("diff-split", |app| diff(app, false, diff_scenes::split)),
+    ("diff-comment", |app| {
+        diff(app, false, diff_scenes::commented)
+    }),
+    ("diff-comment-dark", |app| {
+        diff(app, true, diff_scenes::commented)
+    }),
     ("diff-tree", |app| diff(app, false, diff_scenes::tree)),
     ("diff-base", |app| diff(app, false, diff_scenes::base)),
     ("diff-base-dark", |app| diff(app, true, diff_scenes::base)),
@@ -500,6 +510,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
             base: Some("main".into()),
             insertions: 42,
             deletions: 7,
+            dirty: true,
             revision: String::new(),
         }),
         details: Arc::default(),
@@ -699,6 +710,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         turns: Arc::default(),
         work: Arc::default(),
         origins: Arc::default(),
+        stop: None,
     }
 }
 

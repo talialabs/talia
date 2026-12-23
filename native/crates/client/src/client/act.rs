@@ -156,6 +156,15 @@ impl Worker {
                 self.get(number, source, decode);
                 Ok(())
             }
+            Action::Save {
+                number,
+                folder,
+                name,
+                bytes,
+            } => {
+                self.save(number, folder, name, bytes);
+                Ok(())
+            }
             Action::Upload {
                 number,
                 path,

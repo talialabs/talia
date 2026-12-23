@@ -22,7 +22,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | A link to a page | no underline, a globe or the GitHub mark after it | `app/src/look.rs` |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
-| Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token), `app/src/environments.rs`, `app/machines.rs` |
+| Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs` |
 
 ## What surprised
 
@@ -218,6 +218,19 @@ task).
   its hosted address.
 - A thread whose subagent or side chat asks is not held by its snooze and
   cannot be snoozed, for as long as it asks (`threadRaisedHandWhileSnoozed`).
+- A row's word, the time it counts, whether the row steps back and whether it
+  is on the "Working" shelf: `client/src/glance.rs`, compared with the web
+  app's own code (`client/tests/upstream/glance.mjs`, scenes `states*`). The
+  status itself is `alerts::list_status`, which the notifications use too: keep
+  one. The word is not stored in the row, because it depends on the connection
+  and on what a subagent asks (`glance::shown` at drawing time).
+  Missing: "Monitoring" (the web app has no such word in the row), pull
+  request, linked issue, terminal, worktree and machine marks, drafts.
+  Where the web app draws them, at 6deba9acf3 under `apps/web/src/components/`:
+  `ThreadStatusIndicators.tsx:451`, `sidebar/SidebarThreadRow.tsx`,
+  `sidebar/SidebarDraftBlock.tsx:209`. Pull request states also come from
+  `pullRequests.summary` and `subscribeLinkedThreadRefreshes`, terminals from
+  the terminal metadata stream. Take drafts from where the app keeps them.
 - Side chats, subagents and workflow steps are in no list
   (`Section::Unlisted`), except a workflow's step while it waits for an approval
   or an answer: for the others the parent's row says it. A deletion
@@ -314,6 +327,24 @@ app runs.
   editor across starts, commenting and reviewing on a pull request, its diff,
   auto-merge and stack merges.
 - Of several open links the web names the top of a stack; here the newest wins.
+- The merge question names failing or running checks, not ones that await an
+  approval or an action.
+- No test commits, pushes and pulls through a real server and a bare repository.
+
+Comments on lines of the diff: `client/src/review.rs` (the excerpt, its label,
+where the lines are after the patch is read again, and the context records,
+checked against upstream's answers from `tests/upstream/review.mjs`),
+`app/src/app/review.rs` and `app/src/diff_comments.rs`.
+
+- "+" beside a line, then a comment or a quote of the lines. It is a chip in the
+  message field, the same pill as a quoted answer's, and goes as a
+  `review-comment` record beside the words. A sent message shows it as a card.
+- The records are kept by thread (`Record`, which serde writes as the wire has
+  it). A thread's draft file holds those its words link to, so they outlive a
+  quit with the words.
+- The new-thread screen has no diff, so a comment needs a thread that exists.
+- Not built: pressing a comment's chip (the web shows the comment and its
+  lines), the lines' excerpt on a sent message's card.
 
 ## Project actions
 

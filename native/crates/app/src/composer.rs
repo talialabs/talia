@@ -75,6 +75,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .children(crate::clone_banner::view(look, main))
         .children(crate::sign_in_view::notice(look, main))
         .children(limits::notice(look, main, app.now))
+        .children(crate::banners_view::lines(look, main, app.now))
         .children(crate::background_view::lines(look, main, app.now))
         .children(queue_view::view(look, main))
         .children(attachments::view(look, main).filter(|_| main.editing_queued().is_none()))

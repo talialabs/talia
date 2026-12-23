@@ -17,6 +17,7 @@ use run::Run;
 pub use run::{RunView, Script};
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -146,6 +147,13 @@ pub enum Action {
         number: u64,
         path: String,
         mime: &'static str,
+        bytes: Arc<[u8]>,
+    },
+    /// Writes a file that is downloaded. Answered by an [`Event::Answered`] with its path.
+    Save {
+        number: u64,
+        folder: PathBuf,
+        name: String,
         bytes: Arc<[u8]>,
     },
     /// Watches a tab of the preview browser. What it says are [`Event::Seen`] with the same number.
@@ -564,6 +572,12 @@ impl Worker {
                         source,
                         decode,
                     } => self.get(number, source, decode),
+                    Action::Save {
+                        number,
+                        folder,
+                        name,
+                        bytes,
+                    } => self.save(number, folder, name, bytes),
                     Action::Upload {
                         number,
                         path,
@@ -628,6 +642,12 @@ impl Worker {
                         source,
                         decode,
                     } => self.get(number, source, decode),
+                    Action::Save {
+                        number,
+                        folder,
+                        name,
+                        bytes,
+                    } => self.save(number, folder, name, bytes),
                     Action::Upload {
                         number,
                         path,
@@ -861,6 +881,23 @@ impl Worker {
             let file = fetch(&origin, &trust, &token, source, decode).await;
             // Nobody listens when the app is closing.
             let _ = events.send(Event::Fetched { number, file });
+            wake();
+        });
+    }
+
+    /// Writes a downloaded file beside the socket: a disk can be slow.
+    fn save(&self, number: u64, folder: PathBuf, name: String, bytes: Arc<[u8]>) {
+        let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        tokio::task::spawn_blocking(move || {
+            let answer = match crate::browse::write_new(&folder, &name, &bytes) {
+                Ok(path) => Ok(Value::String(path.display().to_string())),
+                Err(error) => Err(Refusal {
+                    tag: String::new(),
+                    text: error.to_string(),
+                }),
+            };
+            // Nobody listens when the app is closing.
+            let _ = events.send(Event::Answered { number, answer });
             wake();
         });
     }

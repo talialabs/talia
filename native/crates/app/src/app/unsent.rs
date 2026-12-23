@@ -219,6 +219,13 @@ impl Main {
         for (thread, outgoing) in &self.unsent.sending {
             of(&mut all, thread).sending.push(message(outgoing));
         }
+        for (thread, one) in &mut all {
+            let messages = [&one.written].into_iter().chain(&one.asked);
+            let texts: Vec<&str> = { messages.chain(&one.sending) }
+                .map(|message| message.text.as_str())
+                .collect();
+            one.comments = self.linked_line_comments(thread, &texts);
+        }
         for one in &self.unsent.waiting {
             all.insert(one.thread.clone(), one.clone());
         }
@@ -228,6 +235,7 @@ impl Main {
     /// Puts into the window what was read for a thread.
     fn bring_back(&mut self, one: Unsent) {
         let thread = one.thread;
+        self.restore_line_comments(&thread, one.comments);
         if !one.sending.is_empty() {
             self.notice = Some(format!("Not sent. {CLOSED}"));
         }
@@ -311,6 +319,7 @@ impl Main {
             self.set_draft_words("");
         }
         self.drafts.remove(thread);
+        self.forget_line_comments(thread);
         self.field.forget(thread);
         self.field.take(thread);
         self.take_files(thread);
@@ -374,6 +383,7 @@ impl Main {
 mod tests {
     use std::sync::Arc;
 
+    use talia_native_client::review::Record;
     use talia_native_client::thread::Queued;
 
     use super::*;
@@ -416,5 +426,30 @@ mod tests {
         main.forget_unsent(&id);
         assert_eq!(main.unsent_now(), []);
         assert_eq!(main.draft_words(), "");
+    }
+
+    #[test]
+    fn a_comment_is_kept_with_the_words_that_link_to_it() {
+        let comment = |id: &str| Record {
+            context_id: id.into(),
+            kind: "review-comment".into(),
+            label: "lamp.rs L2".into(),
+            text: "Why here?".into(),
+            ..Record::default()
+        };
+        let (linked, other) = (comment("review-comment_1"), comment("review-comment_2"));
+        let words = format!("Look {}", linked.link());
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        main.drafts.insert("t".into(), words.clone());
+        main.restore_line_comments("t", vec![linked.clone(), other]);
+        let kept = main.unsent_now();
+        assert_eq!(kept[0].comments, [linked]);
+
+        let mut again = Main::new(Server::Scripted(Vec::new()));
+        again.bring_back(kept[0].clone());
+        let context = again.review_context("t", &words).expect("a context");
+        assert_eq!(context["records"][0]["text"], "Why here?");
+        again.forget_unsent("t");
+        assert_eq!(again.review_context("t", &words), None);
     }
 }
