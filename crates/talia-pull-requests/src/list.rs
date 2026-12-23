@@ -27,6 +27,8 @@ use crate::github::{Context, GitHub, GitHubError, GraphQlRequest, HostSettings, 
 use crate::gitlab::Glab;
 use crate::gitlab_page::Listed;
 use crate::kept::Kept;
+use crate::origin::OriginHost;
+use crate::origin_page::{OriginListed, OriginPages};
 use crate::readings::Readings;
 use crate::routing::Identity;
 use crate::sign_in::SignIn;
@@ -95,6 +97,8 @@ pub(crate) struct Cursor {
     pub(crate) updated_before: String,
     pub(crate) delivered: u64,
     pub(crate) seen_at: Vec<u64>,
+    /// The host's own word for the place, where it has one.
+    pub(crate) resume_after: Option<String>,
 }
 
 struct Input {
@@ -157,6 +161,8 @@ pub struct Listing {
     bitbucket: Option<Bitbucket>,
     /// What reads those on Azure DevOps.
     azure: Option<AzurePages>,
+    /// What reads those on Cursor Origin.
+    origin: Option<OriginPages>,
     /// Knows what the app's sign-in reaches.
     pub(crate) sign_in: Option<Arc<SignIn>>,
     pub(crate) notices: Arc<Notices>,
@@ -361,10 +367,17 @@ fn search_query(
     Some(words.join(" "))
 }
 
-/// The cursor a client hands back: `time|delivered|numbers`.
+/// The cursor a client hands back: `time|delivered|numbers`, and `|place` for a
+/// host that pages by a token.
 pub(crate) fn parse_cursor(raw: &str) -> Option<Cursor> {
     let mut parts = raw.split('|');
     let (at, delivered, seen) = (parts.next()?, parts.next()?, parts.next()?);
+    let resume_after = parts.next();
+    let named = |c: char| c.is_ascii_alphanumeric() || "_.:~+-".contains(c);
+    let place = |place: &str| (1..=128).contains(&place.len()) && place.chars().all(named);
+    if parts.next().is_some() || !resume_after.is_none_or(place) {
+        return None;
+    }
     let digits =
         |text: &str| (1..=9).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit());
     let shaped = at.len() >= 20
@@ -390,6 +403,7 @@ pub(crate) fn parse_cursor(raw: &str) -> Option<Cursor> {
         updated_before: at.to_owned(),
         delivered: delivered.parse().ok()?,
         seen_at,
+        resume_after: resume_after.map(str::to_owned),
     })
 }
 
@@ -543,6 +557,7 @@ impl Listing {
             gt: None,
             bitbucket: None,
             azure: None,
+            origin: None,
             sign_in: None,
             identities: Mutex::default(),
             flights: Mutex::default(),
@@ -647,6 +662,24 @@ impl Listing {
         Some((pages, own?.1))
     }
 
+    /// Also lists and shows the projects on Cursor Origin.
+    pub fn with_origin(mut self, host: OriginHost) -> Self {
+        self.origin = Some(OriginPages::new(host));
+        self
+    }
+
+    /// The reader of Cursor Origin and the repository there, when `input` names
+    /// a pull request of it.
+    pub(crate) async fn on_origin(&self, input: &Value) -> Option<(&OriginPages, Repository)> {
+        let pages = self.origin.as_ref()?;
+        // Origin has one host: another's needs no look at the projects.
+        let host = input["host"].as_str();
+        if host.is_some_and(|host| !host.eq_ignore_ascii_case(crate::origin::HOST)) {
+            return None;
+        }
+        Some((pages, self.of_kind("cursor-origin", input).await?))
+    }
+
     /// The reader of GitLab and the project's repository there, when `input`
     /// names a merge request of a GitLab project.
     pub(crate) async fn on_gitlab(&self, input: &Value) -> Option<(&Glab, Repository)> {
@@ -709,9 +742,10 @@ impl Listing {
         if let Some((_, own)) = own {
             return Some(own.clone());
         }
-        // Another repository of a GitLab or a Bitbucket is read and acted on
-        // through any checkout on that host, the selected project's first.
-        if !matches!(wanted_kind, "gitlab" | "bitbucket") {
+        // Another repository of a GitLab, a Bitbucket or an Origin is read and
+        // acted on through any checkout on that host, the selected project's
+        // first.
+        if !matches!(wanted_kind, "gitlab" | "bitbucket" | "cursor-origin") {
             return None;
         }
         let host = host?;
@@ -822,8 +856,27 @@ impl Listing {
         self.hold_entry(key, Some(about), answer);
     }
 
-    fn hold_entry(&self, key: String, about: Option<About>, value: Value) {
+    /// The same for an answer whose read began at `mark`: not held when the
+    /// pull request was forgotten meanwhile, since it may lack what was done.
+    pub(crate) fn hold_read(&self, key: String, about: About, mark: u64, answer: Value) {
         let mut cache = lock(&self.cache);
+        // Whoever forgets marks first and clears this cache then.
+        if self.mark(&about) == mark {
+            self.put(&mut cache, key, Some(about), answer);
+        }
+    }
+
+    fn hold_entry(&self, key: String, about: Option<About>, value: Value) {
+        self.put(&mut lock(&self.cache), key, about, value);
+    }
+
+    fn put(
+        &self,
+        cache: &mut IndexMap<String, Answered>,
+        key: String,
+        about: Option<About>,
+        value: Value,
+    ) {
         cache.shift_remove(&key);
         while cache.len() >= CACHE_CAPACITY {
             cache.shift_remove_index(0);
@@ -870,10 +923,11 @@ impl Listing {
             let number = input["number"].as_u64().unwrap_or_default();
             return self.gitlab_fingerprint(glab, &repository, number).await;
         }
-        // Forgejo's, Bitbucket's and Azure DevOps' are not read.
+        // Forgejo's, Bitbucket's, Azure DevOps' and Origin's are not read.
         if self.on_forgejo(input).await.is_some()
             || self.on_bitbucket(input).await.is_some()
             || self.on_azure(input).await.is_some()
+            || self.on_origin(input).await.is_some()
         {
             return Ok(None);
         }
@@ -940,12 +994,14 @@ impl Listing {
         let mut bucket = of("bitbucket");
         bucket.retain(|repository| served(&repository.host));
         let azures = of("azure-devops");
+        let origins = of("cursor-origin");
         let (supported, mut unimplemented) = partition(found);
         unimplemented.retain(|(host, kind, _)| match kind.as_str() {
             "gitlab" => self.glab.is_none(),
             "forgejo" => self.gt.is_none(),
             "bitbucket" => !served(host),
             "azure-devops" => self.azure.is_none(),
+            "cursor-origin" => self.origin.is_none(),
             _ => true,
         });
         let lab = match &self.glab {
@@ -978,6 +1034,14 @@ impl Listing {
             _ => AzureListed::default(),
         };
         let (azure, azure_failure) = (azure.listed, azure.failure);
+        let origin = match &self.origin {
+            Some(pages) if !origins.is_empty() => {
+                self.origin_list(pages, &origins, raw, input.limit, cursors.as_ref())
+                    .await
+            }
+            _ => OriginListed::default(),
+        };
+        let (origin, origin_failure) = (origin.listed, origin.failure);
 
         let mut hosts: Vec<&str> = Vec::new();
         for repository in &supported {
@@ -1058,7 +1122,11 @@ impl Listing {
         known.extend(azure.viewers);
         providers.extend(azure.providers);
         errors.extend(azure.errors);
-        if readable.is_empty() && !lab.read && !forge.read && !bucket.read && !azure.read {
+        known.extend(origin.viewers);
+        providers.extend(origin.providers);
+        errors.extend(origin.errors);
+        let elsewhere = lab.read || forge.read || bucket.read || azure.read || origin.read;
+        if readable.is_empty() && !elsewhere {
             let answer = json!({
                 "viewers": known,
                 "providers": providers,
@@ -1074,7 +1142,8 @@ impl Listing {
             // user for something.
             let of_bucket = bucket_failure
                 .map(|failure| unavailable(&failure, "list"))
-                .or_else(|| azure_failure.map(|it| crate::azure_page::unavailable(it, "list")));
+                .or_else(|| azure_failure.map(|it| crate::azure_page::unavailable(it, "list")))
+                .or_else(|| origin_failure.map(|it| crate::origin::unavailable(&it, "list")));
             let asks = |wire: &Value| wire["_tag"] == "PullRequestUnavailableError";
             let mut error = match (unusable, of_bucket) {
                 (Some(failure), _) => failure.wire(),
@@ -1124,11 +1193,17 @@ impl Listing {
         next.extend(forge.next);
         next.extend(bucket.next);
         next.extend(azure.next);
+        next.extend(origin.next);
         let mut entries = lab.entries;
         entries.extend(forge.entries);
         entries.extend(bucket.entries);
         entries.extend(azure.entries);
-        let mut truncated = lab.truncated || forge.truncated || bucket.truncated || azure.truncated;
+        entries.extend(origin.entries);
+        let mut truncated = lab.truncated
+            || forge.truncated
+            || bucket.truncated
+            || azure.truncated
+            || origin.truncated;
         for batch in batches {
             if let Some(cursor) = batch.next_cursor {
                 next.insert(batch.key, json!(cursor));

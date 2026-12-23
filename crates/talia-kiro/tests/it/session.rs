@@ -72,7 +72,7 @@ fn kiro() -> Agent {
     })
 }
 
-fn flavor() -> Kiro {
+pub(crate) fn flavor() -> Kiro {
     let instance = Instance::read(&Value::Null, &Default::default(), "/home/nobody".as_ref())
         .expect("the settings read");
     Kiro {

@@ -317,15 +317,19 @@ impl App {
         if row.heading.is_some() {
             return;
         }
-        let elsewhere = *row.server != *self.shown_server();
-        let Some(main) = self.main_mut() else {
+        if *row.server == *self.shown_server() {
+            if let Some(main) = self.main_mut() {
+                main.drop_thread(into, &row.thread);
+            }
+            return;
+        }
+        let there = self.server_screen(&row.server);
+        let title = there.and_then(|there| there.view.shell.thread(&row.thread));
+        let Some(title) = title.map(|thread| thread.title.clone()) else {
             return;
         };
-        if elsewhere {
-            let words = "A thread of another server cannot be added yet.";
-            main.notify(Notice::error("Failed to add the thread").text(words.to_owned()));
-        } else {
-            main.drop_thread(into, &row.thread);
+        if let Some(main) = self.main_mut() {
+            main.drop_foreign(into, &row.server, &row.thread, &title);
         }
     }
 
