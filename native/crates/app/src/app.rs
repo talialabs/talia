@@ -564,6 +564,7 @@ impl App {
                 main.apply_word_wrap(self.store.word_wrap());
                 main.load_issue_views(self.store.clone());
                 main.load_pull_views(self.store.clone());
+                main.load_pull_drafts(self.store.clone(), environment_id.clone());
                 let chosen = self.store.voice_choice(&session_of.environment_id);
                 let microphone = self.microphone.clone();
                 main.dictation =
@@ -902,6 +903,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     // After whatever changed: it looks for itself whether there is something to write.
     if let Some(main) = app.main_mut() {
         changed |= main.keep_unsent();
+        changed |= main.keep_pull_talk();
     }
     if changed {
         app.now = now;

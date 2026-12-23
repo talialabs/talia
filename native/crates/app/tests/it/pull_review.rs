@@ -6,9 +6,9 @@ use talia_native::app::App;
 use talia_native::app::notices::Kind;
 use talia_native::issues_scenes;
 use talia_native::pull_review_scenes::{talk_activity, talk_detail};
-use talia_native_client::{NOT_REACHED, Refusal};
+use talia_native_client::{NOT_CONNECTED, NOT_REACHED, Refusal, Store};
 
-use crate::pulls::{asked, press, row};
+use crate::pulls::{asked, press, row, says};
 use crate::window::main_of;
 use crate::{scene, settle};
 
@@ -29,6 +29,10 @@ fn button(action: &str, number: u64) -> String {
 
 fn told(runtime: &Runtime<App>) -> Vec<(Kind, String, Option<String>)> {
     main_of(runtime).notices_said()
+}
+
+fn newest(runtime: &Runtime<App>) -> (Kind, String, Option<String>) {
+    told(runtime).into_iter().next().expect("a notice")
 }
 
 /// A detail that may be merged.
@@ -101,7 +105,7 @@ fn a_quick_merge_reads_it_first_and_names_the_head_it_read() {
             text: "The connection broke.".to_owned(),
         }),
     );
-    let last = told(&runtime).pop().expect("a notice");
+    let last = newest(&runtime);
     assert_eq!(last.1, "No answer came; it may have been done");
 }
 
@@ -116,7 +120,7 @@ fn a_stack_is_not_merged_from_its_row() {
         Ok(json!({"entries": []})),
     );
     assert!(asked(&runtime, "pullRequests.runAction").is_empty());
-    let last = told(&runtime).pop().expect("a notice");
+    let last = newest(&runtime);
     assert_eq!(last.1, "Could not merge this pull request");
     assert_eq!(
         last.2.as_deref(),
@@ -207,10 +211,7 @@ fn an_approval_names_the_head_on_screen_and_goes_once() {
         ]
     );
     answered(&mut runtime, "pullRequests.submitReview", Ok(Value::Null));
-    assert_eq!(
-        told(&runtime).pop().expect("a notice").1,
-        "Review submitted"
-    );
+    assert_eq!(newest(&runtime).1, "Review submitted");
 }
 
 #[test]
@@ -222,10 +223,7 @@ fn words_stay_after_a_lost_answer_and_leave_once_the_host_has_them() {
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0]["body"], "Looks right");
     answered(&mut runtime, "pullRequests.comment", Err(lost()));
-    assert_eq!(
-        told(&runtime).pop().expect("a notice").1,
-        "No answer came; it may have been done"
-    );
+    assert_eq!(newest(&runtime).1, "No answer came; it may have been done");
     assert_eq!(main_of(&runtime).pull_draft().text, "Looks right");
     read_again(&mut runtime);
     reach(&mut runtime, "pull-send");
@@ -279,7 +277,7 @@ fn a_reaction_shows_at_once_and_is_taken_back_when_refused() {
         }),
     );
     assert_eq!(rocket(&runtime), 2);
-    let last = told(&runtime).pop().expect("a notice");
+    let last = newest(&runtime);
     assert_eq!(last.1, "The reaction could not be saved");
 }
 
@@ -338,4 +336,144 @@ fn a_head_that_was_not_shown_is_not_approved() {
     pushed(&mut runtime, "9999999aaaa");
     assert!(runtime.find("pull-load").is_none());
     assert_eq!(approved_head(&mut runtime), "9999999aaaa");
+}
+
+fn refused(text: &str) -> Refusal {
+    Refusal {
+        tag: "PullRequestOperationError".to_owned(),
+        text: text.to_owned(),
+    }
+}
+
+fn never_sent() -> Refusal {
+    Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: NOT_CONNECTED.to_owned(),
+    }
+}
+
+/// Goes to another pull request of the list.
+fn turn_to(runtime: &mut Runtime<App>, number: u64) {
+    press(runtime, &row(number));
+}
+
+#[test]
+fn a_refused_review_keeps_its_words_and_one_never_sent_says_so() {
+    let mut runtime = scene("pull-talk");
+    reach(&mut runtime, "pull-mode:request-changes");
+    typed(&mut runtime, "pull-draft", "Not yet");
+    reach(&mut runtime, "pull-send");
+    let why = refused("Can not request changes on your own pull request.");
+    answered(&mut runtime, "pullRequests.submitReview", Err(why));
+    let notice = newest(&runtime);
+    assert_eq!(notice.1, "The review could not be submitted");
+    assert!(notice.2.expect("why").contains("your own pull request"));
+    assert_eq!(main_of(&runtime).pull_draft().text, "Not yet");
+    read_again(&mut runtime);
+    reach(&mut runtime, "pull-send");
+    answered(&mut runtime, "pullRequests.submitReview", Err(never_sent()));
+    let notice = newest(&runtime);
+    let why = notice.2.expect("why");
+    assert!(why.ends_with("Nothing was sent."), "{why}");
+    // After one that was taken the composer is back at a comment.
+    reach(&mut runtime, "pull-send");
+    answered(&mut runtime, "pullRequests.submitReview", Ok(Value::Null));
+    assert_eq!(main_of(&runtime).pull_mode(), Some("comment"));
+}
+
+#[test]
+fn an_answer_after_the_page_changed_leaves_the_other_page_alone() {
+    let mut runtime = scene("pull-talk");
+    typed(&mut runtime, "pull-draft", "For this one");
+    reach(&mut runtime, "pull-send");
+    turn_to(&mut runtime, 42);
+    answered(&mut runtime, "pullRequests.comment", Err(lost()));
+    let notice = newest(&runtime);
+    assert!(notice.2.expect("which").starts_with("#44:"));
+    assert_eq!(main_of(&runtime).pull_draft().text, "");
+    // A press drawn for the page that was left does nothing.
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.send_pull_review("p1:github.com/Harbour/Lighthouse#44", "comment", None);
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, "pullRequests.comment").len(), 1);
+    turn_to(&mut runtime, 44);
+    assert_eq!(main_of(&runtime).pull_draft().text, "For this one");
+}
+
+#[test]
+fn a_lost_reply_resolving_or_reaction_is_not_said_to_have_failed() {
+    let mut runtime = scene("pull-talk");
+    let unsure = "No answer came; it may have been done";
+    reach(&mut runtime, "pull-reply:t1");
+    typed(&mut runtime, "pull-reply", "  Soon.  ");
+    reach(&mut runtime, "pull-reply-send");
+    assert_eq!(
+        asked(&runtime, "pullRequests.replyToThread")[0]["body"],
+        "Soon."
+    );
+    answered(&mut runtime, "pullRequests.replyToThread", Err(lost()));
+    assert_eq!(newest(&runtime).1, unsure);
+    assert!(runtime.find("pull-reply").is_some());
+    // A read of the conversation that fails leaves it and the reply where they are.
+    answered(&mut runtime, "pullRequests.invalidate", Ok(Value::Null));
+    answered(&mut runtime, "pullRequests.detail", Ok(talk_detail()));
+    answered(
+        &mut runtime,
+        "pullRequests.activity",
+        Err(refused("Try later.")),
+    );
+    assert!(runtime.find("pull-reply").is_some());
+    assert!(says(&runtime, "Try later."));
+    reach(&mut runtime, "pull-resolve:t1");
+    let gateway = refused("GitHub returned HTTP 502.");
+    answered(
+        &mut runtime,
+        "pullRequests.setThreadResolution",
+        Err(gateway),
+    );
+    assert_eq!(newest(&runtime).1, unsure);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let page = "p1:github.com/Harbour/Lighthouse#44";
+    main.react_to_pull(page, "", "heart", true);
+    settle(&mut runtime);
+    answered(&mut runtime, "pullRequests.setReaction", Err(lost()));
+    assert_eq!(newest(&runtime).1, unsure);
+}
+
+#[test]
+fn without_the_right_to_write_nothing_that_writes_is_offered() {
+    let mut runtime = scene("pull-talk");
+    assert!(runtime.find("pull-send").is_some());
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.note_pull_session(&json!({"authenticated": true,
+        "permissions": ["orchestration:read"]}));
+    settle(&mut runtime);
+    for key in [
+        "pull-send",
+        "pull-draft",
+        "pull-reply:t1",
+        "pull-resolve:t1",
+    ] {
+        assert!(runtime.find(key).is_none(), "{key}");
+    }
+    speed(&mut runtime, true);
+    assert!(runtime.find(&button("merge", 44)).is_none());
+}
+
+#[test]
+fn what_was_written_is_there_after_a_quit() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let load = |runtime: &mut Runtime<App>| {
+        let store = Store::new(folder.path().to_owned());
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.load_pull_drafts(store, "env".to_owned());
+        settle(runtime);
+    };
+    let mut runtime = scene("pull-talk");
+    load(&mut runtime);
+    typed(&mut runtime, "pull-draft", "Half a thought");
+    drop(runtime);
+    let mut runtime = scene("pull-talk");
+    load(&mut runtime);
+    assert_eq!(main_of(&runtime).pull_draft().text, "Half a thought");
 }

@@ -56,10 +56,11 @@ pub(crate) fn reactions(
     if shown.is_empty() && !can {
         return None;
     }
+    let page = main.pull_key()?;
     let how = Reacting {
-        id: "pull",
+        id: &page,
         open: main.pull_reacting(),
-        react: |main, _, subject, content, wanted| main.react_to_pull(subject, content, wanted),
+        react: Main::react_to_pull,
         toggle: Main::toggle_pull_reactions,
         close: Main::close_pull_reactions,
     };
@@ -78,7 +79,7 @@ fn remark(look: &Look, main: &Main, detail: &Detail, one: &Remark, key: &str) ->
     } else {
         one.kind.as_str()
     };
-    let can = pull_talk::can_react(detail, kind) && !one.id.is_empty();
+    let can = pull_talk::can_react(detail, kind) && !one.id.is_empty() && main.pull_may_write();
     col()
         .key(format!("comment:{key}"))
         .gap(4.0)
@@ -103,6 +104,10 @@ fn remark(look: &Look, main: &Main, detail: &Detail, one: &Remark, key: &str) ->
                 .then(|| markdown(look, format!("comment-body:{key}"), &one.body)),
         )
         .children(reactions(look, main, &one.id, &one.reactions, can))
+}
+
+fn reply(page: String, thread: String) -> impl Fn(&mut App, &mut Tx) {
+    move |app: &mut App, _: &mut Tx| act(app, |main| main.send_pull_reply(&page, &thread))
 }
 
 fn small_button(look: &Look, key: String, words: &str, busy: bool) -> El {
@@ -179,9 +184,11 @@ fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) -> El {
         .map(|(index, comment)| remark(look, main, detail, comment, &format!("{id}:{index}")));
     let left_out = one.count.saturating_sub(one.comments.len() as u64);
     let busy = main.pull_thread_busy(&id);
-    let replying = main.pull_replying() == Some(id.as_str());
+    let page = main.pull_key().unwrap_or_default();
+    let may = main.pull_may_write();
+    let replying = may && main.pull_replying() == Some(id.as_str());
     let mut actions = row().gap(6.0).items_center();
-    if pull_talk::can_reply(detail) {
+    if may && pull_talk::can_reply(detail) {
         let toggled = id.clone();
         let words = if replying { "Cancel reply" } else { "Reply" };
         actions = actions.child(
@@ -192,13 +199,15 @@ fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) -> El {
             ),
         );
     }
-    if pull_talk::can_resolve(detail, one) {
+    if may && pull_talk::can_resolve(detail, one) {
         let words = if one.resolved { "Unresolve" } else { "Resolve" };
         let resolved = !one.resolved;
-        let asked = id.clone();
+        let (asked, on) = (id.clone(), page.clone());
         actions = actions.child(
             small_button(look, format!("pull-resolve:{id}"), words, busy).on_press(
-                move |app: &mut App| act(app, |main| main.resolve_pull_thread(&asked, resolved)),
+                move |app: &mut App| {
+                    act(app, |main| main.resolve_pull_thread(&on, &asked, resolved));
+                },
             ),
         );
     }
@@ -212,13 +221,16 @@ fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) -> El {
             .return_inserts_newline(true)
             .disabled(busy)
             .on_edit(reply_field)
-            .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::send_pull_reply))
+            .on_submit(reply(page.clone(), id.clone()))
             .build(&look.kit)
             .key(REPLY);
         let send = Button::new(if busy { "Sending..." } else { "Send reply" })
             .variant(ButtonVariant::Contrast)
             .disabled(busy || main.pull_reply().text.trim().is_empty())
-            .on_press(|app: &mut App| act(app, Main::send_pull_reply))
+            .on_press({
+                let (page, thread) = (page.clone(), id.clone());
+                move |app: &mut App| act(app, |main| main.send_pull_reply(&page, &thread))
+            })
             .build(&look.kit)
             .key("pull-reply-send");
         col()
@@ -236,13 +248,19 @@ fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) -> El {
 
 pub(crate) fn conversation(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
     let title = heading(look, "Conversation");
-    let body = match (&page.talk, &page.said_error) {
-        (_, Some(error)) => col().child(quiet(look, error.clone()).color(look.failed)),
-        (None, None) => col().child(waiting(look, "Loading comments…")),
-        (Some(talk), None) if talk.items.is_empty() => {
+    // A read that failed leaves what was read before, with why above it.
+    let error = page.said_error.as_ref().map(|error| {
+        quiet(look, error.clone())
+            .color(look.failed)
+            .key("pull-said-error")
+    });
+    let body = match &page.talk {
+        None if error.is_some() => col(),
+        None => col().child(waiting(look, "Loading comments…")),
+        Some(talk) if talk.items.is_empty() => {
             col().child(quiet(look, "No comments yet.".to_owned()))
         }
-        (Some(talk), None) => col().gap(10.0).children(talk.items.iter().enumerate().map(
+        Some(talk) => col().gap(10.0).children(talk.items.iter().enumerate().map(
             |(index, item)| match item {
                 Item::Comment(one) => {
                     let key = if one.id.is_empty() {
@@ -256,7 +274,11 @@ pub(crate) fn conversation(look: &Look, main: &Main, page: &Page, detail: &Detai
             },
         )),
     };
-    card(look).key("pull-conversation").child(title).child(body)
+    card(look)
+        .key("pull-conversation")
+        .child(title)
+        .children(error)
+        .child(body.key("pull-said"))
 }
 
 fn words(mode: &str) -> &'static str {
@@ -269,7 +291,17 @@ fn words(mode: &str) -> &'static str {
 
 /// Where a comment or a review is written; nothing where neither can be.
 pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
-    let mode = main.pull_mode()?;
+    let mode = main.pull_mode().filter(|_| main.pull_may_write())?;
+    let page = main.pull_key()?;
+    let head = main.pull_page()?.seen_head().map(str::to_owned);
+    let send_with = move || {
+        let (page, head) = (page.clone(), head.clone());
+        move |app: &mut App| {
+            act(app, |main| {
+                main.send_pull_review(&page, mode, head.as_deref())
+            });
+        }
+    };
     let offered = pull_talk::modes(detail);
     let busy = main.pull_sending();
     let choices = (offered.len() > 1).then(|| {
@@ -312,7 +344,10 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
         .return_inserts_newline(true)
         .disabled(busy)
         .on_edit(draft_field)
-        .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::send_pull_review))
+        .on_submit({
+            let send = send_with();
+            move |app: &mut App, _: &mut Tx| send(app)
+        })
         .build(&look.kit)
         .key(DRAFT);
     let advisory = (mode == "approve" && detail.viewer_permissions.approval_advisory == Some(true))
@@ -334,7 +369,7 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
     })
     .variant(ButtonVariant::Contrast)
     .disabled(busy || !pull_talk::can_send(mode, &main.pull_draft().text))
-    .on_press(|app: &mut App| act(app, Main::send_pull_review))
+    .on_press(send_with())
     .build(&look.kit)
     .key("pull-send");
     Some(

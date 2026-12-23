@@ -1,7 +1,7 @@
 //! What is written on a pull request's page: reviews and comments, replies, resolving and
 //! reactions.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
 
 use rune::TextEdit;
@@ -9,7 +9,7 @@ use serde_json::Value;
 use talia_native_client::commits::refusal_words;
 use talia_native_client::pull_talk;
 use talia_native_client::reactions::{self, Reaction};
-use talia_native_client::{Call, NOT_REACHED, Refusal, pull_review};
+use talia_native_client::{Call, Refusal, Store, pull_review};
 
 use super::Main;
 use super::commits::pulls::Shown;
@@ -54,15 +54,19 @@ pub struct State {
     sending: HashMap<(String, Slot), u64>,
     /// By page and subject ("" for the description).
     pressed: HashMap<(String, String), Vec<Pressed>>,
-    /// The "add a reaction" menu that is open, by its button's key.
-    reacting: Option<String>,
+    /// The "add a reaction" menu that is open: its page and its button's key.
+    reacting: Option<(String, String)>,
+    store: Option<Store>,
+    environment: String,
+    /// The drafts as they were last written.
+    kept: BTreeMap<String, String>,
     tries: u64,
 }
 
 impl State {
     pub(super) fn take_over(&mut self, old: Self) {
         self.modes = old.modes;
-        self.drafts = old.drafts;
+        self.drafts.extend(old.drafts);
         self.replies = old.replies;
         self.replying = old.replying;
         self.unfolded = old.unfolded;
@@ -90,6 +94,57 @@ struct Write {
 impl Main {
     fn talk_key(&self) -> Option<String> {
         self.shown_pull().map(|shown| shown.key)
+    }
+
+    /// The key of the page that is shown, for a press on what is drawn of it.
+    #[must_use]
+    pub(crate) fn pull_key(&self) -> Option<String> {
+        self.talk_key()
+    }
+
+    /// Whether what was drawn for this page is still what a press on it means.
+    fn talk_on(&self, page: &str) -> bool {
+        self.pull_may_write() && self.talk_key().as_deref() == Some(page)
+    }
+
+    /// Takes up what was being written the last time.
+    pub fn load_pull_drafts(&mut self, store: Store, environment: String) {
+        self.pull_talk.kept = store.pull_drafts(&environment);
+        for (page, words) in &self.pull_talk.kept {
+            let draft = TextEdit::new(words.as_str());
+            self.pull_talk.drafts.insert(page.clone(), draft);
+        }
+        self.pull_talk.environment = environment;
+        self.pull_talk.store = Some(store);
+    }
+
+    /// Writes down the drafts where they changed, and closes a reaction menu of a page that is
+    /// no longer shown.
+    pub(crate) fn keep_pull_talk(&mut self) -> bool {
+        let shown = self.talk_key();
+        let left = { self.pull_talk.reacting.as_ref() }
+            .is_some_and(|(page, _)| Some(page) != shown.as_ref());
+        if left {
+            self.pull_talk.reacting = None;
+        }
+        let held = &mut self.pull_talk;
+        let written = { held.drafts.iter() }
+            .filter(|(_, draft)| !draft.text.trim().is_empty())
+            .map(|(page, draft)| (page.as_str(), draft.text.as_str()));
+        let same = written.clone().count() == held.kept.len()
+            && written
+                .clone()
+                .all(|(page, words)| held.kept.get(page).is_some_and(|kept| kept == words));
+        if !same {
+            held.kept = written
+                .map(|(page, words)| (page.to_owned(), words.to_owned()))
+                .collect();
+            if let Some(store) = &held.store {
+                // Losing it costs the drafts at the next start.
+                let _ = store.keep_pull_drafts(&held.environment, &held.kept);
+            }
+        }
+        left
     }
 
     /// The chosen one of the composer's verdicts, else the first offered.
@@ -251,7 +306,7 @@ impl Main {
         let words = refusal_words(refusal);
         let notice = if refusal.never_sent() {
             Notice::error(failed).text(format!("#{number}: {words} Nothing was sent."))
-        } else if refusal.tag == NOT_REACHED || words.starts_with("Could not reach") {
+        } else if pull_review::unsure(refusal) {
             Notice::error("No answer came; it may have been done")
                 .text(format!("#{number}: look at it before sending again."))
         } else {
@@ -261,8 +316,12 @@ impl Main {
         self.notify(notice);
     }
 
-    /// Sends the composer's words as the chosen one of its verdicts.
-    pub fn send_pull_review(&mut self) {
+    /// Sends the composer's words as the chosen one of its verdicts. `page`, `mode` and `head`
+    /// are those of what was pressed: nothing goes where the screen has moved on.
+    pub fn send_pull_review(&mut self, page: &str, mode: &str, head: Option<&str>) {
+        if !self.talk_on(page) || self.pull_mode() != Some(mode) {
+            return;
+        }
         let Some(mode) = self.pull_mode() else { return };
         let body = self.pull_draft().text.clone();
         let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {
@@ -273,8 +332,7 @@ impl Main {
         }
         // A plain remark where one can be made, else a review that only comments.
         let plain = mode == "comment" && pull_talk::can_comment(detail);
-        let page = self.pull_page();
-        let head = page.and_then(|page| page.seen_head()).map(str::to_owned);
+        let head = head.map(str::to_owned);
         let (failed, hint) = if plain {
             (
                 "Could not post the comment",
@@ -310,15 +368,18 @@ impl Main {
                 draft.replace_text(String::new());
             }
             if !plain {
+                // After a verdict the composer is back at a comment.
+                main.pull_talk.modes.remove(&key);
                 main.notify(Notice::success(pull_talk::sent_words(mode)));
             }
         });
     }
 
-    pub fn send_pull_reply(&mut self) {
-        let Some(thread) = self.pull_replying().map(str::to_owned) else {
+    pub fn send_pull_reply(&mut self, page: &str, thread: &str) {
+        if !self.talk_on(page) || self.pull_replying() != Some(thread) {
             return;
-        };
+        }
+        let thread = thread.to_owned();
         let body = self.pull_reply().text.clone();
         if body.trim().is_empty() {
             return;
@@ -346,7 +407,10 @@ impl Main {
         });
     }
 
-    pub fn resolve_pull_thread(&mut self, thread: &str, resolved: bool) {
+    pub fn resolve_pull_thread(&mut self, page: &str, thread: &str, resolved: bool) {
+        if !self.talk_on(page) {
+            return;
+        }
         let slot = Slot::Thread(thread.to_owned());
         let failed = "The conversation could not be updated";
         let Some(write) = self.talk_start(slot, failed, "The host refused it.") else {
@@ -373,20 +437,31 @@ impl Main {
 
     #[must_use]
     pub fn pull_reacting(&self) -> Option<&str> {
-        self.pull_talk.reacting.as_deref()
+        let (page, menu) = self.pull_talk.reacting.as_ref()?;
+        (self.talk_key().as_ref() == Some(page)).then_some(menu.as_str())
     }
 
     pub fn toggle_pull_reactions(&mut self, menu: &str) {
-        let open = self.pull_talk.reacting.as_deref() == Some(menu);
-        self.pull_talk.reacting = (!open).then(|| menu.to_owned());
+        let open = self.pull_reacting() == Some(menu);
+        let page = self.talk_key().filter(|_| !open);
+        self.pull_talk.reacting = page.map(|page| (page, menu.to_owned()));
     }
 
     pub fn close_pull_reactions(&mut self) {
         self.pull_talk.reacting = None;
     }
 
-    pub fn react_to_pull(&mut self, subject: &str, content: &'static str, wanted: bool) {
+    pub fn react_to_pull(
+        &mut self,
+        page: &str,
+        subject: &str,
+        content: &'static str,
+        wanted: bool,
+    ) {
         self.pull_talk.reacting = None;
+        if !self.talk_on(page) {
+            return;
+        }
         let Some(shown) = self.shown_pull() else {
             return;
         };

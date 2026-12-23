@@ -223,7 +223,7 @@ fn loaded(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
             markdown(look, "pull-body".to_owned(), &detail.body)
         })
         .children(page.talk.as_ref().and_then(|talk| {
-            let can = detail.capabilities.reactions == Some(true);
+            let can = detail.capabilities.reactions == Some(true) && main.pull_may_write();
             crate::pull_talk_view::reactions(look, main, "", &talk.reactions, can)
         }));
 

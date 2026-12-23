@@ -10,7 +10,7 @@ use talia_native_client::commits::refusal_words;
 use talia_native_client::pull_list::Entry;
 use talia_native_client::pull_talk::{self, Talk};
 use talia_native_client::time::Millis;
-use talia_native_client::{Call, NOT_REACHED, Refusal};
+use talia_native_client::{Call, NOT_REACHED, Refusal, pull_review};
 
 use super::super::Main;
 use super::super::pages::Page as Open;
@@ -364,6 +364,7 @@ impl Main {
 
     /// Reads the shown pull request, unless it is read or being read.
     pub fn load_shown_pull(&mut self) {
+        self.check_pull_session();
         let Some(shown) = self.shown_pull() else {
             return;
         };
@@ -546,9 +547,11 @@ impl Main {
             }
         };
         let open = detail.state == "open";
-        if page.seen_head.is_none() {
-            page.seen_head.clone_from(&detail.head_sha);
-        }
+        // What was on the page before this read is what was shown.
+        let shown_head = page.detail.as_ref().and_then(|one| one.head_sha.clone());
+        page.seen_head = { page.seen_head.take() }
+            .or(shown_head)
+            .or_else(|| detail.head_sha.clone());
         let report = std::mem::take(&mut page.report);
         let stacked = detail.may_be_stacked();
         let holds = match &then {
@@ -728,9 +731,9 @@ impl Main {
                 Err(refusal) => refusal,
             };
             let words = refusal_words(&refusal);
-            // Of the server's words for a host that did not answer in time: the merge may have
-            // arrived there all the same.
-            let unanswered = words.starts_with("Could not reach GitHub");
+            // No answer, or the server's words for a host that did not answer in time: the
+            // merge may have arrived there all the same.
+            let unanswered = pull_review::unsure(&refusal);
             main.notify(Notice::error(if refusal.never_sent() {
                 not_merged(number, &words)
             } else if refusal.tag == NOT_REACHED {
