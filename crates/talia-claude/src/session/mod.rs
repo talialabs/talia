@@ -7,6 +7,7 @@
 
 mod apps;
 mod change;
+mod compaction;
 mod fork;
 mod history;
 mod offered;
@@ -84,6 +85,8 @@ struct Live {
     results: watch::Sender<u64>,
     /// Cancelled when it is gone and its lines are handled.
     closed: CancellationToken,
+    /// What a compaction in the background needs of it.
+    copies: compaction::Source,
 }
 
 struct State {
@@ -275,11 +278,17 @@ impl Shared {
         self: &Arc<Self>,
         change: impl FnOnce(&mut State, Timestamp) -> Result<(Step, T), E>,
     ) -> Result<T, E> {
+        let wanted = self.compacts_in_background();
+        let mut reads = Vec::new();
         let (actions, value) = {
             let mut state = self.lock();
             let now = self.adapter.host.env.now();
             let (step, value) = change(&mut state, now)?;
             for event in step.events {
+                let process = state.live.as_ref().map(|live| live.process);
+                if let Some(read) = state.note_usage(&event, wanted, &self.adapter) {
+                    reads.extend(process.map(|process| (process, read)));
+                }
                 if let AdapterEvent::TurnTerminal { turn, .. } = &event {
                     self.adapter.turn_ended(turn);
                 }
@@ -292,6 +301,9 @@ impl Shared {
         };
         self.changed.notify_one();
         self.moved.send_replace(());
+        for (process, read) in reads {
+            self.read_threshold(process, read);
+        }
         for action in actions {
             self.act(action);
         }
@@ -366,7 +378,12 @@ impl Shared {
                 });
             }
             Action::SteerWaits { process } => self.move_calls_for_steer(process),
-            Action::TurnSettled { process, .. } => {
+            Action::TurnSettled {
+                process,
+                turn,
+                completed,
+            } => {
+                self.with_live(process, |live| live.copies.settled(&turn, completed));
                 let waits = self.lock().live.as_ref().is_some_and(|live| {
                     live.process == process && live.pending_selection.is_some()
                 });
@@ -593,6 +610,7 @@ impl Shared {
                 live.observe(message);
                 live.prompt_suggestions
             });
+            state.note_compaction(message, &self.adapter);
             match suggested {
                 Some(suggested) if asked && wanted => {
                     state

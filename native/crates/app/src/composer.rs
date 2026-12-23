@@ -1,10 +1,11 @@
 //! The message field. While a turn runs, a message goes into it; the round button then stops it
 //! unless there is something to send.
 
-use rune::{El, FileDialogOptions, Key, KeyEvent, Tx, col, el, icon, row, text};
+use rune::{El, FileDialogOptions, Key, KeyEvent, PointerPress, Tx, col, el, icon, row, text};
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::places::clones::ProjectClone;
+use talia_native_client::quotes;
 use talia_native_client::thread::Queued;
 
 use talia_native_client::requests::Reply;
@@ -38,12 +39,22 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         })
         .on_key_preview(key)
         .on_input_selection(typed)
+        // A quoted answer is a chip in the field.
+        .pill_icon(|_| Some(&icons::QUOTE))
+        .pill_colors(look.link.alpha(0.0), Some(look.link))
+        .pill_copy_text(|link| Some(link.to_owned()))
         .on_submit(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.send(tx);
             }
         })
         .build(&look.kit)
+        .on_pill_press(|app: &mut App, link, press: PointerPress, _| {
+            if let Some(main) = app.main_mut() {
+                main.open_comment(link, [press.x, press.y]);
+            }
+            true
+        })
         .key(FIELD);
     let notice = main.notice.as_ref().map(|notice| {
         row()
@@ -110,6 +121,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
 fn typed(app: &mut App, _: &mut Tx) {
     let now = app.time();
     if let Some(main) = app.main_mut() {
+        main.chips_for_links();
         main.typed(now);
     }
 }
@@ -177,7 +189,8 @@ fn queued(look: &Look, one: &Queued, running: bool) -> El {
                 }
             })
     };
-    let words = one.text.lines().next().unwrap_or_default();
+    let words = quotes::labelled(&one.text);
+    let words = words.lines().next().unwrap_or_default();
     let words = match (words, one.attachments) {
         ("", pictures) => format!("{pictures} pictures"),
         (words, _) => words.to_owned(),
