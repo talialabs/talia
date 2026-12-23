@@ -18,6 +18,17 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
   Removing a model keeps other readings waiting until its files are gone.
 - The settings routes (acceleration, unload timeout, select, remove) and the cloud keys, which are
   written through `talia_kernel::SettingsWriter` into the secret files.
+- Graphics devices: upstream's discovery runs in a process of its own once the dictation engine is
+  installed, is kept, and after a failure is tried again a minute later. One can be chosen, and
+  `benchmarkTier` says where `auto` comes to.
+- M4A for a model here is decoded by the `ffmpeg` on `PATH`, with upstream's arguments and limits
+  (`m4a.rs`); `voiceM4a` is `decode` with one and `passthrough` without.
+- English dictation is tidied by Hex's cleanup tagger 3 (`cleanup.rs`): upstream's own code over
+  `onnxruntime-node` in a process of its own. The model and the runtime are fetched in the
+  background at the first such dictation; until then, and when it is late (1 s) or fails, the
+  list of filler words does it. It is let go with the speech model.
+- Words for formulas (`math.rs`, `synthesis/math`): upstream's own code over KaTeX and Speech Rule
+  Engine, whose packages are fetched at the first formula.
 - `/ws/voice` (`live.rs`, `socket.rs`): live dictation on the same worker.
 - Models on this machine (`store.rs`, `slot.rs`, `local.rs`): download with progress, pause, go
   on, remove and link. A file is used only when its SHA-256 is the catalog's. A linked model is a
@@ -52,13 +63,13 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
 
 ## What is missing
 
-- Nothing local was ever tried with a real model: neither the real audio.cpp library nor, on
+- Reading aloud was never tried with a real model: neither the real audio.cpp library nor, on
   macOS or arm64, anything at all. The tests stand a made-up library behind upstream's binding.
-- Graphics devices are not listed, so none can be chosen; `auto` may still use one.
-- M4A is not decoded, so a model on this machine refuses it (`invalid_audio`).
-- English filler words are removed by the word list; upstream has a tagger model as well.
-- Words for formulas: `synthesis/math` answers `null` for each (KaTeX and Speech Rule Engine are
-  JavaScript). The web app says formulas itself; only clients that cannot would ask.
+  Dictation and the graphics device list were not tried with a real engine either.
+- The tagger was compared with upstream's once by hand with the real model and runtime on linux
+  x64 (the same texts); the tests use a made-up model. macOS x64 has no tagger: `onnxruntime-node`
+  has no binary for it, so the word list does it there.
+- Formula words were compared once by hand with the real packages; the tests use made-up ones.
 
 ## What is downloaded
 
@@ -74,13 +85,18 @@ Sizes are bytes.
 | koffi | registry.npmjs.org `koffi` | 3.3.6 | same | MIT | 304,300 | 304,300 | 304,300 | 304,300 |
 | koffi's binary | registry.npmjs.org `@koromix/koffi-…` | 3.3.6 | same | MIT | 608,658 | 605,117 | 411,208 | 455,879 |
 | audio.cpp | github.com/pingdotgg/audio.cpp releases | t3-2026.11.30 | SHA-256 of upstream's `runtime.ts` | Apache-2.0; espeak-ng in it is GPL-3.0 | 49,079,881 | 42,474,999 | 16,899,419 | 18,015,764 |
+| Tagger's runtime | registry.npmjs.org `onnxruntime-node`, `-common` | 1.31.1 | SHA-512 of upstream's lockfile | MIT | 115,463,633 | 115,463,633 | 115,463,633 | none |
+| Tagger 3 | github.com/anomalyco/hex releases | `model-cleanup-tagger-3` | SHA-256 of upstream's `CleanupTagger.ts` | MIT; weights Apache-2.0 | 26,975,342 | 26,975,342 | 26,975,342 | none |
+| Formula packages | registry.npmjs.org `katex`, `speech-rule-engine` and its three | 0.18.10, 4.1.5 | SHA-512 of upstream's lockfile | MIT; the engine Apache-2.0 | 2,520,949 | 2,520,949 | 2,520,949 | 2,520,949 |
 | Models, Silero, aligner | huggingface.co | upstream's revision | upstream's SHA-256 | each model's own; the aligner is CC BY-NC 4.0 | per model | | | |
 
 The engine of dictation is 23.9 MB (linux x64), 19.5 MB (linux arm64), 3.7 MB (macOS arm64) or
 2.8 MB (macOS x64), and the engine of reading aloud 50.0 MB, 43.4 MB, 17.6 MB or 18.8 MB; each is
 fetched with the first model that needs it and counted in its progress. Upstream ships `koffi` with
 its server, so its download sizes for reading are smaller by the two `koffi` rows. Node.js 22 or newer
-is not downloaded: the person installs it or names it with `TALIA_NODE`. An engine's folder has a
+is not downloaded, and neither is `ffmpeg`: the person installs them (Node.js may be named with
+`TALIA_NODE`). Upstream ships the tagger's runtime and the formula packages with its server. Of
+`onnxruntime-node` only this machine's binary is unpacked. An engine's folder has a
 digest of its pins in its name, so a new pin is a new folder, and it counts only once all of it
 is on disk.
 
@@ -89,9 +105,8 @@ Left as they are:
 - A killed server's speech process ends only after the native call it is in (as upstream).
 - A local reading has no limit of its own (as upstream): audio that does not end is kept in memory
   and other readings and removing the model wait; native calls have no time limit.
-
 - The linux builds need glibc 2.28 or newer. Reading checks it as upstream does (the version Node
-  reports) and says so; dictation does not check.
+  reports) and says so; dictation does not check (as upstream).
 - A linked file that was checked is known again by its size, times (change time too) and inode, not
   hashed each time.
 
@@ -106,4 +121,3 @@ Left as they are:
 - The encoder is not upstream's LAME: its delay is 1057 samples against 1105, so encoded audio
   differs in bytes and by milliseconds in length (word times of local reading are 48 samples
   earlier than upstream's). Passed-through MP3 is the same byte for byte.
-- `voiceM4a` is `passthrough` here: there is no decoder, so M4A only goes on to providers.
