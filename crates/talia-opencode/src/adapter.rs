@@ -60,6 +60,12 @@ pub(crate) struct Instance {
 }
 
 impl Instance {
+    /// The version the last check found.
+    pub fn probed_version(&self) -> Option<String> {
+        let probed = self.probed.lock().unwrap_or_else(PoisonError::into_inner);
+        probed.clone()
+    }
+
     /// Whether the last check found an OpenCode 2.
     pub fn is_second(&self) -> bool {
         let probed = self.probed.lock().unwrap_or_else(PoisonError::into_inner);

@@ -8,3 +8,4 @@
 
 mod compaction;
 mod fake;
+mod texts;
