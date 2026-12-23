@@ -349,6 +349,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("site-icons", |app| favicons_scenes::sites(app, false)),
     ("links", |app| links_scenes::answered(app, false)),
     ("links-dark", |app| links_scenes::answered(app, true)),
+    ("links-icons", |app| links_scenes::icons(app, false)),
+    ("links-icons-dark", |app| links_scenes::icons(app, true)),
     ("links-pull", |app| links_scenes::pull(app, false)),
     ("links-comment", |app| links_scenes::comment(app, false)),
     ("links-commit", |app| links_scenes::commit(app, true)),
@@ -440,6 +442,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("source-control", |app| trackers_scenes::page(app, false)),
     ("source-control-dark", |app| {
         trackers_scenes::page(app, true)
+    }),
+    ("source-control-accounts", |app| {
+        trackers_scenes::rules(app, false)
+    }),
+    ("source-control-teams", |app| {
+        trackers_scenes::bindings(app, false)
     }),
     ("source-control-token", |app| {
         trackers_scenes::host(app, false)
