@@ -69,6 +69,7 @@ pub mod pull_query;
 pub mod quotes;
 pub mod reactions;
 pub mod read_aloud;
+pub mod releases;
 pub mod requests;
 pub mod retry;
 pub mod review;

@@ -68,8 +68,47 @@ async fn ask_within(
         .header("x-t3-orchestration-protocol", PROTOCOL)
         .body(Full::new(body))
         .map_err(|error| failed(&error))?;
+    let (status, body) = send_one(patience, origin, &url, trust, request, LARGEST_ANSWER).await?;
+    match status {
+        _ if status.is_success() => Ok(body),
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(HttpError::SignInRefused),
+        _ => Err(HttpError::Status(status)),
+    }
+}
+
+/// A `GET` that needs no sign-in and tells nothing of whoever asks: only `agent` goes with it.
+/// An answer of more than `largest` bytes is not read, and nobody is followed elsewhere.
+pub(crate) async fn public(
+    url: &Url,
+    trust: &Trust,
+    agent: &str,
+    largest: usize,
+) -> Result<(StatusCode, Bytes), HttpError> {
+    let at = url.as_str();
+    let request = Request::builder()
+        .uri(&url[url::Position::BeforePath..url::Position::AfterQuery])
+        .header(header::HOST, url.authority())
+        .header(header::USER_AGENT, agent)
+        .header(header::ACCEPT, "application/json")
+        .body(Full::new(Bytes::new()))
+        .map_err(|error| HttpError::Unreachable(at.to_owned(), error.to_string()))?;
+    send_one(PATIENCE, at, url, trust, request, largest).await
+}
+
+/// One request on a connection of its own, and its whole answer.
+async fn send_one(
+    patience: Duration,
+    origin: &str,
+    url: &Url,
+    trust: &Trust,
+    request: Request<Full<Bytes>>,
+    largest: usize,
+) -> Result<(StatusCode, Bytes), HttpError> {
+    let failed = |error: &dyn std::fmt::Display| {
+        HttpError::Unreachable(origin.to_owned(), error.to_string())
+    };
     let answer = async {
-        let socket = transport::open(&url, trust)
+        let socket = transport::open(url, trust)
             .await
             .map_err(|error| failed(&error))?;
         let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(socket))
@@ -82,16 +121,12 @@ async fn ask_within(
             .await
             .map_err(|error| failed(&error))?;
         let status = answer.status();
-        let body = Limited::new(answer.into_body(), LARGEST_ANSWER)
+        let body = Limited::new(answer.into_body(), largest)
             .collect()
             .await
             .map_err(|error| HttpError::Unreadable(error.to_string()))?
             .to_bytes();
-        match status {
-            _ if status.is_success() => Ok(body),
-            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(HttpError::SignInRefused),
-            _ => Err(HttpError::Status(status)),
-        }
+        Ok((status, body))
     };
     tokio::time::timeout(patience, answer)
         .await
