@@ -19,6 +19,7 @@ use crate::outbox;
 use crate::publish::Delivery;
 use crate::receipts::{self, Found};
 use crate::rewrite;
+use crate::runs;
 use crate::{Log, Shared};
 
 fn write_error(event_count: usize) -> impl FnOnce(Failure) -> SinkError {
@@ -36,6 +37,8 @@ struct Announcement {
     lanes: Vec<Lane>,
     effects: usize,
     events: Vec<Delivery>,
+    /// Runs these events ended, for the metrics.
+    ended: Vec<runs::Outcome>,
 }
 
 impl Announcement {
@@ -49,6 +52,8 @@ impl Announcement {
                 shared.settled.announce();
             }
             shared.lanes.wake(&self.lanes, self.effects);
+            // Before publication, so that a publish cut short loses none.
+            runs::record(&shared.counted_runs, &self.ended);
             shared.publisher.publish(&self.events);
         });
     }
@@ -75,6 +80,7 @@ fn append_and_apply(
         .map_err(Failure::Fold)?;
     let stored: Vec<_> = appended.events.into_iter().map(Arc::new).collect();
     announcement.events = stored.iter().cloned().zip(appended.sizes).collect();
+    announcement.ended = runs::outcomes(tx, &stored);
     Ok(stored)
 }
 

@@ -4,11 +4,11 @@
 use rune::{Key, KeyEvent, Tx};
 
 use crate::app::{App, shortcuts};
-use crate::{composer, find_view};
+use crate::{ask, composer, find_view};
 
 /// Before whatever has the keyboard, as the web app takes most of its commands.
 pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    shortcuts::press(app, event, tx, true)
+    shortcuts::press(app, event, tx, true) || ask::capture(app, event, tx)
 }
 
 /// The arrows, Return and Escape in the search field (`handleThreadSearchKeyDown`).
