@@ -244,9 +244,8 @@ fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bool
         let agent = control.is_some_and(|control| control.controller == Controller::Agent);
         room = room.children(browser_extras::pointer(look, main, agent));
         room = room.children(choices(look, main, live));
-        room = room.children(
-            browser_extras::sign_in(look, main, yours).or_else(|| dialog(look, live)),
-        );
+        room = room
+            .children(browser_extras::sign_in(look, main, yours).or_else(|| dialog(look, live)));
         room = room.children(file.take());
         room = room.children(browser_extras::overlays(
             look, main, &tab.id, yours, can_save,

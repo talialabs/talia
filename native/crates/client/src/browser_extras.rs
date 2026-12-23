@@ -229,7 +229,12 @@ pub const PRESETS: [(&str, &str, u32, u32); 17] = [
     ("iphone-14-pro-max", "iPhone 14 Pro Max", 430, 932),
     ("pixel-7", "Pixel 7", 412, 915),
     ("samsung-galaxy-s8-plus", "Samsung Galaxy S8+", 360, 740),
-    ("samsung-galaxy-s20-ultra", "Samsung Galaxy S20 Ultra", 412, 915),
+    (
+        "samsung-galaxy-s20-ultra",
+        "Samsung Galaxy S20 Ultra",
+        412,
+        915,
+    ),
     ("ipad-mini", "iPad Mini", 768, 1024),
     ("ipad-air", "iPad Air", 820, 1180),
     ("ipad-pro", "iPad Pro", 1024, 1366),
@@ -338,7 +343,9 @@ pub struct Shown {
 impl Shown {
     #[must_use]
     pub fn read(snapshot: &Value) -> Self {
-        let percent = snapshot["zoomFactor"].as_f64().map_or(0.0, |zoom| zoom * 100.0);
+        let percent = snapshot["zoomFactor"]
+            .as_f64()
+            .map_or(0.0, |zoom| zoom * 100.0);
         Self {
             viewport: Viewport::read(&snapshot["viewport"]),
             scheme: match snapshot["colorScheme"].as_str() {
@@ -385,11 +392,7 @@ pub fn held(ratio: f64, typed: u32, of_width: bool) -> (u32, u32) {
     let most = most.min(most * k).min((AREA_F * k).sqrt()).floor();
     let mut side = f64::from(typed).max(least).min(most);
     loop {
-        let other = if of_width {
-            side / ratio
-        } else {
-            side * ratio
-        };
+        let other = if of_width { side / ratio } else { side * ratio };
         // Both are within a side's bounds, or a step from them.
         #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let (side_now, other) = (side as u32, other.round() as u32);
@@ -438,7 +441,8 @@ mod tests {
 
     #[test]
     fn files_and_sign_ins_are_read_from_the_socket() {
-        let download = json!({"type": "download", "id": "d1", "fileName": "a.csv", "sizeBytes": 12});
+        let download =
+            json!({"type": "download", "id": "d1", "fileName": "a.csv", "sizeBytes": 12});
         assert_eq!(
             said(&download),
             Some(Said::Download(Download {
@@ -452,7 +456,10 @@ mod tests {
         let Some(Said::Chooser(chooser)) = said(&chooser) else {
             panic!("a picker");
         };
-        assert_eq!(endings(&chooser.accept), Some(vec!["csv".into(), "txt".into()]));
+        assert_eq!(
+            endings(&chooser.accept),
+            Some(vec!["csv".into(), "txt".into()])
+        );
         assert_eq!(endings(".csv,image/*"), None);
         assert_eq!(endings(""), None);
 
@@ -519,7 +526,10 @@ mod tests {
         assert!(takes(240, 3840));
         assert!(!takes(239, 500));
         assert!(!takes(3840, 2161));
-        assert_eq!(adjust("t", "u", Adjust::ClearCache).payload["clear"], "cache");
+        assert_eq!(
+            adjust("t", "u", Adjust::ClearCache).payload["clear"],
+            "cache"
+        );
         assert_eq!(fitted(100.0, 700.4), Viewport::Freeform(240, 700));
         assert_eq!(fitted(3840.0, 3000.0), Viewport::Freeform(3840, 2160));
     }

@@ -914,8 +914,7 @@ impl Main {
                     // The web app has no find bar for a page the server draws.
                     'f' if shortcut => {
                         if down {
-                            self.notice =
-                                Some("Find on page isn't available for this page".into());
+                            self.notice = Some("Find on page isn't available for this page".into());
                         }
                         return Pressed::Done;
                     }

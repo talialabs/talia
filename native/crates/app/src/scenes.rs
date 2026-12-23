@@ -214,9 +214,15 @@ pub const ALL: &[(&str, Scene)] = &[
     ("browser", |app| browser_scenes::page(app, false)),
     ("browser-dark", |app| browser_scenes::page(app, true)),
     ("browser-empty", |app| browser_scenes::empty(app, false)),
-    ("browser-files", |app| browser_extras_scenes::files(app, false)),
-    ("browser-files-dark", |app| browser_extras_scenes::files(app, true)),
-    ("browser-sign-in", |app| browser_extras_scenes::sign_in(app, false)),
+    ("browser-files", |app| {
+        browser_extras_scenes::files(app, false)
+    }),
+    ("browser-files-dark", |app| {
+        browser_extras_scenes::files(app, true)
+    }),
+    ("browser-sign-in", |app| {
+        browser_extras_scenes::sign_in(app, false)
+    }),
     ("browser-sign-in-dark", |app| {
         browser_extras_scenes::sign_in(app, true)
     }),
@@ -226,10 +232,18 @@ pub const ALL: &[(&str, Scene)] = &[
     ("browser-devices-dark", |app| {
         browser_extras_scenes::devices(app, true)
     }),
-    ("browser-more", |app| browser_extras_scenes::more(app, false)),
-    ("browser-more-dark", |app| browser_extras_scenes::more(app, true)),
-    ("browser-file", |app| browser_extras_scenes::file(app, false)),
-    ("browser-file-dark", |app| browser_extras_scenes::file(app, true)),
+    ("browser-more", |app| {
+        browser_extras_scenes::more(app, false)
+    }),
+    ("browser-more-dark", |app| {
+        browser_extras_scenes::more(app, true)
+    }),
+    ("browser-file", |app| {
+        browser_extras_scenes::file(app, false)
+    }),
+    ("browser-file-dark", |app| {
+        browser_extras_scenes::file(app, true)
+    }),
     ("devices", |app| devices_scenes::list(app, false)),
     ("devices-dark", |app| devices_scenes::list(app, true)),
     ("devices-setup", |app| devices_scenes::setup(app, false)),

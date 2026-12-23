@@ -159,7 +159,9 @@ fn a_sign_in_takes_a_name_and_a_password() {
         )
     );
     let main = runtime.state.main().expect("the main screen");
-    let asked = main.browser_sign_in().expect("until the server takes it away");
+    let asked = main
+        .browser_sign_in()
+        .expect("until the server takes it away");
     assert!(asked.password.text.is_empty());
 
     say(
@@ -235,7 +237,11 @@ fn answer_request(request: &str) -> String {
         "/secret" => {
             // ann:tide
             if request.contains("Basic YW5uOnRpZGU=") {
-                ok("text/html", "", "<!doctype html><title>Inside</title>".into())
+                ok(
+                    "text/html",
+                    "",
+                    "<!doctype html><title>Inside</title>".into(),
+                )
             } else {
                 "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"Lamp room\"\r\n\
                  Content-Length: 0\r\nConnection: close\r\n\r\n"
@@ -336,7 +342,12 @@ fn a_file_is_given_one_is_saved_and_a_password_lets_in() {
         let main = runtime.state.main();
         main.is_some_and(|main| !main.browser_extras.offered.is_empty())
     });
-    let id = runtime.state.main().expect("the main screen").browser_extras.offered[0]
+    let id = runtime
+        .state
+        .main()
+        .expect("the main screen")
+        .browser_extras
+        .offered[0]
         .download
         .id
         .clone();

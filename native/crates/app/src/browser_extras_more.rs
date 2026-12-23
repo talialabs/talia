@@ -34,8 +34,7 @@ fn sign(
     label: &'static str,
     then: impl Fn(&mut Main) + 'static,
 ) -> El {
-    el()
-        .key(key)
+    el().key(key)
         .role("button")
         .label(label)
         .focusable(true)
@@ -49,12 +48,10 @@ fn sign(
 
 /// An item of the "more" menu that closes it.
 fn item(words: &'static str, key: &str, then: impl Fn(&mut Main) + 'static) -> MenuItem {
-    MenuItem::new(words)
-        .key(key)
-        .on_select(does(move |main| {
-            main.show_browser_menu(None);
-            then(main);
-        }))
+    MenuItem::new(words).key(key).on_select(does(move |main| {
+        main.show_browser_menu(None);
+        then(main);
+    }))
 }
 
 /// The row with the zoom and its three buttons.
@@ -72,7 +69,12 @@ fn zoom(look: &Look, tab: &str, now: f64) -> El {
         .gap(4.0)
         .items_center()
         .child(text("Zoom").font(SMALL).color(look.text).grow(1.0))
-        .child(step("browser-zoom:out", &icons::MINUS, "Zoom out", Some(false)))
+        .child(step(
+            "browser-zoom:out",
+            &icons::MINUS,
+            "Zoom out",
+            Some(false),
+        ))
         .child(
             text(format!("{:.0}%", now * 100.0))
                 .font(TINY)
@@ -80,7 +82,12 @@ fn zoom(look: &Look, tab: &str, now: f64) -> El {
                 .min_w(40.0),
         )
         .child(step("browser-zoom:in", &icons::PLUS, "Zoom in", Some(true)))
-        .child(step("browser-zoom:reset", &icons::RESET, "Reset zoom", None))
+        .child(step(
+            "browser-zoom:reset",
+            &icons::RESET,
+            "Reset zoom",
+            None,
+        ))
 }
 
 /// The "more" menu of the tab, closed or open.
@@ -111,7 +118,11 @@ fn menu(look: &Look, main: &Main, tab: &Tab) -> Menu {
         .label("Preview menu")
         .open(main.browser_menu_open(&tab.id))
         .on_close(does(|main| main.show_browser_menu(None)))
-        .item(adjust("Hard reload", "browser-hard-reload", Adjust::HardReload))
+        .item(adjust(
+            "Hard reload",
+            "browser-hard-reload",
+            Adjust::HardReload,
+        ))
         .item(item(toolbar, "browser-device-toggle", move |main| {
             main.toggle_browser_devices(&devices);
         }))
@@ -361,11 +372,16 @@ pub fn toolbar(look: &Look, main: &Main, tab: &Tab) -> Option<El> {
 
 /// The menus of the panel's browser, over everything.
 pub fn menus(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
-    let Some(tab) = main.browser.live.as_ref().and_then(|live| main.browser_tab(&live.tab)) else {
+    let Some(tab) = main
+        .browser
+        .live
+        .as_ref()
+        .and_then(|live| main.browser_tab(&live.tab))
+    else {
         return;
     };
     let look = app.look(dark);
-    menu(&look, main, tab).build_overlay(&look.kit, layer);
+    menu(look, main, tab).build_overlay(&look.kit, layer);
     presets(main, tab).build_overlay(&look.kit, layer);
 }
 

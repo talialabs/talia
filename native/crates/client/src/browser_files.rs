@@ -239,11 +239,12 @@ pub fn safe_name(name: &str) -> String {
         return clean.to_owned();
     }
     // The ending says what it is: it stays.
-    let ending = clean
-        .rfind('.')
-        .map_or("", |at| &clean[at..])
-        .to_owned();
-    let ending = if ending.len() < 20 { ending } else { String::new() };
+    let ending = clean.rfind('.').map_or("", |at| &clean[at..]).to_owned();
+    let ending = if ending.len() < 20 {
+        ending
+    } else {
+        String::new()
+    };
     let mut end = MOST_NAME - ending.len();
     while !clean.is_char_boundary(end) {
         end -= 1;
@@ -363,7 +364,10 @@ mod tests {
         let (path, _) = create(folder.path(), "a.txt").unwrap();
         #[cfg(unix)]
         assert_eq!(path, folder.path().join("a (2).txt"));
-        assert_eq!(std::fs::read_to_string(folder.path().join("a.txt")).unwrap(), "mine");
+        assert_eq!(
+            std::fs::read_to_string(folder.path().join("a.txt")).unwrap(),
+            "mine"
+        );
         assert!(!folder.path().join("elsewhere").exists());
         let (path, _) = create(folder.path(), "README").unwrap();
         assert_eq!(path, folder.path().join("README"));
@@ -395,6 +399,9 @@ mod tests {
         let large = folder.path().join("large");
         let file = std::fs::File::create(&large).unwrap();
         file.set_len(MOST_UPLOADED + 1).unwrap();
-        assert_eq!(read(&[large]).err().map(|error| error.text), Some(too_much()));
+        assert_eq!(
+            read(&[large]).err().map(|error| error.text),
+            Some(too_much())
+        );
     }
 }

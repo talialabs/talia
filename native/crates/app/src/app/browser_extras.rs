@@ -254,7 +254,11 @@ impl Main {
             }
             Some(Said::Download(download)) => {
                 // Every viewer of the tab is told, and a socket that reconnects may be again.
-                if !state.offered.iter().any(|one| one.download.id == download.id) {
+                if !state
+                    .offered
+                    .iter()
+                    .any(|one| one.download.id == download.id)
+                {
                     state.offered.push(Offered {
                         thread,
                         tab,
@@ -433,7 +437,9 @@ impl Main {
             return;
         };
         let tab = tab.to_owned();
-        let size = self.browser_tab(&tab).and_then(|tab| tab.shown.viewport.size());
+        let size = self
+            .browser_tab(&tab)
+            .and_then(|tab| tab.shown.viewport.size());
         match size {
             Some((width, height)) => self.browser_extras.devices.fill(&tab, width, height),
             None => {
@@ -451,7 +457,10 @@ impl Main {
         let call = browser_extras::adjust(thread, tab, change);
         self.call(call, |main, answer| {
             if let Err(refusal) = answer {
-                main.notice = Some(format!("Unable to change the browser tab. {}", refusal.text));
+                main.notice = Some(format!(
+                    "Unable to change the browser tab. {}",
+                    refusal.text
+                ));
             }
         });
     }
@@ -480,8 +489,10 @@ impl Main {
             match answer {
                 Ok(_) => main.browser_extras.devices.lock = lock,
                 Err(refusal) => {
-                    main.notice =
-                        Some(format!("Unable to resize browser viewport. {}", refusal.text));
+                    main.notice = Some(format!(
+                        "Unable to resize browser viewport. {}",
+                        refusal.text
+                    ));
                 }
             }
             main.sync_browser_extras();
@@ -503,12 +514,15 @@ impl Main {
             return;
         }
         let zoom = self.browser_tab(tab).map_or(1.0, |tab| tab.shown.zoom());
-        let next = self.browser.area.map_or(Viewport::Freeform(1024, 768), |area| {
-            browser_extras::fitted(
-                f64::from(area.width) / zoom,
-                f64::from(area.height - TOOLBAR) / zoom,
-            )
-        });
+        let next = self
+            .browser
+            .area
+            .map_or(Viewport::Freeform(1024, 768), |area| {
+                browser_extras::fitted(
+                    f64::from(area.width) / zoom,
+                    f64::from(area.height - TOOLBAR) / zoom,
+                )
+            });
         self.resize_browser_page(tab, &next, None);
     }
 
@@ -564,7 +578,10 @@ impl Main {
 
     /// Enter in a field, or the toolbar left: the typed size, if it is another and can be.
     pub fn browser_apply_size(&mut self, tab: &str) {
-        let Some(now) = self.browser_viewport(tab).and_then(|viewport| viewport.size()) else {
+        let Some(now) = self
+            .browser_viewport(tab)
+            .and_then(|viewport| viewport.size())
+        else {
             return;
         };
         match self.browser_extras.devices.typed() {
