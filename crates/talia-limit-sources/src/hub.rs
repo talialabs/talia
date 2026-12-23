@@ -448,6 +448,7 @@ impl Hub<'_> {
             url: &url,
             key: self.key,
             body: body.map(|body| talia_json::stringify(&body)),
+            accept: "*/*",
             limit: MANAGEMENT_TIMEOUT,
             most_bytes: MOST_BYTES,
         };

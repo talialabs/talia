@@ -33,7 +33,7 @@ fn preset(profile: Profile) -> f64 {
 
 /// How often the providers are checked; zero for never
 /// (`resolveServerBackgroundActivitySettings`).
-pub(super) fn interval(settings: &ServerSettings) -> Duration {
+pub fn interval(settings: &ServerSettings) -> Duration {
     let activity = &settings.background_activity;
     let overrides = &activity.overrides;
     let untouched = activity.profile == Selection::Balanced

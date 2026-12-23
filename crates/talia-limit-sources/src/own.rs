@@ -79,6 +79,7 @@ pub(crate) async fn read(http: &Http, clock: &dyn Clock, url: &Url, key: &str) -
         url,
         key,
         body: None,
+        accept: "application/json",
         limit: TIMEOUT,
         most_bytes: MOST_BYTES,
     };

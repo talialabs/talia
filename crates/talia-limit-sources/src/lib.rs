@@ -25,14 +25,15 @@ use futures_util::stream::{self, BoxStream};
 use serde_json::{Map, Value, json};
 use talia_app::{
     ClientSession, ConfigCompactor, ConfigPart, ConfigParts, EnvironmentCapabilities, Feature,
-    LimitSources, Need, Phase, Registry, RpcError,
+    LimitSources, Need, Phase, Registry, RpcError, Want,
 };
 use talia_contracts::{
     ProviderDriverKind, ServerSettings, UsageLimitSourceConfig, UsageLimitSourceConfigKind,
     UsageLimitSourceConfigManagementKey,
 };
-use talia_kernel::{Env, HubResets, SettingsReader};
+use talia_kernel::{BackgroundScopes, Env, HubResets, SettingsReader};
 use talia_prims::{DateTimeUtc, js};
+use talia_providers::health_interval;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use url::Url;
@@ -49,6 +50,8 @@ const MISSING: &str = "The usage limit source is missing or disabled.";
 struct Sources {
     env: Need<Env>,
     settings: Need<dyn SettingsReader>,
+    /// Which clients look; without it, whether any client reads the sources.
+    scopes: Want<dyn BackgroundScopes>,
     http: fetch::Http,
     /// What the sources said when they were last read.
     latest: watch::Sender<Arc<Vec<Value>>>,
@@ -79,6 +82,7 @@ impl Feature for LimitSourcesFeature {
         let sources = Arc::new(Sources {
             env: app.needs::<Env>(),
             settings: app.needs::<dyn SettingsReader>(),
+            scopes: app.wants::<dyn BackgroundScopes>(),
             http: fetch::Http::default(),
             latest: watch::Sender::default(),
             drivers: watch::Sender::default(),
@@ -154,17 +158,6 @@ fn watched(settings: &ServerSettings) -> Value {
         .values()
         .any(|config| config.enabled && key_of(config).is_none());
     json!([sources, by_reference.then_some(&settings.secret_providers),])
-}
-
-fn interval(settings: &ServerSettings) -> Duration {
-    let millis = settings.provider_health_refresh_interval.get();
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a duration in milliseconds"
-    )]
-    let millis = millis.max(0.0) as u64;
-    Duration::from_millis(millis)
 }
 
 /// A refused read of one account keeps its last good reading; one with none to
@@ -365,6 +358,15 @@ impl Sources {
         self.publish(next);
     }
 
+    /// Whether the timer's read is asked for
+    /// (`shouldRunScopeWork({type: "provider-status"})`).
+    fn wanted(&self) -> bool {
+        match self.scopes.get() {
+            Some(scopes) => scopes.wants_provider_status(None),
+            None => self.latest.receiver_count() > 0,
+        }
+    }
+
     /// Reads at start, then as the settings and the interval say, until the
     /// server stops.
     async fn run(self: Arc<Self>, stop: CancellationToken) {
@@ -372,7 +374,7 @@ impl Sources {
         let clock = Arc::clone(&self.env.get().clock);
         let mut changes = reader.changes();
         let mut known = watched(&reader.current());
-        let mut every = interval(&reader.current());
+        let mut every = health_interval(&reader.current());
         let wait = |every: Duration| clock.sleep(if every.is_zero() { IDLE_WAIT } else { every });
         let looks = async {
             self.refresh(false, self.turn().await).await;
@@ -381,8 +383,8 @@ impl Sources {
                 tokio::select! {
                     Some(()) = changes.next() => {
                         let settings = reader.current();
-                        if interval(&settings) != every {
-                            every = interval(&settings);
+                        if health_interval(&settings) != every {
+                            every = health_interval(&settings);
                             due = wait(every);
                         }
                         let now = watched(&settings);
@@ -392,9 +394,7 @@ impl Sources {
                         }
                     }
                     () = &mut due => {
-                        // Upstream asks its background policy; here somebody
-                        // has to be watching.
-                        if !every.is_zero() && self.latest.receiver_count() > 0 {
+                        if !every.is_zero() && self.wanted() {
                             self.refresh(true, self.turn().await).await;
                         }
                         due = wait(every);

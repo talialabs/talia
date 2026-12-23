@@ -3337,3 +3337,11 @@ pub trait PageRenderer: Send + Sync {
     /// where there is no browser yet or the page cannot be measured in time.
     async fn heights(&self, page: PageToDraw, widths: &[u32]) -> Option<Vec<(u32, u32)>>;
 }
+
+/// `BackgroundPolicy.shouldRunScopeWork` for the periodic work on providers
+/// (the scope `provider-status`). `talia-telemetry`.
+pub trait BackgroundScopes: Send + Sync {
+    /// Whether a client's lease asks for that work now: for all providers, or
+    /// for `instance` alone.
+    fn wants_provider_status(&self, instance: Option<&str>) -> bool;
+}

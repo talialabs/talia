@@ -19,7 +19,7 @@ pub use adapters::{Adapters, Drivers, Settings};
 pub use claude::read as claude_instance;
 pub use host::{Host, Timeouts};
 pub use maintain::UPDATE;
-pub use registry::Providers;
+pub use registry::{Providers, health_interval};
 pub use rpc::{Config, REFRESH, Refresh, Source};
 
 use std::sync::{Arc, OnceLock};

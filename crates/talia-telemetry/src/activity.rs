@@ -14,8 +14,8 @@ use talia_contracts::{
     BackgroundActivityProfile as Profile, BackgroundActivityProfileSelection as Selection,
     ServerSettings,
 };
-use talia_contracts_rpc::{BackgroundBooleanState, ClientActivityReportInput};
-use talia_kernel::{Env, SettingsReader};
+use talia_contracts_rpc::{BackgroundBooleanState, BackgroundScope, ClientActivityReportInput};
+use talia_kernel::{BackgroundScopes, Env, SettingsReader};
 
 const DEFAULT_TTL: f64 = 45_000.0;
 const MIN_TTL: f64 = 1_000.0;
@@ -30,11 +30,14 @@ struct Key {
     client: String,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct Lease {
     /// Seen, and either focused or used just now.
     foreground: bool,
     low_power: bool,
+    /// What it asks for of the scope `provider-status`: all providers (`None`)
+    /// or one instance.
+    provider_status: Vec<Option<String>>,
     updated: i64,
     expires: i64,
 }
@@ -69,6 +72,16 @@ impl Leases {
         let lease = Lease {
             foreground: input.visible && (input.focused || input.recently_interacted),
             low_power: input.low_power_mode == Some(BackgroundBooleanState::True),
+            provider_status: input
+                .scopes
+                .iter()
+                .filter_map(|scope| match scope {
+                    BackgroundScope::ProviderStatus(scope) => {
+                        Some(scope.instance_id.as_ref().map(|id| id.as_str().to_owned()))
+                    }
+                    _ => None,
+                })
+                .collect(),
             updated: now,
             expires: now.saturating_add(ttl as i64),
         };
@@ -96,6 +109,25 @@ impl Leases {
             .retain(|key, _| key.session != session || key.connection != connection);
     }
 
+    /// `shouldRunScopeWork` of `provider-status`: a lease asks for all providers
+    /// or for this one, from a device that does not ask for rest, and it is
+    /// looked at unless the profile runs for performance.
+    fn wants_provider_status(
+        &self,
+        instance: Option<&str>,
+        now: i64,
+        pause_on_low_power: bool,
+        performance: bool,
+    ) -> bool {
+        self.lock().values().any(|lease| {
+            lease.expires > now
+                && (lease.provider_status.iter())
+                    .any(|asked| asked.is_none() || asked.as_deref() == instance)
+                && !(pause_on_low_power && lease.low_power)
+                && (performance || lease.foreground)
+        })
+    }
+
     /// `shouldRunOpportunisticWork`: somebody is looking, on a device that does
     /// not ask for rest.
     pub fn somebody_looks(&self, now: i64, pause_on_low_power: bool) -> bool {
@@ -105,25 +137,30 @@ impl Leases {
     }
 }
 
-/// `pauseWhenClientLowPower` of `resolveServerBackgroundActivitySettings`.
-pub fn pauses_on_low_power(settings: &ServerSettings) -> bool {
+/// The profile the settings resolve to (`resolveServerBackgroundActivitySettings`).
+fn base_profile(settings: &ServerSettings) -> Profile {
     let activity = &settings.background_activity;
-    let overrides = &activity.overrides;
     let untouched = activity.profile == Selection::Balanced
         && activity.base_profile.is_none()
-        && serde_json::to_value(overrides).is_ok_and(|set| set == serde_json::json!({}));
-    let base = match activity.profile {
+        && serde_json::to_value(&activity.overrides)
+            .is_ok_and(|set| set == serde_json::json!({}));
+    match activity.profile {
         // Settings from before the profiles speak through the older field.
         _ if untouched => settings.background_activity_profile,
         Selection::Balanced => Profile::Balanced,
         Selection::Performance => Profile::Performance,
         Selection::BatterySaver => Profile::BatterySaver,
         Selection::Custom => activity.base_profile.unwrap_or(Profile::Balanced),
-    };
+    }
+}
+
+/// `pauseWhenClientLowPower` of `resolveServerBackgroundActivitySettings`.
+pub fn pauses_on_low_power(settings: &ServerSettings) -> bool {
+    let activity = &settings.background_activity;
     let own = (activity.profile == Selection::Custom)
-        .then_some(overrides.pause_when_client_low_power)
+        .then_some(activity.overrides.pause_when_client_low_power)
         .flatten();
-    own.unwrap_or(base != Profile::Performance)
+    own.unwrap_or(base_profile(settings) != Profile::Performance)
 }
 
 /// The leases with the settings and the clock that decide about them.
@@ -140,6 +177,18 @@ impl Policy {
         let now = self.env.get().clock.now_millis();
         self.leases
             .somebody_looks(now, pauses_on_low_power(&settings))
+    }
+}
+
+impl BackgroundScopes for Policy {
+    fn wants_provider_status(&self, instance: Option<&str>) -> bool {
+        let settings = self.settings.get().current();
+        self.leases.wants_provider_status(
+            instance,
+            self.env.get().clock.now_millis(),
+            pauses_on_low_power(&settings),
+            base_profile(&settings) == Profile::Performance,
+        )
     }
 }
 
@@ -205,5 +254,29 @@ mod tests {
         assert!(leases.somebody_looks(20, true));
         leases.report("s", "c", &hidden, 17);
         assert!(!leases.somebody_looks(20, true));
+    }
+
+    /// Each case as upstream's `leaseMayRunScopedWork` answers it.
+    #[test]
+    fn provider_checks_run_for_a_lease_that_asks_and_looks() {
+        let all = json!([{ "type": "provider-status" }]);
+        let one = json!([{ "type": "provider-status", "instanceId": "codex" }]);
+        let other = json!([{ "type": "server-config" }]);
+        let wants = |over: Value, instance: Option<&str>, performance: bool| {
+            let leases = Leases::default();
+            leases.report("s", "c", &report("a", over), 0);
+            leases.wants_provider_status(instance, 1, true, performance)
+        };
+        assert!(wants(json!({ "scopes": all.clone() }), None, false));
+        assert!(wants(json!({ "scopes": all.clone() }), Some("claudeAgent"), false));
+        assert!(wants(json!({ "scopes": one.clone() }), Some("codex"), false));
+        assert!(!wants(json!({ "scopes": one.clone() }), Some("claudeAgent"), false));
+        assert!(!wants(json!({ "scopes": one }), None, false));
+        assert!(!wants(json!({ "scopes": other }), None, false));
+        let hidden = json!({ "scopes": all.clone(), "visible": false });
+        assert!(!wants(hidden.clone(), None, false));
+        assert!(wants(hidden, None, true));
+        let saving = json!({ "scopes": all, "lowPowerMode": "true" });
+        assert!(!wants(saving, None, true));
     }
 }

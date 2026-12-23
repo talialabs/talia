@@ -3,6 +3,8 @@
 
 mod periodic;
 
+pub use periodic::interval as health_interval;
+
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
