@@ -2,17 +2,18 @@
 //! answered (the web app's `HandoffRequestCard.tsx`). What is picked lives in `app/handoff.rs`.
 
 use rune::{El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::{ButtonVariant, Select, SelectOption};
+use rune_kit::{Button, ButtonVariant, Select, SelectOption};
 use talia_native_client::handoff_request::{Asked, State, can_take, line as line_of};
 use talia_native_client::store::Machine;
 use talia_native_client::thread::Item;
 
-use crate::app::handoff_request::{Form, List};
+use crate::app::handoff_request::{Around, Form, Held, List, around};
+use crate::app::second_machine::Then;
 use crate::app::{App, Main};
-use crate::{handoff_link_view, icons};
 use crate::look::{Look, SMALL, TITLE};
 use crate::rows::Shown;
 use crate::sign_in_view::{alert, button, words};
+use crate::{handoff_link_view, icons};
 
 const TITLE_LINE: &str = "Move this thread";
 
@@ -20,7 +21,8 @@ pub fn view(item: &Item, asked: &Asked, shown: &Shown) -> El {
     match shown.handoffs.form(&item.id) {
         Some(form) if asked.state == State::Pending => {
             let allowed = shown.handoffs.allowed();
-            card(&item.id, form, allowed, shown.machines, shown.look)
+            let ask = (item.id.as_str(), asked);
+            card(ask, form, allowed, shown.around, shown.machines, shown.look)
         }
         _ => line(asked, shown.look),
     }
@@ -65,8 +67,119 @@ fn missing(form: &Form, machines: &[Machine]) -> Option<String> {
     none.then(|| "No linked machine can take this thread. Link one first.".to_owned())
 }
 
-fn card(item: &str, form: &Form, allowed: bool, machines: &[Machine], look: &Look) -> El {
-    let off = form.busy || !allowed;
+/// What is sent there once the thread has arrived.
+fn first_message(look: &Look, message: Option<&str>) -> El {
+    let said = match message {
+        Some(_) => "The agent's message below is sent there first, and work goes on at once.",
+        None => "A short message to continue is sent there, and work goes on at once.",
+    };
+    let message = message.map(|message| {
+        col()
+            .key("then-words")
+            .role("note")
+            .label(message.to_owned())
+            .padding(8.0)
+            .radius(8.0)
+            .border(1.0, look.line)
+            .child(words(look, message.to_owned()))
+    });
+    col()
+        .key("then")
+        .gap(4.0)
+        .child(words(look, said))
+        .children(message)
+}
+
+/// Which project there the work goes into where none has to be chosen, open to a change. The web
+/// app shows less, since it takes the agent's or the server's choice as it is.
+fn named_project(item: &str, form: &Form, around: &Around, off: bool, look: &Look) -> Option<El> {
+    if form.needs_project() {
+        return None;
+    }
+    let current = form.named()?;
+    let target = form.target()?;
+    let projects = form.projects(around);
+    let what = projects.iter().find(|one| one.id == current).map_or_else(
+        || format!("the project with the id {current}"),
+        |one| format!("the project {} ({})", one.title, one.workspace_root),
+    );
+    let who = match () {
+        () if form.changed() => "",
+        () if form.agents() => ", chosen by the agent",
+        () => ", found there by the same repository",
+    };
+    let said = format!("Into {what}{who}");
+    let other = projects.iter().any(|one| one.id != current);
+    let change = other
+        .then(|| project_list(item, form, around))
+        .flatten()
+        .map(|list| {
+            row()
+                .key("change")
+                .child(list.disabled(off).build_trigger(&look.kit))
+        });
+    let away = (!other
+        && !around
+            .there
+            .iter()
+            .any(|(on, _)| *on == target.environment_id))
+    .then(|| {
+        let label = &target.label;
+        let said = format!("To choose another project, connect this app to {label}.");
+        row().key("away").child(words(look, said))
+    });
+    Some(
+        col()
+            .key("into")
+            .gap(4.0)
+            .child(
+                col()
+                    .key("into-words")
+                    .role("status")
+                    .label(said.clone())
+                    .child(words(look, said)),
+            )
+            .children(change)
+            .children(away),
+    )
+}
+
+/// "Add project and move", where the machine has no copy to choose and can get one.
+fn add_button(ask: (&str, &Asked), form: &Form, around: &Around, look: &Look) -> Option<El> {
+    let target = form.target().filter(|one| one.choices().is_empty())?;
+    let environment = target.environment_id.clone();
+    let can = { around.clonable.iter() }.any(|(id, _)| *id == environment);
+    if !form.needs_project() || !can {
+        return None;
+    }
+    let (item, thread) = (ask.0.to_owned(), ask.1.thread.clone());
+    let key = format!("handoff-add-project:{item}:{environment}");
+    let button = Button::new("Add project and move")
+        .variant(ButtonVariant::Contrast)
+        .on_press(move |app: &mut App| {
+            let Some(main) = app.main() else { return };
+            let project = { main.view.shell.thread(&thread) }.map(|row| row.project_id.clone());
+            let then = Then::Card {
+                item: item.clone(),
+                thread: thread.clone(),
+            };
+            if let Some(project) = project {
+                app.ask_add_project(&project, Some(&environment), Some(then));
+            }
+        });
+    Some(button.build(&look.kit).key(key))
+}
+
+fn card(
+    ask: (&str, &Asked),
+    form: &Form,
+    allowed: bool,
+    around: &Around,
+    machines: &[Machine],
+    look: &Look,
+) -> El {
+    let item = ask.0;
+    let off = around.held.as_ref().is_some_and(Held::busy) || !allowed;
     let title = row()
         .gap(8.0)
         .items_center()
@@ -85,7 +198,7 @@ fn card(item: &str, form: &Form, allowed: bool, machines: &[Machine], look: &Loo
     );
     let project = form
         .needs_project()
-        .then(|| match project_list(item, form) {
+        .then(|| match project_list(item, form, around) {
             Some(list) => row()
                 .key("project")
                 .child(list.disabled(off).build_trigger(&look.kit)),
@@ -97,7 +210,11 @@ fn card(item: &str, form: &Form, allowed: bool, machines: &[Machine], look: &Loo
             }
         });
     let failed = form.offered.as_ref().and_then(|one| one.as_ref().err());
-    let problem = match form.error.as_deref().or(failed.map(String::as_str)) {
+    let error = match &around.held {
+        Some(Held::Failed(why)) => Some(why.as_str()),
+        _ => None,
+    };
+    let problem = match error.or(failed.map(String::as_str)) {
         Some(error) => Some(row().key("error").child(alert(look, error))),
         None if !allowed => Some(row().key("not-allowed").child(words(
             look,
@@ -125,12 +242,17 @@ fn card(item: &str, form: &Form, allowed: bool, machines: &[Machine], look: &Loo
         )
     });
     let (moving, declining) = (item.to_owned(), item.to_owned());
-    let move_on = handoff_link_view::button(item, form, off, look).unwrap_or_else(|| {
+    let first = handoff_link_view::button(item, form, off, look)
+        .or_else(|| add_button(ask, form, around, look).filter(|_| !off));
+    let move_on = first.unwrap_or_else(|| {
         let nowhere = off || form.destination().is_none();
         button(
             look,
             "move",
-            "Move",
+            match around.held {
+                Some(Held::Adding) => "Adding the project…",
+                _ => "Move",
+            },
             ButtonVariant::Contrast,
             nowhere,
             move |main| main.move_thread(&moving),
@@ -165,6 +287,7 @@ fn card(item: &str, form: &Form, allowed: bool, machines: &[Machine], look: &Loo
             .border(1.0, look.line)
             .child(title)
             .child(about)
+            .child(first_message(look, ask.1.message.as_deref()))
             .child(
                 row().key("machine").child(
                     machine_list(item, form)
@@ -175,6 +298,7 @@ fn card(item: &str, form: &Form, allowed: bool, machines: &[Machine], look: &Loo
             .children(short.map(|said| row().key("unlinked").child(words(look, said))))
             .children(handoff_link_view::about(item, form, off, look))
             .children(project)
+            .children(named_project(item, form, around, off, look))
             .children(problem)
             .child(actions),
     )
@@ -240,16 +364,22 @@ fn machine_list(item: &str, form: &Form) -> Select {
         })
 }
 
-/// Nothing when the machine offers no project.
-fn project_list(item: &str, form: &Form) -> Option<Select> {
-    let choices = Some(form.choices()).filter(|all| !all.is_empty())?;
-    let options = (choices.iter())
+/// Nothing when there is no project to offer on the machine.
+fn project_list(item: &str, form: &Form, around: &Around) -> Option<Select> {
+    let projects = form.projects(around);
+    if projects.is_empty() {
+        return None;
+    }
+    let options = (projects.iter())
         .map(|one| {
             SelectOption::new(one.id.clone(), one.title.clone()).detail(one.workspace_root.clone())
         })
         .collect();
     let list = list(item, form, List::Project, "Choose a project", options)
-        .current(form.project().map(|one| one.id.as_str()))
+        .current(match form.needs_project() {
+            true => form.project().map(|one| one.id.as_str()),
+            false => form.named(),
+        })
         .placeholder("Choose a project");
     Some(list)
 }
@@ -262,10 +392,14 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let open = match form.open {
         Some(List::Machine) => machine_list(item, form),
         Some(List::Access) => handoff_link_view::access_list(item, form),
-        Some(List::Project) => match project_list(item, form) {
-            Some(list) => list,
-            None => return,
-        },
+        Some(List::Project) => {
+            let asked = main.handoff_asked(item);
+            let around = asked.map(|asked| around(app, main, item, asked));
+            match around.and_then(|around| project_list(item, form, &around)) {
+                Some(list) => list,
+                None => return,
+            }
+        }
         None => return,
     };
     open.build_overlay(&app.look(dark).kit, layer);

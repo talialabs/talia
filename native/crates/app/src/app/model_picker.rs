@@ -75,7 +75,7 @@ impl Main {
     }
 
     #[must_use]
-    pub(crate) fn model_tab(&self) -> Option<&str> {
+    pub fn model_tab(&self) -> Option<&str> {
         self.models.tab.as_deref()
     }
 

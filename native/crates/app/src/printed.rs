@@ -69,7 +69,7 @@ pub(crate) fn shell_words(look: &Look, command: &str) -> El {
     let mut colours = spans(language, command, 0);
     let shell = language == command_language("");
     for (range, inner) in shell.then(|| inline_scripts(command)).into_iter().flatten() {
-        let inner = if inner == "shellscript" {
+        let inner = if matches!(inner, "shellscript" | "zsh") {
             language
         } else {
             inner

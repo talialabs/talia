@@ -5,7 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use rune::{Env, Key, KeyEvent, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, Runtime};
 use talia_native::app::App;
 use talia_native::app::dictation::Microphone;
 use talia_native::app::settings::Page;
@@ -976,4 +976,76 @@ fn the_language_and_microphone_of_this_device_are_used() {
         .collect();
     assert_eq!(languages, ["bg"]);
     let _ = std::fs::remove_dir_all(folder);
+}
+
+thread_local! {
+    static NOW: Cell<i64> = const { Cell::new(scenes::NOW) };
+}
+
+/// `mod+shift+d`, the default of `composer.dictation`.
+fn dictation_keys() -> KeyEvent {
+    let mac = cfg!(target_os = "macos");
+    KeyEvent {
+        key: Key::Command('d'),
+        mods: Mods {
+            cmd: true,
+            ctrl: !mac,
+            logo: mac,
+            shift: true,
+            ..Mods::default()
+        },
+    }
+}
+
+#[test]
+fn the_keys_of_dictation_record_and_write_down_and_may_be_held() {
+    let folder = std::env::temp_dir().join(format!("talia-dictation-keys-{}", std::process::id()));
+    let host = host_with(Store::new(folder), || NOW.with(Cell::get));
+    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    dictation_scenes::ready(&mut runtime.state, false);
+    let mic = Mic::default();
+    let openai = Chosen::Way(Way::Cloud(Provider::Openai));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.dictation.set_up(Some(mic.microphone()), false, openai);
+    settle(&mut runtime);
+    runtime.click("message");
+    settle(&mut runtime);
+    let press = |runtime: &mut Runtime<App>| {
+        runtime.key(dictation_keys());
+        settle(runtime);
+        woken(runtime);
+    };
+    let up = |runtime: &mut Runtime<App>| {
+        runtime.key_up(dictation_keys());
+        settle(runtime);
+        woken(runtime);
+    };
+    let later = |millis| NOW.with(|now| now.set(now.get() + millis));
+
+    // A short press: it records until the keys are pressed again.
+    press(&mut runtime);
+    assert_eq!(mic.open.get(), 1);
+    later(100);
+    up(&mut runtime);
+    assert_eq!(mic.open.get(), 1);
+    press(&mut runtime);
+    assert_eq!(mic.open.get(), 0);
+    written(&mut runtime, "first");
+
+    // Held: letting go ends it, of the letter or of a modifier.
+    press(&mut runtime);
+    assert_eq!(mic.open.get(), 1);
+    later(400);
+    up(&mut runtime);
+    assert_eq!(mic.open.get(), 0);
+    written(&mut runtime, "second");
+
+    press(&mut runtime);
+    later(400);
+    for mods in [dictation_keys().mods, Mods::default()] {
+        let held = PhysicalInput::Modifiers(mods);
+        runtime.physical_key_input_with_modifier(held, None, None, None);
+    }
+    settle(&mut runtime);
+    assert_eq!(mic.open.get(), 0);
 }

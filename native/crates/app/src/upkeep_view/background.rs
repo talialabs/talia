@@ -104,17 +104,40 @@ pub(super) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
 }
 
 fn interval(look: &Look, main: &Main, interval: Interval) -> El {
+    let name = interval.title().to_lowercase();
+    let less = format!("Decrease {name}");
+    let typed = format!("{} in seconds", interval.title());
+    let more = format!("Increase {name}");
+    let controls = stepper(look, main, interval, [&less, &typed, &more], false);
+    setting(
+        look,
+        interval.title(),
+        interval.about(),
+        None,
+        vec![controls],
+    )
+    .key(format!("row-interval-{}", interval as usize))
+}
+
+/// The buttons and the field of one interval, with its unit. `names` say what the first button,
+/// the field and the second button do; `off` is a session that may not change it.
+pub(super) fn stepper(
+    look: &Look,
+    main: &Main,
+    interval: Interval,
+    [less, typed, more]: [&str; 3],
+    off: bool,
+) -> El {
     let field = Field::Interval(interval);
     let (fewest, _) = interval.bounds();
     let at_fewest = main.background_activity().seconds(interval) <= fewest;
     let step = |up: bool| {
-        let (sign, verb) = if up {
-            (&icons::PLUS, "Increase")
+        let (sign, verb, name) = if up {
+            (&icons::PLUS, "Increase", more)
         } else {
-            (&icons::MINUS, "Decrease")
+            (&icons::MINUS, "Decrease", less)
         };
-        let disabled = !up && at_fewest;
-        let name = format!("{verb} {}", interval.title().to_lowercase());
+        let disabled = off || (!up && at_fewest);
         let square = rune::el()
             .key(format!("{verb}-{}", interval as usize))
             .size(24.0, 24.0)
@@ -139,7 +162,8 @@ fn interval(look: &Look, main: &Main, interval: Interval) -> El {
         }
     };
     let input = TextInput::new(main.upkeep_field(field))
-        .label(format!("{} in seconds", interval.title()))
+        .label(typed.to_owned())
+        .disabled(off)
         .width(Some(72.0))
         .height(28.0)
         .text_style(SMALL)
@@ -175,14 +199,7 @@ fn interval(look: &Look, main: &Main, interval: Interval) -> El {
         .child(input)
         .child(step(true))
         .child(text(unit).font(SMALL).color(look.muted));
-    setting(
-        look,
-        interval.title(),
-        interval.about(),
-        None,
-        vec![controls],
-    )
-    .key(format!("row-interval-{}", interval as usize))
+    if off { controls.opacity(0.5) } else { controls }
 }
 
 fn dialog(look: &Look, main: &Main, layer: &mut Vec<El>) {

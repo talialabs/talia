@@ -161,6 +161,13 @@ const out = {
         panel.backgroundActivityOverrideSettings(settings.backgroundActivity, resolved, { [key]: value })
           .backgroundActivity,
       ]),
+      // The "Reset" of the health check's interval on the page Providers, and what it shows without.
+      healthReset: panel.backgroundActivityOverrideSettings(settings.backgroundActivity, resolved, {
+        providerHealthRefreshInterval: undefined,
+      }).backgroundActivity,
+      healthDefault: panel.durationToSeconds(
+        background.getBackgroundActivityPresetSettings(resolved.profile).providerHealthRefreshInterval,
+      ),
     };
   }),
 };
