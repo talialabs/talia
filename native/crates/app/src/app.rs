@@ -1329,6 +1329,9 @@ impl Main {
     fn window_is(&mut self, focused: bool, now: Millis) {
         self.set_viewing(focused);
         self.notices_focus(focused, now);
+        if !focused {
+            self.dictation_unheld(now);
+        }
     }
 
     pub fn act(&mut self, action: Action) {

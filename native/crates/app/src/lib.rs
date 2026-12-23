@@ -201,6 +201,7 @@ mod secrets_page_view;
 pub mod settings_page;
 pub mod settings_scenes;
 mod setup_card;
+mod shortcut_sheet_view;
 mod shortcuts_scenes;
 mod shortcuts_view;
 pub mod sidebar;
@@ -342,10 +343,13 @@ fn host_in(
         app
     })
     .on_key_capture(keyboard_view::capture)
+    .on_key_up_capture(app::shortcuts::release)
     .on_modifiers(|app: &mut App, mods, tx| {
         app.recent_modifiers(mods, tx);
         app.hold_modifiers(mods, tx);
+        let now = app.time();
         if let Some(main) = app.main_mut() {
+            main.dictation_modifiers(mods, now);
             main.set_pull_speed(mods.shift && !(mods.cmd || mods.ctrl || mods.alt));
             main.alternate_held = mods.cmd || mods.ctrl;
         }
@@ -634,6 +638,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(html_view::dialog(app, main, dark, cx.window_size()))
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
+        .children(shortcut_sheet_view::dialog(look, main, cx.window_size()))
         .children(rewind_view::overlay(look, main))
         .children(saved_views_view::dialog::<app::issues::IssueViews>(
             look, main,
