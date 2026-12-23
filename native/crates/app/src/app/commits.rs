@@ -737,9 +737,8 @@ impl Main {
         for run in &mut self.commits.runs {
             run.progress.stamp(now);
         }
-        let unasked = self.commits.pulls.tick(now)
-            | self.pull_talk_tick(now)
-            | self.pull_branch_tick(now);
+        let unasked =
+            self.commits.pulls.tick(now) | self.pull_talk_tick(now) | self.pull_branch_tick(now);
         let Some(success) = self.commits.success.as_mut() else {
             return unasked;
         };
