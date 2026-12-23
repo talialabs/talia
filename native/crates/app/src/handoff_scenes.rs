@@ -102,3 +102,24 @@ pub(crate) fn linked(app: &mut App, dark: bool) {
         ]}),
     );
 }
+
+/// The dialog that links a machine, half filled in.
+pub(crate) fn linking(app: &mut App, dark: bool) {
+    linked(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.ask_link();
+    if let Some(form) = &mut main.handoff.link.form {
+        form.address.replace_text("https://anchor.example.test");
+    }
+    main.link_address_changed();
+    if let Some(form) = &mut main.handoff.link.form {
+        form.code.replace_text("EXAMPLE-CODE");
+    }
+}
+
+/// The question before a machine is forgotten.
+pub(crate) fn forgetting(app: &mut App, dark: bool) {
+    linked(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.ask_forget("env-tower");
+}

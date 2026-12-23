@@ -23,6 +23,7 @@ fn act(app: &mut App, act: impl FnOnce(&mut Main)) {
 
 pub fn page(look: &Look, main: &Main, now: i64) -> El {
     let note = |words: &str| text(words.to_owned()).font(SMALL).color(look.muted).wrap();
+    let may = main.may_link();
     let add = || {
         row().key("link-head").child(el().grow(1.0)).child(
             Button::new("Link a machine")
@@ -49,16 +50,17 @@ pub fn page(look: &Look, main: &Main, now: i64) -> El {
             } else {
                 let rows = listed.iter().map(|one| {
                     let forgetting = main.handoff.link.forgetting.contains(&one.environment_id);
-                    link(look, one, &one.health(now), forgetting)
+                    link(look, one, &one.health(now), may.then_some(forgetting))
                 });
                 crate::settings_page::card(look, rows.collect()).key("link-list")
             };
-            col().gap(12.0).child(add()).child(body)
+            col().gap(12.0).children(may.then(add)).child(body)
         }
     }
 }
 
-fn link(look: &Look, link: &Link, health: &Health, forgetting: bool) -> El {
+/// `forgetting`: None where this session may not forget it.
+fn link(look: &Look, link: &Link, health: &Health, forgetting: Option<bool>) -> El {
     let dot = match health {
         Health::Reachable(None) => look.done,
         Health::Reachable(Some(_)) => look.waiting,
@@ -69,16 +71,14 @@ fn link(look: &Look, link: &Link, health: &Health, forgetting: bool) -> El {
     let access = link.access_words();
     let urls = link.urls.join(", ");
     let id = link.environment_id.clone();
-    let forget = Button::new(if forgetting {
-        "Forgetting…"
-    } else {
-        "Forget"
-    })
-    .variant(ButtonVariant::Danger)
-    .disabled(forgetting)
-    .on_press(move |app: &mut App| act(app, |main| main.ask_forget(&id)))
-    .build(&look.kit)
-    .key(format!("link-forget:{}", link.environment_id));
+    let forget = forgetting.map(|busy| {
+        Button::new(if busy { "Forgetting…" } else { "Forget" })
+            .variant(ButtonVariant::Danger)
+            .disabled(busy)
+            .on_press(move |app: &mut App| act(app, |main| main.ask_forget(&id)))
+            .build(&look.kit)
+            .key(format!("link-forget:{}", link.environment_id))
+    });
     let about = col()
         .grow(1.0)
         .min_w(0.0)
@@ -106,7 +106,7 @@ fn link(look: &Look, link: &Link, health: &Health, forgetting: bool) -> El {
         .gap(12.0)
         .items_center()
         .child(about)
-        .child(forget)
+        .children(forget)
 }
 
 /// A card over the window that darkens what is under it.

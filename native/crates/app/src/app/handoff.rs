@@ -38,6 +38,8 @@ pub struct State {
     unsure: HashSet<String>,
     /// Whether this session may move threads, once the server has said.
     may_move: Option<bool>,
+    /// And whether it may link and forget machines.
+    may_link: Option<bool>,
     /// Failed moves that were closed here, by their id.
     dismissed: HashSet<String>,
     /// Waiting moves being called off, by their id.
@@ -233,6 +235,12 @@ impl Main {
             .is_some_and(|thread| self.handoff.unsure.contains(thread))
     }
 
+    /// Linking and forgetting are shown, until the server says this session may not.
+    #[must_use]
+    pub fn may_link(&self) -> bool {
+        self.handoff.may_link != Some(false)
+    }
+
     /// Asks what this session may do, on every configuration that offers links.
     pub(super) fn check_move_session(&mut self) {
         if !self.links_offered() {
@@ -246,7 +254,8 @@ impl Main {
                 let session = file
                     .ok()
                     .and_then(|file| serde_json::from_slice::<serde_json::Value>(&file.bytes).ok());
-                main.handoff.may_move = session.map(|session| handoff::may_move(&session));
+                main.handoff.may_move = session.as_ref().map(handoff::may_move);
+                main.handoff.may_link = session.as_ref().map(handoff::may_link);
             },
         );
     }

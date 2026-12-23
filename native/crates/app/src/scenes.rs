@@ -246,6 +246,10 @@ const FIRST: &[(&str, Scene)] = &[
         handoff_scenes::moved(app, true, "failed")
     }),
     ("linked-machines", |app| handoff_scenes::linked(app, false)),
+    ("link-machine", |app| handoff_scenes::linking(app, false)),
+    ("forget-machine-dark", |app| {
+        handoff_scenes::forgetting(app, true)
+    }),
     ("linked-machines-dark", |app| {
         handoff_scenes::linked(app, true)
     }),

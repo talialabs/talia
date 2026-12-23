@@ -273,16 +273,24 @@ pub fn links(answer: &Value) -> Result<Vec<Link>, String> {
 /// Whether this session may move threads (`canMoveThreadsAtom`), of `/api/auth/session`.
 #[must_use]
 pub fn may_move(session: &Value) -> bool {
-    let holds = |key: &str| {
-        let list = session[key].as_array();
-        list.is_some_and(|list| list.iter().any(|one| one == "orchestration:operate"))
-    };
+    holds(session, "orchestration:operate")
+}
+
+/// Whether this session may link machines and forget them, of the same answer.
+#[must_use]
+pub fn may_link(session: &Value) -> bool {
+    holds(session, "access:write")
+}
+
+fn holds(session: &Value, scope: &str) -> bool {
     let held = if session["permissions"].is_array() {
         "permissions"
     } else {
         "scopes"
     };
-    session["authenticated"] == json!(true) && holds(held)
+    let list = session[held].as_array();
+    session["authenticated"] == json!(true)
+        && list.is_some_and(|list| list.iter().any(|one| one == scope))
 }
 
 /// Whether the server says it links to other machines (`offersLinkedEnvironments`).
