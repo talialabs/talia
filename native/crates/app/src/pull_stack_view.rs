@@ -304,6 +304,16 @@ fn report(look: &Look, main: &Main) -> Option<El> {
         report.now.as_ref(),
         report.failed,
     );
+    // Why it stopped stands beside the layer it names, else under them all.
+    let stopped = report.why.as_deref().and_then(pull_stack::stopped_at);
+    let stopped = stopped.and_then(|number| {
+        let mut layers = report.sent.layers.iter();
+        layers.position(|layer| layer.0 == number)
+    });
+    let why = |at: Option<usize>| {
+        let words = report.why.as_deref().filter(|_| at == stopped);
+        words.map(|words| warning(look, words).key("pull-stack-stop"))
+    };
     let dismiss = Button::new("Dismiss")
         .variant(ButtonVariant::Ghost)
         .on_press(move |app: &mut App| act(app, |main| main.dismiss_stack_report(&stack)))
@@ -315,12 +325,13 @@ fn report(look: &Look, main: &Main) -> Option<El> {
             .gap(4.0)
             .role("status")
             .child(text(title).font(SMALL_MEDIUM).color(look.title))
-            .children(
-                lines
-                    .iter()
-                    .enumerate()
-                    .map(|(at, said)| line(look, said).key(format!("pull-stack-result:{at}"))),
-            )
+            .children(lines.iter().enumerate().map(|(at, said)| {
+                col()
+                    .key(format!("pull-stack-result:{at}"))
+                    .child(line(look, said))
+                    .children(why(Some(at)))
+            }))
+            .children(why(None))
             .child(row().child(dismiss)),
     )
 }
