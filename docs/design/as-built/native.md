@@ -1438,8 +1438,18 @@ Page Voice also holds "Your dictionary" (this device; other spellings; at most 1
 switches translate (only where the server's model translates), silence filtering (off for OpenAI)
 and filler words; all go with each recording. Spellings are not brought to one Unicode form, as the
 web app does. The dictation shortcut's mode (Auto, Hold, Toggle) is chosen there too.
-Missing: cleanup, the project's dictionary editor, raw audio,
-the model test and the engine rows.
+Missing: cleanup, raw audio, the model test and the engine rows.
+
+Under it stands the "Shared dictionary" (the server's `speechProjectCustomWords`), and with a
+project picked in the page's head the "Project dictionary": it shows the server's list until the
+project has its own, the first change gives it one, and the arrow beside it gives it up. The list
+is sent whole, so of two people who change it at once the later one wins, as in the web app. "Your
+dictionary" cannot be changed under a project, and the shared one not while the server is out of
+reach. The shared card is drawn only once the server's list is read: with settings not there yet,
+from a server without the setting, or with an entry of an unknown shape, nothing may be sent, since
+it would replace everybody's words. Missing: the web app's other locks on this page (managed policy,
+a connection without the right to change settings, device switches under a project). The server
+refuses such a change and the refusal is shown.
 
 ## Reading aloud
 
@@ -2464,7 +2474,8 @@ Missing or not tried:
   and the search, `app/src/threads_page.rs` the new-thread rows.
 - A setting of the server is changed there and holds in the web app. A client setting, which the
   web app keeps in the browser, is in `preferences.json` on this device and holds only here.
-- Threads and Browser have the picker of a project (`app::preferences::SCOPED_PAGES`). There is
+- Threads, Browser, Source control and Voice have the picker of a project
+  (`app::preferences::SCOPED_PAGES`). There is
   none of a machine: a window talks to one server. Projects are listed one by one, not grouped by
   repository. A value that a project's `t3.json` gives is not shown as such.
 - A change the server refuses is said under the page's head, and a typed field shows again what
