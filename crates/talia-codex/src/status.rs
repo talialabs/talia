@@ -679,7 +679,7 @@ fn auth(account: &Value, usage: Option<&Value>) -> Value {
 }
 
 /// `codexPlanLabel`.
-fn plan_label(plan: &str) -> Option<&'static str> {
+pub fn plan_label(plan: &str) -> Option<&'static str> {
     Some(match plan {
         "free" => "ChatGPT Free Subscription",
         "go" => "ChatGPT Go Subscription",
