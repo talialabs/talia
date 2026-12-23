@@ -81,6 +81,21 @@ impl Subagent {
         same || self.report.task == report.task
     }
 
+    /// The claim of a card of an earlier turn to what `call` says, the higher
+    /// the better: that of the very task first, then one at work. One that is
+    /// over is only told of its end again, or by the call that launched it:
+    /// another call that names its session launches it anew, and it has no claim.
+    pub(super) fn claim(&self, report: &SubagentReport, call: &str) -> Option<(bool, bool)> {
+        let task = self.report.task == report.task;
+        let launcher = task && report.task == call;
+        let takes = self.is_of(report) && (self.is_working() || is_over(report.status) || launcher);
+        takes.then(|| (task, self.is_working()))
+    }
+
+    pub(super) fn task(&self) -> &str {
+        &self.report.task
+    }
+
     pub(super) fn is_working(&self) -> bool {
         !is_over(self.report.status)
     }
@@ -447,10 +462,11 @@ impl Turn {
             .any(|known| known.report.session.as_deref() == Some(session))
     }
 
-    /// The subagent that runs in this session.
+    /// The subagent that runs in this session: one at work, if any is.
     pub fn subagent_of(&mut self, session: &str) -> Option<&mut Subagent> {
-        let mut all = self.subagents.values_mut();
-        all.find(|known| known.report.session.as_deref() == Some(session))
+        let all = self.subagents.values_mut();
+        let of = all.filter(|known| known.report.session.as_deref() == Some(session));
+        of.min_by_key(|known| !known.is_working())
     }
 
     /// Writes the words of subagents that were held back long enough.
