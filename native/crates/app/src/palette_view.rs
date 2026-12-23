@@ -3,14 +3,16 @@
 use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::shortcuts::{Shortcut, rules};
+use talia_native_client::tabs::Direction;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::time::Millis;
 
 use crate::app::pages::Page as Shown;
 use crate::app::palette::{Command, Entry, Page, Shape};
+use crate::app::threads::Menu;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{browse_view, composer, find_view, icons, sidebar};
+use crate::{browse_view, composer, find_view, icons, right_panel, sidebar, tabs_view};
 
 const FIELD: &str = "palette-input";
 const WIDTH: f32 = 576.0;
@@ -50,17 +52,26 @@ fn changed(app: &mut App, tx: &mut Tx) {
 
 /// The rows' commands, in the order shown.
 fn commands(app: &App) -> Vec<Command> {
-    let appearance = app.appearance();
     let Some(main) = app.main() else {
         return Vec::new();
     };
-    let listed = main.palette_listed(appearance, app.now);
+    let listed = app.palette_rows(main, app.now);
     let entries = listed.groups.into_iter().flat_map(|group| group.entries);
     entries.map(|entry| entry.command).collect()
 }
 
 /// Does what a row says.
 pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
+    if let Command::There(server, command) = command {
+        if let Some(main) = app.main_mut() {
+            close(main, tx);
+        }
+        app.open_there(&server, tx, |_| {});
+        if app.shown_server() == server {
+            run(app, tx, *command);
+        }
+        return;
+    }
     if let Command::Appearance(appearance) = command {
         app.set_appearance(appearance);
     }
@@ -69,6 +80,10 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     match command {
         Command::ChooseProject => return main.palette_enter(Page::NewThreadIn),
         Command::ChooseAppearance => return main.palette_enter(Page::Appearance),
+        Command::ChooseBeside => return main.palette_enter(Page::OpenBeside),
+        Command::ChooseLayout => return main.palette_enter(Page::Layout),
+        Command::ChooseSnooze => return main.palette_enter(Page::Snooze),
+        Command::ChooseCopy => return main.palette_enter(Page::CopyOther),
         _ => close(main, tx),
     }
     // The usage page lies over the whole window: what is chosen would be under it.
@@ -76,8 +91,10 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         main.close_page();
     }
     // What leads somewhere else leaves the settings behind; a dialog would be under them.
-    if !matches!(command, Command::Settings(_) | Command::Appearance(_))
-        && main.settings_page().is_some()
+    if !matches!(
+        command,
+        Command::Settings(_) | Command::Setting(_) | Command::Appearance(_)
+    ) && main.settings_page().is_some()
     {
         main.close_settings();
     }
@@ -110,7 +127,36 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
             }
         }
         Command::Project(project) => main.open_project(&project),
-        Command::ChooseProject | Command::ChooseAppearance | Command::Appearance(_) => {}
+        Command::ChooseWorkspace => main.open_draft_menu(Menu::Mode),
+        Command::Beside(letter) => {
+            right_panel::open_beside(main, letter, tx);
+        }
+        Command::Layout("layout.splitRight") => {
+            tabs_view::split(main, tx, Direction::Right);
+        }
+        Command::Layout("layout.splitDown") => {
+            tabs_view::split(main, tx, Direction::Down);
+        }
+        Command::Layout(command) => {
+            main.lay_out(command);
+        }
+        Command::FocusArea(back) => {
+            main.focus_area(back, tx);
+        }
+        Command::Snooze(thread, preset) => main.snooze(&thread, &preset, now),
+        Command::SnoozeForm(thread) => main.open_snooze_form(&thread, now),
+        Command::ContinueElsewhere(thread) => main.ask_move(&thread),
+        Command::CopyOf(thread, what) => main.copy_of_thread(&thread, what, tx),
+        Command::PinProject(project, pinned) => main.pin_project(&project, pinned),
+        Command::Setting(id) => main.open_setting(id, tx),
+        Command::There(..)
+        | Command::ChooseProject
+        | Command::ChooseAppearance
+        | Command::ChooseBeside
+        | Command::ChooseLayout
+        | Command::ChooseSnooze
+        | Command::ChooseCopy
+        | Command::Appearance(_) => {}
     }
 }
 
@@ -228,6 +274,17 @@ fn sign_of(command: &Command) -> &'static Icon {
             RowAction::CopyOther => &icons::COPY,
         },
         Command::Thread(..) => &icons::MESSAGE_SQUARE,
+        Command::There(_, command) => sign_of(command),
+        Command::ChooseWorkspace => &icons::FOLDER,
+        Command::ChooseBeside | Command::Beside(_) => &icons::COLUMNS,
+        Command::ChooseLayout | Command::Layout(_) => &icons::COLUMNS,
+        Command::FocusArea(_) => &icons::MONITOR,
+        Command::ChooseSnooze | Command::Snooze(..) | Command::SnoozeForm(_) => &icons::ALARM,
+        Command::ContinueElsewhere(_) => &icons::MONITOR,
+        Command::ChooseCopy | Command::CopyOf(..) => &icons::COPY,
+        Command::PinProject(_, true) => &icons::PIN,
+        Command::PinProject(_, false) => &icons::PIN_OFF,
+        Command::Setting(_) => &icons::SETTINGS,
     }
 }
 
@@ -399,7 +456,7 @@ pub(crate) fn hint(look: &Look, keys: &[&str], does: &str) -> El {
 pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
     let palette = main.palette()?;
     let look = app.look(dark);
-    let listed = main.palette_listed(app.appearance(), app.now);
+    let listed = app.palette_rows(main, app.now);
     let rows: usize = listed.groups.iter().map(|group| group.entries.len()).sum();
     let highlighted = main.palette_highlighted(rows);
     let deeper = palette.page != Page::Root;

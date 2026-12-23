@@ -9,7 +9,6 @@ import { dirname, join } from "node:path";
 const UNBUILT = {
   "/api/experimental/job": "what runs in the background",
   "/api/shell": "what runs in the background",
-  "/api/experimental/usage/limits": "the Console's budgets",
 };
 
 /** The keys whose values differ between servers. */

@@ -106,6 +106,30 @@ const commands = () => [
   { name: "init" },
 ];
 
+/** A Console workspace with a Go plan, and a budget for one model that is used up. */
+const consoleBudgets = () => {
+  // Fixed, so that two servers are told the same however long each takes.
+  const resetsAt = Date.parse("2099-01-01T00:00:00Z");
+  const meter = { percent: 20, limited: false, resetsAt };
+  return {
+    workspace: { id: "wrk_parity", name: "Parity Team", usageURL: "https://console.invalid/wrk_parity/usage" },
+    go: { rolling: meter, weekly: meter, monthly: meter },
+    budgets: [
+      {
+        id: "bdg_parity",
+        limit: 10,
+        spent: 10,
+        scope: "each",
+        per: "set",
+        coverage: "models",
+        models: [{ providerID: "anthropic", modelID: "claude-parity", name: "Claude Parity" }],
+        shared: false,
+        resetsAt,
+      },
+    ],
+  };
+};
+
 const listeners = new Set();
 let events = 0;
 const emit = (type, data, location) => {
@@ -187,6 +211,12 @@ async function turn(sessionID, inboxID, words) {
   await delay(30);
   if (words.includes("FAIL")) {
     tell(sessionID, "session.execution.failed", { error: { type: "unknown", message: "The scripted model failed." } });
+    return;
+  }
+  // As a used-up Console budget: 429, unlike an empty balance.
+  if (words.includes("QUOTA")) {
+    const error = { type: "provider.quota", status: 429, message: "The scripted budget is used up." };
+    tell(sessionID, "session.execution.failed", { error });
     return;
   }
   if (words.includes("HOLD")) {
@@ -311,6 +341,18 @@ async function delegate(parent, progress) {
   await asked(request);
   await delay(30);
   say("session.tool.success", { id, content: [{ type: "text", text: "README.md\n" }], metadata: { exit: 0 }, executed: false }, 2);
+  // It has T3's own tools of the thread that called it.
+  const shows = `call_parity_shows${messages}`;
+  const code = { code: "show()" };
+  say("session.tool.input.started", { id: shows, name: "execute" });
+  say("session.tool.input.ended", { id: shows, text: JSON.stringify(code) });
+  say("session.tool.called", { id: shows, input: code, executed: false });
+  await delay(150);
+  const toolCalls = await script([
+    ["send_to_user", { message: "Said by a subagent." }],
+    ["html_render", { title: "A subagent's page", html: "<p>Shown by a subagent.</p>", height: 120 }],
+  ]);
+  say("session.tool.success", { id: shows, content: [{ type: "text", text: "done" }], metadata: { toolCalls }, executed: false }, 2);
   say("session.text.started", { ordinal: 0 });
   say("session.text.delta", { ordinal: 0, delta: "A project with a README." });
   say("session.text.ended", { ordinal: 0, text: "A project with a README." });
@@ -448,6 +490,8 @@ function route(method, path, directory) {
   if (path === "/api/model") return located(models(directory));
   if (path === "/api/model/default") return located(models(directory)[1]);
   if (path === "/api/provider") return located(providers(directory));
+  // Without it the server has no such route, as before OpenCode 2.1.
+  if (path === "/api/experimental/usage/limits" && process.env.PARITY_CONSOLE) return located(consoleBudgets());
   if (path === "/api/skill") {
     scan(directory);
     return located(skills());

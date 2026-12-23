@@ -8,6 +8,7 @@ mod azure;
 mod fake;
 mod forgejo;
 mod gitlab;
+mod hosted;
 mod linked;
 mod links;
 mod projects;

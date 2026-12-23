@@ -154,7 +154,7 @@ fn panel(look: &Look, main: &Main, now: Millis, line: &Line) -> El {
                 .hover_fill(look.hover)
                 .on_press(move |app: &mut App| {
                     if let Some(main) = app.main_mut() {
-                        main.open_thread(&thread);
+                        main.open_related(&thread);
                     }
                 }),
             None => entry,

@@ -10,10 +10,10 @@ use futures_util::stream::{self, Stream};
 use hyper::body::Bytes;
 use serde::Serialize;
 use talia_prims::{Clock, clock};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::AbortHandle;
 
-use crate::cloud::synthesize::{Level, Part, Reason, thousandths};
+use crate::cloud::synthesize::{Level, Part, Pcm, Reason, levels, thousandths};
 use crate::mp3;
 use crate::words::Word;
 
@@ -45,7 +45,11 @@ struct State {
     levels: Vec<Level>,
     duration: mp3::Duration,
     lead: Option<Lead>,
+    /// All the audio is here.
     done: bool,
+    /// Every word is timed; this can trail `done` while the last audio is
+    /// aligned.
+    timed: bool,
     failed: Option<Reason>,
     readers: usize,
     ever_read: bool,
@@ -140,17 +144,25 @@ impl State {
                     }
                 },
             },
-            Part::Levels(levels) => self.add_levels(levels),
-            Part::Untimed => self.release(true),
+            // Loudness is measured on the PCM, which is what the MP3 holds
+            // after its encoder's delay.
+            Part::Pcm(pcm) => {
+                let start = pcm.start_seconds + mp3::ENCODER_DELAY / f64::from(pcm.rate);
+                self.add_levels(levels(&pcm.samples, pcm.rate, start));
+            }
         }
     }
 
-    fn finish(&mut self, failed: Option<Reason>) {
-        self.failed = failed;
-        // What a failed reading held back is not to be heard.
-        if failed.is_none() {
+    /// No more timings will come, so what waits for one is let go. What a
+    /// failed reading held back is not to be heard.
+    fn untimed(&mut self) {
+        if self.failed.is_none() {
             self.release(true);
         }
+    }
+
+    fn finish(&mut self) {
+        self.untimed();
         self.done = true;
     }
 }
@@ -191,12 +203,47 @@ impl Job {
 }
 
 /// Says that a reading ended, however its task did.
-struct Ending(Arc<Job>, Option<Reason>);
+struct Ending(Arc<Job>);
 
 impl Drop for Ending {
     fn drop(&mut self) {
-        let failed = self.1;
-        self.0.update(|state| state.finish(failed));
+        self.0.update(|state| {
+            // It did not get to its end.
+            if !state.done {
+                state.failed.get_or_insert("unavailable");
+                state.finish();
+            }
+            state.timed = true;
+        });
+    }
+}
+
+/// What times the words of a reading: it takes the reading's PCM and gives
+/// back words.
+pub(crate) struct Timed {
+    job: Arc<Job>,
+    pcm: mpsc::UnboundedReceiver<Pcm>,
+}
+
+impl Timed {
+    /// The next part of the audio; nothing once all of it has come.
+    pub(crate) async fn next(&mut self) -> Option<Pcm> {
+        self.pcm.recv().await
+    }
+
+    pub(crate) fn words(&self, words: Vec<Word>) {
+        if !words.is_empty() {
+            self.job.update(|state| state.apply(Part::Words(words)));
+        }
+    }
+
+    /// No word of this reading will be timed from here on.
+    pub(crate) fn untimed(&self) {
+        self.job.update(State::untimed);
+    }
+
+    pub(crate) fn failed(&self) -> bool {
+        self.job.state().failed.is_some()
     }
 }
 
@@ -288,15 +335,19 @@ struct Reading {
 impl Streams {
     /// Starts reading with `source` and answers with the stream's token once
     /// there is audio, so a provider's refusal is the answer to the request.
-    pub(crate) async fn start<Source>(
+    /// `timing` times words of audio that comes without them, off the audio's
+    /// own path.
+    pub(crate) async fn start<Source, Timing>(
         &self,
         token: String,
         time: Arc<dyn Clock>,
         from: Option<usize>,
         source: impl FnOnce(mpsc::Sender<Part>) -> Source,
+        timing: impl FnOnce(Timed) -> Timing,
     ) -> Result<String, Reason>
     where
         Source: Future<Output = Result<(), Reason>> + Send + 'static,
+        Timing: Future<Output = ()> + Send + 'static,
     {
         let lead = from.map(|from| Lead {
             from,
@@ -315,17 +366,51 @@ impl Streams {
         });
         let (out, mut parts) = mpsc::channel(8);
         let source = source(out);
+        let (pcm, heard) = mpsc::unbounded_channel();
+        let timing = timing(Timed {
+            job: Arc::clone(&job),
+            pcm: heard,
+        });
         let shared = Arc::clone(&job);
+        let (timed, all_timed) = oneshot::channel::<()>();
         let task = tokio::spawn(async move {
             // Should the source panic, the reading still ends, as a failure.
-            let mut ending = Ending(Arc::clone(&shared), Some("unavailable"));
-            let keep = async {
-                while let Some(part) = parts.recv().await {
-                    shared.update(|state| state.apply(part));
+            let _ending = Ending(Arc::clone(&shared));
+            let synthesis = async {
+                let keep = async {
+                    while let Some(part) = parts.recv().await {
+                        let copy = match &part {
+                            Part::Pcm(heard) => Some(heard.copy()),
+                            _ => None,
+                        };
+                        shared.update(|state| state.apply(part));
+                        if let Some(copy) = copy {
+                            // Nothing takes it once the timing has ended.
+                            let _ = pcm.send(copy);
+                        }
+                    }
+                };
+                let (read, ()) = tokio::join!(source, keep);
+                let mut leads = false;
+                shared.update(|state| {
+                    state.failed = read.err();
+                    leads = state.lead.is_some();
+                });
+                // The last the timing hears of the audio.
+                drop(pcm);
+                // Held audio is let go by the timing once it has timed the last
+                // of it.
+                if leads {
+                    let _ = all_timed.await;
                 }
+                shared.update(State::finish);
             };
-            let (read, ()) = tokio::join!(source, keep);
-            ending.1 = read.err();
+            let timing = async {
+                timing.await;
+                let _ = timed.send(());
+                shared.update(|state| state.timed = true);
+            };
+            tokio::join!(synthesis, timing);
         });
         *job.task.lock().unwrap_or_else(PoisonError::into_inner) = Some(task.abort_handle());
 
@@ -442,7 +527,7 @@ impl Streams {
             };
         };
         let news = job.until(|state| {
-            state.done
+            state.timed
                 || state.words.len() > after
                 || levels_after.is_some_and(|after| state.levels.len() > after)
         });
@@ -452,8 +537,8 @@ impl Streams {
             words: state.words.get(after..).unwrap_or_default().to_vec(),
             levels: levels_after
                 .map(|after| state.levels.get(after..).unwrap_or_default().to_vec()),
-            done: state.done,
-            duration_seconds: (state.done && state.failed.is_none())
+            done: state.timed,
+            duration_seconds: (state.timed && state.failed.is_none())
                 .then_some(state.duration.seconds),
         }
     }

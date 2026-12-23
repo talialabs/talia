@@ -579,6 +579,8 @@ impl State {
 impl Shared {
     /// A subagent's session began to run: its turn (`startChildTurn`).
     pub(super) fn start_child_turn(&self, state: &mut State, out: &mut Out, session: &str) {
+        let top = state.threads.get(state.root_of(session));
+        let top = top.and_then(|it| it.record.app_thread_id.clone());
         let Some(thread) = state.threads.get_mut(session) else {
             return;
         };
@@ -628,6 +630,9 @@ impl Shared {
             model,
         );
         turn.scope = format!("{session}:");
+        if let Some(top) = top {
+            turn.tools_thread = top;
+        }
         out.node(turn.root_turn(&asked, "running", None));
         turn.send(out, record);
         thread.session_scoped = false;

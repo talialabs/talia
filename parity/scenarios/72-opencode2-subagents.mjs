@@ -1,6 +1,7 @@
 // A subagent of OpenCode 2: its own thread below the one that called it, what
 // it was told and what it did, a question of its own that the person answers
-// in the calling thread, and its report on the call.
+// in the calling thread, a message and a page it shows from inside a script, and
+// its report on the call.
 import { openThread, sendMessage, turnEnds } from "./shared/flows.mjs";
 import { recordOpencode2 } from "./shared/opencode2.mjs";
 

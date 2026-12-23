@@ -106,6 +106,9 @@ pub(crate) struct Turn {
     pub awaiting_start: bool,
     /// What this server's own tools answered.
     mcp: Arc<McpSessions>,
+    /// The thread they were called for: a subagent has those of the one at the
+    /// top.
+    pub tools_thread: ThreadId,
     /// The sent messages a script's calls were looked up for, and its pages.
     taken_messages: HashMap<String, Option<String>>,
     taken_pages: HashSet<String>,
@@ -138,6 +141,7 @@ impl Turn {
         model: String,
     ) -> Self {
         Self {
+            tools_thread: thread.clone(),
             thread,
             run,
             root,
