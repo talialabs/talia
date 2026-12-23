@@ -63,10 +63,14 @@ and what it stands on. What is special about one agent is a `Flavor`:
   next turn. Only Stop, the agent's exit or the child's own word ends it. Claude over ACP is
   asked for version 2 (`CLAUDE_AGENT_ACP_EXPERIMENTAL_V2`) and its `Agent`/`Task` calls
   are subagents (`talia-acp-registry/src/claude.rs`, compared with upstream's
-  `claudeAcp.ts`; parity `86-acp-claude`). Not as upstream: subagents that are told of by
-  calls end with a turn that did not complete, where upstream ends them only after Stop;
-  and calls of a session below a child keep the child's ids (upstream prefixes
-  `session:<id>:`), so two with one id are shown as one.
+  `claudeAcp.ts`; parity `86-acp-claude`). Not as upstream, the first seen in code and the
+  rest in made-up turns:
+  - Subagents that are told of by calls end with a turn that did not complete; upstream
+    ends them only after Stop.
+  - A call of a session below a child keeps the child's ids (upstream prefixes
+    `session:<id>:`), so two with one id are shown as one.
+  - Some replies of the parent lack upstream's `final_answer` phase.
+  - What a child says after its turn is written at once; upstream holds it 400 ms.
 - A command that a reply leaves running is listed on its thread
   (`pendingBackgroundTasks`, `session/roster.rs`) until the turn its end asks for has
   started, or that turn never runs, or it has said nothing for 30 min. It keeps the
