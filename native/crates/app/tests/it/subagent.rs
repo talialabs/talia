@@ -181,3 +181,46 @@ fn a_subagent_that_waits_marks_its_parent_and_one_press_leads_to_the_answer() {
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+#[test]
+fn a_subagents_approval_is_answered_from_the_thread_above_it() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        let access = "approval-required";
+        server
+            .create_thread_in(&session, "one", "First thread", access)
+            .await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+
+    runtime.click("message");
+    enter(&mut runtime, "delegate need a permission");
+    until(&mut runtime, "the card of the subagent", |runtime| {
+        labelled(runtime, "Approval from ").is_some() && runtime.find("approve").is_some()
+    });
+    assert!(labelled(&runtime, "Open subagent").is_some());
+    runtime.click("approve");
+    runtime.frame(FRAME);
+    until(&mut runtime, "the card gone, and the mark", |runtime| {
+        let marked = labelled(runtime, "First thread, pending approval").is_some();
+        labelled(runtime, "Approval from ").is_none() && !marked
+    });
+    assert_eq!(open_thread(&runtime), Some("one"));
+    drop(runtime);
+    tokio.block_on(server.kill());
+}

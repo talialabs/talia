@@ -25,6 +25,7 @@ impl Main {
         let mut rows = thread.map_or_else(Vec::new, |thread| {
             rows_with(thread, &self.open, asks, &self.asking_subagents(thread))
         });
+        self.add_child_cards(&mut rows);
         // Without a connection nobody knows how long a turn has run, or whether it still does.
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             for row in &mut rows {
@@ -63,6 +64,7 @@ impl Main {
         });
         self.rows = entries.collect();
         self.refold_side();
+        self.follow_children();
     }
 
     pub(super) fn aside(&self, row: &Row) -> Aside {
@@ -93,9 +95,15 @@ impl Main {
                 aside.card = { self.cards.get(&approval.request) }
                     .cloned()
                     .unwrap_or_default();
+                aside.child = self.child_of(&item.id);
                 if aside.card.diff {
                     let files = approval.files.iter();
-                    aside.details = files.map(|file| detail(&file.item)).collect();
+                    aside.details = match &aside.child {
+                        Some(child) => files
+                            .map(|file| self.child_step(&child.thread, &file.item))
+                            .collect(),
+                        None => files.map(|file| detail(&file.item)).collect(),
+                    };
                 }
             }
             _ => {}

@@ -1,14 +1,16 @@
 //! Pictures of subagents' rows, and of the thread of one that takes no messages.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
-use talia_native_client::shell::Asking;
-use talia_native_client::shell::Section;
+use serde_json::{Value, json};
+use talia_native_client::shell::{Asking, Section, ThreadRow, ThreadState};
 use talia_native_client::thread::agent::{Agent, State};
 use talia_native_client::thread::{Item, Kind, RunStatus, Status};
+use talia_native_client::{Action, Event, News};
 
-use crate::app::App;
-use crate::scenes::{answer, item, show, thread_of, user};
+use crate::app::{App, Main, Server};
+use crate::scenes::{NOW, answer, item, show, thread_of, user};
 
 fn agent(id: &str, title: &str, state: State, said: &str) -> Arc<Item> {
     let over = !state.is_live();
@@ -94,6 +96,66 @@ pub(crate) fn asking(app: &mut App, dark: bool) {
             title: "Measure the oil".into(),
             approval: true,
         });
+    }
+}
+
+/// A subagent and a side chat wait for approvals, which are answered in the thread above them: one
+/// card under the subagent's row, the side chat's at the end.
+pub(crate) fn approvals(app: &mut App, dark: bool) {
+    asking(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let under = [("oil-thread", "Measure the oil"), ("aside", "Side chat")];
+    let shell = Arc::make_mut(&mut main.view.shell);
+    for (id, title) in under {
+        let mut row = ThreadRow::sample(id, title, "Lighthouse", ThreadState::NeedsApproval, NOW);
+        row.listed = false;
+        row.section = Section::Unlisted;
+        shell.threads.push(Arc::new(row));
+    }
+    let under = under.iter().map(|(id, _)| (*id).to_owned()).collect();
+    shell.approving = Arc::new(HashMap::from([("t1".into(), under)]));
+    // The rows are made again, which asks for those threads.
+    main.toggle("approvals");
+    let command = approval("oil-ask", "cat /tank/gauge");
+    heard(main, "oil-thread", &command);
+    let change = approval("aside-ask", "rm -r old-tides");
+    heard(main, "aside", &change);
+}
+
+fn approval(id: &str, command: &str) -> Value {
+    let item = json!({"id": id, "type": "approval_request", "runId": "run", "nodeId": "node",
+        "ordinal": 1, "status": "running", "requestId": format!("request-{id}"),
+        "requestKind": "command", "prompt": command});
+    json!({"kind": "snapshot", "snapshotSequence": 1, "projection": {
+        "runs": [{"id": "run", "status": "waiting", "startedAt": "2026-12-21T11:58:00.000Z"}],
+        "turnItems": [item],
+        "visibleTurnItems": [{"position": 0, "visibility": "local", "sourceThreadId": "t",
+            "sourceItemId": id, "item": item}],
+        "runtimeRequests": [{"id": format!("request-{id}"), "kind": "command",
+            "status": "pending", "createdAt": "2026-12-21T11:58:10.000Z",
+            "responseCapability": {"type": "live"}}],
+    }})
+}
+
+/// One value of the stream that is followed of this thread, as the server would send it.
+pub(crate) fn heard(main: &mut Main, thread: &str, value: &Value) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let number = actions.iter().rev().find_map(|action| match action {
+        Action::Follow { number, follow }
+            if follow.method == "orchestration.subscribeThread"
+                && follow.payload["threadId"] == thread =>
+        {
+            Some(*number)
+        }
+        _ => None,
+    });
+    if let Some(number) = number {
+        let news = News::Values(vec![value.clone()]);
+        main.heard(Event::Streamed { number, news });
     }
 }
 
