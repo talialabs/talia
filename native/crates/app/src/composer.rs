@@ -67,12 +67,6 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .pill_icon(pill_sign)
         .pill_colors(look.link.alpha(0.0), Some(look.link))
         .pill_copy_text(|link| Some(link.to_owned()))
-        .on_submit(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.send(tx);
-            }
-        })
-        .build(&look.kit)
         .on_pill_press(|app: &mut App, link, press: PointerPress, tx: &mut Tx| {
             let Some(main) = app.main_mut() else {
                 return false;
@@ -84,6 +78,12 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
             }
             opened
         })
+        .on_submit(|app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.send(tx);
+            }
+        })
+        .build(&look.kit)
         .key(FIELD);
     let notice = main.notice.as_ref().map(|notice| {
         row()
