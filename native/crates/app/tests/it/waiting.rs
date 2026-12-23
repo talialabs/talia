@@ -74,11 +74,7 @@ fn row(runtime: &Runtime<App>, id: &str) -> (bool, Section) {
 
 fn says(runtime: &Runtime<App>, name: &str) -> bool {
     let elements = runtime.elements();
-    elements.iter().any(|one| {
-        one.accessible_name
-            .as_ref()
-            .is_some_and(|said| said.to_string() == name)
-    })
+    { elements.iter() }.any(|one| one.accessible_name.as_deref() == Some(name))
 }
 
 /// The scene without a connection, with `t3` settled by its button.

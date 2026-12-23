@@ -11,12 +11,13 @@ use std::time::Duration;
 use http_body_util::BodyExt as _;
 use hyper::body::Bytes;
 use hyper::{Method, Request};
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio::time::sleep;
 
 use super::{Platform, Target, component};
 use crate::browser::stream::Seen;
+use crate::http::HttpError;
 use crate::keys::Keys;
 
 /// How long after a stream has ended it is asked for again, as a browser does.
@@ -24,6 +25,9 @@ const AGAIN: Duration = Duration::from_secs(3);
 /// Between two looks at the elements.
 const LOOK: Duration = Duration::from_secs(2);
 const PATIENCE: Duration = Duration::from_secs(20);
+/// Between two tries of a read, and how long a change may take (`deviceHubAtoms.ts`).
+const RETRY: Duration = Duration::from_secs(3);
+const CHANGE: Duration = Duration::from_secs(12);
 const LARGEST: usize = 8 * 1024 * 1024;
 const MOST_ELEMENTS: usize = 500;
 /// The entries of the log that are kept.
@@ -36,9 +40,13 @@ pub enum Follow {
     Events(String),
     /// Asked again and again.
     Poll(String),
+    /// Asked until it is answered, and told once.
+    Read(String),
+    /// A JSON body sent once; told is the answer, or `{"error": …}`.
+    Post(String, String),
 }
 
-fn path(platform: Platform, rest: &str, query: &str, target: &Target) -> String {
+pub(super) fn path(platform: Platform, rest: &str, query: &str, target: &Target) -> String {
     let vendor = match platform {
         Platform::Ios => "serve-sim",
         Platform::Android => "serve-emu",
@@ -272,6 +280,30 @@ async fn get(keys: &Keys, path: &str) -> Option<hyper::Response<hyper::body::Inc
     answer.status().is_success().then_some(answer)
 }
 
+/// What a sent body brought, as `foldRequest` words it.
+async fn post(keys: &Keys, path: &str, body: &str) -> Value {
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri(path)
+        .header("content-type", "application/json");
+    let body = Bytes::from(body.to_owned());
+    let (status, answer) = match keys.transfer(CHANGE, request, body, true).await {
+        Ok(answered) => answered,
+        Err(error @ (HttpError::NotSent(_) | HttpError::Unreachable(..))) => {
+            return json!({"error": error.to_string()});
+        }
+        // It may have been done.
+        Err(_) => return json!({"error": "No answer came; it may have been done."}),
+    };
+    let value: Option<Value> = serde_json::from_slice(&answer).ok();
+    if status.is_success() {
+        return value.unwrap_or(Value::Null);
+    }
+    let said = value.and_then(|value| value["error"].as_str().map(str::to_owned));
+    let said = said.unwrap_or_else(|| format!("Fold command failed ({}).", status.as_u16()));
+    json!({"error": said})
+}
+
 /// Runs until the sender of `inbox` is dropped.
 pub(crate) async fn run(
     keys: Keys,
@@ -307,6 +339,24 @@ pub(crate) async fn run(
                     }
                     sleep(LOOK).await;
                 }
+                Follow::Read(path) => {
+                    let answer = async {
+                        let body = get(&keys, path).await?.into_body();
+                        let body = http_body_util::Limited::new(body, LARGEST);
+                        let bytes = body.collect().await.ok()?.to_bytes();
+                        serde_json::from_slice(&bytes).ok()
+                    };
+                    if let Ok(Some(value)) = tokio::time::timeout(PATIENCE, answer).await {
+                        tell(Seen::Said(value));
+                        return std::future::pending().await;
+                    }
+                    sleep(RETRY).await;
+                }
+                Follow::Post(path, body) => {
+                    tell(Seen::Said(post(&keys, path, body).await));
+                    // Once: a new connection must not send it again.
+                    return std::future::pending().await;
+                }
             }
         }
     };
@@ -321,8 +371,6 @@ pub(crate) async fn run(
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
 
     fn expected() -> Value {
