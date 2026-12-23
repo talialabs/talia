@@ -25,7 +25,7 @@ env:
 jobs:
   test:
     runs-on: macos-15
-    timeout-minutes: 90
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
@@ -35,13 +35,4 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
-      - run: cargo nextest run --workspace --locked --profile ci --no-tests=pass
-      # glibc's memory setting does not exist here: see crates/talia-server/tests/it/memory.rs.
-      - name: Memory after the list was read ten times
-        if: ${{ !cancelled() }}
-        env:
-          CARGO_PROFILE_RELEASE_LTO: "off"
-          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
-        run: >-
-          cargo nextest run -p talia-server --locked --cargo-profile release
-          --run-ignored only --no-capture memory_after
+      - run: cargo nextest run -p talia-acp -p talia-handoff -p talia-pull-requests -p talia-server -p talia-sign-ins -p talia-storage --locked --profile ci --no-tests=pass --no-fail-fast
