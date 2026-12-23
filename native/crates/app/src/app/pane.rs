@@ -64,6 +64,12 @@ impl Pane {
         &self.place
     }
 
+    /// The thread it shows.
+    #[must_use]
+    pub fn thread(&self) -> Option<&str> {
+        self.selected.as_deref()
+    }
+
     fn new() -> Self {
         static PANES: AtomicU64 = AtomicU64::new(0);
         let id = PANES.fetch_add(1, Ordering::Relaxed);

@@ -38,6 +38,7 @@ mod notices;
 mod offline;
 mod outside;
 mod pages;
+mod panes;
 mod places;
 mod preferences;
 mod project_setup;

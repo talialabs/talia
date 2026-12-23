@@ -1,0 +1,253 @@
+//! Two threads side by side: what is asked, pressed and said in one leaves the other alone.
+
+use rune::{Key, KeyEvent, Runtime};
+use serde_json::json;
+use talia_native::app::{App, Main, PaneId};
+use talia_native_client::tabs::Direction;
+use talia_native_client::{Action, Call, Event, Refusal};
+
+use crate::window::{actions, main_of, toasted};
+use crate::{scene, settle};
+
+fn main_mut(runtime: &mut Runtime<App>) -> &mut Main {
+    runtime.state.main_mut().expect("the main screen")
+}
+
+/// The pane with t1, which has the keyboard, and the one with t3.
+fn both(runtime: &Runtime<App>) -> (PaneId, PaneId) {
+    let main = main_of(runtime);
+    let pane = |thread| main.pane_of(thread).expect("a pane");
+    assert_eq!(main.thread_id(), Some("t1"));
+    (pane("t1"), pane("t3"))
+}
+
+/// Presses what has this path in a pane, as the screen reader does: nothing else gets the
+/// keyboard first.
+fn press(runtime: &mut Runtime<App>, pane: PaneId, path: &str) {
+    let path = path_in(runtime, pane, path).unwrap_or_else(|| panic!("there is no {path}"));
+    runtime.click(&path);
+    settle(runtime);
+}
+
+fn path_in(runtime: &Runtime<App>, pane: PaneId, path: &str) -> Option<String> {
+    let place = main_of(runtime).pane_ref(pane)?.place();
+    let (inside, end) = (format!("pane:{place}/"), format!("/{path}"));
+    let elements = runtime.elements();
+    let is_it = |found: &&str| found.contains(&inside) && found.ends_with(&end);
+    { elements.iter().map(|one| &*one.path) }
+        .find(is_it)
+        .map(str::to_owned)
+}
+
+fn notice(runtime: &Runtime<App>, pane: PaneId) -> Option<&str> {
+    main_of(runtime).pane_ref(pane)?.notice.as_deref()
+}
+
+/// Asks the server something from a pane, whose refusal is said at its field.
+fn ask(runtime: &mut Runtime<App>, pane: PaneId) -> u64 {
+    let asked = main_mut(runtime).in_pane(pane, |main| {
+        main.call(Call::read("any", json!({})), |main, answer| {
+            main.notice = answer.err().map(|refusal| refusal.text);
+        });
+    });
+    asked.expect("the pane");
+    let Some(Action::Call { number, .. }) = actions(runtime).last() else {
+        panic!("nothing was asked");
+    };
+    *number
+}
+
+fn refuse(runtime: &mut Runtime<App>, number: u64) {
+    let refusal = Refusal {
+        tag: String::new(),
+        text: "It is refused.".to_owned(),
+    };
+    main_mut(runtime).heard(Event::Answered {
+        number,
+        answer: Err(refusal),
+    });
+    settle(runtime);
+}
+
+#[test]
+fn an_answer_changes_the_pane_that_asked() {
+    let mut runtime = scene("beside-streaming");
+    let (left, right) = both(&runtime);
+    let number = ask(&mut runtime, right);
+    refuse(&mut runtime, number);
+    assert_eq!(notice(&runtime, right), Some("It is refused."));
+    assert_eq!(notice(&runtime, left), None);
+    // The keyboard is where it was.
+    assert_eq!(main_of(&runtime).pane(), left);
+}
+
+#[test]
+fn an_answer_for_a_closed_pane_changes_no_other() {
+    let mut runtime = scene("beside-streaming");
+    let (left, right) = both(&runtime);
+    let number = ask(&mut runtime, right);
+    main_mut(&mut runtime).in_pane(right, |main| {
+        main.close_shown_tab();
+    });
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).panes(), [left]);
+    refuse(&mut runtime, number);
+    assert_eq!(notice(&runtime, left), None);
+    let title = "May I delete the old tide tables?".to_owned();
+    let said = Some(("It is refused.".to_owned(), title));
+    assert_eq!(toasted(&runtime), said);
+}
+
+#[test]
+fn a_message_that_did_not_go_comes_back_to_its_thread() {
+    let mut runtime = scene("beside-streaming");
+    let (left, right) = both(&runtime);
+    main_mut(&mut runtime).in_pane(right, |main| {
+        main.draft.insert("Only the ones of 2019");
+    });
+    press(&mut runtime, right, "send");
+    let Some(Action::Send { thread, message }) = actions(&runtime).last().cloned() else {
+        panic!("nothing was sent");
+    };
+    assert_eq!(thread, "t3");
+    main_mut(&mut runtime).in_pane(right, |main| {
+        main.close_shown_tab();
+    });
+    main_mut(&mut runtime).heard(Event::NotSent {
+        thread,
+        message,
+        reason: "Not connected.".to_owned(),
+    });
+    settle(&mut runtime);
+    assert_eq!(&*main_of(&runtime).draft.text, "");
+    assert_eq!(notice(&runtime, left), None);
+    main_mut(&mut runtime).open_thread("t3");
+    assert_eq!(&*main_of(&runtime).draft.text, "Only the ones of 2019");
+}
+
+#[test]
+fn an_answer_that_comes_after_another_thread_was_opened_there_says_whose_it_is() {
+    let mut runtime = scene("beside-streaming");
+    let (left, right) = both(&runtime);
+    let number = ask(&mut runtime, right);
+    main_mut(&mut runtime).in_pane(right, |main| main.open_thread("t4"));
+    refuse(&mut runtime, number);
+    assert_eq!(notice(&runtime, right), None);
+    assert_eq!(notice(&runtime, left), None);
+    let (_, thread) = toasted(&runtime).expect("a message");
+    assert_eq!(thread, "May I delete the old tide tables?");
+}
+
+#[test]
+fn a_thread_is_never_in_two_panes() {
+    let mut runtime = scene("beside-streaming");
+    let (left, right) = both(&runtime);
+    main_mut(&mut runtime).open_thread("t3");
+    settle(&mut runtime);
+    let main = main_of(&runtime);
+    assert_eq!((main.pane(), main.thread_id()), (right, Some("t3")));
+    let shown = main.pane_ref(left).and_then(|pane| pane.thread());
+    assert_eq!(shown, Some("t1"));
+}
+
+#[test]
+fn what_is_typed_stays_in_its_pane() {
+    let mut runtime = scene("beside-streaming");
+    let (left, right) = both(&runtime);
+    press(&mut runtime, right, "message");
+    runtime.key(KeyEvent::from(Key::Text("right".to_owned())));
+    press(&mut runtime, left, "message");
+    runtime.key(KeyEvent::from(Key::Text("left".to_owned())));
+    settle(&mut runtime);
+    let written = |pane| &*main_of(&runtime).pane_ref(pane).expect("a pane").draft.text;
+    assert_eq!((written(left), written(right)), ("left", "right"));
+}
+
+#[test]
+fn stop_is_for_the_turn_of_its_pane() {
+    let mut runtime = scene("beside-streaming");
+    let (left, right) = both(&runtime);
+    assert_eq!(path_in(&runtime, left, "stop"), None);
+    press(&mut runtime, right, "stop");
+    let last = actions(&runtime).last();
+    assert!(
+        matches!(last, Some(Action::Stop { thread }) if thread == "t3"),
+        "{last:?}"
+    );
+}
+
+#[test]
+fn an_approval_is_answered_in_its_pane() {
+    for button in ["approve", "decline"] {
+        let mut runtime = scene("beside-approval");
+        let (_, right) = both(&runtime);
+        press(&mut runtime, right, button);
+        let answered = actions(&runtime).iter().rev();
+        let said = answered.map(|action| format!("{action:?}"));
+        let said: Vec<_> = said.filter(|action| action.contains("\"t3\"")).collect();
+        assert!(
+            said.iter().any(|action| action.contains("\"delete\"")),
+            "{button}: {said:?}"
+        );
+    }
+}
+
+#[test]
+fn a_question_is_answered_in_its_pane() {
+    let mut runtime = scene("beside-question");
+    let (left, right) = both(&runtime);
+    press(&mut runtime, right, "choice:1");
+    // It goes on to the next question by itself, also while the keyboard is elsewhere.
+    let main = main_mut(&mut runtime);
+    assert!(main.in_pane(right, |main| main.advance()).is_some());
+    settle(&mut runtime);
+    press(&mut runtime, right, "choice:0");
+    assert!(path_in(&runtime, left, "choice:0").is_none());
+    press(&mut runtime, right, "answer");
+    let last = actions(&runtime).last();
+    assert!(format!("{last:?}").contains("\"t3\""), "{last:?}");
+}
+
+#[test]
+fn what_is_opened_beside_leaves_the_rows_of_the_other() {
+    let mut runtime = scene("beside-approval");
+    let (left, right) = both(&runtime);
+    let revision = |runtime: &Runtime<App>, pane| {
+        let pane = main_of(runtime).pane_ref(pane).expect("a pane");
+        pane.revision
+    };
+    let before = revision(&runtime, left);
+    // An answer that streams on the right.
+    let main = main_mut(&mut runtime);
+    let mut view = main.view.clone();
+    let mut beside = (*view.beside).clone();
+    let one = beside.get_mut("t3").expect("the right thread");
+    let thread = std::sync::Arc::make_mut(&mut one.thread);
+    thread.items = thread.items[..thread.items.len() - 1].into();
+    view.beside = beside.into();
+    main.show_at_once(view);
+    settle(&mut runtime);
+    assert_eq!(revision(&runtime, left), before);
+    assert_ne!(revision(&runtime, right), 0);
+    assert_eq!(path_in(&runtime, right, "approve"), None);
+}
+
+#[test]
+fn a_closed_pane_leaves_the_other_with_the_keyboard() {
+    let mut runtime = scene("beside-streaming");
+    let (left, right) = both(&runtime);
+    main_mut(&mut runtime).focus_pane(right);
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t3"));
+    main_mut(&mut runtime).draft.insert("later");
+    main_mut(&mut runtime).close_shown_tab();
+    settle(&mut runtime);
+    let main = main_of(&runtime);
+    assert_eq!((main.pane(), main.thread_id()), (left, Some("t1")));
+    assert_eq!(&*main.draft.text, "");
+    // What was written comes back with the thread, in a pane of its own.
+    main_mut(&mut runtime).open_beside("t3", Direction::Right);
+    settle(&mut runtime);
+    assert_eq!(&*main_of(&runtime).draft.text, "later");
+    assert_eq!(main_of(&runtime).panes().len(), 2);
+}
