@@ -161,11 +161,14 @@ beside it.
 - The automatic port is tried only on the address to listen on, not on the other
   loopback family.
 - `server-runtime.json` has no `serverVersion` and no `managedPolicy`.
+- `--log-websocket-events` logs what upstream's logger does (despite the name: each HTTP
+  request, by method, path and status). A part of a path over 48 characters is a signed
+  address and is left out.
 
 ## Missing
 
-- `--mode desktop`, `--dev-url`, `--bootstrap-fd`, `--log-websocket-events`:
-  refused by name, and so are their variables. Of upstream's other subcommands, `thread`, `project` and
+- `--mode desktop`, `--dev-url`, `--bootstrap-fd`: refused by name, and so are their
+  variables. Of upstream's other subcommands, `thread`, `project` and
   `browser open` are `talia-cli`'s (`talia-cli.md`).
 - Capabilities stay unannounced until they work in the app. Announced: threadStop,
   threadSettlement, threadSnooze, threadPinning, threadPinReorder,

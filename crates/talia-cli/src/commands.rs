@@ -809,6 +809,11 @@ const SERVER_FLAGS: &[Flag] = &[
         description: "Create a project for the current working directory on startup when missing.",
     },
     Flag {
+        name: "log-websocket-events",
+        kind: Kind::Switch,
+        description: "Emit server-side logs for outbound WebSocket push traffic (equivalent to T3CODE_LOG_WS_EVENTS).",
+    },
+    Flag {
         name: "lan",
         kind: Kind::Switch,
         description: "Accept connections from your local network and tailnet, not only this machine (equivalent to T3CODE_LAN).",

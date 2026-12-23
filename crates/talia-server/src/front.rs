@@ -181,6 +181,36 @@ pub fn routes(
     any_service(tunnel::told_apart(router, public))
 }
 
+/// Upstream's request logger (`HttpMiddleware.logger`), which
+/// `--log-websocket-events` turns on: a line for each request, without its
+/// query.
+pub fn logged(app: MethodRouter) -> MethodRouter {
+    app.layer(axum::middleware::from_fn(
+        async |request: Request, next: axum::middleware::Next| {
+            let method = request.method().clone();
+            let path = logged_path(request.uri().path());
+            let response = next.run(request).await;
+            tracing::info!(
+                http.method = %method,
+                http.url = %path,
+                http.status = response.status().as_u16(),
+                "Sent HTTP response"
+            );
+            response
+        },
+    ))
+}
+
+/// A long part of a path is a signed address, which lets whoever reads the log
+/// fetch what it names. (Upstream writes it.)
+fn logged_path(path: &str) -> String {
+    let parts: Vec<&str> = path
+        .split('/')
+        .map(|part| if part.len() > 48 { "<redacted>" } else { part })
+        .collect();
+    parts.join("/")
+}
+
 /// The address a client on this machine uses, for a listener on `host`.
 pub fn origin(host: Option<&str>, port: u16) -> String {
     match host {
@@ -214,6 +244,16 @@ mod tests {
     use tokio::task::JoinHandle;
 
     use super::*;
+
+    #[test]
+    fn a_signed_part_of_a_path_is_not_logged() {
+        let signed = "a".repeat(49);
+        assert_eq!(
+            logged_path(&format!("/api/assets/{signed}/notes.md")),
+            "/api/assets/<redacted>/notes.md"
+        );
+        assert_eq!(logged_path("/"), "/");
+    }
 
     async fn ask(stage: &watch::Receiver<Stage>, name: &str, value: &str) -> (Response, String) {
         let request = Request::builder()

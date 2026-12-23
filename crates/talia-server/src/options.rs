@@ -66,6 +66,9 @@ Usage: talia [start|serve] [options] [cwd]
   --tailscale-serve-port <port>
                      the https port of that address. Default: 443
                      (T3CODE_TAILSCALE_SERVE_PORT)
+  --log-websocket-events, --log-ws-events
+                     log a line for each request, the web app's socket among
+                     them (T3CODE_LOG_WS_EVENTS)
   --static-dir <dir> the built web app. Default: the folder `web` beside the
                      program; without either only the API is served
   --no-browser       do not open a browser (T3CODE_NO_BROWSER)
@@ -135,6 +138,8 @@ pub struct Options {
     /// `--tailscale-serve`: the https port under which Tailscale Serve
     /// publishes this server.
     pub tailscale_serve: Option<u16>,
+    /// `--log-websocket-events`: a line for each request answered.
+    pub log_requests: bool,
     pub log_level: Level,
     /// The secret of [`TEST_SESSION`].
     pub test_session: Option<String>,
@@ -170,12 +175,8 @@ pub struct Surroundings<'a> {
 /// Options of upstream that would change what the server does and are not
 /// built. Ignoring one would be worse than refusing it.
 const UNBUILT: &[&str] = &["dev-url", "bootstrap-fd"];
-/// Upstream's switches for what is not built. Off, they ask for nothing.
-const UNBUILT_OPTION_SWITCHES: &[&str] = &["log-websocket-events", "log-ws-events"];
-
 /// Their variables, and upstream's others that ask for what is not built. A
-/// switch that is off asks for nothing, nor does a variable that is blank.
-const UNBUILT_SWITCHES: &[&str] = &["T3CODE_LOG_WS_EVENTS"];
+/// variable that is blank asks for nothing.
 const UNBUILT_VARIABLES: &[&str] = &[
     "T3CODE_BOOTSTRAP_FD",
     "VITE_DEV_SERVER_URL",
@@ -231,13 +232,6 @@ fn level(name: &str, value: &str) -> Result<Level, UsageError> {
 fn refuse_unbuilt(env: &dyn Fn(&str) -> Option<String>) -> Result<(), UsageError> {
     let set = |name: &str| env(name).filter(|value| !value.trim().is_empty());
     let refused = |what: &str| Err(unbuilt(what));
-    for name in UNBUILT_SWITCHES {
-        if let Some(value) = set(name)
-            && boolean(name, value.trim())?
-        {
-            return refused(name);
-        }
-    }
     for name in UNBUILT_VARIABLES {
         if set(name).is_some() {
             return refused(name);
@@ -304,6 +298,8 @@ const SWITCHES: &[&str] = &[
     "service",
     // Off, or the program would have asked its questions instead.
     "wizard",
+    "log-websocket-events",
+    "log-ws-events",
 ];
 
 struct Flags {
@@ -333,10 +329,7 @@ impl Flags {
             .peekable();
         // The switch a name stands for, and whether it is its negation.
         let switch = |name: &str| {
-            let known = |name: &str| {
-                let all = SWITCHES.iter().chain(UNBUILT_OPTION_SWITCHES);
-                all.copied().find(|known| *known == name)
-            };
+            let known = |name: &str| SWITCHES.iter().copied().find(|known| *known == name);
             known(name)
                 .map(|name| (name, false))
                 .or_else(|| Some((known(name.strip_prefix("no-")?)?, true)))
@@ -388,11 +381,12 @@ impl Flags {
                     Some(word) => word,
                     None => (!negated).to_string(),
                 };
-                if !UNBUILT_OPTION_SWITCHES.contains(&name) {
-                    flags.values.push((name, value));
-                } else if boolean(&format!("--{name}"), &value)? {
-                    return Err(unbuilt(&format!("--{name}")));
-                }
+                let name = if name == "log-ws-events" {
+                    "log-websocket-events"
+                } else {
+                    name
+                };
+                flags.values.push((name, value));
             } else {
                 match name {
                     "" => only_cwd = true,
@@ -793,6 +787,8 @@ pub fn parse(
         )));
     }
 
+    let log_requests = switch("log-websocket-events", "T3CODE_LOG_WS_EVENTS", false)?;
+
     Ok(Command::Run(Box::new(Options {
         server: ServerOptions {
             host,
@@ -818,6 +814,7 @@ pub fn parse(
         service,
         private_network_only,
         tailscale_serve,
+        log_requests,
         recorder: Recorder::default(),
         log_level: match given("log-level", "T3CODE_LOG_LEVEL") {
             Some((name, value)) => level(&name, &value)?,
@@ -1153,16 +1150,19 @@ mod tests {
     }
 
     #[test]
-    fn switches_of_what_is_not_built_may_be_off() {
-        for name in UNBUILT_OPTION_SWITCHES {
-            for off in [format!("--no-{name}"), format!("--{name} false")] {
-                assert!(read(&format!("--base-dir t {off}"), &[]).is_ok(), "{off}");
-            }
-            assert_eq!(
-                read(&format!("--base-dir t --{name}"), &[]).unwrap_err(),
-                format!("--{name} is not available on this server yet")
-            );
-        }
+    fn requests_are_logged_when_asked_for_under_either_name() {
+        let logged = |arguments: &str, env: &[(&str, &str)]| {
+            let options = read(&format!("--base-dir t {arguments}"), env).unwrap();
+            options.log_requests
+        };
+        assert!(!logged("", &[]));
+        assert!(logged("--log-websocket-events", &[]));
+        assert!(logged("--log-ws-events true", &[]));
+        assert!(logged("", &[("T3CODE_LOG_WS_EVENTS", "1")]));
+        assert!(!logged(
+            "--no-log-ws-events",
+            &[("T3CODE_LOG_WS_EVENTS", "1")]
+        ));
     }
 
     #[test]
@@ -1237,16 +1237,12 @@ mod tests {
     #[test]
     fn variables_of_what_is_not_built_are_refused_by_name() {
         let read = |name: &str, value: &str| read("--base-dir t", &[(name, value)]);
-        for name in UNBUILT_SWITCHES.iter().chain(UNBUILT_VARIABLES) {
+        for name in UNBUILT_VARIABLES {
             assert_eq!(
                 read(name, "1").unwrap_err(),
                 format!("{name} is not available on this server yet")
             );
             assert!(read(name, " ").is_ok(), "{name}");
-        }
-        for name in UNBUILT_SWITCHES {
-            assert!(read(name, "false").is_ok(), "{name}");
-            assert!(read(name, "maybe").unwrap_err().contains("true or false"));
         }
         let flags = |value| read("T3CODE_FEATURE_FLAGS", value);
         assert_eq!(

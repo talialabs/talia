@@ -219,6 +219,7 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
         service: options.service,
         private_network_only: private,
         publication,
+        log_requests: options.log_requests,
     };
     let result = running
         .serve(options.test_session, &origin, shutdown.as_mut())
@@ -385,6 +386,8 @@ struct Running {
     publication: Option<Publication>,
     /// The log's way into the trace file.
     recorder: Recorder,
+    /// `--log-websocket-events`.
+    log_requests: bool,
 }
 
 type Start = (Phase, &'static str, StartHook);
@@ -439,7 +442,10 @@ impl Running {
             open: self.sockets.clone(),
             closed: std::mem::take(&mut app.socket_closed),
         };
-        let routes = front::routes(&mut app, ws::route(socket), &sessions, Arc::clone(&public));
+        let mut routes = front::routes(&mut app, ws::route(socket), &sessions, Arc::clone(&public));
+        if self.log_requests {
+            routes = front::logged(routes);
+        }
         self.stage.send_replace(Stage::Starting);
 
         let clock = Arc::clone(&self.env.clock);
