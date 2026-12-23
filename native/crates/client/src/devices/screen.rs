@@ -12,10 +12,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use http_body_util::{BodyExt as _, Empty, Limited};
+use http_body_util::{BodyExt as _, Limited};
 use hyper::body::{Bytes, Incoming};
 use hyper::{Method, Request, Response, StatusCode, header};
-use hyper_util::rt::TokioIo;
 use serde_json::{Value, json};
 use tokio::sync::{Notify, mpsc, watch};
 use tokio::task::JoinHandle;
@@ -26,8 +25,7 @@ use super::input::{self, Protocol, Screen as Config};
 use super::video::{self, Decoding, Told};
 use super::{HostKind, Platform, Target, component};
 use crate::browser::stream::{self, Framing, LEASE_ENDED, REFUSED, Seen, Watch};
-use crate::keys::Keys;
-use crate::transport;
+use crate::keys::{Keys, Unanswered};
 
 /// A message that begins with this asks for a screenshot in the file named after it; every other one
 /// goes to the device.
@@ -147,31 +145,14 @@ enum Failed {
 
 impl Link {
     async fn ask(&self, method: Method, path: &str) -> Result<Response<Incoming>, Failed> {
-        let failed = |error: &dyn fmt::Display| Failed::Other(error.to_string());
-        let session = self.keys.session().await.map_err(Failed::Other)?;
-        let url = url::Url::parse(session.origin()).map_err(|error| failed(&error))?;
         let request = Request::builder()
             .method(method)
             .uri(path)
-            .header(header::HOST, url.authority())
-            .header(header::USER_AGENT, crate::rpc::AGENT)
             .header(header::CONTENT_LENGTH, 0);
-        let request = session
-            .sign(request)
-            .body(Empty::<Bytes>::new())
-            .map_err(|error| failed(&error))?;
-        let socket = transport::open(&url, self.keys.trust())
-            .await
-            .map_err(|error| failed(&error))?;
-        let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(socket))
-            .await
-            .map_err(|error| failed(&error))?;
-        // Ends with the answer's body.
-        tokio::spawn(connection);
-        let answer = sender
-            .send_request(request)
-            .await
-            .map_err(|error| failed(&error))?;
+        let answer = self.keys.request(request, Bytes::new(), true).await;
+        let answer = answer.map_err(|error| match error {
+            Unanswered::NotSent(why) | Unanswered::Lost(why) => Failed::Other(why),
+        })?;
         match answer.status() {
             status if status.is_success() => Ok(answer),
             StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(Failed::Refused),
@@ -1065,8 +1046,24 @@ mod tests {
                 let (video, log) = (video.clone(), Arc::clone(&log));
                 std::thread::spawn(move || {
                     let mut request = [0; 4096];
-                    let read = socket.read(&mut request).unwrap_or(0);
-                    let request = String::from_utf8_lossy(&request[..read]).into_owned();
+                    let mut next = |socket: &mut std::net::TcpStream| {
+                        let read = socket.read(&mut request).unwrap_or(0);
+                        String::from_utf8_lossy(&request[..read]).into_owned()
+                    };
+                    // Which server it is, asked on the same connection before anything else.
+                    let mut request = next(&mut socket);
+                    if request.contains("/.well-known/") {
+                        let body = r#"{"environmentId":"e","label":"l"}"#;
+                        let _ = write!(
+                            socket,
+                            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+                            body.len()
+                        );
+                        request = next(&mut socket);
+                    }
+                    if request.is_empty() {
+                        return;
+                    }
                     let path = request.split(' ').nth(1).unwrap_or_default();
                     let (name, _) = path.split_once('?').unwrap_or((path, ""));
                     let name = name.rsplit('/').next().unwrap_or_default().to_owned();
@@ -1077,10 +1074,6 @@ mod tests {
                         "stream.avcc" => (video.status, video.body),
                         "stream.mjpeg" => ("200 OK", part("jpeg").into_bytes()),
                         "screenshot" => ("200 OK", b"png".to_vec()),
-                        // Asked before anything is signed: the server is still the one.
-                        "environment" => {
-                            ("200 OK", br#"{"environmentId":"e","label":"l"}"#.to_vec())
-                        }
                         _ => ("404 Not Found", Vec::new()),
                     };
                     let head = format!("HTTP/1.1 {status}\r\nConnection: close\r\n\r\n");

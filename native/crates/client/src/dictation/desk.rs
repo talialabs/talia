@@ -14,7 +14,6 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::Message as Frame;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use url::form_urlencoded::byte_serialize;
 
 use super::models;
@@ -23,10 +22,8 @@ use super::{
     Way, request_body, s16le,
 };
 use crate::client::Event;
-use crate::client::NOT_CONNECTED;
-use crate::http;
+use crate::http::HttpError;
 use crate::keys::Keys;
-use crate::transport;
 
 const PATIENCE: Duration = Duration::from_secs(30);
 /// `transcribeCloudPcm`.
@@ -92,23 +89,22 @@ impl Wires {
         body: Vec<u8>,
         patience: Duration,
     ) -> Result<(bool, Value), Missed> {
-        let session = self.keys.session().await.map_err(Missed::NotSent)?;
-        let request = Request::builder()
+        let mut request = Request::builder()
             .method(method)
             .uri(path)
             .header(header::CONTENT_LENGTH, body.len());
-        let mut request = session.sign(request);
         if !body.is_empty() {
             request = request.header(header::CONTENT_TYPE, "application/octet-stream");
         }
-        let (origin, trust) = (session.origin(), session.trust());
-        let sent = http::transfer(patience, origin, trust, request, Bytes::from(body));
-        // A connection that ends meanwhile ends the request: the recording is kept.
-        let answered = tokio::select! {
-            answered = sent => answered.map_err(|_| Missed::Lost)?,
-            () = self.keys.lost() => return Err(Missed::NotSent(NOT_CONNECTED.to_owned())),
-        };
-        let (status, answer) = answered;
+        // A short drop of the client's own connection does not end it: this one is checked, and a
+        // long transcription runs on.
+        let answered = self
+            .keys
+            .transfer(patience, request, Bytes::from(body), true);
+        let (status, answer) = answered.await.map_err(|error| match error {
+            HttpError::NotSent(why) => Missed::NotSent(why),
+            _ => Missed::Lost,
+        })?;
         let answer = serde_json::from_slice(&answer).unwrap_or(Value::Null);
         Ok((status.is_success(), answer))
     }
@@ -449,8 +445,7 @@ impl Take {
         let ticket = answer["ticket"].as_str().filter(|_| worked);
         Ok(ticket.map(|ticket| {
             let ticket: String = byte_serialize(ticket.as_bytes()).collect();
-            let origin = self.wires.keys.origin().replacen("http", "ws", 1);
-            format!("{origin}/ws/voice?wsTicket={ticket}")
+            format!("/ws/voice?wsTicket={ticket}")
         }))
     }
 
@@ -465,19 +460,13 @@ impl Take {
             Ok(None) => return self.wires.fail(number, NOT_PREPARED, false),
             Err(_) => return self.whole(sound, feed).await,
         };
-        let connect = async {
-            let url = url::Url::parse(&address).ok()?;
-            let request = address.as_str().into_client_request().ok()?;
-            let stream = transport::open(&url, self.wires.keys.trust()).await.ok()?;
-            let opened = tokio_tungstenite::client_async(request, stream).await;
-            opened.ok().map(|(socket, _)| socket)
-        };
+        let connect = self.wires.keys.socket(&address, false);
         let connect = tokio::time::timeout(PATIENCE, connect);
         let Some(socket) = hearing(&mut feed, &mut sound, connect).await else {
             return;
         };
-        let Ok(Some(mut socket)) = socket else {
-            if self.wires.keys.session().await.is_err() {
+        let Ok(Ok(mut socket)) = socket else {
+            if !self.wires.keys.reachable().await {
                 return self.whole(sound, feed).await;
             }
             let message = "Could not connect to live transcription.";
@@ -586,7 +575,7 @@ impl Take {
         };
         let _ = socket.close(None).await;
         // A socket that broke because the server cannot be had any more costs no recording.
-        if failed == CLOSED && self.wires.keys.session().await.is_err() {
+        if failed == CLOSED && !self.wires.keys.reachable().await {
             return self.whole(sound, feed).await;
         }
         self.wires.fail(number, failed, false);

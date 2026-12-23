@@ -16,7 +16,7 @@ use url::{Host, Url};
 
 use crate::client::NOT_REACHED;
 use crate::http::{self, HttpError};
-use crate::keys::Granted;
+use crate::keys::Keys;
 use crate::rpc::Refusal;
 use crate::time::{self, Millis};
 
@@ -558,12 +558,12 @@ impl Ask {
 
 /// Asks the server. Its refusal has the tag [`REFUSED`] and no words; an answer that did not come has
 /// the client's `NOT_REACHED` and says why.
-pub(crate) async fn ask(granted: &Granted, ask: &Ask) -> Result<Reply, Refusal> {
+pub(crate) async fn ask(keys: &Keys, ask: &Ask) -> Result<Reply, Refusal> {
     let refused = || Refusal {
         tag: REFUSED.to_owned(),
         text: String::new(),
     };
-    let answer = http::own_json(granted, ask.path(), ask.body()).await;
+    let answer = http::own_json(keys, ask.path(), ask.body()).await;
     let bytes = answer.map_err(|error| match error {
         HttpError::SignInRefused | HttpError::Status(_) => refused(),
         other => Refusal {

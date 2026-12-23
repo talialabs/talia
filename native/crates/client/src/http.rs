@@ -12,7 +12,7 @@ use serde::de::DeserializeOwned;
 use url::Url;
 use url::form_urlencoded::Serializer;
 
-use crate::keys::Granted;
+use crate::keys::Keys;
 use crate::pairing::Pairing;
 use crate::store::Session;
 use crate::transport::{self, Trust};
@@ -34,6 +34,9 @@ pub(crate) const PROTOCOL: i64 = 2;
 pub enum HttpError {
     #[error("{0} cannot be reached: {1}")]
     Unreachable(String, String),
+    /// Nothing was sent: the words say why.
+    #[error("{0}")]
+    NotSent(String),
     #[error("The server did not answer in time.")]
     Silent,
     /// The code or the session is not good any more.
@@ -48,23 +51,24 @@ pub enum HttpError {
     Unreadable(String),
 }
 
+/// A request that carries no session: the description and the exchange of a pairing code.
 async fn ask(
     origin: &str,
     trust: &Trust,
     request: hyper::http::request::Builder,
     body: impl Into<Bytes>,
 ) -> Result<Bytes, HttpError> {
-    ask_within(PATIENCE, origin, trust, request, body.into()).await
-}
-
-async fn ask_within(
-    patience: Duration,
-    origin: &str,
-    trust: &Trust,
-    request: hyper::http::request::Builder,
-    body: Bytes,
-) -> Result<Bytes, HttpError> {
-    let (status, body) = transfer(patience, origin, trust, request, body).await?;
+    let failed = |error: &dyn std::fmt::Display| {
+        HttpError::Unreachable(origin.to_owned(), error.to_string())
+    };
+    let url = Url::parse(origin).map_err(|error| failed(&error))?;
+    let request = request
+        .header(header::HOST, url.authority())
+        .header(header::USER_AGENT, crate::rpc::AGENT)
+        .header("x-t3-orchestration-protocol", PROTOCOL)
+        .body(Full::new(body.into()))
+        .map_err(|error| failed(&error))?;
+    let (status, body) = send_one(PATIENCE, origin, &url, trust, request, LARGEST_ANSWER).await?;
     read_status(status, body)
 }
 
@@ -75,28 +79,6 @@ fn read_status(status: StatusCode, body: Bytes) -> Result<Bytes, HttpError> {
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(HttpError::SignInRefused),
         _ => Err(HttpError::Status(status)),
     }
-}
-
-/// The answer whatever its status, for a caller that reads what a refusal says. No redirect is
-/// followed.
-pub(crate) async fn transfer(
-    patience: Duration,
-    origin: &str,
-    trust: &Trust,
-    request: hyper::http::request::Builder,
-    body: Bytes,
-) -> Result<(StatusCode, Bytes), HttpError> {
-    let failed = |error: &dyn std::fmt::Display| {
-        HttpError::Unreachable(origin.to_owned(), error.to_string())
-    };
-    let url = Url::parse(origin).map_err(|error| failed(&error))?;
-    let request = request
-        .header(header::HOST, url.authority())
-        .header(header::USER_AGENT, crate::rpc::AGENT)
-        .header("x-t3-orchestration-protocol", PROTOCOL)
-        .body(Full::new(body))
-        .map_err(|error| failed(&error))?;
-    send_one(patience, origin, &url, trust, request, LARGEST_ANSWER).await
 }
 
 /// A `GET` that needs no sign-in and tells nothing of whoever asks: only `agent` goes with it.
@@ -176,15 +158,6 @@ pub(crate) async fn environment_trusting(
     read(&ask(origin, trust, request, String::new()).await?)
 }
 
-/// A file of the server's by the path it gave for it, which says who may have it.
-///
-/// # Errors
-/// When the server is not there or does not give it.
-pub async fn file(origin: &str, trust: &Trust, path: &str) -> Result<Vec<u8>, HttpError> {
-    let request = Request::builder().uri(path);
-    Ok(ask(origin, trust, request, String::new()).await?.to_vec())
-}
-
 /// The largest picture taken from the web, and how many times it may say "over there".
 const LARGEST_FOREIGN: usize = 32 * 1024 * 1024;
 const MOST_HOPS: usize = 5;
@@ -250,19 +223,27 @@ pub async fn foreign(address: &str, trust: &Trust) -> Result<Vec<u8>, HttpError>
         .map_err(|_| HttpError::Silent)?
 }
 
+/// A file of the server's by the path it gave for it, which says who may have it: no token.
+pub(crate) async fn file(keys: &Keys, path: &str) -> Result<Vec<u8>, HttpError> {
+    let request = Request::builder().uri(path);
+    let answer = keys
+        .transfer(PATIENCE, request, Bytes::new(), false)
+        .await?;
+    Ok(read_status(answer.0, answer.1)?.to_vec())
+}
+
 /// What the server answers to this session.
 ///
 /// # Errors
 /// As [`file`].
-pub(crate) async fn own_file(granted: &Granted, path: &str) -> Result<Vec<u8>, HttpError> {
-    let (origin, trust) = (granted.origin(), granted.trust());
-    let request = granted.sign(Request::builder().uri(path));
-    if !path.starts_with("/api/talia/page-picture?") {
-        return Ok(ask(origin, trust, request, Bytes::new()).await?.to_vec());
-    }
-    let (status, body) = transfer(PICTURE_PATIENCE, origin, trust, request, Bytes::new()).await?;
+pub(crate) async fn own_file(keys: &Keys, path: &str) -> Result<Vec<u8>, HttpError> {
+    let request = Request::builder().uri(path);
+    let drawn = path.starts_with("/api/talia/page-picture?");
+    let patience = if drawn { PICTURE_PATIENCE } else { PATIENCE };
+    let (status, body) = keys.transfer(patience, request, Bytes::new(), true).await?;
     // Why a page is not drawn is said to the person, so it is kept.
-    if status == StatusCode::SERVICE_UNAVAILABLE && (1..=MOST_WORDS).contains(&body.len()) {
+    if drawn && status == StatusCode::SERVICE_UNAVAILABLE && (1..=MOST_WORDS).contains(&body.len())
+    {
         let words = String::from_utf8_lossy(&body).into_owned();
         return Err(HttpError::Refused(status, words));
     }
@@ -274,11 +255,11 @@ const MOST_WORDS: usize = 500;
 
 /// A request of the server's API with this session: a `GET`, or a `POST` of a JSON body.
 pub(crate) async fn own_json(
-    granted: &Granted,
+    keys: &Keys,
     path: &str,
     body: Option<serde_json::Value>,
 ) -> Result<Bytes, HttpError> {
-    let request = granted.sign(Request::builder().uri(path));
+    let request = Request::builder().uri(path);
     let (request, body) = match body {
         Some(body) => (
             request
@@ -290,19 +271,16 @@ pub(crate) async fn own_json(
     };
     // With the length even of nothing: a `POST` without one is waited for.
     let request = request.header(header::CONTENT_LENGTH, body.len());
-    ask(granted.origin(), granted.trust(), request, body).await
+    let (status, body) = keys.transfer(PATIENCE, request, body.into(), true).await?;
+    read_status(status, body)
 }
 
 /// As long as a large attachment may take over a slow link.
 const UPLOAD_PATIENCE: Duration = Duration::from_secs(10 * 60);
 
 /// Sends a file to the path the server gave for it, which carries what allows that.
-///
-/// # Errors
-/// When the server is not there or does not take the file.
-pub async fn send_file(
-    origin: &str,
-    trust: &Trust,
+pub(crate) async fn send_file(
+    keys: &Keys,
     path: &str,
     mime: &str,
     bytes: &[u8],
@@ -313,7 +291,8 @@ pub async fn send_file(
         .header(header::CONTENT_TYPE, mime)
         .header(header::CONTENT_LENGTH, bytes.len());
     let body = Bytes::copy_from_slice(bytes);
-    ask_within(UPLOAD_PATIENCE, origin, trust, request, body).await?;
+    let (status, answer) = keys.transfer(UPLOAD_PATIENCE, request, body, false).await?;
+    read_status(status, answer)?;
     Ok(())
 }
 
@@ -389,11 +368,11 @@ pub fn pair_blocking(pairing: &Pairing) -> Result<Session, HttpError> {
 
 /// The rows of a thread before a cursor.
 pub(crate) async fn history(
-    granted: &Granted,
+    keys: &Keys,
     thread: &str,
     cursor: &str,
 ) -> Result<HistoryPage, HttpError> {
-    let origin = granted.origin();
+    let origin = keys.origin();
     let mut url = Url::parse(origin)
         .map_err(|error| HttpError::Unreachable(origin.to_owned(), error.to_string()))?;
     if let Ok(mut path) = url.path_segments_mut() {
@@ -403,13 +382,8 @@ pub(crate) async fn history(
     let query = Serializer::new(String::new())
         .append_pair("cursor", cursor)
         .finish();
-    let request = granted.sign(Request::builder().uri(format!("{}?{query}", url.path())));
-    let answer = ask_within(
-        HISTORY_PATIENCE,
-        origin,
-        granted.trust(),
-        request,
-        Bytes::new(),
-    );
-    read(&answer.await?)
+    let request = Request::builder().uri(format!("{}?{query}", url.path()));
+    let answer = keys.transfer(HISTORY_PATIENCE, request, Bytes::new(), true);
+    let (status, body) = answer.await?;
+    read(&read_status(status, body)?)
 }

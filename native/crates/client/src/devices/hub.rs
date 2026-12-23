@@ -8,10 +8,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use http_body_util::{BodyExt as _, Empty};
+use http_body_util::BodyExt as _;
 use hyper::body::Bytes;
-use hyper::{Method, Request, header};
-use hyper_util::rt::TokioIo;
+use hyper::{Method, Request};
 use serde_json::Value;
 use tokio::sync::mpsc;
 use tokio::time::sleep;
@@ -19,7 +18,6 @@ use tokio::time::sleep;
 use super::{Platform, Target, component};
 use crate::browser::stream::Seen;
 use crate::keys::Keys;
-use crate::transport;
 
 /// How long after a stream has ended it is asked for again, as a browser does.
 const AGAIN: Duration = Duration::from_secs(3);
@@ -269,21 +267,8 @@ impl Events {
 }
 
 async fn get(keys: &Keys, path: &str) -> Option<hyper::Response<hyper::body::Incoming>> {
-    let session = keys.session().await.ok()?;
-    let url = url::Url::parse(session.origin()).ok()?;
-    let request = Request::builder()
-        .method(Method::GET)
-        .uri(path)
-        .header(header::HOST, url.authority())
-        .header(header::USER_AGENT, crate::rpc::AGENT);
-    let request = session.sign(request).body(Empty::<Bytes>::new()).ok()?;
-    let socket = transport::open(&url, keys.trust()).await.ok()?;
-    let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(socket))
-        .await
-        .ok()?;
-    // Ends with the answer's body.
-    tokio::spawn(connection);
-    let answer = sender.send_request(request).await.ok()?;
+    let request = Request::builder().method(Method::GET).uri(path);
+    let answer = keys.request(request, Bytes::new(), true).await.ok()?;
     answer.status().is_success().then_some(answer)
 }
 

@@ -229,10 +229,7 @@ impl Worker {
         self.publish_thread(&thread);
         let (keys, pages) = (self.gate.keys(), link.pages.clone());
         tokio::spawn(async move {
-            let page = match keys.session().await {
-                Ok(session) => http::history(&session, &thread, &cursor).await,
-                Err(why) => Err(HttpError::Unreadable(why)),
-            };
+            let page = http::history(&keys, &thread, &cursor).await;
             // The socket ended meanwhile.
             let _ = pages.send(Page {
                 thread,

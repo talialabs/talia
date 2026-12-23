@@ -15,11 +15,8 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
-use tokio_tungstenite::tungstenite::error::Error as SocketError;
 
-use crate::keys::Keys;
-use crate::transport;
+use crate::keys::{Keys, Unopened};
 
 /// Draws a picture (a JPEG) where the window shows it, and returns its size.
 pub type Paint = Arc<dyn Fn(&[u8]) -> Option<(u32, u32)> + Send + Sync>;
@@ -196,36 +193,14 @@ async fn connection(
     size: &mut Option<(u32, u32)>,
     wait: &mut Duration,
 ) -> End {
-    let Ok(session) = keys.session().await else {
-        return End::Lost;
-    };
-    let address = format!("{}{}", session.origin(), watch.path);
-    let Ok(url) = url::Url::parse(&address) else {
-        return End::Lost;
-    };
-    // `http` to `ws`, `https` to `wss`.
-    let socket = address.replacen("http", "ws", 1);
-    let Ok(mut request) = socket.into_client_request() else {
-        return End::Lost;
-    };
-    if session.sign_upgrade(request.headers_mut()).is_err() {
-        return End::Lost;
-    }
-    let opening = async {
-        let stream = transport::open(&url, keys.trust())
-            .await
-            .map_err(SocketError::Io)?;
-        tokio_tungstenite::client_async(request, stream).await
-    };
+    let opening = keys.socket(&watch.path, true);
     let opening = tokio::time::timeout(OPEN_TIMEOUT, opening);
     tokio::pin!(opening);
     let mut socket = loop {
         tokio::select! {
             opened = &mut opening => match opened {
-                Ok(Ok((socket, _))) => break socket,
-                Ok(Err(SocketError::Http(answer)))
-                    if matches!(answer.status().as_u16(), 401 | 403) =>
-                {
+                Ok(Ok(socket)) => break socket,
+                Ok(Err(Unopened::SignIn)) => {
                     return End::Over { code: REFUSED, reason: String::new() };
                 }
                 _ => return End::Lost,

@@ -1016,14 +1016,8 @@ impl Worker {
         let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
         tokio::spawn(async move {
             // The path carries what allows the upload, and the bytes are the person's.
-            let answer = match keys.session().await {
-                Ok(session) => {
-                    let (origin, trust) = (session.origin(), session.trust());
-                    let sent = http::send_file(origin, trust, &path, mime, &bytes).await;
-                    sent.map_err(|error| calls::not_reached(&error.to_string()))
-                }
-                Err(why) => Err(calls::not_reached(&why)),
-            };
+            let sent = http::send_file(&keys, &path, mime, &bytes).await;
+            let answer = sent.map_err(|error| calls::not_reached(&error.to_string()));
             let answer = answer.map(|()| Value::Null);
             // Nobody listens when the app is closing.
             let _ = events.send(Event::Answered { number, answer });
@@ -1037,10 +1031,7 @@ impl Worker {
         let keys = self.gate.keys();
         let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
         tokio::spawn(async move {
-            let answer = match keys.session().await {
-                Ok(session) => access::ask(&session, &ask).await,
-                Err(why) => Err(calls::not_reached(&why)),
-            };
+            let answer = access::ask(&keys, &ask).await;
             // Nobody listens when the app is closing.
             let _ = events.send(Event::Access { number, answer });
             wake();
@@ -1077,10 +1068,7 @@ impl Worker {
                 let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
                 let keys = self.gate.keys();
                 tokio::spawn(async move {
-                    let answer = match keys.session().await {
-                        Ok(session) => crate::browser_files::run(session, job).await,
-                        Err(why) => Err(calls::not_reached(&why)),
-                    };
+                    let answer = crate::browser_files::run(keys, job).await;
                     // Nobody listens when the app is closing.
                     let _ = events.send(Event::Answered { number, answer });
                     wake();
@@ -1223,11 +1211,10 @@ fn answer_command(action: Action, id: &str) -> Option<(Value, Origin)> {
 }
 
 async fn fetch(keys: &Keys, source: Source, decode: Decoder) -> Result<File, Refusal> {
-    let trust = keys.trust();
     let bytes: Arc<[u8]> = match source {
         Source::File(bytes) => bytes,
         // As a browser's broken picture, whatever went wrong: it is not asked again by itself.
-        Source::Web(address) => match http::foreign(&address, trust).await {
+        Source::Web(address) => match http::foreign(&address, keys.trust()).await {
             Ok(bytes) => bytes.into(),
             Err(error) => {
                 return Err(Refusal {
@@ -1236,19 +1223,13 @@ async fn fetch(keys: &Keys, source: Source, decode: Decoder) -> Result<File, Ref
                 });
             }
         },
-        Source::Own(path) => {
-            let session = keys.session().await;
-            let session = session.map_err(|why| calls::not_reached(&why))?;
-            match http::own_file(&session, &path).await {
-                Ok(bytes) => bytes.into(),
-                Err(error) => return Err(calls::not_reached(&error.to_string())),
-            }
-        }
+        Source::Own(path) => match http::own_file(keys, &path).await {
+            Ok(bytes) => bytes.into(),
+            Err(error) => return Err(calls::not_reached(&error.to_string())),
+        },
         // The path was signed for this session.
         Source::Path(path) => {
-            let session = keys.session().await;
-            let session = session.map_err(|why| calls::not_reached(&why))?;
-            match http::file(session.origin(), trust, &path).await {
+            match http::file(keys, &path).await {
                 Ok(bytes) => bytes.into(),
                 // Only the server's "no" is one; everything else can be tried again.
                 Err(error @ HttpError::SignInRefused) => {

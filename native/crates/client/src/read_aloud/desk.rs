@@ -11,9 +11,9 @@ use tokio::task::JoinHandle;
 
 use super::{Ask, Catalog, Heard, Provider, Recording, Settings, Speed};
 use super::{audio_path, catalog_path, refusal, start};
-use crate::client::{Event, NOT_CONNECTED};
+use crate::client::Event;
 use crate::dictation::Wires;
-use crate::http;
+use crate::http::HttpError;
 
 const PATIENCE: Duration = Duration::from_secs(30);
 /// A provider takes long to speak a long text.
@@ -80,24 +80,21 @@ async fn ask(
     patience: Duration,
     provider: Provider,
 ) -> Result<Bytes, String> {
-    let session = wires.keys.session().await?;
-    let request = Request::builder()
+    let mut request = Request::builder()
         .method(method)
         .uri(path)
         .header(header::CONTENT_LENGTH, body.len());
-    let mut request = session.sign(request);
     if !body.is_empty() {
         request = request.header(header::CONTENT_TYPE, "application/json");
     }
-    let (origin, trust) = (session.origin(), session.trust());
-    let sent = http::transfer(patience, origin, trust, request, body.into());
-    // A connection that ends meanwhile ends the request.
-    let answered = tokio::select! {
-        answered = sent => answered,
-        () = wires.keys.lost() => return Err(NOT_CONNECTED.to_owned()),
-    };
-    let (status, answer) =
-        answered.map_err(|error| format!("The server was not reached: {error}"))?;
+    let answered = wires
+        .keys
+        .transfer(patience, request, body.into(), true)
+        .await;
+    let (status, answer) = answered.map_err(|error| match error {
+        HttpError::NotSent(why) => why,
+        error => format!("The server was not reached: {error}"),
+    })?;
     if status.is_success() {
         return Ok(answer);
     }
