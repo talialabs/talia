@@ -1,11 +1,11 @@
 //! Dictation as it is seen: the microphone beside the message field, the words as they come, and
 //! the settings page where the user says where their sound may go.
 
-use rune::{El, Key, KeyEvent, ScrollSpec, Span, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Dialog, Spinner};
+use rune::{El, Key, KeyEvent, PointerPress, ScrollSpec, Span, Tx, col, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, Dialog, Menu, MenuItem, Spinner};
 use talia_native_client::dictation::{Chosen, Way};
 
-use crate::app::dictation::{Dictating, Phase};
+use crate::app::dictation::{Dictating, LINE, Phase};
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
@@ -93,6 +93,16 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
                     main.press_dictation();
                 }
                 composer::focus(main, tx);
+            }
+        })
+    } else {
+        button
+    };
+    // A right click reaches Cancel without a second button, also while the button takes no press.
+    let button = if phase.is_some() {
+        button.on_secondary_press(|app: &mut App, at: PointerPress, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.open_voice_menu(at.x, at.y);
             }
         })
     } else {
@@ -198,7 +208,8 @@ pub fn away(look: &Look, main: &Main) -> Option<El> {
         });
     let pill = row()
         .key("pill")
-        .p(2.0)
+        .px(2.0)
+        .py(2.0)
         .gap(2.0)
         .items_center()
         .radius(16.0)
@@ -329,6 +340,99 @@ fn bars(look: &Look, levels: [f32; 3]) -> El {
         .child(bar(levels[1], 0.7))
         .child(bar(levels[2], 1.0))
         .child(bar(levels[0], 0.85))
+}
+
+/// The menu of a right click on the microphone, pushed into `layer`.
+pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    let Some(open) = main.voice_menu() else {
+        return;
+    };
+    let entry = |words: &'static str, finish: bool| {
+        MenuItem::new(words).on_select_tx(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.take_voice_menu(finish);
+                composer::focus(main, tx);
+            }
+        })
+    };
+    let mut menu = Menu::new("voice-menu")
+        .label("Voice input")
+        .at(open.x, open.y)
+        .open(true)
+        .on_close(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_voice_menu();
+            }
+        });
+    if open.finish {
+        menu = menu.item(entry("Finish voice input", true).icon(&icons::CHECK));
+    }
+    let cancel = if open.dismiss {
+        "Dismiss voice input error"
+    } else {
+        "Cancel voice input"
+    };
+    menu = menu.item(entry(cancel, false).icon(&icons::CLOSE));
+    menu.build_overlay(&app.look(dark).kit, layer);
+}
+
+/// The line of levels that floats over the composer while the microphone is open and, dimmed,
+/// while the words are written down (`ComposerDictationLevelPill`).
+pub fn level(look: &Look, main: &Main) -> Option<El> {
+    let shown = main.dictating()?;
+    if !matches!(shown.phase, Phase::Recording | Phase::Transcribing) {
+        return None;
+    }
+    let shade = if *shown.phase == Phase::Recording {
+        1.0
+    } else {
+        0.5
+    };
+    let silent = LINE - shown.line.len().min(LINE);
+    let bars = (0..LINE).map(|bar| {
+        let heard = bar.checked_sub(silent).map_or(0.0, |at| shown.line[at]);
+        let level = (heard.max(0.0) * 2.5).min(1.0).powf(0.75);
+        // 0 at either end, 1 in the middle: the bars shorten toward the capsule's ends.
+        let middle = 1.0 - (2.0 * bar as f32 / (LINE - 1) as f32 - 1.0).abs();
+        let height = 2.0 + 19.0 * level * (0.33 + 0.67 * middle.max(0.0).sqrt());
+        el().w(2.0)
+            .h(height)
+            .radius(1.0)
+            .fill(look.text.alpha((0.28 + 0.72 * level) * shade))
+    });
+    let pill = row()
+        .key("dictation-level")
+        .role("img")
+        .label("Microphone level")
+        .h(32.0)
+        .px(5.0)
+        .radius(10.0)
+        .items_center()
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .box_shadow(look.raised_shadow)
+        .child(
+            row()
+                .size(192.0, 22.0)
+                .gap(94.0 / 48.0)
+                .items_center()
+                .children(bars),
+        );
+    // Over "Scroll to end" while that is shown.
+    let up = if main.navigate.away && main.navigate.find.is_none() {
+        52.0
+    } else {
+        8.0
+    };
+    // No height of its own: what is under it stays where it is.
+    Some(
+        row().key("dictation-level-bar").w_full().h(0.0).child(
+            row()
+                .pin(None, Some(0.0), Some(up), Some(0.0))
+                .justify_center()
+                .child(pill),
+        ),
+    )
 }
 
 /// The words so far, over the field.

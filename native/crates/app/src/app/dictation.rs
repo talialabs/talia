@@ -132,6 +132,8 @@ pub struct State {
     /// A cloud provider waits for the user's consent on the settings page.
     confirming: Option<Way>,
     run: Option<Run>,
+    /// The right-click menu of the microphone: the recording it was opened for, and where.
+    menu: Option<(u64, f32, f32)>,
     keys: Option<Keys>,
     /// The message that now holds the transcript, to be sent or queued.
     send_now: Option<Sending>,
@@ -197,6 +199,8 @@ struct Run {
     partial: Option<(String, String)>,
     /// The last three levels, the newest last.
     levels: [f32; 3],
+    /// The levels of the line over the composer, [`LINE`] of them at most, the newest last.
+    line: Vec<f32>,
     /// The message is to be sent, or queued, once it has the words.
     send: Option<bool>,
     /// It was to be, and the thread was left.
@@ -228,6 +232,7 @@ impl Run {
                 .as_ref()
                 .map(|(committed, tentative)| (committed.as_str(), tentative.as_str())),
             levels: self.levels,
+            line: &self.line,
             cleaning: self.raw.is_some(),
         }
     }
@@ -259,12 +264,26 @@ pub enum Phase {
     },
 }
 
+/// How many levels the line over the composer shows: one bar for every 4 px of its 192.
+pub const LINE: usize = 49;
+
+/// The open right-click menu of the microphone.
+pub struct VoiceMenu {
+    pub x: f32,
+    pub y: f32,
+    /// The microphone is open, so there is something to finish.
+    pub finish: bool,
+    /// The recording failed, or heard nothing: it is dismissed, not cancelled.
+    pub dismiss: bool,
+}
+
 /// What the composer shows of the open thread's recording.
 pub struct Dictating<'a> {
     pub phase: &'a Phase,
     /// The words so far, the sure ones and the rest.
     pub partial: Option<(&'a str, &'a str)>,
     pub levels: [f32; 3],
+    pub line: &'a [f32],
     /// The words are heard and being cleaned.
     pub cleaning: bool,
 }
@@ -588,7 +607,7 @@ impl Main {
     }
 
     /// Whether the thread's conversation, with its message field, is on the screen.
-    fn shows_thread(&self, thread: &str) -> bool {
+    fn shows_field_of(&self, thread: &str) -> bool {
         let shows = |main: &Self| {
             main.thread_id() == Some(thread)
                 && main.page().is_none()
@@ -607,10 +626,10 @@ impl Main {
     #[must_use]
     pub fn dictating_away(&self) -> Option<(String, Dictating<'_>)> {
         let run = self.dictation.run.as_ref()?;
-        if !run.goes_on() || self.shows_thread(&run.thread) {
+        if !run.goes_on() || self.shows_field_of(&run.thread) {
             return None;
         }
-        let listed = self.view.shell.thread(&run.thread);
+        let listed = self.view.shell.thread(&run.thread).map(|row| &**row);
         let row = listed.or_else(|| self.threads.row(&run.thread));
         let title = row.map(|row| row.title.clone());
         let title = title.filter(|title| !title.is_empty());
@@ -650,6 +669,46 @@ impl Main {
             }
             Phase::Failed { .. } => self.cancel_dictation(),
             Phase::Transcribing | Phase::Silent { .. } => {}
+        }
+    }
+
+    /// A right click on the microphone while it has something of this thread's.
+    pub fn open_voice_menu(&mut self, x: f32, y: f32) {
+        if self.dictating().is_some() {
+            self.dictation.menu = self.dictation.run.as_ref().map(|run| (run.number, x, y));
+        }
+    }
+
+    pub fn close_voice_menu(&mut self) {
+        self.dictation.menu = None;
+    }
+
+    /// The menu to draw, until it is closed or its recording is over.
+    #[must_use]
+    pub fn voice_menu(&self) -> Option<VoiceMenu> {
+        let (number, x, y) = self.dictation.menu?;
+        let run = self
+            .dictation
+            .run
+            .as_ref()
+            .filter(|run| run.number == number)?;
+        Some(VoiceMenu {
+            x,
+            y,
+            finish: run.phase == Phase::Recording,
+            dismiss: matches!(run.phase, Phase::Failed { .. } | Phase::Silent { .. }),
+        })
+    }
+
+    /// What was chosen in that menu: finish, or else drop the recording.
+    pub fn take_voice_menu(&mut self, finish: bool) {
+        if self.voice_menu().is_some() {
+            self.close_voice_menu();
+            self.where_dictated(if finish {
+                Self::finish_dictation
+            } else {
+                Self::cancel_dictation
+            });
         }
     }
 
@@ -920,6 +979,7 @@ impl Main {
             open: None,
             partial: None,
             levels: [0.0; 3],
+            line: Vec::new(),
             send: None,
             left: false,
             note,
@@ -1067,7 +1127,9 @@ impl Main {
         let heard = open.capture.push(&samples, 1);
         for level in &heard.levels {
             run.levels = [run.levels[1], run.levels[2], *level];
+            run.line.push(*level);
         }
+        run.line.drain(..run.line.len().saturating_sub(LINE));
         let number = run.number;
         let audio = run.audio.is_some();
         if broke_off {
@@ -1158,12 +1220,14 @@ impl Main {
         let editing = self.editing_queued().map(str::to_owned);
         // What waits now has been seen by the one who presses: only what comes later stops it.
         let seen = self.aim().approvals;
+        // Words for a question's answer are not those of the edit that may be open beside it.
+        let asking = self.asking.is_some();
         let Some(run) = &mut self.dictation.run else {
             return false;
         };
         if run.note.is_some()
             || Some(&run.thread) != thread.as_ref()
-            || (self.asking.is_none() && run.edit != editing)
+            || (!asking && run.edit != editing)
             || !matches!(run.phase, Phase::Recording | Phase::Transcribing)
         {
             return false;
@@ -1748,6 +1812,7 @@ mod tests {
             open: None,
             partial: None,
             levels: [0.0; 3],
+            line: Vec::new(),
             send: None,
             left: false,
             note: None,

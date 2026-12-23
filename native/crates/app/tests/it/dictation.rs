@@ -24,6 +24,7 @@ use talia_native_client::dictation::{
 use talia_native_client::thread::{Item, Kind, ThreadView};
 use talia_native_client::{Action, Event, Session, Store};
 
+use crate::threads::choose;
 use crate::window::{actions, main_of, toasted};
 use crate::{FRAME, scene, scene_with, settle};
 
@@ -2171,4 +2172,73 @@ fn every_look_for_microphones_says_what_came_of_it() {
     assert!(said(&runtime).starts_with("Found Headset · "));
     click(&mut runtime, "microphone-refresh");
     assert!(said(&runtime).starts_with("No other microphone found · "));
+}
+
+/// Where the element with this key is drawn: x, y, width and height.
+fn drawn(runtime: &Runtime<App>, key: &str) -> Option<[f32; 4]> {
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| one.key.as_deref() == Some(key));
+    found.map(|one| one.rect)
+}
+
+fn right_click_microphone(runtime: &mut Runtime<App>) {
+    let [x, y, w, h] = drawn(runtime, "dictate").expect("the microphone");
+    runtime.secondary_down(x + w / 2.0, y + h / 2.0);
+    runtime.secondary_up(x + w / 2.0, y + h / 2.0);
+    settle(runtime);
+}
+
+/// What the open menu offers.
+fn offers(runtime: &Runtime<App>) -> Vec<String> {
+    let elements = runtime.elements().into_iter();
+    let entries = elements.filter(|one| one.role == "menuitem");
+    entries
+        .filter_map(|one| Some(one.accessible_name?.to_string()))
+        .collect()
+}
+
+#[test]
+fn a_right_click_on_the_microphone_finishes_or_drops_the_recording() {
+    let (mut runtime, mic) = ready();
+    // Nothing to cancel, no menu.
+    right_click_microphone(&mut runtime);
+    assert!(offers(&runtime).is_empty());
+
+    click(&mut runtime, "dictate");
+    woken(&mut runtime);
+    right_click_microphone(&mut runtime);
+    assert_eq!(
+        offers(&runtime),
+        ["Finish voice input", "Cancel voice input"]
+    );
+    choose(&mut runtime, "Finish voice input");
+    assert_eq!((mic.open.get(), finished(&runtime)), (0, 1));
+
+    // While the words are written down only Cancel is left, on a button that takes no press.
+    right_click_microphone(&mut runtime);
+    assert_eq!(offers(&runtime), ["Cancel voice input"]);
+    choose(&mut runtime, "Cancel voice input");
+    assert_eq!(cancelled(&runtime), 1);
+    assert_eq!(button(&runtime).as_deref(), Some("Start voice input"));
+}
+
+#[test]
+fn the_line_of_levels_floats_from_the_first_word_to_the_last_one_written() {
+    let (mut runtime, _mic) = ready();
+    assert!(drawn(&runtime, "dictation-level").is_none());
+    let before = drawn(&runtime, "dictate").expect("the microphone");
+
+    click(&mut runtime, "dictate");
+    woken(&mut runtime);
+    let line = drawn(&runtime, "dictation-level").expect("the line");
+    assert!(line[2] > 192.0 && line[3] == 32.0, "{line:?}");
+    // It takes no room: the composer stays where it was.
+    let button_now = drawn(&runtime, "dictate").expect("the microphone");
+    assert_eq!(button_now[1], before[1]);
+    assert!(line[1] + line[3] < before[1], "{line:?} over {before:?}");
+
+    click(&mut runtime, "dictate");
+    assert!(drawn(&runtime, "dictation-level").is_some());
+    written(&mut runtime, "Heard.");
+    assert!(drawn(&runtime, "dictation-level").is_none());
 }
