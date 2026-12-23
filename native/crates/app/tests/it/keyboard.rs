@@ -6,6 +6,7 @@ use talia_native::app::App;
 use talia_native::app::settings::Page;
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
+use talia_native_client::shell::Section;
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
@@ -263,4 +264,48 @@ fn a_key_written_in_the_servers_keybindings_file_works_in_the_window() {
     });
     drop(runtime);
     tokio.block_on(async { drop(server) });
+}
+
+/// The drafts stand above the threads, with the Working section and without it: the number keys and
+/// the next-thread key go there first, and a running thread is drawn in both.
+#[test]
+fn a_draft_is_first_in_both_forms_of_the_list() {
+    for shelved in [true, false] {
+        let mut runtime = scene("drafts");
+        let main = runtime.state.main_mut().expect("main");
+        main.keep_preference("sidebarWorkingShelfEnabled", json!(shelved));
+        settle(&mut runtime);
+        let order = main_of(&runtime).listed_order();
+        let drafts: Vec<String> = { main_of(&runtime).listed_drafts().into_iter() }
+            .map(|draft| draft.id)
+            .collect();
+        assert_eq!(drafts.len(), 2);
+        assert_eq!(order[..2], drafts[..]);
+        letter(&mut runtime, '1');
+        assert_eq!(open(&runtime), drafts[0], "shelf {shelved}");
+        step(&mut runtime, false);
+        assert_eq!(open(&runtime), drafts[1]);
+        step(&mut runtime, false);
+        assert_eq!(open(&runtime), order[2]);
+        // What the keys go through is what is drawn.
+        let cards: Vec<String> = { runtime.elements().into_iter() }
+            .filter(|one| one.path.ends_with("/card"))
+            .map(|one| one.path.clone())
+            .collect();
+        let rows = &main_of(&runtime).view.shell.threads;
+        let running = order.iter().find(|id| {
+            let found = rows.iter().find(|row| &row.id == *id);
+            found.is_some_and(|row| row.section == Section::Working)
+        });
+        assert_eq!(
+            running.is_some(),
+            !shelved,
+            "a folded section is not listed"
+        );
+        for id in order[2..].iter().take(3).chain(running) {
+            let drawn = format!("/{id}/card");
+            let listed = cards.iter().any(|path| path.ends_with(&drawn));
+            assert!(listed, "{id} in {cards:?}");
+        }
+    }
 }
