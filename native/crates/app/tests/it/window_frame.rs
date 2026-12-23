@@ -13,6 +13,7 @@ use talia_native_client::Store;
 use talia_native_client::time::Millis;
 use talia_native_client::window_frame::{Confirm, Frame, Zoom};
 
+use crate::appearance::click;
 use crate::window::main_of;
 use crate::{FRAME, settle};
 
@@ -228,7 +229,7 @@ fn how_command_q_is_confirmed_is_chosen_on_the_settings_and_kept() {
     let store = Store::new(dir.path().join("app"));
     let mut runtime = start(&store);
     let choose = |runtime: &mut Runtime<App>, word: &str| {
-        runtime.click("quit-shortcut-trigger");
+        click(runtime, "quit-shortcut-trigger");
         pass(runtime, 0);
         runtime.click(&format!("quit-shortcut-option-{word}"));
         pass(runtime, 0);
@@ -269,7 +270,7 @@ fn how_command_q_is_confirmed_is_chosen_on_the_settings_and_kept() {
     assert_eq!(hint(&runtime), None);
 
     // Back to how it was.
-    runtime.click("reset-quit-shortcut");
+    click(&mut runtime, "reset-quit-shortcut");
     pass(&mut runtime, 0);
     assert_eq!(store.window().confirm, Confirm::Hold);
 }

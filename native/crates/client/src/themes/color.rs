@@ -1,9 +1,11 @@
 //! Literal CSS colours as the web app reads and writes them (`themeColors.ts`, which parses with
 //! culori): what a theme file may hold, the `oklch()` it is kept as, and the sRGB it is drawn in.
 //!
-//! `lab()`, `lch()` and `color()` are not read; the web app writes only `oklch()`.
+//! Of `color()`'s profiles culori's own `--hsv`, `--lab-d65` and `--lch-d65` are not read.
 
 use crate::usage::format::fixed;
+
+mod spaces;
 
 /// A colour as a theme keeps it: lightness, chroma, hue and opacity.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -46,7 +48,8 @@ pub fn parse(input: &str) -> Option<Oklch> {
     let read = hex(text)
         .or_else(|| named(text))
         .or_else(|| legacy(text))
-        .or_else(|| modern(text))?;
+        .or_else(|| modern(text))
+        .or_else(|| profile(text))?;
     let mut color = match read {
         Read::Rgb(rgb, alpha) => from_rgb(rgb, alpha),
         Read::Oklab([l, a, b], alpha) => from_oklab(l, a, b, alpha),
@@ -207,22 +210,29 @@ fn number(text: &str) -> Option<(Value, usize)> {
     Some((Value::Angle(value * degrees), end + unit.len()))
 }
 
+const SPACE: [char; 3] = [' ', '\n', '\t'];
+
 /// The name and the values of `name(a b c / d)`. The closing bracket may be left out.
 fn function(text: &str) -> Option<(&str, [Value; 3], Value)> {
-    let (name, mut rest) = text.split_once('(')?;
+    let (name, rest) = text.split_once('(')?;
     if !name.bytes().all(|one| one.is_ascii_alphabetic()) {
         return None;
     }
-    let space = [' ', '\n', '\t'];
+    let (values, alpha) = arguments(rest)?;
+    Some((name, values, alpha))
+}
+
+/// Three values and an opacity, up to the closing bracket.
+fn arguments(mut rest: &str) -> Option<([Value; 3], Value)> {
     let mut values = Vec::new();
     let mut alpha = None;
     loop {
-        rest = rest.trim_start_matches(space);
+        rest = rest.trim_start_matches(SPACE);
         if rest.is_empty() {
             break;
         }
         if let Some(after) = rest.strip_prefix(')') {
-            if !after.trim_start_matches(space).is_empty() {
+            if !after.trim_start_matches(SPACE).is_empty() {
                 return None;
             }
             break;
@@ -232,7 +242,7 @@ fn function(text: &str) -> Option<(&str, [Value; 3], Value)> {
             return None;
         }
         let slash = rest.strip_prefix('/');
-        let part = slash.unwrap_or(rest).trim_start_matches(space);
+        let part = slash.unwrap_or(rest).trim_start_matches(SPACE);
         let (value, used) = if let Some(used) = part.strip_prefix("none") {
             if used.starts_with(|one: char| one.is_ascii_alphanumeric() || one == '-') {
                 return None;
@@ -252,17 +262,52 @@ fn function(text: &str) -> Option<(&str, [Value; 3], Value)> {
         rest = &part[used..];
     }
     let values: [Value; 3] = values.try_into().ok()?;
-    Some((name, values, alpha.unwrap_or(Value::Missing)))
+    Some((values, alpha.unwrap_or(Value::Missing)))
 }
 
-/// The forms with spaces: `rgb()`, `hsl()`, `hwb()`, `oklab()`, `oklch()`.
-fn modern(text: &str) -> Option<Read> {
-    let (name, [a, b, c], alpha) = function(text)?;
-    let alpha = match alpha {
+fn opacity(alpha: Value) -> f64 {
+    match alpha {
         Value::Number(one) => one.clamp(0.0, 1.0),
         Value::Percent(one) => (one / 100.0).clamp(0.0, 1.0),
         _ => 1.0,
+    }
+}
+
+/// `color(display-p3 1 0.5 0)`: a colour of another space, as sRGB (which it may lie outside).
+fn profile(text: &str) -> Option<Read> {
+    let rest = text.strip_prefix("color(")?.trim_start_matches(SPACE);
+    let name_of = |one: char| one.is_ascii_alphanumeric() || one == '-' || one == '_';
+    let end = rest.find(|one| !name_of(one)).unwrap_or(rest.len());
+    let (space, rest) = rest.split_at(end);
+    let (values, alpha) = arguments(rest)?;
+    let mut given = [None; 3];
+    for (into, value) in given.iter_mut().zip(values) {
+        *into = match value {
+            Value::Number(one) => Some(one),
+            Value::Percent(one) => Some(one / 100.0),
+            Value::Missing => None,
+            Value::Angle(_) => return None,
+        };
+    }
+    let all = given.map(|one| one.unwrap_or(0.0));
+    let rgb = match space {
+        "srgb" => given,
+        "srgb-linear" => encoded_rgb(all).map(Some),
+        "display-p3" => from_xyz65(spaces::p3(all)).map(Some),
+        "a98-rgb" => from_xyz65(spaces::a98(all)).map(Some),
+        "rec2020" => from_xyz65(spaces::rec2020(all)).map(Some),
+        "prophoto-rgb" => from_xyz50(spaces::prophoto(all)).map(Some),
+        "xyz" | "xyz-d65" => from_xyz65(all).map(Some),
+        "xyz-d50" => from_xyz50(all).map(Some),
+        _ => return None,
     };
+    Some(Read::Rgb(rgb, opacity(alpha)))
+}
+
+/// The forms with spaces: `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`.
+fn modern(text: &str) -> Option<Read> {
+    let (name, [a, b, c], alpha) = function(text)?;
+    let alpha = opacity(alpha);
     // A number as it is, a percentage of `whole`; `none` is absent.
     let scaled = |value: Value, whole: f64| match value {
         Value::Number(one) => Some(Some(one)),
@@ -298,6 +343,38 @@ fn modern(text: &str) -> Option<Read> {
         "hwb" => {
             let rgb = from_hwb(hue(a)?, share(b)?, share(c)?);
             Some(Read::Rgb(rgb.map(Some), alpha))
+        }
+        "lab" => {
+            // A number and a percentage of the lightness are the same.
+            let l = match a {
+                Value::Number(one) | Value::Percent(one) => one.clamp(0.0, 100.0),
+                Value::Missing => 0.0,
+                Value::Angle(_) => return None,
+            };
+            let a = scaled(b, 125.0)?.unwrap_or(0.0);
+            let b = scaled(c, 125.0)?.unwrap_or(0.0);
+            Some(Read::Rgb(from_lab(l, a, b).map(Some), alpha))
+        }
+        "lch" => {
+            let l = match a {
+                Value::Number(one) | Value::Percent(one) => one.clamp(0.0, 100.0),
+                Value::Missing => 0.0,
+                Value::Angle(_) => return None,
+            };
+            // culori takes an angle here for a percentage.
+            let chroma = match b {
+                Value::Number(one) => one,
+                Value::Percent(one) | Value::Angle(one) => one * 150.0 / 100.0,
+                Value::Missing => 0.0,
+            };
+            let chroma = chroma.max(0.0);
+            let turn = hue(c)? / 180.0 * std::f64::consts::PI;
+            let (a, b) = if chroma == 0.0 {
+                (0.0, 0.0)
+            } else {
+                (chroma * turn.cos(), chroma * turn.sin())
+            };
+            Some(Read::Rgb(from_lab(l, a, b).map(Some), alpha))
         }
         "oklab" => {
             let l = scaled(a, 1.0)?.unwrap_or(0.0).clamp(0.0, 1.0);
@@ -350,6 +427,48 @@ fn sextant(h: f64, high: f64, middle: f64, low: f64) -> [f64; 3] {
         4 => [middle, low, high],
         _ => [high, low, middle],
     }
+}
+
+/// culori's curve of sRGB, from linear light; a channel outside 0 to 1 keeps its sign.
+fn encoded_rgb(linear: [f64; 3]) -> [f64; 3] {
+    linear.map(|c| {
+        if c.abs() > 0.003_130_8 {
+            c.signum() * (1.055 * c.abs().powf(1.0 / 2.4) - 0.055)
+        } else {
+            c * 12.92
+        }
+    })
+}
+
+fn times(matrix: [[f64; 3]; 3], [x, y, z]: [f64; 3]) -> [f64; 3] {
+    matrix.map(|[a, b, c]| a * x + b * y + c * z)
+}
+
+fn from_xyz65(xyz: [f64; 3]) -> [f64; 3] {
+    encoded_rgb(times(spaces::XYZ65_TO_LINEAR, xyz))
+}
+
+fn from_xyz50(xyz: [f64; 3]) -> [f64; 3] {
+    encoded_rgb(times(spaces::XYZ50_TO_LINEAR, xyz))
+}
+
+fn from_lab(l: f64, a: f64, b: f64) -> [f64; 3] {
+    let k = 29.0_f64.powi(3) / 3.0_f64.powi(3);
+    let e = 6.0_f64.powi(3) / 29.0_f64.powi(3);
+    let curve = |v: f64| {
+        let cube = v.powi(3);
+        if cube > e {
+            cube
+        } else {
+            (116.0 * v - 16.0) / k
+        }
+    };
+    let fy = (l + 16.0) / 116.0;
+    let fx = a / 500.0 + fy;
+    let fz = fy - b / 200.0;
+    // The white of D50.
+    let (x, z) = (0.3457 / 0.3585, (1.0 - 0.3457 - 0.3585) / 0.3585);
+    from_xyz50([curve(fx) * x, curve(fy), curve(fz) * z])
 }
 
 /// culori's way from sRGB of 0 to 1.

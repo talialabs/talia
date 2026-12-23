@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use rune::{Color, El, Icon, PillStyle, Pixels, PointerPress, Tx, col, icon, row, text};
 use rune_kit::{HoverCard, Markdown, Placement};
+use talia_native_client::code_path;
 use talia_native_client::issues::{Actor, ago};
 use talia_native_client::link_subject::{Comment, Commit, Subject};
 use talia_native_client::links::{self as read, Preview};
@@ -82,6 +83,7 @@ pub(crate) fn wire_with(
             }
         })
         .on_link_secondary_key(own);
+    let markdown = code_paths(look, main, words, markdown);
     if chips.is_empty()
         && signs.is_empty()
         && !words.contains("t3-thread:")
@@ -128,6 +130,24 @@ pub(crate) fn wire_with(
             Some((style, marks.get(&link.thread).cloned()))
         })
         .link_pill_key(key.finish())
+}
+
+/// Inline code that names a file is a link to it, as in the web app.
+fn code_paths(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdown {
+    let Some(cwd) = main.folder() else {
+        return markdown;
+    };
+    let config = main.server_config().value();
+    let home = config["homeDirectory"].as_str().map(str::to_owned);
+    let drives = config["environment"]["capabilities"]["windowsDrivePaths"] != false;
+    let link = move |code: &str| code_path::link(code, &cwd, home.as_deref(), drives);
+    // Words with such a link are parsed anew at every draw, so only those that have one. Every
+    // code span is one of the pieces between backticks.
+    let mut pieces = words.split('`').skip(1);
+    if !pieces.any(|piece| link(piece).is_some()) {
+        return markdown;
+    }
+    markdown.code_link(look.link, link)
 }
 
 /// With ⌘ or another of the keys, a web page goes to the browser.

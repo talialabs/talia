@@ -482,7 +482,7 @@ impl Terminals {
             terminal.released = true;
             (Arc::clone(&terminal.process), terminal.exit.clone())
         };
-        process.end(&*self.clock, FORCE_KILL_AFTER).await;
+        process.release(&*self.clock, FORCE_KILL_AFTER).await;
         ended(exit).await;
         self.lock().prune();
         Ok(json!({}))

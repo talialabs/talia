@@ -420,3 +420,19 @@ fn without_word_wrap_a_block_runs_on_until_its_switch_says_otherwise() {
     settle(&mut runtime);
     assert_eq!(keyed(&runtime, "code-0").rect[3], wrapped);
 }
+
+#[test]
+fn footnotes_are_numbered_and_listed_below_the_answer() {
+    let runtime = scene("footnotes");
+    let notes = labelled(&runtime, "group", "Footnotes");
+    let words: Vec<(String, String)> = { runtime.elements().into_iter() }
+        .filter_map(|element| Some((element.path, element.text?)))
+        .collect();
+    assert!(!words.iter().any(|(_, text)| text.contains("[^")));
+    let inside = format!("{}/", notes.path);
+    let listed = |part: &str| {
+        { words.iter() }.any(|(path, text)| path.starts_with(&inside) && text.contains(part))
+    };
+    assert!(listed("old gauge") && listed("gauge-2"), "{words:?}");
+    assert!(words.iter().any(|(_, text)| text.contains("twice¹")));
+}
