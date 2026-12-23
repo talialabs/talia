@@ -46,7 +46,8 @@ Two typed letters match most threads and cost more (20 ms at 2,000): each
 match is asked what the user last wrote, as upstream does.
 
 (1) These 10,000 threads hold 10.1 million units, past upstream's bound, so
-neither server keeps them. With the bound lifted a letter took 35 to 50 ms.
+neither server keeps them. With the bound lifted most letters took 35 to 55 ms
+and two typed letters 105 to 150 ms.
 
 ## What differs or is missing
 
