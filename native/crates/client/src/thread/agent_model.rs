@@ -245,6 +245,22 @@ pub fn hover_model(
     }
 }
 
+/// The model a subagent's row names (`resolveSubagentMetadata`), none where neither its record
+/// nor a selection says one.
+#[must_use]
+pub fn row_model(
+    provider: Option<&Provider>,
+    model: &str,
+    selection: Option<&ModelSelection>,
+) -> Option<String> {
+    let meant = selection.map(|selection| selection.model.trim());
+    let said = Some(model.trim()).filter(|model| !model.is_empty());
+    let model = said.or(meant).filter(|model| !model.is_empty())?;
+    let listed = provider
+        .and_then(|provider| resolve(provider, model).or_else(|| resolve(provider, meant?)));
+    Some(listed.map_or_else(|| slug_name(model), |listed| listed.short.clone()))
+}
+
 /// Where a thread is at work.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Place<'a> {

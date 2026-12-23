@@ -6,12 +6,10 @@ use std::time::Duration;
 
 use rune::TextEdit;
 use serde_json::json;
-use talia_native_client::attached::Source;
 use talia_native_client::catalog;
 use talia_native_client::commits::{Stacked, refusal_words};
 use talia_native_client::publish::{self, Found, Published, Request};
 use talia_native_client::starts;
-use talia_native_client::usage;
 use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::Main;
@@ -129,16 +127,9 @@ impl Main {
 
     /// Asks what this session may do; a check that failed leaves the server to refuse.
     pub(super) fn check_publish_session(&mut self) {
-        self.get_file(
-            Source::Own(usage::SESSION.to_owned()),
-            |_| None,
-            |main, file| {
-                let session = file
-                    .ok()
-                    .and_then(|file| serde_json::from_slice(&file.bytes).ok());
-                main.publish.may = session.as_ref().map(publish::may_publish);
-            },
-        );
+        self.with_session(|main, session| {
+            main.publish.may = session.as_ref().map(publish::may_publish);
+        });
     }
 
     /// What one repository's publishing is kept under: the project's folder where `cwd` is the

@@ -17,10 +17,10 @@ use rune::{
     BoolHandler, DragEndHandler, DragHandler, DropFilesHandler, El, InputCopyHandler,
     InputPasteHandler, InputPressHandler, KeyHandler, LayoutHandler, LinkHandler, LinkHoverHandler,
     LinkSecondaryHandler, MagnifyHandler, PillPressHandler, PointerHandler, SelectionChangeHandler,
-    StateAccess, StepHandler, TxHandler, ValueHandler, VisibleRowsHandler, WheelHandler,
+    StateAccess, StepHandler, Tx, TxHandler, ValueHandler, VisibleRowsHandler, WheelHandler,
 };
 
-use crate::app::{App, PaneId};
+use crate::app::{App, Main, PaneId};
 
 /// Runs a handler in its pane, and not at all when that is gone.
 fn run_in<T: Default>(
@@ -37,6 +37,27 @@ fn run_in<T: Default>(
         app.leave_pane(entered);
     }
     result
+}
+
+/// Does something in a pane, for what a walk does not reach. Nothing when that is gone.
+pub fn act_in<T: Default>(app: &mut App, pane: PaneId, act: impl FnOnce(&mut App) -> T) -> T {
+    let Some(entered) = app.enter_pane(pane) else {
+        return T::default();
+    };
+    let result = act(app);
+    app.leave_pane(entered);
+    result
+}
+
+/// What a pane draws later: a row, by what is there then.
+pub fn later(app: &App, pane: PaneId, draw: impl FnOnce(&Main) -> El) -> El {
+    let drawn = app.main().and_then(|main| main.with_pane(pane, draw));
+    own(pane, drawn.unwrap_or_else(rune::el))
+}
+
+/// Gives something in the pane that is worked for the keyboard, once it is there.
+pub fn focus(main: &Main, tx: &mut Tx, key: &str) {
+    tx.focus_when_shown_in(main.pane_key(), key, false);
 }
 
 /// A handler that runs in a pane.

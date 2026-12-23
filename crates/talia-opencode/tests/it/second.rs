@@ -2,6 +2,7 @@
 //! turn that its events do not carry: a command that runs nothing, a deleted or
 //! a stopped session, a request that hangs.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -14,14 +15,51 @@ use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 use talia_model::*;
 use talia_provider::{
-    AdapterEvent, AdapterEvents, Continuations, Disposition, EnsureThread, McpSession, McpSessions,
-    McpTools, RequestResponse, Secret, SessionRuntime, TerminalStatus,
+    AdapterEvent, AdapterEvents, ContinuationRequest, Continuations, Disposition, EnsureThread,
+    InterruptTurn, McpSession, McpSessions, McpTools, RequestResponse, RollbackTarget,
+    RollbackThread, Secret, SessionRuntime, SteerStatus, SteerTurn, TerminalStatus,
 };
-use tokio::sync::{Notify, broadcast};
+use tokio::sync::{Notify, broadcast, mpsc};
 
 use super::fake::{open, policy, selection, start_turn};
 
+mod again;
+mod beside;
+mod goals;
+mod left;
+mod lists;
+mod user_tools;
+mod wakes;
+
 const SESSION: &str = "ses_1";
+
+/// What the server keeps, whoever is connected to it.
+#[derive(Default)]
+struct World {
+    /// The message a staged revert cuts from.
+    revert: Option<String>,
+    /// What was cut: by a commit that was asked for, or by a prompt.
+    committed: bool,
+    cut_by_prompt: bool,
+    /// The next commit is made, and its answer lost.
+    loses_commit: bool,
+    /// The rules that were written last.
+    rules: Value,
+    /// What waits to be read.
+    inbox: Vec<Value>,
+    /// What it says runs beside the turns.
+    jobs: Vec<Value>,
+    /// What it knows of shells: the state and the whole output, by the id.
+    shells: HashMap<String, Value>,
+    /// The goal it answers when asked; without one the answer is of no use.
+    goal: Option<Value>,
+    /// How many reads of the scripts fail.
+    deaf: usize,
+    /// The models of the folder.
+    models: Vec<Value>,
+    /// The error the next removals of an MCP server are answered with.
+    mcp_removal: Option<&'static str>,
+}
 
 #[derive(Clone)]
 struct Server {
@@ -40,6 +78,113 @@ struct Server {
     release: Arc<Notify>,
     /// How many sessions were made.
     made: Arc<AtomicU16>,
+    /// A staged revert can be neither committed nor cleared.
+    reverts_fail: Arc<AtomicBool>,
+    /// Nothing runs that a Stop could interrupt.
+    idle: Arc<AtomicBool>,
+    world: Arc<Mutex<World>>,
+}
+
+impl Server {
+    fn world(&self) -> std::sync::MutexGuard<'_, World> {
+        self.world.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A shell, or all it wrote.
+    fn shell(&self, id: &str) -> (StatusCode, Value) {
+        let world = self.world();
+        let (id, wants_output) = match id.strip_suffix("/output") {
+            Some(id) => (id, true),
+            None => (id, false),
+        };
+        let Some(shell) = world.shells.get(id) else {
+            let gone = json!({"_tag": "ShellNotFoundError", "id": id, "message": "gone"});
+            return (StatusCode::NOT_FOUND, gone);
+        };
+        let output = shell["output"].as_str().unwrap_or_default();
+        let size = output.len();
+        let read = json!({"output": output, "cursor": size, "size": size, "truncated": false});
+        let info = json!({
+            "id": id, "status": shell["status"], "exit": shell["exit"],
+            "command": "watch", "time": {"started": 1000},
+        });
+        let data = if wants_output { read } else { info };
+        (StatusCode::OK, json!({ "data": data }))
+    }
+
+    /// The answer about what the server keeps; `None` leaves it to the script.
+    fn keep(&self, method: &Method, path: &str, body: &Value) -> Option<(StatusCode, Value)> {
+        if let Some(id) = path.strip_prefix("/api/shell/")
+            && method == Method::GET
+        {
+            return Some(self.shell(id));
+        }
+        if method == Method::DELETE && path.starts_with("/api/experimental/mcp/") {
+            let tag = self.world().mcp_removal?;
+            return Some((StatusCode::INTERNAL_SERVER_ERROR, json!({ "_tag": tag })));
+        }
+        let rest = path.strip_prefix("/api/session/")?;
+        let (id, rest) = rest.split_once('/').unwrap_or((rest, ""));
+        let mut world = self.world();
+        let done = |data: Value| Some((StatusCode::OK, json!({ "data": data })));
+        match (method.as_str(), rest) {
+            ("GET", "") => {
+                let mut info = json!({"id": id, "location": {"directory": "/work"}});
+                if let Some(message) = &world.revert {
+                    info["revert"] = json!({ "messageID": message });
+                }
+                if world.rules.is_array() {
+                    info["permissions"] = world.rules.clone();
+                }
+                done(info)
+            }
+            ("PATCH", "") if body["permissions"].is_array() => {
+                world.rules = body["permissions"].clone();
+                None
+            }
+            ("GET", rest) if rest.starts_with("message/") && world.committed => {
+                let gone = json!({"_tag": "MessageNotFoundError"});
+                Some((StatusCode::NOT_FOUND, gone))
+            }
+            ("POST", "revert/stage") => {
+                world.revert = body["messageID"].as_str().map(str::to_owned);
+                None
+            }
+            ("POST", "revert/commit") => {
+                world.committed |= world.revert.take().is_some();
+                let lost = std::mem::take(&mut world.loses_commit);
+                lost.then(|| (StatusCode::BAD_GATEWAY, json!({})))
+            }
+            ("DELETE", "revert") => {
+                world.revert = None;
+                None
+            }
+            ("GET", "inbox") => done(json!(world.inbox)),
+            ("DELETE", rest) if rest.starts_with("inbox/") => {
+                let gone = rest.trim_start_matches("inbox/").replace("%3A", ":");
+                world.inbox.retain(|it| it["id"] != gone);
+                None
+            }
+            ("POST", "prompt") if body["delivery"] == "steer" => {
+                let item = json!({"id": body["id"], "type": "user", "delivery": "steer"});
+                world.inbox.push(item);
+                None
+            }
+            ("POST", "prompt") => {
+                world.cut_by_prompt |= world.revert.take().is_some();
+                None
+            }
+            ("POST", "fork") => {
+                let number = self.made.fetch_add(1, Ordering::Relaxed) + 1;
+                let revert = json!({ "messageID": world.revert });
+                done(json!({
+                    "id": format!("ses_{number}"), "location": {"directory": "/work"},
+                    "revert": if world.revert.is_some() { revert } else { Value::Null },
+                }))
+            }
+            _ => None,
+        }
+    }
 }
 
 async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: Bytes) -> Response {
@@ -57,10 +202,10 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
         let kind = [(header::CONTENT_TYPE, "text/event-stream")];
         return (kind, Body::from_stream(stream)).into_response();
     }
+    let body: Value = serde_json::from_slice(&body).unwrap_or_default();
     if method != Method::GET {
         let mut calls = server.calls.lock().unwrap_or_else(PoisonError::into_inner);
-        let body = serde_json::from_slice(&body).unwrap_or_default();
-        calls.push((format!("{method} {path}"), body));
+        calls.push((format!("{method} {path}"), body.clone()));
     }
     let json = |status: StatusCode, value: Value| {
         let kind = [(header::CONTENT_TYPE, "application/json")];
@@ -82,15 +227,52 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
         let gone = json!({"_tag": "SessionNotFoundError", "message": "gone"});
         return json(StatusCode::NOT_FOUND, gone);
     }
+    let revert = path.ends_with("/revert/commit") || path.ends_with("/revert");
+    if revert && server.reverts_fail.load(Ordering::Relaxed) {
+        return json(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({"_tag": "UnknownError"}),
+        );
+    }
+    let kept = server.keep(&method, path, &body);
+    if let Some((status, value)) = kept {
+        return json(status, value);
+    }
     match (method.as_str(), path) {
+        ("GET", path) if path.contains("/message/") => {
+            json(StatusCode::OK, json!({"data": {"type": "user"}}))
+        }
         ("GET", "/api/info") => json(StatusCode::OK, json!({"version": "2.3.4", "pid": 1})),
         ("POST", "/api/session") => {
             let number = server.made.fetch_add(1, Ordering::Relaxed) + 1;
             let id = format!("ses_{number}");
+            server.world().rules = body["permissions"].clone();
             let session = json!({"id": id, "location": {"directory": "/work"}});
             json(StatusCode::OK, json!({"data": session}))
         }
+        ("POST", "/api/rpc/opencode.goal/get") => match &server.world().goal {
+            Some(goal) => json(StatusCode::OK, json!({ "output": goal })),
+            None => json(StatusCode::OK, json!({ "output": "nonsense" })),
+        },
+        ("GET", "/api/experimental/job") => {
+            let asked = uri.query().unwrap_or_default();
+            let mut world = server.world();
+            if asked.contains("kind=codemode") && world.deaf > 0 {
+                world.deaf -= 1;
+                let busy = json!({"_tag": "ServiceUnavailableError"});
+                return json(StatusCode::SERVICE_UNAVAILABLE, busy);
+            }
+            let mut jobs = world.jobs.clone();
+            jobs.retain(|it| asked.contains(&format!("kind={}", it["kind"].as_str().unwrap())));
+            json(StatusCode::OK, json!({ "data": jobs }))
+        }
+        ("GET", path) if path.starts_with("/api/fs/read/") => "not really".into_response(),
         ("GET", "/api/session/active") => json(StatusCode::OK, json!({"data": {}})),
+        ("GET", "/api/model") => {
+            let models = server.world().models.clone();
+            json(StatusCode::OK, json!({ "data": models }))
+        }
+        ("GET", "/api/skill") => json(StatusCode::OK, json!({"data": [{"id": "parity-review"}]})),
         ("GET", "/api/command") => json(StatusCode::OK, json!({"data": [{"name": "parity"}]})),
         ("GET", _) => json(StatusCode::OK, json!({"data": [], "cursor": {}})),
         ("POST", path) if path.ends_with("/command") => {
@@ -107,7 +289,8 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
             json(StatusCode::CONFLICT, over)
         }
         ("POST", path) if path.ends_with("/interrupt") => {
-            json(StatusCode::OK, json!({"interrupted": true}))
+            let ran = !server.idle.load(Ordering::Relaxed);
+            json(StatusCode::OK, json!({"interrupted": ran}))
         }
         _ => StatusCode::NO_CONTENT.into_response(),
     }
@@ -118,9 +301,12 @@ pub struct Second {
     server: Server,
     runtime: Arc<dyn SessionRuntime>,
     events: AdapterEvents,
+    /// The runs it asked for.
+    offers: mpsc::UnboundedReceiver<ContinuationRequest>,
     thread: ProviderThread,
     runs: i64,
-    _home: tempfile::TempDir,
+    url: String,
+    home: tempfile::TempDir,
 }
 
 impl Second {
@@ -141,20 +327,26 @@ impl Second {
             stalled: Arc::default(),
             release: Arc::default(),
             made: Arc::default(),
+            reverts_fail: Arc::default(),
+            idle: Arc::default(),
+            world: Arc::default(),
         };
         let app = Router::new().fallback(answer).with_state(server.clone());
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let home = tempfile::tempdir().unwrap();
         let continuations = Arc::new(Continuations::default());
+        let offers = continuations.requests().unwrap();
         let switch = Arc::new(AtomicBool::new(false));
         let (runtime, events, thread) = open(&url, home.path(), &switch, continuations, mcp).await;
         Self {
             server,
             runtime,
             events,
+            offers,
             thread,
             runs: 0,
-            _home: home,
+            url,
+            home,
         }
     }
 
@@ -453,4 +645,167 @@ async fn an_answer_to_a_question_already_over_does_not_fail_the_turn() {
         TerminalStatus::Completed { .. }
     ));
     assert_eq!(second.requests("/interrupt"), 0);
+}
+
+/// The rewind to before the first turn, whose record is what it left.
+async fn rewind(second: &Second, turn: ProviderTurn) -> Result<(), talia_provider::AdapterError> {
+    let checkpoint = CheckpointId::try_from("checkpoint".to_owned()).unwrap();
+    let input = RollbackThread {
+        provider_thread: second.thread.clone(),
+        target: RollbackTarget::ThreadStart { checkpoint },
+        turns: vec![turn],
+    };
+    second.runtime.rollback_thread(input).await.map(|_| ())
+}
+
+#[tokio::test]
+async fn a_rewind_that_fails_is_cleared_before_the_next_prompt() {
+    let mut second = Second::open().await;
+    second.start("one").await;
+    second.execution("session.execution.started");
+    second.execution("session.execution.succeeded");
+    let turn = second
+        .event(|event| match event {
+            AdapterEvent::TurnUpdated { turn, .. } => turn.completed_at.is_some().then_some(*turn),
+            _ => None,
+        })
+        .await;
+
+    second.server.reverts_fail.store(true, Ordering::Relaxed);
+    assert!(rewind(&second, turn).await.is_err());
+    assert_eq!(second.requests("/revert/stage"), 1);
+    assert_eq!(second.requests("DELETE /api/session/ses_1/revert"), 1);
+    second.server.reverts_fail.store(false, Ordering::Relaxed);
+
+    // The next prompt would commit what is staged: it is cleared first, and
+    // the execution that does that is waited for.
+    second.runs += 1;
+    let next = start_turn(&second.thread, second.runs, "two");
+    let runtime = Arc::clone(&second.runtime);
+    let cleared = async {
+        while second.requests("DELETE /api/session/ses_1/revert") < 2 {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(second.requests("/prompt"), 1);
+        second.execution("session.execution.started");
+        second.execution("session.execution.succeeded");
+    };
+    let both = async { tokio::join!(runtime.start_turn(next), cleared) };
+    let both = tokio::time::timeout(Duration::from_secs(20), both);
+    both.await.expect("the turn never started").0.unwrap();
+    assert_eq!(second.requests("/prompt"), 2);
+    second.execution("session.execution.started");
+    second.execution("session.execution.succeeded");
+    let ended = second.ended().await;
+    assert!(
+        matches!(ended, TerminalStatus::Completed { .. }),
+        "{ended:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_thread_that_still_works_is_not_rewound() {
+    let mut second = Second::open().await;
+    second.start("one").await;
+    let turn = second
+        .event(|event| match event {
+            AdapterEvent::TurnUpdated { turn, .. } => Some(*turn),
+            _ => None,
+        })
+        .await;
+    let refused = rewind(&second, turn).await.unwrap_err();
+    assert!(
+        format!("{refused:?}").contains("still working"),
+        "{refused:?}"
+    );
+    assert_eq!(second.requests("/revert/stage"), 0);
+}
+
+/// A turn whose execution runs.
+async fn running(second: &mut Second) -> ProviderTurnId {
+    second.start("one").await;
+    let turn = second
+        .event(|event| match event {
+            AdapterEvent::TurnUpdated { turn, .. } => Some(turn.id),
+            _ => None,
+        })
+        .await;
+    second.execution("session.execution.started");
+    second.said("first").await;
+    turn
+}
+
+/// A message into it.
+fn quick(second: &Second, turn: &ProviderTurnId) -> SteerTurn {
+    let mut message = start_turn(&second.thread, 1, "and be quick").message;
+    message.message_id = serde_json::from_value(json!("steer")).unwrap();
+    SteerTurn {
+        thread_id: serde_json::from_value(json!("thread")).unwrap(),
+        run_id: serde_json::from_value(json!("run")).unwrap(),
+        provider_thread: second.thread.clone(),
+        provider_turn_id: turn.clone(),
+        message,
+        model_selection: None,
+        app_context: Vec::new(),
+        requeued_if_unread: false,
+    }
+}
+
+/// A turn whose execution ended before the model read what was steered into
+/// it, and the steer's inbox id.
+async fn steered(second: &mut Second) -> (ProviderTurnId, String) {
+    let turn = running(second).await;
+    let inbox = format!("msg_t3_steer_{SESSION}:steer");
+    let input = quick(second, &turn);
+    second.runtime.steer_turn(input).await.unwrap();
+    second.execution("session.execution.succeeded");
+    (turn, inbox)
+}
+
+#[tokio::test]
+async fn a_turn_stays_open_for_a_steer_that_was_not_read() {
+    let mut second = Second::open().await;
+    let (_, inbox) = steered(&mut second).await;
+    let read = json!({"sessionID": SESSION, "inboxID": inbox});
+    second.push("session.inbox.delivered", read);
+    // No end came before the steer was said to be read.
+    let status = second
+        .event(|event| match event {
+            AdapterEvent::SteerUpdated { status, .. } if status != SteerStatus::Pending => {
+                Some(status)
+            }
+            AdapterEvent::TurnTerminal { .. } => panic!("the turn ended too early"),
+            _ => None,
+        })
+        .await;
+    assert_eq!(status, SteerStatus::Completed);
+    second.execution("session.execution.started");
+    second.execution("session.execution.succeeded");
+    let ended = second.ended().await;
+    assert!(
+        matches!(ended, TerminalStatus::Completed { .. }),
+        "{ended:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_stop_between_two_executions_takes_the_steer_back() {
+    let mut second = Second::open().await;
+    let (turn, _) = steered(&mut second).await;
+    second.said("after").await;
+    second.server.idle.store(true, Ordering::Relaxed);
+    let input = InterruptTurn {
+        provider_thread: second.thread.clone(),
+        provider_turn_id: turn,
+        request_runtime_restart: false,
+    };
+    second.runtime.interrupt_turn(input).await.unwrap();
+    let ended = second.ended().await;
+    assert!(
+        matches!(ended, TerminalStatus::Interrupted { .. }),
+        "{ended:?}"
+    );
+    let cancelled = format!("DELETE /api/session/{SESSION}/inbox/");
+    let calls = second.calls();
+    assert!(calls.iter().any(|(call, _)| call.starts_with(&cancelled)));
 }

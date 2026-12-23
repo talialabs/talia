@@ -5,6 +5,7 @@ use rune::{Color, El, ScrollSpec, Span, TextStyle, Tx, col, hex, row, text};
 use rune_kit::syntax::Highlighter;
 use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::background::command_language;
+use talia_native_client::inline_scripts::inline_scripts;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
 use talia_native_client::thread::{Item, Status, Tool, ToolKind};
 use talia_native_client::work;
@@ -57,11 +58,42 @@ fn mono(look: &Look, words: &str) -> El {
         .selectable(true)
 }
 
-/// A command in the colours of its words (`ShellCommandBlock`). A script inside it, such as a
-/// heredoc's, keeps the shell's.
+/// A command in the colours of its words (`ShellCommandBlock`), and a script that it hands to a
+/// shell, Python or Node in the colours of that.
 pub(crate) fn shell_words(look: &Look, command: &str) -> El {
-    let words = Highlighter::builtin().highlight(Some(command_language(command)), command);
-    mono(look, command).spans(look.syntax_theme().spans(&words, 0))
+    let spans = |language: &str, code: &str, at: usize| {
+        let words = Highlighter::builtin().highlight(Some(language), code);
+        look.syntax_theme().spans(&words, at)
+    };
+    let language = command_language(command);
+    let mut colours = spans(language, command, 0);
+    let shell = language == command_language("");
+    for (range, inner) in shell.then(|| inline_scripts(command)).into_iter().flatten() {
+        let inner = if matches!(inner, "shellscript" | "zsh") {
+            language
+        } else {
+            inner
+        };
+        // The script has its own colours in place of those it had as a string.
+        let (from, to) = (range.start as u32, range.end as u32);
+        let mut kept = Vec::with_capacity(colours.len());
+        for span in colours {
+            let outside = [
+                (span.start, span.end.min(from)),
+                (span.start.max(to), span.end),
+            ];
+            for (start, end) in outside {
+                if start < end {
+                    kept.push(Span { start, end, ..span });
+                }
+            }
+        }
+        let at = range.start;
+        kept.extend(spans(inner, &command[range], at));
+        kept.sort_by_key(|span| span.start);
+        colours = kept;
+    }
+    mono(look, command).spans(colours)
 }
 
 fn quiet(look: &Look, words: &str) -> El {

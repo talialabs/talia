@@ -161,7 +161,8 @@ fn comment(app: &mut App, dark: bool) {
     lamp(app, dark);
     let Some(main) = app.main_mut() else { return };
     main.start_file_comment("src/lamp.rs", 5, 7);
-    if let Some(field) = main.line_comment_field() {
+    let place = main.writing_key().unwrap_or_default();
+    if let Some(field) = main.line_comment_field(&place) {
         *field = TextEdit::new("Sound it after the second reading, not the first.");
     }
     main.add_line_comment(false);

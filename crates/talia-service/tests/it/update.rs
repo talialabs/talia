@@ -115,6 +115,38 @@ async fn a_package_is_installed_and_runs() {
     assert_eq!(installed(&machine), "1111111");
 }
 
+#[test]
+fn a_failure_after_the_switch_is_not_told_as_not_installed() {
+    let home = tempfile::tempdir().unwrap();
+    // A version from elsewhere that can be entered but not listed.
+    let old = package(&home.path().join("elsewhere"), "1111111");
+    std::fs::create_dir_all(home.path().join(".local/share")).unwrap();
+    symlink(&old, home.path().join(".local/share/talia-app")).unwrap();
+    std::fs::set_permissions(&old, std::fs::Permissions::from_mode(0o111)).unwrap();
+    let new = package(&home.path().join("new"), "2222222");
+
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/install");
+    let ran = Program::new("python3")
+        .arg("-I")
+        .args([&script, &new])
+        .arg("--home")
+        .arg(home.path())
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .output()
+        .unwrap();
+    std::fs::set_permissions(&old, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let said = String::from_utf8_lossy(&ran.stdout);
+    assert!(ran.status.success(), "{said}");
+    assert!(
+        said.contains("Note: the new version is installed, in "),
+        "{said}"
+    );
+    let link = home.path().join(".local/share/talia-app");
+    assert!(link.canonicalize().unwrap().ends_with("talia-apps/2222222"));
+}
+
 #[tokio::test]
 async fn a_version_that_does_not_start_makes_room_for_the_one_before() {
     let (machine, new) = machine().await;

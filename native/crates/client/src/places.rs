@@ -2,6 +2,7 @@
 //! (`useComposerMenuItems.ts` and `onSelectComposerItem` of the web app).
 
 pub mod actions;
+mod clone_layout;
 pub mod clones;
 pub mod files;
 pub mod link;
@@ -205,6 +206,8 @@ pub enum Pick {
     Pull(Box<Entry>),
     /// Opens the list of models.
     Model,
+    /// Opens "Add a secret".
+    Secret,
     /// Forks the thread from its last answer.
     Fork,
     /// Writes `/name `.
@@ -220,6 +223,7 @@ pub enum Sign {
     Thread,
     Machine,
     Model,
+    Secret,
     Command,
     Skill,
     Pull(State),
@@ -280,8 +284,12 @@ pub struct Offer<'a> {
     pub hide_clear: bool,
     /// The last answer can be forked from, so `/fork` is offered.
     pub fork: bool,
+    /// `/side` and `/btw` are offered, with why neither can be used just now.
+    pub side: Option<Option<&'static str>>,
     /// The setting "Show skills in slash menu".
     pub skills_in_slash: bool,
+    /// The server saves keys: "/secret" adds one.
+    pub secret: bool,
     pub projects: &'a [Project<'a>],
     pub found: &'a [Found],
     pub threads: &'a [Mention<'a>],
@@ -361,6 +369,21 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
         name: "model",
         description: "Switch response model for this thread",
     }];
+    if let Some(barred) = offer.side {
+        for (name, said) in [
+            ("side", "Ask a side question in a new side chat"),
+            ("btw", "Same as /side"),
+        ] {
+            all.push(search::Entry::Own {
+                name,
+                description: barred.unwrap_or(said),
+            });
+        }
+    }
+    all.extend(offer.secret.then_some(search::Entry::Own {
+        name: "secret",
+        description: "Add a key or password, kept out of chat",
+    }));
     if offer.fork {
         all.push(search::Entry::Own {
             name: "fork",
@@ -374,6 +397,7 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
         (shadows || !names.contains(&name))
             && (command.name != "compact" || offer.compact)
             && command.name != "fork"
+            && (offer.side.is_none() || !matches!(command.name.as_str(), "side" | "btw"))
             && (command.name != "clear" || !offer.hide_clear)
     });
     all.extend(commands.map(|command| {
@@ -387,12 +411,16 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
             .filter(|_| listed)
             .map(|skill| search::Entry::Skill(skill, skill_description(skill, ""))),
     );
-    // Only skills and the model picker work inside a message.
+    // Only skills, the model picker and "/secret" work inside a message.
     all.retain(|entry| {
         offer.at_start
             || matches!(
                 entry,
-                search::Entry::Skill(..) | search::Entry::Own { name: "model", .. }
+                search::Entry::Skill(..)
+                    | search::Entry::Own {
+                        name: "model" | "secret",
+                        ..
+                    }
             )
     });
     let ranked = search::entries(all, query);
@@ -405,24 +433,24 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
         .collect();
     let rows = ranked.into_iter().filter_map(|entry| {
         Some(match entry {
-            search::Entry::Own { name, description } => Row {
-                id: format!("slash:{name}"),
-                sign: if name == "fork" {
-                    Sign::Command
-                } else {
-                    Sign::Model
-                },
-                prefix: "",
-                label: format!("/{name}"),
-                description: description.to_owned(),
-                group: "talia".to_owned(),
-                metadata: String::new(),
-                pick: if name == "fork" {
-                    Pick::Fork
-                } else {
-                    Pick::Model
-                },
-            },
+            search::Entry::Own { name, description } => {
+                let (sign, pick) = match name {
+                    "secret" => (Sign::Secret, Pick::Secret),
+                    "fork" => (Sign::Command, Pick::Fork),
+                    "model" => (Sign::Model, Pick::Model),
+                    _ => (Sign::Command, Pick::Command(name.to_owned())),
+                };
+                Row {
+                    id: format!("slash:{name}"),
+                    sign,
+                    prefix: "",
+                    label: format!("/{name}"),
+                    description: description.to_owned(),
+                    group: "talia".to_owned(),
+                    metadata: String::new(),
+                    pick,
+                }
+            }
             search::Entry::Command(command, description) => Row {
                 id: format!("command:{}", command.name),
                 sign: Sign::Command,
@@ -561,7 +589,7 @@ pub fn apply(text: &str, trigger: &Trigger, pick: &Pick) -> (String, usize) {
         Pick::Command(name) => format!("/{name} "),
         Pick::Skill(name) => format!("${name} "),
         // The word goes, and the list of models opens.
-        Pick::Model | Pick::Fork => String::new(),
+        Pick::Model | Pick::Secret | Pick::Fork => String::new(),
     };
     trigger::replace(text, trigger, &words)
 }

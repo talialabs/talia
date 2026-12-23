@@ -5,10 +5,12 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_native_client::shell::{Asking, Section, ThreadRow, ThreadState};
-use talia_native_client::thread::agent::{Agent, State};
+use talia_native_client::thread::agent::{Agent, Record, State};
 use talia_native_client::thread::{Item, Kind, RunStatus, Status};
+use talia_native_client::workflows::tool::Workflow;
 use talia_native_client::{Action, Event, News};
 
+use crate::app::right::Surface;
 use crate::app::{App, Main, Server};
 use crate::scenes::{NOW, answer, item, show, thread_of, user};
 
@@ -82,6 +84,132 @@ pub(crate) fn rows(app: &mut App, dark: bool) {
         ),
     ];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Running)]));
+}
+
+/// The panel "Subagents" beside that thread: the working ones first, one with a subagent of its
+/// own, and what each came to.
+pub(crate) fn panel(app: &mut App, dark: bool) {
+    rows(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    // `NOW` is noon of that day.
+    let at = |minutes: i64| format!("2026-12-21T11:{:02}:00.000Z", 60 - minutes);
+    let records = [
+        (
+            "lamp",
+            "Check the lamp",
+            "completed",
+            "The lamp is **lit** and turns once in ten seconds.",
+        ),
+        (
+            "oil",
+            "Measure the oil",
+            "running",
+            "Reading the gauge of the tank",
+        ),
+        (
+            "wick",
+            "Trim the wick",
+            "running",
+            "Looking for the scissors",
+        ),
+        (
+            "glass",
+            "Wipe the glass",
+            "failed",
+            "The ladder to the gallery is gone.",
+        ),
+        ("log", "Read the log", "completed", "Nothing since Sunday."),
+    ];
+    let records =
+        (records.iter().zip(1..)).filter_map(|((id, title, status, said), nth): (_, i64)| {
+            let over = !matches!(*status, "running");
+            let record = json!({"id": id, "threadId": "t1", "childThreadId": format!("{id}-thread"),
+            "origin": "app_owned", "driver": "claudeAgent", "runId": "r1", "status": status,
+            "title": title, "startedAt": at(nth + 3), "updatedAt": at(nth),
+            "completedAt": over.then(|| at(nth)),
+            "result": over.then_some(said), "progress": (!over).then_some(said)});
+            serde_json::from_value::<Record>(record).ok().map(Arc::new)
+        });
+    let records: Arc<[Arc<Record>]> = records.collect();
+    if let Some(open) = main.view.thread.as_mut() {
+        Arc::make_mut(open).subagents = records;
+    }
+    let under = [
+        ("lamp", "t1", "Check the lamp", ThreadState::Idle),
+        ("oil", "t1", "Measure the oil", ThreadState::Working),
+        ("wick", "t1", "Trim the wick", ThreadState::Working),
+        ("glass", "t1", "Wipe the glass", ThreadState::Failed),
+        ("log", "t1", "Read the log", ThreadState::Idle),
+        (
+            "tank",
+            "oil-thread",
+            "Find the dipstick",
+            ThreadState::Working,
+        ),
+    ];
+    let shell = Arc::make_mut(&mut main.view.shell);
+    for (id, parent, title, state) in under {
+        let id = format!("{id}-thread");
+        let mut row = ThreadRow::sample(&id, title, "Lighthouse", state, NOW - 60_000);
+        row.listed = false;
+        row.section = Section::Unlisted;
+        row.kin.parent = Some(parent.into());
+        row.kin.agent = true;
+        row.kin.created = Some(NOW - 600_000);
+        row.kin.status = match state {
+            ThreadState::Working => "running",
+            ThreadState::Failed => "failed",
+            _ => "completed",
+        }
+        .into();
+        shell.threads.push(Arc::new(row));
+    }
+    main.open_surface(Surface::Subagents);
+}
+
+/// That panel with a workflow under way: its phases and agents under its row, one of which has
+/// started a subagent of its own.
+pub(crate) fn panel_workflow(app: &mut App, dark: bool) {
+    panel(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let mut review = crate::workflows_scenes::thread_workflow();
+    review["threadId"] = json!("t1");
+    review["runId"] = json!("r1");
+    review["childThreadId"] = Value::Null;
+    review["providerInstanceId"] = json!("claudeAgent");
+    review["nativeTaskRef"] = json!({"nativeId": "task-review"});
+    review["startedAt"] = json!("2026-12-21T11:56:00.000Z");
+    review["updatedAt"] = json!("2026-12-21T11:57:00.000Z");
+    let record = serde_json::from_value::<Record>(review.clone());
+    let workflow = Workflow::read(&review);
+    if let (Ok(record), Some(workflow), Some(open)) = (record, workflow, main.view.thread.as_mut())
+    {
+        let open = Arc::make_mut(open);
+        let mut records = open.subagents.to_vec();
+        records.push(Arc::new(record));
+        open.subagents = records.into();
+        open.workflows = vec![Arc::new(workflow)].into();
+    }
+    let mut row = ThreadRow::sample(
+        "deeper",
+        "Time the lamp",
+        "Lighthouse",
+        ThreadState::Working,
+        NOW - 60_000,
+    );
+    row.listed = false;
+    row.section = Section::Unlisted;
+    row.kin.parent = Some("thread-tests".into());
+    row.kin.agent = true;
+    row.kin.created = Some(NOW - 120_000);
+    row.kin.status = "running".into();
+    Arc::make_mut(&mut main.view.shell)
+        .threads
+        .push(Arc::new(row));
 }
 
 /// A subagent of the turn waits for an answer: the line over the message field says so.

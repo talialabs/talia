@@ -105,16 +105,24 @@ pub struct Record {
     pub model: Option<String>,
     pub executed_model: Option<String>,
     pub model_selection: Option<ModelSelection>,
+    pub provider_instance_id: Option<String>,
     pub thread_id: String,
     pub run_id: Option<String>,
     pub origin: String,
     pub driver: String,
     pub native_task_ref: Option<Value>,
     pub workflow: Option<Value>,
+    pub title: Option<String>,
+    pub prompt: Option<String>,
+    pub started_at: Option<String>,
+    pub completed_at: Option<String>,
+    pub updated_at: Option<String>,
+    pub parent_node_id: Option<String>,
+    pub parked: Option<bool>,
 }
 
 impl Record {
-    fn stop(&self) -> Option<Stop> {
+    pub(crate) fn stop(&self) -> Option<Stop> {
         let own = self.origin == "app_owned" && self.child_thread_id.is_some();
         let task = self.native_task_ref.as_ref();
         let known = task.is_some_and(|task| {
@@ -414,6 +422,19 @@ pub fn elapsed(milliseconds: i64) -> String {
         (0, 0) => format!("{seconds}s"),
         (0, _) => format!("{minutes}m {:02}s", seconds % 60),
         (hours, _) => format!("{hours}h {:02}m", minutes % 60),
+    }
+}
+
+/// The same in a row's few letters (`formatCompactElapsedSeconds`): whole minutes under an hour,
+/// and hours alone from ten of them on.
+#[must_use]
+pub fn elapsed_compact(milliseconds: i64) -> String {
+    let seconds = milliseconds.max(0) / 1_000;
+    match (seconds / 60, seconds / 3_600) {
+        (0, _) => format!("{seconds}s"),
+        (minutes, 0) => format!("{minutes}m"),
+        (_, hours) if hours >= 10 => format!("{hours}h"),
+        _ => elapsed(milliseconds),
     }
 }
 

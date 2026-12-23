@@ -223,13 +223,22 @@ fn resolve_address(input: &NavigateInput) -> Result<String, HostError> {
 }
 
 impl ServerBrowser {
-    /// The pages of a thread, in the order they were made.
+    /// The tab an agent names. A page held out of sight is not one of its
+    /// tabs.
+    async fn named(&self, thread_id: &str, tab_id: &str) -> Option<Arc<Tab>> {
+        let tab = self.find(thread_id, tab_id).await.ok();
+        tab.filter(|tab| !tab.private())
+    }
+
+    /// The pages of a thread, in the order they were made, without those a
+    /// person holds out of sight.
     pub(crate) fn tabs_of(&self, thread_id: &str) -> Vec<Arc<Tab>> {
         let mut tabs: Vec<Arc<Tab>> = self
             .tabs()
             .iter()
             .filter(|((thread, _), _)| thread == thread_id)
             .filter_map(|(_, slot)| slot.tab.get().map(|(tab, _)| Arc::clone(tab)))
+            .filter(|tab| !tab.private())
             .collect();
         tabs.sort_by_key(|tab| tab.created);
         tabs
@@ -388,7 +397,7 @@ impl ServerBrowser {
         }
         let tab = match &request.tab_id {
             None => self.latest(&request.thread_id, &request.agent_session_id),
-            Some(tab_id) => self.find(&request.thread_id, tab_id).await.ok(),
+            Some(tab_id) => self.named(&request.thread_id, tab_id).await,
         };
         let tab = tab.ok_or_else(HostError::tab_not_found)?;
         let reads = matches!(
@@ -552,7 +561,7 @@ impl ServerBrowser {
             ));
         }
         let found = match &request.tab_id {
-            Some(tab_id) if reuse => self.find(thread, tab_id).await.ok(),
+            Some(tab_id) if reuse => self.named(thread, tab_id).await,
             _ => None,
         };
         if reuse && request.tab_id_explicit && found.is_none() {
@@ -763,7 +772,9 @@ impl ServerBrowser {
             Operation::Status => {
                 let tab = match &request.tab_id {
                     None => self.latest(&request.thread_id, agent),
-                    Some(tab_id) => self.existing(&request.thread_id, tab_id),
+                    Some(tab_id) => {
+                        (self.existing(&request.thread_id, tab_id)).filter(|tab| !tab.private())
+                    }
                 };
                 Ok(self.status(tab.as_ref(), agent).await)
             }

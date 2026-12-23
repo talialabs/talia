@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use serde_json::Value;
 use talia_native_client::attached::{Decoder, File, Source};
 use talia_native_client::browser_files::Job;
-use talia_native_client::{Action, Call, Follow, News, Refusal};
+use talia_native_client::{Action, Call, Follow, News, Refusal, STALLED, usage};
 
 use super::pane::Asker;
 use super::{Main, PaneId, Server};
@@ -25,6 +25,7 @@ use super::{Main, PaneId, Server};
 type Then = Box<dyn FnOnce(&mut Main, Result<Value, Refusal>)>;
 type Hear = Box<dyn FnMut(&mut Main, News)>;
 type Got = Box<dyn FnOnce(&mut Main, Result<File, Refusal>)>;
+type Known = Box<dyn FnOnce(&mut Main, Option<Value>)>;
 
 #[derive(Default)]
 pub(super) struct Waiting {
@@ -33,6 +34,8 @@ pub(super) struct Waiting {
     /// None while its own news are being heard.
     streams: HashMap<u64, (PaneId, Option<Hear>)>,
     files: HashMap<u64, (Asker, Got)>,
+    /// Who waits for the one question about the session that is under way.
+    session: Vec<(Asker, Known)>,
     ids: u64,
 }
 
@@ -54,6 +57,14 @@ impl Main {
     ) {
         let number = self.waiting.next();
         let asker = self.asker();
+        // Whoever asked for a move, the thread it lands as is taken over (`relay_adoptions`).
+        let moves = call.method == "threadHandoff.start";
+        let then = move |main: &mut Self, answer: Result<Value, Refusal>| {
+            if moves {
+                main.note_arrival(&answer);
+            }
+            then(main, answer);
+        };
         self.waiting.calls.insert(number, (asker, Box::new(then)));
         self.act(Action::Call { number, call });
     }
@@ -73,6 +84,30 @@ impl Main {
             source,
             decode,
         });
+    }
+
+    /// Asks what this session may do (`/api/auth/session`). Several parts of the app want to know
+    /// at the same moment, so whoever asks while a question is under way gets its answer, each
+    /// in its own pane. `then` gets nothing where the server could not be asked or said nothing that can be read.
+    pub(super) fn with_session(&mut self, then: impl FnOnce(&mut Self, Option<Value>) + 'static) {
+        let asker = self.asker();
+        self.waiting.session.push((asker, Box::new(then)));
+        if self.waiting.session.len() > 1 {
+            return;
+        }
+        self.get_file(
+            Source::Own(usage::SESSION.to_owned()),
+            |_| None,
+            |main, file| {
+                let session: Option<Value> = file
+                    .ok()
+                    .and_then(|file| serde_json::from_slice(&file.bytes).ok());
+                for (asker, then) in std::mem::take(&mut main.waiting.session) {
+                    let session = session.clone();
+                    main.answer_in(asker, |main| then(main, session));
+                }
+            },
+        );
     }
 
     /// Sends a file to the path the server gave for it.
@@ -169,7 +204,9 @@ impl Main {
         let (pane, Some(mut hear)) = (*pane, hear.take()) else {
             return;
         };
-        let ended = matches!(news, News::Ended(_));
+        // One that is asked again stays heard.
+        let ended =
+            matches!(&news, News::Ended(why) if why.as_ref().is_none_or(|why| why.tag != STALLED));
         self.hear_in(pane, |main| hear(main, news));
         if ended {
             self.waiting.streams.remove(&number);

@@ -36,13 +36,13 @@ pub struct Repositories {
     pub(crate) git: GitDriver,
     pub(crate) github: GitHub,
     home: PathBuf,
-    cwd: PathBuf,
+    pub(crate) cwd: PathBuf,
     /// `GH_HOST`.
     pub(crate) default_host: Option<String>,
     /// What makes projects on GitLab.
     pub(crate) glab: Option<Glab>,
     /// What looks repositories up on the other forges.
-    hosted: Option<Hosted>,
+    pub(crate) hosted: Option<Hosted>,
     /// Waits between looks at what Git LFS has downloaded.
     clock: Arc<dyn Clock>,
 }

@@ -5,19 +5,24 @@
 //! A secret lives only in its field (a secure `TextEdit`) and in the request that carries it; the
 //! field is emptied as the request leaves. Nothing here is `Debug`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use rune::TextEdit;
 use rune_kit::Hsv;
 use serde_json::{Map, Value};
-use talia_native_client::providers::{self, Control, Driver, Field, Row, Variable};
+use talia_native_client::acp_registry::{self, Agent};
+use talia_native_client::providers::{self, Control, Driver, Field, Reference, Row, Variable};
 use talia_native_client::settings::{self, UPDATE};
 use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::Main;
+use super::acp_registry::Registry;
 use super::notices::Notice;
 use super::provider_models::{Choices, Models};
 use super::settings::Page;
+
+mod sources;
+pub use sources::{Check, SourceAt, SourceDraft};
 
 type Entry = Map<String, Value>;
 
@@ -44,6 +49,11 @@ pub enum Text {
     Env(usize),
     RowName(u64),
     RowValue(u64),
+    /// The path of a secret provider, for either kind of variable.
+    EnvRef(usize),
+    RowRef(u64),
+    /// The same for a secret field of the configuration.
+    ConfigRef(&'static str),
 }
 
 /// The accent colour and its picker.
@@ -102,6 +112,9 @@ pub struct RowDraft {
     pub name: TextEdit,
     pub value: TextEdit,
     pub sensitive: bool,
+    /// Where the value is read from: `saved`'s, until another one is committed.
+    pub from: Option<Reference>,
+    pub source: SourceDraft,
 }
 
 impl RowDraft {
@@ -119,6 +132,8 @@ impl RowDraft {
             name: TextEdit::new(variable.name.clone()),
             value,
             sensitive: variable.sensitive,
+            from: variable.from.clone(),
+            source: SourceDraft::new(variable.from.as_ref()),
             saved: Some(variable),
         }
     }
@@ -135,13 +150,15 @@ impl RowDraft {
     }
 
     fn row(&self) -> Row {
-        // A secret field that is empty keeps what there is.
-        let kept = self.sensitive && self.value.text.is_empty();
+        // A secret field that is empty keeps what there is, but not a reference that was dropped.
         let referenced = self.saved.as_ref().is_some_and(|one| one.from.is_some());
+        let dropped = referenced && self.from.is_none();
+        let kept = self.sensitive && self.value.text.is_empty() && !dropped;
         Row {
             saved: self.saved.as_ref().map(|one| one.name.clone()),
             name: self.name.text.clone(),
-            value: (!kept && !referenced).then(|| self.value.text.clone()),
+            value: (!kept && self.from.is_none()).then(|| self.value.text.clone()),
+            from: self.from.clone(),
             sensitive: self.sensitive,
         }
     }
@@ -158,6 +175,8 @@ pub struct Editor {
     pub colour: Colour,
     pub fields: Vec<(&'static str, TextEdit)>,
     pub env: Vec<TextEdit>,
+    pub env_sources: Vec<SourceDraft>,
+    pub config_sources: Vec<(&'static str, SourceDraft)>,
     pub rows: Vec<RowDraft>,
     pub models: Models,
 }
@@ -168,6 +187,11 @@ fn env_of(driver: &str) -> &'static [providers::EnvField] {
 
 fn fields_of(driver: &str) -> &'static [Field] {
     providers::driver(driver).map_or(&[], |one| one.fields)
+}
+
+fn secrets_of(driver: &str) -> impl Iterator<Item = &'static Field> {
+    let fields = fields_of(driver).iter();
+    fields.filter(|field| field.control == Control::Secret)
 }
 
 fn text_of<'a>(entry: &'a Entry, key: &str) -> &'a str {
@@ -187,6 +211,19 @@ impl Editor {
                 })
                 .collect(),
             env: env_of(&driver).iter().map(|_| secret()).collect(),
+            env_sources: env_of(&driver)
+                .iter()
+                .map(|field| {
+                    let from = providers::variable(&entry, field.name).and_then(|one| one.from);
+                    SourceDraft::new(from.as_ref())
+                })
+                .collect(),
+            config_sources: secrets_of(&driver)
+                .map(|field| {
+                    let from = providers::config_reference(&entry, field.key);
+                    (field.key, SourceDraft::new(from.as_ref()))
+                })
+                .collect(),
             rows: Vec::new(),
             models: Models::default(),
             seen: Entry::new(),
@@ -205,10 +242,11 @@ impl Editor {
         if self.seen == entry && self.theirs == theirs {
             return;
         }
+        // A field that changes stays the same field: a new one would lose the caret.
         if self.name.text == text_of(&self.seen, "displayName") {
             let name = text_of(&entry, "displayName");
             if self.name.text != name {
-                self.name = TextEdit::new(name);
+                self.name.replace_text(name);
             }
         }
         let colour = text_of(&entry, "accentColor");
@@ -224,8 +262,17 @@ impl Editor {
                 && edit.text == before
                 && before != now
             {
-                *edit = TextEdit::new(now);
+                edit.replace_text(now);
             }
+        }
+        for (field, source) in env_of(&self.driver).iter().zip(&mut self.env_sources) {
+            let of =
+                |entry: &Entry| providers::variable(entry, field.name).and_then(|one| one.from);
+            source.reseed(of(&self.seen).as_ref(), of(&entry).as_ref());
+        }
+        for (key, source) in &mut self.config_sources {
+            let of = |entry: &Entry| providers::config_reference(entry, key);
+            source.reseed(of(&self.seen).as_ref(), of(&entry).as_ref());
         }
         self.variables_of(&entry, &theirs, rows);
         self.seen = entry;
@@ -247,19 +294,35 @@ impl Editor {
             };
             let before = old.remove(at);
             let mut row = RowDraft::saved(before.id, variable, &theirs);
-            // What is being typed stays.
+            // What is being typed stays. So do the fields themselves, also the empty ones: the
+            // caret may be in one while the answer to the field left before it arrives.
             let sent_as = before.saved.as_ref().map(|one| one.name.as_str());
-            if sent_as.is_some_and(|name| before.name.text.trim() != name) {
-                row.name = before.name;
+            let typed = sent_as.is_some_and(|name| before.name.text.trim() != name);
+            let name = std::mem::replace(&mut row.name, before.name);
+            if !typed && row.name.text != name.text {
+                row.name.replace_text(name.text.clone());
             }
             let was = before.saved.as_ref().map(|one| one.value.as_str());
             let typed = if row.sensitive {
-                before.sensitive && !before.value.text.is_empty()
+                before.sensitive
             } else {
                 was.is_some_and(|was| was != before.value.text)
             };
             if typed {
                 row.value = before.value;
+            } else if !row.sensitive && !before.sensitive {
+                let value = std::mem::replace(&mut row.value, before.value);
+                if row.value.text != value.text {
+                    row.value.replace_text(value.text.clone());
+                }
+            }
+            // So does a reference that could not be sent, and a path that is being typed.
+            let committed = before.saved.as_ref().and_then(|one| one.from.as_ref());
+            row.source = before.source;
+            if before.from.as_ref() != committed {
+                row.from = before.from;
+            } else {
+                row.source.reseed(committed, row.from.as_ref());
             }
             self.rows.push(row);
         }
@@ -282,6 +345,9 @@ pub struct Draft {
     overridden: bool,
     pub colour: Colour,
     pub fields: Vec<(&'static str, TextEdit)>,
+    pub sources: Vec<(&'static str, SourceDraft)>,
+    /// The fields that are read from a secret provider.
+    pub references: Vec<(&'static str, Reference)>,
 }
 
 impl Draft {
@@ -296,7 +362,28 @@ impl Draft {
                 .iter()
                 .map(|field| (field.key, edit_for(field, "")))
                 .collect(),
+            sources: secrets_of(driver.kind)
+                .map(|field| (field.key, SourceDraft::new(None)))
+                .collect(),
+            references: Vec::new(),
         }
+    }
+
+    #[must_use]
+    pub fn reference(&self, key: &str) -> Option<&Reference> {
+        let found = self.references.iter().find(|(one, _)| *one == key);
+        found.map(|one| &one.1)
+    }
+
+    fn source_mut(&mut self, key: &str) -> Option<(&mut SourceDraft, Option<Reference>)> {
+        let committed = self.reference(key).cloned();
+        let one = self.sources.iter_mut().find(|(one, _)| *one == key);
+        Some((&mut one?.1, committed))
+    }
+
+    fn set_reference(&mut self, key: &'static str, from: Option<Reference>) {
+        self.references.retain(|one| one.0 != key);
+        self.references.extend(from.map(|from| (key, from)));
     }
 
     fn entry(&self, driver: &Driver) -> Entry {
@@ -308,14 +395,18 @@ impl Draft {
                 Some((field, edit.1.text.clone()))
             })
             .collect();
-        providers::new_entry(driver, &self.label.text, &self.colour.value, &values)
+        let mut entry = providers::new_entry(driver, &self.label.text, &self.colour.value, &values);
+        for (key, from) in &self.references {
+            providers::set_config_reference(&mut entry, key, Some(from));
+        }
+        entry
     }
 }
 
 /// The wizard that adds a provider.
 pub struct Adding {
     /// Which opening of the wizard this is: an answer for an earlier one closes nothing.
-    number: u64,
+    pub(super) number: u64,
     pub step: usize,
     pub driver: &'static str,
     pub more: bool,
@@ -323,12 +414,40 @@ pub struct Adding {
     /// Somebody tried to go on: what is wrong is said.
     pub attempted: bool,
     pub saving: bool,
+    pub registry: Registry,
 }
 
 impl Adding {
     #[must_use]
     pub fn driver(&self) -> &'static Driver {
+        if self.of_registry() {
+            return &providers::REGISTRY;
+        }
         providers::driver(self.driver).unwrap_or(&providers::DRIVERS[0])
+    }
+
+    /// Whether an agent of the registry is being added.
+    #[must_use]
+    pub fn of_registry(&self) -> bool {
+        self.driver == providers::REGISTRY.kind
+    }
+
+    /// Goes on to the identity of the prepared agent, under its name and an id of its own.
+    pub(crate) fn take_agent(&mut self, agent: Agent, taken: &BTreeSet<String>) {
+        let kind = providers::REGISTRY.kind;
+        let colour = self.drafts.remove(kind).map(|draft| draft.colour);
+        let mut draft = Draft::new(&providers::REGISTRY);
+        draft.label = TextEdit::new(agent.name.as_str());
+        draft.id = TextEdit::new(acp_registry::instance_id(&agent.name, taken));
+        draft.overridden = true;
+        if let Some(colour) = colour {
+            draft.colour = colour;
+        }
+        self.drafts.insert(kind, draft);
+        self.driver = kind;
+        self.registry.picked = Some(agent);
+        self.attempted = false;
+        self.step = 1;
     }
 
     /// # Panics
@@ -354,7 +473,13 @@ impl Adding {
     /// The entry as far as it is filled in: which fields the driver offers depends on it.
     #[must_use]
     pub fn entry(&self) -> Entry {
-        self.draft().entry(self.driver())
+        let mut entry = self.draft().entry(self.driver());
+        if self.of_registry()
+            && let Some(agent) = &self.registry.picked
+        {
+            entry.insert("config".to_owned(), agent.config());
+        }
+        entry
     }
 }
 
@@ -370,7 +495,7 @@ pub struct Asking {
 #[derive(Default)]
 pub struct State {
     pub(super) editor: Option<Editor>,
-    adding: Option<Adding>,
+    pub(super) adding: Option<Adding>,
     asking: Option<Asking>,
     /// Entries sent and not yet answered, without their secrets: the next change starts from them.
     ahead: HashMap<String, Entry>,
@@ -385,6 +510,9 @@ pub struct State {
     sign_in_next: Option<String>,
     rows: u64,
     open_select: Option<(Scope, &'static str)>,
+    open_source: Option<SourceAt>,
+    may_not_check: bool,
+    checks: HashMap<(String, String), Check>,
     pub(super) models: Choices,
 }
 
@@ -469,6 +597,14 @@ impl Main {
             self.providers.asking = None;
             self.providers.sign_in_next = None;
             self.providers.open_select = None;
+            // The source control page has a select of its own, and checks of its own.
+            if self.providers.open_source != Some(SourceAt::Forge) {
+                self.providers.open_source = None;
+            }
+            if self.settings_page() != Some(Page::SourceControl) {
+                self.providers.checks.clear();
+            }
+            self.leave_generators();
             return;
         }
         let picked = self.picked_provider();
@@ -491,6 +627,8 @@ impl Main {
             }
             _ => {
                 state.open_select = None;
+                state.open_source = None;
+                state.checks.clear();
                 state.editor = Some(Editor::new(
                     picked.instance,
                     picked.driver,
@@ -536,6 +674,16 @@ impl Main {
                         .iter()
                         .find(|one| one.id == id)
                         .map(|one| &one.value),
+                    Text::EnvRef(at) => editor.env_sources.get(at).map(|one| &one.reference),
+                    Text::RowRef(id) => editor
+                        .rows
+                        .iter()
+                        .find(|one| one.id == id)
+                        .map(|one| &one.source.reference),
+                    Text::ConfigRef(key) => {
+                        let mut all = editor.config_sources.iter();
+                        all.find(|(one, _)| *one == key).map(|one| &one.1.reference)
+                    }
                     Text::Id => None,
                 }
             }
@@ -548,6 +696,10 @@ impl Main {
                     Text::Config(key) => {
                         let at = named(&draft.fields, key)?;
                         Some(&draft.fields[at].1)
+                    }
+                    Text::ConfigRef(key) => {
+                        let mut all = draft.sources.iter();
+                        all.find(|(one, _)| *one == key).map(|one| &one.1.reference)
                     }
                     _ => None,
                 }
@@ -580,6 +732,19 @@ impl Main {
                         .iter_mut()
                         .find(|one| one.id == id)
                         .map(|one| &mut one.value),
+                    Text::EnvRef(at) => {
+                        editor.env_sources.get_mut(at).map(|one| &mut one.reference)
+                    }
+                    Text::RowRef(id) => editor
+                        .rows
+                        .iter_mut()
+                        .find(|one| one.id == id)
+                        .map(|one| &mut one.source.reference),
+                    Text::ConfigRef(key) => editor
+                        .config_sources
+                        .iter_mut()
+                        .find(|(one, _)| *one == key)
+                        .map(|one| &mut one.1.reference),
                     Text::Id => None,
                 }
             }
@@ -594,6 +759,11 @@ impl Main {
                         .iter_mut()
                         .find(|(one, _)| *one == key)
                         .map(|one| &mut one.1),
+                    Text::ConfigRef(key) => draft
+                        .sources
+                        .iter_mut()
+                        .find(|(one, _)| *one == key)
+                        .map(|one| &mut one.1.reference),
                     _ => None,
                 }
             }
@@ -844,9 +1014,39 @@ impl Main {
         });
     }
 
+    /// What stands beside a secret field of the configuration.
+    #[must_use]
+    pub fn config_source(&self, scope: Scope, key: &str) -> Option<&SourceDraft> {
+        let sources = match scope {
+            Scope::Detail => &self.providers.editor.as_ref()?.config_sources,
+            Scope::Add => &self.providers.adding.as_ref()?.draft().sources,
+        };
+        let found = sources.iter().find(|(one, _)| *one == key);
+        found.map(|one| &one.1)
+    }
+
+    /// Asks what this session may do with a secret's check.
+    pub(super) fn read_secret_rights(&mut self) {
+        self.with_session(|main, session| {
+            // Not knowing leaves the press: the server refuses what it must.
+            let may = session.is_none_or(|session| providers::may_check(&session));
+            main.providers.may_not_check = !may;
+        });
+    }
+
+    #[must_use]
+    pub fn may_check_secrets(&self) -> bool {
+        !self.providers.may_not_check
+    }
+
+    pub fn set_may_check_secrets(&mut self, may: bool) {
+        self.providers.may_not_check = !may;
+    }
+
     pub fn toggle_select(&mut self, scope: Scope, key: &'static str) {
         let open = Some((scope, key));
         let state = &mut self.providers;
+        state.open_source = None;
         state.open_select = if state.open_select == open {
             None
         } else {
@@ -907,6 +1107,8 @@ impl Main {
                 name: TextEdit::new(""),
                 value: secret(),
                 sensitive: true,
+                from: None,
+                source: SourceDraft::new(None),
             });
         }
     }
@@ -921,8 +1123,8 @@ impl Main {
                 return;
             }
             for row in &mut editor.rows {
-                if row.sensitive {
-                    row.value = secret();
+                if row.sensitive && !row.value.text.is_empty() {
+                    row.value.replace_text("");
                 }
             }
         });
@@ -967,6 +1169,7 @@ impl Main {
             return;
         };
         row.sensitive = !row.sensitive;
+        row.source = SourceDraft::new(None);
         let value = if row.sensitive {
             let mut edit = secret();
             edit.insert(&row.value.text);
@@ -1057,6 +1260,7 @@ impl Main {
             drafts: HashMap::new(),
             attempted: false,
             saving: false,
+            registry: Registry::default(),
         };
         adding.choose(&providers::DRIVERS[0]);
         self.providers.open_select = None;
@@ -1070,15 +1274,21 @@ impl Main {
     }
 
     pub fn choose_driver(&mut self, driver: &'static Driver) {
-        if let Some(adding) = &mut self.providers.adding {
+        if let Some(adding) = &mut self.providers.adding
+            && adding.registry.preparing.is_none()
+        {
             adding.choose(driver);
             self.follow_label();
         }
     }
 
     pub fn show_more_drivers(&mut self) {
-        if let Some(adding) = &mut self.providers.adding {
-            adding.more = !adding.more;
+        let Some(adding) = &mut self.providers.adding else {
+            return;
+        };
+        adding.more = !adding.more;
+        if adding.more {
+            self.search_registry(false);
         }
     }
 
@@ -1119,7 +1329,12 @@ impl Main {
         let Some(adding) = &mut self.providers.adding else {
             return;
         };
-        if adding.saving {
+        if adding.saving || adding.registry.preparing.is_some() {
+            return;
+        }
+        // The registry's agents have no configuration step: past the identity they are added.
+        if adding.of_registry() && step > 1 {
+            self.add_provider(true);
             return;
         }
         if wrong && adding.step <= 1 && step > 1 {
@@ -1141,6 +1356,14 @@ impl Main {
             return;
         }
         adding.attempted = true;
+        // A path that is still being typed is taken as it stands.
+        let kind = adding.driver().kind;
+        for field in secrets_of(kind) {
+            self.commit_reference(SourceAt::Config(Scope::Add, field.key));
+        }
+        let Some(adding) = &mut self.providers.adding else {
+            return;
+        };
         if wrong {
             adding.step = 1;
             return;

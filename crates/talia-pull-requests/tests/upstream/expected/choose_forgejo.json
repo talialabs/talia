@@ -1,0 +1,420 @@
+[
+ {
+  "name": "gt on one server",
+  "gt": [
+   {
+    "host": "https://a.example.test",
+    "user": "octo",
+    "active": true,
+    "verified": true
+   }
+  ],
+  "asked": [
+   {
+    "repository": "made",
+    "target": {
+     "baseUrl": "https://a.example.test",
+     "repository": "octo/made"
+    }
+   },
+   {
+    "repository": "octo/made",
+    "target": {
+     "baseUrl": "https://a.example.test",
+     "repository": "octo/made"
+    }
+   },
+   {
+    "repository": "https://a.example.test/octo/made",
+    "target": {
+     "baseUrl": "https://a.example.test",
+     "repository": "octo/made"
+    }
+   }
+  ],
+  "discovery": {
+   "status": "available",
+   "auth": "authenticated",
+   "account": "octo",
+   "host": "a.example.test",
+   "detail": null
+  }
+ },
+ {
+  "name": "gt on two, the default second",
+  "gt": [
+   {
+    "host": "https://a.example.test",
+    "user": "octo",
+    "active": true,
+    "verified": true
+   },
+   {
+    "host": "https://b.example.test",
+    "user": "bee",
+    "active": true,
+    "verified": true
+   }
+  ],
+  "defaultHost": "https://b.example.test",
+  "asked": [
+   {
+    "repository": "made",
+    "target": {
+     "baseUrl": "https://b.example.test",
+     "repository": "bee/made"
+    }
+   },
+   {
+    "repository": "https://a.example.test/octo/made",
+    "target": {
+     "baseUrl": "https://a.example.test",
+     "repository": "octo/made"
+    }
+   }
+  ],
+  "discovery": {
+   "status": "available",
+   "auth": "authenticated",
+   "account": "bee",
+   "host": "b.example.test",
+   "detail": null
+  }
+ },
+ {
+  "name": "gt on two, no default",
+  "gt": [
+   {
+    "host": "https://a.example.test",
+    "user": "octo",
+    "active": true,
+    "verified": true
+   },
+   {
+    "host": "https://b.example.test",
+    "user": "bee",
+    "active": true,
+    "verified": true
+   }
+  ],
+  "defaultHost": "",
+  "asked": [
+   {
+    "repository": "made",
+    "target": {
+     "refused": "Several gt servers are signed in and gt's default server has no account. Choose one with `gt config set default_host <server-url>`."
+    }
+   }
+  ],
+  "discovery": {
+   "status": "available",
+   "auth": "unknown",
+   "account": null,
+   "host": null,
+   "detail": "Several gt servers are signed in and gt's default server has no account. Choose one with `gt config set default_host <server-url>`."
+  }
+ },
+ {
+  "name": "gt on one, too slow to verify",
+  "gt": [
+   {
+    "host": "https://a.example.test",
+    "user": "octo",
+    "active": true,
+    "verified": true
+   }
+  ],
+  "slow": true,
+  "asked": [
+   {
+    "repository": "made",
+    "target": {
+     "baseUrl": "https://a.example.test",
+     "repository": "octo/made"
+    }
+   }
+  ],
+  "discovery": {
+   "status": "available",
+   "auth": "unknown",
+   "account": null,
+   "host": null,
+   "detail": "context deadline exceeded"
+  }
+ },
+ {
+  "name": "gt on two, too slow to verify",
+  "gt": [
+   {
+    "host": "https://a.example.test",
+    "user": "octo",
+    "active": true,
+    "verified": true
+   },
+   {
+    "host": "https://b.example.test",
+    "user": "bee",
+    "active": true,
+    "verified": true
+   }
+  ],
+  "defaultHost": "https://b.example.test",
+  "slow": true,
+  "asked": [
+   {
+    "repository": "made",
+    "target": {
+     "baseUrl": "https://b.example.test",
+     "repository": "bee/made"
+    }
+   }
+  ],
+  "discovery": {
+   "status": "available",
+   "auth": "unknown",
+   "account": null,
+   "host": null,
+   "detail": "context deadline exceeded"
+  }
+ },
+ {
+  "name": "gt under a path with a port",
+  "gt": [
+   {
+    "host": "https://a.example.test:3000/forge",
+    "user": "octo",
+    "active": true,
+    "verified": true
+   }
+  ],
+  "asked": [
+   {
+    "repository": "made",
+    "target": {
+     "baseUrl": "https://a.example.test:3000/forge",
+     "repository": "octo/made"
+    }
+   },
+   {
+    "repository": "https://a.example.test:3000/forge/octo/made",
+    "target": {
+     "baseUrl": "https://a.example.test:3000/forge",
+     "repository": "octo/made"
+    }
+   }
+  ],
+  "discovery": {
+   "status": "available",
+   "auth": "authenticated",
+   "account": "octo",
+   "host": "a.example.test:3000",
+   "detail": null
+  }
+ },
+ {
+  "name": "fj only",
+  "fj": {
+   "hosts": {
+    "a.example.test": {
+     "type": "Application",
+     "token": "invented"
+    }
+   }
+  },
+  "remote": "http://a.example.test/someone/app.git",
+  "account": "octo",
+  "asked": [
+   {
+    "repository": "made",
+    "target": {
+     "baseUrl": "https://a.example.test",
+     "repository": "octo/made"
+    }
+   },
+   {
+    "repository": "octo/made",
+    "target": {
+     "baseUrl": "https://a.example.test",
+     "repository": "octo/made"
+    }
+   }
+  ],
+  "discovery": {
+   "status": "available",
+   "auth": "authenticated",
+   "account": "octo",
+   "host": "a.example.test",
+   "detail": null
+  }
+ },
+ {
+  "name": "fj only, no remote",
+  "fj": {
+   "hosts": {
+    "a.example.test": {
+     "type": "Application",
+     "token": "invented"
+    }
+   }
+  },
+  "account": "octo",
+  "asked": [
+   {
+    "repository": "made",
+    "target": {
+     "baseUrl": "https://a.example.test",
+     "repository": "octo/made"
+    }
+   }
+  ],
+  "discovery": {
+   "status": "available",
+   "auth": "authenticated",
+   "account": "octo",
+   "host": "a.example.test",
+   "detail": null
+  }
+ },
+ {
+  "name": "fj on one, gt on another",
+  "fj": {
+   "hosts": {
+    "a.example.test": {
+     "type": "Application",
+     "token": "invented"
+    }
+   }
+  },
+  "remote": "http://a.example.test/someone/app.git",
+  "account": "octo",
+  "gt": [
+   {
+    "host": "https://b.example.test",
+    "user": "bee",
+    "active": true,
+    "verified": true
+   }
+  ],
+  "asked": [
+   {
+    "repository": "made",
+    "target": {
+     "baseUrl": "https://a.example.test",
+     "repository": "octo/made"
+    }
+   }
+  ],
+  "discovery": {
+   "status": "available",
+   "auth": "authenticated",
+   "account": "octo",
+   "host": "a.example.test",
+   "detail": null
+  }
+ },
+ {
+  "name": "fj that reaches no server",
+  "fj": {
+   "hosts": {
+    "a.example.test": {
+     "type": "Application",
+     "token": "invented"
+    }
+   }
+  },
+  "remote": "http://a.example.test/someone/app.git",
+  "unreachable": true,
+  "asked": [
+   {
+    "repository": "made",
+    "target": {
+     "refused": "Forgejo CLI command failed."
+    }
+   }
+  ],
+  "discovery": {
+   "status": "available",
+   "auth": "unknown",
+   "account": null,
+   "host": "a.example.test",
+   "detail": "Could not reach http://a.example.test to verify the fj login."
+  }
+ },
+ {
+  "name": "fj that is refused",
+  "fj": {
+   "hosts": {
+    "a.example.test": {
+     "type": "Application",
+     "token": "invented"
+    }
+   }
+  },
+  "remote": "http://a.example.test/someone/app.git",
+  "refused": true,
+  "asked": [
+   {
+    "repository": "made",
+    "target": {
+     "refused": "Forgejo CLI command failed."
+    }
+   }
+  ],
+  "discovery": {
+   "status": "available",
+   "auth": "unauthenticated",
+   "account": null,
+   "host": null,
+   "detail": "Authenticate this server with `fj --host <server-url> auth add-token`. For a server under a URL subpath, such as `https://example.com/forgejo`, use `gt auth login` instead."
+  }
+ },
+ {
+  "name": "fj whose keys cannot be read",
+  "fj": "{",
+  "asked": [
+   {
+    "repository": "made",
+    "target": {
+     "refused": "fj authentication storage is invalid. Authenticate again with fj."
+    }
+   }
+  ],
+  "discovery": {
+   "status": "available",
+   "auth": "unknown",
+   "account": null,
+   "host": null,
+   "detail": "Could not read fj authentication storage. Authenticate again with fj."
+  }
+ },
+ {
+  "name": "fj without a login, gt with one",
+  "fj": {
+   "hosts": {}
+  },
+  "gt": [
+   {
+    "host": "https://b.example.test",
+    "user": "bee",
+    "active": true,
+    "verified": true
+   }
+  ],
+  "asked": [
+   {
+    "repository": "made",
+    "target": {
+     "baseUrl": "https://b.example.test",
+     "repository": "bee/made"
+    }
+   }
+  ],
+  "discovery": {
+   "status": "available",
+   "auth": "authenticated",
+   "account": "bee",
+   "host": "b.example.test",
+   "detail": null
+  }
+ }
+]

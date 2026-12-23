@@ -213,6 +213,24 @@ impl Screens {
     }
 }
 
+/// Where many controls do the same: every key of the app has a row of the same few, and a picker
+/// has a hundred icons. The first ones speak for all.
+const CROWDS: [(&str, usize); 3] = [
+    ("/keybinding-table/", 12),
+    ("/group-icon-pane/", 6),
+    ("/group-emoji-pane/", 6),
+];
+
+/// Whether enough of its crowd have been counted.
+fn one_too_many(counted: &mut BTreeMap<&'static str, usize>, control: &ElementInfo) -> bool {
+    let crowd = CROWDS.iter().find(|(path, _)| control.path.contains(path));
+    crowd.is_some_and(|(path, enough)| {
+        let count = counted.entry(path).or_default();
+        *count += 1;
+        *count > *enough
+    })
+}
+
 /// What the screen's controls do: the dead ones, and the ones shown as not to be pressed.
 fn walk(
     screen: &'static str,
@@ -244,14 +262,10 @@ fn walk(
         }
         Some((did, runtime))
     };
-    // Every key of the app has a row of the same few controls: the first rows speak for all.
-    let mut of_keys = 0;
+    let mut crowds = BTreeMap::new();
     for control in &first {
-        if control.path.contains("/keybinding-table/") {
-            of_keys += 1;
-            if of_keys > 12 {
-                continue;
-            }
+        if one_too_many(&mut crowds, control) {
+            continue;
         }
         if control.disabled {
             off.insert(name(control));
@@ -267,7 +281,10 @@ fn walk(
         let mut opened = opened;
         stand(&mut opened);
         for next in controls(&opened) {
-            if known.contains(&place(&next)) || !first_to_press(taken, &next) {
+            if known.contains(&place(&next)) || one_too_many(&mut crowds, &next) {
+                continue;
+            }
+            if !first_to_press(taken, &next) {
                 continue;
             }
             if next.disabled {

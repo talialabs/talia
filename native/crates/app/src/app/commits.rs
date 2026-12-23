@@ -3,9 +3,10 @@
 //! `GitActionsControl.tsx`.
 
 pub mod pulls;
+mod repositories;
 
 use crate::app::notices::Notice;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
 
 use rune::TextEdit;
@@ -36,11 +37,18 @@ pub struct State {
     plain: HashSet<String>,
     /// The list of what can be done is shown.
     pub menu: bool,
+    /// The statuses of the listed repositories, by folder, and the thread they are listed for.
+    others: BTreeMap<String, Checkout>,
+    others_thread: Option<String>,
+    /// The listed repository whose list of actions is shown, by folder.
+    row_menu: Option<String>,
+    /// The thread whose repositories are all listed.
+    expanded: Option<String>,
     pub dialog: Option<Dialog>,
     pub question: Option<Question>,
     pub pulls: pulls::State,
-    /// The message of a commit that failed, offered again.
-    retained: String,
+    /// The message of a commit that failed, offered again, by the folder it was written for.
+    retained: HashMap<String, String>,
     /// The files left out of the next commit.
     excluded: HashSet<String>,
     /// The list of the editors is shown.
@@ -58,6 +66,8 @@ pub(super) struct Checkout {
 
 struct Running {
     cwd: String,
+    /// The name of the listed repository it runs in; none in the thread's own folder.
+    name: Option<String>,
     action: Stacked,
     term: Term,
     thread: Option<String>,
@@ -79,7 +89,7 @@ pub struct Success {
 
 /// The dialog "Commit changes".
 pub struct Dialog {
-    cwd: String,
+    pub(crate) cwd: String,
     /// The branch its choice of files is about.
     branch: Option<String>,
     pub message: TextEdit,
@@ -128,7 +138,7 @@ impl Start {
 
 impl Main {
     /// The folder whose status is followed.
-    pub(super) fn status_folder(&self) -> Option<&str> {
+    pub(crate) fn status_folder(&self) -> Option<&str> {
         self.checkout.as_ref().map(|one| one.cwd.as_str())
     }
 
@@ -146,6 +156,7 @@ impl Main {
         // Those are of the pane with the keyboard.
         if self.is_front() {
             self.commits.menu = false;
+            self.commits.row_menu = None;
             self.commits.editors_open = false;
             self.commits.dialog = None;
             self.commits.question = None;
@@ -170,22 +181,17 @@ impl Main {
         if checkout.cwd != cwd {
             return;
         }
-        match news {
-            News::Again => checkout.error = None,
-            News::Values(events) => {
-                for event in &events {
-                    Status::apply(&mut checkout.status, event);
-                }
-            }
-            News::Ended(refusal) => checkout.error = refusal.as_ref().map(refusal_words),
+        checkout_news(checkout, news);
+        if self.is_front() {
+            self.dialog_follows_branch(cwd);
         }
-        // A choice of files belongs to the branch it was made on.
-        let branch = checkout
-            .status
-            .as_ref()
-            .and_then(|one| one.ref_name.clone());
-        if self.is_front()
-            && let Some(dialog) = self.commits.dialog.as_mut()
+    }
+
+    /// A choice of files belongs to the branch it was made on.
+    fn dialog_follows_branch(&mut self, cwd: &str) {
+        let branch = self.git_of(cwd).and_then(|one| one.ref_name.clone());
+        if let Some(dialog) = self.commits.dialog.as_mut()
+            && dialog.cwd == cwd
             && dialog.branch != branch
         {
             dialog.branch = branch;
@@ -215,30 +221,67 @@ impl Main {
         Some(self.checkout.as_ref()?.cwd.as_str())
     }
 
-    fn running_here(&self) -> Option<&Running> {
-        let cwd = self.git_cwd()?;
+    /// The status that is followed of the thread's folder or of a listed repository.
+    fn checkout_of(&self, cwd: &str) -> Option<&Checkout> {
+        let own = self.checkout.as_ref().filter(|one| one.cwd == cwd);
+        own.or_else(|| self.commits.others.get(cwd))
+    }
+
+    #[must_use]
+    pub fn git_of(&self, cwd: &str) -> Option<&Status> {
+        self.checkout_of(cwd)?.status.as_ref()
+    }
+
+    #[must_use]
+    pub fn git_error_in(&self, cwd: &str) -> Option<&str> {
+        self.checkout_of(cwd)?.error.as_deref()
+    }
+
+    fn running_in(&self, cwd: &str) -> Option<&Running> {
         self.commits.runs.iter().find(|run| run.cwd == cwd)
+    }
+
+    /// Something that changes `cwd` is under way.
+    #[must_use]
+    pub fn git_busy_in(&self, cwd: &str) -> bool {
+        let publishing = self.git_cwd() == Some(cwd) && self.publish_busy();
+        self.running_in(cwd).is_some() || self.commits.plain.contains(cwd) || publishing
     }
 
     /// Something that changes the open folder is under way.
     #[must_use]
     pub fn git_busy(&self) -> bool {
-        self.running_here().is_some()
-            || { self.git_cwd() }.is_some_and(|cwd| self.commits.plain.contains(cwd))
-            || self.publish_busy()
+        let open = self.git_cwd().is_some_and(|cwd| self.git_busy_in(cwd));
+        open || self.publish_busy()
     }
 
-    /// How the action in the open folder goes on.
+    /// How the action in `cwd` goes on.
+    #[must_use]
+    pub fn git_progress_in(&self, cwd: &str) -> Option<&Progress> {
+        Some(&self.running_in(cwd)?.progress)
+    }
+
+    /// [`Main::git_progress_in`] of the open folder.
     #[must_use]
     pub fn git_progress(&self) -> Option<&Progress> {
-        Some(&self.running_here()?.progress)
+        self.git_progress_in(self.git_cwd()?)
     }
 
-    /// What the last action in the open folder has done, while it is said.
+    /// What the last action in `cwd` has done, while it is said.
+    #[must_use]
+    pub fn git_success_in(&self, cwd: &str) -> Option<&Success> {
+        self.commits.success.as_ref().filter(|one| one.cwd == cwd)
+    }
+
+    /// [`Main::git_success_in`] of the open folder.
     #[must_use]
     pub fn git_success(&self) -> Option<&Success> {
-        let cwd = self.git_cwd()?;
-        self.commits.success.as_ref().filter(|one| one.cwd == cwd)
+        self.git_success_in(self.git_cwd()?)
+    }
+
+    #[must_use]
+    pub fn git_items_in(&self, cwd: &str) -> Items {
+        Items::of(self.git_of(cwd), self.git_busy_in(cwd))
     }
 
     #[must_use]
@@ -249,6 +292,7 @@ impl Main {
     /// Opens or closes the list of what can be done. Opening it asks for a fresh status.
     pub fn toggle_git_menu(&mut self) {
         self.commits.menu = !self.commits.menu;
+        self.commits.row_menu = None;
         if !self.commits.menu {
             return;
         }
@@ -263,17 +307,40 @@ impl Main {
 
     /// Asks for the message and the files of a commit.
     pub fn open_commit_dialog(&mut self) {
-        self.commits.menu = false;
-        let Some(cwd) = self.git_cwd().map(str::to_owned) else {
+        if let Some(cwd) = self.git_cwd().map(str::to_owned) {
+            self.open_commit_dialog_in(&cwd);
+        }
+    }
+
+    /// [`Main::open_commit_dialog`] for the thread's folder or a listed repository.
+    pub fn open_commit_dialog_in(&mut self, cwd: &str) {
+        self.close_git_menus();
+        if self.checkout_of(cwd).is_none() {
             return;
-        };
+        }
+        self.commits.excluded.clear();
+        let retained = self.commits.retained.get(cwd).cloned();
         self.commits.dialog = Some(Dialog {
-            cwd,
-            branch: self.git().and_then(|one| one.ref_name.clone()),
-            message: TextEdit::new(self.commits.retained.clone()),
+            cwd: cwd.to_owned(),
+            branch: self.git_of(cwd).and_then(|one| one.ref_name.clone()),
+            message: TextEdit::new(retained.unwrap_or_default()),
             new_branch: false,
             choosing: false,
         });
+    }
+
+    pub fn close_git_menus(&mut self) {
+        self.commits.menu = false;
+        self.commits.row_menu = None;
+    }
+
+    /// The status of the folder the dialog commits in, or of the open one without a dialog.
+    #[must_use]
+    pub fn dialog_status(&self) -> Option<&Status> {
+        match &self.commits.dialog {
+            Some(dialog) => self.git_of(&dialog.cwd),
+            None => self.git(),
+        }
     }
 
     pub fn close_commit_dialog(&mut self) {
@@ -295,7 +362,8 @@ impl Main {
     /// The changed files and how many of them the commit takes.
     #[must_use]
     pub fn chosen_files(&self) -> (usize, usize) {
-        let files = self.git().map_or(&[][..], |status| &status.files);
+        let files = self.dialog_status();
+        let files = files.map_or(&[][..], |status| &status.files);
         let chosen = files.iter().filter(|file| !self.file_excluded(&file.path));
         (chosen.count(), files.len())
     }
@@ -303,7 +371,7 @@ impl Main {
     /// "Include all" or "Exclude all".
     pub fn include_all(&mut self, include: bool) {
         self.commits.excluded.clear();
-        if !include && let Some(status) = self.git() {
+        if !include && let Some(status) = self.dialog_status() {
             let paths = status.files.iter().map(|file| file.path.clone());
             self.commits.excluded = paths.collect();
         }
@@ -315,11 +383,12 @@ impl Main {
             return;
         };
         let (chosen, all) = self.chosen_files();
-        if chosen == 0 || self.git_cwd() != Some(&dialog.cwd) || self.git_busy() {
+        if chosen == 0 || self.git_of(&dialog.cwd).is_none() || self.git_busy_in(&dialog.cwd) {
             return;
         }
+        let cwd = dialog.cwd.clone();
         let message = dialog.message.text.trim().to_owned();
-        let status = self.git();
+        let status = self.git_of(&cwd);
         let files = (chosen < all).then(|| {
             let files = status.map_or(&[][..], |status| &status.files).iter();
             let files = files.filter(|file| !self.file_excluded(&file.path));
@@ -334,24 +403,32 @@ impl Main {
             ..Start::new(Stacked::Commit)
         };
         self.commits.dialog = None;
-        self.commits.retained.clear();
-        self.start_action(start);
+        self.commits.retained.remove(&cwd);
+        self.start_action_in(cwd, start);
     }
 
     /// "Commit & push", "Push" and "Create PR".
     pub fn run_git(&mut self, action: Stacked) {
-        self.commits.menu = false;
-        self.start_action(Start::new(action));
+        if let Some(cwd) = self.git_cwd().map(str::to_owned) {
+            self.run_git_in(&cwd, action);
+        }
+    }
+
+    /// Runs `action` in `cwd`, the thread's folder or a listed repository, and nowhere else.
+    pub fn run_git_in(&mut self, cwd: &str, action: Stacked) {
+        self.close_git_menus();
+        self.start_action_in(cwd.to_owned(), Start::new(action));
     }
 
     /// What a result offered next, which is said as it was: only for the checkout it was offered
     /// for, since the message can outlive the look at it.
     fn run_offered(&mut self, cwd: &str, action: Stacked) {
-        if self.git_cwd() == Some(cwd) {
-            self.start_action(Start {
+        if self.git_of(cwd).is_some() {
+            let start = Start {
                 by_key: true,
                 ..Start::new(action)
-            });
+            };
+            self.start_action_in(cwd.to_owned(), start);
         }
     }
 
@@ -370,21 +447,31 @@ impl Main {
     }
 
     fn start_action(&mut self, start: Start) {
-        if self.git_busy() {
+        if let Some(cwd) = self.git_cwd().map(str::to_owned) {
+            self.start_action_in(cwd, start);
+        }
+    }
+
+    fn start_action_in(&mut self, cwd: String, start: Start) {
+        if self.git_busy_in(&cwd) || self.checkout_of(&cwd).is_none() {
             return;
         }
-        let Some(cwd) = self.git_cwd().map(str::to_owned) else {
-            return;
-        };
-        let status = self.git().cloned().unwrap_or_default();
+        let status = self.git_of(&cwd).cloned().unwrap_or_default();
+        let name = self.repository_name(&cwd);
         let on_default = !start.feature_branch && status.is_default_ref;
         if !start.confirmed
             && needs_confirmation(start.action, on_default)
             && let Some(branch) = status.ref_name.clone()
         {
             let commits = start.action.commits() && status.has_changes;
+            let mut words = confirmation(start.action, &branch, commits, status.term());
+            // A question about a listed repository says which one.
+            if let Some(name) = &name {
+                let what = words.description;
+                words.description = format!("Repository {name}, branch {branch}. {what}");
+            }
             self.commits.question = Some(Question {
-                words: confirmation(start.action, &branch, commits, status.term()),
+                words,
                 no_branch: feature_branch_unavailable(start.action, &branch, status.has_changes),
                 cwd,
                 action: start.action,
@@ -409,6 +496,7 @@ impl Main {
         self.notice = None;
         self.commits.runs.push(Running {
             cwd: cwd.clone(),
+            name,
             action: start.action,
             term: status.term(),
             thread,
@@ -425,17 +513,18 @@ impl Main {
         let Some(question) = self.commits.question.take() else {
             return;
         };
-        if self.git_cwd() != Some(&question.cwd) || (feature_branch && question.no_branch.is_some())
+        if self.git_of(&question.cwd).is_none() || (feature_branch && question.no_branch.is_some())
         {
             return;
         }
-        self.start_action(Start {
+        let start = Start {
             feature_branch,
             expected_branch: Some(question.branch),
             confirmed: true,
             by_key: question.by_key,
             ..Start::new(question.action)
-        });
+        };
+        self.start_action_in(question.cwd, start);
     }
 
     fn action_news(&mut self, cwd: &str, news: News) {
@@ -455,13 +544,17 @@ impl Main {
                 let Some(done) = run.progress.done else {
                     let why = failure_words(&run.progress, refusal.as_ref());
                     let title = run.action.title(run.term);
+                    let title = match &run.name {
+                        Some(name) => format!("{name}: {title}"),
+                        None => title,
+                    };
                     let notice = Notice::error(format!("{title} failed")).text(why);
                     self.notify(match &run.thread {
                         Some(thread) => notice.in_thread(thread.clone()),
                         None => notice,
                     });
                     if let Some(message) = run.message {
-                        self.commits.retained = message;
+                        self.commits.retained.insert(run.cwd, message);
                     }
                     return;
                 };
@@ -469,7 +562,9 @@ impl Main {
                     self.commits.excluded.clear();
                 }
                 let said_in = run.thread.clone();
-                if let Some((thread, branch)) = run.thread.zip(done.branch) {
+                // A branch made in a listed repository is not the thread's.
+                let own = run.name.is_none();
+                if let Some((thread, branch)) = run.thread.zip(done.branch).filter(|_| own) {
                     let command = self.new_id("command");
                     let payload = commands::branch(&command, &thread, &branch);
                     self.call(Call::command(payload), |main, answer| {
@@ -509,13 +604,13 @@ impl Main {
         }
     }
 
-    pub fn pull(&mut self) {
-        self.commits.menu = false;
-        let why = self.git_items().pull.map(|item| item.why);
+    pub fn pull_in(&mut self, cwd: &str) {
+        self.close_git_menus();
+        let why = self.git_items_in(cwd).pull.map(|item| item.why);
         if why != Some(None) {
             return;
         }
-        self.plain_action("vcs.pull", "Pull failed", |answer| {
+        self.plain_action(cwd.to_owned(), "vcs.pull", "Pull failed", |answer| {
             let text = |name: &str| answer[name].as_str().unwrap_or_default();
             let branch = text("refName");
             if text("status") != "pulled" {
@@ -531,33 +626,33 @@ impl Main {
     }
 
     /// "Sync ref": what upstream has, or else what the branch is ahead.
-    pub fn sync(&mut self) {
-        if self.git().is_some_and(|status| status.behind > 0) {
-            self.pull();
+    pub fn sync_in(&mut self, cwd: &str) {
+        if self.git_of(cwd).is_some_and(|status| status.behind > 0) {
+            self.pull_in(cwd);
         } else {
-            self.run_git(Stacked::Push);
+            self.run_git_in(cwd, Stacked::Push);
         }
     }
 
     /// "Initialize Git".
     pub fn init_git(&mut self) {
         self.commits.menu = false;
-        self.plain_action("vcs.init", "Git initialization failed", |_| None);
+        if let Some(cwd) = self.git_cwd().map(str::to_owned) {
+            self.plain_action(cwd, "vcs.init", "Git initialization failed", |_| None);
+        }
     }
 
-    /// An action with one answer, done on the open folder.
+    /// An action with one answer, done on `cwd`.
     fn plain_action(
         &mut self,
+        cwd: String,
         method: &'static str,
         failed: &'static str,
         said: fn(&Value) -> Option<(String, String)>,
     ) {
-        if self.git_busy() {
+        if self.git_busy_in(&cwd) || self.checkout_of(&cwd).is_none() {
             return;
         }
-        let Some(cwd) = self.git_cwd().map(str::to_owned) else {
-            return;
-        };
         self.commits.success = None;
         self.notice = None;
         self.commits.plain.insert(cwd.clone());
@@ -603,7 +698,8 @@ impl Main {
 
     /// Opens a changed file of the checkout.
     pub fn open_changed_file(&mut self, path: &str) {
-        let Some(root) = self.git().and_then(|status| status.root.as_deref()) else {
+        let status = self.dialog_status();
+        let Some(root) = status.and_then(|status| status.root.as_deref()) else {
             self.notify(Notice::error("Editor opening is unavailable."));
             return;
         };
@@ -635,7 +731,7 @@ impl Main {
         for run in &mut self.commits.runs {
             run.progress.stamp(now);
         }
-        let unasked = self.commits.pulls.tick(now);
+        let unasked = self.commits.pulls.tick(now) | self.pull_talk_tick(now);
         let Some(success) = self.commits.success.as_mut() else {
             return unasked;
         };
@@ -649,10 +745,29 @@ impl Main {
 
     /// When what is shown here changes by itself.
     pub(super) fn git_changes_at(&self, now: Millis) -> Option<Millis> {
-        let second = self.git_progress().map(|_| now - now % 1_000 + 1_000);
+        let running = !self.commits.runs.is_empty();
+        let second = running.then(|| now - now % 1_000 + 1_000);
         let gone = self.commits.success.as_ref().and_then(|one| one.until);
         let asks = self.commits.pulls.changes_at();
-        second.into_iter().chain(gone).chain(asks).min()
+        let closes = self.pull_talk_changes_at();
+        second
+            .into_iter()
+            .chain(gone)
+            .chain(asks)
+            .chain(closes)
+            .min()
+    }
+}
+
+fn checkout_news(checkout: &mut Checkout, news: News) {
+    match news {
+        News::Again => checkout.error = None,
+        News::Values(events) => {
+            for event in &events {
+                Status::apply(&mut checkout.status, event);
+            }
+        }
+        News::Ended(refusal) => checkout.error = refusal.as_ref().map(refusal_words),
     }
 }
 

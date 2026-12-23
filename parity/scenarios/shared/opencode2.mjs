@@ -1,18 +1,40 @@
 // What the scripted OpenCode 2 was asked. A request that only reads is counted
 // once; of what carries the token or the address of a run, or names tools a
-// server does not have yet, the kind of value counts. Only the reads of what is
-// not built yet are left out.
+// server does not have yet, the kind of value counts. Only a read of talia's own
+// is left out.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-/** Reads talia does not make yet; take each out as it is built. */
-const UNBUILT = {
-  "/api/experimental/job": "what runs in the background",
-  "/api/shell": "what runs in the background",
-};
+/**
+ * Reads only talia makes: what a session that is gone left in the inbox. Upstream reconnects inside
+ * its session and knows, but forgets it with its process.
+ */
+const TALIAS = /^\/api\/session\/[^/]+\/inbox$/;
 
 /** The keys whose values differ between servers. */
 const OWN = new Set(["url", "Authorization", "value", "config"]);
+
+/** The user's servers are added and removed together, so they arrive in any order. */
+const USERS = /^\/api\/experimental\/mcp\/t3u-/;
+function sortTogether(entries) {
+  for (let start = 0; start < entries.length; start += 1) {
+    let end = start;
+    while (USERS.test(entries[end]?.path ?? "") && entries[end].method === entries[start].method) end += 1;
+    if (end - start > 1) {
+      const together = entries.slice(start, end).sort((a, b) => a.path.localeCompare(b.path));
+      entries.splice(start, end - start, ...together);
+      start = end - 1;
+    }
+  }
+  return entries;
+}
+
+/** `value` with its keys in order: a server writes a query's in its own. */
+function ordered(value) {
+  if (typeof value !== "object" || value === null) return value;
+  if (Array.isArray(value)) return value.map(ordered);
+  return Object.fromEntries(Object.keys(value).sort().map((key) => [key, ordered(value[key])]));
+}
 
 /** `value` with what is a server's own replaced by its type. */
 function redacted(value, key) {
@@ -32,12 +54,12 @@ export function recordOpencode2(t) {
   const reads = new Set();
   const asked = [];
   for (const { pid: _pid, ...entry } of entries) {
-    if (entry.method === "GET" && entry.path in UNBUILT) continue;
+    if (entry.method === "GET" && TALIAS.test(entry.path)) continue;
     // How often a server is started or read depends on when a probe runs.
-    if (entry.start || entry.method === "GET") reads.add(JSON.stringify(redacted(entry)));
+    if (entry.start || entry.method === "GET") reads.add(JSON.stringify(ordered(redacted(entry))));
     // The instructions and T3's own server carry what is one server's own.
     else asked.push(/\/(mcp|instructions)\//.test(entry.path ?? "") ? redacted(entry) : entry);
   }
-  t.record("what opencode was asked", asked);
+  t.record("what opencode was asked", sortTogether(asked));
   t.record("what opencode was read", [...reads].sort().map((line) => JSON.parse(line)));
 }

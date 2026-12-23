@@ -115,6 +115,33 @@ pub fn authorization_url(answer: &Value) -> Option<String> {
     answer["authorizationUrl"].as_str().map(str::to_owned)
 }
 
+/// Why the organisation's managed policy keeps the setting at `path` as it is, if it does: the
+/// web app's `isManagedSettingPath` over the server's whole configuration.
+#[must_use]
+pub fn managed(config: &Value, path: &str) -> Option<String> {
+    let under = |one: &str, of: &str| {
+        one.strip_prefix(of)
+            .is_some_and(|rest| rest.starts_with('.'))
+    };
+    locked_by(config, |locked| {
+        locked == path || under(locked, path) || under(path, locked)
+    })
+}
+
+/// The same for adding a server, which only a lock on all of them forbids.
+#[must_use]
+pub fn managed_adding(config: &Value) -> Option<String> {
+    locked_by(config, |locked| locked == "mcpServers")
+}
+
+fn locked_by(config: &Value, locks: impl Fn(&str) -> bool) -> Option<String> {
+    let policy = &config["managedPolicy"];
+    let locked = policy["lockedSettings"].as_array()?;
+    let organization = policy["organization"].as_str()?;
+    let any = locked.iter().filter_map(Value::as_str).any(locks);
+    any.then(|| format!("Managed by {organization}."))
+}
+
 /// The configured servers of the settings, by name.
 #[must_use]
 pub fn configs(settings: &Value) -> Map<String, Value> {
@@ -1032,9 +1059,31 @@ pub fn without_secrets(words: &str, form: &Form) -> String {
     words
 }
 
+mod approvals;
 mod attention;
 
+pub use approvals::*;
 pub use attention::*;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod managed_tests {
+    use serde_json::json;
+
+    use super::{managed, managed_adding};
+
+    #[test]
+    fn a_lock_covers_what_is_under_it_and_what_holds_it() {
+        let config = json!({"managedPolicy": {"organization": "Example Corp",
+            "lockedSettings": ["mcpServers.board"]}});
+        let why = Some("Managed by Example Corp.".to_owned());
+        assert_eq!(managed(&config, "mcpServers.board"), why);
+        assert_eq!(managed(&config, "mcpServers"), why);
+        assert_eq!(managed(&config, "mcpServers.board.enabled"), why);
+        assert_eq!(managed(&config, "mcpServers.boards"), None);
+        assert_eq!(managed_adding(&config), None);
+        assert_eq!(managed(&json!({}), "mcpServers"), None);
+    }
+}

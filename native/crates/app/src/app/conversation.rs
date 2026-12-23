@@ -107,14 +107,6 @@ pub struct State {
     images: Option<ImageCache>,
     /// The thread whose pictures are kept.
     pictures_of: Option<String>,
-    /// By folder and path.
-    files: HashMap<(String, String), Opened>,
-    /// The line each path was last opened at.
-    lines: HashMap<String, u32>,
-    /// The line to scroll to, once it is there.
-    jump: Option<u32>,
-    /// Files of messages that have a tab in the panel, by attachment.
-    pub(super) opened: HashMap<String, super::attached_file::Opened>,
 }
 
 /// The strip over the message field that says why the last run failed.
@@ -396,21 +388,22 @@ impl Main {
     }
 
     fn reread_in(&mut self, cwd: Option<String>, path: &str, line: Option<u32>) {
-        if let Some(cwd) = cwd {
-            self.conversation.files.remove(&(cwd, path.to_owned()));
-        }
-        match line {
-            Some(line) => self.conversation.lines.insert(path.to_owned(), line),
-            None => self.conversation.lines.remove(path),
+        let Some(cwd) = cwd else {
+            return;
         };
-        self.conversation.jump = line;
+        let key = (cwd, path.to_owned());
+        self.file_tools.files.remove(&key);
+        for lines in [&mut self.file_tools.lines, &mut self.file_tools.jumps] {
+            match line {
+                Some(line) => lines.insert(key.clone(), line),
+                None => lines.remove(&key),
+            };
+        }
     }
 
-    /// Reads the file of the tab that is shown, if it is not here. Only the panel beside the pane
-    /// with the keyboard is drawn: a file of another one is not shown, and what is typed in it is
-    /// written as it is left.
+    /// Reads the file the pane shows, if it is not here.
     pub(super) fn load_shown_file(&mut self) {
-        if !self.has_panel() || self.follow_file_tools() {
+        if self.follow_file_tools() {
             return;
         }
         if let Some(Surface::Attachment { id, name }) = self.surface() {
@@ -425,22 +418,22 @@ impl Main {
             return;
         };
         let key = (cwd, path);
-        if self.conversation.files.contains_key(&key) {
+        if self.file_tools.files.contains_key(&key) {
             return;
         }
         let call = file_link::read(&key.0, &key.1);
-        self.conversation.files.insert(key.clone(), Opened::Loading);
+        self.file_tools.files.insert(key.clone(), Opened::Loading);
         let at = self.writes_of(&key);
         self.call(call, move |main, answer| match answer {
             _ if main.passed_by_a_write(&key, at) => {}
             Ok(value) => main.keep_file(key, &value),
             // Asked again when the connection is back.
             Err(refusal) if refusal.tag == NOT_REACHED => {
-                main.conversation.files.remove(&key);
+                main.file_tools.files.remove(&key);
             }
             Err(refusal) => {
                 main.file_unreadable(&key);
-                main.conversation
+                main.file_tools
                     .files
                     .insert(key, Opened::Failed(refusal.text));
             }
@@ -456,15 +449,15 @@ impl Main {
             },
             None => Opened::Failed("The file cannot be read.".to_owned()),
         };
-        self.conversation.files.insert(key.clone(), opened);
-        self.file_read_again(&key.1);
-        self.load_markdown_pictures();
+        self.file_tools.files.insert(key.clone(), opened);
+        self.file_read_again(&key);
+        self.every_pane(Self::load_markdown_pictures);
         self.file_read(&key, answer);
     }
 
     /// Reads a file that is here once more: it may have changed. What is here is shown meanwhile.
     pub(super) fn refresh_file(&mut self, key: &(String, String)) {
-        if !matches!(self.conversation.files.get(key), Some(Opened::Ready { .. })) {
+        if !matches!(self.file_tools.files.get(key), Some(Opened::Ready { .. })) {
             return;
         }
         let key = key.clone();
@@ -478,7 +471,7 @@ impl Main {
                 Err(refusal) if refusal.tag == NOT_REACHED => {}
                 Err(refusal) => {
                     main.file_unreadable(&key);
-                    main.conversation
+                    main.file_tools
                         .files
                         .insert(key, Opened::Failed(refusal.text));
                 }
@@ -492,7 +485,7 @@ impl Main {
         if self.writes_of(key) == at {
             return false;
         }
-        if matches!(self.conversation.files.get(key), Some(Opened::Loading)) {
+        if matches!(self.file_tools.files.get(key), Some(Opened::Loading)) {
             self.read_file_again(key);
         }
         true
@@ -505,40 +498,52 @@ impl Main {
             text: contents.into(),
             truncated: false,
         };
-        self.conversation.files.insert(key.clone(), opened);
-        self.file_read_again(&key.1);
+        self.file_tools.files.insert(key.clone(), opened);
+        self.file_read_again(key);
     }
 
     /// Forgets what a file said and reads it again if it is shown.
     pub(super) fn read_file_again(&mut self, key: &(String, String)) {
-        self.conversation.files.remove(key);
-        self.load_shown_file();
+        self.file_tools.files.remove(key);
+        self.every_pane(Self::load_shown_file);
     }
 
     pub(super) fn forget_file(&mut self, path: &str) {
         if let Some(cwd) = self.folder() {
-            self.conversation.files.remove(&(cwd, path.to_owned()));
+            self.file_tools.files.remove(&(cwd, path.to_owned()));
+        }
+    }
+
+    /// The tab of a file of a thread was closed. Another thread of the same folder may show it.
+    pub(super) fn forget_file_of(&mut self, thread: &str, path: &str) {
+        let row = { self.view.shell.thread(thread) }.map(|row| &**row);
+        let Some(row) = row.or_else(|| self.threads.row(thread)) else {
+            return;
+        };
+        let key = (row.cwd.clone(), path.to_owned());
+        if !self.is_file_shown(&key) {
+            self.file_tools.files.remove(&key);
+            self.browse.file.close_find(&key);
         }
     }
 
     #[must_use]
     pub fn opened_file(&self, path: &str) -> Option<&Opened> {
         let key = (self.folder()?, path.to_owned());
-        self.conversation.files.get(&key)
+        self.file_tools.files.get(&key)
     }
 
     #[must_use]
     pub fn opened_line(&self, path: &str) -> Option<u32> {
-        self.conversation.lines.get(path).copied()
+        let key = (self.folder()?, path.to_owned());
+        self.file_tools.lines.get(&key).copied()
     }
 
-    /// The line to scroll to now, once.
+    /// The line of the pane's file to scroll to now, once.
     pub(super) fn take_jump(&mut self) -> Option<u32> {
-        let Some(Surface::File(path)) = self.surface() else {
-            return None;
-        };
-        match self.opened_file(path) {
-            Some(Opened::Ready { .. }) => self.conversation.jump.take(),
+        let key = self.file.clone()?;
+        match self.file_tools.files.get(&key) {
+            Some(Opened::Ready { .. }) => self.file_tools.jumps.remove(&key),
             _ => None,
         }
     }

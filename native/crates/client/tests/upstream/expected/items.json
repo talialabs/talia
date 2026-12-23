@@ -1,0 +1,1264 @@
+{
+ "items": [
+  [
+   "environment",
+   "Environment",
+   true
+  ],
+  [
+   "workspace",
+   "Local checkout or worktree",
+   true
+  ],
+  [
+   "openIn",
+   "Open in editor",
+   true
+  ],
+  [
+   "scripts",
+   "Project scripts",
+   true
+  ],
+  [
+   "branch",
+   "Branch and pull request",
+   true
+  ],
+  [
+   "gitActions",
+   "Git actions",
+   false
+  ],
+  [
+   "repositories",
+   "Repositories",
+   true
+  ],
+  [
+   "changes",
+   "Changes",
+   true
+  ],
+  [
+   "servers",
+   "Servers",
+   true
+  ],
+  [
+   "automations",
+   "Automations",
+   true
+  ],
+  [
+   "lineage",
+   "Lineage",
+   true
+  ],
+  [
+   "sideChats",
+   "Side chats",
+   true
+  ],
+  [
+   "tasks",
+   "Agent tasks",
+   false
+  ],
+  [
+   "usage",
+   "Usage limits",
+   true
+  ],
+  [
+   "context",
+   "Context window",
+   true
+  ],
+  [
+   "machineLoad",
+   "Machine load",
+   false
+  ]
+ ],
+ "blocks": [
+  [
+   "environment",
+   "Environment"
+  ],
+  [
+   "workspace",
+   "Local checkout or worktree"
+  ],
+  [
+   "openIn",
+   "Open in editor"
+  ],
+  [
+   "branch",
+   "Branch and pull request"
+  ],
+  [
+   "git",
+   "Git actions"
+  ],
+  [
+   "repositories",
+   "Repositories"
+  ],
+  [
+   "scripts",
+   "Project scripts"
+  ],
+  [
+   "usage",
+   "Usage limits"
+  ],
+  [
+   "context",
+   "Context window"
+  ],
+  [
+   "machineLoad",
+   "Machine load"
+  ],
+  [
+   "servers",
+   "Servers"
+  ],
+  [
+   "automations",
+   "Automations"
+  ],
+  [
+   "relationships",
+   "Lineage and side chats"
+  ],
+  [
+   "tasks",
+   "Agent tasks"
+  ]
+ ],
+ "visibility": [
+  {
+   "saved": {},
+   "shown": {
+    "environment": true,
+    "workspace": true,
+    "openIn": true,
+    "scripts": true,
+    "branch": true,
+    "gitActions": false,
+    "repositories": true,
+    "changes": true,
+    "servers": true,
+    "automations": true,
+    "lineage": true,
+    "sideChats": true,
+    "tasks": false,
+    "usage": true,
+    "context": true,
+    "machineLoad": false
+   },
+   "isDefault": true,
+   "changes": [
+    {
+     "id": "environment",
+     "on": false,
+     "saved": {
+      "environment": false,
+      "workspace": true
+     }
+    },
+    {
+     "id": "environment",
+     "on": true,
+     "saved": {
+      "workspace": true
+     }
+    },
+    {
+     "id": "workspace",
+     "on": false,
+     "saved": {
+      "workspace": false
+     }
+    },
+    {
+     "id": "gitActions",
+     "on": true,
+     "saved": {
+      "gitActions": true,
+      "repositories": true
+     }
+    },
+    {
+     "id": "gitActions",
+     "on": false,
+     "saved": {
+      "repositories": true
+     }
+    },
+    {
+     "id": "repositories",
+     "on": false,
+     "saved": {
+      "repositories": false
+     }
+    },
+    {
+     "id": "repositories",
+     "on": true,
+     "saved": {}
+    },
+    {
+     "id": "tasks",
+     "on": true,
+     "saved": {
+      "tasks": true
+     }
+    },
+    {
+     "id": "tasks",
+     "on": false,
+     "saved": {}
+    },
+    {
+     "id": "usage",
+     "on": false,
+     "saved": {
+      "usage": false
+     }
+    }
+   ]
+  },
+  {
+   "saved": {
+    "gitActions": true
+   },
+   "shown": {
+    "environment": true,
+    "workspace": true,
+    "openIn": true,
+    "scripts": true,
+    "branch": true,
+    "gitActions": true,
+    "repositories": true,
+    "changes": true,
+    "servers": true,
+    "automations": true,
+    "lineage": true,
+    "sideChats": true,
+    "tasks": false,
+    "usage": true,
+    "context": true,
+    "machineLoad": false
+   },
+   "isDefault": false,
+   "changes": [
+    {
+     "id": "environment",
+     "on": false,
+     "saved": {
+      "gitActions": true,
+      "environment": false,
+      "workspace": true
+     }
+    },
+    {
+     "id": "environment",
+     "on": true,
+     "saved": {
+      "gitActions": true,
+      "workspace": true
+     }
+    },
+    {
+     "id": "workspace",
+     "on": false,
+     "saved": {
+      "gitActions": true,
+      "workspace": false
+     }
+    },
+    {
+     "id": "gitActions",
+     "on": true,
+     "saved": {
+      "gitActions": true,
+      "repositories": true
+     }
+    },
+    {
+     "id": "gitActions",
+     "on": false,
+     "saved": {
+      "repositories": true
+     }
+    },
+    {
+     "id": "repositories",
+     "on": false,
+     "saved": {
+      "gitActions": true,
+      "repositories": false
+     }
+    },
+    {
+     "id": "repositories",
+     "on": true,
+     "saved": {
+      "gitActions": true
+     }
+    },
+    {
+     "id": "tasks",
+     "on": true,
+     "saved": {
+      "gitActions": true,
+      "tasks": true
+     }
+    },
+    {
+     "id": "tasks",
+     "on": false,
+     "saved": {
+      "gitActions": true
+     }
+    },
+    {
+     "id": "usage",
+     "on": false,
+     "saved": {
+      "gitActions": true,
+      "usage": false
+     }
+    }
+   ]
+  },
+  {
+   "saved": {
+    "gitActions": false
+   },
+   "shown": {
+    "environment": true,
+    "workspace": true,
+    "openIn": true,
+    "scripts": true,
+    "branch": true,
+    "gitActions": false,
+    "repositories": false,
+    "changes": true,
+    "servers": true,
+    "automations": true,
+    "lineage": true,
+    "sideChats": true,
+    "tasks": false,
+    "usage": true,
+    "context": true,
+    "machineLoad": false
+   },
+   "isDefault": false,
+   "changes": [
+    {
+     "id": "environment",
+     "on": false,
+     "saved": {
+      "gitActions": false,
+      "environment": false,
+      "workspace": true
+     }
+    },
+    {
+     "id": "environment",
+     "on": true,
+     "saved": {
+      "gitActions": false,
+      "workspace": true
+     }
+    },
+    {
+     "id": "workspace",
+     "on": false,
+     "saved": {
+      "gitActions": false,
+      "workspace": false
+     }
+    },
+    {
+     "id": "gitActions",
+     "on": true,
+     "saved": {
+      "gitActions": true,
+      "repositories": false
+     }
+    },
+    {
+     "id": "gitActions",
+     "on": false,
+     "saved": {
+      "repositories": false
+     }
+    },
+    {
+     "id": "repositories",
+     "on": false,
+     "saved": {
+      "gitActions": false
+     }
+    },
+    {
+     "id": "repositories",
+     "on": true,
+     "saved": {
+      "gitActions": false,
+      "repositories": true
+     }
+    },
+    {
+     "id": "tasks",
+     "on": true,
+     "saved": {
+      "gitActions": false,
+      "tasks": true
+     }
+    },
+    {
+     "id": "tasks",
+     "on": false,
+     "saved": {
+      "gitActions": false
+     }
+    },
+    {
+     "id": "usage",
+     "on": false,
+     "saved": {
+      "gitActions": false,
+      "usage": false
+     }
+    }
+   ]
+  },
+  {
+   "saved": {
+    "environment": false
+   },
+   "shown": {
+    "environment": false,
+    "workspace": false,
+    "openIn": true,
+    "scripts": true,
+    "branch": true,
+    "gitActions": false,
+    "repositories": true,
+    "changes": true,
+    "servers": true,
+    "automations": true,
+    "lineage": true,
+    "sideChats": true,
+    "tasks": false,
+    "usage": true,
+    "context": true,
+    "machineLoad": false
+   },
+   "isDefault": false,
+   "changes": [
+    {
+     "id": "environment",
+     "on": false,
+     "saved": {
+      "environment": false,
+      "workspace": false
+     }
+    },
+    {
+     "id": "environment",
+     "on": true,
+     "saved": {
+      "workspace": false
+     }
+    },
+    {
+     "id": "workspace",
+     "on": false,
+     "saved": {
+      "environment": false
+     }
+    },
+    {
+     "id": "gitActions",
+     "on": true,
+     "saved": {
+      "environment": false,
+      "gitActions": true,
+      "repositories": true
+     }
+    },
+    {
+     "id": "gitActions",
+     "on": false,
+     "saved": {
+      "environment": false,
+      "repositories": true
+     }
+    },
+    {
+     "id": "repositories",
+     "on": false,
+     "saved": {
+      "environment": false,
+      "repositories": false
+     }
+    },
+    {
+     "id": "repositories",
+     "on": true,
+     "saved": {
+      "environment": false
+     }
+    },
+    {
+     "id": "tasks",
+     "on": true,
+     "saved": {
+      "environment": false,
+      "tasks": true
+     }
+    },
+    {
+     "id": "tasks",
+     "on": false,
+     "saved": {
+      "environment": false
+     }
+    },
+    {
+     "id": "usage",
+     "on": false,
+     "saved": {
+      "environment": false,
+      "usage": false
+     }
+    }
+   ]
+  },
+  {
+   "saved": {
+    "environment": true,
+    "workspace": false
+   },
+   "shown": {
+    "environment": true,
+    "workspace": false,
+    "openIn": true,
+    "scripts": true,
+    "branch": true,
+    "gitActions": false,
+    "repositories": true,
+    "changes": true,
+    "servers": true,
+    "automations": true,
+    "lineage": true,
+    "sideChats": true,
+    "tasks": false,
+    "usage": true,
+    "context": true,
+    "machineLoad": false
+   },
+   "isDefault": false,
+   "changes": [
+    {
+     "id": "environment",
+     "on": false,
+     "saved": {
+      "workspace": false,
+      "environment": false
+     }
+    },
+    {
+     "id": "environment",
+     "on": true,
+     "saved": {
+      "workspace": false
+     }
+    },
+    {
+     "id": "workspace",
+     "on": false,
+     "saved": {
+      "environment": true,
+      "workspace": false
+     }
+    },
+    {
+     "id": "gitActions",
+     "on": true,
+     "saved": {
+      "environment": true,
+      "workspace": false,
+      "gitActions": true,
+      "repositories": true
+     }
+    },
+    {
+     "id": "gitActions",
+     "on": false,
+     "saved": {
+      "environment": true,
+      "workspace": false,
+      "repositories": true
+     }
+    },
+    {
+     "id": "repositories",
+     "on": false,
+     "saved": {
+      "environment": true,
+      "workspace": false,
+      "repositories": false
+     }
+    },
+    {
+     "id": "repositories",
+     "on": true,
+     "saved": {
+      "environment": true,
+      "workspace": false
+     }
+    },
+    {
+     "id": "tasks",
+     "on": true,
+     "saved": {
+      "environment": true,
+      "workspace": false,
+      "tasks": true
+     }
+    },
+    {
+     "id": "tasks",
+     "on": false,
+     "saved": {
+      "environment": true,
+      "workspace": false
+     }
+    },
+    {
+     "id": "usage",
+     "on": false,
+     "saved": {
+      "environment": true,
+      "workspace": false,
+      "usage": false
+     }
+    }
+   ]
+  },
+  {
+   "saved": {
+    "repositories": false,
+    "gitActions": true
+   },
+   "shown": {
+    "environment": true,
+    "workspace": true,
+    "openIn": true,
+    "scripts": true,
+    "branch": true,
+    "gitActions": true,
+    "repositories": false,
+    "changes": true,
+    "servers": true,
+    "automations": true,
+    "lineage": true,
+    "sideChats": true,
+    "tasks": false,
+    "usage": true,
+    "context": true,
+    "machineLoad": false
+   },
+   "isDefault": false,
+   "changes": [
+    {
+     "id": "environment",
+     "on": false,
+     "saved": {
+      "repositories": false,
+      "gitActions": true,
+      "environment": false,
+      "workspace": true
+     }
+    },
+    {
+     "id": "environment",
+     "on": true,
+     "saved": {
+      "repositories": false,
+      "gitActions": true,
+      "workspace": true
+     }
+    },
+    {
+     "id": "workspace",
+     "on": false,
+     "saved": {
+      "repositories": false,
+      "gitActions": true,
+      "workspace": false
+     }
+    },
+    {
+     "id": "gitActions",
+     "on": true,
+     "saved": {
+      "repositories": false,
+      "gitActions": true
+     }
+    },
+    {
+     "id": "gitActions",
+     "on": false,
+     "saved": {
+      "repositories": false
+     }
+    },
+    {
+     "id": "repositories",
+     "on": false,
+     "saved": {
+      "gitActions": true,
+      "repositories": false
+     }
+    },
+    {
+     "id": "repositories",
+     "on": true,
+     "saved": {
+      "gitActions": true
+     }
+    },
+    {
+     "id": "tasks",
+     "on": true,
+     "saved": {
+      "repositories": false,
+      "gitActions": true,
+      "tasks": true
+     }
+    },
+    {
+     "id": "tasks",
+     "on": false,
+     "saved": {
+      "repositories": false,
+      "gitActions": true
+     }
+    },
+    {
+     "id": "usage",
+     "on": false,
+     "saved": {
+      "repositories": false,
+      "gitActions": true,
+      "usage": false
+     }
+    }
+   ]
+  },
+  {
+   "saved": {
+    "tasks": true,
+    "usage": false,
+    "machineLoad": true
+   },
+   "shown": {
+    "environment": true,
+    "workspace": true,
+    "openIn": true,
+    "scripts": true,
+    "branch": true,
+    "gitActions": false,
+    "repositories": true,
+    "changes": true,
+    "servers": true,
+    "automations": true,
+    "lineage": true,
+    "sideChats": true,
+    "tasks": true,
+    "usage": false,
+    "context": true,
+    "machineLoad": true
+   },
+   "isDefault": false,
+   "changes": [
+    {
+     "id": "environment",
+     "on": false,
+     "saved": {
+      "tasks": true,
+      "usage": false,
+      "machineLoad": true,
+      "environment": false,
+      "workspace": true
+     }
+    },
+    {
+     "id": "environment",
+     "on": true,
+     "saved": {
+      "tasks": true,
+      "usage": false,
+      "machineLoad": true,
+      "workspace": true
+     }
+    },
+    {
+     "id": "workspace",
+     "on": false,
+     "saved": {
+      "tasks": true,
+      "usage": false,
+      "machineLoad": true,
+      "workspace": false
+     }
+    },
+    {
+     "id": "gitActions",
+     "on": true,
+     "saved": {
+      "tasks": true,
+      "usage": false,
+      "machineLoad": true,
+      "gitActions": true,
+      "repositories": true
+     }
+    },
+    {
+     "id": "gitActions",
+     "on": false,
+     "saved": {
+      "tasks": true,
+      "usage": false,
+      "machineLoad": true,
+      "repositories": true
+     }
+    },
+    {
+     "id": "repositories",
+     "on": false,
+     "saved": {
+      "tasks": true,
+      "usage": false,
+      "machineLoad": true,
+      "repositories": false
+     }
+    },
+    {
+     "id": "repositories",
+     "on": true,
+     "saved": {
+      "tasks": true,
+      "usage": false,
+      "machineLoad": true
+     }
+    },
+    {
+     "id": "tasks",
+     "on": true,
+     "saved": {
+      "usage": false,
+      "machineLoad": true,
+      "tasks": true
+     }
+    },
+    {
+     "id": "tasks",
+     "on": false,
+     "saved": {
+      "usage": false,
+      "machineLoad": true
+     }
+    },
+    {
+     "id": "usage",
+     "on": false,
+     "saved": {
+      "tasks": true,
+      "machineLoad": true,
+      "usage": false
+     }
+    }
+   ]
+  },
+  {
+   "saved": {
+    "gitActions": false,
+    "repositories": true,
+    "changes": false
+   },
+   "shown": {
+    "environment": true,
+    "workspace": true,
+    "openIn": true,
+    "scripts": true,
+    "branch": true,
+    "gitActions": false,
+    "repositories": true,
+    "changes": false,
+    "servers": true,
+    "automations": true,
+    "lineage": true,
+    "sideChats": true,
+    "tasks": false,
+    "usage": true,
+    "context": true,
+    "machineLoad": false
+   },
+   "isDefault": false,
+   "changes": [
+    {
+     "id": "environment",
+     "on": false,
+     "saved": {
+      "gitActions": false,
+      "repositories": true,
+      "changes": false,
+      "environment": false,
+      "workspace": true
+     }
+    },
+    {
+     "id": "environment",
+     "on": true,
+     "saved": {
+      "gitActions": false,
+      "repositories": true,
+      "changes": false,
+      "workspace": true
+     }
+    },
+    {
+     "id": "workspace",
+     "on": false,
+     "saved": {
+      "gitActions": false,
+      "repositories": true,
+      "changes": false,
+      "workspace": false
+     }
+    },
+    {
+     "id": "gitActions",
+     "on": true,
+     "saved": {
+      "repositories": true,
+      "changes": false,
+      "gitActions": true
+     }
+    },
+    {
+     "id": "gitActions",
+     "on": false,
+     "saved": {
+      "repositories": true,
+      "changes": false
+     }
+    },
+    {
+     "id": "repositories",
+     "on": false,
+     "saved": {
+      "gitActions": false,
+      "changes": false
+     }
+    },
+    {
+     "id": "repositories",
+     "on": true,
+     "saved": {
+      "gitActions": false,
+      "changes": false,
+      "repositories": true
+     }
+    },
+    {
+     "id": "tasks",
+     "on": true,
+     "saved": {
+      "gitActions": false,
+      "repositories": true,
+      "changes": false,
+      "tasks": true
+     }
+    },
+    {
+     "id": "tasks",
+     "on": false,
+     "saved": {
+      "gitActions": false,
+      "repositories": true,
+      "changes": false
+     }
+    },
+    {
+     "id": "usage",
+     "on": false,
+     "saved": {
+      "gitActions": false,
+      "repositories": true,
+      "changes": false,
+      "usage": false
+     }
+    }
+   ]
+  }
+ ],
+ "orders": [
+  {
+   "saved": [],
+   "order": [
+    "environment",
+    "workspace",
+    "openIn",
+    "branch",
+    "git",
+    "repositories",
+    "scripts",
+    "usage",
+    "context",
+    "machineLoad",
+    "servers",
+    "automations",
+    "relationships",
+    "tasks"
+   ]
+  },
+  {
+   "saved": [
+    "tasks",
+    "environment"
+   ],
+   "order": [
+    "tasks",
+    "environment",
+    "workspace",
+    "openIn",
+    "branch",
+    "git",
+    "repositories",
+    "scripts",
+    "usage",
+    "context",
+    "machineLoad",
+    "servers",
+    "automations",
+    "relationships"
+   ]
+  },
+  {
+   "saved": [
+    "usage",
+    "nope",
+    "usage",
+    "context"
+   ],
+   "order": [
+    "environment",
+    "workspace",
+    "openIn",
+    "branch",
+    "git",
+    "repositories",
+    "scripts",
+    "usage",
+    "context",
+    "machineLoad",
+    "servers",
+    "automations",
+    "relationships",
+    "tasks"
+   ]
+  },
+  {
+   "saved": [
+    "context",
+    "usage"
+   ],
+   "order": [
+    "environment",
+    "workspace",
+    "openIn",
+    "branch",
+    "git",
+    "repositories",
+    "scripts",
+    "context",
+    "machineLoad",
+    "servers",
+    "automations",
+    "relationships",
+    "tasks",
+    "usage"
+   ]
+  },
+  {
+   "saved": [
+    "servers",
+    "tasks",
+    "environment",
+    "workspace"
+   ],
+   "order": [
+    "servers",
+    "automations",
+    "relationships",
+    "tasks",
+    "environment",
+    "workspace",
+    "openIn",
+    "branch",
+    "git",
+    "repositories",
+    "scripts",
+    "usage",
+    "context",
+    "machineLoad"
+   ]
+  },
+  {
+   "saved": [
+    "workspace"
+   ],
+   "order": [
+    "environment",
+    "workspace",
+    "openIn",
+    "branch",
+    "git",
+    "repositories",
+    "scripts",
+    "usage",
+    "context",
+    "machineLoad",
+    "servers",
+    "automations",
+    "relationships",
+    "tasks"
+   ]
+  }
+ ],
+ "moves": [
+  {
+   "saved": [],
+   "id": "context",
+   "target": "environment",
+   "moved": [
+    "context",
+    "environment",
+    "workspace",
+    "openIn",
+    "branch",
+    "git",
+    "repositories",
+    "scripts",
+    "usage",
+    "machineLoad",
+    "servers",
+    "automations",
+    "relationships",
+    "tasks"
+   ]
+  },
+  {
+   "saved": [],
+   "id": "environment",
+   "target": "context",
+   "moved": [
+    "workspace",
+    "openIn",
+    "branch",
+    "git",
+    "repositories",
+    "scripts",
+    "usage",
+    "context",
+    "environment",
+    "machineLoad",
+    "servers",
+    "automations",
+    "relationships",
+    "tasks"
+   ]
+  },
+  {
+   "saved": [],
+   "id": "tasks",
+   "target": "servers",
+   "moved": [
+    "environment",
+    "workspace",
+    "openIn",
+    "branch",
+    "git",
+    "repositories",
+    "scripts",
+    "usage",
+    "context",
+    "machineLoad",
+    "tasks",
+    "servers",
+    "automations",
+    "relationships"
+   ]
+  },
+  {
+   "saved": [
+    "context",
+    "usage"
+   ],
+   "id": "context",
+   "target": "usage",
+   "moved": [
+    "environment",
+    "workspace",
+    "openIn",
+    "branch",
+    "git",
+    "repositories",
+    "scripts",
+    "machineLoad",
+    "servers",
+    "automations",
+    "relationships",
+    "tasks",
+    "usage",
+    "context"
+   ]
+  },
+  {
+   "saved": [
+    "workspace",
+    "environment"
+   ],
+   "id": "workspace",
+   "target": "environment",
+   "moved": [
+    "openIn",
+    "branch",
+    "git",
+    "repositories",
+    "scripts",
+    "usage",
+    "context",
+    "machineLoad",
+    "servers",
+    "automations",
+    "relationships",
+    "tasks",
+    "environment",
+    "workspace"
+   ]
+  }
+ ]
+}

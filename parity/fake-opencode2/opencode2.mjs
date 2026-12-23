@@ -6,22 +6,47 @@
 // a prompt say what the turn does: RUN a command, ASK a question, HOLD until
 // stopped, FAIL; SCRIPT shows the user a message and a page from inside a Code
 // Mode script, over T3's own tools; DELEGATE has a subagent do the work, which
-// asks before it runs a command; anything else is answered.
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+// asks before it runs a command; anything else is answered. With BACKGROUND a
+// SCRIPT, a SHELL or a DELEGATE goes on after its turn, until `opencode2.wake`
+// in the sandbox names it: then its report wakes the model, or is read by the
+// turn that runs, if that waits for it (READ). A DELEGATE only starts to work
+// when it says `begin`. `output` there has the shell
+// write more, and `other` is a prompt of another client. With MARK the model
+// says that it waits for the shell, and a DELEGATE with PERMIT has its subagent
+// ask for a permission when it is told to end. Shells and scripts outlast a
+// restart, as on a server that somebody else runs; `opencode2.deaf` makes the
+// next reads of the running scripts fail, as often as it says. `/goal` has the
+// model work at a goal until it is reached, in two executions; with QUIETLY it is
+// paused after the first, and nobody is told.
+// A server lists what
+// it knows at its start; the file `opencode2-discovered` in the sandbox says
+// that it has learned more, which it then announces as OpenCode 2 does.
+// `upgrade` installs the next release, which only a server started after it
+// runs. `serve --service` is the background service a user registers: it
+// listens where the file `opencode2-service-port` says, asks for a password of
+// its own, writes its registration, and hands its terminals to the next one.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { textRoute } from "./texts.mjs";
 
-const VERSION = "2.3.4";
 const args = process.argv.slice(2);
 const sandbox = process.env.PARITY_SANDBOX ?? homedir();
+const INSTALLED = join(sandbox, "opencode2-version");
+const VERSION = existsSync(INSTALLED) ? readFileSync(INSTALLED, "utf8") : "2.3.4";
+const SERVICE_PASSWORD = "parity-service";
 const LOG = join(sandbox, "opencode2.log");
 const log = (entry) => appendFileSync(LOG, `${JSON.stringify({ pid: process.pid, ...entry })}\n`);
 
 if (args[0] === "--version") {
   console.log(VERSION);
+  process.exit(0);
+}
+if (args[0] === "upgrade") {
+  writeFileSync(INSTALLED, "2.4.0");
+  log({ upgrade: args.slice(1) });
   process.exit(0);
 }
 if (args[0] !== "serve") {
@@ -30,14 +55,23 @@ if (args[0] !== "serve") {
 }
 const option = (name) => args.find((arg) => arg.startsWith(`--${name}=`))?.split("=")[1];
 const hostname = option("hostname") ?? "127.0.0.1";
-const port = Number(option("port") ?? 4096);
-const password = process.env.OPENCODE_PASSWORD ?? "";
+const service = args.includes("--service");
+const port = service ? Number(readFileSync(join(sandbox, "opencode2-service-port"), "utf8")) : Number(option("port") ?? 4096);
+const password = service ? SERVICE_PASSWORD : (process.env.OPENCODE_PASSWORD ?? "");
 log({
   start: true,
   args: args.map((arg) => arg.replace(/^--port=\d+$/, "--port=N")),
   cwd: process.cwd(),
   config: process.env.OPENCODE_CONFIG_CONTENT ?? null,
   password: password === "" ? "none" : "set",
+  // What a service that replaces another is given.
+  ...(service
+    ? {
+        handoff: process.env.OPENCODE_PTY_HANDOFF ?? null,
+        configured: process.env.PARITY_SERVICE_ENV ?? null,
+        electron: process.env.ELECTRON_RUN_AS_NODE ?? null,
+      }
+    : {}),
 });
 
 const released = (day) => Date.parse(`${day}T00:00:00.000Z`);
@@ -59,6 +93,10 @@ const model = (providerID, id, name, extra = {}) => ({
 });
 const variants = (...ids) => ids.map((id) => ({ id, settings: { reasoningEffort: id } }));
 
+/** Written by a scenario once discovery is to end. */
+const DISCOVERED = join(sandbox, "opencode2-discovered");
+const discovered = () => existsSync(DISCOVERED);
+
 /** A project's own configuration adds a provider of its own. */
 const local = (directory) => existsSync(join(directory, "opencode.jsonc"));
 
@@ -75,6 +113,7 @@ const models = (directory) => [
     time: { released: released("2025-03-01") },
   }),
   model("opencode-go", "go-parity", "Go Parity", { status: "deprecated", cost: [] }),
+  ...(discovered() ? [model("opencode", "late-parity", "Late Parity", { variants: variants("low") })] : []),
   ...(local(directory) ? [model("local", "project-parity", "Project Parity")] : []),
 ];
 const provider = (id, name) => ({
@@ -100,10 +139,13 @@ const skills = () => [
     content: "Review it.",
   },
   { id: "customize", name: "customize", path: "/builtin/customize.md", content: "Built in." },
+  ...(discovered() ? [{ id: "parity-late", name: "parity-late", path: join(homedir(), "late", "SKILL.md"), content: "Late." }] : []),
 ];
 const commands = () => [
   { name: "parity", description: "A command of the scripted OpenCode 2" },
   { name: "init" },
+  { name: "goal", description: "Work until a goal is reached" },
+  ...(discovered() ? [{ name: "late", description: "A command learned later" }] : []),
 ];
 
 /** A Console workspace with a Go plan, and a budget for one model that is used up. */
@@ -149,10 +191,38 @@ function scan(directory) {
   });
 }
 
+// A server that starts later knows it from the start, and says nothing.
+let announced = discovered();
+setInterval(() => {
+  if (announced || !discovered()) return;
+  announced = true;
+  // One change is announced as a burst of events.
+  for (let count = 0; count < 3; count += 1) emit("model.updated", {});
+  for (const directory of scanned) emit("skill.updated", {}, { directory });
+}, 50).unref();
+
 const STORE = join(sandbox, "opencode2-sessions.json");
 const sessions = existsSync(STORE) ? JSON.parse(readFileSync(STORE, "utf8")) : {};
 const save = () => writeFileSync(STORE, JSON.stringify(sessions));
 const NO_TOKENS = { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } };
+/** A message of a session's history. */
+const keep = (session, message) => {
+  (session.history ??= []).push({ time: { created: Date.now() }, ...message });
+  save();
+};
+/** Cuts the history where a revert is staged. A prompt does it too, as OpenCode does. */
+const commit = (session) => {
+  if (!session.revert) return;
+  const from = (session.history ?? []).findIndex((it) => it.id === session.revert.messageID);
+  if (from >= 0) session.history = session.history.slice(0, from);
+  delete session.revert;
+  save();
+};
+/** Takes a message out of the inbox: the model read it, or it was taken back. */
+const leave = (session, id) => {
+  session.inbox = (session.inbox ?? []).filter((it) => it.id !== id);
+  save();
+};
 const agent = (id, name) => ({
   id,
   name,
@@ -162,6 +232,8 @@ const agent = (id, name) => ({
   permissions: [{ action: "*", resource: "*", effect: "allow" }],
 });
 
+/** The turns that wait to be steered, by the session. */
+const steered = new Map();
 /** Waiting turns: by the session for a Stop, by the request for an answer. */
 const held = new Map();
 const waiting = new Map();
@@ -180,7 +252,120 @@ function tell(sessionID, type, data, version = 1) {
   for (const listener of listeners) listener.write(`data: ${JSON.stringify(event)}\n\n`);
 }
 
-async function turn(sessionID, inboxID, words) {
+const WAKE = join(sandbox, "opencode2.wake");
+/** What runs on after its turn, by the word that ends it. */
+const beside = new Map();
+const ends = (word) => new Promise((resolve) => beside.set(word, resolve));
+
+const DEAF = join(sandbox, "opencode2.deaf");
+/** Whether this read of the scripts is one to fail. */
+function deaf() {
+  const left = existsSync(DEAF) ? Number(readFileSync(DEAF, "utf8")) : 0;
+  if (left > 0) writeFileSync(DEAF, String(left - 1));
+  return left > 0;
+}
+
+const JOBS = join(sandbox, "opencode2-jobs.json");
+/** The shells and scripts that run, by their ids. */
+const jobs = existsSync(JOBS) ? JSON.parse(readFileSync(JOBS, "utf8")) : {};
+const keepJobs = () => writeFileSync(JOBS, JSON.stringify(jobs));
+/** The sessions that work beside the turns, each with how to stop it. */
+const working = new Map();
+
+const shellInfo = (id) => {
+  const { command, sessionID, status, exit, started } = jobs[id];
+  return {
+    id,
+    status,
+    command,
+    cwd: sessions[sessionID].location.directory,
+    shell: "/bin/bash",
+    file: `/tmp/${id}.out`,
+    ...(exit === undefined ? {} : { exit }),
+    metadata: { sessionID },
+    time: { started },
+  };
+};
+/** A shell of `sessionID` ends when it is told to, and its report comes. */
+function follow(id) {
+  const job = jobs[id];
+  if (job.kind === "codemode") {
+    ends("script").then(async () => {
+      if (jobs[id] === undefined) return;
+      delete jobs[id];
+      keepJobs();
+      const metadata = { source: "codemode", jobID: id, state: "completed" };
+      await reported(job.sessionID, { text: "The script is done.", metadata }, "The script has ended.");
+    });
+    return;
+  }
+  const write = () =>
+    ends("output").then(() => {
+      if (jobs[id] === undefined) return;
+      job.output += "more of it\n";
+      keepJobs();
+      write();
+    });
+  write();
+  ends("shell").then(async () => {
+    if (jobs[id] === undefined) return;
+    Object.assign(job, { output: `${job.output}the end\n`, status: "exited", exit: 0 });
+    keepJobs();
+    emit("shell.exited", { id, exit: 0, status: "exited" });
+    // Apart: whether anyone still listens for the turn that left it is chance, and on a busy machine for longer.
+    await delay(2000);
+    delete jobs[id];
+    keepJobs();
+    const metadata = { source: "shell", shellID: id, state: "completed" };
+    await reported(
+      job.sessionID,
+      { text: `<shell id="${id}" state="completed">\nthe end\n</shell>`, description: job.command, metadata },
+      "The shell has ended.",
+    );
+  });
+}
+for (const id of Object.keys(jobs)) follow(id);
+setInterval(() => {
+  if (!existsSync(WAKE)) return;
+  const word = readFileSync(WAKE, "utf8").trim();
+  // Read while it is written.
+  if (word === "") return;
+  rmSync(WAKE);
+  if (word === "other") return void prompted();
+  beside.get(word)?.();
+  beside.delete(word);
+}, 20).unref();
+
+/** Something waits in the inbox: a report of work beside the turns, or a prompt. */
+function enqueue(sessionID, type, payload) {
+  messages += 1;
+  writeFileSync(COUNTED, String(messages));
+  const id = `msg_parity_${type}${messages}`;
+  tell(sessionID, "session.inbox.enqueued", { inboxID: id, item: { type, payload, delivery: "steer" } });
+  keep(sessions[sessionID], { id, type, text: payload.text });
+  return id;
+}
+
+/** The sessions whose turn waits for a report, each with who reads it. */
+const readers = new Map();
+/** A report reaches the turn that waits for it, or the model starts for it. */
+async function reported(sessionID, payload, reply) {
+  const id = enqueue(sessionID, "synthetic", payload);
+  // Apart, so that a server's own writes keep one order: the row of what is over, and the run that is asked for.
+  await delay(1000);
+  const reader = readers.get(sessionID);
+  if (reader) reader(id);
+  else await turn(sessionID, id, "REPLY", reply);
+}
+
+/** Another client writes to the first session. */
+async function prompted() {
+  const [sessionID] = Object.keys(sessions);
+  const id = enqueue(sessionID, "user", { text: "Said elsewhere.", files: [] });
+  await turn(sessionID, id, "REPLY", "Answered elsewhere.");
+}
+
+async function turn(sessionID, inboxID, words, reply, reached) {
   const session = sessions[sessionID];
   messages += 1;
   writeFileSync(COUNTED, String(messages));
@@ -194,6 +379,7 @@ async function turn(sessionID, inboxID, words) {
     }
     await delay(30);
     step("session.text.ended", { ordinal, text: parts.join("") });
+    keep(session, { id: assistantMessageID, type: "assistant", agent: session.agent ?? "build", model: session.model, content: [{ type: "text", text: parts.join("") }] });
   };
   const end = async (outcome = "succeeded") => {
     step("session.step.ended", {
@@ -205,8 +391,14 @@ async function turn(sessionID, inboxID, words) {
     tell(sessionID, `session.execution.${outcome}`, {});
   };
   await delay(30);
+  leave(session, inboxID);
+  // One that nobody asked for can be stopped from its start.
+  const woken = /_(synthetic|user)\d/.test(inboxID);
+  const stopped = woken && new Promise((resolve) => held.set(sessionID, () => resolve(true)));
+  // The execution that nobody asked for begins before it reads what it is for.
+  if (reply !== undefined) tell(sessionID, "session.execution.started", {});
   tell(sessionID, "session.inbox.delivered", { inboxID });
-  tell(sessionID, "session.execution.started", {});
+  if (reply === undefined) tell(sessionID, "session.execution.started", {});
   step("session.step.started", { agent: session.agent ?? "build", model: session.model, started: Date.now() });
   await delay(30);
   if (words.includes("FAIL")) {
@@ -224,6 +416,26 @@ async function turn(sessionID, inboxID, words) {
     step("session.text.delta", { ordinal: 0, delta: "Holding until interrupted." });
     await new Promise((resolve) => held.set(sessionID, resolve));
     tell(sessionID, "session.execution.interrupted", { reason: "user" });
+    return;
+  }
+  if (words.includes("WAIT")) {
+    const next = new Promise((resolve) => steered.set(sessionID, resolve));
+    await text(["Waiting for more."]);
+    const more = await next;
+    steered.delete(sessionID);
+    // LATE: the execution ends before the model has read it, so another one does.
+    if (words.includes("LATE")) {
+      await end();
+      await delay(100);
+      await turn(sessionID, more.id, "PARITY more");
+      return;
+    }
+    await delay(30);
+    leave(session, more.id);
+    tell(sessionID, "session.inbox.delivered", { inboxID: more.id });
+    await delay(30);
+    await text([`You said: ${more.text}`], 1);
+    await end();
     return;
   }
   if (words.includes("ASK")) {
@@ -248,7 +460,10 @@ async function turn(sessionID, inboxID, words) {
     const input = { command: "echo parity" };
     step("session.tool.input.started", { id, name: "shell" });
     step("session.tool.input.ended", { id, text: JSON.stringify(input) });
+    // Apart, so that what is published of each does not depend on the load.
+    await delay(100);
     step("session.tool.called", { id, input, executed: false });
+    await delay(100);
     let decision = "once";
     if (session.permissions?.some((rule) => rule.action === "shell" && rule.effect === "ask")) {
       const request = `per_parity${messages}`;
@@ -268,6 +483,85 @@ async function turn(sessionID, inboxID, words) {
       step("session.tool.success", { id, content: [{ type: "text", text: "parity\n" }], metadata: { exit: 0 }, executed: false }, 2);
     }
     await text([decision === "reject" ? "I did not run it." : "Ran it."]);
+    await end();
+    return;
+  }
+  if (words === "REPLY") {
+    // A model takes its time: the run that is asked for begins before it speaks.
+    if (stopped) {
+      const cut = await Promise.race([delay(2500), stopped]);
+      held.delete(sessionID);
+      if (cut) {
+        tell(sessionID, "session.execution.interrupted", { reason: "user" });
+        return;
+      }
+    }
+    await text([reply]);
+    if (reached) goal(sessionID, reached);
+    await end();
+    return;
+  }
+  const called = async (name, input) => {
+    const id = `call_parity${messages}`;
+    step("session.tool.input.started", { id, name });
+    step("session.tool.input.ended", { id, text: JSON.stringify(input) });
+    // Apart: a server writes two changes of a row that come at once as one or two.
+    await delay(150);
+    step("session.tool.called", { id, input, executed: false });
+    // What it runs must not overtake the call.
+    await delay(150);
+    return (metadata, words) =>
+      step("session.tool.success", { id, content: [{ type: "text", text: words }], metadata, executed: false }, 2);
+  };
+  if (words.includes("BACKGROUND")) {
+    // A busy server may still store the start of the run, and what comes
+    // meanwhile it writes together.
+    await delay(1500);
+    if (words.includes("SHELL")) {
+      const input = { command: "watch parity", description: "Watches", background: true };
+      const launched = await called("shell", input);
+      const id = `sh_parity${messages}`;
+      jobs[id] = { kind: "shell", sessionID, command: input.command, status: "running", started: Date.now(), output: "watching\n" };
+      keepJobs();
+      emit("shell.created", { info: shellInfo(id) });
+      await delay(50);
+      launched({ shellID: id }, "The command runs in the background.");
+      follow(id);
+      if (words.includes("MARK")) {
+        // Apart, so that a server's own writes keep one order.
+        await delay(300);
+        const needsUserAction = words.includes("PERSON");
+        await script([["t3_background_wait", { taskIds: [id], ...(needsUserAction ? { needsUserAction } : {}) }]]);
+      }
+    } else if (words.includes("SCRIPT")) {
+      const launched = await called("execute", { code: "work()" });
+      const jobID = `cm_parity${messages}`;
+      jobs[jobID] = { kind: "codemode", sessionID, status: "running" };
+      keepJobs();
+      launched({ jobID }, "The script runs in the background.");
+      follow(jobID);
+    } else {
+      const description = "Look around";
+      const launched = await called("subagent", { description, prompt: "Look around the project.", agent: "general", background: true });
+      const childID = `ses_parity_child${messages}`;
+      const over = work(sessionID, childID, words.includes("PERMIT"));
+      await delay(150);
+      launched({ sessionID: childID, status: "running" }, "The subagent works in the background.");
+      over.then((state) => {
+        const said = state === "completed" ? "A project with a README." : "Cancelled";
+        const report = `<subagent sessionID="${childID}" state="${state}" description="${description}">\n${said}\n</subagent>`;
+        const metadata = { source: "subagent", childID, agent: "General", state };
+        return reported(sessionID, { text: report, description, metadata }, "The subagent has reported.");
+      });
+    }
+    await text(["It works on."]);
+    if (words.includes("READ")) {
+      const report = await new Promise((resolve) => readers.set(sessionID, resolve));
+      readers.delete(sessionID);
+      tell(sessionID, "session.inbox.delivered", { inboxID: report });
+      await delay(30);
+      await text(["It is done."], 1);
+    }
     await end();
     return;
   }
@@ -306,6 +600,32 @@ async function turn(sessionID, inboxID, words) {
   step("session.reasoning.ended", { ordinal: 0, text: "Thinking about it." });
   await text(["Hello ", "from OpenCode 2."]);
   await end();
+}
+
+/** The goal of a session changes, and OpenCode says so. */
+function goal(sessionID, value) {
+  sessions[sessionID].goal = value;
+  save();
+  emit("rpc.opencode.goal.changed", { sessionID, goal: value }, sessions[sessionID].location);
+}
+
+/** Works at a goal in two executions. The first ends before it is reached. */
+async function pursue(sessionID, id, objective) {
+  const session = sessions[sessionID];
+  goal(sessionID, { objective, status: "active", rounds: 0 });
+  // Apart, so that a server's own writes keep one order.
+  await delay(150);
+  if (objective.includes("QUIETLY")) {
+    // It is asked for when the execution has ended.
+    setTimeout(() => {
+      session.goal = { ...session.goal, status: "paused" };
+      save();
+    }, 60);
+    return turn(sessionID, id, "REPLY", "Worked at it.");
+  }
+  await turn(sessionID, id, "REPLY", "Worked at it.");
+  await delay(400);
+  await turn(sessionID, id, "REPLY", "Finished it.", { objective, status: "complete", rounds: 1, reason: "It is written." });
 }
 
 /** A subagent of `parent`: a session of its own, which asks before it lists. */
@@ -363,6 +683,52 @@ async function delegate(parent, progress) {
   return childID;
 }
 
+/** A subagent of `parent` that works beside its turns until it is told to end. */
+async function work(parent, childID, asks) {
+  const { model, location } = sessions[parent];
+  const about = { title: "Look around (@general subagent)", agent: "general", model, location };
+  sessions[childID] = { id: childID, parentID: parent, ...about };
+  save();
+  tell(childID, "session.created", { projectID: "global", parentID: parent, slug: "child", version: VERSION, ...about });
+  const assistantMessageID = `msg_parity_child${messages}`;
+  const say = (type, data, version) => tell(childID, type, { assistantMessageID, ...data }, version);
+  const stopped = new Promise((resolve) => working.set(childID, () => resolve("stopped")));
+  const over = Promise.race([ends("subagent"), stopped]);
+  // When the scenario says so, after the turn that called it: a server writes the two threads side by side.
+  await Promise.race([ends("begin"), stopped]);
+  tell(childID, "session.execution.started", {});
+  say("session.step.started", { agent: "general", model, started: Date.now() });
+  if ((await over) === "stopped") {
+    working.delete(childID);
+    tell(childID, "session.execution.interrupted", { reason: "user" });
+    await delay(30);
+    return "cancelled";
+  }
+  if (asks) {
+    const id = `call_parity_child${messages}`;
+    const input = { command: "ls" };
+    say("session.tool.input.started", { id, name: "shell" });
+    say("session.tool.input.ended", { id, text: JSON.stringify(input) });
+    say("session.tool.called", { id, input, executed: false });
+    await delay(150);
+    const request = `per_parity_child${messages}`;
+    const source = { type: "tool", messageID: assistantMessageID, id };
+    tell(childID, "permission.asked", { id: request, action: "shell", resources: [input.command], save: ["ls *"], source });
+    await asked(request);
+    await delay(30);
+    say("session.tool.success", { id, content: [{ type: "text", text: "README.md\n" }], metadata: { exit: 0 }, executed: false }, 2);
+  }
+  working.delete(childID);
+  say("session.text.started", { ordinal: 0 });
+  say("session.text.delta", { ordinal: 0, delta: "A project with a README." });
+  say("session.text.ended", { ordinal: 0, text: "A project with a README." });
+  say("session.step.ended", { finish: "stop", cost: 0, tokens: { input: 300, output: 8, reasoning: 0, cache: { read: 0, write: 0 } } });
+  await delay(20);
+  tell(childID, "session.execution.succeeded", {});
+  await delay(30);
+  return "completed";
+}
+
 /** T3's own server, as added for a folder: its name and how to reach it. */
 let tools;
 
@@ -393,8 +759,28 @@ async function script(calls) {
   return made;
 }
 
+/** One page of a history. A cursor keeps the order of the page it came from. */
+function page(history, query) {
+  const cursor = /^(next|previous)-(asc|desc)-(.*)$/.exec(query.get("cursor") ?? "");
+  const [, way, ordered, from] = cursor ?? [];
+  const order = ordered ?? query.get("order") ?? "desc";
+  const limit = Number(query.get("limit") ?? 50);
+  const type = query.get("type");
+  const all = history.filter((it) => !type || it.type === type);
+  if (order === "desc") all.reverse();
+  const at = all.findIndex((it) => it.id === from);
+  const start = way === "next" ? at + 1 : way === "previous" ? Math.max(0, at - limit) : 0;
+  const data = all.slice(start, way === "previous" ? at : start + limit);
+  const to = {};
+  if (data.length > 0) to.previous = `previous-${order}-${data[0].id}`;
+  if (data.length > 0 && data.at(-1) !== all.at(-1)) to.next = `next-${order}-${data.at(-1).id}`;
+  return { data, cursor: to };
+}
+
+const refused = (status, _tag) => ({ refused: status, body: { _tag, message: _tag } });
+
 /** What changes or reads a session; `undefined` for anything else. */
-function sessionRoute(method, path, body) {
+function sessionRoute(method, path, body, query) {
   if (method === "POST" && path === "/api/session") {
     const id = `ses_parity${Object.keys(sessions).length + 1}`;
     const now = Date.now();
@@ -412,14 +798,18 @@ function sessionRoute(method, path, body) {
     return { data: sessions[id] };
   }
   if (method === "GET" && path === "/api/session/active") {
-    return { data: Object.fromEntries([...held.keys()].map((id) => [id, { type: "running" }])) };
+    return { data: Object.fromEntries([...held.keys(), ...working.keys()].map((id) => [id, { type: "running" }])) };
   }
-  if (method === "POST" && path === "/api/rpc/opencode.goal/get") return { location: {}, output: null };
+  if (method === "POST" && path === "/api/rpc/opencode.goal/get") {
+    return { location: {}, output: sessions[body.input?.sessionID]?.goal ?? null };
+  }
   const added = /^\/api\/experimental\/mcp\/([^/]+)$/.exec(path);
   if (added) {
     // A body without its `config` is refused, as OpenCode refuses it.
     if (method === "PUT" && !body.config) return undefined;
-    if (method === "PUT") tools = { name: decodeURIComponent(added[1]), url: body.config.url, headers: body.config.headers };
+    // The user's own servers begin `t3u-`; only T3's is called.
+    const name = decodeURIComponent(added[1]);
+    if (method === "PUT" && name.startsWith("t3-code-")) tools = { name, url: body.config.url, headers: body.config.headers };
     return null;
   }
   const instructions = /^\/api\/experimental\/session\/[^/]+\/instructions\/entries\/[^/]+$/.exec(path);
@@ -434,7 +824,60 @@ function sessionRoute(method, path, body) {
     return null;
   }
   if (method === "GET" && (rest === "/permission" || rest === "/form")) return { data: [] };
-  if (method === "GET" && rest === "/message") return { data: [], cursor: {} };
+  // OpenCode runs an execution to clear a revert.
+  if (method === "DELETE" && rest === "/revert") {
+    delete session.revert;
+    save();
+    delay(30).then(async () => {
+      tell(sessionID, "session.execution.started", {});
+      await delay(30);
+      tell(sessionID, "session.execution.succeeded", {});
+    });
+    return null;
+  }
+  const history = session.history ?? [];
+  if (method === "GET" && rest === "/message") return page(history, query);
+  const one = /^\/message\/([^/]+)$/.exec(rest);
+  if (method === "GET" && one) {
+    const message = history.find((it) => it.id === decodeURIComponent(one[1]));
+    return message === undefined ? refused(404, "MessageNotFoundError") : { data: message };
+  }
+  if (method === "POST" && rest === "/revert/stage") {
+    if (!history.some((it) => it.id === body.messageID)) return refused(404, "MessageNotFoundError");
+    session.revert = { messageID: body.messageID };
+    save();
+    return { data: session.revert };
+  }
+  if (method === "POST" && rest === "/revert/commit") {
+    commit(session);
+    return null;
+  }
+  if (method === "POST" && rest === "/fork") {
+    const id = `ses_parity${Object.keys(sessions).length + 1}`;
+    const now = Date.now();
+    const before = history.findIndex((it) => it.id === body.before);
+    const { history: _, revert: _staged, ...copied } = session;
+    const info = { ...copied, id, time: { created: now, updated: now } };
+    sessions[id] = { ...info, history: before < 0 ? history : history.slice(0, before) };
+    save();
+    return { data: info };
+  }
+  // A command of its own: its prompt is OpenCode's to name, and its reply
+  // waits for the whole execution.
+  if (method === "POST" && rest === "/command") {
+    messages += 1;
+    const words = `/${body.name} ${body.text ?? ""}`;
+    const id = `msg_parity_command${messages}`;
+    commit(session);
+    if (body.name === "goal" && /^(pause|clear)$/.test(body.text)) {
+      goal(sessionID, body.text === "clear" ? null : { ...session.goal, status: "paused" });
+      // The turn ends with the answer: the event must not come after it.
+      return delay(150).then(() => null);
+    }
+    keep(session, { id, type: "user", text: words });
+    if (body.name === "goal") return pursue(sessionID, id, body.text).then(() => null);
+    return turn(sessionID, id, words).then(() => null);
+  }
   if (method === "POST" && rest === "/move") {
     session.location = { ...session.location, directory: body.directory };
     save();
@@ -448,7 +891,24 @@ function sessionRoute(method, path, body) {
   const admitted = (type, payload) => ({
     data: { id: body.id ?? "msg_parity_admitted", sessionID, time: { created: Date.now() }, type, payload, delivery: "steer" },
   });
+  // A message into a turn that waits for it.
+  const steer = steered.get(sessionID);
+  if (method === "POST" && rest === "/prompt" && steer) {
+    keep(session, { id: body.id, type: "user", text: body.text });
+    const item = { id: body.id, sessionID, time: { created: Date.now() }, type: "user", payload: { text: body.text }, delivery: "steer" };
+    (session.inbox ??= []).push(item);
+    save();
+    delay(30).then(() => steer(body));
+    return { data: item };
+  }
+  if (method === "GET" && rest === "/inbox") return { data: session.inbox ?? [] };
+  if (method === "DELETE" && rest.startsWith("/inbox/")) {
+    leave(session, decodeURIComponent(rest.slice("/inbox/".length)));
+    return null;
+  }
   if (method === "POST" && rest === "/prompt") {
+    commit(session);
+    keep(session, { id: body.id, type: "user", text: body.text });
     turn(sessionID, body.id, body.text);
     return admitted("user", { text: body.text });
   }
@@ -464,7 +924,7 @@ function sessionRoute(method, path, body) {
     return admitted("compaction", {});
   }
   if (method === "POST" && rest === "/interrupt") {
-    const stop = held.get(sessionID);
+    const stop = held.get(sessionID) ?? working.get(sessionID);
     held.delete(sessionID);
     if (stop) delay(30).then(stop);
     return { interrupted: stop !== undefined };
@@ -480,6 +940,41 @@ function sessionRoute(method, path, body) {
     return null;
   }
   return undefined;
+}
+
+/** What the shells and scripts beside the turns are asked; `undefined` for anything else. */
+function jobRoute(method, path, query, directory) {
+  const located = (data) => ({ location: { directory }, data });
+  if (method === "GET" && path === "/api/experimental/job") {
+    const [kind, of] = [query.get("kind"), query.get("sessionID")];
+    if (kind === "codemode" && deaf()) return refused(503, "ServiceUnavailableError");
+    const mine = Object.entries(jobs).filter(([, job]) => job.kind === kind && job.sessionID === of);
+    return {
+      data: mine.map(([id, { sessionID, status, command }]) =>
+        kind === "shell" ? { kind, shellID: id, sessionID, command, status } : { kind, id, sessionID, status },
+      ),
+    };
+  }
+  const cancelled = /^\/api\/experimental\/job\/([^/]+)\/cancel$/.exec(path);
+  if (method === "POST" && cancelled) {
+    delete jobs[cancelled[1]];
+    keepJobs();
+    return null;
+  }
+  const [, id, rest = ""] = /^\/api\/shell\/([^/]+)(\/output)?$/.exec(path) ?? [];
+  if (id === undefined) return undefined;
+  if (method === "DELETE") {
+    if (jobs[id]) delay(30).then(() => emit("shell.deleted", { id }));
+    delete jobs[id];
+    keepJobs();
+    return null;
+  }
+  if (jobs[id] === undefined) return refused(404, "ShellNotFoundError");
+  if (rest === "") return located(shellInfo(id));
+  const { output } = jobs[id];
+  const from = Number(query.get("cursor") ?? 0);
+  const data = output.slice(from, from + Number(query.get("limit") ?? 65_536));
+  return located({ output: data, cursor: from + data.length, size: output.length, truncated: false });
 }
 
 function route(method, path, directory) {
@@ -507,7 +1002,7 @@ const server = createServer((request, response) => {
   const url = new URL(request.url, `http://${hostname}:${port}`);
   const chunks = [];
   request.on("data", (chunk) => chunks.push(chunk));
-  request.on("end", () => {
+  request.on("end", async () => {
     const expected = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
     if (password !== "" && request.headers.authorization !== expected) {
       response.writeHead(401).end();
@@ -530,9 +1025,17 @@ const server = createServer((request, response) => {
       response.on("close", () => listeners.delete(response));
       return;
     }
-    let answer = sessionRoute(request.method, url.pathname, body ?? {});
+    if (request.method === "POST" && url.pathname === "/api/experimental/persistent-pty/handoff") {
+      const handoff = { directory: sandbox, instanceID: "parity", ticket: "parity-ticket", expiresAt: 4102444800000 };
+      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ handoff }));
+      return;
+    }
+    let answer = await sessionRoute(request.method, url.pathname, body ?? {}, url.searchParams);
+    if (answer === undefined) answer = jobRoute(request.method, url.pathname, url.searchParams, directory);
     if (answer === undefined) answer = route(request.method, url.pathname, directory);
-    if (answer === null) {
+    if (answer?.refused) {
+      response.writeHead(answer.refused, { "content-type": "application/json" }).end(JSON.stringify(answer.body));
+    } else if (answer === null) {
       response.writeHead(204).end();
     } else if (answer === undefined) {
       response.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ _tag: "NotFoundError", message: `no ${url.pathname}` }));
@@ -541,7 +1044,15 @@ const server = createServer((request, response) => {
     }
   });
 });
-server.listen(port, hostname, () => console.log(`opencode server listening on http://${hostname}:${port}`));
+server.listen(port, hostname, () => {
+  if (service) {
+    const state = process.env.XDG_STATE_HOME ?? join(homedir(), ".local", "state");
+    mkdirSync(join(state, "opencode"), { recursive: true });
+    const registration = { url: `http://${hostname}:${port}`, pid: process.pid, version: VERSION, password };
+    writeFileSync(join(state, "opencode", "service.json"), JSON.stringify(registration));
+  }
+  console.log(`opencode server listening on http://${hostname}:${port}`);
+});
 // Silence longer than the client's patience would read as a stuck stream.
 setInterval(() => emit("server.connected", {}), 10_000).unref();
 process.on("SIGTERM", () => process.exit(0));

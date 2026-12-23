@@ -1,5 +1,6 @@
 //! What agents are given: MCP servers: what is drawn.
 
+mod approvals;
 mod attention;
 
 use rune::{El, Icon, ScrollSpec, Tx, col, el, icon, row, text};
@@ -25,6 +26,7 @@ pub(crate) fn tools(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -
         false,
         Main::add_mcp_server,
     );
+    let add = managed(add, main.mcp_add_managed().as_deref());
     col()
         .gap(10.0)
         .children(attention::failures(look, main))
@@ -47,6 +49,7 @@ pub(crate) fn tools(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -
         )
         .child(servers(look, main).key("mcp-servers"))
         .child(agents(look, main, layer).key("mcp-agents"))
+        .children(approvals::remembered(look, main))
 }
 
 /// A row that says one thing, with a control at the right.
@@ -77,6 +80,17 @@ pub(crate) fn about(look: &Look, words_: &str) -> El {
 const GATEWAY: &str = "Agents reach HTTP MCP servers through talia, which signs them in and keeps \
     the sign-in out of the agent's config. Servers signed in elsewhere sign in again here. Open \
     threads switch over when their agent restarts.";
+
+/// A control an administrator's policy turns off: shown inert, with the policy's reason.
+pub(super) fn managed(control: El, reason: Option<&str>) -> El {
+    match reason {
+        Some(reason) => control
+            .aria_disabled(true)
+            .opacity(0.5)
+            .help(reason.to_owned()),
+        None => control,
+    }
+}
 
 /// A line under a field.
 fn hint(look: &Look, words_: &str) -> El {
@@ -252,6 +266,7 @@ fn server_row(
     };
     let off = config.is_some_and(|config| !tools::switched_on(config));
     let note = tools::note(server, config);
+    let locked = config.and(main.mcp_managed(&format!("mcpServers.{name}")));
     let mut actions = row().key("actions").gap(6.0).items_center();
     if server.sign_in == SignIn::SignedIn {
         let out = main.signing_out_of(project, &name);
@@ -322,7 +337,7 @@ fn server_row(
                 main.ask_remove_project_server(&owner, &removed);
             }
         });
-        actions = actions.child(remove);
+        actions = actions.child(managed(remove, locked.as_deref()));
     } else if config.is_some() {
         let turned = name.clone();
         let said = if off {
@@ -353,7 +368,11 @@ fn server_row(
                 main.ask_remove_mcp_server(&removed);
             }
         });
-        actions = actions.child(toggle).child(edit).child(remove);
+        let why = locked.as_deref();
+        actions = actions
+            .child(managed(toggle, why))
+            .child(managed(edit, why))
+            .child(managed(remove, why));
     }
     let key = match project {
         Some(project) => format!("mcp-{project}-{name}"),
@@ -368,6 +387,14 @@ fn server_row(
         .gap(12.0)
         .items_center()
         .child(naming(look, drawn, &name, &server.summary, off))
+        .children(locked.map(|why| {
+            row()
+                .key("mcp-managed")
+                .role("img")
+                .label(why.clone())
+                .help(why)
+                .child(icon(&icons::BUILDING, 13.0).color(look.muted))
+        }))
         .children(note.map(|note| noted(look, note)))
         .child(actions)
 }
@@ -464,7 +491,7 @@ fn agents(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     };
     let mut rows: Vec<El> = order
         .iter()
-        .map(|at| found_row(look, settings, &configs, *at, &found[*at]))
+        .map(|at| found_row(look, main, &configs, *at, &found[*at]))
         .collect();
     rows.extend(unlisted.iter().map(|name| {
         row()
@@ -482,7 +509,7 @@ fn agents(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
                     .truncate()
                     .grow(1.0),
             )
-            .child(turn_on_agent(look, name))
+            .child(turn_on_agent(look, main, name))
     }));
     if rows.is_empty() {
         rows.push(saying(
@@ -527,9 +554,9 @@ fn agents(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     section(rows, filter)
 }
 
-fn turn_on_agent(look: &Look, name: &str) -> El {
+fn turn_on_agent(look: &Look, main: &Main, name: &str) -> El {
     let of = name.to_owned();
-    button(
+    let turn = button(
         look,
         "agent-turn-on",
         "Turn on",
@@ -537,16 +564,18 @@ fn turn_on_agent(look: &Look, name: &str) -> El {
         false,
         move |main| main.switch_agent_server_on(&of),
     )
-    .label(format!("Turn {name} back on for agents in talia"))
+    .label(format!("Turn {name} back on for agents in talia"));
+    managed(turn, main.mcp_managed("disabledAgentMcpServers").as_deref())
 }
 
 fn found_row(
     look: &Look,
-    settings: &serde_json::Value,
+    main: &Main,
     configs: &serde_json::Map<String, serde_json::Value>,
     at: usize,
     one: &Found,
 ) -> El {
+    let settings = main.server_config().settings();
     let added = tools::in_talia(one, configs);
     let off = tools::agent_server_off(settings, &one.name);
     let summary = one.transport.as_ref().map(tools::summary);
@@ -560,7 +589,7 @@ fn found_row(
         &icons::GLOBE
     };
     let control = if off {
-        turn_on_agent(look, &one.name)
+        turn_on_agent(look, main, &one.name)
     } else if added {
         row()
             .key("added")
@@ -580,7 +609,7 @@ fn found_row(
             .child(el().size(6.0, 6.0).radius(3.0).fill(look.waiting))
             .child(text("Unsupported").font(TINY).color(look.muted))
     } else {
-        button(
+        let add = button(
             look,
             "agent-add",
             "Add",
@@ -588,7 +617,8 @@ fn found_row(
             false,
             move |main| main.take_agent_server(at),
         )
-        .label(format!("Add {} to talia", one.name))
+        .label(format!("Add {} to talia", one.name));
+        managed(add, main.mcp_add_managed().as_deref())
     };
     let from = tools::from_short(&one.sources);
     let long = tools::from_long(&one.sources);

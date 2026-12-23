@@ -321,7 +321,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .issues
         .selected()
         .filter(|id| main.issues.opened(id).is_some());
-    let narrow = window - sidebar::width(main) < SPLIT;
+    let narrow = window - sidebar::width(main, window) < SPLIT;
     let beside = selected.map(|id| {
         let key = main
             .issues
@@ -709,7 +709,14 @@ pub(crate) fn dot(look: &Look, color: Option<&str>) -> El {
 }
 
 /// A line of a list of labels or people: a sign, a name with more words, and a tick.
-fn choice(look: &Look, key: String, sign: El, name: &str, more: Option<&str>, on: bool) -> El {
+pub(crate) fn choice(
+    look: &Look,
+    key: String,
+    sign: El,
+    name: &str,
+    more: Option<&str>,
+    on: bool,
+) -> El {
     let words = more.map_or_else(|| name.to_owned(), |more| format!("{name} {more}"));
     row()
         .key(key)

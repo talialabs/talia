@@ -240,7 +240,7 @@ fn weight(c: char) -> u32 {
 }
 
 /// `localeCompare` for the words here: letters first without their case, then small before large.
-fn collate(left: &str, right: &str) -> std::cmp::Ordering {
+pub(crate) fn collate(left: &str, right: &str) -> std::cmp::Ordering {
     let weights = |text: &str| text.chars().map(weight).collect::<Vec<_>>();
     let case = |text: &str| text.chars().map(char::is_uppercase).collect::<Vec<_>>();
     weights(left)
@@ -837,7 +837,8 @@ pub fn rows(rules: &[Rule], mac: bool, send: &str) -> Vec<Row> {
 }
 
 /// `STATIC_KEYBINDING_COMMANDS`, in the contract's order.
-fn all_commands() -> impl Iterator<Item = &'static str> {
+/// Every command of the web app's table, `thread.jump.1` and its like by number.
+pub fn all_commands() -> impl Iterator<Item = &'static str> {
     let statics = COMMANDS.iter().chain(MORE).map(|(command, _)| *command);
     // `rightPanel.new` has a name and is not among them.
     let statics = statics.filter(|command| *command != "rightPanel.new");
@@ -866,10 +867,10 @@ const JUMPS: &[&str] = &[
     "modelPicker.jump.9",
 ];
 
-/// Whether the page lists this command here.
+/// Whether the page lists this command here. A thread's own window is the web app's alone too.
 #[must_use]
 pub fn listed(command: &str) -> bool {
-    !SCROLLING.contains(&command)
+    !SCROLLING.contains(&command) && command != "thread.popout"
 }
 
 /// The commands a new binding can be for, by name (`buildKeybindingCommandOptions`).

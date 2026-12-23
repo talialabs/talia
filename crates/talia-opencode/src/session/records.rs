@@ -14,7 +14,7 @@ use super::{CatalogModel, Out, State, Turn, record};
 use crate::tool_items::{self, File, Tool};
 
 /// A time OpenCode gave, in milliseconds since 1970.
-pub(super) fn time(value: &Value, fallback: Timestamp) -> Timestamp {
+pub(crate) fn time(value: &Value, fallback: Timestamp) -> Timestamp {
     value
         .as_f64()
         .and_then(|millis| {

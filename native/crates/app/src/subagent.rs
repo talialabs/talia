@@ -7,10 +7,12 @@ use talia_native_client::shell::Asking;
 use talia_native_client::thread::Item;
 use talia_native_client::thread::agent::{Agent, State, elapsed};
 use talia_native_client::thread::agent_model;
+use talia_native_client::time::Millis;
+use talia_native_client::workflows::tool::Member;
 
-use crate::app::App;
+use crate::app::{App, Main};
 use crate::icons;
-use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
 
 /// What a subagent's row says that is not in the row itself.
@@ -35,6 +37,54 @@ pub(crate) fn sign(look: &Look, driver: &str, size: f32) -> El {
     }
 }
 
+/// The account a workflow's agents work with: that of the record of the workflow.
+pub(crate) fn workflow_instance<'a>(main: &'a Main, workflow: &str) -> Option<&'a str> {
+    let mut records = main.thread()?.subagents.iter();
+    let record = records.find(|record| record.id == workflow)?;
+    let chosen = record.model_selection.as_ref();
+    (chosen.map(|selection| selection.instance_id.as_str()))
+        .or(record.provider_instance_id.as_deref())
+}
+
+/// The hover card of an agent of a workflow.
+pub(crate) fn member_hover(
+    line: El,
+    main: &Main,
+    instance: &str,
+    member: &Member,
+    now: Millis,
+) -> El {
+    let provider = main.catalog().provider(instance);
+    let selection = member.selection(instance);
+    let model = member.model.as_deref().unwrap_or_default();
+    let told = Told {
+        title: member.label.clone(),
+        about: agent_model::hover_model(provider, instance, model, selection.as_ref()),
+        ..Told::default()
+    };
+    let preview = agent_model::preview(
+        member.state.is_over(),
+        member.result.as_deref().unwrap_or_default(),
+        member.prompt.as_deref().unwrap_or_default(),
+    );
+    let spent = if member.cached {
+        Some("Cached".to_owned())
+    } else {
+        member.elapsed(now).map(elapsed)
+    };
+    let state = agent_model::hover_state(member.state.shown(), false);
+    hover(line, &told, state, spent, preview)
+}
+
+/// The provider's sign with how it is doing at its corner.
+pub(crate) fn avatar(look: &Look, driver: &str, state: State) -> El {
+    let corner = el().absolute(11.0, 11.0).child(state_mark(look, state));
+    el().size(25.0, 25.0)
+        .center()
+        .child(sign(look, driver, 14.0))
+        .child(corner)
+}
+
 fn state_mark(look: &Look, state: State) -> El {
     let mark = match state {
         _ if state.is_live() => Spinner::new().size(12.0).color(look.muted).build(&look.kit),
@@ -51,13 +101,17 @@ fn state_mark(look: &Look, state: State) -> El {
 }
 
 /// The hover card's lines (`SubagentTooltipContent`).
-fn hover(line: El, told: &Told, agent: &Agent, took: Option<String>) -> El {
-    let state = agent_model::hover_state(agent.state, agent.interrupted);
+pub(crate) fn hover(
+    line: El,
+    told: &Told,
+    state: &'static str,
+    took: Option<String>,
+    preview: Option<String>,
+) -> El {
     let state = match took {
         Some(took) => format!("{state} · {took}"),
         None => state.to_owned(),
     };
-    let preview = agent_model::preview(agent.state.is_over(), &agent.result, &agent.progress);
     let rows = [told.about.clone(), state]
         .into_iter()
         .chain(told.places.iter().cloned())
@@ -113,7 +167,13 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
         .children(took.map(|(from, to)| small(elapsed(to - from))))
         .child(state_mark(look, agent.state));
     let line = match told {
-        Some(told) => hover(line, told, agent, took.map(|(from, to)| elapsed(to - from))),
+        Some(told) => hover(
+            line,
+            told,
+            agent_model::hover_state(agent.state, agent.interrupted),
+            took.map(|(from, to)| elapsed(to - from)),
+            agent_model::preview(agent.state.is_over(), &agent.result, &agent.progress),
+        ),
         None => line,
     };
     let Some(thread) = agent.thread.clone() else {
@@ -198,7 +258,7 @@ pub fn asks(look: &Look, asking: &Asking) -> El {
             .key("subagent-asks")
             .role("status")
             .w_full()
-            .max_w(COLUMN)
+            .max_w(look.column)
             .h(40.0)
             .px(12.0)
             .gap(8.0)
@@ -239,13 +299,14 @@ pub fn bar(look: &Look, model: &str, driver: &str, parent: Option<&str>) -> El {
                 }
             })
     });
-    col().items_center().px(COLUMN_PAD).pb(12.0).child(
+    let foot = col().key("subagent-foot").items_center();
+    foot.px(COLUMN_PAD).pb(12.0).child(
         row()
             .key("subagent-bar")
             .role("group")
             .label("Subagent")
             .w_full()
-            .max_w(COLUMN)
+            .max_w(look.column)
             .h(44.0)
             .px(12.0)
             .gap(8.0)

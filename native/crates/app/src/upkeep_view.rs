@@ -7,7 +7,7 @@ use rune_kit::{Button, ButtonVariant, SelectOption, TextArea, TextInput};
 use talia_native_client::time::Millis;
 use talia_native_client::upkeep::{self, Age, Entry, Flag, Keep, Naming, Report};
 
-use crate::app::settings::Choice;
+use crate::app::settings::{Choice, Page};
 use crate::app::upkeep::Field;
 use crate::app::{App, Main, Screen};
 use crate::icons;
@@ -15,26 +15,30 @@ use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::marked;
 use crate::settings_page::{Pick, card, heading, pick, setting, switch};
 
+mod background;
+mod diagnostics;
+mod providers;
+
+pub(crate) use providers::rows as providers_advanced;
+
 pub(crate) fn worktrees(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     let page = col().key("settings-worktrees").gap(16.0);
     if !main.server_config().loaded() {
         return page.child(note(look, "loading", "Loading settings…"));
     }
-    let location = main.can_clean("worktreesDirectory").then(|| {
-        section(
-            look,
-            "worktree-creation",
-            "Creation",
-            vec![location(look, main)],
-        )
-    });
+    let creation = section(
+        look,
+        "worktree-creation",
+        "Creation",
+        creation(look, main, layer),
+    );
     let branches = section(
         look,
         "worktree-branches",
         "Branches",
         branches(look, main, layer),
     );
-    page.children(location)
+    page.child(creation)
         .child(branches)
         .child(rules(look, main, layer, "Cleanup"))
 }
@@ -46,7 +50,11 @@ pub(crate) fn maintenance(look: &Look, app: &App, main: &Main, layer: &mut Vec<E
     }
     let worktrees = rules(look, main, layer, "Worktrees");
     if !main.can_clean("storageCleanup") {
-        return page.child(worktrees);
+        return page
+            .child(worktrees)
+            .child(updates(look, main))
+            .child(background::rows(look, main, layer))
+            .child(to_diagnostics(look, main));
     }
     let artifacts = [Age::Artifacts, Age::Logs]
         .into_iter()
@@ -66,10 +74,199 @@ pub(crate) fn maintenance(look: &Look, app: &App, main: &Main, layer: &mut Vec<E
             artifacts,
         ))
         .children(run)
+        .child(updates(look, main))
+        .child(background::rows(look, main, layer))
+        .child(to_diagnostics(look, main))
 }
 
-pub(crate) fn diagnostics(_look: &Look, _app: &App, _main: &Main, _layer: &mut Vec<El>) -> El {
-    col()
+/// The two switches about updates; what there is to update is on About and in the sidebar.
+fn updates(look: &Look, main: &Main) -> El {
+    let settings = main.upkeep_settings();
+    let checks = settings["enableProviderUpdateChecks"] != false;
+    let goes_on = settings["continueThreadsAfterServerUpdate"] != false;
+    let checking = update_row(
+        look,
+        "provider-checks",
+        (
+            "Provider update checks",
+            "Check installed provider CLIs for newer available versions and fetch model catalog \
+             updates. When off, new models may not appear.",
+        ),
+        (checks, "Check provider versions"),
+        "Reset provider update checks to default",
+        Main::set_checks_providers,
+    );
+    let going_on = update_row(
+        look,
+        "continue-threads",
+        (
+            "Continue threads after restarts",
+            "Resume interrupted threads after an update, crash, or restart.",
+        ),
+        (goes_on, "Continue threads after restarts"),
+        "Reset continue threads after restarts to default",
+        Main::set_continues_threads,
+    );
+    section(
+        look,
+        "updates",
+        "Updates",
+        vec![
+            marked(look, main, "provider-update-checks", checking),
+            marked(look, main, "continue-threads-after-server-update", going_on),
+        ],
+    )
+}
+
+/// A switch that is on unless somebody switched it off.
+fn update_row(
+    look: &Look,
+    key: &'static str,
+    (title, about): (&str, &str),
+    (on, label): (bool, &str),
+    reset: &'static str,
+    set: fn(&mut Main, bool),
+) -> El {
+    let back = (!on).then(|| {
+        back_to(look, &format!("reset-{key}"), reset, move |main| {
+            set(main, true);
+        })
+    });
+    let control =
+        switch(look, on)
+            .key(key)
+            .label(label.to_owned())
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    set(main, !on);
+                }
+            });
+    setting(look, title, about, back, vec![control])
+}
+
+fn to_diagnostics(look: &Look, main: &Main) -> El {
+    let button = Button::new("View diagnostics")
+        .variant(ButtonVariant::Neutral)
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_settings(Page::Diagnostics);
+            }
+        })
+        .build(&look.kit)
+        .key("view-diagnostics");
+    let row = setting(
+        look,
+        "Diagnostics",
+        "Inspect processes, resource use, and logs on this environment.",
+        None,
+        vec![button],
+    );
+    section(
+        look,
+        "diagnostics-section",
+        "Diagnostics",
+        vec![marked(look, main, "diagnostics", row)],
+    )
+}
+
+pub(crate) fn diagnostics(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
+    diagnostics::page(look, app, main, layer)
+}
+
+/// The rows of "Creation": where, from what, and in a fold the submodules.
+fn creation(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
+    let settings = main.upkeep_settings();
+    let mut rows = Vec::new();
+    if main.can_clean("worktreesDirectory") {
+        rows.push(location(look, main));
+    }
+    let remote = settings["newWorktreesStartFromOrigin"] != false;
+    let reset = (!remote).then(|| {
+        back_to(
+            look,
+            "reset-start-from-remote",
+            "Reset new worktrees start from remote to default",
+            |main| main.set_start_from_remote(true),
+        )
+    });
+    let control = switch(look, remote)
+        .key("start-from-remote")
+        .label("Start new worktrees from remote by default")
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.set_start_from_remote(!remote);
+            }
+        });
+    let from = setting(
+        look,
+        "Start from remote",
+        "Uses the latest commit of the base branch’s tracked remote branch, even if its name \
+         differs. Otherwise uses the same-named branch on origin. Uses your local branch if that \
+         remote branch is missing.",
+        reset,
+        vec![control],
+    );
+    rows.push(marked(look, main, "start-from-origin", from));
+    let open = main.creation_open();
+    rows.push(
+        fold(look, "creation-advanced", "Advanced", open, String::new()).on_press(
+            |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.toggle_creation();
+                }
+            },
+        ),
+    );
+    if open {
+        rows.push(submodules(look, main, layer));
+    }
+    rows
+}
+
+fn submodules(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+    let settings = main.upkeep_settings();
+    let set = settings["worktreeSubmodules"].as_str();
+    let options = [
+        ("recursive", "Recursive"),
+        ("top-level", "Top level only"),
+        ("none", "Skip"),
+    ];
+    let options = options
+        .into_iter()
+        .map(|(word, label)| SelectOption::new(word, label))
+        .collect();
+    let select = pick(
+        look,
+        main,
+        layer,
+        Pick {
+            choice: Choice::Setting("upkeep-submodules"),
+            key: "worktree-submodules",
+            name: "Worktree submodules",
+            options,
+            // Unset is what a project's file says, else all of them.
+            current: Some(set.unwrap_or("recursive").to_owned()),
+            words: None,
+            sign: None,
+        },
+        |main, id| main.set_submodules(id.into()),
+    );
+    let reset = set.is_some().then(|| {
+        back_to(
+            look,
+            "reset-submodules",
+            "Reset worktree submodules to default",
+            |main| main.set_submodules(serde_json::Value::Null),
+        )
+    });
+    let row = setting(
+        look,
+        "Submodules",
+        "How new worktrees populate git submodules.",
+        reset,
+        vec![select],
+    );
+    marked(look, main, "worktree-submodules", row)
 }
 
 fn section(look: &Look, key: &str, name: &str, rows: Vec<El>) -> El {
@@ -89,14 +286,8 @@ fn note(look: &Look, key: &str, words: &str) -> El {
     )
 }
 
-/// The arrow that takes a text back to what it is when never set.
-fn back(
-    look: &Look,
-    key: &str,
-    name: &'static str,
-    setting: &'static str,
-    unset: &'static str,
-) -> El {
+/// The arrow that takes a setting back to what it is when never set.
+fn back_to(look: &Look, key: &str, name: &'static str, to: impl Fn(&mut Main) + 'static) -> El {
     el().key(key.to_owned())
         .size(20.0, 20.0)
         .radius(5.0)
@@ -109,9 +300,22 @@ fn back(
         .child(icon(&icons::RESET, 12.0).color(look.muted))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.reset_setting_of_upkeep(setting, unset);
+                to(main);
             }
         })
+}
+
+/// [`back_to`] for a setting that is a text.
+fn back(
+    look: &Look,
+    key: &str,
+    name: &'static str,
+    setting: &'static str,
+    unset: &'static str,
+) -> El {
+    back_to(look, key, name, move |main| {
+        main.reset_setting_of_upkeep(setting, unset);
+    })
 }
 
 fn edited(app: &mut App, field: Field) -> &mut TextEdit {
@@ -211,8 +415,8 @@ fn location(look: &Look, main: &Main) -> El {
         look,
         "Worktree location",
         "Folder where new worktrees are created, on any drive, such as D:\\worktrees or \
-         ~/worktrees. Existing worktrees stay where they are. Leave empty to use the T3 home \
-         folder.",
+         ~/worktrees. Existing worktrees stay where they are. Leave empty to use the \
+         server's data folder.",
         reset,
         vec![field],
     );

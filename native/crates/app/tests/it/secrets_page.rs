@@ -207,6 +207,9 @@ fn a_server_without_secret_providers_neither_lists_the_page_nor_finds_it() {
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_settings(Page::General);
     settle(&mut runtime);
+    // The list of pages scrolls.
+    runtime.update(|_, tx| tx.scroll_into_view("nav-secrets"));
+    settle(&mut runtime);
     assert!(there(&runtime, "nav-secrets"));
     write(&mut runtime, "settings-search", "1password");
     assert!(there(&runtime, "found-secret-providers"));
@@ -230,11 +233,11 @@ fn a_server_without_secret_providers_neither_lists_the_page_nor_finds_it() {
 // ---- the real server ----
 
 /// The value the stand-in `op` holds. Nothing the server answers may carry it.
-const VALUE: &str = "made-up-secret-quince";
+pub(crate) const VALUE: &str = "made-up-secret-quince";
 
 /// Puts a stand-in for 1Password's command line (the one `talia-secrets` records upstream with) on
 /// the server's `PATH`, holding one secret.
-fn stand_in_vault(home: &Home) {
+pub(crate) fn stand_in_vault(home: &Home) {
     let store = home.path().join("op-store");
     std::fs::create_dir_all(store.join("secrets")).expect("a folder");
     std::fs::write(store.join("secrets/op:__walk_item_field"), VALUE).expect("a secret");
@@ -279,6 +282,8 @@ fn a_provider_saved_here_is_read_from_by_the_server_and_no_secret_comes_back() {
     });
 
     click(&mut runtime, "open-settings");
+    runtime.update(|_, tx| tx.scroll_into_view("nav-secrets"));
+    settle(&mut runtime);
     click(&mut runtime, "nav-secrets");
     until(&mut runtime, "leave to change", |runtime| {
         there(runtime, "secret-add")

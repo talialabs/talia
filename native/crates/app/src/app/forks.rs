@@ -10,6 +10,7 @@ use super::*;
 
 mod lineage;
 mod side;
+mod subagents;
 
 pub use lineage::{Line, Merge, Section};
 pub use side::{Chat, SideLine};
@@ -18,6 +19,7 @@ pub use side::{Chat, SideLine};
 pub struct State {
     lineage: lineage::State,
     side: side::State,
+    panel: subagents::Shown,
     /// The answers whose fork the server is making.
     under_way: HashSet<String>,
     /// A fork the server has made: the thread it was asked for in, and the new one, which the list

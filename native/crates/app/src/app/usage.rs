@@ -4,7 +4,6 @@ use std::collections::{HashSet, VecDeque};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use talia_native_client::attached::Source;
 use talia_native_client::time::Millis;
 use talia_native_client::usage::{self, Ask, Provider, Usage, Window};
 use talia_native_client::{Call, settings};
@@ -257,24 +256,30 @@ impl Main {
         self.check_session();
     }
 
+    /// The session has `providers:manage`, as far as the server has said.
+    #[must_use]
+    pub fn may_manage_providers(&self) -> bool {
+        self.usage.may_answer == Some(true)
+    }
+
+    /// The session has `settings:write`, as far as the server has said.
+    #[must_use]
+    pub fn may_write_settings(&self) -> bool {
+        self.usage.may_write == Some(true)
+    }
+
     /// Asks what this session may do, unless that is known or being asked.
     pub(super) fn check_session(&mut self) {
         if self.usage.may_answer.is_some() || self.usage.checking {
             return;
         }
         self.usage.checking = true;
-        self.get_file(
-            Source::Own(usage::SESSION.to_owned()),
-            |_| None,
-            |main, file| {
-                main.usage.checking = false;
-                // A check that failed says nothing: the next read of the figures asks again.
-                let session: Option<Value> =
-                    { file.ok() }.and_then(|file| serde_json::from_slice(&file.bytes).ok());
-                main.usage.may_answer = session.as_ref().map(usage::may_answer);
-                main.usage.may_write = session.as_ref().map(usage::may_write_settings);
-            },
-        );
+        self.with_session(|main, session| {
+            main.usage.checking = false;
+            // A check that failed says nothing: the next read of the figures asks again.
+            main.usage.may_answer = session.as_ref().map(usage::may_answer);
+            main.usage.may_write = session.as_ref().map(usage::may_write_settings);
+        });
     }
 
     pub fn show_usage_metric(&mut self, metric: Metric, now: Millis) {

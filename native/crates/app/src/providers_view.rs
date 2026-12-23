@@ -5,13 +5,14 @@
 
 use rune::{Color, El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{ButtonVariant, ColorPicker, Select, SelectOption, TextInput};
-use talia_native_client::providers::{self as rules, Control, DRIVERS, Driver, Field};
+use talia_native_client::providers::{self as rules, Control, DRIVERS, Driver, Field, Source};
 use talia_native_client::settings::Provider;
 
-use crate::app::providers::{Editor, RowDraft, Scope, Text};
+use crate::app::providers::{Editor, RowDraft, Scope, SourceAt, Text};
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::secret_source_view::{Referenced, reference_field, source_select};
 use crate::settings_page::{card, heading};
 use crate::sign_in_view::button;
 
@@ -32,6 +33,8 @@ enum Saves {
     Name,
     Config(&'static str),
     Env(usize),
+    /// The path of a secret provider.
+    Reference(SourceAt),
     Variables,
     /// The wizard's label: the id follows it.
     Label,
@@ -45,6 +48,7 @@ fn save(main: &mut Main, saves: Saves, asked: bool) {
         Saves::Name => main.commit_provider_name(),
         Saves::Config(key) => main.commit_config(key),
         Saves::Env(at) => main.commit_env(at),
+        Saves::Reference(at) => main.commit_reference(at),
         Saves::Variables if asked => main.save_variables(),
         Saves::Variables => {
             main.commit_variables();
@@ -109,7 +113,11 @@ fn input(look: &Look, main: &Main, one: Input) -> Option<El> {
         }
     };
     field = field.on_submit(submit);
-    if !secure && matches!(saves, Saves::Name | Saves::Config(_) | Saves::Variables) {
+    let left = matches!(
+        saves,
+        Saves::Name | Saves::Config(_) | Saves::Variables | Saves::Reference(_)
+    );
+    if !secure && left {
         field = field.on_blur(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 save(main, saves, false);
@@ -269,6 +277,93 @@ fn secret_field(look: &Look, main: &Main, one: Input, saved: bool, clear: Option
 }
 
 /// The rows of a driver's configuration, for the shown instance or the wizard's.
+/// The field of a path, as this page keeps what is typed in it.
+fn path_field(
+    look: &Look,
+    main: &Main,
+    scope: Scope,
+    (at, which): (SourceAt, Text),
+    one: Referenced,
+) -> El {
+    let field = input(
+        look,
+        main,
+        Input {
+            scope,
+            which,
+            key: format!("{}-reference", one.key),
+            label: format!("{} reference", one.label),
+            placeholder: rules::placeholder(one.known).to_owned(),
+            saves: Saves::Reference(at),
+            secure: false,
+        },
+    );
+    reference_field(look, main, one, field)
+}
+
+/// A secret field of the configuration: typed here, or read from a secret provider.
+fn config_secret(
+    look: &Look,
+    main: &Main,
+    layer: &mut Vec<El>,
+    scope: Scope,
+    field: &'static Field,
+    entry: &serde_json::Map<String, serde_json::Value>,
+    typed: El,
+) -> El {
+    let key = field.key;
+    let prefix = match scope {
+        Scope::Detail => "provider",
+        Scope::Add => "add",
+    };
+    let Some(draft) = main.config_source(scope, key) else {
+        return typed;
+    };
+    let sources = rules::sources(main.server_config().value());
+    let committed = rules::config_reference(entry, key);
+    let provider = draft.provider(committed.as_ref());
+    let at = SourceAt::Config(scope, key);
+    let source = source_select(
+        look,
+        main,
+        layer,
+        &sources,
+        at,
+        (format!("{prefix}-config-source-{key}"), field.label),
+        provider,
+    );
+    let value = match provider {
+        Some(provider) => {
+            let referenced = Referenced {
+                key: format!("{prefix}-config-{key}"),
+                label: field.label.to_owned(),
+                known: sources.iter().any(|one| one.id == provider),
+                committed: committed.as_ref(),
+                draft,
+            };
+            let path = path_field(look, main, scope, (at, Text::ConfigRef(key)), referenced);
+            let taken = committed.is_some().then(|| {
+                let name = format!("Clear {}", field.label);
+                let id = format!("{prefix}-clear-{key}");
+                sign(look, &icons::CLOSE, id, name, move |main| {
+                    main.choose_variable_source(at, None);
+                })
+            });
+            row()
+                .gap(8.0)
+                .items_center()
+                .child(col().grow(1.0).min_w(0.0).child(path))
+                .children(taken)
+        }
+        None => typed,
+    };
+    row()
+        .gap(6.0)
+        .items_start()
+        .children(source)
+        .child(col().grow(1.0).min_w(0.0).child(value))
+}
+
 fn config_rows(
     look: &Look,
     main: &Main,
@@ -304,7 +399,7 @@ fn config_rows(
             Control::Secret => {
                 let saved = scope == Scope::Detail && !rules::config_value(entry, key).is_empty();
                 let clear: Box<dyn Fn(&mut Main)> = Box::new(move |main| main.clear_config(key));
-                secret_field(
+                let typed = secret_field(
                     look,
                     main,
                     Input {
@@ -321,7 +416,8 @@ fn config_rows(
                         name: format!("Clear {}", field.label),
                         press: clear,
                     }),
-                )
+                );
+                config_secret(look, main, layer, scope, field, entry, typed)
             }
             Control::Text => {
                 let Some(field) = input(look, main, at) else {
@@ -525,19 +621,27 @@ pub(crate) fn actions(look: &Look, main: &Main, one: &Provider) -> Option<El> {
     ))
 }
 
-fn variable_row(look: &Look, main: &Main, row_draft: &RowDraft, number: usize) -> El {
+fn variable_row(
+    look: &Look,
+    main: &Main,
+    layer: &mut Vec<El>,
+    sources: &[Source],
+    row_draft: &RowDraft,
+    number: usize,
+) -> El {
     let id = row_draft.id;
     let saved = row_draft.saved.as_ref();
     // Also one that is on its way: it can be neither renamed nor unmasked.
     let saved_secret = saved.is_some_and(|one| one.saved_secret);
-    let from = saved.and_then(|one| one.from.as_deref());
+    let committed = row_draft.from.as_ref();
+    let provider = row_draft.source.provider(committed);
     let name = row_draft.name.text.trim();
     let called = if name.is_empty() {
         number.to_string()
     } else {
         name.to_owned()
     };
-    let name_field = if saved_secret || from.is_some() {
+    let name_field = if saved_secret {
         Some(
             text(name.to_owned())
                 .key(format!("provider-var-name-{id}"))
@@ -562,19 +666,37 @@ fn variable_row(look: &Look, main: &Main, row_draft: &RowDraft, number: usize) -
         )
         .map(|field| field.invalid(!saved_secret && row_draft.blocks()))
     };
+    let called_value = format!("Environment variable value {number}");
+    let source = row_draft.sensitive.then(|| {
+        source_select(
+            look,
+            main,
+            layer,
+            sources,
+            SourceAt::Row(id),
+            (format!("provider-var-source-{id}"), &called_value),
+            provider,
+        )
+    });
     let value = Input {
         scope: Scope::Detail,
         which: Text::RowValue(id),
         key: format!("provider-var-value-{id}"),
-        label: format!("Environment variable value {number}"),
+        label: called_value.clone(),
         placeholder: "value".to_owned(),
         saves: Saves::Variables,
         secure: false,
     };
-    let value = if let Some(provider) = from {
-        text(format!("Read from {provider}"))
-            .font(SMALL)
-            .color(look.muted)
+    let value = if let Some(provider) = provider {
+        let referenced = Referenced {
+            key: format!("provider-var-{id}"),
+            label: called_value,
+            known: sources.iter().any(|one| one.id == provider),
+            committed,
+            draft: &row_draft.source,
+        };
+        let at = (SourceAt::Row(id), Text::RowRef(id));
+        path_field(look, main, Scope::Detail, at, referenced)
     } else if row_draft.sensitive {
         secret_field(look, main, value, row_draft.stored, None)
     } else {
@@ -587,7 +709,7 @@ fn variable_row(look: &Look, main: &Main, row_draft: &RowDraft, number: usize) -
         )
     };
     let sensitive = row_draft.sensitive;
-    let lock = from.is_none().then(|| {
+    let lock = committed.is_none().then(|| {
         let words = if sensitive {
             "Sensitive, stored separately"
         } else {
@@ -637,23 +759,30 @@ fn variable_row(look: &Look, main: &Main, row_draft: &RowDraft, number: usize) -
                 .gap(6.0)
                 .items_center()
                 .child(col().grow(1.0).min_w(0.0).children(name_field))
+                .children(source.flatten())
                 .child(remove),
         )
         .child(
             row()
                 .gap(6.0)
-                .items_center()
+                .items_start()
                 .child(col().grow(1.0).min_w(0.0).child(value))
                 .children(lock),
         )
 }
 
-fn variables(look: &Look, main: &Main, editor: &Editor) -> El {
+fn variables(
+    look: &Look,
+    main: &Main,
+    layer: &mut Vec<El>,
+    sources: &[Source],
+    editor: &Editor,
+) -> El {
     let rows: Vec<El> = editor
         .rows
         .iter()
         .enumerate()
-        .map(|(index, one)| variable_row(look, main, one, index + 1))
+        .map(|(index, one)| variable_row(look, main, layer, sources, one, index + 1))
         .collect();
     let add = button(
         look,
@@ -717,30 +846,76 @@ pub(crate) fn sections(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Prov
     };
     let mut sections = Vec::new();
     let env = driver.map_or(&[] as &[rules::EnvField], |one| one.env);
+    let sources = rules::sources(main.server_config().value());
     let setup: Vec<El> = env
         .iter()
         .enumerate()
         .map(|(at, field)| {
             let saved = rules::variable(&entry, field.name);
             let clear: Box<dyn Fn(&mut Main)> = Box::new(move |main| main.clear_env(at));
-            let control = secret_field(
+            let clear = Clear {
+                key: format!("provider-env-clear-{}", field.name),
+                name: format!("Clear {}", field.label),
+                press: clear,
+            };
+            let committed = saved.as_ref().and_then(|one| one.from.as_ref());
+            let draft = editor.env_sources.get(at);
+            let provider = draft.and_then(|one| one.provider(committed));
+            let source = source_select(
                 look,
                 main,
-                Input {
-                    scope: Scope::Detail,
-                    which: Text::Env(at),
-                    key: format!("provider-env-{}", field.name),
-                    label: field.label.to_owned(),
-                    placeholder: field.placeholder.to_owned(),
-                    saves: Saves::Env(at),
-                    secure: true,
-                },
-                saved.as_ref().is_some_and(|one| one.saved_secret),
-                Some(Clear {
-                    key: format!("provider-env-clear-{}", field.name),
-                    name: format!("Clear {}", field.label),
-                    press: clear,
-                }),
+                layer,
+                &sources,
+                SourceAt::Env(at),
+                (format!("provider-env-source-{}", field.name), field.label),
+                provider,
+            );
+            let value = match (provider, draft) {
+                (Some(provider), Some(draft)) => {
+                    let referenced = Referenced {
+                        key: format!("provider-env-{}", field.name),
+                        label: field.label.to_owned(),
+                        known: sources.iter().any(|one| one.id == provider),
+                        committed,
+                        draft,
+                    };
+                    let taken = saved
+                        .is_some()
+                        .then(|| sign(look, &icons::CLOSE, clear.key, clear.name, clear.press));
+                    row()
+                        .gap(8.0)
+                        .items_center()
+                        .child(col().grow(1.0).min_w(0.0).child(path_field(
+                            look,
+                            main,
+                            Scope::Detail,
+                            (SourceAt::Env(at), Text::EnvRef(at)),
+                            referenced,
+                        )))
+                        .children(taken)
+                }
+                _ => secret_field(
+                    look,
+                    main,
+                    Input {
+                        scope: Scope::Detail,
+                        which: Text::Env(at),
+                        key: format!("provider-env-{}", field.name),
+                        label: field.label.to_owned(),
+                        placeholder: field.placeholder.to_owned(),
+                        saves: Saves::Env(at),
+                        secure: true,
+                    },
+                    saved.as_ref().is_some_and(|one| one.saved_secret),
+                    Some(clear),
+                ),
+            };
+            let control = row().gap(6.0).items_start().children(source).child(
+                col()
+                    .key(format!("provider-env-value-{}", field.name))
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .child(value),
             );
             line(look, field.label, field.about, control)
         })
@@ -762,7 +937,7 @@ pub(crate) fn sections(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Prov
     sections.push(section(
         "provider-environment",
         "Environment",
-        vec![variables(look, main, editor)],
+        vec![variables(look, main, layer, &sources, editor)],
     ));
     sections.extend(crate::provider_models_view::section(look, main, one));
     sections
@@ -887,8 +1062,12 @@ fn steps(look: &Look, main: &Main) -> El {
     } else {
         label.to_owned()
     };
-    let summaries = [Some(driver.label.to_owned()), Some(preview), None];
-    let names = ["Provider", "Identity", "Config"];
+    let of_registry = adding.of_registry();
+    let agent = adding.registry.picked.as_ref().filter(|_| of_registry);
+    let chosen = agent.map_or(driver.label, |agent| agent.name.as_str());
+    let summaries = [Some(chosen.to_owned()), Some(preview), None];
+    let last = if of_registry { "Sign in" } else { "Config" };
+    let names = ["Provider", "Identity", last];
     row()
         .key("add-steps")
         .gap(16.0)
@@ -947,6 +1126,7 @@ fn provider_step(look: &Look, main: &Main) -> Vec<El> {
     if more {
         rows.push(text("More providers").font(SMALL).color(look.muted));
         rows.push(grid(look, false, chosen).key("add-more-drivers"));
+        rows.extend(crate::acp_registry_view::search(look, main));
     }
     if chosen == "codex" {
         let other = button(
@@ -1023,7 +1203,11 @@ fn identity_step(look: &Look, main: &Main) -> Vec<El> {
             colour,
         )
     }));
-    vec![card(look, rows)]
+    let mut parts: Vec<El> = crate::acp_registry_view::picked(look, main)
+        .into_iter()
+        .collect();
+    parts.push(card(look, rows));
+    parts
 }
 
 fn config_step(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
@@ -1045,13 +1229,14 @@ fn footer(look: &Look, main: &Main) -> El {
         return row();
     };
     let (step, saving) = (adding.step, adding.saving);
+    let preparing = adding.registry.preparing.is_some();
     let back = if step == 0 {
         button(
             look,
             "add-cancel",
             "Cancel",
             ButtonVariant::Ghost,
-            saving,
+            saving || preparing,
             Main::close_add_provider,
         )
     } else {
@@ -1092,13 +1277,26 @@ fn footer(look: &Look, main: &Main) -> El {
                 saving || wrong,
                 |main| main.add_provider(true),
             ));
+    } else if step == 1 && adding.of_registry() {
+        row_of = row_of.child(button(
+            look,
+            "add-instance",
+            if saving {
+                "Adding..."
+            } else {
+                "Continue to sign-in"
+            },
+            ButtonVariant::Contrast,
+            saving,
+            |main| main.add_provider(true),
+        ));
     } else if step < 2 {
         row_of = row_of.child(button(
             look,
             "add-next",
             "Next",
             ButtonVariant::Contrast,
-            false,
+            preparing,
             move |main| {
                 main.go_to_step(step + 1);
             },

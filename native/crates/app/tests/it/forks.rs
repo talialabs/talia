@@ -14,7 +14,10 @@ use crate::{FRAME, enter, scene, settle};
 
 mod lineage;
 mod side;
-mod side_faults;
+mod side_choices;
+mod side_command;
+mod side_drafts;
+pub(crate) mod side_faults;
 
 /// The newest request of the app, by its number. What it follows is none.
 fn asked(runtime: &Runtime<App>) -> (u64, Value) {
