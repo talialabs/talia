@@ -156,7 +156,8 @@ impl OriginCli {
         let name = origin::parse_repository(asked);
         let name = name.ok_or_else(|| Unanswered::told(origin::MISNAMED))?;
         let path = origin::repository_path(&name).map_err(|_| Unanswered::default())?;
-        let found = self.api(&mut Session::default(), cwd, Method::GET, &path, None);
+        let mut session = Session::default();
+        let found = self.api(&mut session, cwd, Method::GET, &path, None);
         let found = found.await.map_err(|failed| match failed {
             Failed::Status(404) => Unanswered::not_found(&name),
             Failed::Status(403) => Unanswered::told(format!(
