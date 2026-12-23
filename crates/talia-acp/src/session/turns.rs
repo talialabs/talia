@@ -1266,7 +1266,6 @@ impl Shared {
         self.end_turn(input).await
     }
 
-    /// The caller holds `transitions`.
     /// Why a reason to stop is a failure, if it is one (`stopReasonFailure`
     /// and `idleErrorFailure`). Version 2 says why beside the reason.
     pub(super) fn stop_failure(&self, reason: &str, error: &Value) -> Option<ProviderFailure> {
@@ -1306,6 +1305,7 @@ impl Shared {
         });
     }
 
+    /// The caller holds `transitions`.
     async fn end_turn(self: &Arc<Self>, input: InterruptTurn) -> Result<(), AdapterError> {
         let id = &input.provider_turn_id;
         let stops = input.request_runtime_restart;
