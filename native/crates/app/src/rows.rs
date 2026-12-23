@@ -18,8 +18,10 @@ use talia_native_client::work::{self, Action as Did, Sign};
 use crate::app::code_blocks;
 use crate::app::conversation::Loaded;
 use crate::app::notices::Notice;
+use crate::app::viewer;
 use crate::app::{App, Aside, Main};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::media;
 use crate::{
     approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view, icons,
     links_view, plan, printed, subagent, tables, warnings_view,
@@ -37,6 +39,8 @@ pub struct Shown<'a> {
     pub tight: bool,
     /// Of sent messages, by attachment.
     pub pictures: &'a HashMap<String, Loaded>,
+    /// What answers name and show.
+    pub seen: &'a viewer::Seen,
     /// Which code blocks do not wrap.
     pub code: &'a code_blocks::State,
     /// The servers the app knows, by which a move names where it came from.
@@ -382,6 +386,7 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, main: &Main) ->
                 streaming && index + 1 == count,
             ),
         );
+        let text = media::inline(text, id, part.words, main.seen());
         let text = code_blocks_view::frames(
             text,
             look,
@@ -406,11 +411,23 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, main: &Main) ->
             .child(text)
             .children(copy)
     });
-    col()
+    let answer = col()
         .py(2.0)
         .role("article")
         .label("Answer")
-        .children(parts)
+        .children(parts);
+    // What it names is got when it is on screen, as a page's pictures are.
+    if streaming || !words.contains("![") {
+        return answer;
+    }
+    let item = id.to_owned();
+    let answer = answer.on_layout(move |app: &mut App, _| {
+        if let Some(main) = app.main_mut() {
+            main.want_answer_media(&item);
+        }
+    });
+    let played = media::played(look, id, words, main.seen());
+    answer.children(played)
 }
 
 /// The last answer of a turn: under it a row to copy it and the time it was said, there on the
@@ -572,9 +589,18 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
     };
     let detail = printed::opens(tool)
         .then(|| {
-            shown
-                .open
-                .then(|| printed::body(look, item, tool, shown.root, shown.aside))
+            shown.open.then(|| {
+                let body = printed::body(look, item, tool, shown.root, shown.aside);
+                let fetched = shown.aside.details.first().and_then(Option::as_deref);
+                let count = fetched.map_or(0, |detail| detail.pictures);
+                if tool.pictures.max(count) == 0 && tool.viewed.is_none() {
+                    return body;
+                }
+                let entries = viewer::tool_entries(item, tool, count);
+                col()
+                    .child(body)
+                    .child(media::of_tool(look, &item.id, entries, shown.seen))
+            })
         })
         .map(|body| body.unwrap_or_else(el));
     let mut row = worked(item, shown, &line, detail);

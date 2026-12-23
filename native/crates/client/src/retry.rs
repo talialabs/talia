@@ -131,6 +131,7 @@ mod tests {
                 retried: false,
                 author: Default::default(),
                 fresh: false,
+                script: None,
             },
             message: None,
         };

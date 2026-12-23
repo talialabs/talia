@@ -14,6 +14,7 @@ use talia_native_client::thread::{Item, Kind};
 
 use crate::app::conversation::Loaded;
 use crate::app::notices::Notice;
+use crate::app::viewer::Origin;
 use crate::app::{App, Main};
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
@@ -176,6 +177,10 @@ pub fn user(item: &Item, shown: &Shown) -> El {
             .pt(16.0)
             .child(line(look, &icons::ERASER, "New session", ""))
     });
+    // The script of a workflow's own thread is shown as its plan, whoever sent it.
+    if let Some(opening) = &shown.aside.opening {
+        return crate::workflows_view::opening::block(shown, &item.id, words, opening);
+    }
     let message = match author {
         Author::Moved(from) => moved(shown, from.as_deref()),
         Author::Agent(_) | Author::Automation(_) => folded(item, shown, words, context, author),
@@ -287,6 +292,7 @@ fn own(
             shown.pictures,
             &item.id,
             shown.aside.events.files,
+            shown.seen,
         ))
         .children(bubble)
         .children(held(shown, context))
@@ -383,7 +389,7 @@ fn chipped(
                     main.notify(Notice::error("Unable to open link").text(url.to_owned()));
                 }
             }
-            Some(("picture", id)) => main.preview_picture(id),
+            Some(("picture", id)) => main.open_picture(&Origin::Attachment(id.to_owned())),
             Some(("held", item)) => main.toggle(&held_key(item)),
             Some(("attachment", which)) => {
                 if let Some((id, name)) = which.split_once(' ') {
@@ -689,7 +695,7 @@ pub fn woken(item: &Item, wake: &Wake, shown: &Shown) -> El {
         )
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.open_thread(&thread);
+                main.open_related(&thread);
             }
         })
     });

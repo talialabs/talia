@@ -617,6 +617,7 @@ mod tests {
             retried: false,
             author: Author::You,
             fresh: false,
+            script: None,
         };
         item(id, run, kind)
     }
@@ -641,6 +642,8 @@ mod tests {
             omitted: false,
             description: String::new(),
             declined: false,
+            pictures: 0,
+            viewed: None,
             changes: Vec::new(),
         });
         item(id, run, kind)
@@ -837,6 +840,7 @@ mod tests {
                 retried: false,
                 author: Author::You,
                 fresh: false,
+                script: None,
             };
             item(id, run, kind)
         };

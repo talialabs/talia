@@ -21,6 +21,7 @@ fn sent(id: &str, run: &str, words: &str, author: Author, context: Value) -> Arc
         retried: false,
         author,
         fresh: false,
+        script: None,
     };
     item(id, run, Status::Done, kind)
 }

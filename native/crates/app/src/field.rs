@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use talia_native_client::catalog::{self, Catalog};
 use talia_native_client::client::Action;
@@ -137,6 +138,22 @@ impl Main {
         }
         self.make_thumbnail(&picture);
         self.field.pictures.entry(thread).or_default().push(picture);
+    }
+
+    /// Puts another picture where the one with these bytes is.
+    pub fn replace_picture(&mut self, old: &Arc<[u8]>, picture: Picture) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let is_old = |one: &Picture| Arc::ptr_eq(&one.bytes, old);
+        if !(self.field.pictures.get(&thread)).is_some_and(|kept| kept.iter().any(is_old)) {
+            return;
+        }
+        self.make_thumbnail(&picture);
+        let kept = self.field.pictures.entry(thread).or_default();
+        if let Some(slot) = kept.iter_mut().find(|one| is_old(one)) {
+            *slot = picture;
+        }
     }
 
     /// Takes dropped or chosen files.
