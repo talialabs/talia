@@ -31,7 +31,9 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .corners(tabs_view::corners(main))
                 .fill(look.panel)
                 .clip_rounded(12.0)
+                .child(navigate_view::edge(main, navigate_view::TOP))
                 .child(conversation(app, main, dark))
+                .child(navigate_view::edge(main, navigate_view::BOTTOM))
                 .children(navigate_view::overlays(app, main, dark))
                 .children(
                     { main.thread_row() }

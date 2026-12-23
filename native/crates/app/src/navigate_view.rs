@@ -23,6 +23,21 @@ const HIT: &str = "thread-find-hit";
 const BUTTON: f32 = 28.0;
 const BAR_WIDTH: f32 = 340.0;
 
+/// The lines above and below the conversation, which what lies on it is placed by: an overlay
+/// finds its place by one key, and every pane has a conversation.
+pub const TOP: &str = "conversation-top";
+pub const BOTTOM: &str = "conversation-bottom";
+
+/// A key that no other pane has.
+fn own_key(main: &Main, key: &str) -> String {
+    format!("{key}:{}", main.place())
+}
+
+/// [`TOP`] or [`BOTTOM`], to be put there.
+pub fn edge(main: &Main, edge: &str) -> El {
+    el().key(own_key(main, edge)).w_full().h(0.0)
+}
+
 /// Carries out a jump that is waiting.
 pub fn show(main: &mut Main, tx: &mut Tx) {
     let Some(scroll) = main.take_scroll() else {
@@ -36,8 +51,8 @@ pub fn show(main: &mut Main, tx: &mut Tx) {
             tx.scroll_key_to(row, TARGET_OFFSET);
         }
         Scroll::Hit(row) => {
-            tx.release_stick_bottom(timeline.clone());
-            tx.scroll_center_highlight_unless_visible_in(timeline, row, HIT);
+            tx.release_stick_bottom(timeline);
+            tx.scroll_center_highlight_unless_visible_in(main.pane_key(), row, HIT);
         }
     }
 }
@@ -158,12 +173,7 @@ fn to_end(look: &Look, main: &Main) -> El {
         .box_shadow(look.raised_shadow)
         .hover_fill(look.hover)
         .hit()
-        .anchored(
-            main.scroll_key(),
-            Side::Bottom,
-            Align::Center,
-            -(28.0 + 10.0),
-        )
+        .anchored(own_key(main, BOTTOM), Side::Top, Align::Center, 10.0)
         .children((total > 0).then(|| icon(&icons::SHIELD, 14.0).color(look.waiting)))
         .child(text(words).font(TINY_MEDIUM).color(look.text))
         .child(icon(&icons::CHEVRON_DOWN, 14.0).color(look.muted))
@@ -220,7 +230,7 @@ fn overview(look: &Look, main: &Main) -> Option<El> {
             (Some(0), false) => look.muted.alpha(0.6),
             _ => look.muted.alpha(0.25),
         };
-        el().key(format!("overview-mark-{mark}"))
+        el().key(own_key(main, &format!("overview-mark-{mark}")))
             .w(long)
             .h(2.0)
             .radius(1.0)
@@ -290,14 +300,15 @@ fn overview(look: &Look, main: &Main) -> Option<El> {
             .key("overview")
             .role("navigation")
             .label("Messages")
-            .w(wide.max(20.0))
+            .w(left + wide.max(20.0))
+            .pl(left)
             .h(room)
             .gap(6.0)
             .anchored(
-                main.scroll_key(),
-                Side::Left,
-                Align::Center,
-                -(left + wide.max(20.0)),
+                own_key(main, TOP),
+                Side::Bottom,
+                Align::Start,
+                ((height - room) / 2.0).max(0.0),
             )
             .on_hover_change(|app: &mut App, over: bool, _: &mut Tx| {
                 if let Some(main) = app.main_mut() {
@@ -355,10 +366,7 @@ fn card(look: &Look, main: &Main, at: usize, mark: usize) -> El {
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
         .anchored(
-            format!(
-                "{}/panel/overview/overview-rail/overview-mark-{mark}",
-                main.pane_key()
-            ),
+            own_key(main, &format!("overview-mark-{mark}")),
             Side::Right,
             Align::Center,
             16.0,
@@ -494,7 +502,7 @@ fn find_bar(look: &Look, main: &Main, find: &Find) -> El {
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
         .hit()
-        .anchored(main.scroll_key(), Side::Top, Align::End, -(38.0 + 10.0))
+        .anchored(own_key(main, TOP), Side::Bottom, Align::End, 10.0)
         .child(col().grow(1.0).min_w(0.0).child(field))
         .child(
             text(label)
