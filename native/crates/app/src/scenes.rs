@@ -1529,14 +1529,13 @@ fn adding_project(app: &mut App, dark: bool, source: Option<Step>) {
         return;
     };
     main.choose_source(source);
-    let entry =
-        |name: &str| serde_json::json!({"name": name, "fullPath": format!("/home/k/{name}")});
+    let entry = |name: &str| serde_json::json!({"name": name, "fullPath": format!("/home/keeper/code/{name}")});
     let names = ["lighthouse", "lantern", "notes", "tide-tables", "work"];
     let entries: Vec<_> = names.into_iter().map(entry).collect();
     answer_call(
         main,
         "filesystem.browse",
-        serde_json::json!({"parentPath": "/home/k", "entries": entries}),
+        serde_json::json!({"parentPath": "/home/keeper/code", "entries": entries}),
     );
     main.add_project_key(&KeyEvent::from(Key::Down), NOW);
 }
