@@ -608,9 +608,12 @@ impl Main {
         self.sync_diagnostics();
         if matches!(
             page,
-            Some(Page::Worktrees | Page::Maintenance | Page::Diagnostics)
+            Some(Page::Providers | Page::Worktrees | Page::Maintenance | Page::Diagnostics)
         ) {
             self.fill_upkeep();
+        }
+        if page == Some(Page::Providers) {
+            self.check_session();
         }
         if page == Some(Page::Diagnostics) {
             self.fill_export();
