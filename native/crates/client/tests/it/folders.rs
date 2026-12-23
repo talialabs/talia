@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use talia_native_client::folders::{
     Dot, Entry, Kept, Look, Order, newest_first, pinned_first, ranked, sections,
 };
-use talia_native_client::shell::groups::{Group, Member, grouped};
+use talia_native_client::shell::groups::{Group, Member, Rules, grouped};
 use talia_native_client::shell::{Section, ThreadRow, unshelved};
 use talia_native_client::wire::Project;
 
@@ -41,7 +41,7 @@ fn groups<'a>(
     }
     let preferred = case["preferred"].as_str().expect("a server");
     let scratch = |one: Member| one.project.workspace_root.ends_with("/shed");
-    let groups = grouped(members, preferred, scratch);
+    let groups = grouped(members, preferred, &Rules::default(), scratch);
     let threads = threads.iter().map(|(server, row)| (&**server, &**row));
     ranked(groups, threads, order)
 }

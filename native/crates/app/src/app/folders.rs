@@ -127,7 +127,8 @@ fn groups<'a>(screens: &Screens<'a>, main: &Main, kept: &Kept, shown: &str) -> V
         let rows = screen.view.shell.threads.iter();
         rows.map(move |row| (server, &**row))
     });
-    ranked(grouped(members, shown, scratch), threads, order)
+    let groups = grouped(members, shown, &main.grouping_rules(), scratch);
+    ranked(groups, threads, order)
 }
 
 /// Where each project stands in the order the setting "Project order" says.
@@ -544,9 +545,56 @@ impl Main {
 mod tests {
     use std::time::Instant;
 
+    use serde_json::json;
+    use talia_native_client::shell::groups::MODE;
+
     use super::*;
     use crate::app::Server;
     use crate::folders_scenes::{fill, project, thread};
+
+    /// The rows of these screens, as the list has them.
+    fn listed(screens: &Screens) -> Vec<Listed> {
+        { screens.iter() }
+            .flat_map(|&(server, main)| {
+                let server: Arc<str> = Arc::from(server);
+                main.view.shell.threads.iter().map(move |row| Listed {
+                    server: Arc::clone(&server),
+                    there: !server.is_empty(),
+                    row: Arc::clone(row),
+                    key: format!("{server}:{}", row.id),
+                    group: None,
+                    pinned: false,
+                })
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_folders_join_checkouts_by_the_grouping_rule() {
+        let checkout = |id: &str, root: &str| {
+            let mut one = project(id, id, root, 1);
+            one["repositoryIdentity"] = json!({
+                "canonicalKey": "example.com/lamp",
+                "locator": {"source": "git-remote", "remoteName": "origin",
+                    "remoteUrl": "https://example.com/lamp"},
+            });
+            one
+        };
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        let projects = vec![checkout("p1", "/one"), checkout("p2", "/two")];
+        let threads = vec![
+            thread("t1", "p1", "Count the berths", 1),
+            thread("t2", "p2", "Log the arrivals", 2),
+        ];
+        fill(&mut main, projects, threads);
+        let folders = |main: &Main| {
+            let screens = [("", main)];
+            tree(&screens, main, "", &listed(&screens)).folders.len()
+        };
+        assert_eq!(folders(&main), 1);
+        main.keep_preference(MODE, json!("separate"));
+        assert_eq!(folders(&main), 2);
+    }
 
     /// Two servers with threads of the same ids: each row of a folder is that of its server and its
     /// project. It prints what one tree of them takes (`--no-capture`).
@@ -573,20 +621,7 @@ mod tests {
         };
         let (here, there) = (screen("here"), screen("there"));
         let screens = [("", &here), ("there", &there)];
-        let all: Vec<Listed> = screens
-            .iter()
-            .flat_map(|&(server, main)| {
-                let server: Arc<str> = Arc::from(server);
-                main.view.shell.threads.iter().map(move |row| Listed {
-                    server: Arc::clone(&server),
-                    there: !server.is_empty(),
-                    row: Arc::clone(row),
-                    key: format!("{server}:{}", row.id),
-                    group: None,
-                    pinned: false,
-                })
-            })
-            .collect();
+        let all = listed(&screens);
         assert_eq!(all.len(), 2 * EACH);
 
         // Every folder shows all it has.

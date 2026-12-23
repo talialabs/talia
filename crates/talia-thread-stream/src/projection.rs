@@ -143,6 +143,7 @@ fn load(conn: &Connection, input: &Input) -> Result<Value, StreamError> {
             user_turn_limit: None,
             prune_off_window_messages: prune,
             detach_prompt: false,
+            fold: None,
         };
         let snapshot = snapshot_window(conn, &input.thread_id, &options)?;
         let mut projection = snapshot.projection;
