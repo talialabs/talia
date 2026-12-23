@@ -61,6 +61,8 @@ pub struct Pane {
     pub(super) opening: workflows::opening::State,
     pub turns: turns::State,
     pub writing: writing::State,
+    /// Where one is in the thread, and the find in it.
+    pub navigate: navigate::State,
     /// The browser tab its panel shows, and the device.
     pub page: browser::Shown,
     /// What that tab asks of the person, and the menus of its panel.
@@ -111,6 +113,7 @@ impl Pane {
             opening: workflows::opening::State::default(),
             turns: turns::State::default(),
             writing: writing::State::default(),
+            navigate: navigate::State::default(),
             page: browser::Shown::default(),
             extras: browser_extras::State::default(),
             device: devices::Shown::default(),

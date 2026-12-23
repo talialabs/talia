@@ -42,6 +42,7 @@ pub mod machines;
 pub mod many;
 mod message;
 pub mod model_picker;
+pub mod navigate;
 pub mod notices;
 pub mod offline;
 pub(crate) mod one_list;
@@ -892,6 +893,16 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(due) = app.follow_list(now) {
         tx.wake_at_unix_key(find::WAKE, due);
     }
+    if let Some(main) = app.main_mut() {
+        let mut due: Option<Millis> = None;
+        main.each_pane(|main| {
+            due = due.into_iter().chain(main.find_tick(now)).min();
+            crate::navigate_view::show(main, tx);
+        });
+        if let Some(due) = due {
+            tx.wake_at_unix_key(navigate::WAKE, due);
+        }
+    }
     if let Some(main) = app.main_mut()
         && let Some(due) = main.palette_tick(now)
     {
@@ -1113,6 +1124,7 @@ impl Main {
         if let Some(row) = self.take_found() {
             tx.scroll_center(row);
         }
+        self.each_pane(|main| crate::navigate_view::show(main, tx));
         changed || back
     }
 

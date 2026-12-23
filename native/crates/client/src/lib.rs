@@ -58,6 +58,7 @@ pub mod many;
 pub mod model_list;
 pub mod model_names;
 mod model_search;
+pub mod navigate;
 pub mod notices;
 pub mod offline;
 pub mod output;

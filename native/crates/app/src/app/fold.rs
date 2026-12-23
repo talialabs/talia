@@ -66,6 +66,7 @@ impl Main {
         self.rows = entries.collect();
         self.refold_side();
         self.follow_children();
+        self.navigate_refold();
     }
 
     pub(super) fn aside(&self, row: &Row) -> Aside {
@@ -113,6 +114,16 @@ impl Main {
             _ => {}
         }
         aside
+    }
+
+    /// How many of this thread's subagents wait for an approval.
+    pub(super) fn approvals_below(&self, thread: &ThreadView) -> usize {
+        let below = self.asking_subagents(thread);
+        let approving = |thread: &&String| {
+            let row = self.view.shell.thread(thread);
+            row.is_some_and(|row| row.shown_state() == ThreadState::NeedsApproval)
+        };
+        below.iter().filter(approving).count()
     }
 
     /// The threads of this thread's subagents that wait for the user.

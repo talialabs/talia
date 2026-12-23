@@ -104,6 +104,8 @@ pub mod menu;
 pub mod microphone;
 mod model_picker_scenes;
 pub mod model_picker_view;
+pub mod navigate_scenes;
+pub mod navigate_view;
 pub mod new_thread;
 mod notices_scenes;
 mod notices_view;

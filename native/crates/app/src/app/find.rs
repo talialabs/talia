@@ -361,22 +361,31 @@ impl Main {
             }
             return;
         };
+        let id = thread.items[at].id.clone();
+        let thread = target.thread.clone();
+        self.find.target = None;
+        self.open_to(at);
+        self.find.marked = Some((thread, id.clone()));
+        self.find.jump = Some(id);
+    }
+
+    /// Opens the fold the item at `at` of the open thread is in, so that its row is there.
+    pub(super) fn open_to(&mut self, at: usize) {
+        let Some(thread) = self.thread() else {
+            return;
+        };
         let item = &thread.items[at];
-        let id = item.id.clone();
+        if self.rows.iter().any(|entry| entry.row.key() == item.id) {
+            return;
+        }
         // The work of a turn that is over is folded under its first step.
         let first = thread.items[..at]
             .iter()
             .rposition(|one| one.run != item.run || matches!(one.kind, Kind::User { .. }))
             .map_or(0, |before| before + 1);
         let fold = format!("fold:{}", thread.items[first].id);
-        let thread = target.thread.clone();
-        self.find.target = None;
-        if !self.rows.iter().any(|entry| entry.row.key() == id) {
-            self.open.insert(fold);
-            self.refold();
-        }
-        self.find.marked = Some((thread, id.clone()));
-        self.find.jump = Some(id);
+        self.open.insert(fold);
+        self.refold();
     }
 
     /// The row that a result led to, in the open thread.

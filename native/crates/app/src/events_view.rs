@@ -15,6 +15,7 @@ use talia_native_client::thread::{Item, Kind};
 use crate::app::conversation::Loaded;
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
+use crate::app::viewer::Origin;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
 use crate::{diff_comments, icons, media, quotes_view};
@@ -371,7 +372,7 @@ fn chipped(
                     main.notify(Notice::error("Unable to open link").text(url.to_owned()));
                 }
             }
-            Some(("picture", id)) => main.preview_picture(id),
+            Some(("picture", id)) => main.open_picture(&Origin::Attachment(id.to_owned())),
             Some(("held", item)) => main.toggle(&held_key(item)),
             _ => {}
         }
