@@ -362,7 +362,8 @@ fn words_for_a_thread_that_is_gone_go_nowhere_and_are_said_to() {
     click(&mut runtime, "dictate");
     open(&mut runtime, &second);
     let main = runtime.state.main_mut().expect("the main screen");
-    main.view.shell.threads.retain(|one| one.id != first);
+    let shell = Arc::make_mut(&mut main.view.shell);
+    shell.threads.retain(|one| one.id != first);
     settle(&mut runtime);
     click(&mut runtime, "dictation-away");
     assert_eq!(mic.open.get(), 0);
