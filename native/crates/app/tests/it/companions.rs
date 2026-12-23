@@ -402,7 +402,7 @@ fn a_file_of_a_message_opens_beside_it_and_comes_back() {
     assert!(main_of(&runtime).opened_attachment("f1").is_none());
 }
 
-/// How wide the column beside the conversation is.
+/// How wide the column beside the conversation is, as a share of the window.
 fn beside_width(runtime: &Runtime<App>) -> f32 {
     let columns = main_of(runtime).pane_columns();
     assert_eq!(columns.len(), 2, "a column beside");
@@ -433,26 +433,28 @@ fn what_stands_beside_has_a_width_in_each_thread_or_one_for_all() {
     let start = beside_width(&runtime);
     widen_beside(&mut runtime, 120.0);
     let wide = beside_width(&runtime);
-    assert!(wide > start + 80.0, "{wide} {start}");
+    assert!(wide > start + 0.07, "{wide} {start}");
+    let same = |one: f32, other: f32| (one - other).abs() < 0.002;
     // Each its own, as it starts: the next thread's is as wide as at first.
     open(&mut runtime, "t2");
     surface(&mut runtime, Surface::Diff);
-    assert!((beside_width(&runtime) - start).abs() < 2.0);
+    assert!(same(beside_width(&runtime), start));
     open(&mut runtime, &first);
-    assert!((beside_width(&runtime) - wide).abs() < 2.0);
+    assert!(same(beside_width(&runtime), wide));
 
     // One for all: what one is given the other has.
     share_widths(&mut runtime, true);
-    let by = 60.0 - (beside_width(&runtime) - start);
+    let points = 120.0 / (wide - start);
+    let by = 60.0 - (beside_width(&runtime) - start) * points;
     widen_beside(&mut runtime, by);
     let shared = beside_width(&runtime);
-    assert!((shared - wide).abs() > 30.0, "{shared} {wide}");
+    assert!((shared - wide).abs() > 0.03, "{shared} {wide}");
     open(&mut runtime, "t2");
-    assert!((beside_width(&runtime) - shared).abs() < 2.0);
+    assert!(same(beside_width(&runtime), shared));
 
     // Switched off again, each has what it had.
     share_widths(&mut runtime, false);
-    assert!((beside_width(&runtime) - start).abs() < 2.0);
+    assert!(same(beside_width(&runtime), start));
     open(&mut runtime, &first);
-    assert!((beside_width(&runtime) - wide).abs() < 2.0);
+    assert!(same(beside_width(&runtime), wide));
 }
