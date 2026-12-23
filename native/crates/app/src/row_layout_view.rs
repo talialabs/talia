@@ -1,17 +1,20 @@
 //! A card of the thread list, its items placed as the row layout says (`SidebarThreadRow`,
 //! `threadRowLayout`).
 
-use rune::{El, col, el, icon, row, text};
+use rune::{El, Key, KeyEvent, Mods, PayloadHover, PointerEvent, Tx, col, el, icon, row, text};
 use talia_native_client::row_layout::{Form, Item, Layout, Line, Token};
 use talia_native_client::shell::ThreadRow;
 
 use crate::app::glance::Marks;
-use crate::app::row_layout::Edit;
+use crate::app::row_layout::{Edit, NEW_SPACER, RowItem, line_name};
 use crate::app::{App, Main};
 use crate::appearance_view::back;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::settings_page::{card, heading, setting, switch};
+
+/// So far a press may go before it is a drag, as in the web app's editor.
+const SLOP: f32 = 4.0;
 
 /// What a card can show of a thread beside its layout: each is made once and placed where the
 /// layout has it.
@@ -227,127 +230,339 @@ fn item(look: &Look, layout: &Layout, token: Token, it: &mut Pieces<'_>) -> Opti
     }
 }
 
-fn button(look: &Look, key: String, words: &str, edit: Edit) -> El {
+fn button(look: &Look, key: &str, words: &str) -> El {
     row()
-        .key(key)
+        .key(key.to_owned())
         .role("button")
         .focusable(true)
         .label(words)
-        .h(22.0)
+        .h(24.0)
         .px(8.0)
         .items_center()
-        .radius(5.0)
+        .radius(6.0)
         .border(1.0, look.line)
         .hover_fill(look.hover)
         .child(text(words.to_owned()).font(TINY).color(look.title))
-        .on_press(move |app: &mut App| app.edit_rows(&edit))
 }
 
-fn name(line: Line) -> &'static str {
-    match line {
-        Line::Top => "Top",
-        Line::Middle => "Middle",
-        Line::Bottom => "Bottom",
-        Line::Hidden => "Hidden",
-    }
+fn does(look: &Look, key: &str, words: &str, edit: Edit) -> El {
+    button(look, key, words).on_press(move |app: &mut App| app.edit_rows(&edit))
 }
 
-/// What can be done with the picked item.
-fn options(look: &Look, layout: &Layout, line: Line, index: usize, token: Token) -> El {
+/// What can be chosen for the picked item (`ItemOptions`): its looks, and to hide it.
+fn options(look: &Look, token: Token) -> El {
     let key = token.key();
-    let moved = |to: Line, at: usize| Edit::Move(key.clone(), to, at);
-    let mut choices = Vec::new();
-    if line != Line::Hidden && index > 0 {
-        let edit = moved(line, index - 1);
-        choices.push(button(look, "row-left".into(), "Move left", edit));
-    }
-    if line != Line::Hidden && index + 1 < layout.line(line).len() {
-        let edit = moved(line, index + 1);
-        choices.push(button(look, "row-right".into(), "Move right", edit));
-    }
-    for to in Line::SHOWN.into_iter().filter(|to| *to != line) {
-        let words = format!("Move to {} line", name(to).to_lowercase());
-        let id = format!("row-to-{}", to.wire());
-        choices.push(button(look, id, &words, moved(to, usize::MAX)));
-    }
-    let forms = token.item.forms();
-    for form in forms.iter().filter(|form| token.form != Some(**form)) {
+    let said = token.item.label();
+    let forms = token.item.forms().iter().map(|form| {
         let words = match form {
             Form::Wide => "Icon and name",
             Form::Compact => "Icon only",
             Form::Truncate => "One line",
             Form::Wrap => "Wrap to two lines",
         };
+        let on = token.form == Some(*form);
+        let edit = Edit::Form(key.clone(), *form);
         let id = format!("row-form-{}", form.wire());
-        choices.push(button(look, id, words, Edit::Form(key.clone(), *form)));
-    }
+        does(look, &id, words, edit)
+            .checked(on)
+            .border(1.0, if on { look.title } else { look.line })
+    });
+    let caption = match token.item {
+        Item::Time => Some("A status such as Working or Done shows in place of the time."),
+        Item::Title => Some("The title always shows"),
+        _ => None,
+    };
     // The title always shows.
-    if line != Line::Hidden && token.item != Item::Title {
+    let hide = (token.item != Item::Title).then(|| {
         let words = if token.item == Item::Spacer {
             "Remove"
         } else {
             "Hide"
         };
-        let edit = moved(Line::Hidden, usize::MAX);
-        choices.push(button(look, "row-hide".into(), words, edit));
-    }
+        let edit = Edit::Move(key.clone(), Line::Hidden, usize::MAX);
+        does(look, "row-hide", words, edit)
+    });
     row()
         .key("row-options")
+        .role("group")
+        .label(said)
         .gap(6.0)
         .flex_wrap()
-        .children(choices)
+        .items_center()
+        .child(text(said).font(TINY_MEDIUM).color(look.muted))
+        .children(forms)
+        .children(caption.map(|words| text(words).font(TINY).color(look.muted)))
+        .children(hide)
 }
 
-fn group(look: &Look, main: &Main, layout: &Layout, line: Line) -> El {
+/// The bar where the dragged item would land. It takes no room, so nothing moves.
+fn mark_bar(look: &Look, at: f32) -> El {
+    el().key("row-drop-mark")
+        .role("img")
+        .label("Drop here")
+        .absolute(at, 0.0)
+        .w(2.0)
+        .h(24.0)
+        .radius(1.0)
+        .fill(look.link)
+}
+
+/// Lets an item of the editor be dragged, and heard by the keyboard.
+fn carried(chip: El, key: &str, words: &str) -> El {
+    let (lifted, keyed) = (key.to_owned(), key.to_owned());
+    chip.drag_payload(RowItem)
+        .drag_preview_label(words)
+        .drag_threshold(SLOP)
+        .click_slop(SLOP)
+        .on_payload_drag_start(move |app: &mut App, _, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.lift_row_item(&lifted);
+            }
+        })
+        .on_payload_drag_end(|app: &mut App, _, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.end_row_item();
+            }
+        })
+        .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            if event.key == Key::Escape {
+                let main = app.main_mut();
+                return main.is_some_and(Main::close_row_options);
+            }
+            if event.mods != Mods::NONE {
+                return false;
+            }
+            let Some(held) = app.key_row_item(&keyed, &event.key) else {
+                return false;
+            };
+            if let Some(key) = held {
+                hold(tx, &key);
+            }
+            true
+        })
+}
+
+/// The keyboard goes with an item to where it went.
+fn hold(tx: &mut Tx, key: &str) {
+    tx.focus_when_shown(format!("row-item:{key}"), true);
+}
+
+/// What a place of the editor hears of a drag: `at` says where, from the pointer's place over it.
+fn takes(place: El, at: impl Fn(PointerEvent) -> (Line, usize) + Clone + 'static) -> El {
+    let over = at.clone();
+    place
+        .on_payload_hover(move |app: &mut App, hover: &PayloadHover, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.aim_row_item(hover.point().map(&over));
+            }
+        })
+        .on_payload_drop_as(move |app: &mut App, _: &RowItem, point, _: &mut Tx| {
+            let (line, index) = at(point);
+            app.drop_row_item(line, index);
+        })
+}
+
+fn chip_words(token: Token) -> String {
+    let said = token.item.label();
+    match token.form {
+        Some(Form::Compact) => format!("{said}, icon only"),
+        Some(Form::Wrap) => format!("{said}, two lines"),
+        _ => said.to_owned(),
+    }
+}
+
+/// The items of a line as chips, with the bar of a drop among them.
+fn chips(look: &Look, main: &Main, layout: &Layout, line: Line) -> Vec<El> {
     let picked = main.row_editor_picked();
-    let tokens = layout.line(line);
-    let chips = tokens.iter().map(|token| {
+    let dragged = main.row_editor_carried();
+    let mark = main.row_editor_mark().filter(|mark| mark.0 == line);
+    let mark = mark.map(|mark| mark.1).filter(|_| line != Line::Hidden);
+    let mut others = 0;
+    let mut drawn: Vec<El> = Vec::new();
+    for token in layout.line(line) {
         let key = token.key();
+        let lifted = dragged == Some(key.as_str());
+        let before = others;
+        others += usize::from(!lifted);
         let on = picked == Some(key.as_str());
-        let said = token.item.label();
-        let words = match token.form {
-            Some(Form::Compact) => format!("{said}, icon only"),
-            Some(Form::Wrap) => format!("{said}, two lines"),
-            _ => said.to_owned(),
-        };
+        let words = chip_words(*token);
+        let verb = if line == Line::Hidden { "Add" } else { "Move" };
         let pressed = key.clone();
-        row()
-            .key(format!("row-item:{key}"))
-            .role("button")
-            .focusable(true)
-            .label(words.clone())
-            .checked(on)
-            .h(24.0)
-            .px(8.0)
-            .items_center()
-            .radius(6.0)
-            .border(1.0, if on { look.title } else { look.line })
-            .hover_fill(look.hover)
-            .child(text(words).font(TINY).color(look.title))
-            .on_press(move |app: &mut App| {
+        let chip = button(look, &format!("row-item:{key}"), &words)
+            .label(format!("{verb} {}", token.item.label()))
+            .border(1.0, if on { look.title } else { look.line });
+        let chip = if line == Line::Hidden {
+            chip.on_press(move |app: &mut App, tx: &mut Tx| {
+                let held = app.place_row_item(&pressed, Line::Bottom, usize::MAX);
+                if let Some(key) = held {
+                    hold(tx, &key);
+                }
+            })
+        } else {
+            chip.checked(on).on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.pick_row_item(&pressed);
                 }
             })
-    });
-    let open = tokens
+        };
+        let chip = carried(chip, &key, &words);
+        let chip = if lifted { chip.opacity(0.4) } else { chip };
+        // The shelf takes a drop as one place.
+        let chip = if line == Line::Hidden {
+            chip
+        } else {
+            takes(chip, move |point| {
+                let after = !lifted && point.x > point.w / 2.0;
+                (line, before + usize::from(after))
+            })
+        };
+        let bar = (mark == Some(before) && !lifted).then(|| mark_bar(look, -4.0));
+        drawn.push(
+            el().key(format!("row-slot:{key}"))
+                .children(bar)
+                .child(chip),
+        );
+    }
+    if mark == Some(others) {
+        drawn.push(el().key("row-end").h(24.0).child(mark_bar(look, -2.0)));
+    }
+    drawn
+}
+
+/// One line of the card being arranged.
+fn group(look: &Look, main: &Main, layout: &Layout, line: Line) -> El {
+    let picked = main.row_editor_picked();
+    let dragged = main.row_editor_carried();
+    let open = layout
+        .line(line)
         .iter()
-        .enumerate()
-        .find(|(_, token)| picked == Some(token.key().as_str()))
-        .map(|(index, token)| options(look, layout, line, index, *token));
-    let spacer = (line != Line::Hidden).then(|| {
-        let words = format!("Add spacer to {} line", name(line).to_lowercase());
-        let id = format!("row-spacer-{}", line.wire());
-        button(look, id, "Add spacer", Edit::Spacer(line)).label(words)
-    });
-    col()
+        .find(|token| picked == Some(token.key().as_str()))
+        .map(|token| options(look, *token));
+    let aimed = main.row_editor_mark().is_some_and(|mark| mark.0 == line);
+    let others = { layout.line(line).iter() }
+        .filter(|token| dragged != Some(token.key().as_str()))
+        .count();
+    let group = col()
         .key(format!("row-line-{}", line.wire()))
         .role("group")
-        .label(format!("{} line", name(line)))
+        .label(format!("{} line", line_name(line)))
+        .px(8.0)
+        .py(6.0)
         .gap(6.0)
-        .child(text(name(line)).font(TINY_MEDIUM).color(look.muted))
-        .child(row().gap(6.0).flex_wrap().children(chips).children(spacer))
-        .children(open)
+        .radius(6.0)
+        .border(1.0, if aimed { look.link } else { look.line })
+        .child(text(line_name(line)).font(TINY_MEDIUM).color(look.muted))
+        .child(
+            row()
+                .gap(6.0)
+                .min_h(24.0)
+                .flex_wrap()
+                .children(chips(look, main, layout, line)),
+        )
+        .children(open);
+    takes(group, move |_| (line, others))
+}
+
+/// The items the card does not show, and a spacer to drag in (`Shelf`).
+fn shelf(look: &Look, main: &Main, layout: &Layout) -> El {
+    let dragged = main.row_editor_carried();
+    let aimed = main
+        .row_editor_mark()
+        .is_some_and(|mark| mark.0 == Line::Hidden);
+    // What a release here would do.
+    let release = dragged.filter(|_| aimed).and_then(|key| {
+        if key == NEW_SPACER {
+            return None;
+        }
+        match layout.find(key)? {
+            (Line::Hidden, _, _) => None,
+            (_, _, token) if token.item == Item::Title => Some("The title always shows"),
+            (_, _, token) if token.item == Item::Spacer => Some("Release to remove"),
+            _ => Some("Release to hide"),
+        }
+    });
+    let spacer = button(look, &format!("row-item:{NEW_SPACER}"), "Spacer")
+        .label("Add Spacer")
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            if let Some(key) = app.add_row_spacer(Line::Bottom, usize::MAX) {
+                hold(tx, &key);
+            }
+        });
+    let spacer = carried(spacer, NEW_SPACER, "Spacer");
+    let caption = |words: &str| text(words.to_owned()).font(TINY).color(look.muted);
+    col()
+        .key("row-line-hidden")
+        .role("group")
+        .label("Hidden line")
+        .px(8.0)
+        .py(6.0)
+        .gap(6.0)
+        .radius(6.0)
+        .border(
+            1.0,
+            if release.is_some() {
+                look.link
+            } else {
+                look.line
+            },
+        )
+        .child(text("Hidden").font(TINY_MEDIUM).color(look.muted))
+        .child(
+            row()
+                .gap(6.0)
+                .items_center()
+                .flex_wrap()
+                .children(chips(look, main, layout, Line::Hidden))
+                .child(spacer)
+                .child(caption(release.unwrap_or("Drag off the card to hide"))),
+        )
+        .children(
+            (layout.hides(Item::Time))
+                .then(|| caption("Status stays at the end of the top line while time is hidden.")),
+        )
+}
+
+fn editor(look: &Look, main: &Main, layout: &Layout) -> El {
+    let kept = layout.keep[0];
+    let same = switch(look, kept)
+        .key("row-same-height")
+        .focusable(true)
+        .label("Same height for every card")
+        .on_press(move |app: &mut App| app.edit_rows(&Edit::Keep(!kept)));
+    let reset = does(look, "row-reset", "Reset", Edit::Reset).disabled(layout.is_default());
+    let said = main.row_editor_said();
+    let said = el().key("row-said").role("status").label(said.to_owned());
+    let lines = col()
+        .key("row-card")
+        .children(Line::SHOWN.map(|line| group(look, main, layout, line)));
+    let editor = col()
+        .key("row-editor")
+        .px(16.0)
+        .py(10.0)
+        .gap(10.0)
+        .child(
+            text("Drag items to move them. Click one for options.")
+                .font(SMALL)
+                .color(look.muted),
+        )
+        .child(lines)
+        .child(shelf(look, main, layout))
+        .child(
+            row()
+                .gap(8.0)
+                .items_center()
+                .child(same)
+                .child(
+                    text("Same height for every card")
+                        .font(SMALL)
+                        .color(look.title),
+                )
+                .child(el().grow(1.0))
+                .child(reset),
+        )
+        .child(said);
+    // Off the card is where an item is hidden.
+    takes(editor, |_| (Line::Hidden, usize::MAX))
 }
 
 /// "Sidebar thread rows" of the Appearance settings (`SidebarRowLayoutRow`).
@@ -387,26 +602,7 @@ pub(crate) fn settings(look: &Look, main: &Main) -> El {
         reset,
         vec![customize],
     );
-    let editor = open.then(|| {
-        let kept = layout.keep[0];
-        let same = switch(look, kept)
-            .key("row-same-height")
-            .focusable(true)
-            .label("Same height for every card")
-            .on_press(move |app: &mut App| app.edit_rows(&Edit::Keep(!kept)));
-        col()
-            .px(16.0)
-            .py(10.0)
-            .gap(14.0)
-            .children(Line::ALL.map(|line| group(look, main, &layout, line)))
-            .child(
-                row().gap(8.0).items_center().child(same).child(
-                    text("Same height for every card")
-                        .font(SMALL)
-                        .color(look.title),
-                ),
-            )
-    });
+    let editor = open.then(|| editor(look, main, &layout));
     col()
         .key("appearance-rows")
         .gap(10.0)

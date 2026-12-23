@@ -169,7 +169,10 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Links => col()
             .gap(12.0)
             .child(crate::linking_view::page(look, main, app.now))
-            .children(crate::spread_view::settings(app, look)),
+            .children(crate::spread_view::settings(app, look))
+            .children(crate::pull_sharing_view::settings(
+                app, look, main, &mut layer,
+            )),
     };
     let problem = main.settings_problem().map(|words| {
         col().key("settings-problem").px(24.0).pb(8.0).child(

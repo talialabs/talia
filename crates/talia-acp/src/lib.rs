@@ -29,6 +29,7 @@ pub mod runtime;
 mod servers;
 pub use servers::remember_program;
 pub mod session;
+pub mod terminals;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub mod update;

@@ -142,6 +142,7 @@ impl DriverFactory for Driver {
             snapshots: self.snapshots.clone(),
             clock: Arc::clone(&self.host().env.clock),
             hermes: Default::default(),
+            devin: Default::default(),
         };
         let host = self.host().clone();
         let adapter = AcpAdapter::new(instance.clone(), Arc::new(flavor), host);

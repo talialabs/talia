@@ -4,13 +4,23 @@
 use std::collections::BTreeSet;
 
 use serde_json::json;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::details_card::repositories::{
-    self, Folder, Pinned, READ_FOLDERS, Repository, VISIBLE,
+    self, ADD_WORKTREE, Folder, Pinned, READ_FOLDERS, Repository, TaskFolder, VISIBLE,
 };
 use talia_native_client::{Call, Follow, News};
 
 use super::{Checkout, STATUS, checkout_news, refusal_words};
 use crate::app::Main;
+use crate::app::notices::Notice;
+
+/// The task folder of the open thread's worktree.
+pub(super) struct Known {
+    /// The worktree it was asked for.
+    cwd: String,
+    /// None until the server has answered, and for a worktree that is a single checkout.
+    folder: Option<TaskFolder>,
+}
 
 /// The list of the repositories that can be added to a thread.
 pub(super) struct Picker {
@@ -33,16 +43,28 @@ impl Main {
         let changed = repositories::changed(&thread.rewind.scopes, &thread.rewind.marks, cwd);
         let pinned = self.commits.pinned.get(&thread.id);
         let pinned = pinned.map(Vec::as_slice).unwrap_or_default();
-        repositories::sections(changed, pinned, cwd, self.reaches_tracked())
+        let task = self.task_folder();
+        repositories::sections(changed, pinned, cwd, task, self.reaches_tracked())
     }
 
-    /// The thread changes tracked folders where they are. One in a worktree of its own does not
-    /// reach the project's repositories.
+    /// The task folder of the open thread, when its worktree is one.
+    #[must_use]
+    pub fn task_folder(&self) -> Option<&TaskFolder> {
+        let row = self.thread_row().filter(|row| row.worktree)?;
+        let known = self.commits.task.as_ref()?;
+        known.folder.as_ref().filter(|_| known.cwd == row.cwd)
+    }
+
+    /// The thread changes tracked folders where they are, or worktrees of them in its task
+    /// folder. A worktree that is a single checkout reaches none of the project's repositories.
     #[must_use]
     pub(crate) fn reaches_tracked(&self) -> bool {
-        let Some(row) = self.thread_row().filter(|row| !row.worktree) else {
+        let Some(row) = self.thread_row() else {
             return false;
         };
+        if row.worktree {
+            return self.task_folder().is_some();
+        }
         let mut projects = self.view.shell.projects.iter();
         projects.any(|one| one.id == row.project_id && one.tracks_folders)
     }
@@ -50,7 +72,16 @@ impl Main {
     /// The card has "Other repositories..." under its list.
     #[must_use]
     pub fn offers_repositories(&self) -> bool {
-        self.card_shows("repositories") && self.reaches_tracked() && self.card_may(READ_FOLDERS)
+        self.card_shows("repositories")
+            && self.reaches_tracked()
+            && self.card_may(READ_FOLDERS)
+            && (self.task_folder().is_none() || self.card_may(ADD_WORKTREE))
+    }
+
+    /// The repository a worktree is being made of, for whichever thread asked.
+    #[must_use]
+    pub fn adding_worktree(&self) -> Option<&str> {
+        self.commits.adding.as_deref()
     }
 
     #[must_use]
@@ -62,7 +93,7 @@ impl Main {
     pub fn toggle_repository_picker(&mut self) {
         let open = self.repository_picker_open();
         self.close_git_menus();
-        if open || !self.offers_repositories() {
+        if open || !self.offers_repositories() || self.adding_worktree().is_some() {
             return;
         }
         let Some(row) = self.thread_row() else { return };
@@ -91,9 +122,90 @@ impl Main {
         let folders = self.commits.picker.as_ref()?.folders.as_ref()?;
         let cwd = self.thread_row().map(|row| row.cwd.as_str());
         Some(match folders {
-            Ok(folders) => Ok(repositories::pinnable(folders, &self.repositories(), cwd)),
+            Ok(folders) => Ok(match self.task_folder() {
+                Some(task) => repositories::addable(folders, task),
+                None => repositories::pinnable(folders, &self.repositories(), cwd),
+            }),
             Err(why) => Err(why),
         })
+    }
+
+    /// Takes one from the list: a thread with a task folder gets a worktree of it there, another
+    /// only lists it.
+    pub fn pick_repository(&mut self, repository: Pinned) {
+        if self.task_folder().is_some() {
+            self.add_worktree(repository);
+        } else {
+            self.pin_repository(repository);
+        }
+    }
+
+    /// Asks the server for a worktree of one more repository in the thread's task folder. No
+    /// question first, as the web app; asked once, also when the answer is lost.
+    fn add_worktree(&mut self, repository: Pinned) {
+        self.commits.picker = None;
+        if self.commits.adding.is_some() || !self.offers_repositories() {
+            return;
+        }
+        let Some(row) = self.thread_row() else { return };
+        let (thread, cwd) = (row.id.clone(), row.cwd.clone());
+        let payload = json!({"threadId": thread, "repositoryPath": repository.path});
+        self.commits.adding = Some(repository.name.clone());
+        let call = Call::change("workspace.addTaskFolderRepository", payload);
+        self.call(call, move |main, answer| {
+            main.commits.adding = None;
+            match answer {
+                Ok(answer) => {
+                    // The answer is the folder as it is now.
+                    let answer = json!({ "taskFolder": answer });
+                    let known = main.commits.task.as_mut();
+                    if let Some(known) = known.filter(|known| known.cwd == cwd) {
+                        known.folder = repositories::task_folder(&answer);
+                        main.commits.expanded = Some(thread);
+                        main.follow_repositories();
+                    }
+                }
+                Err(refusal) => {
+                    let title = format!("Could not add {}", repository.name);
+                    main.notify(Notice::error(title).text(refusal_words(&refusal)));
+                }
+            }
+        });
+    }
+
+    /// Asks which task folder the open thread's worktree is, once for each worktree and
+    /// connection.
+    fn follow_task_folder(&mut self) {
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
+            self.commits.task = None;
+            return;
+        }
+        let row = self.thread_row().filter(|row| row.worktree);
+        let wanted = row.filter(|_| !self.details_hidden && self.card_shows("repositories"));
+        let Some(cwd) = wanted.map(|row| row.cwd.clone()) else {
+            return;
+        };
+        if self.commits.task.as_ref().is_some_and(|one| one.cwd == cwd) {
+            return;
+        }
+        self.commits.task = Some(Known {
+            cwd: cwd.clone(),
+            folder: None,
+        });
+        let call = Call::read("workspace.taskFolder", json!({ "worktreePath": cwd }));
+        self.call(call, move |main, answer| {
+            let known = main.commits.task.as_mut();
+            let Some(known) = known.filter(|known| known.cwd == cwd) else {
+                return;
+            };
+            known.folder = answer
+                .ok()
+                .and_then(|answer| repositories::task_folder(&answer));
+            if known.folder.is_some() {
+                main.ask_what_is_allowed();
+                main.follow_repositories();
+            }
+        });
     }
 
     /// Adds a repository to the thread's list. Nothing is asked of the server: the list is the
@@ -167,6 +279,7 @@ impl Main {
 
     /// Follows the status of each repository that is drawn. Called whenever the view changes.
     pub(crate) fn follow_repositories(&mut self) {
+        self.follow_task_folder();
         let thread = self.thread_id().map(str::to_owned);
         if self.commits.others_thread != thread {
             self.commits.others_thread = thread;
