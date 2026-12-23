@@ -1266,8 +1266,19 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   by its value when the list changes elsewhere. Unlike the web app, the dialog
   has no variables for a local program (they are added on its card: the rows are
   tied to the card), no field of a card shows a lock of the policy's
-  `lockedInstanceFields`, and there are no agents' icons and no list of their
-  sessions.
+  `lockedInstanceFields`, and there is no list of their sessions.
+- An agent of the registry has its own icon wherever a provider has its sign
+  (the registry's list and the picked agent, the providers' settings, the model
+  picker and the composer, the @ menu's models, the sidebar, the command
+  palette, the card at a glance), in the colour of the text around it. The
+  general sign stays while it is not here or cannot be drawn
+  (`client/src/acp_registry.rs` for the address, compared with the web app's
+  code; `app/favicons.rs`, `agent_sign.rs`). The app fetches it itself, as the
+  web app does, since the server only names it: https on the registry's host
+  alone, no redirect, no cookie or token, 512 KiB at most, and only once a sign
+  is drawn. Unlike the web app, one that failed is asked again at the next start
+  and not before, and one over 24 KiB is not kept on the device. Rows of
+  subagents and of a thread's forks keep the general sign.
 - Install and update are under "Installing an agent's program". Not built here:
   per-project overrides.
 

@@ -23,6 +23,7 @@ mod acp_registry_view;
 pub mod actions;
 pub mod actions_scenes;
 pub mod add_project;
+mod agent_sign;
 mod alerts_scenes;
 mod alerts_view;
 mod answer;

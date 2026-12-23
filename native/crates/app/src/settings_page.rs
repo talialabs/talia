@@ -8,6 +8,7 @@ use talia_native_client::settings::{self, Appearance, Provider, Tone};
 use talia_native_client::wire::ModelSelection;
 
 use crate::access_view;
+use crate::agent_sign;
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
 use crate::appearance_view;
@@ -671,10 +672,12 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             .gap(10.0)
             .items_center()
             .child(
-                icon(sign(&one.driver), 16.0).color(if one.driver == "claudeAgent" {
-                    look.claude
-                } else {
-                    look.muted
+                agent_sign::of(look, main, &one.instance, 16.0, look.muted).unwrap_or_else(|| {
+                    icon(sign(&one.driver), 16.0).color(if one.driver == "claudeAgent" {
+                        look.claude
+                    } else {
+                        look.muted
+                    })
                 }),
             )
             .child(
@@ -815,7 +818,10 @@ fn detail(look: &Look, main: &Main, one: &Provider) -> El {
                 .h(24.0)
                 .gap(8.0)
                 .items_center()
-                .child(icon(sign(&one.driver), 16.0).color(look.muted))
+                .child(
+                    agent_sign::of(look, main, &one.instance, 16.0, look.muted)
+                        .unwrap_or_else(|| icon(sign(&one.driver), 16.0).color(look.muted)),
+                )
                 .child(
                     text(one.name.clone())
                         .font(TITLE)
@@ -917,6 +923,9 @@ pub(crate) fn picked(id: &str, current: Option<&ModelSelection>) -> Option<Model
 
 /// The sign of the provider a model is of.
 pub(crate) fn model_sign(look: &Look, main: &Main, instance: &str) -> El {
+    if let Some(own) = agent_sign::of(look, main, instance, 14.0, look.muted) {
+        return own;
+    }
     let all = settings::providers(main.server_config());
     let driver = all
         .iter()

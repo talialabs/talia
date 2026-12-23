@@ -1342,6 +1342,14 @@ fn answer_command(action: Action, id: &str) -> Option<(Value, Origin)> {
     })
 }
 
+/// What the web gave, or the refusal that stands for all that can go wrong there.
+fn taken(got: Result<Vec<u8>, HttpError>) -> Result<Arc<[u8]>, Refusal> {
+    got.map(Arc::from).map_err(|error| Refusal {
+        tag: String::new(),
+        text: error.to_string(),
+    })
+}
+
 async fn fetch(keys: &Keys, source: Source, decode: Decoder) -> Result<File, Refusal> {
     let bytes: Arc<[u8]> = match source {
         Source::File(bytes) => bytes,
@@ -1352,15 +1360,8 @@ async fn fetch(keys: &Keys, source: Source, decode: Decoder) -> Result<File, Ref
             Arc::default()
         }
         // As a browser's broken picture, whatever went wrong: it is not asked again by itself.
-        Source::Web(address) => match http::foreign(&address, keys.trust()).await {
-            Ok(bytes) => bytes.into(),
-            Err(error) => {
-                return Err(Refusal {
-                    tag: String::new(),
-                    text: error.to_string(),
-                });
-            }
-        },
+        Source::Web(address) => taken(http::foreign(&address, keys.trust()).await)?,
+        Source::AgentIcon(address) => taken(http::agent_icon(&address, keys.trust()).await)?,
         Source::Own(path) => match http::own_file(keys, &path).await {
             Ok(bytes) => bytes.into(),
             Err(error) => return Err(calls::not_reached(&error.to_string())),

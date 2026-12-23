@@ -13,7 +13,9 @@ use crate::app::threads::Menu;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::project_setup_view::icon;
-use crate::{browse_view, composer, find_view, icons, navigate_view, surfaces, tabs_view};
+use crate::{
+    agent_sign, browse_view, composer, find_view, icons, navigate_view, surfaces, tabs_view,
+};
 
 pub(crate) const FIELD: &str = "palette-input";
 const WIDTH: f32 = 576.0;
@@ -362,15 +364,17 @@ fn drawn(look: &Look, sign: &'static Icon) -> El {
 }
 
 /// The provider's mark, as on the sidebar's rows.
-pub(crate) fn mark(look: &Look, provider: &str) -> El {
+pub(crate) fn mark(look: &Look, main: &Main, provider: &str) -> El {
+    let drawn = el().size(16.0, 16.0).center();
+    if let Some(own) = agent_sign::of(look, main, provider, 14.0, look.muted) {
+        return drawn.child(own);
+    }
     let (sign, ink) = if provider == "claudeAgent" {
         (&icons::CLAUDE, look.claude)
     } else {
         (&icons::AGENT, look.muted)
     };
-    el().size(16.0, 16.0)
-        .center()
-        .child(icon(sign, 14.0).color(ink))
+    drawn.child(icon(sign, 14.0).color(ink))
 }
 
 fn title(look: &Look, entry: &Entry) -> El {
@@ -461,7 +465,7 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
             branch,
             time: when,
         } => line
-            .child(mark(look, provider))
+            .child(mark(look, main, provider))
             .child(
                 grow()
                     .child(title(look, entry))
