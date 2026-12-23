@@ -585,6 +585,8 @@ fn fold_of(
         .map_or(last, |(_, &at)| at);
     let end_of = |item: &Item| match (&item.kind, item.status) {
         (Kind::Assistant { .. }, _) => item.completed.max(item.started),
+        // A step that was cut off ends when it was cut off; a card counts from when it came.
+        (Kind::Stopped(_) | Kind::Agent(_), _) => created(item),
         (_, Status::Cancelled) => item.completed.max(item.started),
         _ => created(item),
     };
@@ -768,5 +770,85 @@ pub(super) fn rows(
             continue;
         }
         rows.push(Row::Item(Arc::clone(&shown[at])));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::super::rows_folded;
+    use super::*;
+    use crate::thread::ThreadFold;
+
+    fn thread(case: &Value) -> ThreadView {
+        let items = case["items"].as_array().unwrap();
+        let visible: Vec<Value> = items
+            .iter()
+            .enumerate()
+            .map(|(position, item)| {
+                json!({"position": position, "visibility": "local", "sourceThreadId": "t",
+                    "sourceItemId": item["id"], "item": item})
+            })
+            .collect();
+        let snapshot = json!({"kind": "snapshot", "snapshotSequence": 1, "projection": {
+            "runs": case["runs"], "turnItems": items, "visibleTurnItems": visible}});
+        let mut fold = ThreadFold::new("t");
+        fold.apply(serde_json::from_value(snapshot).unwrap())
+            .unwrap();
+        fold.view()
+    }
+
+    /// As `turn_fold.mjs` writes the web app's rows.
+    fn told(rows: &[Row]) -> Vec<Value> {
+        rows.iter()
+            .filter_map(|row| match row {
+                Row::Item(item) | Row::Answer(item) | Row::Member(item) => Some(json!(item.id)),
+                Row::Fold {
+                    key,
+                    label,
+                    open,
+                    diff,
+                    turn: Some(end),
+                } => Some(json!({
+                    "fold": key.trim_start_matches("turn-fold:"),
+                    "label": label,
+                    "ending": format!("{:?}", end.ending).to_lowercase(),
+                    "open": open,
+                    "foldable": end.foldable,
+                    "woken": end.woken.is_some(),
+                    "said": end.said,
+                    "diff": diff.map(|(added, removed)| [added, removed]),
+                })),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_turns_work_folds_as_the_web_app_folds_it() {
+        let cases: Vec<Value> = serde_json::from_str(include_str!(
+            "../../tests/upstream/expected/turn_fold.json"
+        ))
+        .unwrap();
+        for case in &cases {
+            let view = thread(case);
+            // Every group of steps is open, so that each step has a row.
+            let groups = { view.items.iter() }.map(|item| format!("group:{}", item.id));
+            let mut open: HashSet<String> = groups.collect();
+            for (word, pressed) in [("rows", false), ("pressed", true)] {
+                if pressed {
+                    let runs = view.runs.iter().map(|run| key_of(&run.id));
+                    open.extend(runs);
+                }
+                let rows = rows_folded(&view, &open, false, &HashSet::new(), Calls::All, true);
+                assert_eq!(
+                    json!(told(&rows)),
+                    case[word],
+                    "{}: {word}",
+                    case["name"].as_str().unwrap()
+                );
+            }
+        }
     }
 }

@@ -1,0 +1,355 @@
+// Writes expected/turn_fold.json: the rows the web app makes of made-up threads with "Fold each
+// turn's work" on (`deriveMessagesTimelineRows` with `turnWorkFold`), closed and with every turn's
+// fold pressed once, run from its own code. Needs `. scripts/upstream-env.sh`, then
+// `node turn_fold.mjs`.
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, symlinkSync, mkdirSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { WEB, withPackages } from "./web.mjs";
+
+const upstream = process.env.TALIA_UPSTREAM;
+const esbuildAt = readdirSync(join(upstream, "node_modules/.pnpm")).find((name) => name.startsWith("esbuild@"));
+const esbuild = createRequire(import.meta.url)(
+  join(upstream, "node_modules/.pnpm", esbuildAt, "node_modules/esbuild"),
+);
+
+const at = (seconds) => new Date(Date.UTC(2026, 11, 21, 9, 0, 0) + seconds * 1000).toISOString();
+
+// --- the made-up threads -------------------------------------------------------------------------
+
+const item = (type, id, run, second, rest = {}) => ({
+  id,
+  threadId: "t",
+  type,
+  runId: run,
+  nodeId: null,
+  ordinal: second,
+  status: "completed",
+  title: null,
+  startedAt: at(second),
+  completedAt: at(second + 2),
+  updatedAt: at(second + 2),
+  ...rest,
+});
+const user = (id, run, second, intent = "turn_start") =>
+  item("user_message", id, run, second, {
+    messageId: id,
+    text: "Please look at the garden plan.",
+    inputIntent: intent,
+    createdBy: "user",
+    creationSource: "web",
+    attachments: [],
+    completedAt: at(second),
+    updatedAt: at(second),
+  });
+const said = (id, run, second, text = "The beds are laid out.") =>
+  item("assistant_message", id, run, second, { messageId: id, text, streaming: false });
+const thought = (id, run, second) => item("reasoning", id, run, second, { text: "Which bed first?", streaming: false });
+const command = (id, run, second, rest = {}) =>
+  item("command_execution", id, run, second, { input: "ls beds", output: "north south", exitCode: 0, ...rest });
+const edit = (id, run, second) =>
+  item("file_change", id, run, second, { fileName: "plan.md", additions: 4, deletions: 1, changes: [] });
+const tool = (id, run, second, toolName) =>
+  item("dynamic_tool", id, run, second, { toolName, input: {}, output: "ok" });
+const stopped = (id, run, second) =>
+  item("run_interrupt_result", id, run, second, { message: "Stopped", status: "interrupted" });
+const error = (id, run, second, failure) =>
+  item("error", id, run, second, { status: "failed", failure, parentItemId: null });
+const notice = (id, run, second, level = "warning") =>
+  item("system_notice", id, run, second, { message: "The cache is cold.", level });
+const compaction = (id, run, second) => item("compaction", id, run, second, {});
+const subagent = (id, run, second, status) =>
+  item("subagent", id, run, second, {
+    status,
+    subagentId: id,
+    childThreadId: `child-${id}`,
+    providerTurnId: "p1",
+    prompt: "Count the seeds.",
+    result: status === "completed" ? "Twelve." : null,
+    ...(status === "completed" ? {} : { completedAt: null }),
+  });
+const wake = (id, run, second) =>
+  item("notification", id, run, second, {
+    source: { kind: "command", itemIds: [] },
+    outcome: "completed",
+    summary: "The watering script finished",
+    detail: null,
+  });
+
+const run = (id, ordinal, from, to, status = "completed") => ({
+  id,
+  ordinal,
+  status,
+  userMessageId: null,
+  requestedAt: at(from),
+  startedAt: at(from),
+  completedAt: to === null ? null : at(to),
+});
+
+const LONG =
+  "The north bed gets the tomatoes and the south bed gets the beans, because the north bed keeps " +
+  "its warmth longer into the evening and the beans do not mind the shade of the old wall.";
+
+const CASES = [
+  {
+    name: "finished",
+    runs: [run("r1", 1, 0, 40), run("r2", 2, 100, 175)],
+    items: [
+      user("u1", "r1", 0),
+      thought("th1", "r1", 3),
+      command("c1", "r1", 6),
+      said("n1", "r1", 10, "Let me check the other bed."),
+      command("c2", "r1", 14),
+      edit("e1", "r1", 20),
+      said("a1", "r1", 30),
+      user("u2", "r2", 100),
+      command("c3", "r2", 104),
+      said("a2", "r2", 170),
+    ],
+  },
+  {
+    name: "a bare answer",
+    runs: [run("r1", 1, 0, 6)],
+    items: [user("u1", "r1", 0), said("a1", "r1", 4)],
+  },
+  {
+    name: "stopped",
+    runs: [run("r1", 1, 0, 80, "interrupted")],
+    items: [user("u1", "r1", 0), command("c1", "r1", 4), said("n1", "r1", 9), command("c2", "r1", 30), stopped("s1", "r1", 75)],
+  },
+  {
+    name: "stopped before another turn",
+    runs: [run("r1", 1, 0, 80, "interrupted"), run("r2", 2, 100, 120)],
+    items: [user("u1", "r1", 0), command("c1", "r1", 4), stopped("s1", "r1", 75), user("u2", "r2", 100), said("a2", "r2", 110)],
+  },
+  {
+    name: "failed",
+    runs: [run("r1", 1, 0, 50, "failed")],
+    items: [
+      user("u1", "r1", 0),
+      said("n1", "r1", 3),
+      command("c1", "r1", 8, { exitCode: 1, status: "failed" }),
+      notice("w1", "r1", 20),
+      error("x1", "r1", 40, { class: "provider_error", message: "The provider closed the connection." }),
+    ],
+  },
+  {
+    name: "usage limit",
+    runs: [run("r1", 1, 0, 50, "failed")],
+    items: [
+      user("u1", "r1", 0),
+      command("c1", "r1", 8),
+      error("x1", "r1", 40, { class: "usage_limit", message: "Out of tokens.", resetAt: at(7200) }),
+    ],
+  },
+  {
+    name: "steered twice",
+    runs: [run("r1", 1, 0, 200)],
+    items: [
+      user("u1", "r1", 0),
+      command("c1", "r1", 4),
+      said("n1", "r1", 9, LONG),
+      user("u2", "r1", 20, "steer"),
+      command("c2", "r1", 25),
+      said("n2", "r1", 40, "Let me look at the wall."),
+      command("c3", "r1", 45),
+      user("u3", "r1", 60, "steer"),
+      command("c4", "r1", 65),
+      said("a1", "r1", 190),
+    ],
+  },
+  {
+    name: "a sign-off after the answer",
+    runs: [run("r1", 1, 0, 100)],
+    items: [
+      user("u1", "r1", 0),
+      command("c1", "r1", 4),
+      said("n1", "r1", 9, LONG.repeat(2)),
+      tool("d1", "r1", 20, "mcp__t3__watch_pull_request"),
+      said("a1", "r1", 90, "Done."),
+    ],
+  },
+  {
+    name: "a compaction",
+    runs: [run("r1", 1, 0, 100)],
+    items: [
+      user("u1", "r1", 0),
+      command("c1", "r1", 4),
+      compaction("k1", "r1", 20),
+      command("c2", "r1", 30),
+      compaction("k2", "r1", 40),
+      said("a1", "r1", 90),
+    ],
+  },
+  {
+    name: "a subagent at work",
+    runs: [run("r1", 1, 0, 100)],
+    items: [
+      user("u1", "r1", 0),
+      command("c1", "r1", 4),
+      subagent("g1", "r1", 8, "running"),
+      command("c2", "r1", 30),
+      said("a1", "r1", 90),
+    ],
+  },
+  {
+    name: "subagents that are done",
+    runs: [run("r1", 1, 0, 100)],
+    items: [
+      user("u1", "r1", 0),
+      subagent("g1", "r1", 8, "completed"),
+      subagent("g2", "r1", 9, "completed"),
+      said("a1", "r1", 90),
+    ],
+  },
+  {
+    name: "woken",
+    runs: [run("r1", 1, 0, 40), run("r2", 2, 100, 160)],
+    items: [
+      user("u1", "r1", 0),
+      command("c1", "r1", 4),
+      said("a1", "r1", 30),
+      wake("z1", "r2", 100),
+      command("c2", "r2", 110),
+      said("a2", "r2", 150),
+    ],
+  },
+  {
+    name: "woken in the middle",
+    runs: [run("r1", 1, 0, 100)],
+    items: [
+      user("u1", "r1", 0),
+      command("c1", "r1", 4),
+      wake("z1", "r1", 30),
+      command("c2", "r1", 40),
+      said("a1", "r1", 90),
+    ],
+  },
+];
+
+// --- the web app's rows --------------------------------------------------------------------------
+
+await withPackages(async (dir) => {
+  execFileSync("tar", ["-x", "-C", dir], {
+    input: execFileSync("git", ["-C", upstream, "archive", WEB, "apps/web/src"], { maxBuffer: 1 << 29 }),
+  });
+  const installed = join(upstream, "apps/web/node_modules");
+  const modules = join(dir, "apps/web/node_modules");
+  mkdirSync(modules, { recursive: true });
+  for (const name of readdirSync(installed)) {
+    if (name !== "@t3tools") symlinkSync(join(installed, name), join(modules, name));
+  }
+  if (!existsSync(join(modules, "@t3tools"))) symlinkSync(join(dir, "node_modules/@t3tools"), join(modules, "@t3tools"));
+  const entry = join(dir, "apps/web/entry.ts");
+  writeFileSync(
+    entry,
+    `export { deriveTimelineEntriesFromVisibleTurnItems } from "./src/session-logic";
+export { deriveMessagesTimelineRows } from "./src/components/chat/MessagesTimeline.logic";
+export * as DateTime from "effect/DateTime";
+export { initializeGT } from "gt-react";
+`,
+  );
+  const out = join(dir, "apps/web/bundle.mjs");
+  // Drawing code the logic files pull in without using it here.
+  const stubbed = {
+    name: "stubs",
+    setup(build) {
+      build.onResolve({ filter: /^@pierre\// }, (args) => ({ path: args.path, namespace: "stub" }));
+      build.onLoad({ filter: /.*/, namespace: "stub" }, () => ({
+        contents: "module.exports = new Proxy({}, { get: () => () => ({}) });",
+      }));
+    },
+  };
+  await esbuild.build({
+    plugins: [stubbed],
+    entryPoints: [entry],
+    bundle: true,
+    format: "esm",
+    platform: "node",
+    outfile: out,
+    alias: { "~": join(dir, "apps/web/src") },
+    jsx: "automatic",
+    loader: { ".css": "empty", ".svg": "text", ".png": "empty", ".wasm": "empty" },
+    define: { "import.meta.env": "{}" },
+    banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' },
+    logLevel: "error",
+  });
+  const { deriveTimelineEntriesFromVisibleTurnItems, deriveMessagesTimelineRows, DateTime, initializeGT } = await import(out);
+  // The labels are the source words, as for a person who reads English.
+  initializeGT({ defaultLocale: "en", locales: ["en"] });
+
+  const time = (value) => (value == null ? null : DateTime.makeUnsafe(value));
+  const rowsOf = (testCase, pressed) => {
+    const visibleTurnItems = testCase.items.map((one, index) => ({
+      visibility: "local",
+      sourceThreadId: "t",
+      sourceItemId: one.id,
+      position: index,
+      item: {
+        ...one,
+        startedAt: time(one.startedAt),
+        completedAt: time(one.completedAt),
+        updatedAt: time(one.updatedAt),
+      },
+    }));
+    const timelineEntries = deriveTimelineEntriesFromVisibleTurnItems({
+      visibleTurnItems,
+      optimisticMessages: [],
+    });
+    const last = testCase.runs.at(-1);
+    const rows = deriveMessagesTimelineRows({
+      timelineEntries,
+      latestRun: {
+        runId: last.id,
+        status: last.status,
+        startedAt: last.startedAt,
+        completedAt: last.completedAt,
+      },
+      isWorking: false,
+      turnDiffSummaries: [],
+      supportsConversationRollback: false,
+      toolCallVisibility: "showAll",
+      turnWorkFold: true,
+      expandedRunIds: new Set(pressed ? testCase.runs.map((one) => one.id) : []),
+      expandedWorkGroupIds: new Set(testCase.items.map((one) => `work-group:${one.id}`)),
+    });
+    return rows.flatMap((row) => {
+      switch (row.kind) {
+        case "turn-fold":
+          return [
+            {
+              fold: row.runId,
+              label: row.label,
+              ending: row.ending,
+              open: row.expanded,
+              foldable: row.foldable,
+              woken: row.wake !== undefined,
+              said: row.failureMessage ?? row.noticeMessage,
+              diff: row.diff ? [row.diff.additions, row.diff.deletions] : null,
+            },
+          ];
+        case "message":
+          return [row.message.id];
+        case "work":
+          return row.groupedEntries.map((one) => one.id);
+        case "work-toggle":
+        case "assistant-meta":
+        case "working":
+          return [];
+        default:
+          // Subagents that came together share a row there; here each has its own.
+          return row.subagents ? row.subagents.map((one) => one.item.id) : [row.id];
+      }
+    });
+  };
+
+  const cases = CASES.map((testCase) => ({
+    name: testCase.name,
+    runs: testCase.runs,
+    items: testCase.items,
+    rows: rowsOf(testCase, false),
+    pressed: rowsOf(testCase, true),
+  }));
+  writeFileSync(join(import.meta.dirname, "expected/turn_fold.json"), `${JSON.stringify(cases, null, 1)}\n`);
+});

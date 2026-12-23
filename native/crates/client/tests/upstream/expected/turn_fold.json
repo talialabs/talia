@@ -1,0 +1,1914 @@
+[
+ {
+  "name": "finished",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:40.000Z"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "completed",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:01:40.000Z",
+    "startedAt": "2026-12-21T09:01:40.000Z",
+    "completedAt": "2026-12-21T09:02:55.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "u1",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T09:00:00.000Z",
+    "messageId": "u1",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "th1",
+    "threadId": "t",
+    "type": "reasoning",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 3,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:03.000Z",
+    "completedAt": "2026-12-21T09:00:05.000Z",
+    "updatedAt": "2026-12-21T09:00:05.000Z",
+    "text": "Which bed first?",
+    "streaming": false
+   },
+   {
+    "id": "c1",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 6,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:06.000Z",
+    "completedAt": "2026-12-21T09:00:08.000Z",
+    "updatedAt": "2026-12-21T09:00:08.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "n1",
+    "threadId": "t",
+    "type": "assistant_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 10,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:10.000Z",
+    "completedAt": "2026-12-21T09:00:12.000Z",
+    "updatedAt": "2026-12-21T09:00:12.000Z",
+    "messageId": "n1",
+    "text": "Let me check the other bed.",
+    "streaming": false
+   },
+   {
+    "id": "c2",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 14,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:14.000Z",
+    "completedAt": "2026-12-21T09:00:16.000Z",
+    "updatedAt": "2026-12-21T09:00:16.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "e1",
+    "threadId": "t",
+    "type": "file_change",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 20,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:20.000Z",
+    "completedAt": "2026-12-21T09:00:22.000Z",
+    "updatedAt": "2026-12-21T09:00:22.000Z",
+    "fileName": "plan.md",
+    "additions": 4,
+    "deletions": 1,
+    "changes": []
+   },
+   {
+    "id": "a1",
+    "threadId": "t",
+    "type": "assistant_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 30,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:30.000Z",
+    "completedAt": "2026-12-21T09:00:32.000Z",
+    "updatedAt": "2026-12-21T09:00:32.000Z",
+    "messageId": "a1",
+    "text": "The beds are laid out.",
+    "streaming": false
+   },
+   {
+    "id": "u2",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r2",
+    "nodeId": null,
+    "ordinal": 100,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:01:40.000Z",
+    "completedAt": "2026-12-21T09:01:40.000Z",
+    "updatedAt": "2026-12-21T09:01:40.000Z",
+    "messageId": "u2",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "c3",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r2",
+    "nodeId": null,
+    "ordinal": 104,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:01:44.000Z",
+    "completedAt": "2026-12-21T09:01:46.000Z",
+    "updatedAt": "2026-12-21T09:01:46.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "a2",
+    "threadId": "t",
+    "type": "assistant_message",
+    "runId": "r2",
+    "nodeId": null,
+    "ordinal": 170,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:02:50.000Z",
+    "completedAt": "2026-12-21T09:02:52.000Z",
+    "updatedAt": "2026-12-21T09:02:52.000Z",
+    "messageId": "a2",
+    "text": "The beds are laid out.",
+    "streaming": false
+   }
+  ],
+  "rows": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Worked for 32s",
+    "ending": "worked",
+    "open": false,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": [
+     4,
+     1
+    ]
+   },
+   "a1",
+   "u2",
+   {
+    "fold": "r2",
+    "label": "Worked for 1m 15s",
+    "ending": "worked",
+    "open": false,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "a2"
+  ],
+  "pressed": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Worked for 32s",
+    "ending": "worked",
+    "open": true,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": [
+     4,
+     1
+    ]
+   },
+   "th1",
+   "c1",
+   "n1",
+   "c2",
+   "e1",
+   "a1",
+   "u2",
+   {
+    "fold": "r2",
+    "label": "Worked for 1m 15s",
+    "ending": "worked",
+    "open": true,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "c3",
+   "a2"
+  ]
+ },
+ {
+  "name": "a bare answer",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:06.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "u1",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T09:00:00.000Z",
+    "messageId": "u1",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "a1",
+    "threadId": "t",
+    "type": "assistant_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 4,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:04.000Z",
+    "completedAt": "2026-12-21T09:00:06.000Z",
+    "updatedAt": "2026-12-21T09:00:06.000Z",
+    "messageId": "a1",
+    "text": "The beds are laid out.",
+    "streaming": false
+   }
+  ],
+  "rows": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Worked for 6s",
+    "ending": "worked",
+    "open": false,
+    "foldable": false,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "a1"
+  ],
+  "pressed": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Worked for 6s",
+    "ending": "worked",
+    "open": true,
+    "foldable": false,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "a1"
+  ]
+ },
+ {
+  "name": "stopped",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "interrupted",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:01:20.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "u1",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T09:00:00.000Z",
+    "messageId": "u1",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "c1",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 4,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:04.000Z",
+    "completedAt": "2026-12-21T09:00:06.000Z",
+    "updatedAt": "2026-12-21T09:00:06.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "n1",
+    "threadId": "t",
+    "type": "assistant_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 9,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:09.000Z",
+    "completedAt": "2026-12-21T09:00:11.000Z",
+    "updatedAt": "2026-12-21T09:00:11.000Z",
+    "messageId": "n1",
+    "text": "The beds are laid out.",
+    "streaming": false
+   },
+   {
+    "id": "c2",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 30,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:30.000Z",
+    "completedAt": "2026-12-21T09:00:32.000Z",
+    "updatedAt": "2026-12-21T09:00:32.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "s1",
+    "threadId": "t",
+    "type": "run_interrupt_result",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 75,
+    "status": "interrupted",
+    "title": null,
+    "startedAt": "2026-12-21T09:01:15.000Z",
+    "completedAt": "2026-12-21T09:01:17.000Z",
+    "updatedAt": "2026-12-21T09:01:17.000Z",
+    "message": "Stopped"
+   }
+  ],
+  "rows": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Stopped at 1m 20s",
+    "ending": "stopped",
+    "open": false,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "n1"
+  ],
+  "pressed": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Stopped at 1m 20s",
+    "ending": "stopped",
+    "open": true,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "c1",
+   "n1",
+   "c2"
+  ]
+ },
+ {
+  "name": "stopped before another turn",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "interrupted",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:01:20.000Z"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "completed",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:01:40.000Z",
+    "startedAt": "2026-12-21T09:01:40.000Z",
+    "completedAt": "2026-12-21T09:02:00.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "u1",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T09:00:00.000Z",
+    "messageId": "u1",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "c1",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 4,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:04.000Z",
+    "completedAt": "2026-12-21T09:00:06.000Z",
+    "updatedAt": "2026-12-21T09:00:06.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "s1",
+    "threadId": "t",
+    "type": "run_interrupt_result",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 75,
+    "status": "interrupted",
+    "title": null,
+    "startedAt": "2026-12-21T09:01:15.000Z",
+    "completedAt": "2026-12-21T09:01:17.000Z",
+    "updatedAt": "2026-12-21T09:01:17.000Z",
+    "message": "Stopped"
+   },
+   {
+    "id": "u2",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r2",
+    "nodeId": null,
+    "ordinal": 100,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:01:40.000Z",
+    "completedAt": "2026-12-21T09:01:40.000Z",
+    "updatedAt": "2026-12-21T09:01:40.000Z",
+    "messageId": "u2",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "a2",
+    "threadId": "t",
+    "type": "assistant_message",
+    "runId": "r2",
+    "nodeId": null,
+    "ordinal": 110,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:01:50.000Z",
+    "completedAt": "2026-12-21T09:01:52.000Z",
+    "updatedAt": "2026-12-21T09:01:52.000Z",
+    "messageId": "a2",
+    "text": "The beds are laid out.",
+    "streaming": false
+   }
+  ],
+  "rows": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Stopped at 1m 15s",
+    "ending": "stopped",
+    "open": false,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "u2",
+   {
+    "fold": "r2",
+    "label": "Worked for 20s",
+    "ending": "worked",
+    "open": false,
+    "foldable": false,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "a2"
+  ],
+  "pressed": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Stopped at 1m 15s",
+    "ending": "stopped",
+    "open": true,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "c1",
+   "u2",
+   {
+    "fold": "r2",
+    "label": "Worked for 20s",
+    "ending": "worked",
+    "open": true,
+    "foldable": false,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "a2"
+  ]
+ },
+ {
+  "name": "failed",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "failed",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:50.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "u1",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T09:00:00.000Z",
+    "messageId": "u1",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "n1",
+    "threadId": "t",
+    "type": "assistant_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 3,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:03.000Z",
+    "completedAt": "2026-12-21T09:00:05.000Z",
+    "updatedAt": "2026-12-21T09:00:05.000Z",
+    "messageId": "n1",
+    "text": "The beds are laid out.",
+    "streaming": false
+   },
+   {
+    "id": "c1",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 8,
+    "status": "failed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:08.000Z",
+    "completedAt": "2026-12-21T09:00:10.000Z",
+    "updatedAt": "2026-12-21T09:00:10.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 1
+   },
+   {
+    "id": "w1",
+    "threadId": "t",
+    "type": "system_notice",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 20,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:20.000Z",
+    "completedAt": "2026-12-21T09:00:22.000Z",
+    "updatedAt": "2026-12-21T09:00:22.000Z",
+    "message": "The cache is cold.",
+    "level": "warning"
+   },
+   {
+    "id": "x1",
+    "threadId": "t",
+    "type": "error",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 40,
+    "status": "failed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:40.000Z",
+    "completedAt": "2026-12-21T09:00:42.000Z",
+    "updatedAt": "2026-12-21T09:00:42.000Z",
+    "failure": {
+     "class": "provider_error",
+     "message": "The provider closed the connection."
+    },
+    "parentItemId": null
+   }
+  ],
+  "rows": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Failed after 50s",
+    "ending": "failed",
+    "open": true,
+    "foldable": false,
+    "woken": false,
+    "said": "The provider closed the connection.",
+    "diff": null
+   },
+   "n1",
+   "c1"
+  ],
+  "pressed": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Failed after 50s",
+    "ending": "failed",
+    "open": false,
+    "foldable": false,
+    "woken": false,
+    "said": "The provider closed the connection.",
+    "diff": null
+   },
+   "n1",
+   "c1"
+  ]
+ },
+ {
+  "name": "usage limit",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "failed",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:50.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "u1",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T09:00:00.000Z",
+    "messageId": "u1",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "c1",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 8,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:08.000Z",
+    "completedAt": "2026-12-21T09:00:10.000Z",
+    "updatedAt": "2026-12-21T09:00:10.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "x1",
+    "threadId": "t",
+    "type": "error",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 40,
+    "status": "failed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:40.000Z",
+    "completedAt": "2026-12-21T09:00:42.000Z",
+    "updatedAt": "2026-12-21T09:00:42.000Z",
+    "failure": {
+     "class": "usage_limit",
+     "message": "Out of tokens.",
+     "resetAt": "2026-12-21T11:00:00.000Z"
+    },
+    "parentItemId": null
+   }
+  ],
+  "rows": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Limited at 50s",
+    "ending": "limited",
+    "open": true,
+    "foldable": true,
+    "woken": false,
+    "said": "Out of tokens.",
+    "diff": null
+   },
+   "c1"
+  ],
+  "pressed": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Limited at 50s",
+    "ending": "limited",
+    "open": false,
+    "foldable": true,
+    "woken": false,
+    "said": "Out of tokens.",
+    "diff": null
+   }
+  ]
+ },
+ {
+  "name": "steered twice",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:03:20.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "u1",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T09:00:00.000Z",
+    "messageId": "u1",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "c1",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 4,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:04.000Z",
+    "completedAt": "2026-12-21T09:00:06.000Z",
+    "updatedAt": "2026-12-21T09:00:06.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "n1",
+    "threadId": "t",
+    "type": "assistant_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 9,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:09.000Z",
+    "completedAt": "2026-12-21T09:00:11.000Z",
+    "updatedAt": "2026-12-21T09:00:11.000Z",
+    "messageId": "n1",
+    "text": "The north bed gets the tomatoes and the south bed gets the beans, because the north bed keeps its warmth longer into the evening and the beans do not mind the shade of the old wall.",
+    "streaming": false
+   },
+   {
+    "id": "u2",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 20,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:20.000Z",
+    "completedAt": "2026-12-21T09:00:20.000Z",
+    "updatedAt": "2026-12-21T09:00:20.000Z",
+    "messageId": "u2",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "steer",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "c2",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 25,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:25.000Z",
+    "completedAt": "2026-12-21T09:00:27.000Z",
+    "updatedAt": "2026-12-21T09:00:27.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "n2",
+    "threadId": "t",
+    "type": "assistant_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 40,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:40.000Z",
+    "completedAt": "2026-12-21T09:00:42.000Z",
+    "updatedAt": "2026-12-21T09:00:42.000Z",
+    "messageId": "n2",
+    "text": "Let me look at the wall.",
+    "streaming": false
+   },
+   {
+    "id": "c3",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 45,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:45.000Z",
+    "completedAt": "2026-12-21T09:00:47.000Z",
+    "updatedAt": "2026-12-21T09:00:47.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "u3",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 60,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:01:00.000Z",
+    "completedAt": "2026-12-21T09:01:00.000Z",
+    "updatedAt": "2026-12-21T09:01:00.000Z",
+    "messageId": "u3",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "steer",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "c4",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 65,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:01:05.000Z",
+    "completedAt": "2026-12-21T09:01:07.000Z",
+    "updatedAt": "2026-12-21T09:01:07.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "a1",
+    "threadId": "t",
+    "type": "assistant_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 190,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:03:10.000Z",
+    "completedAt": "2026-12-21T09:03:12.000Z",
+    "updatedAt": "2026-12-21T09:03:12.000Z",
+    "messageId": "a1",
+    "text": "The beds are laid out.",
+    "streaming": false
+   }
+  ],
+  "rows": [
+   "u1",
+   "n1",
+   "u2",
+   "n2",
+   "u3",
+   {
+    "fold": "r1",
+    "label": "Worked for 3m 20s",
+    "ending": "worked",
+    "open": false,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "a1"
+  ],
+  "pressed": [
+   "u1",
+   "n1",
+   "u2",
+   "n2",
+   "u3",
+   {
+    "fold": "r1",
+    "label": "Worked for 3m 20s",
+    "ending": "worked",
+    "open": true,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "c1",
+   "c2",
+   "c3",
+   "c4",
+   "a1"
+  ]
+ },
+ {
+  "name": "a sign-off after the answer",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:01:40.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "u1",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T09:00:00.000Z",
+    "messageId": "u1",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "c1",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 4,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:04.000Z",
+    "completedAt": "2026-12-21T09:00:06.000Z",
+    "updatedAt": "2026-12-21T09:00:06.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "n1",
+    "threadId": "t",
+    "type": "assistant_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 9,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:09.000Z",
+    "completedAt": "2026-12-21T09:00:11.000Z",
+    "updatedAt": "2026-12-21T09:00:11.000Z",
+    "messageId": "n1",
+    "text": "The north bed gets the tomatoes and the south bed gets the beans, because the north bed keeps its warmth longer into the evening and the beans do not mind the shade of the old wall.The north bed gets the tomatoes and the south bed gets the beans, because the north bed keeps its warmth longer into the evening and the beans do not mind the shade of the old wall.",
+    "streaming": false
+   },
+   {
+    "id": "d1",
+    "threadId": "t",
+    "type": "dynamic_tool",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 20,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:20.000Z",
+    "completedAt": "2026-12-21T09:00:22.000Z",
+    "updatedAt": "2026-12-21T09:00:22.000Z",
+    "toolName": "mcp__t3__watch_pull_request",
+    "input": {},
+    "output": "ok"
+   },
+   {
+    "id": "a1",
+    "threadId": "t",
+    "type": "assistant_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 90,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:01:30.000Z",
+    "completedAt": "2026-12-21T09:01:32.000Z",
+    "updatedAt": "2026-12-21T09:01:32.000Z",
+    "messageId": "a1",
+    "text": "Done.",
+    "streaming": false
+   }
+  ],
+  "rows": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Worked for 1m 40s",
+    "ending": "worked",
+    "open": false,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "n1",
+   "a1"
+  ],
+  "pressed": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Worked for 1m 40s",
+    "ending": "worked",
+    "open": true,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "c1",
+   "n1",
+   "d1",
+   "a1"
+  ]
+ },
+ {
+  "name": "a compaction",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:01:40.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "u1",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T09:00:00.000Z",
+    "messageId": "u1",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "c1",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 4,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:04.000Z",
+    "completedAt": "2026-12-21T09:00:06.000Z",
+    "updatedAt": "2026-12-21T09:00:06.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "k1",
+    "threadId": "t",
+    "type": "compaction",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 20,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:20.000Z",
+    "completedAt": "2026-12-21T09:00:22.000Z",
+    "updatedAt": "2026-12-21T09:00:22.000Z"
+   },
+   {
+    "id": "c2",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 30,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:30.000Z",
+    "completedAt": "2026-12-21T09:00:32.000Z",
+    "updatedAt": "2026-12-21T09:00:32.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "k2",
+    "threadId": "t",
+    "type": "compaction",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 40,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:40.000Z",
+    "completedAt": "2026-12-21T09:00:42.000Z",
+    "updatedAt": "2026-12-21T09:00:42.000Z"
+   },
+   {
+    "id": "a1",
+    "threadId": "t",
+    "type": "assistant_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 90,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:01:30.000Z",
+    "completedAt": "2026-12-21T09:01:32.000Z",
+    "updatedAt": "2026-12-21T09:01:32.000Z",
+    "messageId": "a1",
+    "text": "The beds are laid out.",
+    "streaming": false
+   }
+  ],
+  "rows": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Worked for 1m 40s",
+    "ending": "worked",
+    "open": false,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "k2",
+   "a1"
+  ],
+  "pressed": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Worked for 1m 40s",
+    "ending": "worked",
+    "open": true,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "c1",
+   "k1",
+   "c2",
+   "k2",
+   "a1"
+  ]
+ },
+ {
+  "name": "a subagent at work",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:01:40.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "u1",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T09:00:00.000Z",
+    "messageId": "u1",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "c1",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 4,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:04.000Z",
+    "completedAt": "2026-12-21T09:00:06.000Z",
+    "updatedAt": "2026-12-21T09:00:06.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "g1",
+    "threadId": "t",
+    "type": "subagent",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 8,
+    "status": "running",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:08.000Z",
+    "completedAt": null,
+    "updatedAt": "2026-12-21T09:00:10.000Z",
+    "subagentId": "g1",
+    "childThreadId": "child-g1",
+    "providerTurnId": "p1",
+    "prompt": "Count the seeds.",
+    "result": null
+   },
+   {
+    "id": "c2",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 30,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:30.000Z",
+    "completedAt": "2026-12-21T09:00:32.000Z",
+    "updatedAt": "2026-12-21T09:00:32.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "a1",
+    "threadId": "t",
+    "type": "assistant_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 90,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:01:30.000Z",
+    "completedAt": "2026-12-21T09:01:32.000Z",
+    "updatedAt": "2026-12-21T09:01:32.000Z",
+    "messageId": "a1",
+    "text": "The beds are laid out.",
+    "streaming": false
+   }
+  ],
+  "rows": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Worked for 1m 40s",
+    "ending": "worked",
+    "open": false,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "g1",
+   "a1"
+  ],
+  "pressed": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Worked for 1m 40s",
+    "ending": "worked",
+    "open": true,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "c1",
+   "g1",
+   "c2",
+   "a1"
+  ]
+ },
+ {
+  "name": "subagents that are done",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:01:40.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "u1",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T09:00:00.000Z",
+    "messageId": "u1",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "g1",
+    "threadId": "t",
+    "type": "subagent",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 8,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:08.000Z",
+    "completedAt": "2026-12-21T09:00:10.000Z",
+    "updatedAt": "2026-12-21T09:00:10.000Z",
+    "subagentId": "g1",
+    "childThreadId": "child-g1",
+    "providerTurnId": "p1",
+    "prompt": "Count the seeds.",
+    "result": "Twelve."
+   },
+   {
+    "id": "g2",
+    "threadId": "t",
+    "type": "subagent",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 9,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:09.000Z",
+    "completedAt": "2026-12-21T09:00:11.000Z",
+    "updatedAt": "2026-12-21T09:00:11.000Z",
+    "subagentId": "g2",
+    "childThreadId": "child-g2",
+    "providerTurnId": "p1",
+    "prompt": "Count the seeds.",
+    "result": "Twelve."
+   },
+   {
+    "id": "a1",
+    "threadId": "t",
+    "type": "assistant_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 90,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:01:30.000Z",
+    "completedAt": "2026-12-21T09:01:32.000Z",
+    "updatedAt": "2026-12-21T09:01:32.000Z",
+    "messageId": "a1",
+    "text": "The beds are laid out.",
+    "streaming": false
+   }
+  ],
+  "rows": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Worked for 1m 40s",
+    "ending": "worked",
+    "open": false,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "a1"
+  ],
+  "pressed": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Worked for 1m 40s",
+    "ending": "worked",
+    "open": true,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "g1",
+   "g2",
+   "a1"
+  ]
+ },
+ {
+  "name": "woken",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:40.000Z"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "completed",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:01:40.000Z",
+    "startedAt": "2026-12-21T09:01:40.000Z",
+    "completedAt": "2026-12-21T09:02:40.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "u1",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T09:00:00.000Z",
+    "messageId": "u1",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "c1",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 4,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:04.000Z",
+    "completedAt": "2026-12-21T09:00:06.000Z",
+    "updatedAt": "2026-12-21T09:00:06.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "a1",
+    "threadId": "t",
+    "type": "assistant_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 30,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:30.000Z",
+    "completedAt": "2026-12-21T09:00:32.000Z",
+    "updatedAt": "2026-12-21T09:00:32.000Z",
+    "messageId": "a1",
+    "text": "The beds are laid out.",
+    "streaming": false
+   },
+   {
+    "id": "z1",
+    "threadId": "t",
+    "type": "notification",
+    "runId": "r2",
+    "nodeId": null,
+    "ordinal": 100,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:01:40.000Z",
+    "completedAt": "2026-12-21T09:01:42.000Z",
+    "updatedAt": "2026-12-21T09:01:42.000Z",
+    "source": {
+     "kind": "command",
+     "itemIds": []
+    },
+    "outcome": "completed",
+    "summary": "The watering script finished",
+    "detail": null
+   },
+   {
+    "id": "c2",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r2",
+    "nodeId": null,
+    "ordinal": 110,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:01:50.000Z",
+    "completedAt": "2026-12-21T09:01:52.000Z",
+    "updatedAt": "2026-12-21T09:01:52.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "a2",
+    "threadId": "t",
+    "type": "assistant_message",
+    "runId": "r2",
+    "nodeId": null,
+    "ordinal": 150,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:02:30.000Z",
+    "completedAt": "2026-12-21T09:02:32.000Z",
+    "updatedAt": "2026-12-21T09:02:32.000Z",
+    "messageId": "a2",
+    "text": "The beds are laid out.",
+    "streaming": false
+   }
+  ],
+  "rows": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Worked for 32s",
+    "ending": "worked",
+    "open": false,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "a1",
+   {
+    "fold": "r2",
+    "label": "Worked for 1m 0s",
+    "ending": "worked",
+    "open": false,
+    "foldable": true,
+    "woken": true,
+    "said": null,
+    "diff": null
+   },
+   "a2"
+  ],
+  "pressed": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Worked for 32s",
+    "ending": "worked",
+    "open": true,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "c1",
+   "a1",
+   {
+    "fold": "r2",
+    "label": "Worked for 1m 0s",
+    "ending": "worked",
+    "open": true,
+    "foldable": true,
+    "woken": true,
+    "said": null,
+    "diff": null
+   },
+   "z1",
+   "c2",
+   "a2"
+  ]
+ },
+ {
+  "name": "woken in the middle",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:01:40.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "u1",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T09:00:00.000Z",
+    "messageId": "u1",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "c1",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 4,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:04.000Z",
+    "completedAt": "2026-12-21T09:00:06.000Z",
+    "updatedAt": "2026-12-21T09:00:06.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "z1",
+    "threadId": "t",
+    "type": "notification",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 30,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:30.000Z",
+    "completedAt": "2026-12-21T09:00:32.000Z",
+    "updatedAt": "2026-12-21T09:00:32.000Z",
+    "source": {
+     "kind": "command",
+     "itemIds": []
+    },
+    "outcome": "completed",
+    "summary": "The watering script finished",
+    "detail": null
+   },
+   {
+    "id": "c2",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 40,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:40.000Z",
+    "completedAt": "2026-12-21T09:00:42.000Z",
+    "updatedAt": "2026-12-21T09:00:42.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "a1",
+    "threadId": "t",
+    "type": "assistant_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 90,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:01:30.000Z",
+    "completedAt": "2026-12-21T09:01:32.000Z",
+    "updatedAt": "2026-12-21T09:01:32.000Z",
+    "messageId": "a1",
+    "text": "The beds are laid out.",
+    "streaming": false
+   }
+  ],
+  "rows": [
+   "u1",
+   "z1",
+   {
+    "fold": "r1",
+    "label": "Worked for 1m 40s",
+    "ending": "worked",
+    "open": false,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "a1"
+  ],
+  "pressed": [
+   "u1",
+   "z1",
+   {
+    "fold": "r1",
+    "label": "Worked for 1m 40s",
+    "ending": "worked",
+    "open": true,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "c1",
+   "c2",
+   "a1"
+  ]
+ }
+]
