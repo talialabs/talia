@@ -70,7 +70,7 @@ pub fn dialog(look: &Look, main: &Main, window: (f32, f32), now: Millis) -> Vec<
         .child(text(title).role("heading").font(TITLE).color(look.title))
         .child(fields)
         .children(problem.map(|problem| alert(look, problem)))
-        .child(footer(look, editor, gone).key("task-form-foot"));
+        .child(footer(look, editor, gone || !main.may_operate()).key("task-form-foot"));
     let mut all = vec![over_window(
         look,
         "task-form",

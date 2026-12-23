@@ -6,7 +6,7 @@ use talia_native::app::App;
 use talia_native::app::schedule_form::Field;
 use talia_native::app::settings::Page;
 use talia_native::app::webhook::Hook;
-use talia_native::scheduled_scenes::list;
+use talia_native::scheduled_scenes::{delivery, delivery_list, list};
 use talia_native::{SIZE, host_with};
 use talia_native_client::scheduled::Schedule;
 use talia_native_client::{Action, Event, NOT_REACHED, News, Refusal, Store};
@@ -600,6 +600,12 @@ fn a_real_server_takes_a_new_task_and_its_edit() {
         let list = runtime.state.main()?.scheduled()?;
         list.tasks.first().cloned()
     };
+    until(&mut runtime, "what this session may do", |runtime| {
+        runtime
+            .state
+            .main()
+            .is_some_and(talia_native::app::Main::may_operate)
+    });
     press(&mut runtime, "new-task");
     until(&mut runtime, "the dialog", |runtime| {
         runtime.find("task-form-title").is_some()
@@ -692,6 +698,12 @@ fn a_real_server_runs_pauses_and_deletes_a_task() {
     assert!(words.contains("Count the lamps"), "{words}");
     assert!(words.contains(&format!("Daily at {}", nine())), "{words}");
 
+    until(&mut runtime, "what this session may do", |runtime| {
+        runtime
+            .state
+            .main()
+            .is_some_and(talia_native::app::Main::may_operate)
+    });
     press(&mut runtime, &format!("task-menu-{id}-trigger"));
     press(&mut runtime, "task-run");
     until(&mut runtime, "the run", |runtime| {
@@ -714,4 +726,97 @@ fn a_real_server_runs_pauses_and_deletes_a_task() {
         None
     );
     drop(server);
+}
+
+/// The last call of `method`, answered.
+fn answer(runtime: &mut Runtime<App>, method: &str, answer: Result<Value, Refusal>) {
+    let asked = asked(runtime).into_iter().rev();
+    let number = { asked }.find(|one| one.1 == method).expect("asked").0;
+    heard(runtime, Event::Answered { number, answer });
+}
+
+#[test]
+fn a_webhooks_deliveries_are_listed_and_one_is_shown_as_plain_text() {
+    let mut runtime = shown();
+    click(&mut runtime, "task-menu-deploy-trigger");
+    click(&mut runtime, "task-deliveries");
+    assert!(said(&runtime).contains("Loading deliveries…"));
+    assert_eq!(
+        asked(&runtime)[0].2,
+        json!({"id": "deploy", "acceptAnyOutcome": true})
+    );
+    let listed = "scheduledTasks.listWebhookDeliveries";
+    answer(&mut runtime, listed, Ok(delivery_list()));
+    let words = said(&runtime);
+    for expected in [
+        "Ran",
+        "Filtered",
+        "1 empty placeholder",
+        "body.action is not",
+    ] {
+        assert!(words.contains(expected), "{expected}: {words}");
+    }
+
+    click(&mut runtime, "delivery-d1");
+    assert!(said(&runtime).contains("Loading delivery…"));
+    assert_eq!(
+        asked(&runtime)[1].2,
+        json!({"id": "deploy", "deliveryId": "d1", "acceptAnyOutcome": true})
+    );
+    let method = "scheduledTasks.getWebhookDelivery";
+    answer(&mut runtime, method, Ok(delivery()));
+    let words = said(&runtime);
+    // The body as it came: its stars and its address are words.
+    for expected in [
+        "{\"action\": \"**done**\", \"see\": \"https://example.test\"}",
+        "Signature verified",
+        "Prompt sent to the agent",
+        "Empty placeholders: body.sha",
+        "x-event: deploy",
+        "env=staging",
+    ] {
+        assert!(words.contains(expected), "{expected}: {words}");
+    }
+    let open = main_of(&runtime).deliveries().expect("open");
+    let held = format!("{:?}", open.one().expect("read"));
+    assert!(!held.contains("example.test"), "{held}");
+    assert!(!held.contains("x-event"), "{held}");
+
+    click(&mut runtime, "deliveries-back");
+    assert!(runtime.find("delivery-d2").is_some());
+    click(&mut runtime, "deliveries-refresh");
+    // Not twice while the list is on its way, and the old one stays.
+    click(&mut runtime, "deliveries-refresh");
+    assert_eq!(asked(&runtime).len(), 3);
+    assert!(runtime.find("delivery-d1").is_some());
+    let refusal = Refusal {
+        tag: "ScheduledTaskError".to_owned(),
+        text: "The log is gone.".to_owned(),
+    };
+    answer(&mut runtime, listed, Err(refusal));
+    assert!(said(&runtime).contains("The log is gone."));
+    click(&mut runtime, "deliveries-done");
+    assert!(runtime.find("deliveries").is_none());
+}
+
+#[test]
+fn a_session_that_may_not_operate_changes_nothing() {
+    let mut runtime = scene("scheduled-read-only");
+    told(&mut runtime, list());
+    for key in ["new-task", "task-switch-triage"] {
+        assert_eq!(disabled(&runtime, key), Some(true), "{key}");
+    }
+    click(&mut runtime, "task-menu-deploy-trigger");
+    assert!(runtime.find("task-delete").is_none());
+    // Opened from elsewhere, the dialog saves and rotates nothing.
+    let main = runtime.state.main_mut().expect("main");
+    main.run_task("triage");
+    main.edit_task("deploy");
+    settle(&mut runtime);
+    assert_eq!(disabled(&runtime, "task-form-save"), Some(true));
+    assert_eq!(disabled(&runtime, "webhook-rotate"), Some(true));
+    let main = runtime.state.main_mut().expect("main");
+    main.save_task();
+    settle(&mut runtime);
+    assert!(asked(&runtime).is_empty());
 }
