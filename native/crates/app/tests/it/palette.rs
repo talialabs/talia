@@ -144,6 +144,7 @@ fn it_opens_with_the_actions_and_the_threads_last_used_but_the_open_one() {
             "Toggle theme editor",
             "Open pull requests",
             "Open issues",
+            "Use talia in another app (MCP)",
             "Open usage",
             "Focus Next Workspace Area",
             "Focus Previous Workspace Area",
