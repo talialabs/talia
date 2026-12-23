@@ -3580,3 +3580,9 @@ a time and twelve more (`app/forks/lineage/agents.rs`, `forks_view/lineage.rs`).
 the panel "Subagents" (`Main::subagent_lines`) plus the threads of the list whose parent is this one,
 so nothing is read a second time. Unlike the web app: an archived subagent's thread is not listed, a
 row has a tooltip and no hover card, and "Close right panel" closes the "Subagents" tab.
+
+## A long refusal stays on its dialog (226)
+
+Words in a `row()` keep one line and run out of the window; a `col()` wraps them. A line that only
+carries words is a column; where a button or an icon stands beside them, the words take
+`.wrap().grow(1.0).min_w(0.0)`. `tests/it/dialog_errors.rs` checks it on the checkout dialog.
