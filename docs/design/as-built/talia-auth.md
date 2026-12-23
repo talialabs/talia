@@ -72,9 +72,9 @@ are as before: thirty days, no renewal. A browser that opens the server's own
 
 Each of these is refused, never half accepted:
 
-- A socket follows its own session's row, not the newest session of its key.
-  Upstream does the latter for sessions that are replaced rather than renewed,
-  which only its cloud accounts make.
+- A socket follows its own session's row. Upstream also keeps it open while a
+  later session of the same key and subject lasts (a device that pairs again);
+  here it closes with its own row and the client comes back with the later one.
 - `/api/auth/connect-devices/approve` always fails with
   `connect_device_approve_failed`: no device can wait without cloud accounts.
   Known devices are listed and can be revoked.

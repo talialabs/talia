@@ -202,9 +202,9 @@ is enough to report a problem**; the times in the log are UTC.
 ## Opening it from elsewhere
 
 - A browser that opened talia's own link stays signed in for thirty days, over restarts too.
-  A phone, the desktop app or another browser that adds this server as an environment with a
-  link holds a token tied to a key of that device; it stays signed in as long as it comes back
-  within thirty days. To sign in another one,
+  A phone, the desktop app or another browser (over https) that adds this server as an
+  environment with a link holds a token tied to a key of that device, and stays signed in as
+  long as it comes back within thirty days. To sign in another one,
   run `talia pair` while talia runs: it prints a new link and a QR code. For a phone or a
   second computer start talia (or install the service) with `--lan`; `talia serve --lan` prints the QR code too.
   `talia auth session list` shows who is signed in, and `talia auth session revoke <id>`
