@@ -111,7 +111,7 @@ fn bearer(headers: &HeaderMap) -> &str {
 }
 
 /// The origin the client reached the server at.
-fn origin(headers: &HeaderMap) -> Option<String> {
+pub(crate) fn origin(headers: &HeaderMap) -> Option<String> {
     let host = text(headers, "host").filter(|host| !host.is_empty())?;
     let https = text(headers, "x-forwarded-proto").is_some_and(|proto| {
         let first = proto.split(',').next().unwrap_or_default();
