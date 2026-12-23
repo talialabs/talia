@@ -1211,5 +1211,6 @@ Missing:
   presses with the pointer.
 - "Woke" is put away from the alarm that the row's clock becomes. "Discard draft"
   is not built: the sidebar lists no drafts.
-- Find's words are marked in what is drawn as text. Not looked into: a hit in a
+- Find's words are marked in answers and plans where their Markdown is made, and
+  in the other rows' plain text. Not marked: a question card's Markdown, and a
   part that is folded inside its row, such as a long message's hidden rest.
