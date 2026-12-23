@@ -217,8 +217,9 @@ impl Main {
     /// Something that changes the open folder is under way.
     #[must_use]
     pub fn git_busy(&self) -> bool {
-        self.running_here().is_some() || { self.git_cwd() }
-            .is_some_and(|cwd| self.commits.plain.contains(cwd))
+        self.running_here().is_some()
+            || { self.git_cwd() }.is_some_and(|cwd| self.commits.plain.contains(cwd))
+            || self.publish_busy()
     }
 
     /// How the action in the open folder goes on.

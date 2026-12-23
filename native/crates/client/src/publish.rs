@@ -158,6 +158,67 @@ pub fn not_ready(found: Option<&Found>) -> Option<String> {
     })
 }
 
+/// Why this owner and name would make something else than the place drawn: the server takes a
+/// slash for a host or an owner, and drops a `.git`. None for what can be sent, and for a field
+/// that is still empty.
+#[must_use]
+pub fn bad_place(kind: &str, owner: &str, name: &str) -> Option<&'static str> {
+    let (owner, name) = (owner.trim(), name.trim());
+    let odd = |c: char| c == ':' || c.is_whitespace();
+    if name.contains('/') || name.contains(odd) {
+        return Some(
+            "The repository name cannot contain \"/\", \":\" or spaces. Type only the name, not \
+             an address.",
+        );
+    }
+    if name.to_ascii_lowercase().ends_with(".git") {
+        return Some("Leave \".git\" off the repository name.");
+    }
+    // A GitLab group can be inside another.
+    if owner.contains(':') || (owner.contains('/') && kind != "gitlab") {
+        return Some("The owner is one name, not an address: no \"/\" or \":\".");
+    }
+    // An Azure DevOps project may have spaces.
+    if owner.contains(char::is_whitespace) && kind != "azure-devops" {
+        return Some("The owner cannot contain spaces.");
+    }
+    None
+}
+
+/// The server's sentences that it says before it makes anything.
+const BEFORE_CREATION: [&str; 3] = [
+    "Choose a source control provider before continuing.",
+    "The GitLab destination could not be confirmed. Reopen the publish dialog and try again.",
+    "Publishing to this provider is not built yet. Create the repository on it, then add it as a \
+     remote.",
+];
+
+/// What to say of a refusal. Unless it is known to come before anything was made, the repository
+/// may be there: the server answers alike for a taken name, a time-out after creating it and a
+/// remote that could not be added.
+#[must_use]
+pub fn after_refusal(tag: &str, words: &str, repository: &str) -> String {
+    let words = if words.is_empty() {
+        "An error occurred."
+    } else {
+        words
+    };
+    // A failed push names what it created.
+    if tag == "EnvironmentAuthorizationError"
+        || BEFORE_CREATION.contains(&words)
+        || words.starts_with("Created ")
+    {
+        return words.to_owned();
+    }
+    format!("{words} {repository} may have been created; look on the host first.")
+}
+
+/// Whether this session may publish, of `/api/auth/session`.
+#[must_use]
+pub fn may_publish(session: &Value) -> bool {
+    crate::handoff::holds(session, "source-control:write")
+}
+
 /// What the dialog asks for.
 #[derive(Clone, Copy, Debug)]
 pub struct Request<'a> {
@@ -183,10 +244,21 @@ impl Request<'_> {
     #[must_use]
     pub fn payload(&self) -> Option<Value> {
         let remote = self.remote.trim();
+        let repository = self.repository()?;
+        if bad_place(self.kind, self.owner, self.name).is_some() {
+            return None;
+        }
+        // With the host in front, a server set to another one (`GH_HOST`) still makes it where
+        // the dialog says.
+        let repository = if self.kind == "github" {
+            format!("github.com/{repository}")
+        } else {
+            repository
+        };
         let mut payload = json!({
             "cwd": self.cwd,
             "provider": self.kind,
-            "repository": self.repository()?,
+            "repository": repository,
             "visibility": if self.private { "private" } else { "public" },
             "remoteName": if remote.is_empty() { "origin" } else { remote },
             "protocol": if self.ssh { "ssh" } else { "https" },
@@ -282,6 +354,39 @@ mod tests {
     }
 
     #[test]
+    fn what_would_make_another_place_is_refused() {
+        for name in [
+            "https://github.com/acme/lamp",
+            "acme/lamp",
+            "git@host:lamp",
+            "a lamp",
+            "lamp.GIT",
+        ] {
+            assert!(bad_place("github", "keeper", name).is_some(), "{name}");
+        }
+        assert!(bad_place("github", "acme/sub", "lamp").is_some());
+        assert!(bad_place("github", "https:", "lamp").is_some());
+        assert_eq!(bad_place("gitlab", "acme/sub", "lamp"), None);
+        assert_eq!(bad_place("azure-devops", "The Lamps", "lamp"), None);
+        assert_eq!(bad_place("github", "keeper", "lamp.github.io"), None);
+        assert_eq!(bad_place("github", "", ""), None);
+    }
+
+    #[test]
+    fn only_a_refusal_before_creation_leaves_the_repository_out() {
+        let tag = "SourceControlRepositoryError";
+        let said = after_refusal(
+            tag,
+            "The source control operation could not be completed.",
+            "a/b",
+        );
+        assert!(said.ends_with("a/b may have been created; look on the host first."));
+        for words in BEFORE_CREATION {
+            assert_eq!(after_refusal(tag, words, "a/b"), words);
+        }
+    }
+
+    #[test]
     fn what_is_sent_names_the_place_and_keeps_it_private() {
         let request = Request {
             cwd: "/w",
@@ -296,7 +401,7 @@ mod tests {
         assert_eq!(
             request.payload(),
             Some(
-                json!({"cwd": "/w", "provider": "github", "repository": "keeper/lamp",
+                json!({"cwd": "/w", "provider": "github", "repository": "github.com/keeper/lamp",
                 "visibility": "private", "remoteName": "origin", "protocol": "ssh"})
             )
         );

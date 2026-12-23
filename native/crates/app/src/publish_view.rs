@@ -217,6 +217,10 @@ fn form(look: &Look, main: &Main, dialog: &Dialog) -> Vec<El> {
                 .grow(1.0),
             ),
     );
+    parts.extend(
+        main.publish_bad_place()
+            .map(|why| said(why, look.failed).key("publish-bad-place")),
+    );
     parts.push(
         row()
             .key("publish-choices")
@@ -253,6 +257,12 @@ fn form(look: &Look, main: &Main, dialog: &Dialog) -> Vec<El> {
             .label(place.clone())
             .child(said(place, look.text)),
     );
+    if main.publish_overtaken() {
+        parts.push(overtaken(look, main));
+    } else if pending.is_none() && main.publish_branch().is_none() {
+        let why = "No branch is checked out. Check out a branch before publishing.";
+        parts.push(said(why, look.waiting).key("publish-detached"));
+    }
     let error = dialog.error.clone().filter(|_| pending.is_none());
     parts.extend(error.map(|why| {
         col()
@@ -274,6 +284,29 @@ fn form(look: &Look, main: &Main, dialog: &Dialog) -> Vec<El> {
     parts
 }
 
+/// Said in the place of a publishing that would now make a second repository. "Push" is up here,
+/// away from where "Publish" was pressed.
+fn overtaken(look: &Look, main: &Main) -> El {
+    let why = main.git_items().push.and_then(|item| item.why);
+    let mut push = Button::new("Push")
+        .variant(ButtonVariant::Outline)
+        .on_press(|app: &mut App| act(app, Main::publish_push))
+        .build(&look.kit)
+        .key("publish-push")
+        .disabled(why.is_some() || main.git_busy());
+    if let Some(why) = why {
+        push = push.help(why);
+    }
+    row()
+        .key("publish-overtaken")
+        .role("status")
+        .label("This folder now has a remote")
+        .items_center()
+        .gap(12.0)
+        .child(said("This folder now has a remote.", look.waiting).grow(1.0))
+        .child(push)
+}
+
 /// What a press would make, and where.
 fn place(main: &Main, dialog: &Dialog) -> String {
     let host = main.publish_host();
@@ -281,13 +314,17 @@ fn place(main: &Main, dialog: &Dialog) -> String {
         return format!("Publishing {repository}. You can close this; the outcome is told.");
     }
     let who = if dialog.private { "private" } else { "public" };
+    let branch = main.publish_branch();
+    let pushes = branch.map_or_else(String::new, |branch| format!(" and pushes branch {branch}"));
     let (owner, name) = (dialog.owner.text.trim(), dialog.name.text.trim());
     let owner = if owner.is_empty() { "…" } else { owner };
     let name = if name.is_empty() { "…" } else { name };
     match main.publish_address() {
-        Some(address) => format!("Creates a {who} repository at {address}/{owner}/{name}"),
+        Some(address) => {
+            format!("Creates a {who} repository at {address}/{owner}/{name}{pushes}")
+        }
         None => format!(
-            "Creates a {who} repository on {}: {owner}/{name}",
+            "Creates a {who} repository on {}: {owner}/{name}{pushes}",
             host.label
         ),
     }

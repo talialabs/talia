@@ -77,7 +77,7 @@ fn the_place_is_said_before_the_press_and_one_press_publishes_once() {
     assert_eq!(
         calls[0].1,
         json!({"cwd": "/work/lighthouse", "provider": "github",
-            "repository": "keeper/lighthouse", "visibility": "private",
+            "repository": "github.com/keeper/lighthouse", "visibility": "private",
             "remoteName": "origin", "protocol": "ssh"})
     );
     // Closed and opened again: it is still on its way, and cannot be sent twice.

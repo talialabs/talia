@@ -301,6 +301,10 @@ impl Main {
             self.settings.reread();
             self.aim_drafts();
             self.sync_tools();
+            // A host that was turned off is left for the next one.
+            if self.publish.dialog.is_some() {
+                self.publish_settle();
+            }
             self.follow_action_form();
         }
     }
@@ -352,6 +356,7 @@ impl Main {
             self.sync_tools();
             if event["type"] == "snapshot" {
                 self.check_move_session();
+                self.check_publish_session();
                 // A new connection: an open page of links asks again.
                 self.links_opened();
             }

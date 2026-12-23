@@ -6,15 +6,17 @@ use std::time::Duration;
 
 use rune::TextEdit;
 use serde_json::json;
-use talia_native_client::commits::refusal_words;
+use talia_native_client::attached::Source;
+use talia_native_client::commits::{Stacked, refusal_words};
 use talia_native_client::publish::{self, Found, Published, Request};
-use talia_native_client::{Call, NOT_REACHED};
+use talia_native_client::usage;
+use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::Main;
 use super::notices::Notice;
 
 /// Making a repository and pushing a branch to it can take long.
-const PUBLISHES_WITHIN: Duration = Duration::from_secs(600);
+pub(super) const PUBLISHES_WITHIN: Duration = Duration::from_secs(600);
 
 /// The fields of the form.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,6 +36,8 @@ struct Pending {
 pub struct Dialog {
     /// The folder it was opened for.
     pub(crate) cwd: String,
+    /// The host the fields were last filled in for.
+    settled: Option<&'static str>,
     chosen: Option<&'static str>,
     pub(crate) owner: TextEdit,
     owner_typed: bool,
@@ -55,8 +59,13 @@ pub struct Dialog {
 #[derive(Default)]
 pub struct State {
     pub(crate) dialog: Option<Dialog>,
-    /// By folder: what is being published keeps being so when the dialog is closed.
+    /// By repository (the project's folder, also for its worktrees): what is being published
+    /// keeps being so when the dialog is closed, and is asked for once.
     pending: HashMap<String, Pending>,
+    /// By repository: the message that offers to try a new project's publishing again.
+    retries: HashMap<String, u64>,
+    /// Whether the session may publish, once it has said.
+    may: Option<bool>,
     tries: u64,
 }
 
@@ -78,11 +87,107 @@ fn may_have(repository: &str) -> String {
 }
 
 impl Main {
-    /// Whether the open folder is a repository with no place to push to.
+    /// Whether the open folder is a repository with no place to push to, and this session may
+    /// make one.
     #[must_use]
     pub fn can_publish(&self) -> bool {
+        self.publish.may != Some(false) && self.unpublished()
+    }
+
+    fn unpublished(&self) -> bool {
         self.git()
             .is_some_and(|status| status.is_repo && !status.has_primary_remote)
+    }
+
+    /// The dialog's folder has got a place to push to since it was opened.
+    #[must_use]
+    pub fn publish_overtaken(&self) -> bool {
+        self.publish_dialog()
+            .is_some_and(|one| one.result.is_none())
+            && self.publishing().is_none()
+            && self.git().is_some_and(|status| status.has_primary_remote)
+    }
+
+    /// The branch that publishing pushes; none for a detached head.
+    #[must_use]
+    pub fn publish_branch(&self) -> Option<&str> {
+        self.git()?.ref_name.as_deref()
+    }
+
+    /// Why the typed owner and name cannot be sent.
+    #[must_use]
+    pub fn publish_bad_place(&self) -> Option<&'static str> {
+        let dialog = self.publish_dialog()?;
+        let host = self.publish_host();
+        publish::bad_place(host.kind, &dialog.owner.text, &dialog.name.text)
+    }
+
+    /// Asks what this session may do; a check that failed leaves the server to refuse.
+    pub(super) fn check_publish_session(&mut self) {
+        self.get_file(
+            Source::Own(usage::SESSION.to_owned()),
+            |_| None,
+            |main, file| {
+                let session = file
+                    .ok()
+                    .and_then(|file| serde_json::from_slice(&file.bytes).ok());
+                main.publish.may = session.as_ref().map(publish::may_publish);
+            },
+        );
+    }
+
+    /// What one repository's publishing is kept under: the project's folder where `cwd` is the
+    /// open thread's, since a worktree of it is the same repository.
+    pub(super) fn publish_key(&self, cwd: &str) -> String {
+        let row = self.thread_row().filter(|row| row.cwd == cwd);
+        let root = row.map(|row| row.root.as_str());
+        root.filter(|root| !root.is_empty())
+            .unwrap_or(cwd)
+            .to_owned()
+    }
+
+    /// Whether the open folder's repository is being published.
+    #[must_use]
+    pub(super) fn publish_busy(&self) -> bool {
+        let cwd = self.git_cwd();
+        cwd.is_some_and(|cwd| self.publish.pending.contains_key(&self.publish_key(cwd)))
+    }
+
+    /// Marks a repository as being published; none while it already is.
+    pub(super) fn publish_begin(&mut self, key: &str, repository: &str) -> Option<u64> {
+        if self.publish.pending.contains_key(key) {
+            return None;
+        }
+        self.publish.tries += 1;
+        let number = self.publish.tries;
+        let pending = Pending {
+            number,
+            repository: repository.to_owned(),
+        };
+        self.publish.pending.insert(key.to_owned(), pending);
+        Some(number)
+    }
+
+    /// The answer of that try came; false for one that nobody waits for any more.
+    pub(super) fn publish_end(&mut self, key: &str, number: u64) -> bool {
+        if self.publish.pending.get(key).map(|one| one.number) != Some(number) {
+            return false;
+        }
+        self.publish.pending.remove(key);
+        true
+    }
+
+    pub(super) fn publish_retry_offered(&mut self, key: &str, notice: u64) {
+        if let Some(old) = self.publish.retries.insert(key.to_owned(), notice) {
+            self.dismiss_notice(old);
+        }
+    }
+
+    /// The repository is made: what offers to make it again goes.
+    pub(super) fn publish_made(&mut self, key: &str) {
+        if let Some(notice) = self.publish.retries.remove(key) {
+            self.dismiss_notice(notice);
+        }
     }
 
     pub fn open_publish_dialog(&mut self) {
@@ -94,6 +199,7 @@ impl Main {
         let opening = self.publish.tries;
         self.publish.dialog = Some(Dialog {
             cwd,
+            settled: None,
             chosen: None,
             owner: TextEdit::new(String::new()),
             owner_typed: false,
@@ -136,8 +242,8 @@ impl Main {
     /// `owner/name` of what is being published from the dialog's folder.
     #[must_use]
     pub fn publishing(&self) -> Option<&str> {
-        let cwd = &self.publish_dialog()?.cwd;
-        Some(self.publish.pending.get(cwd)?.repository.as_str())
+        let key = self.publish_key(&self.publish_dialog()?.cwd);
+        Some(self.publish.pending.get(&key)?.repository.as_str())
     }
 
     /// The hosts the settings offer.
@@ -193,15 +299,22 @@ impl Main {
         let signed_in = self
             .found_host(host.kind)
             .and_then(|one| one.address.as_deref());
-        publish::fixed_address(host.kind, signed_in).or_else(|| {
-            let (kind, said) = self.publish.dialog.as_ref()?.address.as_ref()?;
-            said.clone().flatten().filter(|_| *kind == host.kind)
-        })
+        publish::fixed_address(host.kind, signed_in)
+            .or_else(|| {
+                let (kind, said) = self.publish.dialog.as_ref()?.address.as_ref()?;
+                said.clone().flatten().filter(|_| *kind == host.kind)
+            })
+            // Where the checkout names none, the one that is signed in to.
+            .or_else(|| {
+                signed_in
+                    .filter(|_| host.kind == "gitlab")
+                    .map(str::to_owned)
+            })
     }
 
     /// Fills in the signed-in account and asks the checkout for the host's address where the app
     /// has none.
-    fn publish_settle(&mut self) {
+    pub(super) fn publish_settle(&mut self) {
         let host = self.publish_host();
         let account = self
             .found_host(host.kind)
@@ -211,6 +324,15 @@ impl Main {
         let Some(dialog) = &mut self.publish.dialog else {
             return;
         };
+        // What was typed for another host, which may have been turned off, is not for this one.
+        if dialog
+            .settled
+            .replace(host.kind)
+            .is_some_and(|kind| kind != host.kind)
+        {
+            dialog.owner_typed = false;
+            dialog.error = None;
+        }
         if !dialog.owner_typed {
             let account = account.unwrap_or_default();
             if dialog.owner.text != account {
@@ -292,6 +414,8 @@ impl Main {
         let host = self.publish_host();
         if self.publishing().is_some()
             || dialog.result.is_some()
+            || !self.can_publish()
+            || self.publish_branch().is_none()
             || self.publish_not_ready(host.kind).is_some()
             || !self.publish_offered().contains(&host)
         {
@@ -328,65 +452,76 @@ impl Main {
         };
         dialog.error = None;
         let cwd = dialog.cwd.clone();
-        let repository = payload["repository"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned();
-        self.publish.tries += 1;
-        let number = self.publish.tries;
-        let pending = Pending {
-            number,
-            repository: repository.clone(),
+        // As the dialog says it, without the host that is sent for GitHub.
+        let repository = format!("{}/{}", dialog.owner.text.trim(), dialog.name.text.trim());
+        let key = self.publish_key(&cwd);
+        let Some(number) = self.publish_begin(&key, &repository) else {
+            return;
         };
-        self.publish.pending.insert(cwd.clone(), pending);
         let call = Call::change(publish::PUBLISH, payload).within(PUBLISHES_WITHIN);
         self.call(call, move |main, answer| {
-            if main.publish.pending.get(&cwd).map(|one| one.number) != Some(number) {
+            if !main.publish_end(&key, number) {
                 return;
             }
-            main.publish.pending.remove(&cwd);
-            let said = match answer {
-                Ok(answer) => serde_json::from_value::<Published>(answer).map_err(|_| {
-                    format!(
-                        "The server's answer was not understood; {repository} may have been \
-                         created."
-                    )
-                }),
-                Err(refusal) if refusal.tag == NOT_REACHED && !refusal.never_sent() => {
-                    Err(may_have(&repository))
-                }
-                Err(refusal) => Err(Some(refusal_words(&refusal))
-                    .filter(|words| !words.is_empty())
-                    .unwrap_or_else(|| "An error occurred.".to_owned())),
-            };
-            main.published(&cwd, &repository, said);
-            let call = Call::read("vcs.refreshStatus", json!({ "cwd": cwd }));
-            // What it finds arrives on the status' stream.
-            main.call(call, |_, _| {});
+            let said = publish_said(answer, &repository);
+            if said.is_ok() {
+                main.publish_made(&key);
+            }
+            if !main.publish_show(&cwd, &said) {
+                main.publish_told(&repository, said);
+            }
+            main.publish_reread(&cwd);
         });
     }
 
-    /// Says the outcome in the dialog where it is shown for that folder, else as a notice.
-    fn published(&mut self, cwd: &str, repository: &str, said: Result<Published, String>) {
+    pub(super) fn publish_reread(&mut self, cwd: &str) {
+        let call = Call::read("vcs.refreshStatus", json!({ "cwd": cwd }));
+        // What it finds arrives on the status' stream.
+        self.call(call, |_, _| {});
+    }
+
+    /// Whether the dialog of this folder is on the screen.
+    fn publish_shows(&self, cwd: &str) -> bool {
         // The dialog is drawn for the pane with the keyboard, which need not be the one that asked.
-        let shown = self.panes().into_iter().any(|pane| {
+        self.panes().into_iter().any(|pane| {
             let there = |main: &Self| main.publish_dialog().is_some_and(|one| one.cwd == cwd);
             self.has_keyboard(pane) && self.with_pane(pane, there) == Some(true)
-        });
-        let dialog = self.publish.dialog.as_mut().filter(|_| shown);
-        match (dialog, said) {
-            (Some(dialog), Ok(published)) => dialog.result = Some(published),
-            (Some(dialog), Err(why)) => dialog.error = Some(why),
-            (None, Ok(published)) => {
+        })
+    }
+
+    /// Puts the answer for a dialog that is shown into it; false where none is.
+    pub(super) fn publish_show(&mut self, cwd: &str, said: &Result<Published, String>) -> bool {
+        if !self.publish_shows(cwd) {
+            return false;
+        }
+        if let Some(dialog) = &mut self.publish.dialog {
+            match said {
+                Ok(published) => dialog.result = Some(published.clone()),
+                Err(why) => dialog.error = Some(why.clone()),
+            }
+        }
+        true
+    }
+
+    /// Says the outcome where no dialog shows it.
+    fn publish_told(&mut self, repository: &str, said: Result<Published, String>) {
+        match said {
+            Ok(published) => {
                 let name = &published.repository.name_with_owner;
                 let words = format!("{name}: {}", published.words());
                 self.notify(Notice::success(published.title()).text(words));
             }
-            (None, Err(why)) => {
+            Err(why) => {
                 let title = format!("Publishing {repository} failed");
                 self.notify(Notice::error(title).text(why));
             }
         }
+    }
+
+    /// "Push", once the folder has a place to push to.
+    pub fn publish_push(&mut self) {
+        self.close_publish_dialog();
+        self.run_git(Stacked::Push);
     }
 
     /// A connection was replaced while something was being published over it.
@@ -395,5 +530,24 @@ impl Main {
             let title = format!("Publishing {repository}");
             self.notify(Notice::warning(title).text(may_have(&repository)));
         }
+    }
+}
+
+/// The outcome of one request, in words where it is not a repository.
+pub(super) fn publish_said(
+    answer: Result<serde_json::Value, Refusal>,
+    repository: &str,
+) -> Result<Published, String> {
+    match answer {
+        Ok(answer) => serde_json::from_value::<Published>(answer).map_err(|_| {
+            format!("The server's answer was not understood; {repository} may have been created.")
+        }),
+        Err(refusal) if refusal.never_sent() => Err(refusal_words(&refusal)),
+        Err(refusal) if refusal.tag == NOT_REACHED => Err(may_have(repository)),
+        Err(refusal) => Err(publish::after_refusal(
+            &refusal.tag,
+            &refusal_words(&refusal),
+            repository,
+        )),
     }
 }
