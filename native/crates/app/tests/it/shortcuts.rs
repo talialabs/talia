@@ -2,6 +2,7 @@
 
 use rune::{Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime, clipboard};
 use serde_json::{Value, json};
+use std::sync::Arc;
 use talia_native::app::right::Surface;
 use talia_native::app::settings::Page;
 use talia_native::app::usage::Metric;
@@ -13,6 +14,8 @@ use talia_native_testing::Home;
 use crate::server::until;
 use crate::threads::on_a_real_server;
 use crate::{scene, settle};
+
+const READ_COMMANDS: &str = "workspace.layoutCommands";
 
 /// ⌘ on a Mac and Ctrl elsewhere, with a key.
 fn command(key: Key) -> KeyEvent {
@@ -124,8 +127,8 @@ fn sent(runtime: &Runtime<App>) -> Vec<String> {
         panic!("a scripted server");
     };
     let kinds = actions.iter().filter_map(|action| match action {
+        Action::Call { call, .. } if call.payload["type"] == "thread.stop" => Some("stop"),
         Action::Call { call, .. } => call.payload["type"].as_str(),
-        Action::Stop { .. } => Some("stop"),
         Action::Send { message, .. } => Some(if message.queue { "queue" } else { "steer" }),
         Action::Queued { into, .. } => Some(if into.is_some() { "into" } else { "drop" }),
         _ => None,
@@ -240,6 +243,10 @@ fn a_new_thread_is_started_in_the_background() {
     write(&mut runtime, "Count the gulls.");
     settle(&mut runtime);
     press(&mut runtime, command(Key::Enter));
+    // Before a new worktree is made, the project's commands are read: it has none here.
+    if !calls(&runtime, READ_COMMANDS).is_empty() {
+        answer(&mut runtime, READ_COMMANDS, Ok(json!({"commands": []})));
+    }
     assert_ne!(open(&runtime), draft, "the next one is being written");
     assert!(main_of(&runtime).new_draft().is_some());
     assert!(main_of(&runtime).draft.text.is_empty());
@@ -499,13 +506,12 @@ fn seen(runtime: &mut Runtime<App>) {
     settle(runtime);
 }
 
+/// Ctrl is let go, which a window hears only of a key it heard go down.
 fn let_go(runtime: &mut Runtime<App>) {
-    runtime.physical_key_input_with_modifier(
-        PhysicalInput::Modifiers(Mods::default()),
-        None,
-        None,
-        None,
-    );
+    for mods in [ctrl_tab(false).mods, Mods::default()] {
+        let held = PhysicalInput::Modifiers(mods);
+        runtime.physical_key_input_with_modifier(held, None, None, None);
+    }
     settle(runtime);
 }
 
@@ -563,6 +569,26 @@ fn more_presses_go_down_the_recent_threads_and_escape_leaves_them() {
     let_go(&mut runtime);
     let further = open(&runtime);
     assert_ne!(further, second);
+
+    // A press beside the list leaves it, and one on a row opens its thread.
+    press(&mut runtime, ctrl_tab(false));
+    press(&mut runtime, ctrl_tab(false));
+    runtime.pointer_down(4.0, 4.0);
+    runtime.pointer_up(4.0, 4.0);
+    settle(&mut runtime);
+    assert_eq!(rows(&mut runtime), 0);
+    assert_eq!(open(&runtime), further);
+
+    press(&mut runtime, ctrl_tab(false));
+    press(&mut runtime, ctrl_tab(false));
+    let rows = runtime
+        .elements()
+        .into_iter()
+        .filter(|one| one.role == "option");
+    let chosen = rows.map(|one| one.path).nth(2).expect("a third row");
+    runtime.click(&chosen);
+    settle(&mut runtime);
+    assert_ne!(open(&runtime), further, "the row that was pressed");
 }
 
 #[test]
@@ -599,8 +625,44 @@ fn a_panel_tab_is_closed_and_a_title_asked_for_by_key() {
     press(&mut runtime, KeyEvent::from(Key::Function(9)));
     assert_eq!(main_of(&runtime).surface(), None);
     press(&mut runtime, KeyEvent::from(Key::Function(7)));
-    assert_eq!(
-        sent(&runtime).last().map(String::as_str),
-        Some("thread.title.regenerate")
+    let asked = sent(&runtime).last().cloned();
+    assert_eq!(asked.as_deref(), Some("thread.metadata.update"));
+}
+
+#[test]
+fn a_thread_is_marked_unread_and_read_again_by_key() {
+    let mut runtime = scene("tools");
+    bound(
+        &mut runtime,
+        json!([rule("thread.toggleRead", "f6", false)]),
     );
+    let seen_at = |runtime: &mut Runtime<App>, visited: &str| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            for row in &mut Arc::make_mut(&mut main.view.shell).threads {
+                let row = Arc::make_mut(row);
+                (row.can_mark_unread, row.can_archive) = (true, true);
+                row.marks.completed = Some("2026-01-02T00:00:00.000Z".into());
+                row.marks.visited = Some(visited.into());
+            }
+        });
+    };
+    let visits = |runtime: &Runtime<App>| {
+        let Server::Scripted(actions) = &main_of(runtime).server else {
+            panic!("a scripted server");
+        };
+        let kinds = actions.iter().filter_map(|action| match action {
+            Action::Call { call, .. } => call.payload["type"].as_str(),
+            _ => None,
+        });
+        kinds.map(str::to_owned).collect::<Vec<_>>()
+    };
+    seen_at(&mut runtime, "2026-01-03T00:00:00.000Z");
+    press(&mut runtime, KeyEvent::from(Key::Function(6)));
+    let last = visits(&runtime).pop();
+    assert_eq!(last.as_deref(), Some("thread.mark-unread"), "it was read");
+    seen_at(&mut runtime, "2026-01-01T00:00:00.000Z");
+    press(&mut runtime, KeyEvent::from(Key::Function(6)));
+    let last = visits(&runtime).pop();
+    assert_eq!(last.as_deref(), Some("thread.visit"), "it was unread");
 }

@@ -106,13 +106,21 @@ pub fn menu(look: &Look, main: &Main, now: Millis) -> Option<El> {
                 .color(look.muted),
         );
     let none = (count == 0).then(|| {
-        text("Nothing stashed yet. Press Ctrl or ⌘ with S with a prompt in the composer to stash it.")
-            .key("stash-none")
-            .px(8.0)
-            .py(4.0)
-            .font(TINY)
-            .color(look.muted)
-            .wrap()
+        // As the web app writes the shortcut of its `stash` (`formatShortcutLabel`).
+        let stash = if cfg!(target_os = "macos") {
+            "⌘S"
+        } else {
+            "Ctrl+S"
+        };
+        text(format!(
+            "Nothing stashed yet. Press {stash} with a prompt in the composer to stash it."
+        ))
+        .key("stash-none")
+        .px(8.0)
+        .py(4.0)
+        .font(TINY)
+        .color(look.muted)
+        .wrap()
     });
     let rows = stashed.iter().enumerate();
     let rows = rows.map(|(index, one)| entry(look, one, index == at, now));

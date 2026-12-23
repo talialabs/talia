@@ -8,6 +8,7 @@ mod groups;
 mod merged;
 mod order;
 mod returns;
+mod spread;
 mod thread_groups;
 mod tls;
 

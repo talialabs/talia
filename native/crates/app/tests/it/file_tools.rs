@@ -133,6 +133,7 @@ fn a_page_starts_from_its_own_folder_and_hides_its_front_matter() {
         .keep_file_views(Views {
             markdown: true,
             table: true,
+            page: true,
         })
         .expect("the choice");
     let host = host_with(store, now);
@@ -398,6 +399,7 @@ fn a_box_of_the_page_is_ticked_on_the_disk_and_a_table_follows_the_file() {
         .keep_file_views(Views {
             markdown: true,
             table: true,
+            page: true,
         })
         .expect("the choice");
     let host = host_with(store, now);

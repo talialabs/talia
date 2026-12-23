@@ -9,7 +9,7 @@ use crate::window::main_of;
 use crate::{scene, settle};
 
 /// Scrolls the settings page until what has this key is on the sheet, then presses it.
-fn click(runtime: &mut Runtime<App>, key: &str) {
+pub fn click(runtime: &mut Runtime<App>, key: &str) {
     for _ in 0..8 {
         let ending = format!("/{key}");
         let elements = runtime.elements();

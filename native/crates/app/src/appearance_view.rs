@@ -14,7 +14,7 @@ use crate::app::appearance::Open;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
-use crate::preferences_view::marked;
+use crate::preferences_view::{appearance as table, marked};
 use crate::settings_page::{card, heading, setting, switch};
 use crate::themes_view;
 
@@ -70,6 +70,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
         ))
         .child(interface)
         .child(typography)
+        .child(table(look, main, layer))
 }
 
 /// The arrow that takes a choice back.

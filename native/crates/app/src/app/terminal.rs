@@ -20,6 +20,7 @@ use super::right::Surface;
 
 pub mod links;
 pub mod select;
+pub mod split;
 
 /// A terminal's id is its own only within its thread.
 type Id = (String, String);
@@ -69,8 +70,10 @@ pub struct State {
     /// The server has sent its list.
     known: bool,
     metadata: Option<u64>,
-    /// The terminal whose closing is asked about.
-    pub closing: Option<Id>,
+    /// What closing is asked about.
+    pub closing: Option<Closing>,
+    /// The tabs that were split, by the thread and the tab's id.
+    groups: HashMap<Id, split::Group>,
     /// How wide a letter is, once the view has measured it.
     cell: Option<f32>,
     /// The room a drawn terminal has for its letters, and how high a line is.
@@ -80,6 +83,14 @@ pub struct State {
     /// What "Add to chat" made, by its id: sent with the message that names it.
     records: HashMap<String, Value>,
     hover: Option<links::Hover>,
+}
+
+/// The terminals whose closing is asked about.
+pub struct Closing {
+    thread: String,
+    terminals: Vec<String>,
+    /// The tab goes with them, not only their parts of it.
+    tab: Option<String>,
 }
 
 impl State {
@@ -181,12 +192,21 @@ impl Main {
         self.title_of(self.thread_id().unwrap_or_default(), terminal)
     }
 
-    /// What the terminal that the question is about is called. It can be of another thread than
-    /// the open one.
+    /// The question before terminals are closed, and what it says will end. They can be of
+    /// another thread than the open one.
     #[must_use]
-    pub fn closing_title(&self) -> Option<String> {
-        let (thread, terminal) = self.terminal.closing.as_ref()?;
-        Some(self.title_of(thread, terminal))
+    pub fn closing_question(&self) -> Option<(String, &'static str)> {
+        let closing = self.terminal.closing.as_ref()?;
+        Some(match &closing.terminals[..] {
+            [one] => (
+                format!("Close \"{}\"?", self.title_of(&closing.thread, one)),
+                "This ends its shell and anything running in it, and clears its history.",
+            ),
+            all => (
+                format!("Close {} terminals?", all.len()),
+                "This ends their shells and anything running in them, and clears their histories.",
+            ),
+        })
     }
 
     pub(super) fn title_of(&self, thread: &str, terminal: &str) -> String {
@@ -250,6 +270,13 @@ impl Main {
 
     /// The id of the terminal that [`Main::new_terminal`] opens.
     fn add_terminal(&mut self) -> Option<String> {
+        let id = self.free_terminal_id()?;
+        self.open_surface(Surface::Terminal(id.clone()));
+        Some(id)
+    }
+
+    /// An id that no terminal of the open thread has.
+    fn free_terminal_id(&mut self) -> Option<String> {
         let thread = self.thread_id().map(str::to_owned)?;
         self.follow_terminals();
         let suffix = (!self.terminal.known).then(|| self.uuid());
@@ -261,9 +288,13 @@ impl Main {
         let held = { self.terminal.terms.keys() }
             .filter(|(of, _)| *of == thread)
             .map(|(_, id)| id.as_str());
-        let id = wire::next_id(open.chain(listed).chain(held), suffix.as_deref());
-        self.open_surface(Surface::Terminal(id.clone()));
-        Some(id)
+        // A tab keeps its id after that shell has gone, and a part may not be drawn yet.
+        let split = { self.terminal.groups.iter() }
+            .filter(|((of, _), _)| *of == thread)
+            .flat_map(|((_, tab), group)| group.parts.iter().chain([tab]))
+            .map(String::as_str);
+        let taken = open.chain(listed).chain(held).chain(split);
+        Some(wire::next_id(taken, suffix.as_deref()))
     }
 
     /// Runs a line of a code block in a new terminal, as the web app's "Run in terminal". The
@@ -469,7 +500,7 @@ impl Main {
         if let Some(term) = self.term_mut(id) {
             term.opened = false;
         }
-        self.drop_surface(&id.0, &Surface::Terminal(id.1.clone()).id());
+        self.drop_terminal(&id.0, &id.1);
     }
 
     fn terminal_failed(&mut self, id: &Id, refusal: &Refusal) {
@@ -505,7 +536,7 @@ impl Main {
                     _ => None,
                 };
                 if status == Status::Exited {
-                    self.drop_surface(&id.0, &Surface::Terminal(id.1.clone()).id());
+                    self.drop_terminal(&id.0, &id.1);
                     return;
                 }
             }
@@ -517,7 +548,7 @@ impl Main {
             }
             // As in the web app, the tab of a shell that ended goes.
             Heard::Exited => {
-                self.drop_surface(&id.0, &Surface::Terminal(id.1.clone()).id());
+                self.drop_terminal(&id.0, &id.1);
                 return;
             }
             Heard::Error(message) => term.problem = Some(message),
@@ -905,7 +936,7 @@ impl Main {
             .find(|one| Some(one.thread_id.as_str()) == thread)
             .map(|one| one.terminal_id.clone());
         match listed {
-            Some(id) => self.open_terminal_tab(&id),
+            Some(id) => self.open_surface(Surface::Terminal(id)),
             None => self.new_terminal(),
         }
         true
@@ -924,23 +955,49 @@ impl Main {
     /// history: it is asked first. Without a connection it is refused, as the shell could not be
     /// ended and the tab is the way back to it. True when the tab is to stay.
     pub(super) fn keeps_tab(&mut self, thread: &str, surface: &str) -> bool {
-        let mut held = self.terminal.terms.iter();
-        let open = held.find(|((of, id), term)| {
-            let ends = term.opened || term.problem.is_none();
-            of == thread && ends && Surface::Terminal(id.clone()).id() == surface
-        });
-        let Some((id, _)) = open else {
+        let Some(tab) = surface.strip_prefix("terminal:").map(str::to_owned) else {
             return false;
         };
-        let id = id.clone();
-        if !self.refuses_close() {
-            // Without the question the tab goes, and the shell with it.
-            if !self.device().on("confirmTerminalClose") {
-                return false;
-            }
-            self.terminal.closing = Some(id);
+        let terminals = self.parts_in(thread, &tab);
+        if !terminals.iter().any(|one| self.ends_a_shell(thread, one)) {
+            return false;
         }
+        // Without the question the tab goes, and its shells with it.
+        if !self.device().on("confirmTerminalClose") {
+            return self.refuses_close();
+        }
+        self.ask_to_close(thread, terminals, Some(tab));
         true
+    }
+
+    fn ends_a_shell(&self, thread: &str, terminal: &str) -> bool {
+        let id = (thread.to_owned(), terminal.to_owned());
+        let term = self.terminal.terms.get(&id);
+        term.is_some_and(|term| term.opened || term.problem.is_none())
+    }
+
+    fn ask_to_close(&mut self, thread: &str, terminals: Vec<String>, tab: Option<String>) {
+        if !self.refuses_close() {
+            let thread = thread.to_owned();
+            self.terminal.closing = Some(Closing {
+                thread,
+                terminals,
+                tab,
+            });
+        }
+    }
+
+    /// Closes one terminal of the open thread, after the question where a shell would end.
+    pub fn close_terminal(&mut self, terminal: &str) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let ends = self.ends_a_shell(&thread, terminal);
+        if ends && self.device().on("confirmTerminalClose") {
+            self.ask_to_close(&thread, vec![terminal.to_owned()], None);
+        } else if !ends || !self.refuses_close() {
+            self.drop_terminal(&thread, terminal);
+        }
     }
 
     /// Says why, when a shell cannot be ended now.
@@ -956,18 +1013,32 @@ impl Main {
 
     /// "Confirm" of the question whether to close a terminal.
     pub fn confirm_close_terminal(&mut self) {
-        if let Some((thread, terminal)) = self.terminal.closing.take()
-            && !self.refuses_close()
-        {
-            self.drop_surface(&thread, &Surface::Terminal(terminal).id());
+        let Some(closing) = self.terminal.closing.take() else {
+            return;
+        };
+        if self.refuses_close() {
+            return;
+        }
+        match closing.tab {
+            Some(tab) => self.drop_surface(&closing.thread, &Surface::Terminal(tab).id()),
+            None => {
+                for terminal in closing.terminals {
+                    self.drop_terminal(&closing.thread, &terminal);
+                }
+            }
         }
     }
 
-    /// The tab of a terminal has gone: the shell ends and its history is deleted.
+    /// A terminal has gone from its tab: the shell ends and its history is deleted.
     pub(super) fn closed_terminal(&mut self, thread: &str, terminal: &str) {
         let id = (thread.to_owned(), terminal.to_owned());
-        if self.terminal.closing.as_ref() == Some(&id) {
-            self.terminal.closing = None;
+        if let Some(closing) = &mut self.terminal.closing
+            && closing.thread == thread
+        {
+            closing.terminals.retain(|one| one != terminal);
+            if closing.terminals.is_empty() {
+                self.terminal.closing = None;
+            }
         }
         self.terminal.areas.remove(&id);
         self.terminal.finds.remove(&id);

@@ -22,6 +22,11 @@ pub(crate) fn native_goals(version: &str) -> bool {
     numbers(version).is_some_and(|found| found >= (2, 2, 5))
 }
 
+/// Whether it says which shells run beside a session's turns.
+pub(crate) fn lists_shells(version: &str) -> bool {
+    numbers(version).is_some_and(|found| found >= (2, 2, 1))
+}
+
 /// Whether it compacts ahead of time by itself unless told not to.
 pub(crate) fn precomputes(version: &str) -> bool {
     numbers(version).is_some_and(|found| found >= (2, 3, 1))

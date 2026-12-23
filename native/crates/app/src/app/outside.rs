@@ -254,18 +254,12 @@ impl Main {
             && !self.server_config().value().is_null()
     }
 
-    /// A new thread has the panel beside it where a page was opened in it from outside.
-    #[must_use]
-    pub(crate) fn page_beside_draft(&self) -> bool {
-        self.new_draft().is_some() && matches!(self.surface(), Some(Surface::Browser(_)))
-    }
-
     fn busy_from_outside(&self) -> bool {
         self.outside.calling || self.outside.page.is_some() || self.places.added.is_some()
     }
 
     /// Whether the server shown has this machine's files, so that a path here is a path there.
-    fn has_these_files(&self) -> bool {
+    pub(super) fn has_these_files(&self) -> bool {
         outside::data_is_here(self.server_config().value())
     }
 
@@ -316,7 +310,7 @@ impl Main {
         }
         self.close_settings();
         self.close_page();
-        if matches!(self.surface(), Some(Surface::Browser(_)))
+        if self.shows_beside(|surface| matches!(surface, Surface::Browser(_)))
             && let Some(thread) = self.thread_id().map(str::to_owned)
         {
             self.show_page_file(thread, path);

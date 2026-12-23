@@ -249,6 +249,15 @@ fn color(color: Ansi) -> Color {
     }
 }
 
+/// A cell of a selection by what is written: the whole lines between it and the cursor's, and the
+/// letters before it in its own.
+struct Place {
+    lines: isize,
+    letters: usize,
+    /// It is the last cell of its line, whatever the width.
+    to_end: bool,
+}
+
 impl Vt {
     #[must_use]
     pub fn new(size: Size) -> Self {
@@ -325,8 +334,15 @@ impl Vt {
     pub fn resize(&mut self, size: Size) -> bool {
         let changed = size != self.size;
         if changed {
+            // With the columns the same, the grid keeps the selection where it is.
+            let held = (size.cols != self.size.cols)
+                .then(|| self.hold_selection())
+                .flatten();
             self.size = size;
             self.term.resize(size);
+            if let Some(held) = held {
+                self.put_back_selection(held);
+            }
         }
         changed
     }
@@ -378,6 +394,104 @@ impl Vt {
 
     pub fn clear_selection(&mut self) {
         self.term.selection = None;
+    }
+
+    /// Where the selection is in the words, which a change of size wraps anew. The program's own
+    /// screen is not wrapped anew.
+    fn hold_selection(&self) -> Option<(Place, Place)> {
+        let range = self.term.selection.as_ref()?.to_range(&self.term)?;
+        (!self.full_screen()).then(|| (self.place(range.start), self.place(range.end)))
+    }
+
+    fn put_back_selection(&mut self, (start, end): (Place, Place)) {
+        let (Some(start), Some(end)) = (self.point_of(&start), self.point_of(&end)) else {
+            self.term.selection = None;
+            return;
+        };
+        let mut selection = Selection::new(SelectionType::Simple, start, Side::Left);
+        selection.update(end, Side::Right);
+        self.term.selection = Some(selection);
+    }
+
+    /// The line goes on in the next one.
+    fn goes_on(&self, line: Line) -> bool {
+        let last = Column(usize::from(self.size.cols) - 1);
+        self.term.grid()[line][last].flags.contains(Flags::WRAPLINE)
+    }
+
+    /// The first line of the grid that holds a part of what `line` holds.
+    fn first_of(&self, mut line: Line) -> Line {
+        let top = self.line_of(0);
+        while line > top && self.goes_on(line - 1) {
+            line -= 1;
+        }
+        line
+    }
+
+    fn filler(&self, point: Point) -> bool {
+        let flags = self.term.grid()[point.line][point.column].flags;
+        flags.intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
+    }
+
+    fn place(&self, point: Point) -> Place {
+        let cursor = self.term.grid().cursor.point.line;
+        let (from, to) = (point.line.min(cursor), point.line.max(cursor));
+        let ends = (from.0..to.0)
+            .filter(|line| !self.goes_on(Line(*line)))
+            .count();
+        let ends = isize::try_from(ends).unwrap_or_default();
+        let cols = usize::from(self.size.cols);
+        let letters = (self.first_of(point.line).0..=point.line.0)
+            .flat_map(|line| (0..cols).map(move |col| Point::new(Line(line), Column(col))))
+            .take_while(|one| *one < point)
+            .filter(|one| !self.filler(*one))
+            .count();
+        Place {
+            lines: if point.line < cursor { -ends } else { ends },
+            letters,
+            to_end: !self.goes_on(point.line) && point.column.0 + 1 == cols,
+        }
+    }
+
+    fn point_of(&self, place: &Place) -> Option<Point> {
+        let top = self.line_of(0);
+        let bottom = self.line_of(self.lines() - 1);
+        let mut line = self.first_of(self.term.grid().cursor.point.line);
+        for _ in 0..place.lines.unsigned_abs() {
+            if place.lines < 0 {
+                if line <= top {
+                    return None;
+                }
+                line = self.first_of(line - 1);
+            } else {
+                while line < bottom && self.goes_on(line) {
+                    line += 1;
+                }
+                // Blank rows below the cursor, which a shorter screen no longer has.
+                if line >= bottom {
+                    return Some(Point::new(bottom, Column(usize::from(self.size.cols) - 1)));
+                }
+                line += 1;
+            }
+        }
+        let cols = usize::from(self.size.cols);
+        let mut left = place.letters;
+        loop {
+            for col in 0..cols {
+                let point = Point::new(line, Column(col));
+                if self.filler(point) {
+                    continue;
+                }
+                if left == 0 && !place.to_end {
+                    return Some(point);
+                }
+                left = left.saturating_sub(1);
+            }
+            if !self.goes_on(line) || line >= bottom {
+                return Some(Point::new(line, Column(cols - 1)));
+            }
+            line += 1;
+        }
     }
 
     #[must_use]
@@ -914,5 +1028,33 @@ mod tests {
         assert_eq!(vt.screen().text(), "e of words");
         vt.scroll(1);
         assert_eq!(vt.screen().text(), "a long lin\ne of words");
+    }
+
+    #[test]
+    fn a_selection_stays_on_its_letters_when_the_width_changes() {
+        let mut vt = vt("one two three four five\r\nsix seven\r\n$ ");
+        // "three" and on to "four", over the wrap at 20 columns.
+        let row = vt
+            .find("seven")
+            .first()
+            .map_or(0, |found| u16::try_from(found.row).unwrap_or_default());
+        vt.select(4, row, false, Select::Letters);
+        vt.select_to(8, row, true);
+        assert_eq!(vt.selected().as_deref(), Some("seven"));
+        for cols in [8, 40, 5, 20] {
+            vt.resize(Size::new(cols, 4));
+            assert_eq!(vt.selected().as_deref(), Some("seven"), "at {cols}");
+        }
+        vt.select_all();
+        let all = vt.selected();
+        vt.resize(Size::new(9, 4));
+        assert_eq!(vt.selected(), all);
+        // All of it reaches the blank rows below the cursor, which a shorter screen drops.
+        vt.resize(Size::new(40, 30));
+        vt.select_all();
+        vt.resize(Size::new(50, 6));
+        let kept = vt.selected().unwrap_or_default();
+        assert!(kept.starts_with("one two"), "{kept:?}");
+        assert!(kept.contains("six seven"), "{kept:?}");
     }
 }

@@ -20,6 +20,8 @@ use talia_native_client::time::{Millis, age, working};
 use crate::app::drag::{DISTANCE, Line, Over};
 use crate::app::glance::Marks;
 use crate::app::one_list::Listed;
+use crate::app::palette::Page;
+use crate::app::thread_groups::Entry;
 use crate::app::tidy as app_tidy;
 use crate::app::{App, Main, Screen};
 use crate::composer;
@@ -29,10 +31,12 @@ use crate::find_view;
 use crate::glance_view;
 use crate::icons;
 use crate::keyboard_view;
-use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view;
 use crate::palette_view::keycap;
+use crate::project_setup_view::icon;
 use crate::release_view;
+use crate::thread_groups_view;
 use crate::tidy_view;
 use crate::updates_view;
 
@@ -52,6 +56,8 @@ const SLIM_PITCH: f32 = 40.0;
 const SHELF: f32 = 4.0 * PITCH;
 
 type Threads = Arc<[Listed]>;
+/// The lines of a block that has group headings.
+type Lines = Option<Arc<[Entry]>>;
 
 /// What it takes of the width of a window this wide.
 #[must_use]
@@ -76,7 +82,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let shelved = app_tidy::working_shelf(main);
     let listed: Threads = app_tidy::top_rows(&all, shelved).into();
     // What is written and not sent stands above the threads, and is not searched.
-    let drafts = if searching {
+    let drafts = if searching || main.hides(app.shown_server()) {
         Vec::new()
     } else {
         main.listed_drafts()
@@ -91,7 +97,8 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     } else if none {
         find_view::no_threads(app, look, main)
     } else {
-        cards("threads", listed, 0, dark)
+        let lines = app.group_lines(main, &listed, Section::Active);
+        cards("threads", listed, lines, 0, dark)
     };
     let shelves = (!searching).then(|| {
         col().key("shelves").px(8.0).children(
@@ -104,7 +111,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
             .filter(|(_, section)| shelved || *section != Section::Working)
             .filter_map(|(which, section)| {
                 let threads = these(&|row| row.section == section);
-                shelf(look, main, which, threads, dark)
+                shelf(app, main, which, threads, dark)
             })
             .flatten(),
         )
@@ -128,7 +135,9 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                 .scroll(ScrollSpec {
                     stick_bottom: false,
                 })
-                .children(drafts_view::rows(look, main, &drafts))
+                .children(drafts_view::rows(look, main, &drafts, |thread| {
+                    app.row_hint(app.shown_server(), thread)
+                }))
                 .child(list),
         )
         .children(shelves)
@@ -269,9 +278,17 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
         "New thread",
         true,
         |app, tx| {
+            let now = app.time();
             if let Some(main) = app.main_mut() {
-                main.new_thread();
-                composer::focus(main, tx);
+                // With a machine filtered out, the open thread may be one of its own: the
+                // project is asked for.
+                if main.hidden_servers().is_empty() {
+                    main.new_thread();
+                    composer::focus(main, tx);
+                } else {
+                    main.open_palette(now);
+                    main.palette_enter(Page::NewThreadIn);
+                }
             }
         },
     );
@@ -287,24 +304,49 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
 }
 
 /// `hidden`: how many the list leaves out, which a last row offers to show.
-fn cards(key: &str, threads: Threads, hidden: usize, dark: bool) -> El {
+fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -> El {
     // The shelves of those that rest have a line for each.
     let one_line = threads
         .iter()
         .all(|it| matches!(it.row.section, Section::Snoozed | Section::Settled));
+    let pitch = if one_line { SLIM_PITCH } else { PITCH };
     let keys = Arc::clone(&threads);
-    col()
+    let (keyed, estimated) = (lines.clone(), lines.clone());
+    let count = lines.as_ref().map_or(threads.len(), |lines| lines.len());
+    let list = col()
         .key(key)
         .role("list")
         .growth(GrowthSpec::default())
         .virtual_rows(
-            threads.len() + usize::from(hidden > 0),
-            if one_line { SLIM_PITCH } else { PITCH },
+            count + usize::from(hidden > 0),
+            pitch,
             move |_: &App, index| {
-                let key = keys.get(index).map(|it| it.key.clone());
-                key.unwrap_or_else(|| "more".into()).into()
+                if index >= count {
+                    return "settled-more".into();
+                }
+                let at = match keyed.as_ref().map(|lines| lines.get(index)) {
+                    Some(Some(Entry::Head(head))) => {
+                        return thread_groups_view::key(head.part, &head.group.id).into();
+                    }
+                    Some(Some(Entry::Row(at))) => *at,
+                    Some(None) => usize::MAX,
+                    None => index,
+                };
+                let key = keys.get(at).map(|it| it.key.clone());
+                key.unwrap_or_default().into()
             },
             move |app: &App, index| {
+                // With headings a line is not a row's place, and no card is dragged.
+                let index = match lines.as_ref().map(|lines| lines.get(index)) {
+                    Some(Some(Entry::Head(head))) => {
+                        return thread_groups_view::heading(app, head, &threads, dark);
+                    }
+                    Some(Some(Entry::Row(at))) => *at,
+                    // The last row, which shows more.
+                    Some(None) => usize::MAX,
+                    None => index,
+                };
+                let grouped = lines.is_some();
                 let Some(it) = threads.get(index) else {
                     let more = tidy_view::show_more(app.look(dark), hidden);
                     return more.unwrap_or_else(el);
@@ -334,12 +376,12 @@ fn cards(key: &str, threads: Threads, hidden: usize, dark: bool) -> El {
                 let active = thread.section == Section::Active
                     && (app.main())
                         .is_some_and(|main| main.device().on("sidebarWorkingShelfEnabled"));
-                let (lifted, line) = if active {
+                let (lifted, line) = if active && !grouped {
                     app.dragged(server, &thread.id, index)
                 } else {
                     (false, None)
                 };
-                let hint = main.jump_hint(&thread.id);
+                let hint = app.row_hint(server, &thread.id);
                 let version = (
                     (
                         &thread.title,
@@ -348,7 +390,8 @@ fn cards(key: &str, threads: Threads, hidden: usize, dark: bool) -> El {
                         &when,
                         &counted,
                         (&main.environment, main.server_config().machine()),
-                        (&marks, thread.glance.subagents, hint),
+                        (&marks, thread.glance.subagents, &hint),
+                        icon::version(main, &thread.project_id),
                     ),
                     (
                         (shown.mark.map(|mark| mark as u8), shown.recedes),
@@ -371,7 +414,9 @@ fn cards(key: &str, threads: Threads, hidden: usize, dark: bool) -> El {
                         dark,
                     ),
                     (lifted, line.map(|line| (line.after, line.verb))),
+                    it.group.is_some(),
                 );
+                let member = it.group.is_some();
                 // A title that is being written is drawn anew with each letter.
                 let renaming = { main.renaming() }.filter(|rename| rename.thread == thread.id);
                 let title = match renaming {
@@ -379,6 +424,7 @@ fn cards(key: &str, threads: Threads, hidden: usize, dark: bool) -> El {
                     None => el(),
                 };
                 let draw = |title: Option<El>| {
+                    let sign = icon::of(look, main, &thread.project_id, 16.0);
                     let marked = |row| tidy_view::marked(look, row, main, server, &thread.id);
                     if one_line {
                         let row = Row {
@@ -386,23 +432,25 @@ fn cards(key: &str, threads: Threads, hidden: usize, dark: bool) -> El {
                             server,
                             shown,
                             chosen,
-                            hint,
+                            hint: hint.as_deref(),
                             draft,
                         };
-                        let slim = slim(look, row, &when, &marks, title);
-                        col().h(SLIM_PITCH).py(2.0).child(marked(slim))
+                        let slim = slim(look, sign, row, &when, &marks, title);
+                        let line = col().h(SLIM_PITCH).py(2.0).child(marked(slim));
+                        thread_groups_view::member(look, line, member)
                     } else {
                         let row = Row {
                             thread,
                             server,
                             shown,
                             chosen,
-                            hint,
+                            hint: hint.as_deref(),
                             draft,
                         };
                         let card = card(
                             look,
                             (&main.environment, main.server_config().machine()),
+                            sign,
                             row,
                             &when,
                             &marks,
@@ -418,7 +466,9 @@ fn cards(key: &str, threads: Threads, hidden: usize, dark: bool) -> El {
                             .pt(CARD_TOP)
                             .child(card)
                             .children(line.map(|line| drop_line(look, line)));
-                        if active {
+                        let place = thread_groups_view::member(look, place, member);
+                        // With headings a line is not a row's place.
+                        if active && !grouped {
                             takes_row(place, server, &thread.id)
                         } else {
                             place
@@ -430,7 +480,16 @@ fn cards(key: &str, threads: Threads, hidden: usize, dark: bool) -> El {
                     None => memo(&it.key, version, || draw(None)),
                 }
             },
-        )
+        );
+    match estimated {
+        Some(lines) => list.virtual_row_estimates(move |_: &App, index| {
+            Some(match lines.get(index) {
+                Some(Entry::Head(_)) => thread_groups_view::HEADING,
+                Some(Entry::Row(_)) | None => pitch,
+            })
+        }),
+        None => list,
+    }
 }
 
 /// A card's place in the list, where a dragged row can be let go.
@@ -499,7 +558,8 @@ enum Shelf {
 
 /// A heading with the number of threads under it, and them when it is open. It is open as the user
 /// left it, else when the open thread is in it.
-fn shelf(look: &Look, main: &Main, which: Shelf, threads: Threads, dark: bool) -> Option<[El; 2]> {
+fn shelf(app: &App, main: &Main, which: Shelf, threads: Threads, dark: bool) -> Option<[El; 2]> {
+    let look = app.look(dark);
     if threads.is_empty() {
         return None;
     }
@@ -516,6 +576,12 @@ fn shelf(look: &Look, main: &Main, which: Shelf, threads: Threads, dark: bool) -
         Shelf::Working | Shelf::Snoozed => threads,
     };
     let hidden = count - threads.len();
+    let section = match which {
+        Shelf::Working => Section::Working,
+        Shelf::Snoozed => Section::Snoozed,
+        Shelf::Settled => Section::Settled,
+    };
+    let lines = app.group_lines(main, &threads, section);
     let press: fn(&mut App, &mut Tx) = match (which, open) {
         (Shelf::Working, true) => |app, _| set_shelf(app, Shelf::Working, false),
         (Shelf::Working, false) => |app, _| set_shelf(app, Shelf::Working, true),
@@ -549,15 +615,24 @@ fn shelf(look: &Look, main: &Main, which: Shelf, threads: Threads, dark: bool) -
             Shelf::Snoozed | Shelf::Settled => SLIM_PITCH,
         };
         #[expect(clippy::cast_precision_loss, reason = "a height in points")]
-        let height = threads.len() as f32 * pitch + if hidden > 0 { SLIM_PITCH } else { 0.0 };
-        let height = height.min(SHELF);
+        let all: f32 = match &lines {
+            Some(lines) => { lines.iter() }
+                .map(|line| match line {
+                    Entry::Head(_) => thread_groups_view::HEADING,
+                    Entry::Row(_) => pitch,
+                })
+                .sum(),
+            None => threads.len() as f32 * pitch,
+        };
+        let more = if hidden > 0 { SLIM_PITCH } else { 0.0 };
+        let height = (all + more).min(SHELF);
         col()
             .key(format!("{name}-threads"))
             .h(height)
             .scroll(ScrollSpec {
                 stick_bottom: false,
             })
-            .child(cards(name, threads, hidden, dark))
+            .child(cards(name, threads, lines, hidden, dark))
     } else {
         el()
     };
@@ -725,6 +800,7 @@ struct Buttons {
 fn card(
     look: &Look,
     (environment, machine): (&str, Machine),
+    sign: El,
     it: Row,
     when: &str,
     marks: &Marks,
@@ -753,7 +829,7 @@ fn card(
         .h(20.0)
         .gap(6.0)
         .items_center()
-        .child(badge(look, &thread.project))
+        .child(sign)
         .child(
             text(thread.project.as_str())
                 .font(TINY)
@@ -966,7 +1042,7 @@ fn unpin(look: &Look, server: &Arc<str>, thread: &str) -> El {
         .on_press(entry)
 }
 
-fn slim(look: &Look, it: Row, when: &str, marks: &Marks, field: Option<El>) -> El {
+fn slim(look: &Look, sign: El, it: Row, when: &str, marks: &Marks, field: Option<El>) -> El {
     let Row {
         thread,
         server,
@@ -992,7 +1068,7 @@ fn slim(look: &Look, it: Row, when: &str, marks: &Marks, field: Option<El>) -> E
         .px(10.0)
         .gap(10.0)
         .items_center()
-        .child(badge(look, &thread.project))
+        .child(sign)
         .children(draft.then(|| unsent(look)))
         .child(match field {
             Some(field) => field,
@@ -1040,7 +1116,7 @@ fn slim(look: &Look, it: Row, when: &str, marks: &Marks, field: Option<El>) -> E
 
 /// The keys that open the row, over what the slot holds, which keeps its width
 /// (`JumpHintBadge`).
-fn jump_hint(look: &Look, slot: El, keys: &str) -> El {
+pub(crate) fn jump_hint(look: &Look, slot: El, keys: &str) -> El {
     el().min_w(20.0).child(slot.opacity(0.0)).child(
         row()
             .absolute(0.0, 0.0)
@@ -1050,51 +1126,6 @@ fn jump_hint(look: &Look, slot: El, keys: &str) -> El {
             .justify_end()
             .child(keycap(look, keys).key("jump-hint")),
     )
-}
-
-/// Two letters on a tile of the project's colour, the web app's both (`deriveProjectIdentity`).
-pub fn badge(look: &Look, project: &str) -> El {
-    let ink = look.project(colour(project));
-    el().size(16.0, 16.0)
-        .radius(4.0)
-        .center()
-        .fill(ink.alpha(0.14))
-        .child(text(monogram(project)).font(BADGE.mono()).color(ink))
-}
-
-/// `projectMonogram`, but by characters, not by the clusters of the scripts that join them.
-fn monogram(name: &str) -> String {
-    let mut words = name
-        .split(|letter: char| !letter.is_alphanumeric())
-        .filter(|word| !word.is_empty());
-    let Some(first) = words.next() else {
-        return "PR".to_owned();
-    };
-    let mut letters = first.chars();
-    let one = letters.next().unwrap_or('P');
-    // One ideograph or syllable block already reads as a mark.
-    if matches!(one, '\u{1100}'..='\u{11ff}' | '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}'
-        | '\u{ac00}'..='\u{d7af}' | '\u{f900}'..='\u{faff}' | '\u{20000}'..='\u{3ffff}')
-    {
-        return one.to_string();
-    }
-    let two = letters
-        .find(|letter| letter.is_numeric())
-        .or_else(|| words.next_back().and_then(|word| word.chars().next()))
-        .or_else(|| first.chars().next_back())
-        .unwrap_or(one);
-    [one, two]
-        .map(|letter| letter.to_uppercase().next().unwrap_or(letter))
-        .iter()
-        .collect()
-}
-
-/// Which of the web app's eighteen colours, by the name (`projectColor`).
-fn colour(name: &str) -> usize {
-    let name = name.trim().to_lowercase();
-    let seed = if name.is_empty() { "project" } else { &name };
-    seed.chars()
-        .fold(0, |index, letter| (index * 31 + letter as usize) % 18)
 }
 
 /// A plain button of this app.
@@ -1110,17 +1141,4 @@ pub fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx))
         .hover(look.hover)
         .on_press(press)
         .child(text(words).font(SMALL_MEDIUM).color(look.text))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_project_has_the_web_apps_letters_and_colour() {
-        let names = ["Lighthouse", "Harbour map", "Keeper log", "go2", "x", ""];
-        assert_eq!(names.map(monogram), ["LE", "HM", "KL", "G2", "XX", "PR"]);
-        // Sky and red, as the web app paints these two.
-        assert_eq!([colour("Lighthouse"), colour("Harbour map")], [10, 1]);
-    }
 }

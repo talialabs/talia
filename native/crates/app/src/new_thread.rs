@@ -7,7 +7,7 @@ use talia_native_client::threads::Mode;
 use crate::app::threads::{Draft, Menu, Stage};
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{composer, icons, sidebar, starts_view, tabs_view};
+use crate::{composer, icons, project_setup_view, starts_view, tabs_view};
 
 /// The widest the list of projects is.
 const PROJECTS: f32 = 440.0;
@@ -118,7 +118,7 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
                 look.card.alpha(0.0)
             })
             .hover_fill(look.hover)
-            .child(sidebar::badge(look, &project.title))
+            .child(project_setup_view::icon::of(look, main, &project.id, 16.0))
             .child(
                 text(project.title.clone())
                     .font(SMALL_MEDIUM)
@@ -223,6 +223,18 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
             "Repositories in the new worktree",
             words.clone(),
         );
+        // A plain folder has no branch picker of its own, so the control says where they start.
+        let chip = match &draft.row.project_id {
+            project if !draft.is_repo() => {
+                let base = main.repository_base(project);
+                chip.help(if base.is_empty() {
+                    "Each repository starts from its own default branch".to_owned()
+                } else {
+                    format!("Repositories start from {base} where they have it")
+                })
+            }
+            _ => chip,
+        };
         if selection.needs_choice {
             chip.border(1.0, look.waiting)
         } else {
@@ -241,6 +253,7 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
         .h(26.0)
         .gap(8.0)
         .items_center()
+        .children(crate::spread_view::chip(app, look, main))
         .children(env)
         .children(repositories)
         .child(el().grow(1.0))

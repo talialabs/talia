@@ -13,7 +13,12 @@ use crate::{composer, glance_view, icons, sidebar};
 pub const KEY: &str = "draft-menu";
 
 /// The rows, and a line under them; none without drafts.
-pub fn rows(look: &Look, main: &Main, drafts: &[DraftRow]) -> Option<El> {
+pub fn rows(
+    look: &Look,
+    main: &Main,
+    drafts: &[DraftRow],
+    hint: impl Fn(&str) -> Option<String>,
+) -> Option<El> {
     if drafts.is_empty() {
         return None;
     }
@@ -22,15 +27,20 @@ pub fn rows(look: &Look, main: &Main, drafts: &[DraftRow]) -> Option<El> {
         .key("drafts")
         .role("list")
         .label("Drafts")
-        .children(drafts.iter().map(|draft| one(look, main, draft)))
+        .children(
+            drafts
+                .iter()
+                .map(|draft| one(look, main, draft, hint(&draft.id))),
+        )
         .child(line);
     Some(list)
 }
 
-fn one(look: &Look, main: &Main, draft: &DraftRow) -> El {
+fn one(look: &Look, main: &Main, draft: &DraftRow, hint: Option<String>) -> El {
     let project = { main.view.shell.projects.iter() }
         .find(|one| one.id == draft.project)
         .map_or("", |one| one.title.as_str());
+    let sign = crate::project_setup_view::icon::of(look, main, &draft.project, 16.0);
     let (fill, hover) = if draft.open {
         (look.card, look.card)
     } else {
@@ -41,7 +51,7 @@ fn one(look: &Look, main: &Main, draft: &DraftRow) -> El {
         .w_full()
         .gap(6.0)
         .items_center()
-        .child(sidebar::badge(look, project))
+        .child(sign)
         .child(
             text(project)
                 .font(TINY)
@@ -67,14 +77,13 @@ fn one(look: &Look, main: &Main, draft: &DraftRow) -> El {
                 main.discard_draft(&id);
             }
         });
-    let head = el().h(20.0).child(head).child(
-        row()
-            .absolute(0.0, 0.0)
-            .w_full()
-            .justify_end()
-            .group_opacity(0.0, 1.0)
-            .child(discard),
-    );
+    // The keys that open the row stand where "Discard draft" is, which is not offered then.
+    let corner = row().absolute(0.0, 0.0).w_full().justify_end();
+    let corner = match hint {
+        Some(keys) => corner.child(sidebar::jump_hint(look, el().size(20.0, 20.0), &keys)),
+        None => corner.group_opacity(0.0, 1.0).child(discard),
+    };
+    let head = el().h(20.0).child(head).child(corner);
     let (open, tab, menu) = (draft.id.clone(), draft.id.clone(), draft.id.clone());
     let card = col()
         .key("card")
@@ -191,7 +200,7 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             .on_select(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.close_draft_row_menu();
-                    main.edit_project(&project);
+                    main.set_up_project(&project);
                 }
             });
         menu = menu.item(item);

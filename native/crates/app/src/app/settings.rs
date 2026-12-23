@@ -20,12 +20,12 @@ pub enum Page {
     Voice,
     Providers,
     Threads,
-    Browser,
     Scheduled,
     Chat,
     Diffs,
     Keybindings,
     Tools,
+    Browser,
     Projects,
     SourceControl,
     Worktrees,
@@ -42,7 +42,7 @@ pub enum Page {
 }
 
 /// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
-const NOT_BUILT: &[Page] = &[Page::Projects];
+const NOT_BUILT: &[Page] = &[];
 
 impl Page {
     /// The page's name in an element's key.
@@ -54,13 +54,13 @@ impl Page {
             Self::Voice => "voice",
             Self::Providers => "providers",
             Self::Threads => "threads",
-            Self::Browser => "browser",
             Self::Labs => "labs",
             Self::Scheduled => "scheduled",
             Self::Chat => "chat",
             Self::Diffs => "diffs",
             Self::Keybindings => "keybindings",
             Self::Tools => "tools",
+            Self::Browser => "browser",
             Self::Projects => "projects",
             Self::SourceControl => "source-control",
             Self::Worktrees => "worktrees",
@@ -82,13 +82,13 @@ impl Page {
             Self::Voice => "Voice",
             Self::Providers => "Providers",
             Self::Threads => "Threads",
-            Self::Browser => "Browser",
             Self::Labs => "Labs",
             Self::Scheduled => "Scheduled tasks",
             Self::Chat => "Chat",
             Self::Diffs => "Diffs & pull requests",
             Self::Keybindings => "Keybindings",
             Self::Tools => "Tools",
+            Self::Browser => "Browser",
             Self::Projects => "Projects",
             Self::SourceControl => "Source control & issues",
             Self::Worktrees => "Worktrees",
@@ -235,6 +235,7 @@ impl Main {
 
     pub fn close_settings(&mut self) {
         self.commit_typed();
+        self.leave_project_setup();
         self.clear_search();
         self.unmark_setting();
         self.leave_scope();
@@ -328,6 +329,7 @@ impl Main {
                 self.publish_settle();
             }
             self.sync_secrets_page();
+            self.trackers_follow_settings();
             self.follow_action_form();
         }
     }
@@ -409,6 +411,7 @@ impl Main {
             self.usage_settings_arrived();
             self.sync_tools();
             self.sync_secrets_page();
+            self.trackers_follow_settings();
             if event["type"] == "snapshot" {
                 self.check_move_session();
                 self.check_publish_session();

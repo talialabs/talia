@@ -11,6 +11,7 @@ pub(super) mod setup;
 pub mod snooze_form;
 
 use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
 
 use rune::Tx;
 use serde_json::{Value, json};
@@ -19,6 +20,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::places::files::File;
 use talia_native_client::send::Picture;
 use talia_native_client::shell::ThreadRow;
+use talia_native_client::thread_groups::{Group, Member};
 use talia_native_client::threads::visit::Due;
 use talia_native_client::threads::{
     self as start, Defaults, Launch, Mode, Ref, Refs, Workspace, actions,
@@ -30,10 +32,14 @@ use talia_native_client::{Action, Call, NOT_REACHED};
 
 use super::Main;
 use super::notices::Notice;
+use super::spread::Route;
+use super::ways::Then;
 
 #[derive(Default)]
 pub struct State {
     drafts: Vec<Draft>,
+    /// Threads that are being put away together.
+    leaving: Vec<String>,
     /// The list that is open beside the message field of a new thread.
     pub menu: Option<Menu>,
     /// The window is not the one the user is at.
@@ -55,6 +61,7 @@ pub enum Menu {
     Mode,
     Base,
     Repositories,
+    Machine,
 }
 
 impl State {
@@ -92,6 +99,8 @@ pub struct Draft {
     /// The project tracks a repository in one of its folders, so a new worktree can be asked
     /// for where its own folder is none.
     pub(super) tracks: bool,
+    /// Which machine it is on, where new threads are spread.
+    pub(super) route: Route,
     /// Of the new threads, the later one has the greater number.
     begun: u64,
 }
@@ -161,7 +170,9 @@ impl Draft {
             .or_else(|| self.carried.clone())
             .or_else(|| self.defaults.first_model.clone())
             .unwrap_or_default();
+        let group = self.row.group.take();
         self.row = start::draft_row(&self.row.id, project, model, &self.defaults.access);
+        self.row.group = group;
         self.hold(self.worktree.clone());
     }
 }
@@ -201,6 +212,14 @@ impl State {
     pub(super) fn row(&self, id: &str) -> Option<&ThreadRow> {
         self.find(id).map(|draft| &draft.row)
     }
+}
+
+/// Where a new thread works, which goes with it to another machine's screen.
+pub(super) struct Placed {
+    pub(super) route: Route,
+    pub(super) mode: Option<Mode>,
+    pub(super) base: Option<Ref>,
+    pub(super) from_origin: Option<bool>,
 }
 
 impl Main {
@@ -317,12 +336,51 @@ impl Main {
         }
     }
 
+    /// Takes a new thread that is being written off this screen, to be put on another: its
+    /// machine, where it works, its base branch and whether that starts from the remote.
+    pub(super) fn remove_draft(&mut self, id: &str) -> Option<Placed> {
+        let at = { self.threads.drafts.iter() }
+            .position(|draft| draft.row.id == id && draft.stage == Stage::Writing)?;
+        let draft = self.threads.drafts.remove(at);
+        self.threads.menu = None;
+        Some(Placed {
+            route: draft.route,
+            mode: draft.mode,
+            base: draft.base,
+            from_origin: draft.from_origin,
+        })
+    }
+
+    /// Opens the new thread that came from another screen, in this project. False where the
+    /// project is gone.
+    pub(super) fn adopt_draft(&mut self, project: &str, id: &str, placed: Placed) -> bool {
+        if self.project(project).is_none() {
+            return false;
+        }
+        self.begin_thread(project, id.to_owned());
+        let Some(draft) = self.threads.find_mut(id) else {
+            return false;
+        };
+        (draft.route, draft.mode, draft.base) = (placed.route, placed.mode, placed.base);
+        draft.from_origin = placed.from_origin;
+        true
+    }
+
+    /// Lets go of the sends that wait for a machine. True when there was one.
+    pub(super) fn drop_wanted_drafts(&mut self) -> bool {
+        let waiting =
+            { self.threads.drafts.iter_mut() }.filter_map(|draft| draft.route.wanted.take());
+        waiting.count() > 0
+    }
+
     /// A new thread of the project that nothing is in yet, the open one before the others: "New
     /// thread" takes it, and one that something is written in stays in the list
     /// (`useHandleNewThread`).
-    fn empty_draft(&self, project: &str) -> Option<String> {
+    fn empty_draft(&self, project: &str, group: Option<&str>) -> Option<String> {
         let empty = |draft: &&Draft| {
             draft.row.project_id == project
+                // A group's new thread stays that group's; an ordinary one does not become one.
+                && draft.row.group.as_deref().map(|it| it.group.id.as_str()) == group
                 && draft.stage == Stage::Writing
                 && !self.holds_content(draft)
         };
@@ -338,14 +396,39 @@ impl Main {
         begun.max().unwrap_or_default() + 1
     }
 
+    /// The group a new thread was begun in.
+    pub(super) fn draft_group(&self, id: &str) -> Option<Group> {
+        let member = self.threads.find(id)?.row.group.as_deref()?;
+        Some(member.group.clone())
+    }
+
     /// Opens the new thread of a project: the one being written, or another.
     pub fn new_thread_in(&mut self, project: &str) {
+        self.new_thread_of(project, None);
+    }
+
+    /// The same for a thread that starts in `group`.
+    pub fn new_thread_of(&mut self, project: &str, group: Option<Group>) {
         let Some(project) = self.project(project) else {
             return;
         };
-        let id = self.empty_draft(&project.id).unwrap_or_else(|| {
+        let of = group.as_ref().map(|group| group.id.as_str());
+        let id = self.empty_draft(&project.id, of);
+        let id = id.unwrap_or_else(|| self.new_id("thread"));
+        self.begin_thread(&project.id, id.clone());
+        // Also takes the group's current name.
+        if let Some(draft) = self.threads.find_mut(&id) {
+            draft.row.group = group.map(|group| Arc::new(Member::drafted(group)));
+        }
+    }
+
+    /// Opens the new thread of this id, with what is written where it is one already.
+    fn begin_thread(&mut self, project: &str, id: String) {
+        let Some(project) = self.project(project) else {
+            return;
+        };
+        if self.threads.find(&id).is_none() {
             let carried = self.thread_row().map(|row| row.selection.clone());
-            let id = self.new_id("thread");
             let mut draft = Draft {
                 row: start::draft_row(&id, &project, ModelSelection::default(), "full-access"),
                 carried: carried.filter(|selection| !selection.model.is_empty()),
@@ -362,6 +445,7 @@ impl Main {
                 checkout: None,
                 several: None,
                 tracks: false,
+                route: Route::default(),
                 begun: self.next_begun(),
             };
             draft.aim(
@@ -370,8 +454,7 @@ impl Main {
                 self.has_threads(&project.id),
             );
             self.threads.drafts.push(draft);
-            id
-        });
+        }
         self.give_tab_to(&id);
         self.open_thread(&id);
         self.ask_refs(&id);
@@ -390,7 +473,7 @@ impl Main {
         // one that the project has.
         let holds = self.holds_content(draft);
         self.drop_picks();
-        let taken = !holds && self.empty_draft(project).is_some();
+        let taken = !holds && self.empty_draft(project, None).is_some();
         let Some(project) = self.project(project) else {
             return;
         };
@@ -410,7 +493,7 @@ impl Main {
         self.ask_refs(&id);
     }
 
-    fn project(&self, id: &str) -> Option<Project> {
+    pub(super) fn project(&self, id: &str) -> Option<Project> {
         let found = self.view.shell.projects.iter().find(|one| one.id == id)?;
         Some(Project::clone(found))
     }
@@ -496,7 +579,7 @@ impl Main {
     }
 
     /// Starts the new thread with what is in the message field.
-    pub(super) fn launch(&mut self, tx: &mut Tx) {
+    pub(super) fn launch(&mut self, tx: &mut Tx, then: Option<Then>) {
         let Some(draft) = self.new_draft().filter(|one| one.stage == Stage::Writing) else {
             return;
         };
@@ -544,10 +627,19 @@ impl Main {
             self.notice = Some("Choose a model first.".into());
             return;
         };
+        let prepares = matches!(
+            workspace,
+            Workspace::Worktree { .. } | Workspace::Tracked { .. }
+        );
+        // A project's own commands set a new worktree up only once a person has approved them.
+        if prepares && self.asks_commands_first(&id, &project, then) {
+            return;
+        }
         let text = self.message_to_send();
         let context = self.with_thread_context(self.message_context(&id, &text), &text);
         let launch = Launch {
             context,
+            group: self.draft_group(&id),
             thread: id.clone(),
             message: self.new_id("message"),
             project,
@@ -564,10 +656,7 @@ impl Main {
         };
         if let Some(draft) = self.threads.find_mut(&id) {
             draft.stage = Stage::Sending(launch.text.clone());
-            draft.prepares = matches!(
-                launch.workspace,
-                Workspace::Worktree { .. } | Workspace::Tracked { .. }
-            );
+            draft.prepares = prepares;
             draft.launching = Some(Launching {
                 text: launch.text.clone(),
                 pictures: pictures.clone(),
@@ -810,6 +899,7 @@ impl Main {
                 checkout: draft.checkout.clone(),
                 carried: draft.carried.as_ref().map(catalog::selection),
                 begun: draft.begun,
+                group: draft.row.group.as_deref().map(|it| it.group.clone()),
             });
             let message = draft.launching.as_ref().map(|launching| Message {
                 text: launching.text.clone(),
@@ -882,8 +972,11 @@ impl Main {
             checkout: new.checkout.clone(),
             several: None,
             tracks: false,
+            route: Route::default(),
             begun: new.begun,
         };
+        let group = new.group.clone().map(Member::drafted);
+        draft.row.group = group.map(Arc::new);
         draft.aim(
             &project,
             self.server_config().value(),

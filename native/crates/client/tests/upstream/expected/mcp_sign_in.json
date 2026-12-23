@@ -1,0 +1,70 @@
+[
+ [
+  "logs",
+  "logs"
+ ],
+ [
+  "  logs  ",
+  "logs"
+ ],
+ [
+  "",
+  ""
+ ],
+ [
+  "plugin:vercel:vercel",
+  "vercel"
+ ],
+ [
+  "plugin:a:b:c",
+  "b:c"
+ ],
+ [
+  "plugin:sentry",
+  "sentry"
+ ],
+ [
+  "plugin: sentry",
+  "plugin: sentry"
+ ],
+ [
+  "plugin::sentry",
+  "plugin::sentry"
+ ],
+ [
+  "plugin:a: b",
+  "plugin:a: b"
+ ],
+ [
+  "plugin:a:b ",
+  "b"
+ ],
+ [
+  "  plugin:a:  ",
+  "plugin:a:"
+ ],
+ [
+  "plugin:",
+  "plugin:"
+ ],
+ [
+  "plugin:a:",
+  "plugin:a:"
+ ],
+ [
+  "Plugin:a:b",
+  "Plugin:a:b"
+ ],
+ [
+  "my plugin:a:b",
+  "my plugin:a:b"
+ ],
+ [
+  "plugin:a b:c",
+  "c"
+ ],
+ [
+  "claude_ai_Linear",
+  "claude_ai_Linear"
+ ]
+]
