@@ -5,7 +5,7 @@
 // scripts can at first not be listed.
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { openThread, runIs, sendMessage, turnIsKept, watchThread } from "./shared/flows.mjs";
+import { openThread, runIs, sendMessage, threadPayload, turnIsKept, watchThread } from "./shared/flows.mjs";
 import { recordOpencode2 } from "./shared/opencode2.mjs";
 
 const itemIs = (type, status) => (item) =>
@@ -34,6 +34,20 @@ export default {
     const ended = async (status = "completed") => {
       runs += 1;
       await turnIsKept(watched, status, runs);
+      await t.settle();
+    };
+    // The same without recording: what comes meanwhile has no order of its own.
+    const endedUnseen = async (status = "completed") => {
+      runs += 1;
+      for (let tries = 0; ; tries += 1) {
+        const stream = await t.subscribe("look", "orchestration.subscribeThread", threadPayload(threadId), { recorded: false });
+        const { projection } = await stream.waitFor((item) => item.kind === "snapshot", "the thread");
+        await stream.close();
+        const run = projection.runs.find(({ ordinal }) => ordinal === runs);
+        if (run?.status === status && run.checkpointId) break;
+        if (tries === 60) throw new Error(`run ${runs} was not ${status}`);
+        await t.settle(500);
+      }
       await t.settle();
     };
     const sandbox = dirname(t.project);
@@ -70,7 +84,9 @@ export default {
     });
     await ended();
 
-    // Stop ends what runs beside the turn, whoever left it there.
+    // Stop ends what runs beside the turn, whoever left it there. Two writers
+    // tell of it, the session's and the run's, so upstream against itself has
+    // another order each time: what became of it is compared, not how.
     await sendMessage(t, threadId, "left", "PARITY SHELL BACKGROUND");
     await ended();
     await sendMessage(t, threadId, "left too", "PARITY SCRIPT BACKGROUND");
@@ -80,26 +96,30 @@ export default {
     await sendMessage(t, threadId, "hold", "PARITY HOLD");
     const holds = (item) => JSON.stringify(item).includes("Holding until interrupted.");
     await watched.waitFor(holds, "the reply so far");
-    await t.settle();
     const run = await watched.waitFor(runIs("running", runs + 1), "the run to stop");
+    await t.settle();
+    await watched.close();
     await t.dispatch("interrupt", {
       type: "run.interrupt",
       commandId: t.id("interrupt"),
       threadId,
       runId: run.event.payload.id,
     });
-    await ended("interrupted");
+    await endedUnseen("interrupted");
+    watched = await watchThread(t, threadId, "thread after stop");
 
     await sendMessage(t, threadId, "shell again", "PARITY SHELL BACKGROUND");
     await ended();
     await sendMessage(t, threadId, "script", "PARITY SCRIPT BACKGROUND");
     await ended();
-    await thread.close();
+    await watched.close();
 
     // Both reads of the first load fail.
     writeFileSync(join(sandbox, "opencode2.deaf"), "2");
     await t.restart();
     await t.connect("reconnect");
+    // The server goes on by itself where work was running.
+    await endedUnseen();
     watched = await watchThread(t, threadId, "thread after restart");
     await sendMessage(t, threadId, "after", "PARITY hello after");
     await ended();

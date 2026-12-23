@@ -444,7 +444,15 @@ async function turn(sessionID, inboxID, words, reply, reached) {
   }
   if (words === "REPLY") {
     // A model takes its time: the run that is asked for begins before it speaks.
-    if (inboxID.includes("synthetic")) await delay(1000);
+    if (/_(synthetic|user)\d/.test(inboxID)) {
+      const stopped = new Promise((resolve) => held.set(sessionID, () => resolve(true)));
+      const cut = await Promise.race([delay(1000), stopped]);
+      held.delete(sessionID);
+      if (cut) {
+        tell(sessionID, "session.execution.interrupted", { reason: "user" });
+        return;
+      }
+    }
     await text([reply]);
     if (reached) goal(sessionID, reached);
     await end();
