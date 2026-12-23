@@ -243,6 +243,21 @@ fn pick(runtime: &mut Runtime<App>, key: &str) {
     press(runtime, key);
 }
 
+#[test]
+fn the_menu_goes_when_the_host_is_opened_from_it() {
+    let there = |runtime: &Runtime<App>, key: &str| {
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| !one.exiting && one.key.as_deref() == Some(key))
+    };
+    for key in ["pull-open-host", "pull-open-repository"] {
+        let mut runtime = timed();
+        press(&mut runtime, "pull-more-actions");
+        assert!(there(&runtime, key), "{key}");
+        press(&mut runtime, key);
+        assert!(!there(&runtime, key), "{key}");
+    }
+}
+
 fn prepared(url: &Value) -> Value {
     json!({"branch": "work/44", "worktreePath": "/made/up/tree",
         "pullRequest": {"url": url}, "isOnPullRequestHead": true})

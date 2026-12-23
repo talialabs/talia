@@ -483,7 +483,8 @@ impl Main {
             return;
         }
         let had = self.marked() > 0;
-        let spoken = self.field_is_held(Field::Mark);
+        // Words of a server that was left are still to come, and are said then.
+        let spoken = self.field_is_held(Field::Mark) && !self.field_server_was_left();
         if spoken {
             self.cancel_dictation();
         }
@@ -498,6 +499,34 @@ impl Main {
                 "{why} What you marked is gone; your comment is kept.{lost}"
             )));
         }
+    }
+
+    /// The page that is shown is being left: the marking ends and the page is put back, as in the
+    /// web app, so that nothing of it holds the page for the agent. What was typed stays with its
+    /// thread and tab, for the next marking.
+    pub(super) fn leave_marking(&mut self) -> Option<String> {
+        let Some(on) = self.marking() else {
+            self.end_element_pick();
+            return None;
+        };
+        let comment = self.mark_comment(&on.thread, &on.tab);
+        let typed = comment.is_some_and(|edit| !edit.text.trim().is_empty());
+        let marked = self.marked() > 0;
+        // Words of a server that was left are still to come, and are said then.
+        let spoken = self.field_is_held(Field::Mark) && !self.field_server_was_left();
+        if spoken {
+            self.cancel_dictation();
+        }
+        self.browser_mark.pressed = false;
+        self.end_element_pick();
+        let gone = marked.then_some(if typed {
+            "What you marked is gone; your comment is kept."
+        } else {
+            "What you marked is gone."
+        });
+        let lost = spoken.then_some("What you were saying was not added.");
+        let said: Vec<&str> = gone.into_iter().chain(lost).collect();
+        (!said.is_empty()).then(|| said.join(" "))
     }
 
     /// Ends it on the page that is shown; the page goes back to how it was. Another pane's is
@@ -713,7 +742,9 @@ impl Main {
 
     /// The chip into the thread's field and the picture of what is marked with the others.
     fn add_marking(&mut self, thread: &str, tab: &str, message: &Value) -> bool {
-        if !self.takes_drawing() || !self.room_for_one() {
+        // An answer that comes while another thread is shown goes nowhere: all below, the picture
+        // too, is of the shown one.
+        if self.thread_id() != Some(thread) || !self.takes_drawing() || !self.room_for_one() {
             return false;
         }
         let sent = picked::submitted(message);

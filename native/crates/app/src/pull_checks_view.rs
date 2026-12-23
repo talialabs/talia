@@ -2,7 +2,7 @@
 //! it — checks, reviews, conflicts — each folded until it is pressed
 //! (`PullRequestReadinessCard`). The merge button under them is `git_actions::pull`'s.
 
-use rune::{Align, El, Key, KeyEvent, Side, Tx, col, el, icon, row, text};
+use rune::{Align, El, Side, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Spinner};
 use talia_native_client::commits::pulls::{Check, Detail, method_words};
 use talia_native_client::pull_branch;
@@ -494,12 +494,10 @@ pub(crate) fn overlay(look: &Look, main: &Main) -> Option<[El; 2]> {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
-        .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            let Some(main) = app.main_mut().filter(|_| event.key == Key::Escape) else {
-                return false;
-            };
-            main.close_pull_methods();
-            true
+        .on_escape(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.close_pull_methods();
+            }
         })
         .children(rows)
         .anchored(
