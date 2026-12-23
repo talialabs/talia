@@ -286,12 +286,161 @@
      "shellscript"
     ]
    ]
+  },
+  {
+   "command": "bash <<'EOF'\nls\nEOF",
+   "scripts": [
+    [
+     13,
+     16,
+     "shellscript"
+    ]
+   ]
+  },
+  {
+   "command": "python3 <<EOF\nprint(1)\nEOF\necho done",
+   "scripts": [
+    [
+     14,
+     23,
+     "python"
+    ]
+   ]
+  },
+  {
+   "command": "node - <<'X'\na()\nX",
+   "scripts": [
+    [
+     13,
+     17,
+     "javascript"
+    ]
+   ]
+  },
+  {
+   "command": "bash -s -- arg <<'EOF'\nls\nEOF",
+   "scripts": [
+    [
+     23,
+     26,
+     "shellscript"
+    ]
+   ]
+  },
+  {
+   "command": "sh -e <<-EOF\n\tls\n\tEOF",
+   "scripts": [
+    [
+     13,
+     17,
+     "shellscript"
+    ]
+   ]
+  },
+  {
+   "command": "cat <<'SQL' | psql\nselect 1\nSQL",
+   "scripts": [
+    [
+     19,
+     28,
+     "sql"
+    ]
+   ]
+  },
+  {
+   "command": "wc -l <<JSON\n{}\nJSON",
+   "scripts": [
+    [
+     13,
+     16,
+     "json"
+    ]
+   ]
+  },
+  {
+   "command": "cat > tool.py <<EOF\nx = 1\nEOF",
+   "scripts": [
+    [
+     20,
+     26,
+     "python"
+    ]
+   ]
+  },
+  {
+   "command": "cat <<'EOF' >> a/b.sh\nls\nEOF",
+   "scripts": [
+    [
+     22,
+     25,
+     "zsh"
+    ]
+   ]
+  },
+  {
+   "command": "tee -a notes.md <<EOF\n# x\nEOF",
+   "scripts": [
+    [
+     22,
+     26,
+     "markdown"
+    ]
+   ]
+  },
+  {
+   "command": "cat > plain <<EOF\nx\nEOF",
+   "scripts": []
+  },
+  {
+   "command": "python3 tool.py <<EOF\ndata\nEOF",
+   "scripts": []
+  },
+  {
+   "command": "python3 -c 'x' <<py\ny = 1\npy",
+   "scripts": [
+    [
+     12,
+     13,
+     "python"
+    ],
+    [
+     20,
+     26,
+     "python"
+    ]
+   ]
+  },
+  {
+   "command": "cat <<A <<B\none\nA\ntwo\nB",
+   "scripts": []
+  },
+  {
+   "command": "python3 3<<EOF\nx\nEOF",
+   "scripts": []
+  },
+  {
+   "command": "bash <<'EOF'\npython3 <<'PY'\nx\nPY\nEOF",
+   "scripts": [
+    [
+     13,
+     33,
+     "shellscript"
+    ],
+    [
+     28,
+     30,
+     "python"
+    ]
+   ]
+  },
+  {
+   "command": "bash <<EOF\nEOF",
+   "scripts": []
   }
  ],
  "plain": [
   "bash -c \"echo \\\"hi\\\"\"",
   "bash -c 'a'\"b\"",
-  "bash <<'EOF'\nls\nEOF",
   "echo $(date) && bash -c 'ls'",
   "python3 -c$'print(1)'"
  ]
