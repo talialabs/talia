@@ -37,7 +37,10 @@ fn following(runtime: &Runtime<App>) -> Vec<(u64, String)> {
     for action in actions {
         match action {
             Action::DeviceHub { number, follow } => {
-                let (Follow::Events(path) | Follow::Poll(path)) = follow;
+                let (Follow::Events(path)
+                | Follow::Poll(path)
+                | Follow::Read(path)
+                | Follow::Post(path, _)) = follow;
                 open.push((*number, path.clone()));
             }
             Action::Unwatch { number } => open.retain(|one| one.0 != *number),
