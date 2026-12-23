@@ -1,11 +1,15 @@
 //! Fonts, sizes, themes, contrast, the width of the conversation.
 
 use rune::{Key, KeyEvent, Mods, Runtime};
+use serde_json::json;
 use talia_native::app::App;
-use talia_native_client::appearance::{Face, Width, chat_width, size};
+use talia_native_client::appearance::{CONTRAST, Face, Width, chat_width, contrast, size};
+use talia_native_client::settings::UPDATE;
 use talia_native_client::themes::{self, Mode, color};
 
+use crate::threads::wait_out_a_double_click;
 use crate::window::main_of;
+use crate::workflows::calls;
 use crate::{scene, settle};
 
 /// Scrolls the settings page until what has this key is on the sheet, then presses it.
@@ -358,4 +362,49 @@ fn the_keys_of_the_theme_commands_open_the_list_and_the_editor() {
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
     assert_eq!(worn(&runtime, Mode::Light), "ocean");
+}
+
+#[test]
+fn restoring_the_defaults_names_what_was_changed_asks_and_puts_it_back() {
+    let mut runtime = scene("appearance");
+    click(&mut runtime, "restore-defaults");
+    assert!(
+        runtime.find("restore-question").is_none(),
+        "nothing was changed"
+    );
+
+    let mut settings = main_of(&runtime).server_config().settings().clone();
+    settings["enableProviderUpdateChecks"] = false.into();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.configured(&json!({"type": "settingsUpdated", "payload": {"settings": settings}}));
+    runtime.state.set_look(CONTRAST, json!(120));
+    runtime.state.set_word_wrap(false);
+    settle(&mut runtime);
+
+    click(&mut runtime, "restore-defaults");
+    let said = format!("{:?}", runtime.elements());
+    let listed = "This will reset: Contrast, Word wrap, Provider update checks.";
+    assert!(said.contains(listed), "{said}");
+    wait_out_a_double_click(&mut runtime);
+    runtime.click("restore-cancel");
+    settle(&mut runtime);
+    assert!(runtime.find("restore-question").is_none());
+    assert!(!runtime.state.word_wrap());
+    assert!(calls(&runtime, UPDATE).is_empty());
+
+    click(&mut runtime, "restore-defaults");
+    wait_out_a_double_click(&mut runtime);
+    runtime.click("restore-confirm");
+    settle(&mut runtime);
+    assert!(runtime.find("restore-question").is_none());
+    assert_eq!(contrast(main_of(&runtime).device()), 100);
+    assert!(runtime.state.word_wrap());
+    let sent: Vec<_> = calls(&runtime, UPDATE)
+        .into_iter()
+        .map(|call| call.1)
+        .collect();
+    assert_eq!(
+        sent,
+        [json!({"patch": {"enableProviderUpdateChecks": true}})]
+    );
 }

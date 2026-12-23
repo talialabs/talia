@@ -2357,9 +2357,14 @@ What was chosen is kept on the device under the web app's client setting keys
 - **Contrast** moves words and lines in `Look::styled`, by the web app's own
   mixes.
 
-Missing: the previews under the fonts, font smoothing (Mac), "Restore device
-defaults". The other rows of the web app's page (style, motion, app icon and so
-on) are not of row 55.
+"Restore device defaults" (General, and beside "Appearance mode") puts back
+what was changed, after a question that names it (`client/src/restore.rs`: the
+list, in the web app's order; `app/restore.rs`: applying it). It takes the
+device's settings and, where a server is shown, the server's settings the web
+button writes.
+
+Missing: the previews under the fonts, font smoothing (Mac). The other rows of
+the web app's page (style, motion, app icon and so on) are not of row 55.
 
 ### Themes
 
@@ -2391,7 +2396,7 @@ the web app does it).
 Missing against the web app: `lab()`, `lch()` and `color()` in a file; a theme's
 style sheet and code colours; the themes a server publishes (`t3 theme set`);
 editing a theme's name into another installed one does not merge them; black
-chrome; the search of Open VSX and VS Code theme import.
+chrome; the search of Open VSX and VS Code theme files.
 
 ## Small pictures and signs (row 42, `favicons`)
 

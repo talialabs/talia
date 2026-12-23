@@ -197,6 +197,7 @@ mod recent_view;
 mod release_scenes;
 mod release_view;
 pub mod rest_scenes;
+mod restore_view;
 pub mod rewind_scenes;
 mod rewind_view;
 mod row_layout_view;
@@ -646,6 +647,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
+    restore_view::question(app, main, dark, &mut questions);
     actions::question(app, main, dark, &mut questions);
     snooze_dialog::view(app, main, dark, &mut questions);
     updates_view::dialog(app, main, dark, &mut questions);

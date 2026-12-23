@@ -150,6 +150,7 @@ impl Main {
         self.preferences.scope = None;
         self.preferences.fields.clear();
         self.snooze_options.leave();
+        self.keep_settings();
     }
 
     /// The server's settings, with the projects' entries that are on their way.
