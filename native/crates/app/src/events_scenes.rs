@@ -234,9 +234,7 @@ pub(crate) fn senders(app: &mut App, dark: bool) {
 
 /// A message with more files than are shown at once, and one that only names one in its words.
 pub(crate) fn files(app: &mut App, dark: bool) {
-    let file = |id: &str, name: &str, size: u64| {
-        json!({"type": "file", "id": id, "name": name, "sizeBytes": size})
-    };
+    let file = |id: &str, name: &str, size: u64| json!({"type": "file", "id": id, "name": name, "sizeBytes": size});
     let mut pasted = file("f2", "pasted-text.txt", 6_100);
     pasted["source"] = json!({"_tag": "pasted-text"});
     let many = vec![

@@ -2,7 +2,8 @@
 
 use std::sync::Arc;
 
-use rune::{El, GrowthSpec, Markdown, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text};
+use rune::{El, GrowthSpec, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text};
+use rune_kit::Markdown;
 use talia_native_client::attached::bytes;
 
 use crate::app::attached_file::{Opened, Shape};
@@ -143,7 +144,8 @@ fn shape(
                 let drawn = Markdown::new(whole)
                     .key(format!("attachment:{id}"))
                     .style(look.markdown.clone())
-                    .selectable(true);
+                    .selectable(true)
+                    .build(&look.kit);
                 col()
                     .key("attachment-markdown")
                     .grow(1.0)
