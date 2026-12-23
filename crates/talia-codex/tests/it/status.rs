@@ -1,9 +1,81 @@
 //! What the settings page is told about an account.
 
-use serde_json::json;
-use talia_kernel::DriverFactory;
+use std::path::Path;
+use std::sync::Arc;
 
-use crate::codex::{factory, from};
+use serde_json::{Value, json};
+use talia_app::Want;
+use talia_codex::CodexFactory;
+use talia_kernel::{Cause, DriverFactory, DriverList, ProviderStatus};
+use talia_model::ProviderInstanceId;
+use talia_provider::ProviderAdapter;
+use talia_providers::{Providers, Timeouts};
+
+use crate::codex::{factory, factory_with, from};
+
+/// Codex in the list of drivers, as its feature puts it there.
+struct Listed(CodexFactory);
+
+impl DriverFactory for Listed {
+    fn driver(&self) -> &'static str {
+        "codex"
+    }
+
+    fn adapter(
+        &self,
+        instance: &ProviderInstanceId,
+        config: &Value,
+    ) -> Result<Arc<dyn ProviderAdapter>, Cause> {
+        self.0.adapter(instance, config)
+    }
+
+    fn status(
+        &self,
+        instance: &ProviderInstanceId,
+        config: &Value,
+    ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
+        self.0.status(instance, config)
+    }
+}
+
+/// Upstream's manifest rates Codex before 0.149.0 broken, so the server opens
+/// no session of one. `talia-sessions` asks the provider list for it.
+#[tokio::test]
+async fn a_codex_that_is_too_old_is_refused() {
+    let home = tempfile::tempdir().unwrap();
+    let (factory, _) = factory_with(home.path(), 0, |host| {
+        host.spawn = Arc::new(talia_codex_client::spawn);
+    });
+    let driver: Arc<dyn DriverFactory> = Arc::new(Listed(factory));
+    let program = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/old-codex");
+    let settings = json!({ "providerInstances": { "codex": {
+        "driver": "codex", "config": { "binaryPath": program },
+    } } });
+    let settings = Arc::new(serde_json::from_value(settings).unwrap());
+    let env = [("HOME", home.path().as_os_str())];
+    let host = talia_providers::Host {
+        env: env.into_iter().map(|(k, v)| (k.into(), v.into())).collect(),
+        state_dir: home.path().join("state"),
+        managed_dir: home.path().join("managed"),
+        timeouts: Timeouts::default(),
+        models: Arc::new(talia_claude::ClaudeModels::bundled()),
+    };
+    let clock = Arc::new(talia_prims::ManualClock::at(0));
+    let providers = Providers::new(
+        host,
+        Arc::new(move || Arc::clone(&settings)),
+        Arc::new(move || DriverList(vec![Arc::clone(&driver)])),
+        move || Arc::clone(&clock) as Arc<dyn talia_prims::Clock>,
+        Want::absent(),
+    );
+    providers.refresh(None).await;
+    assert_eq!(
+        providers.refusal("codex").await.as_deref(),
+        Some(
+            "Codex 0.148.0 does not work with this T3 Code release. Update Codex to >=0.159.0, then retry."
+        )
+    );
+}
 
 /// Codex works with a lock of its own, but its user has to know.
 #[tokio::test]

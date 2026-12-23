@@ -47,6 +47,8 @@ pub mod tail;
 mod workflow_files;
 
 pub use adapter::{ClaudeFactory, capabilities};
+/// `McpAppSnapshot.ts`, which Codex's captures use too.
+pub use apps::{Source as McpAppSource, Stored as StoredMcpApp, snapshot as snapshot_mcp_app};
 pub use feature::ClaudeFeature;
 pub use host::{Host, Spawners};
 pub use models::ClaudeModels;

@@ -3,8 +3,8 @@
 //! `makeDeliverySession` and `startWithHandoffs`,
 //! `ProviderTurnStartService.ts:611-660, 3284-3455`).
 //!
-//! A handoff is stored as `pending` before the prompt goes out and as `inline`
-//! once the agent took it. A `pending` one that stays behind says that nobody
+//! A handoff is stored as `pending` before it goes out, as `injected` once the
+//! agent put it into its history, and as `inline` once it took the prompt. A `pending` one that stays behind says that nobody
 //! knows what the native session holds.
 
 use std::collections::HashSet;
@@ -37,6 +37,9 @@ pub(crate) struct Prompt {
     pub context: String,
     /// The user's files.
     pub attachments: Vec<ChatAttachment>,
+    /// Messages in `text` that the attempt before this one was sent and did not
+    /// read.
+    pub carried_steers: Vec<MessageId>,
     /// The provider runs this message as a command.
     pub slash_command: bool,
     /// The turn continues after a restart by being told so, not natively.
@@ -150,6 +153,16 @@ impl Parcel {
             native: native.map(str::to_owned),
             run_id: run_id.clone(),
         }))
+    }
+
+    /// Nobody knows whether the native session holds these already.
+    fn is_uncertain(&self) -> bool {
+        self.pending.iter().any(|handoff| {
+            handoff::delivery(handoff).is_some_and(|delivery| {
+                self.native.as_ref() == Some(&delivery.native_thread_id)
+                    && delivery.status == DeliveryStatus::Pending
+            })
+        })
     }
 
     fn context(&self) -> String {
@@ -302,6 +315,55 @@ impl Start {
         Ok(())
     }
 
+    /// Puts what the session missed into its history, where the agent can take
+    /// it there. What is left for the prompt comes back.
+    async fn deliver_missed(
+        &self,
+        session: &Arc<dyn SessionRuntime>,
+        earlier: &Earlier,
+        turn: &StartTurn,
+        command: bool,
+    ) -> Result<Option<Parcel>, AdapterError> {
+        let fails = |error: Cause| self.turn_start_error(session, error);
+        let injects = session.features().inject_history;
+        // Commands carry no history; the next message still owes it.
+        if command && !injects {
+            return Ok(None);
+        }
+        let native = crate::records::native_id(&turn.provider_thread);
+        let packed = Parcel::pack(earlier, native, &self.thread().id, &self.run().id);
+        let parcel = match packed {
+            Ok(Some(parcel)) => parcel,
+            Ok(None) => return Ok(None),
+            Err(_) if command => return Ok(None),
+            Err(error) => return Err(fails(cause(error.failure()))),
+        };
+        let store = async |handoffs| {
+            let stored = self.store_handoffs(handoffs).await;
+            stored.map_err(|error| fails(cause(error)))
+        };
+        if injects && native.is_some() && parcel.is_uncertain() {
+            let error = "Historical context delivery is uncertain; replace the native thread before retrying.";
+            return Err(fails(cause(KnownFailure(error.into()))));
+        }
+        store(parcel.marked(DeliveryStatus::Pending)).await?;
+        if injects && native.is_some() {
+            let selected = &parcel.selection;
+            let (messages, context) = (selected.messages.clone(), selected.context.clone());
+            let injected = session.inject_history(&turn.provider_thread, messages, context);
+            let injected = injected.await;
+            if injected.map_err(|error| self.as_turn_start(session, error))? {
+                store(parcel.marked(DeliveryStatus::Injected)).await?;
+                return Ok(None);
+            }
+        }
+        if command {
+            store(parcel.pending).await?;
+            return Ok(None);
+        }
+        Ok(Some(parcel))
+    }
+
     /// Sends the prompt with everything that goes ahead of it, unless the run
     /// was stopped (`startWithHandoffs`).
     pub async fn send(
@@ -315,19 +377,9 @@ impl Start {
     ) -> Result<(), AdapterError> {
         let command = compact || prompt.slash_command;
         let fails = |error: Cause| self.turn_start_error(session, error);
-        // Commands carry no history; the next message still owes it.
-        let parcel = if command {
-            None
-        } else {
-            let native = crate::records::native_id(&turn.provider_thread);
-            let packed = Parcel::pack(earlier, native, &self.thread().id, &self.run().id);
-            packed.map_err(|error| fails(cause(error.failure())))?
-        };
-        if let Some(parcel) = &parcel {
-            let marked = parcel.marked(DeliveryStatus::Pending);
-            let stored = self.store_handoffs(marked).await;
-            stored.map_err(|error| fails(cause(error)))?;
-        }
+        let parcel = self
+            .deliver_missed(session, earlier, &turn, command)
+            .await?;
         let running = self.current().is(&[RunStatus::Running]).await;
         if !running.map_err(|error| fails(cause(error)))? {
             return Ok(());
