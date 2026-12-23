@@ -738,10 +738,18 @@ pub fn typed_secrets(entry: &Map<String, Value>) -> Vec<String> {
 /// A server's words for a change that did not happen, without any of those secrets.
 #[must_use]
 pub fn refusal_words(words: &str, secrets: &[String]) -> String {
-    // As it is, and as JSON writes it: a server may answer with the request it was sent.
+    // As it is, as JSON writes it, and as JSON writes that: a server may answer with the request
+    // it was sent, which may be a string of its own answer.
+    let written = |text: &str| {
+        let quoted = Value::from(text).to_string();
+        quoted[1..quoted.len() - 1].to_owned()
+    };
     let repeats = |one: &String| {
-        let written = Value::from(one.as_str()).to_string();
-        words.contains(one.as_str()) || words.contains(&written[1..written.len() - 1])
+        let once = written(one);
+        let twice = written(&once);
+        [one, &once, &twice]
+            .iter()
+            .any(|form| words.contains(form.as_str()))
     };
     if secrets.iter().any(repeats) {
         "The settings update failed.".to_owned()
@@ -1270,6 +1278,12 @@ mod tests {
         let quoted = vec![r#"a"b\c"#.to_owned()];
         assert_eq!(
             refusal_words(r#"{"value":"a\"b\\c"}"#, &quoted),
+            "The settings update failed."
+        );
+        let inside = json!({ "value": r#"a"b\c"# }).to_string();
+        let twice = json!({ "request": inside }).to_string();
+        assert_eq!(
+            refusal_words(&twice, &quoted),
             "The settings update failed."
         );
         assert_eq!(refusal_words("plain is taken", &secrets), "plain is taken");

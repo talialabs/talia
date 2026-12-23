@@ -484,6 +484,17 @@ impl Adding {
         providers::driver(self.driver).unwrap_or(&providers::DRIVERS[0])
     }
 
+    /// Whether a secret field of what is being added has something typed in it.
+    fn holds_typed_secret(&self) -> bool {
+        let fields = self.driver().fields.iter();
+        let mut secrets = fields.filter(|one| one.control == Control::Secret);
+        let typed = |key: &str| {
+            let mut drafted = self.draft().fields.iter();
+            drafted.any(|(one, edit)| *one == key && !edit.text.trim().is_empty())
+        };
+        secrets.any(|field| typed(field.key))
+    }
+
     /// Whether an agent of the registry is being added.
     #[must_use]
     pub fn of_registry(&self) -> bool {
@@ -1370,27 +1381,25 @@ impl Main {
         }
     }
 
-    /// The shown card is taken down, its instance no longer the shown one. What stands typed in its
-    /// secret fields goes first, unless the instance is gone: it would be made again.
+    /// The shown card is taken down, its instance no longer the shown one. What stands typed in
+    /// its secret fields was not finished: it is not sent over what is stored, and that is said.
     fn leave_card(&mut self) {
-        let Some(mut editor) = self.providers.editor.take() else {
+        let Some(editor) = self.providers.editor.take() else {
             return;
         };
         if self.removing_provider(&editor.instance) || !holds_typed_secret(&editor) {
             return;
         }
-        let instance = editor.instance.clone();
-        if instance != editor.driver && !providers::is_saved(self.server_config(), &instance) {
-            let lost = Notice::error("The typed value was not saved");
-            self.notify(lost.text("Its provider is no longer there."));
-            return;
-        }
-        let mut entry = self.composing(&instance, &editor.driver);
-        let blocked = !write_typed_secrets(&mut entry, &mut editor);
-        self.save_entry(&instance, entry, Said::Notice(UPDATE_FAILED));
-        if blocked {
-            self.say_typed_lost();
-        }
+        let instance = &editor.instance;
+        let gone =
+            *instance != editor.driver && !providers::is_saved(self.server_config(), instance);
+        let name = providers::instance_name(&editor.seen);
+        let why = if gone {
+            format!("{name} is no longer there.")
+        } else {
+            format!("It was typed for {name} and not finished.")
+        };
+        self.notify(Notice::error("The typed value was not saved").text(why));
     }
 
     fn say_typed_lost(&mut self) {
@@ -1431,6 +1440,11 @@ impl Main {
     /// The provider of whose card a typed secret would be lost to a quit: there is no connection
     /// to send it over, or a variable's name holds its row back.
     pub(super) fn unsendable_secret(&self) -> Option<String> {
+        // The wizard sends nothing by itself.
+        let adding = self.providers.adding.as_ref();
+        if let Some(adding) = adding.filter(|one| one.holds_typed_secret()) {
+            return Some(providers::instance_name(&adding.entry()));
+        }
         let editor = self.providers.editor.as_ref()?;
         let connected = matches!(self.view.connection, Connection::Connected { .. });
         let held = (editor.rows.iter()).any(|row| row.sensitive && !row.value.text.is_empty())

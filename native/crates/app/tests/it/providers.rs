@@ -1230,11 +1230,46 @@ fn a_typed_secret_is_not_lost_without_a_word_when_its_card_goes() {
     assert_eq!(calls_made(&runtime), sent);
     assert_eq!(
         toasted(&runtime),
+        toast("The typed value was not saved", "Work is no longer there.")
+    );
+
+    // The card goes while its value is half typed: what is stored stays.
+    let mut runtime = tall("providers-second");
+    let key = row_id(&runtime, "ANTHROPIC_API_KEY");
+    type_in(&mut runtime, &format!("provider-var-value-{key}"), TYPED);
+    let sent = calls_made(&runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut config = main.server_config().value().clone();
+    let listed = config["providers"].as_array_mut().expect("a list");
+    listed.retain(|one| one["instanceId"] != "claude_work");
+    main.set_config(&config);
+    settle(&mut runtime);
+    assert_eq!(calls_made(&runtime), sent);
+    assert_eq!(
+        toasted(&runtime),
         toast(
             "The typed value was not saved",
-            "Its provider is no longer there."
+            "It was typed for Work and not finished."
         )
     );
+}
+
+#[test]
+fn a_secret_typed_in_the_wizard_is_asked_about_at_a_quit() {
+    let mut runtime = tall("settings-providers");
+    press(&mut runtime, "add-provider");
+    press(&mut runtime, "add-driver-opencode");
+    press(&mut runtime, "add-next");
+    type_in(&mut runtime, "add-label", "Work");
+    press(&mut runtime, "add-next");
+    type_in(&mut runtime, "add-config-serverPassword", TYPED);
+    let mut quit = None;
+    runtime.update(|app, tx| quit = Some(quit_requested(app, tx)));
+    settle(&mut runtime);
+    assert_eq!(quit, Some(QuitResponse::Defer));
+    let said = format!("{:?}", runtime.elements());
+    assert!(said.contains("the typed secret of Work"), "{said}");
+    assert!(!said.contains(TYPED));
 }
 
 fn until(runtime: &mut Runtime<App>, what: &str, done: impl Fn(&Runtime<App>) -> bool) {
