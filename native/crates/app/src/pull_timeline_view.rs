@@ -398,6 +398,14 @@ fn one(
                     ));
                 }
             }
+            below.extend(crate::pull_ask_view::chat_review(
+                look,
+                main,
+                detail,
+                &entry.id,
+                name(author.as_deref()),
+                said,
+            ));
             if let Some(first) = threads.first() {
                 below.push(lines(look, detail, &entry.id, first, threads));
             }

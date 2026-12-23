@@ -66,6 +66,7 @@ impl Main {
         let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {
             return;
         };
+        let (_, term) = pull_ask::terms(&detail.url);
         let (prompt, record) = match ask {
             Ask::Question => pull_ask::question(detail, number),
             Ask::Explain => pull_ask::explain(detail, number),
@@ -77,11 +78,11 @@ impl Main {
         };
         let Some(thread) = thread else { return };
         let what = if prompt.is_empty() {
-            "The pull request is in the composer. Type your question, then send."
+            format!("The {term} is in the composer. Type your question, then send.")
         } else {
-            "The question is in the composer. Read it over, then send."
+            "The question is in the composer. Read it over, then send.".to_owned()
         };
-        self.write_for_thread(&thread, &prompt, vec![record], what);
+        self.write_for_thread(&thread, &prompt, vec![record], &what);
     }
 
     /// A new thread on the pull request: the checkout dialog, with its address, asks where.

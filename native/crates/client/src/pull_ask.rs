@@ -4,19 +4,33 @@
 
 use crate::commits::pulls::Detail;
 use crate::pull_talk::{Remark, Thread};
+use crate::pull_timeline::visible_body;
 use crate::pullwork::{self, Subject};
 use crate::review::Record;
 
 const ANSWER: &str = "Answer the question asked in this message. Do not change any code, and do \
 not check anything out unless asked to.";
 
-const EXPLAIN: [&str; 2] = [
-    "Walk through this pull request as if the reader is reviewing it for the first time. Cover, \
-in this order: what the change is for; how it goes about it, file by file where that matters; \
-anything surprising or risky in it; and what is worth reading closely before approving.",
-    "Read the diff before answering, and say plainly where you are unsure rather than filling \
-the gap. Explain only. Do not change any code.",
-];
+/// `PR` and `pull request`, or what the forge of this one calls it.
+#[must_use]
+pub fn terms(url: &str) -> (&'static str, &'static str) {
+    pullwork::words(url)
+}
+
+/// `buildExplainPullRequestHandoff`'s instructions.
+fn explained(term: &str) -> [String; 2] {
+    [
+        format!(
+            "Walk through this {term} as if the reader is reviewing it for the first time. \
+             Cover, in this order: what the change is for; how it goes about it, file by file \
+             where that matters; anything surprising or risky in it; and what is worth reading \
+             closely before approving."
+        ),
+        "Read the diff before answering, and say plainly where you are unsure rather than \
+         filling the gap. Explain only. Do not change any code."
+            .to_owned(),
+    ]
+}
 
 /// The chip that says which pull request it is, with nothing asked of it.
 #[must_use]
@@ -39,30 +53,40 @@ pub fn question(detail: &Detail, number: u64) -> (String, Record) {
 /// "Explain this PR".
 #[must_use]
 pub fn explain(detail: &Detail, number: u64) -> (String, Record) {
+    let (_, term) = terms(&detail.url);
     let mut record = reference(detail, number);
-    record.text = format!("{}\n{}", record.text, EXPLAIN.join("\n"));
-    ("Explain this pull request.".to_owned(), record)
+    record.text = format!("{}\n{}", record.text, explained(term).join("\n"));
+    (format!("Explain this {term}."), record)
 }
 
 /// One comment brought in to talk about; none where it has no words.
 #[must_use]
 pub fn comment(detail: &Detail, number: u64, said: &Remark) -> Option<Record> {
-    let body = said.body.replace("\r\n", "\n");
-    let body = body.trim();
-    if body.is_empty() {
-        return None;
-    }
-    let path = said.path.clone();
+    let path = said.path.as_deref();
+    remark(detail, number, &said.id, &said.author, &said.body, path)
+}
+
+/// The same of a comment that is not held as one: a review of the timeline.
+#[must_use]
+pub fn remark(
+    detail: &Detail,
+    number: u64,
+    id: &str,
+    author: &str,
+    body: &str,
+    path: Option<&str>,
+) -> Option<Record> {
+    let body = visible_body(&body.replace("\r\n", "\n"))?;
     Some(Record {
         version: 1,
-        context_id: pullwork::scoped_id(&format!("pr-comment:{}:comment:{}", detail.url, said.id)),
+        context_id: pullwork::scoped_id(&format!("pr-comment:{}:comment:{id}", detail.url)),
         kind: "review-comment".to_owned(),
         label: format!("#{number}"),
         section_id: format!("pull-request:{number}"),
         section_title: format!("PR #{number} conversation"),
-        file_path: path.unwrap_or_else(|| format!("@{}", said.author)),
+        file_path: path.map_or_else(|| format!("@{author}"), str::to_owned),
         range_label: "comment".to_owned(),
-        text: format!("{}: {body}", said.author),
+        text: format!("{author}: {}", body.trim()),
         ..Record::default()
     })
 }
@@ -71,8 +95,10 @@ pub fn comment(detail: &Detail, number: u64, said: &Remark) -> Option<Record> {
 #[must_use]
 pub fn conversation(detail: &Detail, number: u64, thread: &Thread) -> Option<Record> {
     let said: Vec<String> = { thread.comments.iter() }
-        .filter(|one| !one.body.trim().is_empty())
-        .map(|one| format!("{}: {}", one.author, one.body.replace("\r\n", "\n").trim()))
+        .filter_map(|one| {
+            let body = visible_body(&one.body.replace("\r\n", "\n"))?;
+            Some(format!("{}: {}", one.author, body.trim()))
+        })
         .collect();
     if said.is_empty() {
         return None;
