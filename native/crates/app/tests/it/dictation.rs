@@ -29,7 +29,7 @@ use crate::{FRAME, scene, scene_with, settle};
 
 /// How many recordings are open now, and how many there were.
 #[derive(Default, Clone)]
-struct Mic {
+pub(crate) struct Mic {
     open: Rc<Cell<u32>>,
     opened: Rc<Cell<u32>>,
     /// The input has gone away.
@@ -50,7 +50,7 @@ impl Drop for Guard {
 }
 
 impl Mic {
-    fn microphone(&self) -> Microphone {
+    pub(crate) fn microphone(&self) -> Microphone {
         let mic = self.clone();
         Rc::new(move |device, mut hear, _| {
             *mic.asked_for.borrow_mut() = device.map(str::to_owned);
@@ -752,6 +752,22 @@ fn the_consent_names_the_model() {
     assert!(named);
 }
 
+/// The last change is answered: it worked.
+fn heard_change(runtime: &mut Runtime<App>) {
+    let number = { asked(main_of(runtime)).into_iter().rev() }
+        .find_map(|ask| match ask {
+            Ask::Model { number, .. } => Some(*number),
+            _ => None,
+        })
+        .expect("a change");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let heard = Heard::Changed(Ok(()));
+    main.heard(Event::Voice { number, heard });
+    // The server is asked again what it offers, and for its models.
+    main.may_write(Some(true));
+    settle(runtime);
+}
+
 /// What the app asked to change, of which model.
 fn changes(runtime: &Runtime<App>) -> Vec<(ModelChange, String)> {
     asked(main_of(runtime))
@@ -767,8 +783,22 @@ fn changes(runtime: &Runtime<App>) -> Vec<(ModelChange, String)> {
 fn a_model_is_downloaded_used_and_deleted_only_after_a_question() {
     let mut runtime = scene("speech-models");
     assert!(runtime.find("model-cancel").is_some());
+    // Nothing else is changed while one is on its way.
     click(&mut runtime, "model-download");
     click(&mut runtime, "model-cancel");
+    heard_change(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let resting = [
+        ("Small", "installed", 0, true),
+        ("Large", "downloadable", 0, false),
+    ];
+    dictation_scenes::listed(main, &resting);
+    settle(&mut runtime);
+    click(&mut runtime, "model-download");
+    heard_change(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    dictation_scenes::listed(main, &resting);
+    settle(&mut runtime);
     click(&mut runtime, "model-delete");
     assert_eq!(changes(&runtime).len(), 2);
     click(&mut runtime, "model-keep");
@@ -776,8 +806,8 @@ fn a_model_is_downloaded_used_and_deleted_only_after_a_question() {
     click(&mut runtime, "model-delete");
     click(&mut runtime, "model-delete-yes");
     let expected = [
-        (ModelChange::Download, "large".to_owned()),
         (ModelChange::Cancel, "parakeet".to_owned()),
+        (ModelChange::Download, "large".to_owned()),
         (ModelChange::Delete, "small".to_owned()),
     ];
     assert_eq!(changes(&runtime), expected);

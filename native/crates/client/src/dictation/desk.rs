@@ -203,6 +203,11 @@ impl Desk {
                 }
                 self.watch = Some(tokio::spawn(models::watch(wires, number)));
             }
+            Ask::ModelsUnseen => {
+                if let Some(watch) = self.watch.take() {
+                    watch.abort();
+                }
+            }
             Ask::Model {
                 number,
                 watched,
@@ -430,7 +435,8 @@ impl Take {
                     return Err(Unchecked::No(NO_MODEL.to_owned()));
                 }
                 let engine = engine(&status);
-                Ok(engine.live.then_some(engine.live_pcm16))
+                let live = engine.live && !self.options.after_only;
+                Ok(live.then_some(engine.live_pcm16))
             }
         }
     }
