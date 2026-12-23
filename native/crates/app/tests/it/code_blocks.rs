@@ -64,8 +64,8 @@ fn a_word_with_no_place_to_break_wraps_and_stays_in_sight() {
             .find(|element| element.key.as_deref() == Some(key) && element.path.contains(inside));
         found.unwrap_or_else(|| panic!("{key} of the answer is drawn"))
     };
-    // A paragraph, a list and code in a line: each is several lines, not one that runs out.
-    for key in ["b0", "b1", "b2"] {
+    // A paragraph, a list, code in a line and a link: each is several lines, not one that runs out.
+    for key in ["b0", "b1", "b2", "b3"] {
         let rect = part(key).rect;
         assert!(rect[3] > 60.0, "{key} is {} high", rect[3]);
     }

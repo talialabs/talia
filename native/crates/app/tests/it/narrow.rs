@@ -312,3 +312,22 @@ fn the_fields_lists_are_no_wider_than_the_field() {
         );
     }
 }
+
+/// A long word, hash or link in an answer wraps in a small window, at 20 px text too.
+#[test]
+fn a_long_link_in_an_answer_wraps() {
+    let runtime = crate::scene_in("long-words", (560.0, 640.0), || scenes::NOW);
+    let all = runtime.elements();
+    let link = all
+        .iter()
+        .find(|one| one.key.as_deref() == Some("b3") && one.path.contains("text:answer/"))
+        .expect("the link's line");
+    let [x, _, width, height] = link.rect;
+    assert!(height > 60.0 && x + width <= 560.0, "{:?}", link.rect);
+    let out: Vec<_> = runtime
+        .overflow_warnings()
+        .into_iter()
+        .filter(|one| one.path.contains("text:answer/b"))
+        .collect();
+    assert!(out.is_empty(), "{out:?}");
+}
