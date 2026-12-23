@@ -68,6 +68,11 @@ if [ -e "$here/journal" ]; then cat "$here/journal"; fi
 "#;
 
 const LOGINCTL: &str = r#"#!/bin/sh
+here=$(dirname "$0")
+if [ "$1" = enable-linger ]; then
+  if [ ! -e "$here/may-linger" ]; then echo "Could not enable linger: Access denied" >&2; exit 1; fi
+  echo yes > "$here/linger"; rm -f "$here/no-bus"; exit
+fi
 echo "Linger=$(cat "$(dirname "$0")/linger")"
 "#;
 
@@ -141,7 +146,7 @@ impl Machine {
             std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         // The scripts need a few programs, and no real `systemctl` may be found.
-        for name in ["dirname", "cat", "cp", "mv", "grep", "sed", "python3"] {
+        for name in ["dirname", "cat", "cp", "mv", "rm", "grep", "sed", "python3"] {
             let real = [Path::new("/usr/bin"), Path::new("/bin")]
                 .map(|folder| folder.join(name))
                 .into_iter()

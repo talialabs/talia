@@ -4333,6 +4333,7 @@ dependencies = [
 name = "talia-service"
 version = "0.0.0"
 dependencies = [
+ "rustix",
  "serde",
  "talia-json",
  "talia-prims",

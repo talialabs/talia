@@ -90,8 +90,9 @@ with the machine and again after a crash. It needs Linux with systemd; on a Mac 
        ~/.local/share/talia-app/talia service install --port 4773
 
    For the redesigned web app add `--static-dir ~/.local/share/talia-app/web-redesign`. It says what is
-   missing before it changes anything. If it names `sudo loginctl enable-linger`, run that once (it lets
-   your services run while you are not signed in) and then this again. With `--host` or `--lan` it shows
+   missing before it changes anything. It turns lingering on, which lets your services run while you are
+   not signed in; where that needs your password it names `sudo loginctl enable-linger`: run that once and
+   then this again. With `--host` or `--lan` it shows
    the address for other devices and says what plain HTTP means.
 
 3. **Reload the page.** The browser stays signed in. For another one, this prints a link and a QR code
@@ -149,7 +150,7 @@ new version is installed:
     ~/.local/share/talia-app/talia service update target/package
 
 It installs the package as `scripts/install` below does, restarts talia with it, and waits until it is
-ready, with a large database up to half an hour. If the new version does not start, it says why, installs
+ready, with a large database up to half an hour (it says before the restart when that is to be expected). If the new version does not start, it says why, installs
 the one from before again and starts that. If the new version had changed the database by then, the database
 from before is put back too, and the changed one is kept beside it as `statev2.sqlite.failed-update`: talia
 does not use it, and you delete it when you miss nothing. That happens only within this command, never
@@ -181,7 +182,9 @@ stop it first.)
 
 **How to go back:** run the command that `scripts/install` printed, and restart. (A version from before
 `talia service` cannot run as one: `scripts/install` then asks for `service uninstall` first.) The version
-before stays; older ones are removed unless something runs from them.
+before stays. Older ones are removed by the next install, but never one that something runs from, that a
+service, a link or script of yours on the `PATH` or your shell's profile names, or that was installed less
+than an hour ago.
 
 If the newer version changed the database, the older one does not start: "This talia build does
 not support database migration …". Before talia changes the database, it copies it to

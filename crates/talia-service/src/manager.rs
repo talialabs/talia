@@ -41,8 +41,10 @@ pub async fn run(
         command.env("PATH", path);
     }
     // A shell that did not come from a login has it unset, and `systemctl
-    // --user` finds the manager by it.
-    if let Some(folder) = &around.runtime_dir {
+    // --user` finds the manager by it. The folder comes with the manager.
+    let usual = || Some(PathBuf::from(format!("/run/user/{}", around.uid)));
+    let folder = around.runtime_dir.clone();
+    if let Some(folder) = folder.or_else(|| usual().filter(|folder| folder.is_dir())) {
         command.env("XDG_RUNTIME_DIR", folder);
     }
     let what = || format!("{program} {}", arguments.join(" "));

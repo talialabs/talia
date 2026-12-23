@@ -133,6 +133,17 @@ impl<'a> Systemd<'a> {
         }))
     }
 
+    /// Makes them, which most machines let a user do for itself. Gives why not.
+    pub async fn linger(around: &Around) -> Result<(), Refused> {
+        let user = around.uid.to_string();
+        let ask = ["enable-linger", "--no-ask-password", &user];
+        match run(around, "loginctl", &ask, SHORT).await? {
+            Some(ran) if ran.ok => Ok(()),
+            Some(ran) => Err(Refused(ran.complained)),
+            None => Err(Refused("there is no loginctl".to_owned())),
+        }
+    }
+
     pub async fn state(&self) -> Result<State, Refused> {
         const ASK: &str = "--property=ActiveState,SubState,MainPID,Result,ExecMainStatus,\
                            ExecMainStartTimestamp,ExecMainStartTimestampMonotonic,NRestarts,UnitFileState";

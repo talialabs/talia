@@ -255,7 +255,8 @@ mod tests {
         let state = state_of(running);
         assert_eq!((state.active.as_str(), state.pid), ("active", Some(1267)));
         assert_eq!((state.exit_status.as_str(), state.restarts), ("", 2));
-        let failed = "x = {\n\tstate = spawn scheduled\n\truns = 1\n\tlast exit code = 78: EX_CONFIG\n}\n";
+        let failed =
+            "x = {\n\tstate = spawn scheduled\n\truns = 1\n\tlast exit code = 78: EX_CONFIG\n}\n";
         let state = state_of(failed);
         assert!(state.is_up());
         assert_eq!((state.sub.as_str(), state.pid), ("auto-restart", None));

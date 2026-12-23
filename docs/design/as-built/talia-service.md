@@ -57,13 +57,18 @@ slice for its agents: server and agents share one group here, and with the usual
 times what all of T3 Code's agents get. The price is that talia's own server is as slow as its agents
 when the processor is short. Agents in a scope of their own would end that.
 
-**Order of `install`:** program, web app, unit text, lingering, another data folder, the lock, the port;
-then write, `daemon-reload`, `enable`, `restart`, and wait for the record with the process's id. When the
+**Order of `install`:** program, web app, unit text, another data folder, the lock, the port, lingering
+(turned on without a password where the machine allows that); then write, `daemon-reload`, `enable`, `restart`, and wait for the record with the process's id. When the
 start fails, the log's errors are shown, and the unit from before is written back and started. Without one
 the service is stopped, so that it does not go on trying. A new address on the same port is tried first,
 except that `0.0.0.0` in the place of one address (or the other way round) cannot be: then only whether
 the machine has the address is tried. From a terminal inside talia, install ends with the server and puts
 nothing back.
+
+**Old versions** are removed by `scripts/install`: not the new one, the one before, one that a process runs
+from, one younger than an hour, and one that a file names which starts something for the user (services with
+their drop-ins, links and scripts on the `PATH`, desktop entries, the shell's profile). Upstream keeps a
+list of its launchers for the last.
 
 **Another version:** `scripts/install` refuses one whose `--help` does not name `talia service` while the
 unit is there, because it would be down after its next restart.
@@ -72,7 +77,9 @@ unit is there, because it would be down after its next restart.
 
 - The unit runs the server itself through the link `~/.local/share/talia-app`. Upstream has a launcher
   between them that updates the server from the web app and goes back when the new one fails.
-- Upstream turns lingering on by itself where it can. talia says the command.
+- Upstream refuses an update from the web app when the database has more than 32 GiB, because its older
+  launchers go back after a fixed time. talia waits half an hour and then leaves the new version alone, so
+  it says so, with the time to expect, and asks when somebody is there.
 - Upstream's service prints its pairing link into its log.
 - `install` takes all options from its command line; upstream's come from `service.env` and flags of `up`.
   So a `T3CODE_LAN` or `T3CODE_HOST` in `service.env` changes nothing, and `status` does not look for it.
