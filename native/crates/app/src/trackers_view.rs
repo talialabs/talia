@@ -1,13 +1,14 @@
 //! Settings → Source control: the tools and hosts, the tokens of a host and the tracker accounts.
 
 use rune::{El, TextEdit, Tx, col, el, row, text};
-use rune_kit::{ButtonVariant, TextInput};
+use rune_kit::{Button, ButtonVariant, TextInput};
 use talia_native_client::trackers::{self, Account, State, Tool};
 
+use crate::app::notices::Notice;
 use crate::app::trackers::{Form, Removal, Target};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
-use crate::settings_page::{card, heading};
+use crate::settings_page::{card, heading, switch};
 use crate::sign_in_view::{alert, button, over_window, strong, words};
 
 pub fn page(look: &Look, main: &Main) -> El {
@@ -131,16 +132,12 @@ fn toggle(look: &Look, main: &Main, key: &str, name: &str, target: Target) -> El
 
 fn tool(look: &Look, main: &Main, one: &Tool) -> El {
     let keyed = trackers::keyed(&one.kind).filter(|_| one.provider);
+    let fielded = trackers::fielded(&one.kind).filter(|_| one.provider);
     let mut end = vec![chip(look, one.chip.0, one.chip.1)];
-    if let Some(keyed) = keyed {
-        let key = format!("host:{}", keyed.kind);
-        end.push(toggle(
-            look,
-            main,
-            &key,
-            keyed.label,
-            Target::Host(keyed.kind),
-        ));
+    let managed = keyed.map(|one| (one.kind, one.label));
+    if let Some((kind, label)) = managed.or(fielded.map(|one| (one.kind, one.label))) {
+        let key = format!("host:{kind}");
+        end.push(toggle(look, main, &key, label, Target::Host(kind)));
     }
     let head = head(look, &one.label, one.version.as_deref(), &one.summary, end);
     let logins = one.logins.iter().map(|login| {
@@ -153,15 +150,72 @@ fn tool(look: &Look, main: &Main, one: &Tool) -> El {
         row().px(16.0).pb(4.0).child(words(look, line))
     });
     let logins: Vec<El> = logins.collect();
-    let open = keyed.and_then(|keyed| {
-        let form = main.tracker_form()?;
-        (form.of == Target::Host(keyed.kind)).then(|| host_form(look, main, keyed, form))
-    });
+    let form_of = |kind| {
+        main.tracker_form()
+            .filter(|form| form.of == Target::Host(kind))
+    };
+    let open = keyed
+        .and_then(|keyed| Some(host_form(look, main, keyed, form_of(keyed.kind)?)))
+        .or_else(|| {
+            let fielded = fielded?;
+            Some(fields_form(look, main, fielded, form_of(fielded.kind)?))
+        });
+    let offered = main.offers(&one.kind).filter(|_| one.provider);
+    let offered = offered.map(|on| offer(look, main, one, on));
     col()
         .key(format!("tool:{}", one.kind))
         .child(head)
         .children(logins)
+        .children(offered)
         .children(open)
+}
+
+/// Whether adding and publishing a project offer this host.
+fn offer(look: &Look, main: &Main, one: &Tool, on: bool) -> El {
+    let waiting = main.offering(&one.kind);
+    let name = format!("Offer {} when adding or publishing a project", one.label);
+    let switch = switch(look, on)
+        .key(format!("offer:{}", one.kind))
+        .label(name);
+    let switch = if waiting {
+        switch.aria_disabled(true).opacity(0.5)
+    } else {
+        let (kind, label) = (one.kind.clone(), one.label.clone());
+        switch.on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.set_offered(&kind, &label, !on);
+            }
+        })
+    };
+    row()
+        .key("offered")
+        .px(16.0)
+        .pb(12.0)
+        .gap(12.0)
+        .items_center()
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .child(words(look, "Offer when adding or publishing a project")),
+        )
+        .child(switch)
+}
+
+/// Opens a page in the browser.
+fn link(look: &Look, key: &str, label: &str, url: String) -> El {
+    let button = Button::new(label.to_owned())
+        .variant(ButtonVariant::Ghost)
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if tx.open_url(&url).is_err()
+                && let Some(main) = app.main_mut()
+            {
+                main.notify(Notice::error("Unable to open link").text(url.clone()));
+            }
+        })
+        .build(&look.kit)
+        .key(key.to_owned());
+    row().child(button)
 }
 
 fn labelled(look: &Look, label: &str, input: El) -> El {
@@ -297,12 +351,15 @@ fn host_form(look: &Look, main: &Main, keyed: &trackers::Keyed, form: &Form) -> 
         .problem
         .as_deref()
         .map(|why| alert(look, why).key("form-problem"));
+    let create = keyed.new_token_url(&form.host.text);
+    let create = create.map(|url| link(look, "new-token", "Create a token", url).key("create"));
     col()
         .key("host-form")
         .px(16.0)
         .pb(14.0)
         .gap(10.0)
         .child(words(look, about))
+        .children(create)
         .children(unknown)
         .children(none)
         .child(col().key("saved-tokens").gap(6.0).children(held))
@@ -321,6 +378,73 @@ fn host_form(look: &Look, main: &Main, keyed: &trackers::Keyed, form: &Form) -> 
                 .justify_end()
                 .children(why_locked(look, main, false))
                 .child(save(look, main, "Save", form)),
+        )
+}
+
+fn fields_form(look: &Look, main: &Main, one: &trackers::Fielded, form: &Form) -> El {
+    let removal = main.removal_of_fields(one.kind);
+    let saved = removal.as_ref().map(|removal| {
+        let line = format!("Saved: {}.", main.name_of(removal));
+        col()
+            .grow(1.0)
+            .min_w(0.0)
+            .child(words(look, line.replacen("the saved ", "", 1)))
+    });
+    let remove = removal.map(|removal| {
+        let name = format!("Remove {}", main.name_of(&removal));
+        remove(look, main, "Remove", removal).label(name)
+    });
+    let slots = one.slots.iter().zip(&form.fields).enumerate();
+    let fields = slots.map(|(index, (slot, (_, edit)))| {
+        let mut field = TextInput::new(edit).placeholder(slot.placeholder);
+        if slot.secret {
+            field = field.secure();
+        }
+        let field = input(
+            look,
+            &format!("field:{}", slot.key),
+            slot.label,
+            field,
+            form.saving,
+            move |main| main.tracker_field_mut(index),
+        );
+        labelled(look, slot.label, field).child(words(look, slot.about))
+    });
+    let problem = form
+        .problem
+        .as_deref()
+        .map(|why| alert(look, why).key("form-problem"));
+    let create = one
+        .link
+        .map(|(label, url)| link(look, "new-token", label, url.to_owned()).key("create"));
+    let label = if form.saving { "Saving…" } else { "Save" };
+    let off = form.saving || main.locked(false).is_some() || main.fields_to_send().is_empty();
+    let save = button(
+        look,
+        "save-token",
+        label,
+        ButtonVariant::Neutral,
+        off,
+        Main::save_token,
+    );
+    col()
+        .key("fields-form")
+        .px(16.0)
+        .pb(14.0)
+        .gap(10.0)
+        .children(fields)
+        .children(create)
+        .children(problem)
+        .child(
+            row()
+                .key("token-save")
+                .gap(8.0)
+                .items_center()
+                .justify_end()
+                .children(saved.map(|saved| saved.key("saved")))
+                .children(why_locked(look, main, false))
+                .children(remove)
+                .child(save),
         )
 }
 
@@ -497,7 +621,7 @@ pub fn question(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     let asked = main.forget_asked()?.clone();
     let name = main.name_of(&asked);
     let (ask, yes) = match &asked {
-        Removal::Token { .. } => (format!("Remove {name}?"), "Remove"),
+        Removal::Token { .. } | Removal::Fields { .. } => (format!("Remove {name}?"), "Remove"),
         Removal::Account { projects, .. } => {
             let lose = match projects {
                 0 => "No project is bound to it.".to_owned(),

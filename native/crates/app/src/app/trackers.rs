@@ -6,7 +6,8 @@
 
 use rune::TextEdit;
 use serde_json::Value;
-use talia_native_client::trackers::{self, Account, Keyed, Tool};
+use talia_native_client::starts::projects;
+use talia_native_client::trackers::{self, Account, Fielded, Keyed, Slot, Tool};
 use talia_native_client::{NOT_REACHED, Refusal};
 
 use super::Main;
@@ -32,6 +33,13 @@ pub enum Removal {
     Token {
         kind: &'static str,
         host: String,
+    },
+    /// All that is saved of a host with fields.
+    Fields {
+        kind: &'static str,
+        keys: Vec<&'static str>,
+        /// What of it is no secret, to name it by.
+        plain: String,
     },
     Account {
         tracker: String,
@@ -67,6 +75,9 @@ impl Removal {
     pub fn key(&self) -> String {
         match self {
             Self::Token { kind, host } => format!("token:{kind}:{host}"),
+            Self::Fields { kind, keys, plain } => {
+                format!("fields:{kind}:{}:{plain}", keys.join("+"))
+            }
             Self::Account {
                 tracker,
                 id,
@@ -114,6 +125,8 @@ pub struct State {
     /// The newest scan and read; an older answer that comes later is left alone.
     scan: u64,
     read: u64,
+    /// The hosts whose switch was pressed and not answered yet.
+    offering: Vec<String>,
     /// The changes that are not answered, by their number and what they are about.
     sending: Vec<(u64, String)>,
     /// A change was answered and the list from after it is not in: what is shown may be old.
@@ -244,7 +257,13 @@ impl Main {
         let (host, fields) = match &target {
             Target::Host(kind) => {
                 let host = trackers::keyed(kind).map_or("", |one| one.public_host);
-                (host, Vec::new())
+                let fields = trackers::fielded(kind).map(|one| {
+                    let slots = one.slots.iter();
+                    slots
+                        .map(|slot| (slot.key.to_owned(), self.fresh(one.kind, slot)))
+                        .collect()
+                });
+                (host, fields.unwrap_or_default())
             }
             Target::Account(key) => {
                 let fields = account(key).map(|account| {
@@ -293,11 +312,24 @@ impl Main {
             return;
         }
         let adds = self.adds_accounts();
+        let typed = self.fields_to_send();
         let Some(form) = &mut self.trackers.form else {
             return;
         };
+        if form.saving {
+            return;
+        }
+        if let Target::Host(kind) = &form.of
+            && let Some(one) = trackers::fielded(kind)
+        {
+            if typed.is_empty() {
+                return;
+            }
+            self.send_fields(one, &typed);
+            return;
+        }
         let token = form.token.text.trim().to_owned();
-        if form.saving || token.is_empty() {
+        if token.is_empty() {
             return;
         }
         let serial = form.serial;
@@ -351,7 +383,107 @@ impl Main {
         form.problem = None;
         let number = self.begin_change(&name);
         self.call(call, move |main, answer| {
-            main.token_saved(number, serial, &name, &token, answer);
+            main.token_saved(number, serial, &name, &[token], answer);
+        });
+    }
+
+    /// A field of a new form: what is no secret starts with what is saved.
+    fn fresh(&self, kind: &str, slot: &Slot) -> TextEdit {
+        if slot.secret {
+            return hidden();
+        }
+        let settings = self.server_config().settings();
+        TextEdit::new(trackers::saved_field(settings, kind, slot.key).unwrap_or_default())
+    }
+
+    /// What Save of a host's fields would send: each typed secret, and each other field that no
+    /// longer reads as what is saved.
+    #[must_use]
+    pub fn fields_to_send(&self) -> Vec<(&'static str, String)> {
+        let Some(form) = &self.trackers.form else {
+            return Vec::new();
+        };
+        let Target::Host(kind) = &form.of else {
+            return Vec::new();
+        };
+        let Some(one) = trackers::fielded(kind) else {
+            return Vec::new();
+        };
+        let settings = self.server_config().settings();
+        let slots = one.slots.iter().zip(&form.fields);
+        slots
+            .filter_map(|(slot, (_, edit))| {
+                let typed = edit.text.trim();
+                let saved = trackers::saved_field(settings, kind, slot.key).unwrap_or_default();
+                let changed = if slot.secret {
+                    !typed.is_empty()
+                } else {
+                    typed != saved
+                };
+                changed.then(|| (slot.key, typed.to_owned()))
+            })
+            .collect()
+    }
+
+    fn send_fields(&mut self, one: &'static Fielded, typed: &[(&'static str, String)]) {
+        let values: Vec<(&str, &str)> = typed
+            .iter()
+            .map(|(key, value)| (*key, value.as_str()))
+            .collect();
+        let call = trackers::set_fields(one.kind, &values);
+        let secret = |key: &str| one.slots.iter().any(|slot| slot.secret && slot.key == key);
+        let secrets: Vec<String> = typed
+            .iter()
+            .filter(|(key, _)| secret(key))
+            .map(|(_, value)| value.clone())
+            .collect();
+        let Some(form) = &mut self.trackers.form else {
+            return;
+        };
+        for (slot, (_, edit)) in one.slots.iter().zip(&mut form.fields) {
+            if slot.secret {
+                *edit = hidden();
+            }
+        }
+        form.saving = true;
+        form.problem = None;
+        let serial = form.serial;
+        let number = self.begin_change(one.label);
+        self.call(call, move |main, answer| {
+            main.token_saved(number, serial, one.label, &secrets, answer);
+        });
+    }
+
+    /// Whether the pickers offer this host, once the server has said its settings.
+    #[must_use]
+    pub fn offers(&self, kind: &str) -> Option<bool> {
+        let settings = self.server_config().settings();
+        (!settings.is_null()).then(|| projects::offers(settings, kind))
+    }
+
+    /// The switch of this host was pressed and the server has not answered.
+    #[must_use]
+    pub fn offering(&self, kind: &str) -> bool {
+        self.trackers.offering.iter().any(|one| one == kind)
+    }
+
+    pub fn set_offered(&mut self, kind: &str, label: &str, on: bool) {
+        if self.offering(kind) {
+            return;
+        }
+        let (kind, label) = (kind.to_owned(), label.to_owned());
+        self.trackers.offering.push(kind.clone());
+        self.call(trackers::offer(&kind, on), move |main, answer| {
+            main.trackers.offering.retain(|one| one != &kind);
+            let Err(refusal) = answer else {
+                return;
+            };
+            let why = if lost(&refusal) {
+                "no answer from the server, so it may have been changed".to_owned()
+            } else {
+                trackers::why(&refusal, "")
+            };
+            main.notify(Notice::error(format!("{label} was not switched: {why}")));
         });
     }
 
@@ -367,7 +499,7 @@ impl Main {
         number: u64,
         serial: u64,
         name: &str,
-        token: &str,
+        secrets: &[String],
         answer: Result<Value, Refusal>,
     ) {
         self.trackers.sending.retain(|one| one.0 != number);
@@ -376,7 +508,8 @@ impl Main {
             if lost(&refusal) {
                 "No answer from the server: the token may have been saved.".to_owned()
             } else {
-                trackers::why(&refusal, token)
+                let said = trackers::why(&refusal, "");
+                secrets.iter().fold(said, |said, one| scrubbed(&said, one))
             }
         });
         let open = self
@@ -473,12 +606,33 @@ impl Main {
                 let settings = self.server_config().settings();
                 trackers::saved_hosts(settings, kind).contains(host)
             }
+            Removal::Fields { kind, .. } => self.removal_of_fields(kind).as_ref() == Some(asked),
             Removal::Account { .. } => self
                 .tracker_accounts()
                 .unwrap_or_default()
                 .iter()
                 .any(|one| one.connected && Removal::of(one) == *asked),
         }
+    }
+
+    /// The removal of all that is saved of a host with fields, as it is now.
+    #[must_use]
+    pub fn removal_of_fields(&self, kind: &str) -> Option<Removal> {
+        let one = trackers::fielded(kind)?;
+        let settings = self.server_config().settings();
+        let saved = |slot: &&Slot| trackers::saved_field(settings, one.kind, slot.key).is_some();
+        let saved: Vec<&Slot> = one.slots.iter().filter(saved).collect();
+        let plain = saved
+            .iter()
+            .filter(|slot| !slot.secret)
+            .filter_map(|slot| trackers::saved_field(settings, one.kind, slot.key))
+            .collect::<Vec<_>>()
+            .join(", ");
+        (!saved.is_empty()).then(|| Removal::Fields {
+            kind: one.kind,
+            keys: saved.iter().map(|slot| slot.key).collect(),
+            plain,
+        })
     }
 
     pub fn ask_forget(&mut self, removal: Removal) {
@@ -513,6 +667,10 @@ impl Main {
         let name = self.name_of(about);
         let call = match about {
             Removal::Token { kind, host } => trackers::set_token(kind, host, ""),
+            Removal::Fields { kind, keys, .. } => {
+                let empty: Vec<(&str, &str)> = keys.iter().map(|key| (*key, "")).collect();
+                trackers::set_fields(kind, &empty)
+            }
             Removal::Account { tracker, id, .. } => trackers::disconnect(tracker, id.as_deref()),
         };
         let number = self.begin_change(&name);
@@ -540,6 +698,26 @@ impl Main {
             Removal::Token { kind, host } => {
                 let label = trackers::keyed(kind).map_or(*kind, |one| one.label);
                 format!("the {label} token for {host}")
+            }
+            Removal::Fields { kind, keys, plain } => {
+                let Some(one) = trackers::fielded(kind) else {
+                    return (*kind).to_owned();
+                };
+                let what: Vec<&str> = one
+                    .slots
+                    .iter()
+                    .filter(|slot| slot.secret && keys.contains(&slot.key))
+                    .map(|slot| slot.label)
+                    .collect();
+                let what = match what.is_empty() {
+                    true => "settings".to_owned(),
+                    false => what.join(" and ").to_lowercase().replace("api ", "API "),
+                };
+                let mut words = format!("the saved {} {what}", one.label);
+                if !plain.is_empty() {
+                    words = format!("{words} ({plain})");
+                }
+                words
             }
             Removal::Account {
                 tracker,
@@ -600,6 +778,16 @@ fn ordinal(number: usize) -> String {
         _ => "th",
     };
     format!("{number}{end}")
+}
+
+/// `said` without `secret`, also as JSON writes it.
+fn scrubbed(said: &str, secret: &str) -> String {
+    if secret.is_empty() {
+        return said.to_owned();
+    }
+    let written = Value::from(secret).to_string();
+    said.replace(secret, "…")
+        .replace(written.trim_matches('"'), "…")
 }
 
 /// The call went out and was not answered: it may have been done.

@@ -341,6 +341,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("source-control-token", |app| {
         trackers_scenes::host(app, false)
     }),
+    ("source-control-fields", |app| {
+        trackers_scenes::fields(app, false)
+    }),
     ("source-control-remove", |app| {
         trackers_scenes::removal(app, false)
     }),

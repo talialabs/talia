@@ -145,6 +145,81 @@ fn without_a_connection_the_press_fails_beside_the_field() {
 }
 
 #[test]
+fn bitbuckets_fields_are_sent_once_and_its_removal_names_them() {
+    let mut runtime = scene("source-control-fields");
+    down(&mut runtime);
+    assert!(says(&runtime, "Saved: Bitbucket API token (mira@example.com)."));
+    press(&mut runtime, "field:accessToken");
+    for letter in SECRET.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    assert!(!shown(&runtime).contains(SECRET));
+    down(&mut runtime);
+    press(&mut runtime, "save-token");
+    let calls = sent(&runtime, "server.updateSettings");
+    assert_eq!(calls.len(), 1);
+    // The email is as it was, and the token that was not typed stays.
+    assert_eq!(
+        calls[0]["patch"]["sourceControlHosts"]["bitbucket"],
+        json!({"accessToken": SECRET})
+    );
+    let form = main_of(&runtime).tracker_form().expect("the form");
+    assert_eq!(form.fields[0].1.text, "");
+    assert!(!format!("{:?}", actions(&runtime)).contains(SECRET));
+    let refused = Refusal {
+        tag: "ServerSettingsError".to_owned(),
+        text: json!({"detail": format!("No room for {SECRET}.")}).to_string(),
+    };
+    answer(&mut runtime, "server.updateSettings", Err(refused));
+    assert!(says(&runtime, "No room for …."));
+
+    down(&mut runtime);
+    let key = "fields:bitbucket:email+apiToken:mira@example.com";
+    looked_again(&mut runtime, "server.updateSettings", Ok(json!({})));
+    down(&mut runtime);
+    press(&mut runtime, &format!("remove:{key}"));
+    press(&mut runtime, &format!("remove-yes:{key}"));
+    let calls = sent(&runtime, "server.updateSettings");
+    assert_eq!(
+        calls[1]["patch"]["sourceControlHosts"]["bitbucket"],
+        json!({"email": "", "apiToken": ""})
+    );
+}
+
+#[test]
+fn a_host_is_offered_by_its_switch_and_a_token_has_a_page_that_makes_it() {
+    let mut runtime = scene("source-control-token");
+    press(&mut runtime, "new-token");
+    assert_eq!(
+        runtime.take_url_requests(),
+        ["https://github.com/settings/personal-access-tokens/new"]
+    );
+    press(&mut runtime, "close-settings");
+
+    let mut runtime = scene("source-control");
+    down(&mut runtime);
+    runtime.wheel(700.0, 400.0, 2000.0);
+    settle(&mut runtime);
+    press(&mut runtime, "offer:github");
+    let calls = sent(&runtime, "server.updateSettings");
+    assert_eq!(
+        calls[0]["patch"],
+        json!({"offeredSourceControlProviders": {"github": false}})
+    );
+    // Not sent again while the first is under way.
+    runtime.click("offer:github");
+    settle(&mut runtime);
+    assert_eq!(sent(&runtime, "server.updateSettings").len(), 1);
+    let refused = Refusal {
+        tag: "NotReached".to_owned(),
+        text: "Not connected.".to_owned(),
+    };
+    answer(&mut runtime, "server.updateSettings", Err(refused));
+    assert!(says(&runtime, "GitHub was not switched: Not connected."));
+}
+
+#[test]
 fn closing_the_settings_drops_what_was_typed() {
     let mut runtime = scene("source-control-token");
     type_token(&mut runtime, SECRET);

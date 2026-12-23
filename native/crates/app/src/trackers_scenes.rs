@@ -51,7 +51,10 @@ pub fn found() -> Value {
                                     "active": true, "authenticated": true}]}},
             {"kind": "gitlab", "label": "GitLab", "executable": "glab", "status": "missing",
              "version": none(), "installHint": "Install the GitLab command-line tool (`glab`).",
-             "auth": {"status": "unknown", "account": none(), "detail": none()}}],
+             "auth": {"status": "unknown", "account": none(), "detail": none()}},
+            {"kind": "bitbucket", "label": "Bitbucket", "status": "available",
+             "version": none(), "installHint": "",
+             "auth": {"status": "unauthenticated", "account": none(), "detail": none()}}],
     })
 }
 
@@ -95,6 +98,18 @@ pub fn host(app: &mut App, dark: bool) {
     page(app, dark);
     if let Some(main) = app.main_mut() {
         main.toggle_tracker_form(Target::Host("github"));
+    }
+}
+
+/// Bitbucket's form open, with an API token saved.
+pub fn fields(app: &mut App, dark: bool) {
+    page(app, dark);
+    if let Some(main) = app.main_mut() {
+        let mut config = main.server_config().value().clone();
+        config["settings"]["sourceControlHosts"]["bitbucket"] =
+            json!({"apiToken": "••••••", "email": "mira@example.com"});
+        main.set_config(&config);
+        main.toggle_tracker_form(Target::Host("bitbucket"));
     }
 }
 
