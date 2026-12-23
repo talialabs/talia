@@ -34,6 +34,19 @@ fn failed_tests_and_changed_lines_are_counted_as_upstream_counts_them() -> anyho
                 told.insert(key.to_owned(), value.clone());
             }
         }
+        // The pinned app's server counts neither: without them it is what it was.
+        let mut without = sent.clone();
+        if let Some(without) = without.as_object_mut() {
+            for key in ["failedTestCount", "additions", "deletions"] {
+                if case["pinned"].get(key).is_none() {
+                    without.remove(key);
+                }
+            }
+        }
+        if without != case["pinned"] {
+            let item: String = case["item"].to_string().chars().take(200).collect();
+            differences.push(format!("{item}: {without} is not {} as before", case["pinned"]));
+        }
         if Value::Object(told.clone()) != case["told"] {
             let item = case["item"].to_string();
             let item: String = item.chars().take(200).collect();

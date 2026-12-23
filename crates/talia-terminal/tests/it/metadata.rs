@@ -55,6 +55,9 @@ async fn the_feed_follows_a_terminal_and_the_command_it_runs() -> anyhow::Result
     let started = until(&mut feed, |event| event["type"] == "upsert").await?;
     assert_eq!(started["terminal"]["status"], "running");
     assert_eq!(started["terminal"]["label"], "Terminal 1");
+    // With no mark of a shell's integration, the pinned app is told what it was:
+    // there is no `lastCommandExitCode`, not even a null one.
+    assert!(started["terminal"].get("lastCommandExitCode").is_none());
 
     let mut follow = Follow::new(server.terminals.attach(attach(&server, "t1"), "v1").await?);
     server.type_line("t1", "sleep 30\n").await?;

@@ -206,7 +206,7 @@ pub(crate) fn file_change(
         if !diff.starts_with("{\"type\":\"create\"") {
             return None;
         }
-        let parsed: Value = serde_json::from_str(diff).ok()?;
+        let parsed = talia_json::parse(diff).ok()?;
         return Some((text_lines(parsed["content"].as_str()?), 0));
     }
     (old.is_some() || new.is_some())

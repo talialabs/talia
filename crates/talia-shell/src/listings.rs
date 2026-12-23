@@ -333,3 +333,52 @@ pub(crate) fn register(app: &mut Registry, services: &Services) {
         });
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use serde_json::Value;
+
+    use super::*;
+
+    /// `tests/upstream/message-counts.mjs` records what the redesign's query
+    /// counts over these rows.
+    #[test]
+    fn an_archived_thread_counts_the_messages_upstream_counts() {
+        let recorded: Value = serde_json::from_str(include_str!(
+            "../tests/upstream/expected/message-counts.json"
+        ))
+        .unwrap();
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE orchestration_v2_projection_threads
+               (thread_id TEXT, archived_at TEXT, deleted_at TEXT);
+             CREATE TABLE orchestration_v2_projection_messages
+               (thread_id TEXT, role TEXT, streaming INTEGER);",
+        )
+        .unwrap();
+        let at = |is: &Value| is.as_bool().unwrap().then_some("2026-01-01T00:00:00.000Z");
+        for thread in recorded["threads"].as_array().unwrap() {
+            conn.execute(
+                "INSERT INTO orchestration_v2_projection_threads VALUES (?1, ?2, ?3)",
+                (thread[0].as_str().unwrap(), at(&thread[1]), at(&thread[2])),
+            )
+            .unwrap();
+        }
+        for message in recorded["messages"].as_array().unwrap() {
+            conn.execute(
+                "INSERT INTO orchestration_v2_projection_messages VALUES (?1, ?2, ?3)",
+                (
+                    message[0].as_str().unwrap(),
+                    message[1].as_str().unwrap(),
+                    message[2].as_i64().unwrap(),
+                ),
+            )
+            .unwrap();
+        }
+        let counts = message_counts(&conn).unwrap();
+        let counts: Value = counts.into_iter().collect::<serde_json::Map<_, _>>().into();
+        assert_eq!(counts, recorded["counts"]);
+    }
+}

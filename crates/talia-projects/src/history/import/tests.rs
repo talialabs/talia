@@ -59,16 +59,26 @@ fn session_files_read_as_upstream_reads_them() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// `tests/upstream/progress.mjs` records the redesign's answers.
 #[tokio::test]
-async fn progress_is_told_at_once_and_then_at_most_every_quarter_second() {
-    let mut sink: Vec<Value> = Vec::new();
-    let mut progress = super::Progress {
-        sink: &mut sink,
-        told_at: None,
-    };
-    for (handled, now) in [(1, 1_000), (2, 1_249), (3, 1_250), (4, 1_300)] {
-        assert!(progress.report(handled, now).await.is_ok());
+async fn an_import_says_how_far_it_is_when_upstreams_does() {
+    let recorded: Vec<Value> = serde_json::from_str(include_str!(
+        "../../../tests/upstream/expected/progress.json"
+    ))
+    .unwrap();
+    for case in recorded {
+        let mut sink: Vec<Value> = Vec::new();
+        let mut progress = super::Progress {
+            sink: &mut sink,
+            told_at: None,
+        };
+        for step in case["steps"].as_array().unwrap() {
+            let number = |at: usize| step[at].as_u64().unwrap();
+            let now = step[0].as_i64().unwrap();
+            let report = progress.report(number(1) + number(2), now);
+            assert!(report.await.is_ok());
+        }
+        let told: Vec<&Value> = sink.iter().map(|event| &event["processedCount"]).collect();
+        assert_eq!(json!(told), case["told"], "{case}");
     }
-    let told: Vec<&Value> = sink.iter().map(|event| &event["processedCount"]).collect();
-    assert_eq!(told, [1, 3]);
 }

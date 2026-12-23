@@ -1,8 +1,10 @@
 // What upstream's redesign tells a client about a tool call whose output and
 // diff it does not send (`projectTurnItemForWire`): the failed tests and the
-// changed lines. Writes expected.json beside it. The cases are invented.
+// changed lines, and what the pinned app's server, which counts neither, sends
+// of the same items (`pinned`). Writes expected.json beside it. The cases are
+// invented.
 //
-//   TALIA_REDESIGN=<merged tree with node_modules> node record.mjs
+//   TALIA_REDESIGN=<merged tree with node_modules> TALIA_UPSTREAM=<the pin> node record.mjs
 // (docs/upstream/redesign-delta.md; run with upstream's Node).
 
 import * as NodeFS from "node:fs";
@@ -14,6 +16,16 @@ const tree = process.env.TALIA_REDESIGN ?? NodePath.join(NodeOS.homedir(), "code
 const { projectTurnItemForWire } = await import(
   pathToFileURL(NodePath.join(tree, "packages/shared/src/wireProjection.ts")).href
 );
+const { projectTurnItemForWire: pinned } = await import(
+  pathToFileURL(NodePath.join(process.env.TALIA_UPSTREAM, "apps/server/src/orchestration-v2/WireProjection.ts")).href
+);
+// The fields every item has, which a case leaves out; `tests/it` adds the same.
+const BASE = {
+  id: "item", threadId: "thread", runId: null, nodeId: null,
+  providerThreadId: null, providerTurnId: null, nativeItemRef: null,
+  parentItemId: null, ordinal: 1, title: null, startedAt: null,
+  completedAt: null, updatedAt: "2026-01-01T00:00:00.000Z",
+};
 const here = NodePath.dirname(fileURLToPath(import.meta.url));
 
 const command = (input, output, over = {}) => ({ type: "command_execution", status: "completed", input, output, ...over });
@@ -89,6 +101,6 @@ const answers = cases.map((item) => {
   for (const key of ["outputIndicatesFailure", "failedTestCount", "additions", "deletions"]) {
     if (sent[key] !== undefined) told[key] = sent[key];
   }
-  return { item, told };
+  return { item, told, pinned: pinned({ ...BASE, ...item }) };
 });
 NodeFS.writeFileSync(NodePath.join(here, "expected.json"), `${JSON.stringify(answers, null, 1)}\n`);

@@ -5,6 +5,9 @@ import { createThread, eventOf, openThread, sendMessage, synchronized, threadPay
 export default {
   title: "compaction",
   priority: 1,
+  // What fills the context window, which the redesign's meter shows and empties
+  // at a compaction. The pinned app has no such key.
+  adds: { breakdown: "the redesign records it with a turn's token usage (ClaudeAdapter.ts)" },
   async run(t) {
     await t.connect();
     const { projectId, threadId, thread } = await openThread(t);
