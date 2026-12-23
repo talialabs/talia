@@ -112,7 +112,10 @@ fn an_at_sign_searches_the_folder_and_return_writes_the_chosen_file() {
     assert!(runtime.find("suggestion:path:src/signal.rs").is_some());
     press(&mut runtime, Key::Down);
     press(&mut runtime, Key::Enter);
-    assert_eq!(draft(&runtime), "Look at [signal](src/signal) ");
+    assert_eq!(
+        main_of(&runtime).draft_words(),
+        "Look at [signal](src/signal) "
+    );
     assert!(runtime.find("suggestions").is_none());
 }
 
@@ -125,7 +128,10 @@ fn a_press_on_a_row_writes_it_and_the_field_keeps_the_keyboard() {
     runtime.click("suggestion:path:src/signal.rs");
     settle(&mut runtime);
     type_in(&mut runtime, "too");
-    assert_eq!(draft(&runtime), "[signal.rs](src/signal.rs) too");
+    assert_eq!(
+        main_of(&runtime).draft_words(),
+        "[signal.rs](src/signal.rs) too"
+    );
 }
 
 #[test]
@@ -284,7 +290,7 @@ fn a_dollar_sign_lists_the_skills_and_the_folder_is_scanned_once() {
     assert_eq!(scans.len(), 1);
     assert_eq!(scans[0].1["cwd"], "/work/lighthouse");
     press(&mut runtime, Key::Tab);
-    assert_eq!(draft(&runtime), "Use $tide-tables ");
+    assert_eq!(main_of(&runtime).draft_words(), "Use $tide-tables ");
 }
 
 /// Draws as a screen would until `done`. The server needs real time for its part.
@@ -330,7 +336,7 @@ fn a_real_server_finds_the_file_that_is_named() {
             && runtime.find("suggestion:path:src/lamp.rs").is_some()
     });
     press(&mut runtime, Key::Enter);
-    assert_eq!(draft(&runtime), "[lamp.rs](src/lamp.rs) ");
+    assert_eq!(main_of(&runtime).draft_words(), "[lamp.rs](src/lamp.rs) ");
     drop(runtime);
     tokio.block_on(server.kill());
 }
@@ -617,7 +623,7 @@ fn a_folder_is_browsed_and_added_as_a_project() {
     assert!(runtime.find("add-error").is_some());
 
     submit(&mut runtime);
-    answer(&mut runtime, "projects.mutate", json!({"sequence": 2}));
+    answer(&mut runtime, "projects.mutate", json!({}));
     assert!(runtime.find("add-input").is_none());
     assert_eq!(typed(&runtime), None);
 }
@@ -953,7 +959,7 @@ fn a_project_is_removed_only_once_the_question_is_answered() {
     wait();
     runtime.click("confirm-remove");
     settle(&mut runtime);
-    answer(&mut runtime, "projects.mutate", json!({"sequence": 41}));
+    answer(&mut runtime, "projects.mutate", json!({}));
     assert!(runtime.find("project-dialog").is_none());
     // The open thread went with its project: one of another is open.
     assert_eq!(open_project(&runtime), Some("Harbour map"));
@@ -1136,7 +1142,7 @@ fn a_removal_that_is_not_answered_can_be_put_out_of_the_way() {
         .expect("a command")
         .0;
     let refused = Refusal {
-        tag: "ProjectError".to_owned(),
+        tag: "ProjectMutationError".to_owned(),
         text: "There are new threads.".to_owned(),
     };
     reply(&mut runtime, number, Err(refused));
@@ -1194,7 +1200,7 @@ fn a_project_that_is_being_cloned_says_so_and_takes_no_message() {
         .expect("a call");
     assert_eq!(payload, json!({ "projectId": project }));
     let refused = Refusal {
-        tag: "ProjectCloneError".to_owned(),
+        tag: "EnvironmentAuthorizationError".to_owned(),
         text: "No clone runs.".to_owned(),
     };
     reply(&mut runtime, number, Err(refused));

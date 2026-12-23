@@ -251,6 +251,31 @@ fn a_commit_takes_the_message_and_the_chosen_files() {
     assert!(says(&runtime, "Committed abc1234. Start the horn"));
 }
 
+/// Return is a new line of the message, and the key the button names commits from the field.
+#[test]
+fn the_message_of_a_commit_has_lines_and_is_sent_with_the_key_of_the_button() {
+    let mut runtime = scene("commit");
+    click(&mut runtime, "commit-message");
+    let mut press = |key: rune::Key, command: bool| {
+        let mac = cfg!(target_os = "macos");
+        let mods = rune::Mods {
+            cmd: command,
+            ctrl: command && !mac,
+            logo: command && mac,
+            ..rune::Mods::default()
+        };
+        runtime.key(rune::KeyEvent { key, mods });
+        settle(&mut runtime);
+        runtime.find("commit-submit").is_some()
+    };
+    assert!(press(rune::Key::Text("Horn".to_owned()), false));
+    assert!(press(rune::Key::Enter, false));
+    assert!(press(rune::Key::Text("Louder".to_owned()), false));
+    assert!(!press(rune::Key::Enter, true));
+    let (_, payload) = started(&runtime);
+    assert_eq!(payload["commitMessage"], "Horn\nLouder");
+}
+
 #[test]
 fn a_failed_commit_says_why_and_keeps_its_message() {
     let mut runtime = scene("commit");
@@ -596,7 +621,7 @@ fn a_merge_is_asked_for_twice_and_a_refusal_is_said() {
     assert_eq!(merge["mergeMethod"], "squash");
     assert_eq!(merge["expectedHeadSha"], "abc123");
     let refused = refusal(
-        "PullRequestError",
+        "PullRequestOperationError",
         r#"{"detail":"A required check has not passed."}"#,
     );
     answer(&mut runtime, "pullRequests.runAction", Err(refused));
@@ -829,7 +854,10 @@ fn a_confirmed_merge_waits_for_the_host_to_say_there_is_no_stack() {
     for (answered, merges) in [
         (Ok(Value::Null), 1),
         (Ok(json!({"id": "s", "layers": []})), 0),
-        (Err(refusal("PullRequestError", "No such luck.")), 0),
+        (
+            Err(refusal("PullRequestOperationError", "No such luck.")),
+            0,
+        ),
     ] {
         let mut runtime = timed_pull();
         click(&mut runtime, "pull-refresh");
@@ -848,7 +876,7 @@ fn a_confirmed_merge_waits_for_the_host_to_say_there_is_no_stack() {
     }
 }
 
-const STACKED: &str = "It is part of a stack; merge it in the browser.";
+const STACKED: &str = "It is part of a stack, which is merged as a whole.";
 
 #[test]
 fn a_confirmation_that_cannot_be_read_again_leaves_no_promise_on_the_page() {

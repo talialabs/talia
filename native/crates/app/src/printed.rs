@@ -4,9 +4,11 @@
 use rune::{Color, El, ScrollSpec, Span, TextStyle, Tx, col, hex, row, text};
 use rune_kit::syntax::Highlighter;
 use rune_kit::{Button, ButtonVariant, ControlSize};
+use talia_native_client::approval_text;
 use talia_native_client::background::command_language;
 use talia_native_client::inline_scripts::inline_scripts;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
+use talia_native_client::thread::cut_short;
 use talia_native_client::thread::{Item, Status, Tool, ToolKind};
 use talia_native_client::work;
 
@@ -134,14 +136,20 @@ fn quiet(look: &Look, words: &str) -> El {
     text(words).font(TINY.italic()).color(look.muted).wrap()
 }
 
+/// A command as a row shows it (the web app's `ShellCommandBlock`).
+pub(crate) fn code(command: &str) -> String {
+    approval_text::control_pictures(command.trim())
+}
+
 fn command(look: &Look, id: &str, tool: &Tool, whole: bool, detail: Option<&Detail>) -> El {
-    let lines = tool.subject.lines().count();
+    let code = code(&tool.subject);
+    let lines = code.lines().count();
     let long = lines > COMMAND_LINES;
     let shown = if long && !whole {
-        let end = tool.subject.match_indices('\n').nth(COMMAND_LINES - 1);
-        &tool.subject[..end.map_or(tool.subject.len(), |(at, _)| at)]
+        let end = code.match_indices('\n').nth(COMMAND_LINES - 1);
+        &code[..end.map_or(code.len(), |(at, _)| at)]
     } else {
-        &tool.subject
+        &code
     };
     let exit = tool.exit_code.filter(|code| *code != 0);
     let prompt = row()
@@ -176,7 +184,12 @@ fn command(look: &Look, id: &str, tool: &Tool, whole: bool, detail: Option<&Deta
             .py(10.0)
             .child(printed)
     });
-    boxed(look).child(prompt).children(more).children(printed)
+    let cut = cut_short(&tool.subject).then(|| {
+        let words = "The command is longer than 20,000 bytes: the rest of it is not shown here.";
+        row().px(12.0).pb(8.0).child(quiet(look, words))
+    });
+    let shown = boxed(look).child(prompt).children(more).children(cut);
+    shown.children(printed)
 }
 
 /// The output of a command, following its end while it grows.
@@ -339,6 +352,16 @@ fn resolve(look: &Look, ink: Ink) -> Color {
         Ink::Rgb(red, green, blue) => {
             hex(&format!("#{red:02x}{green:02x}{blue:02x}")).unwrap_or(look.text)
         }
+    }
+}
+
+/// Black or white, whichever reads better on `fill` (`providerAccentForegroundColor`).
+pub(crate) fn on(fill: Color) -> Color {
+    let light = light(fill);
+    if (light + 0.05) / 0.05 >= 1.05 / (light + 0.05) {
+        Color::srgb(0x00_0000)
+    } else {
+        Color::srgb(0xff_ffff)
     }
 }
 

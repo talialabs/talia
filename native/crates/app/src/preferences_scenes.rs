@@ -21,6 +21,14 @@ fn chat_dark(app: &mut App) {
     settings_scenes::page(app, true, Page::Chat);
 }
 
+fn layout(app: &mut App) {
+    settings_scenes::page(app, false, Page::Layout);
+}
+
+fn layout_dark(app: &mut App) {
+    settings_scenes::page(app, true, Page::Layout);
+}
+
 fn diffs(app: &mut App) {
     settings_scenes::page(app, false, Page::Diffs);
 }
@@ -61,6 +69,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-general-dark", general_dark),
     ("settings-chat", chat),
     ("settings-chat-dark", chat_dark),
+    ("settings-layout", layout),
+    ("settings-layout-dark", layout_dark),
     ("settings-diffs", diffs),
     ("settings-diffs-dark", diffs_dark),
     ("settings-search", search),

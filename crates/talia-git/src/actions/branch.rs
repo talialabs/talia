@@ -41,15 +41,19 @@ impl GitDriver {
 
     /// `git branch <name> <start>`, without checking it out.
     pub async fn branch_at(&self, cwd: &Path, name: &str, start: &str) -> Result<()> {
+        let note = self.note_of_start(cwd, start).await?;
         let args = ["branch", "--", name, start];
         let exec = Exec::new("GitVcsDriver.createRef", cwd, args)
             .timeout(Duration::from_secs(10))
             .fallback("git branch create failed")
             // `branch.autoSetupMerge=always` records an upstream.
             .writes_shared_config();
-        let made = self.run_git(exec).await;
+        let mut made = self.run_git(exec).await.map(drop);
+        if let (Ok(()), Some(note)) = (&made, note) {
+            made = self.keep_note(cwd, name, &note).await;
+        }
         self.invalidate_refs(cwd).await;
-        made.map(drop)
+        made
     }
 
     /// Checks out a new branch in a repository without a commit.

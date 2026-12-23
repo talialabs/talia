@@ -14,6 +14,7 @@ mod asked;
 pub mod attached_file;
 pub mod background;
 pub mod banners;
+pub mod beside;
 pub mod browse;
 pub mod browser;
 pub mod browser_draw;
@@ -112,6 +113,7 @@ pub mod pull_lines;
 pub mod pull_media;
 pub mod pull_review;
 pub(crate) mod pull_sharing;
+pub mod pull_stack;
 pub mod pull_talk;
 pub mod pull_timeline;
 pub mod pulls;
@@ -224,6 +226,8 @@ const MARKS: WakeKey = WakeKey::new(90);
 const REWIND: WakeKey = WakeKey::new(91);
 /// The load of the server's machine is asked again.
 const LOAD: WakeKey = WakeKey::new(94);
+/// While several servers are on the window.
+const BESIDE: WakeKey = WakeKey::new(159);
 /// A command of the iPhone Duo's hinge that is not answered.
 const HINGE: WakeKey = WakeKey::new(180);
 /// How long a chosen answer is shown before the next question, as in the web app.
@@ -247,6 +251,8 @@ pub struct App {
     /// Takes what is typed into a field that has just gone.
     pub nowhere: TextEdit,
     pub(crate) caret_left: Option<crate::pane_view::Left>,
+    /// The pane that had the keyboard when it was last looked at.
+    pub(crate) had_keyboard: Option<pane::PaneId>,
     pub(crate) split: crate::pane_view::Split,
     /// Stands for the diff of a screen that has none.
     pub(crate) no_diff: rune_kit::diff::DiffState,
@@ -290,6 +296,8 @@ pub struct App {
     waker: Option<Waker>,
     /// The paired servers. Here and not in [`Main`]: it stays when another one is shown.
     pub machines: machines::State,
+    /// The servers side by side on the window.
+    pub(crate) window: beside::Window,
     profile_deletions: Vec<browser_settings_profiles::Deletion>,
     /// What this device does about notifications.
     pub notices: alerts::Device,
@@ -322,7 +330,7 @@ pub struct App {
     /// Pull request calls held back for the router, and what it has learned.
     pub(crate) sharing: pull_sharing::State,
     /// New threads spread by load.
-    spread: spread::State,
+    pub(crate) spread: spread::State,
     pub ssh: ssh::State,
 }
 
@@ -387,6 +395,8 @@ pub struct Main {
     pub sidebar_hidden: bool,
     /// Its server is not the one shown: only its rows are on the screen.
     pub(crate) aside: bool,
+    /// Whether other servers are on the window beside it.
+    pub(crate) beside: beside::Beside,
     /// The key that asks for the other place is down (`sideThreadOpenIntentOf`).
     pub(crate) alternate_held: bool,
     /// The sidebar's shelves, as the user left them.
@@ -402,7 +412,7 @@ pub struct Main {
     /// them.
     doubts: HashMap<String, String>,
     /// "Save again" was pressed in a message over this screen.
-    pub(crate) save_again: bool,
+    pub save_again: bool,
     /// Where the server is, for one that is connected to.
     pub origin: String,
     /// The connection this screen took the place of, which may still give back what it had not
@@ -412,6 +422,12 @@ pub struct Main {
     pub environment: String,
     /// The user has put the details card away.
     pub details_hidden: bool,
+    /// The thread whose card was opened over the window, where it has no place beside.
+    pub(crate) card_floating: Option<String>,
+    /// As last drawn: the card has a place beside the conversation.
+    pub(crate) card_inline: std::cell::Cell<bool>,
+    /// As last drawn: this server's last column ends under the button of the window's card.
+    pub(crate) card_corner: std::cell::Cell<bool>,
     /// The list of the project's other actions is open.
     pub actions_open: bool,
     /// A new action is being written.
@@ -453,6 +469,7 @@ pub struct Main {
     pub pull_review: pull_review::State,
     pub pull_talk: pull_talk::State,
     pub pull_branch: pull_branch::State,
+    pub pull_stack: pull_stack::State,
     pub pull_guide: pull_guide::State,
     pub pull_edit: pull_edit::State,
     pub comment_help: comment_help::State,
@@ -684,6 +701,7 @@ impl App {
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
             caret_left: None,
+            had_keyboard: None,
             split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
@@ -704,6 +722,7 @@ impl App {
             keeper: None,
             waker: None,
             machines: machines::State::default(),
+            window: beside::Window::default(),
             profile_deletions: Vec::new(),
             notices: alerts::Device::default(),
             jump_keys: shortcuts::JumpKeys::default(),
@@ -767,6 +786,12 @@ impl App {
 
     #[must_use]
     pub fn main(&self) -> Option<&Main> {
+        let drawn = { self.window.drawing() }.and_then(|at| self.machines.at(at));
+        drawn.map_or_else(|| self.front_main(), |(_, main)| Some(main))
+    }
+
+    /// The server with the keyboard, also while one beside it is drawn.
+    pub(crate) fn front_main(&self) -> Option<&Main> {
         match &self.screen {
             Screen::Main(main) => Some(main),
             Screen::Pairing(_) => None,
@@ -793,6 +818,7 @@ impl App {
     pub fn resume(&mut self) {
         sweep_copies(&self.store);
         self.read_machines();
+        self.read_window();
         self.start_here();
         if self.store.asks()
             && !self.machines.known.is_empty()
@@ -908,6 +934,7 @@ impl App {
         main.load_issue_views(self.store.clone());
         main.load_pull_views(self.store.clone());
         main.load_pull_drafts(self.store.clone(), environment_id.clone());
+        main.load_stacks_sent(self.store.clone(), environment_id.clone());
         let chosen = self.store.voice_choice(&saved.environment_id);
         let microphone = self.microphone.clone();
         main.dictation = dictation::State::of(
@@ -945,7 +972,10 @@ impl App {
             self.drop_hints();
         }
         let now = self.time();
-        if let Some(main) = self.main_mut() {
+        self.each_on_window(|app| {
+            let Some(main) = app.main_mut() else {
+                return false;
+            };
             // The question of a merge ends where the window is left.
             if !focused {
                 main.disarm_pulls();
@@ -954,7 +984,8 @@ impl App {
             }
             main.window_is(focused, now);
             main.visit(now);
-        }
+            false
+        });
     }
 
     pub fn pair(&mut self) {
@@ -988,7 +1019,14 @@ impl App {
 
     /// When something drawn changes by itself: the age of a thread, or the length of a running turn.
     fn next_change(&self) -> Option<Millis> {
-        let main = self.main()?;
+        let front = self.main()?;
+        let beside = self.machines.parked_screens().filter(|main| !main.aside);
+        { std::iter::once(front).chain(beside) }
+            .filter_map(|main| self.next_change_of(main))
+            .min()
+    }
+
+    fn next_change_of(&self, main: &Main) -> Option<Millis> {
         if matches!(main.server, Server::Scripted(_)) {
             return None;
         }
@@ -1165,15 +1203,20 @@ impl App {
 /// app started ends.
 pub fn quit(app: &mut App, tx: &mut Tx) {
     window_frame::quitting(app, tx);
-    app.end_recordings();
     app.outside.leaving();
-    if let Some(main) = app.main_mut() {
-        main.commit_typed();
-        main.flush_unsent();
-        main.keep_pull_talk();
-        // Else the page of a file runs on at the server. Sent before the copy below is written.
-        main.leave_file_pages();
-    }
+    app.each_on_window(|app| {
+        app.end_recordings();
+        if let Some(main) = app.main_mut() {
+            // A recording under way is not lost: it goes into its draft, which is written below.
+            main.keep_recording();
+            main.commit_typed();
+            main.flush_unsent();
+            main.keep_pull_talk();
+            // Else the page of a file runs on at the server. Sent before the copy below is written.
+            main.leave_file_pages();
+        }
+        false
+    });
     app.flush_parked();
     app.keep_before_quit();
     app.ssh.shut();
@@ -1206,13 +1249,15 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.set_font_smoothing(mode);
     }
     let mut changed = app.hear_keeper(tx);
-    if app
-        .main_mut()
-        .is_some_and(|main| std::mem::take(&mut main.save_again))
-    {
-        app.save_again();
-        changed = true;
-    }
+    // The message may stand on a server without the keyboard.
+    changed |= app.each_on_window(|app| {
+        let main = app.main_mut();
+        let asked = main.is_some_and(|main| std::mem::take(&mut main.save_again));
+        if asked {
+            app.save_again();
+        }
+        asked
+    });
     changed |= app.take_pairing();
     let (again, told) = app.releases_tick(app.time());
     changed |= told;
@@ -1227,18 +1272,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.math.changed();
     changed |= app.hear_here();
     let heard = app.time();
-    if let Some(main) = app.main_mut() {
-        main.note_time(heard);
-        main.note_ways_time(heard);
-        main.note_access_time(heard);
-        main.page_time(heard);
-        changed |= main.take_news(tx);
-        changed |= main.hear_pictures();
-        changed |= main.send_held(tx);
-        changed |= main.send_approved(tx);
-        main.each_pane(|main| changed |= main.follow_suggestion());
-        main.each_pane(|main| changed |= main.answer_pull_reveal(tx));
-    }
+    let mut wakes = Wakes::default();
+    changed |= app.each_on_window(|app| app.main_mut().is_some_and(|main| main.hear(heard, tx)));
     // After the servers, shown or not, were heard.
     changed |= app.tend_server_themes();
     changed |= app.relay_handoff_links();
@@ -1250,202 +1285,80 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     app.note_visit();
     changed |= app.recent_tick(app.time(), tx);
     changed |= app.hints_due(heard);
-    changed |= crate::sign_in_view::open_waiting(app, tx);
-    changed |= crate::media::open_checked(app, tx);
+    changed |= app.each_on_window(|app| {
+        crate::sign_in_view::open_waiting(app, tx) | crate::media::open_checked(app, tx)
+    });
     changed |= app.spread_tick(tx);
     let now = app.time();
     changed |= app.usage_tick(now);
     changed |= app.ssh_tick(tx);
     let now = (app.clock)();
-    changed |= app.follow_pull_timeline(now);
+    changed |= app.each_on_window(|app| app.follow_pull_timeline(now));
     changed |= app.machines.wake_parked(now);
-    // Nothing of the server says that a snooze is over.
-    if let Some(main) = app.main_mut()
-        && main.view.shell.wakes_due(now)
-    {
-        Arc::make_mut(&mut main.view.shell).wake(now);
-        changed = true;
-    }
-    if let Some(main) = app.main_mut() {
-        main.offline_tick(now);
-    }
     app.follow_agent_rows();
     if let Some(due) = app.glance_tick(now) {
         tx.wake_at_unix_key(MARKS, due);
     }
-    let mut visit: Option<Millis> = None;
-    if let Some(main) = app.main_mut() {
-        changed |= main.side_advance_due(now);
-        changed |= main.linked_retry_due(now);
-        main.each_pane(|main| {
-            if main.advance_at.is_some_and(|due| due <= now) {
-                main.advance();
-                changed = true;
-            }
-            visit = visit.into_iter().chain(main.visit(now)).min();
-        });
-        main.every_pane(|main| {
-            main.send_due_size(now);
-            // A file's page follows what was written, read or closed since.
-            main.sync_file_page();
-        });
-        changed |= main.tick_recordings(now);
-    }
+    changed |= app.each_on_window(|app| {
+        { app.main_mut() }.is_some_and(|main| main.tick_first(now, &mut wakes))
+    });
     changed |= app.follow_drops();
     changed |= app.say_recordings();
     app.reveal_across();
     if let Some(due) = app.follow_list(now) {
         tx.wake_at_unix_key(find::WAKE, due);
     }
-    if let Some(main) = app.main_mut() {
-        let mut due: Option<Millis> = None;
-        main.each_pane(|main| {
-            due = due.into_iter().chain(main.find_tick(now)).min();
-            crate::navigate_view::show(main, tx);
-        });
-        if let Some(due) = due {
-            tx.wake_at_unix_key(navigate::WAKE, due);
-        }
-    }
-    if let Some(main) = app.main_mut()
-        && let Some(due) = main.palette_tick(now)
-    {
-        tx.wake_at_unix_key(palette::WAKE, due);
-    }
-    if let Some(main) = app.main_mut()
-        && let Some(due) = main.preview_tick(now)
-    {
-        tx.wake_at_unix_key(pullwork::WAKE, due);
-    }
-    if let Some(main) = app.main_mut() {
-        let mut due: Option<Millis> = None;
-        main.each_pane(|main| {
-            due = due.into_iter().chain(main.duo_tick(now)).min();
-        });
-        if let Some(due) = due {
-            tx.wake_at_unix_key(HINGE, due);
-        }
-    }
-    if let Some(due) = visit {
-        tx.wake_at_unix_key(VISIT, due);
-    }
-    if let Some(main) = app.main_mut()
-        && let Some(due) = main.rewind_clock(now)
-    {
-        tx.wake_at_unix_key(REWIND, due);
-    }
-    if let Some(main) = app.main_mut() {
-        let (turned, due) = main.issue_card_tick(now);
-        changed |= turned;
-        if let Some(due) = due {
-            tx.wake_at_unix_key(issue_links::WAKE, due);
-        }
-    }
-    if let Some(main) = app.main_mut() {
-        let (turned, due) = main.thread_card_tick(now);
-        changed |= turned;
-        if let Some(due) = due {
-            tx.wake_at_unix_key(glance::card::WAKE, due);
-        }
-    }
-    if let Some(main) = app.main_mut() {
-        let (turned, due) = main.link_card_tick(now);
-        changed |= turned;
-        if let Some(due) = due {
-            tx.wake_at_unix_key(links::WAKE, due);
-        }
-    }
-    if let Some(main) = app.main_mut() {
-        let (turned, due) = main.checkout_tick(now);
-        changed |= turned;
-        if let Some(due) = due {
-            tx.wake_at_unix_key(starts::pull::WAKE, due);
-        }
-    }
-    if let Some(main) = app.main_mut()
-        && let Some(due) = main.load_tick(now)
-    {
-        tx.wake_at_unix_key(LOAD, due);
-    }
-    if let Some(main) = app.main_mut()
-        && let Some(due) = main.diagnostics_tick(now)
-    {
-        tx.wake_at_unix_key(upkeep::diagnostics::WAKE, due);
-    }
+    changed |= app.each_on_window(|app| {
+        { app.main_mut() }.is_some_and(|main| main.tick(now, &mut wakes, tx))
+    });
     changed |= app.about_tick();
-    if let Some(main) = app.main_mut() {
-        changed |= main.code_blocks.expire(now);
-        changed |= main.browse.file.expire(now);
-        changed |= main.expire_app_code_copied(now);
-        changed |= main.file_pictures_arrived();
-        changed |= main.hear_pdf();
-        let mut search_due = None;
-        main.every_pane(|main| {
-            let (searched, due) = main.pdf_tick(now);
-            changed |= searched;
-            search_due = search_due.into_iter().chain(due).min();
-            // A search that found its first page goes there, whenever the page's text came.
-            if let Some(top) = main.pdf_jump() {
-                tx.scroll_to_y(crate::pdf_view::pages_key(main), top);
-                changed = true;
-            }
-        });
-        if let Some(due) = search_due {
-            tx.wake_at_unix_key(pdf::WAKE, due);
-        }
-        main.each_pane(|main| changed |= main.answer_pictures_arrived());
-        main.each_pane(|main| changed |= main.pull_media_arrived());
-        changed |= main.issues_tick(now);
-        changed |= main.registry_tick(now);
-        changed |= main.pulls_tick(now);
-        if let Some(due) = main.pull_edit_tick(now) {
-            tx.wake_at_unix_key(pull_edit::WAKE, due);
-        }
-        if let Some(due) = main.help_tick(now) {
-            tx.wake_at_unix_key(comment_help::WAKE, due);
-        }
-        changed |= main.tick_git(now);
-        main.each_pane(|main| main.resume_tick(now));
-        changed |= main.access_tick(now);
-        if let Some(due) = main.browse_tick(now) {
-            tx.wake_at_unix_key(browse::WAKE, due);
-        }
-    }
-    if let Some(main) = app.main_mut() {
-        main.close_loose_file_pages();
-    }
     changed |= app.files_tick_all(now, tx);
-    changed |= live_html::tick(app, now, tx);
     changed |= alerts::tick(app, now, tx);
-    changed |= notices::poll(app, now, tx);
+    // Once, with the server that has the keyboard in front: never from one on the window to the next.
+    app.bring_notices();
+    changed |= app.each_on_window(|app| notices::poll(app, now, tx));
     changed |= app.step_adding();
     changed |= app.step_sharing();
-    if let Some(due) = app.adding_due() {
-        tx.wake_at_unix_key(second_machine::WAKE, due);
-    }
-    changed |= updates::tick(app, now, tx);
+    wakes.at(second_machine::WAKE, app.adding_due());
+    changed |= app.each_on_window(|app| updates::tick(app, now, tx));
     changed |= outside::tick(app, now, tx);
     changed |= window_frame::tick(app, now, tx);
-    device_settings::tick(app, now, tx);
-    activity::tick(app, now, tx);
-    if let Some(main) = app.main_mut() {
-        changed |= main.tick_dictation(now, tx);
-        changed |= main.tick_read_aloud();
-        main.send_marked(now, tx);
-    }
-    if let Some(way) = app.main_mut().and_then(Main::take_voice_enable) {
-        app.choose_voice(Chosen::Way(way));
-        changed = true;
-    }
+    changed |= snapshot_settings::tick(app, now, tx);
+    app.each_on_window(|app| {
+        activity::tick(app, now, tx);
+        false
+    });
+    changed |= app.each_on_window(|app| {
+        app.main_mut().is_some_and(|main| {
+            let changed = main.tick_dictation(now, tx) | main.tick_read_aloud();
+            main.send_marked(now, tx);
+            changed
+        })
+    });
+    changed |= app.each_on_window(|app| {
+        let way = app.main_mut().and_then(Main::take_voice_enable);
+        if let Some(way) = way {
+            app.choose_voice(Chosen::Way(way));
+        }
+        way.is_some()
+    });
     changed |= app.tell_keys();
+    changed |= app.window_asks(tx);
+    crate::pane_view::note_front(app, tx);
     changed |= crate::pane_view::settle_caret(app, tx);
     crate::pane_view::note_split(app, tx);
     changed |= app.share_choices();
     changed |= app.next_change().is_some_and(|due| due <= now);
     // After whatever changed: it looks for itself whether there is something to write.
-    if let Some(main) = app.main_mut() {
-        changed |= main.keep_unsent();
-        changed |= main.keep_pull_talk();
+    changed |= app.each_on_window(|app| {
+        { app.main_mut() }.is_some_and(|main| main.keep_unsent() | main.keep_pull_talk())
+    });
+    for (key, due) in wakes.0 {
+        tx.wake_at_unix_key(key, due);
+    }
+    // What two servers wait for under one key is waited for by the last one only.
+    if app.side_by_side() {
+        tx.wake_at_unix_key(BESIDE, now + 1_000);
     }
     if changed {
         app.now = now;
@@ -1454,6 +1367,118 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(TIME, due);
     }
     changed
+}
+
+/// When a server on the window is to be looked at again, the soonest of them for each key.
+#[derive(Default)]
+struct Wakes(HashMap<WakeKey, Millis>);
+
+impl Wakes {
+    fn at(&mut self, key: WakeKey, due: Option<Millis>) {
+        if let Some(due) = due {
+            let soonest = self.0.entry(key).or_insert(due);
+            *soonest = due.min(*soonest);
+        }
+    }
+}
+
+impl Main {
+    /// What the server has said. True when there is something new to draw.
+    fn hear(&mut self, now: Millis, tx: &mut Tx) -> bool {
+        self.note_time(now);
+        self.note_ways_time(now);
+        self.note_access_time(now);
+        self.page_time(now);
+        let mut changed = self.take_news(tx);
+        changed |= self.hear_pictures();
+        changed |= self.send_held(tx);
+        changed |= self.send_approved(tx);
+        self.each_pane(|main| changed |= main.follow_suggestion());
+        self.each_pane(|main| changed |= main.answer_pull_reveal(tx));
+        changed
+    }
+
+    /// What is due by now, before the list of all servers is looked at.
+    fn tick_first(&mut self, now: Millis, wakes: &mut Wakes) -> bool {
+        let mut changed = false;
+        // Nothing of the server says that a snooze is over.
+        if self.view.shell.wakes_due(now) {
+            Arc::make_mut(&mut self.view.shell).wake(now);
+            changed = true;
+        }
+        self.offline_tick(now);
+        changed |= self.side_advance_due(now);
+        changed |= self.linked_retry_due(now);
+        self.each_pane(|main| {
+            if main.advance_at.is_some_and(|due| due <= now) {
+                main.advance();
+                changed = true;
+            }
+            wakes.at(VISIT, main.visit(now));
+        });
+        self.every_pane(|main| {
+            main.send_due_size(now);
+            // A file's page follows what was written, read or closed since.
+            main.sync_file_page();
+        });
+        changed | self.tick_recordings(now)
+    }
+
+    /// And after it.
+    fn tick(&mut self, now: Millis, wakes: &mut Wakes, tx: &mut Tx) -> bool {
+        self.each_pane(|main| {
+            wakes.at(navigate::WAKE, main.find_tick(now));
+            crate::navigate_view::show(main, tx);
+        });
+        wakes.at(palette::WAKE, self.palette_tick(now));
+        wakes.at(pullwork::WAKE, self.preview_tick(now));
+        self.each_pane(|main| wakes.at(HINGE, main.duo_tick(now)));
+        wakes.at(REWIND, self.rewind_clock(now));
+        let (mut changed, due) = self.issue_card_tick(now);
+        wakes.at(issue_links::WAKE, due);
+        let (turned, due) = self.thread_card_tick(now);
+        changed |= turned;
+        wakes.at(glance::card::WAKE, due);
+        let (turned, due) = self.link_card_tick(now);
+        changed |= turned;
+        wakes.at(links::WAKE, due);
+        let (turned, due) = self.checkout_tick(now);
+        changed |= turned;
+        wakes.at(starts::pull::WAKE, due);
+        wakes.at(LOAD, self.load_tick(now));
+        wakes.at(upkeep::diagnostics::WAKE, self.diagnostics_tick(now));
+        changed |= self.code_blocks.expire(now);
+        changed |= self.expire_app_code_copied(now);
+        changed |= self.browse.file.expire(now);
+        changed |= self.file_pictures_arrived();
+        changed |= self.hear_pdf();
+        self.every_pane(|main| {
+            let (searched, due) = main.pdf_tick(now);
+            changed |= searched;
+            wakes.at(pdf::WAKE, due);
+            // A search that found its first page goes there, whenever the page's text came.
+            if let Some(top) = main.pdf_jump() {
+                tx.scroll_to_y(crate::pdf_view::pages_key(main), top);
+                changed = true;
+            }
+        });
+        self.each_pane(|main| changed |= main.answer_pictures_arrived());
+        self.each_pane(|main| changed |= main.pull_media_arrived());
+        changed |= self.issues_tick(now);
+        changed |= self.registry_tick(now);
+        changed |= self.pulls_tick(now);
+        wakes.at(pull_edit::WAKE, self.pull_edit_tick(now));
+        wakes.at(comment_help::WAKE, self.help_tick(now));
+        changed |= self.tick_git(now);
+        self.each_pane(|main| main.resume_tick(now));
+        changed |= self.access_tick(now);
+        wakes.at(browse::WAKE, self.browse_tick(now));
+        wakes.at(device_settings::WAKE, self.ask_rights_again(now));
+        self.close_loose_file_pages();
+        let (ran, due) = self.rest_tick(now);
+        wakes.at(live_html::REST_WAKE, due);
+        changed | ran
+    }
 }
 
 impl Main {
@@ -1485,6 +1510,7 @@ impl Main {
             search: TextEdit::new(""),
             sidebar_hidden: false,
             aside: false,
+            beside: beside::Beside::default(),
             alternate_held: false,
             working_open: None,
             snoozed_open: None,
@@ -1496,6 +1522,9 @@ impl Main {
             save_again: false,
             environment: String::new(),
             details_hidden: false,
+            card_floating: None,
+            card_inline: std::cell::Cell::new(true),
+            card_corner: std::cell::Cell::new(false),
             actions_open: false,
             action_form: None,
             asks: HashMap::new(),
@@ -1530,6 +1559,7 @@ impl Main {
             pull_review: pull_review::State::default(),
             pull_talk: pull_talk::State::default(),
             pull_branch: pull_branch::State::default(),
+            pull_stack: pull_stack::State::default(),
             pull_guide: pull_guide::State::default(),
             pull_edit: pull_edit::State::default(),
             comment_help: comment_help::State::default(),
@@ -1880,6 +1910,7 @@ impl Main {
                 self.every_pane(|main| main.device_seen(number, &seen));
             }
             Event::Seen { number, seen } => {
+                self.record_seen(number, &seen);
                 if !self.page_socket(number, &seen) {
                     self.every_pane(|main| main.browser_seen(number, &seen));
                 }

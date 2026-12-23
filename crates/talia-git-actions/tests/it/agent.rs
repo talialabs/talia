@@ -186,6 +186,63 @@ async fn the_status_is_forgotten_and_told_to_nobody_before_the_link() -> Result<
     Ok(())
 }
 
+/// `gt`, signed in to `forgejo.example.test`, which notes what it is asked and
+/// lists a pull request once one was posted.
+const GT: &str = r#"cat > "$PATH/gt" <<'END'
+#!/bin/sh
+here=${0%/*}
+if [ "$1" = auth ]; then
+  echo '[{"host":"https://forgejo.example.test","user":"octo","active":true}]'
+  exit 0
+fi
+echo "$*" >> "$here/gt-log"
+echo "HTTP/1.1 200" >&2
+pull='{"number":3,"title":"Add b","html_url":"https://forgejo.example.test/acme/one/pulls/3","state":"open","merged":false,"head":{"ref":"topic","label":"topic","sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","repo":{"full_name":"acme/one"}},"base":{"ref":"main","label":"main","sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","repo":{"full_name":"acme/one"}}}'
+case "$*" in
+  *POST*) touch "$here/opened"; echo "$pull" ;;
+  *pulls*) if [ -f "$here/opened" ]; then echo "[$pull]"; else echo '[]'; fi ;;
+  *) echo '{"default_branch":"main","full_name":"acme/one"}' ;;
+esac
+END
+chmod +x "$PATH/gt"
+git -C one remote set-url origin git@forgejo.example.test:acme/one.git"#;
+
+#[tokio::test]
+async fn an_agent_opens_a_pull_request_on_forgejo() -> Result<()> {
+    let stack = Stack::new().await?;
+    stack.server.sh(GT)?;
+    let opened = stack.open(stack.asked(Some("topic"))).await;
+    let opened = opened.map_err(anyhow::Error::msg)?;
+    ensure!(
+        opened.created
+            && opened.url.as_deref() == Some("https://forgejo.example.test/acme/one/pulls/3"),
+        "{opened:?}"
+    );
+    ensure!(stack.pushed("topic")? == stack.server.sh("git -C tree rev-parse HEAD")?);
+    stack
+        .server
+        .sh("[ $(grep -c POST \"$PATH/gt-log\") = 1 ]")?;
+    ensure!(stack.requests().matches("POST").count() == 0);
+    Ok(())
+}
+
+/// Upstream opens a private one there, which is not built. The refusal must not
+/// send the agent to open a public one.
+#[tokio::test]
+async fn a_private_pull_request_on_tanstack_source_is_refused_and_not_made_public() -> Result<()> {
+    let stack = Stack::new().await?;
+    stack
+        .server
+        .sh("git -C one remote set-url origin https://source.tanstack.com/@acme/one.git")?;
+    let mut asked = stack.asked(Some("topic"));
+    asked.private = true;
+    let refused = stack.open(asked).await.err().context("it was opened")?;
+    ensure!(refused.contains("Nothing was pushed"), "{refused}");
+    ensure!(!refused.contains("open a public one."), "{refused}");
+    ensure!(stack.pushed("topic")?.is_empty());
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_draft_is_asked_of_github_as_one() -> Result<()> {
     let stack = Stack::new().await?;
