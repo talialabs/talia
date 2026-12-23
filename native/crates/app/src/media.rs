@@ -7,6 +7,7 @@ use rune::{El, ImageMenu, SurfaceFit, Tx, col, el, icon, row, text};
 use rune_kit::Markdown;
 use talia_native_client::attached::Attached;
 use talia_native_client::pictures::{self, Media};
+use talia_native_client::timeline::Looked;
 
 use crate::app::conversation::{Loaded, Picture};
 use crate::app::notices::Notice;
@@ -169,17 +170,25 @@ fn arm(id: String) -> impl Fn(&mut App, bool, &mut Tx) {
 const INLINE: f32 = 480.0;
 
 /// Shows the pictures the words name, as far as they are here, and opens one that is pressed.
-pub fn inline(markdown: Markdown, item: &str, words: &str, seen: &viewer::Seen) -> Markdown {
+/// `beside` is the side chat or subagent whose words they are, `None` for the thread's.
+pub fn inline(
+    markdown: Markdown,
+    item: &str,
+    words: &str,
+    seen: &viewer::Seen,
+    beside: Option<&str>,
+) -> Markdown {
     if !words.contains("![") {
         return markdown;
     }
     let ready: HashMap<_, _> = (pictures::sources(words).into_iter())
         .filter_map(|source| {
-            let image = seen.picture(&source)?.clone();
+            let image = seen.picture(&viewer::kept(beside, &source))?.clone();
             Some((source, image))
         })
         .collect();
     let item = item.to_owned();
+    let beside = beside.map(str::to_owned);
     markdown
         .images(move |source| ready.get(source).cloned())
         .image_frame(move |shown, frame| {
@@ -195,6 +204,7 @@ pub fn inline(markdown: Markdown, item: &str, words: &str, seen: &viewer::Seen) 
                 "" => "Preview image".to_owned(),
                 alt => format!("Preview {alt}"),
             };
+            let beside = beside.clone();
             shown
                 .max_w(most)
                 .key("picture")
@@ -203,7 +213,7 @@ pub fn inline(markdown: Markdown, item: &str, words: &str, seen: &viewer::Seen) 
                 .label(name)
                 .on_press(move |app: &mut App| {
                     if let Some(main) = app.main_mut() {
-                        main.open_picture(&origin);
+                        main.open_picture_of(beside.as_deref(), &origin);
                     }
                 })
         })
@@ -212,48 +222,60 @@ pub fn inline(markdown: Markdown, item: &str, words: &str, seen: &viewer::Seen) 
 /// How high a tool's picture is in its open row (`10rem`), and as wide at most.
 const LOOKED: (f32, f32) = (160.0, 280.0);
 
+/// A tool's picture at the height a row shows one, or what stands for it until it is here.
+fn looked(look: &Look, key: &str, name: &str, seen: &viewer::Seen) -> El {
+    let shown = match seen.picture(key).filter(|image| image.size().is_some()) {
+        Some(image) => {
+            let [width, height] = image.size().unwrap_or([1, 1]);
+            #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
+            let (width, height) = (width.max(1) as f32, height.max(1) as f32);
+            let high = height.min(LOOKED.0).min(LOOKED.1 * height / width);
+            el().size(high * width / height, high)
+                .pixels_fit(image.pixels(), SurfaceFit::Fit)
+        }
+        None => {
+            let said = if seen.failed(key) {
+                format!("Image unavailable: {name}")
+            } else {
+                "Loading image…".to_owned()
+            };
+            el().size(LOOKED.0, LOOKED.0 * 0.6)
+                .center()
+                .px(8.0)
+                .fill(look.raised)
+                .child(text(said).font(TINY).color(look.muted).wrap())
+        }
+    };
+    shown.radius(8.0).border(1.0, look.line)
+}
+
 /// The pictures a tool answered with or looked at, under its open row; each opens large.
-pub fn of_tool(look: &Look, item: &str, entries: Vec<viewer::Entry>, seen: &viewer::Seen) -> El {
+pub fn of_tool(
+    look: &Look,
+    item: &str,
+    entries: Vec<viewer::Entry>,
+    seen: &viewer::Seen,
+    beside: Option<&str>,
+) -> El {
     let item = item.to_owned();
     let pictures = entries.into_iter().enumerate().map(|(index, entry)| {
-        let key = viewer::tool_key(&entry.origin);
+        let key = viewer::kept(beside, &viewer::tool_key(&entry.origin));
         let name = entry.name;
-        let shown = match seen.picture(&key).filter(|image| image.size().is_some()) {
-            Some(image) => {
-                let [width, height] = image.size().unwrap_or([1, 1]);
-                #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
-                let (width, height) = (width.max(1) as f32, height.max(1) as f32);
-                let high = height.min(LOOKED.0).min(LOOKED.1 * height / width);
-                el().size(high * width / height, high)
-                    .pixels_fit(image.pixels(), SurfaceFit::Fit)
-            }
-            None => {
-                let said = if seen.failed(&key) {
-                    format!("Image unavailable: {name}")
-                } else {
-                    "Loading image…".to_owned()
-                };
-                el().size(LOOKED.0, LOOKED.0 * 0.6)
-                    .center()
-                    .px(8.0)
-                    .fill(look.raised)
-                    .child(text(said).font(TINY).color(look.muted).wrap())
-            }
-        };
         let origin = entry.origin;
-        shown
+        let beside = beside.map(str::to_owned);
+        looked(look, &key, &name, seen)
             .key(format!("tool-picture-{index}"))
-            .radius(8.0)
-            .border(1.0, look.line)
             .role("button")
             .focusable(true)
             .label(format!("Preview {name}"))
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.open_picture(&origin);
+                    main.open_picture_of(beside.as_deref(), &origin);
                 }
             })
     });
+    let (again, of) = (item.clone(), beside.map(str::to_owned));
+    let beside = beside.map(str::to_owned);
     row()
         .key("tool-pictures")
         .flex_wrap()
@@ -261,16 +283,92 @@ pub fn of_tool(look: &Look, item: &str, entries: Vec<viewer::Entry>, seen: &view
         .pt(8.0)
         .items_start()
         .children(pictures)
+        // What could not be got is asked for again when the row comes back, as the web app's
+        // pictures are when they are mounted anew.
+        .on_mount(move |app: &mut App, _| {
+            if let Some(main) = app.main_mut() {
+                main.retry_tool_media(of.as_deref(), &again);
+            }
+        })
         .on_layout(move |app: &mut App, _| {
             if let Some(main) = app.main_mut() {
-                main.want_tool_media(&item);
+                main.want_tool_media_of(beside.as_deref(), &item);
             }
         })
 }
 
+/// The pictures a run of steps looked at, under its line, opened or not
+/// (`ViewedImagesTimelineRow`). Pressed, one opens among the others of the line. One a step under
+/// way is opening is not asked for yet.
+pub fn strip(look: &Look, pictures: &[Looked], seen: &viewer::Seen, beside: Option<&str>) -> El {
+    let entries: Vec<viewer::Entry> = (pictures.iter())
+        .filter(|picture| !picture.pending)
+        .map(|picture| viewer::Entry {
+            name: viewer::name_of(&picture.path, ""),
+            origin: viewer::Origin::Viewed {
+                item: picture.item.clone(),
+                path: picture.path.clone(),
+            },
+        })
+        .collect();
+    let mut at = 0;
+    let shown = pictures.iter().enumerate().map(|(index, picture)| {
+        let name = viewer::name_of(&picture.path, "");
+        let key = viewer::Origin::Viewed {
+            item: picture.item.clone(),
+            path: picture.path.clone(),
+        };
+        let key = viewer::kept(beside, &viewer::tool_key(&key));
+        let shown = looked(look, &key, &name, seen).key(format!("viewed-picture-{index}"));
+        if picture.pending {
+            return shown;
+        }
+        let (entries, this) = (entries.clone(), at);
+        let beside = beside.map(str::to_owned);
+        at += 1;
+        shown
+            .role("button")
+            .focusable(true)
+            .label(format!("Preview {name}"))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_among(beside.as_deref(), entries.clone(), this);
+                }
+            })
+    });
+    let shown: Vec<El> = shown.collect();
+    let (again, of) = (entries.clone(), beside.map(str::to_owned));
+    let beside = beside.map(str::to_owned);
+    // Another node once a read has ended: what it opened is asked for then.
+    let ended = entries.len();
+    let pictures = row()
+        .key(format!("viewed-pictures-{ended}"))
+        .flex_wrap()
+        .gap(8.0)
+        .items_start()
+        .children(shown)
+        .on_mount(move |app: &mut App, _| {
+            if let Some(main) = app.main_mut() {
+                main.retry_pictures(of.as_deref(), &again);
+            }
+        })
+        .on_layout(move |app: &mut App, _| {
+            if let Some(main) = app.main_mut() {
+                main.want_pictures(beside.as_deref(), &entries);
+            }
+        });
+    col().pb(8.0).child(pictures)
+}
+
 /// Under an answer: its videos and sounds, which the system's player opens, and what of its
 /// pictures could not be got.
-pub fn played(look: &Look, item: &str, words: &str, seen: &viewer::Seen) -> Vec<El> {
+pub fn played(
+    look: &Look,
+    item: &str,
+    words: &str,
+    seen: &viewer::Seen,
+    beside: Option<&str>,
+) -> Vec<El> {
     let sources = pictures::sources(words).into_iter().enumerate();
     sources
         .filter_map(|(index, source)| {
@@ -283,15 +381,17 @@ pub fn played(look: &Look, item: &str, words: &str, seen: &viewer::Seen) -> Vec<
                     } else {
                         "audio"
                     };
-                    let address = seen.played(&source).map(str::to_owned);
+                    let address = seen.played(&viewer::kept(beside, &source));
+                    let address = address.map(str::to_owned);
                     let card = player(look, &name, format!("Open {said} {name}"))
                         .key(format!("media-{index}"));
                     let item = item.to_owned();
+                    let beside = beside.map(str::to_owned);
                     Some(opens(card, address, move |main| {
-                        main.want_answer_media(&item);
+                        main.want_answer_media_of(beside.as_deref(), &item);
                     }))
                 }
-                _ if seen.failed(&source) => Some(
+                _ if seen.failed(&viewer::kept(beside, &source)) => Some(
                     text(format!("Image unavailable: {name}"))
                         .key(format!("media-{index}"))
                         .font(TINY)

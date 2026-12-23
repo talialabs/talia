@@ -22,6 +22,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("tool-pictures-dark", |app| looked(app, true)),
     ("drawing", |app| drawn(app, false)),
     ("drawing-dark", |app| drawn(app, true)),
+    ("viewed-strip", |app| stripped(app, false)),
+    ("viewed-strip-dark", |app| stripped(app, true)),
+    ("side-pictures", |app| aside(app, false)),
+    ("side-pictures-dark", |app| aside(app, true)),
     ("viewer", |app| opened(app, false)),
     ("viewer-dark", |app| opened(app, true)),
 ];
@@ -60,6 +64,11 @@ fn named(path: &str) -> Vec<u8> {
 
 /// Answers what was asked of the server, and what that asks in turn, with invented pictures.
 pub fn serve(main: &mut Main) {
+    serve_at(main, "first");
+}
+
+/// The same, where `revision` is what the server says of the files' state.
+pub fn serve_at(main: &mut Main, revision: &str) {
     let mut done = 0;
     loop {
         let Server::Scripted(actions) = &main.server else {
@@ -79,7 +88,10 @@ pub fn serve(main: &mut Main) {
                         .unwrap_or("output.png");
                     main.heard(Event::Answered {
                         number,
-                        answer: Ok(json!({ "relativeUrl": format!("/{name}") })),
+                        answer: Ok(json!({
+                            "relativeUrl": format!("/{name}"),
+                            "fileRevision": revision,
+                        })),
                     });
                 }
                 Action::Fetch {
@@ -136,6 +148,69 @@ fn answered(app: &mut App, dark: bool) {
         main.want_answer_media("said");
         serve(main);
     }
+}
+
+/// Steps of a turn under way that looked at pictures: the line of them, and the pictures under it.
+fn stripped(app: &mut App, dark: bool) {
+    let read = |id: &str, path: &str, status: Status| {
+        let mut looked = tool(ToolKind::Other, "Read", path);
+        looked.viewed = Some(path.to_owned());
+        item(id, "r1", status, Kind::Tool(looked))
+    };
+    let items = vec![
+        user("ask", "r1", "Compare the two curves."),
+        read("before", "charts/before.png", Status::Done),
+        read("after", "charts/curves.png", Status::Done),
+        read("again", "charts/curves.png", Status::Done),
+        read("coming", "charts/next.png", Status::Running),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Running)]));
+    if let Some(main) = app.main_mut() {
+        let ended = main.gallery();
+        main.want_pictures(None, &ended);
+        serve(main);
+    }
+}
+
+/// A side chat beside its thread, whose answer names a picture and whose step looked at one.
+fn aside(app: &mut App, dark: bool) {
+    let items = vec![
+        user("ask", "r1", "Draw the old and the new curve."),
+        answer("told", "r1", "Both are drawn."),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let mut looked = tool(ToolKind::Other, "Read", "charts/before.png");
+    looked.viewed = Some("charts/before.png".to_owned());
+    let items = vec![
+        user("why", "s1", "Show me the difference."),
+        item("seen", "s1", Status::Done, Kind::Tool(looked)),
+        answer(
+            "shown",
+            "s1",
+            "Here:\n\n![The two curves](charts/curves.png)",
+        ),
+    ];
+    let mut side = thread_of(items, &[("s1", RunStatus::Completed)]);
+    side.id = "aside".into();
+    // The server's list has it, with the folder its paths are told from.
+    let mut view = main.view.clone();
+    let mut shell = (*view.shell).clone();
+    if let Some(row) = shell.threads.iter().find(|row| row.id == "t1") {
+        let mut listed = (**row).clone();
+        listed.id = "aside".to_owned();
+        shell.threads.push(Arc::new(listed));
+    }
+    view.shell = Arc::new(shell);
+    main.show_at_once(view);
+    main.open_side_chat("aside");
+    main.hold_side_view("aside", side);
+    main.want_tool_media_of(Some("aside"), "seen");
+    main.want_answer_media_of(Some("aside"), "shown");
+    main.toggle("seen");
+    serve(main);
 }
 
 fn opened(app: &mut App, dark: bool) {

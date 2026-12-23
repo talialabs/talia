@@ -154,6 +154,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         code: &main.code_blocks,
         machines: &app.machines.known,
         links: main,
+        beside: None,
     };
     // The row of a running turn counts seconds.
     let now = (matches!(entry.row, Row::Working { paused: None, .. }) || entry.counts_seconds())
@@ -215,6 +216,7 @@ pub(crate) fn estimate(row: &Row) -> f32 {
     };
     match row {
         Row::Member(_) => 28.0,
+        Row::Viewed { .. } => 176.0,
         Row::Group { .. } => 32.0,
         Row::Item(item) => match &item.kind {
             Kind::User {

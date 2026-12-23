@@ -94,6 +94,11 @@ impl Chat {
         }
     }
 
+    /// What it holds, once that is here.
+    pub(crate) fn view(&self) -> Option<&ThreadView> {
+        self.view.as_ref()
+    }
+
     /// Why there is nothing to read, if so.
     #[must_use]
     pub fn problem(&self) -> Option<&str> {
@@ -159,6 +164,16 @@ impl Main {
             _ => {}
         }
         aside
+    }
+
+    /// What the side chat `thread` holds, for a scene that has no server.
+    pub(crate) fn hold_side_view(&mut self, thread: &str, view: ThreadView) {
+        let chats = &mut self.forks.side.chats;
+        let chat = chats
+            .entry(thread.to_owned())
+            .or_insert_with(|| Chat::new(thread));
+        chat.view = Some(view);
+        self.refold_side();
     }
 
     pub fn open_side_chat(&mut self, thread: &str) {
@@ -587,6 +602,7 @@ impl Main {
             }
         }
         self.refold_side();
+        self.reask_written();
     }
 }
 

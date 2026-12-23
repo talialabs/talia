@@ -1224,6 +1224,7 @@ impl Main {
             main.settle_requests();
             main.follow_rewind();
             main.load_pictures();
+            main.reask_written();
             main.load_shown_file();
             main.refold();
             main.follow_background();
