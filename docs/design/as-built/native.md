@@ -23,6 +23,8 @@ What `native/` does with a thread. The layout of the workspace is in
 | A table's button | a menu: Markdown, CSV, HTML, text for chat apps, written as the web writes them (`tests/upstream/tables.mjs`), and PNG (a second drawing of the table, off the window) | `client/src/code_blocks/table.rs`, `app/src/code_blocks_view.rs` |
 | A Mermaid block | the diagram, a button for its code, copy, a press shows it large; its source while it arrives or if it cannot be drawn | `app/src/code_blocks_view.rs` (Rune draws it, no browser) |
 | A link to a page | no underline, a globe or the GitHub mark after it | `app/src/look.rs` |
+| Footnotes | superscript numbers, the notes small under a line at the end of the answer, numbered as the web's renderer does (`tests/upstream/footnotes.mjs`); no number is a link and there is no "↩" | `client/src/footnotes.rs`, `app/src/rows.rs` |
+| A video or sound in an answer's words | its player only, no picture's broken mark | `client/src/pictures.rs` |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
 | Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/one_list.rs` |
@@ -3237,6 +3239,21 @@ Missing: app text and the app's icon, "Copy snapshot", Linux, bringing a picture
 
 Not verified: nothing here has taken a picture of a real screen, and the lookup script has not run
 against a real window list. A person has to try both, and the permission, on a Mac.
+
+## Picking an element on a page
+
+A button in the page's bar starts picking. The server runs talia's own script
+(`talia-preview/data/pick_element.js`) in an isolated world of the page: it
+outlines the element under the pointer and takes the press. The record comes
+back over the viewer's socket and goes into the message as a chip with a
+picture (`client/src/browser_draw/picked.rs`). Escape ends picking. The record
+is text of an untrusted page: it is cut to upstream's limits, file-opening
+tokens are cut out of its addresses, and the app only quotes it.
+
+Missing: component names and source lines (upstream's react-grab), styles,
+marks, several elements, keys. Selector and styles are computed more simply
+than upstream's, and the record was not compared with upstream's code under
+Node.
 
 ## The review guide of a pull request
 
