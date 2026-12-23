@@ -7,7 +7,7 @@ use talia_model::ThreadRecords;
 use talia_prims::js;
 
 use super::access::text;
-use super::links::thread_link;
+use super::links::thread_link_for;
 use crate::caller::Caller;
 
 /// Open pull requests shown of each thread.
@@ -211,7 +211,10 @@ pub(crate) fn row(view: &View<'_>, shell: &Value) -> Value {
         .set("threadId", id)
         .copy(shell, "projectId")
         .set("title", title)
-        .set("link", thread_link(view.environment_id, id, title))
+        .set(
+            "link",
+            thread_link_for(view.caller, view.environment_id, id, title),
+        )
         .copy(shell, "createdBy")
         .copy(shell, "creationSource")
         .set("status", status(shell))
@@ -370,7 +373,10 @@ pub(crate) fn detail(
         .set("threadId", id)
         .copy(thread, "projectId")
         .set("title", title)
-        .set("link", thread_link(view.environment_id, id, title))
+        .set(
+            "link",
+            thread_link_for(view.caller, view.environment_id, id, title),
+        )
         .copy(thread, "createdBy")
         .copy(thread, "creationSource")
         .set("status", status(shell))

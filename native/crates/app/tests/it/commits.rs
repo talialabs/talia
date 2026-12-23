@@ -165,7 +165,8 @@ fn a_failed_commit_says_why_and_keeps_its_message() {
         text: r#"{"detail":"A hook said no."}"#.to_owned(),
     };
     hear(&mut runtime, number, News::Ended(Some(refusal)));
-    assert!(says(&runtime, "Commit failed. A hook said no."));
+    let said = crate::window::toast("Commit failed", "A hook said no.");
+    assert_eq!(crate::window::toasted(&runtime), said);
     assert!(runtime.find("git-progress").is_none());
     click(&mut runtime, "git-options");
     click(&mut runtime, "git-commit");
@@ -415,9 +416,8 @@ fn a_merge_is_asked_for_twice_and_a_refusal_is_said() {
         r#"{"detail":"A required check has not passed."}"#,
     );
     answer(&mut runtime, "pullRequests.runAction", Err(refused));
-    let main = runtime.state.main().expect("the main screen");
     assert_eq!(
-        main.notice.as_deref(),
+        notice(&runtime).as_deref(),
         Some("Could not merge pull request #12. A required check has not passed.")
     );
     // What is on the page is from before: it is read again before a merge is offered.
@@ -482,10 +482,9 @@ fn an_address_that_is_not_the_webs_is_not_handed_to_the_system() {
     let odd = json!({"url": "file:///etc/hosts"});
     answer_read(&mut runtime, Ok(pull_detail(odd)));
     click(&mut runtime, "pull-browser");
-    let main = runtime.state.main().expect("the main screen");
     assert_eq!(
-        main.notice.as_deref(),
-        Some("This link cannot be opened: file:///etc/hosts")
+        crate::window::toasted(&runtime),
+        crate::window::toast("Unable to open link", "file:///etc/hosts")
     );
 }
 
@@ -496,9 +495,8 @@ fn a_merge_without_an_answer_may_have_happened() {
     answer_read(&mut runtime, Ok(pull_detail(json!({}))));
     let lost = refusal(talia_native_client::NOT_REACHED, "The connection broke.");
     answer(&mut runtime, "pullRequests.runAction", Err(lost.clone()));
-    let notice = "No answer came; pull request #12 may have been merged";
-    let main = runtime.state.main().expect("the main screen");
-    assert_eq!(main.notice.as_deref(), Some(notice));
+    let words = "No answer came; pull request #12 may have been merged";
+    assert_eq!(notice(&runtime).as_deref(), Some(words));
     assert!(runtime.find("pull-merge").is_none());
     // The read after it fails too: said above the old page, with nothing to press on it.
     answer_read(&mut runtime, Err(lost));
@@ -516,9 +514,8 @@ fn what_changed_while_it_was_asked_is_not_merged() {
     confirm(&mut runtime);
     answer_read(&mut runtime, Ok(pull_detail(json!({"headSha": "def456"}))));
     assert_eq!(asked(&runtime, "pullRequests.runAction"), None);
-    let main = runtime.state.main().expect("the main screen");
     assert_eq!(
-        main.notice.as_deref(),
+        notice(&runtime).as_deref(),
         Some("Pull request #12 has changed. Look at it again before merging.")
     );
     assert!(!says(&runtime, QUESTION));
@@ -552,9 +549,11 @@ fn no_merge_is_offered_where_the_host_merges_by_itself_or_as_a_stack() {
     assert!(runtime.find("pull-merge").is_none());
 }
 
-fn notice(runtime: &Runtime<App>) -> Option<&str> {
+/// What the newest message over the window says.
+fn notice(runtime: &Runtime<App>) -> Option<String> {
     let main = runtime.state.main().expect("the main screen");
-    main.notice.as_deref()
+    let newest = main.notices_said().into_iter().next();
+    newest.map(|(_, title, _)| title)
 }
 
 fn sent(runtime: &Runtime<App>) -> usize {
@@ -585,7 +584,7 @@ fn another_base_other_checks_or_a_withdrawn_offer_are_not_merged() {
         confirm(&mut runtime);
         answer_read(&mut runtime, Ok(pull_detail(changes.clone())));
         assert_eq!(sent(&runtime), 0, "{changes}");
-        assert_eq!(notice(&runtime), Some(CHANGED), "{changes}");
+        assert_eq!(notice(&runtime).as_deref(), Some(CHANGED), "{changes}");
         assert!(!says(&runtime, "Merging..."), "{changes}");
     }
     // Checks that have since passed only take the warning away.
@@ -741,7 +740,7 @@ fn a_host_that_did_not_answer_the_merge_may_have_merged() {
     );
     answer(&mut runtime, "pullRequests.runAction", Err(error));
     let words = "Could not reach GitHub at github.com. Pull request #12 may have been merged.";
-    assert_eq!(notice(&runtime), Some(words));
+    assert_eq!(notice(&runtime).as_deref(), Some(words));
     answer(&mut runtime, "pullRequests.invalidate", Ok(Value::Null));
     assert_eq!(calls(&runtime, "pullRequests.detail").len(), reads + 1);
 }
@@ -758,13 +757,13 @@ fn a_taken_merge_is_followed_up_also_when_the_read_after_it_fails_or_is_replaced
     let lost = refusal("PullRequestOperationError", "No such luck.");
     answer_read(&mut runtime, Err(lost));
     let words = "Pull request #12 may not be merged yet; it could not be read to check.";
-    assert_eq!(notice(&runtime), Some(words));
+    assert_eq!(notice(&runtime).as_deref(), Some(words));
     let mut runtime = timed_pull();
     merged(&mut runtime);
     click(&mut runtime, "pull-refresh");
     answer_read(&mut runtime, Ok(pull_detail(json!({}))));
     let words = "Not merged yet: pull request #12 is still open.";
-    assert_eq!(notice(&runtime), Some(words));
+    assert_eq!(notice(&runtime).as_deref(), Some(words));
 }
 
 #[test]
@@ -787,13 +786,19 @@ fn a_merge_that_was_confirmed_is_not_sent_without_a_fresh_read_in_time() {
     let reads = calls(&runtime, "pullRequests.detail").len();
     answer(&mut runtime, "pullRequests.invalidate", Err(lost()));
     assert_eq!(calls(&runtime, "pullRequests.detail").len(), reads);
-    assert_eq!((notice(&runtime), sent(&runtime)), (Some(could_not), 0));
+    assert_eq!(
+        (notice(&runtime).as_deref(), sent(&runtime)),
+        (Some(could_not), 0)
+    );
     assert!(!says(&runtime, "Merging..."));
     // The read fails.
     let mut runtime = timed_pull();
     confirm(&mut runtime);
     answer_read(&mut runtime, Err(lost()));
-    assert_eq!((notice(&runtime), sent(&runtime)), (Some(could_not), 0));
+    assert_eq!(
+        (notice(&runtime).as_deref(), sent(&runtime)),
+        (Some(could_not), 0)
+    );
     assert!(runtime.find("pull-merge").is_none());
     // The answer comes after the machine has slept.
     let mut runtime = timed_pull();
@@ -807,7 +812,10 @@ fn a_merge_that_was_confirmed_is_not_sent_without_a_fresh_read_in_time() {
     );
     let late = "Could not merge pull request #12. Reading it again took more than 15 seconds. \
                 Nothing was sent.";
-    assert_eq!((notice(&runtime), sent(&runtime)), (Some(late), 0));
+    assert_eq!(
+        (notice(&runtime).as_deref(), sent(&runtime)),
+        (Some(late), 0)
+    );
 }
 
 #[test]
@@ -838,7 +846,7 @@ fn a_confirmed_merge_goes_on_in_another_tab_and_says_what_became_of_it() {
         assert_eq!(sent(&runtime), 1);
         answer(&mut runtime, "pullRequests.runAction", Ok(Value::Null));
         answer_read(&mut runtime, Ok(pull_detail(after)));
-        assert_eq!(notice(&runtime), words);
+        assert_eq!(notice(&runtime).as_deref(), words);
     }
 }
 
@@ -853,7 +861,7 @@ fn a_merge_that_never_left_is_not_one_that_may_have_happened() {
     );
     answer(&mut runtime, "pullRequests.runAction", Err(offline));
     let words = "Could not merge pull request #12. Not connected.";
-    assert_eq!(notice(&runtime), Some(words));
+    assert_eq!(notice(&runtime).as_deref(), Some(words));
 }
 
 #[test]

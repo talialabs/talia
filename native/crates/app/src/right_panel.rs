@@ -420,7 +420,7 @@ fn launcher(look: &Look, main: &Main) -> El {
         .child(col().w_full().max_w(440.0).gap(2.0).children(rows))
 }
 
-/// The web app's `diff.toggle`, `rightPanel.toggle` and `rightPanel.close`.
+/// The letters of the launcher, Escape for the open list, and copying the diff's selected lines.
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if launcher_key(app, event, tx) {
         return true;
@@ -430,33 +430,17 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         let open = app.main_mut().and_then(|main| main.changes.menu.take());
         return open.is_some();
     }
-    let Some(typed) = keys::letter(event) else {
-        return false;
-    };
-    if !(mods.cmd || mods.ctrl) || mods.shift {
+    if keys::letter(event) != Some('c') || !(mods.cmd || mods.ctrl) || mods.shift || mods.alt {
         return false;
     }
     let Some(main) = app.main_mut() else {
         return false;
     };
-    match (typed, mods.alt) {
-        ('d', false) => toggle_diff(main),
-        // Lines of the diff that are selected, while nothing else has taken the key.
-        ('c', false) => {
-            let shown = main.surface() == Some(&Surface::Diff);
-            let Some(lines) = main.changes.diff.selected_text().filter(|_| shown) else {
-                return false;
-            };
-            tx.copy(lines);
-        }
-        ('b', true) => toggle(main, tx),
-        ('w', false) => {
-            let Some(id) = main.surface().map(Surface::id) else {
-                return false;
-            };
-            main.close_surface(&id);
-        }
-        _ => return false,
-    }
+    // Lines of the diff that are selected, while nothing else has taken the key.
+    let shown = main.surface() == Some(&Surface::Diff);
+    let Some(lines) = main.changes.diff.selected_text().filter(|_| shown) else {
+        return false;
+    };
+    tx.copy(lines);
     true
 }

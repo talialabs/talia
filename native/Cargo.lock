@@ -2660,6 +2660,7 @@ dependencies = [
  "jiff",
  "rcgen",
  "regress",
+ "ring",
  "rune-markdown",
  "rustls",
  "rustls-platform-verifier",
