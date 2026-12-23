@@ -222,6 +222,8 @@ struct StandIns {
     assistant: TurnItem,
     /// What a conversation leaves out.
     work: TurnItem,
+    /// Not a message, and yet a conversation may begin with it.
+    plan: TurnItem,
     /// What else it shows.
     other: TurnItem,
 }
@@ -252,6 +254,10 @@ impl StandIns {
                 json!({"messageId": "-", "text": "", "streaming": false}),
             )?,
             work: of("command_execution", json!({"input": ""}))?,
+            plan: of(
+                "proposed_plan",
+                json!({"planId": "-", "markdown": "", "streaming": false}),
+            )?,
             other: of("web_search", json!({}))?,
         })
     }
@@ -320,6 +326,7 @@ pub fn item_index_of(
             "command_execution" | "reasoning" | "file_change" | "dynamic_tool" => {
                 stand_ins.work.clone()
             }
+            "proposed_plan" => stand_ins.plan.clone(),
             _ => stand_ins.other.clone(),
         };
         let run: Option<String> = row.get(1)?;

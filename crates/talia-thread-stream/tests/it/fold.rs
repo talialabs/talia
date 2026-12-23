@@ -347,6 +347,7 @@ put_together! {
     many: "many", 20;
     family: "family", 20;
     changing: "changing", 6;
+    kinds: "kinds", 12;
     a_fork_after_its_source_went_on: "family" then "family-later", 10;
     after_a_new_turn: "changing" then "changing-later", 6;
     after_turns_were_undone: "changing" then "changing-undone", 4;

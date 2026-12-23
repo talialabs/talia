@@ -40,6 +40,10 @@ One thread for a client. Upstream: `ws.ts` (the subscription and
   and its client sends a cursor alone. How it folds is in `talia-timeline.md`.
   `tests/it/fold.rs` puts each recorded thread together again from its folded
   opening, its folds and its older pages. The recordings of folds are packed.
+  The world `kinds` has every kind of row a fold can hold or must keep, rows
+  without a run, a side chat and a promoted run; a thread marked as imported
+  (`historyOrigin`) is not recorded. The walk step "a thread of finished work,
+  folded" opens folds in the web app, also with the line cut.
 - The scripts in `upstream/` record what upstream's own code answers;
   `tests/it` compares values, key order and, for the routes, bytes, status and
   headers. The sessions in the route recordings are ones upstream issued.

@@ -263,7 +263,9 @@ fn first_entry(rows: &[VisibleItem], conversation_only: bool) -> Option<String> 
             !conversation_only
                 || matches!(
                     *row.item,
-                    TurnItem::UserMessage(_) | TurnItem::AssistantMessage(_)
+                    TurnItem::UserMessage(_)
+                        | TurnItem::AssistantMessage(_)
+                        | TurnItem::ProposedPlan(_)
                 )
         })
         .map(|row| row.source_item_id.to_string())

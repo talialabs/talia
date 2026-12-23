@@ -28,6 +28,17 @@ pub type DeferredWork = DeferredWorkRecord;
 /// client had not asked: whole, and `view=work` as an ordinary page.
 pub const FOLDING: bool = true;
 
+/// The tests of folds pass without looking when nothing folds, and this one says
+/// so. Whoever turns folding off changes it too.
+#[cfg(test)]
+#[test]
+fn folding_is_on() {
+    assert!(
+        std::hint::black_box(FOLDING),
+        "nothing folds, and most tests of folds say nothing"
+    );
+}
+
 /// How much a client lets the server fold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fold {

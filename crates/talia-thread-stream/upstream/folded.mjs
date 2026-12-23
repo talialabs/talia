@@ -575,6 +575,120 @@ function changing() {
   return { threads: [thread], events, later: added, undone };
 }
 
+/** Finished runs of what agents do beside commands, and rows that share an ordinal. */
+function manyKinds() {
+  const thread = builder("kinds");
+  const runs = [];
+  const queued = () => {
+    const message = thread.events.findLast((event) => event.payload.type === "user_message");
+    message.payload.inputIntent = "queued_turn";
+  };
+  runs.push(thread.run("Edit and search"));
+  const steps = (done) =>
+    ["Read", "Edit", "Check"].map((text, at) => ({
+      id: `step-${at}`,
+      text,
+      status: at < done ? "completed" : "pending",
+    }));
+  thread.item("todo_list", { planId: "plan:kinds:1", steps: steps(0) });
+  for (let step = 1; step <= 60; step += 1) {
+    thread.item("file_search", {
+      pattern: `name-${step}`,
+      results: [{ fileName: `src/${step}.ts`, line: step, preview: "const name" }],
+    });
+    thread.item("web_search", {
+      patterns: [`how to ${step}`],
+      results: [{ title: "A page", url: `https://example.com/${step}`, snippet: "So." }],
+    });
+    thread.item("file_change", {
+      ...{ fileName: `src/${step}.ts`, additions: 2, deletions: 1 },
+      diffStr: `@@ -1 +1,2 @@\n-a ${step}\n+b ${step}\n+c\n`,
+    });
+    if (step === 30) {
+      thread.item("todo_list", { planId: "plan:kinds:1", steps: steps(2) });
+      thread.item("proposed_plan", {
+        ...{ planId: "plan:kinds:2", markdown: "# Plan\n\n- one", streaming: false },
+      });
+      thread.say("Half of it is done.");
+    }
+  }
+  thread.say(REPORT);
+  thread.run("Ends with an open approval");
+  thread.work(80);
+  thread.approval("waiting");
+  thread.work(100);
+  thread.say(REPORT);
+  thread.run("Ends with an open question");
+  thread.work(160);
+  thread.question(false);
+  thread.say("Tell me.");
+  thread.run("Waited for its turn");
+  queued();
+  thread.think();
+  thread.work(160);
+  thread.say("On the way.");
+  thread.steer("This one waited too", { inputIntent: "promoted_queued_to_steer" });
+  thread.work(170);
+  thread.say(REPORT);
+  // Around the first and the last row of a fold, and in the middle of one.
+  thread.run("Rows with one ordinal");
+  const reply = thread.say("Let me see.");
+  thread.command("first", "ok", { ordinal: reply.ordinal });
+  thread.work(80);
+  const middle = thread.say("In the middle.");
+  thread.command("beside it", "ok", { ordinal: middle.ordinal });
+  thread.work(80);
+  thread.think("The last thought.");
+  const thought = thread.events.at(-1).payload;
+  thread.command("last", "ok", { ordinal: thought.ordinal });
+  thread.say(REPORT, { ordinal: thought.ordinal });
+  thread.run("The newest");
+  thread.say("Here.");
+  return { thread, runs };
+}
+
+/** Rows that belong to no run, before the runs, as an imported thread has them. */
+function imported() {
+  const thread = builder("imported");
+  const nodeId = "node:imported:legacy";
+  const loose = [];
+  const add = (type, fields) => {
+    const ordinal = loose.length + 1;
+    const at = thread.at();
+    loose.push({
+      ...{ id: `item:imported:legacy-${ordinal}`, threadId: thread.threadId, runId: null, nodeId },
+      ...{ providerThreadId: null, providerTurnId: null, nativeItemRef: null, parentItemId: null },
+      ...{ status: "completed", title: null, startedAt: at, completedAt: at, updatedAt: at },
+      ...{ ordinal, type, ...fields },
+    });
+    thread.envelope("turn-item.updated", loose.at(-1));
+  };
+  // The first row of the conversation is no message.
+  add("command_execution", { input: "before", output: "ok", exitCode: 0 });
+  add("proposed_plan", { planId: "plan:imported:1", markdown: "# Old plan", streaming: false });
+  for (let step = 1; step <= 170; step += 1) {
+    add("command_execution", { input: `old ${step}`, output: "ok", exitCode: 0 });
+  }
+  add("reasoning", { text: "An old thought.", streaming: false });
+  for (let turn = 1; turn <= 3; turn += 1) {
+    thread.run(`After the import ${turn}`);
+    thread.work(turn === 2 ? 5 : 160);
+    thread.say(REPORT);
+  }
+  for (const { type, payload } of thread.events) {
+    if (type === "turn-item.updated" && payload.runId !== null) payload.ordinal += loose.length;
+  }
+  return thread;
+}
+
+function kinds() {
+  const { thread, runs } = manyKinds();
+  const side = fork(thread, runs[0], "side", 2);
+  side.events[0].payload.lineage.sideChat = true;
+  const threads = [thread, imported(), side];
+  return { threads, events: threads.flatMap((one) => one.events) };
+}
+
 const alone = (thread) => ({ threads: [thread], events: thread.events });
 
 /** Every world by name: its threads, its events and those that come later. */
@@ -589,4 +703,5 @@ export const folded = {
   many: alone(many()),
   family: family(),
   changing: changing(),
+  kinds: kinds(),
 };

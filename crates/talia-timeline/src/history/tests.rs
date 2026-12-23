@@ -792,3 +792,63 @@ async fn what_folding_costs() -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+/// One turn of 10,000 rows, its fold opened page after page: run as
+/// [`what_folding_costs`].
+#[tokio::test]
+#[ignore = "a measurement, not a check"]
+async fn what_a_long_fold_costs() -> anyhow::Result<()> {
+    let home = tempfile::tempdir()?;
+    let store = Store::open(Options::new(StateDir::new(home.path()))).await?;
+    store
+        .write(move |conn| {
+            steady(conn, "one", 1, 10_000)?;
+            let thread = ThreadId::new("thread:one").map_err(crate::error::invalid)?;
+            for fold in [Fold::Work, Fold::Turns] {
+                let options = read::SnapshotOptions {
+                    row_limit: policy::SNAPSHOT_ROW_LIMIT,
+                    user_turn_limit: Some(policy::PAGE.max_user_turns),
+                    prune_off_window_messages: true,
+                    detach_prompt: true,
+                    fold: Some(fold),
+                };
+                let start = used();
+                let window = read::snapshot_window(conn, &thread, &options)?;
+                let opening = used() - start;
+                let mut found = window.projection.turn_items.iter().filter_map(|item| {
+                    let item = talia_json::to_string(&**item).ok()?;
+                    let item: Value = serde_json::from_str(&item).ok()?;
+                    let cursor = item["deferredWork"]["cursor"].as_str()?.to_owned();
+                    Some((item["id"].as_str()?.to_owned(), cursor))
+                });
+                let (anchor, first) = found.next().unwrap_or_default();
+                let (mut cursor, mut times, mut rows) = (Some(first), Vec::new(), 0);
+                while let Some(at) = cursor {
+                    let request = HistoryRequest {
+                        cursor: Cursor::decode(&at)?,
+                        through_entry_id: Some(anchor.clone()),
+                        through_start: false,
+                        conversation_only: false,
+                        detach: false,
+                        work: Work::Opened,
+                    };
+                    let start = used();
+                    let page = history_page(conn, &thread, &request, WireOptions::default())?;
+                    times.push(used() - start);
+                    rows += page["items"].as_array().map_or(0, Vec::len);
+                    cursor = page["nextCursor"].as_str().map(str::to_owned);
+                }
+                println!(
+                    "{fold:?}: opening {opening:.1} ms, {rows} rows in {} pages, first {:.1} ms, \
+                     longest {:.1} ms, all {:.1} ms",
+                    times.len(),
+                    times[0],
+                    times.iter().copied().fold(0.0, f64::max),
+                    times.iter().sum::<f64>()
+                );
+            }
+            Ok::<_, Error>(())
+        })
+        .await?;
+    Ok(())
+}

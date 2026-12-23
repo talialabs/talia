@@ -285,7 +285,7 @@ for (const name of [
   const thread = bulky();
   await fixture("syn_bulky", thread.events);
 }
-for (const name of ["mixed", "attempts", "helpers", "live", "family", "changing"]) {
+for (const name of ["mixed", "attempts", "helpers", "live", "family", "changing", "kinds"]) {
   const { threads: made, events, later, undone } = folded[name];
   // A new turn after folded ones, and their undo, while a client listens.
   const live = undone && { threadId: made[0].threadId, batches: [later.slice(-20), undone] };

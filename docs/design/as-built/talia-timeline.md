@@ -53,7 +53,8 @@ Compared with upstream through `talia-thread-stream`'s fixtures.
 ## Folding
 
 Only for a client that asks. `FOLDING` in `fold.rs` turns all of it off; the
-tests of folds ask it.
+tests of folds then pass without looking, and `folding_is_on` fails to say so.
+A linked environment is answered whole, as upstream (`talia-thread-stream.md`).
 
 - More than 150 rows of finished work of one run, attempt and stretch between two
   user messages fold. With turns, so do the replies, subagents and checkpoints
@@ -69,10 +70,12 @@ tests of folds ask it.
   its window goes on to the ends of the runs it touches. A folded page is of up to
   40 turns: the second window is sized by the turns in the first.
 - A fork's folded page may take the window too, if the page ends in its own rows.
-  Its cursor's `p` then counts from the fork's first row. Nothing reads it when
-  the row is found by its id.
+  Its cursor's `p` then counts from the fork's first row, and on the whole index
+  from the thread's. `p` is read only where `o` is missing; `placeless` in
+  `history/tests.rs` leaves it out of the comparison.
 - Upstream folds work on `detach=1` even without `deferWork=1`; talia only when
   asked. The web app always sends both.
+- `view=work` with a missing or wrong `throughEntryId` answers 500, as upstream.
 
 Milliseconds of processor time in a made-up thread of 2,000 turns: later answers /
 the first of a new connection with the file not in memory; KiB of the answer.
@@ -91,7 +94,15 @@ the first of a new connection with the file not in memory; KiB of the answer.
 | 200 | turns | 19.4 / 51, 23 | 58 / 117, 72 | 4 / 10, 74 | not measured |
 
 With 200 rows a turn a folded page is of 40 turns and a whole one of two or three.
+So folding is dearer than the whole form in two places: such a page, by 18 to 36
+ms, and the opening of a thread whose turns fold, by 2 to 3 ms (11 to 13 the first
+time), before the smaller answer is hashed, packed and sent.
 A jump plans the folds of the whole thread at each request, kept index or not.
+
+A known limit: each page of an opened fold reads the fold's whole range again
+(`opened_near`), where upstream walks back 152 rows at a time. In one turn of 10,000
+rows a page took 42 to 54 ms with folded work and 59 to 83 ms with folded turns, all
+66 of them 1.5 and 3.9 s (`what_a_long_fold_costs`). Ordinary turns do not feel it.
 
 ## What surprised
 

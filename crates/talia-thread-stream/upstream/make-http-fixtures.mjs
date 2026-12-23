@@ -963,6 +963,18 @@ for (const [name, { threads, events, later, undone }] of Object.entries(folded))
       held.set(threadId, [...(old ?? []), ...(await unfold(get, label, threadId))]);
     }
     if (["mixed", "live", "many"].includes(name)) await jumps(get, name, threads[0].threadId);
+    if (name === "kinds") {
+      const { threadId } = threads[1];
+      await jumps(get, "imported", threadId);
+      const { rows, sequence } = await visible(get, threadId);
+      const from = before(sequence, rows.at(-1), { inclusive: true });
+      const flags = "&throughStart=1&view=conversation";
+      await pages(get, "imported messages to the start, whole", threadId, from, flags, 2);
+      // From between the plan and the first message: the plan is the first entry.
+      const last = rows.findLast((row) => row.item.runId === null);
+      const above = before(sequence, last, { inclusive: true });
+      await pages(get, "imported messages to the plan", threadId, above, flags, 2);
+    }
     if (name !== "mixed") return;
     const [{ threadId }] = threads;
     const [fold] = held.get(threadId);

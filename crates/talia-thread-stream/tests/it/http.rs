@@ -383,6 +383,7 @@ packed_recordings!(
     folded_changing: "folded-changing",
     folded_changing_later: "folded-changing-later",
     folded_changing_undone: "folded-changing-undone",
+    folded_kinds: "folded-kinds",
 );
 
 recordings!(
