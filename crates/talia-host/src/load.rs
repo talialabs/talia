@@ -21,11 +21,9 @@ pub(crate) struct Load {
 #[async_trait]
 impl HostMachine for Load {
     async fn machine(&self) -> Option<Value> {
-        let resources = Arc::clone(&self.resources);
-        let now = self.env.get().clock.now_millis();
         let state = self.options.get().state_dir.clone();
-        let read = move || resources.read(now, &state).ok();
-        let snapshot = tokio::task::spawn_blocking(read).await.ok().flatten()?;
+        let clock = self.env.get().clock.as_ref();
+        let snapshot = self.resources.read(clock, state).await.ok()?;
         Some(summary(&snapshot, &self.monitor.read().await))
     }
 }

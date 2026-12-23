@@ -122,6 +122,25 @@ impl Api {
         serde_json::from_slice(&bytes).map_err(|_| Failure::Unreadable)
     }
 
+    /// A read whose caller tells the answers apart itself: the status, the kind
+    /// of content and the body.
+    pub async fn answer(
+        &self,
+        path: &str,
+        directory: Option<&str>,
+    ) -> Result<(u16, String, Bytes), Failure> {
+        let path = format!("{path}{}", location(directory)?);
+        let request = self.request(Method::GET, &path, None)?;
+        let response = self.http.open(request).await.ok_or(Failure::Unreachable)?;
+        let status = response.status().as_u16();
+        let kind = response.headers().get(hyper::header::CONTENT_TYPE);
+        let kind = kind.and_then(|kind| kind.to_str().ok()).unwrap_or("");
+        let kind = kind.split(';').next().unwrap_or("").trim().to_owned();
+        let bytes = response.into_body().collect().await;
+        let bytes = bytes.map_err(|_| Failure::Unreachable)?.to_bytes();
+        Ok((status, kind, bytes))
+    }
+
     pub async fn get(&self, path: &str) -> Result<Value, Failure> {
         self.send(Method::GET, path, None).await
     }

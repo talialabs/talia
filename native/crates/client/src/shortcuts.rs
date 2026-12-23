@@ -3,6 +3,8 @@
 //! the conditions they hold under, and how a key is matched on other layouts. The answers are
 //! recorded from the web app's own code (`tests/upstream/keys.mjs`), as are the defaults.
 
+pub mod page;
+
 use std::sync::OnceLock;
 
 use serde_json::Value;
@@ -116,6 +118,19 @@ pub struct Stroke<'a> {
     pub alt: bool,
     /// `AltGr` is held.
     pub alt_graph: bool,
+}
+
+/// The keys to show beside `command`: of the rules that hold on this platform while nothing in
+/// particular has the keyboard, the last one's (`shortcutLabelForCommand`).
+#[must_use]
+pub fn shown<'a>(rules: &'a [Rule], command: &str, mac: bool) -> Option<&'a Shortcut> {
+    let context = Context {
+        mac,
+        ..Context::default()
+    };
+    let holds = |rule: &&Rule| rule.when.as_ref().is_none_or(|when| when.holds(context));
+    let mut of = { rules.iter().rev() }.filter(|rule| rule.command == command);
+    of.find(holds).map(|rule| &rule.shortcut)
 }
 
 /// The command of a press: of the rules that hold, the last one wins, but a key that was typed

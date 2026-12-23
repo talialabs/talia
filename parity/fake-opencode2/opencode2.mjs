@@ -104,6 +104,30 @@ const commands = () => [
   { name: "init" },
 ];
 
+/** A Console workspace with a Go plan, and a budget for one model that is used up. */
+const consoleBudgets = () => {
+  // Fixed, so that two servers are told the same however long each takes.
+  const resetsAt = Date.parse("2099-01-01T00:00:00Z");
+  const meter = { percent: 20, limited: false, resetsAt };
+  return {
+    workspace: { id: "wrk_parity", name: "Parity Team", usageURL: "https://console.invalid/wrk_parity/usage" },
+    go: { rolling: meter, weekly: meter, monthly: meter },
+    budgets: [
+      {
+        id: "bdg_parity",
+        limit: 10,
+        spent: 10,
+        scope: "each",
+        per: "set",
+        coverage: "models",
+        models: [{ providerID: "anthropic", modelID: "claude-parity", name: "Claude Parity" }],
+        shared: false,
+        resetsAt,
+      },
+    ],
+  };
+};
+
 const listeners = new Set();
 let events = 0;
 const emit = (type, data, location) => {
@@ -187,6 +211,12 @@ async function turn(sessionID, inboxID, words) {
     tell(sessionID, "session.execution.failed", { error: { type: "unknown", message: "The scripted model failed." } });
     return;
   }
+  // As a used-up Console budget: 429, unlike an empty balance.
+  if (words.includes("QUOTA")) {
+    const error = { type: "provider.quota", status: 429, message: "The scripted budget is used up." };
+    tell(sessionID, "session.execution.failed", { error });
+    return;
+  }
   if (words.includes("HOLD")) {
     step("session.text.started", { ordinal: 0 });
     step("session.text.delta", { ordinal: 0, delta: "Holding until interrupted." });
@@ -268,8 +298,8 @@ function sessionRoute(method, path, body) {
     return { data: Object.fromEntries([...held.keys()].map((id) => [id, { type: "running" }])) };
   }
   if (method === "POST" && path === "/api/rpc/opencode.goal/get") return { location: {}, output: null };
-  const mcp = /^\/api\/experimental\/mcp\/[^/]+$/.exec(path);
-  if (mcp) return null;
+  // A body without its `config` is refused, as OpenCode refuses it.
+  if (/^\/api\/experimental\/mcp\/[^/]+$/.test(path)) return method === "PUT" && !body.config ? undefined : null;
   const instructions = /^\/api\/experimental\/session\/[^/]+\/instructions\/entries\/[^/]+$/.exec(path);
   if (instructions && method === "PUT") return null;
   const [, sessionID, rest = ""] = /^\/api\/session\/([^/]+)(\/.*)?$/.exec(path) ?? [];
@@ -338,6 +368,8 @@ function route(method, path, directory) {
   if (path === "/api/model") return located(models(directory));
   if (path === "/api/model/default") return located(models(directory)[1]);
   if (path === "/api/provider") return located(providers(directory));
+  // Without it the server has no such route, as before OpenCode 2.1.
+  if (path === "/api/experimental/usage/limits" && process.env.PARITY_CONSOLE) return located(consoleBudgets());
   if (path === "/api/skill") {
     scan(directory);
     return located(skills());

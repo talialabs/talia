@@ -1,5 +1,6 @@
 // Which volumes upstream's `parseLinuxMounts` lists for made-up
-// `/proc/self/mountinfo` files.
+// `/proc/self/mountinfo` files, and `parseDarwinMounts` for the output of a
+// Mac's `/sbin/mount`.
 //
 //   . scripts/upstream-env.sh && node crates/talia-host/tests/upstream/make-mounts.mjs
 import { writeFileSync } from "node:fs";
@@ -8,7 +9,7 @@ import { pathToFileURL } from "node:url";
 
 const upstream = process.env.TALIA_UPSTREAM;
 if (!upstream) throw new Error("source scripts/upstream-env.sh first");
-const { parseLinuxMounts } = await import(
+const { parseLinuxMounts, parseDarwinMounts } = await import(
   pathToFileURL(join(upstream, "apps/server/src/resourceTelemetry/HostResources.ts")).href
 );
 
@@ -72,3 +73,46 @@ writeFileSync(
   `${JSON.stringify(recorded, null, 1)}\n`,
 );
 console.log(`${recorded.length} cases`);
+
+const volumes = [
+  "/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)",
+  "devfs on /dev (devfs, local, nobrowse)",
+  "/dev/disk3s5 on /System/Volumes/Data (apfs, local, journaled, nobrowse, protect, root data)",
+  "/dev/disk3s7 on /Volumes/SharedPool (apfs, local, journaled)",
+  "/dev/disk5s1 on /Volumes/Samsung T7 (apfs, local, nodev, nosuid, journaled)",
+  "/dev/disk7s1 on /Volumes/Firefox (apfs, local, nodev, nosuid, read-only, noowners)",
+  "//user@nas/share on /Volumes/NAS (smbfs, nodev, nosuid, mounted by user)",
+];
+const macCases = [
+  ["the system's and two disks", volumes, ["/System/Volumes/Data/Users/t/.t3", "/Volumes/Samsung T7/worktrees"]],
+  ["nothing", [], ["/Users/t"]],
+  ["brackets and blanks in a name, and lines that are none", [
+    "/dev/disk3s1s1 on / (apfs, local)",
+    "/dev/disk6s1 on /Volumes/Work (old)  (hfs, local, journaled)",
+    "/dev/disk8s1 on /Volumes/ (hfs, local)",
+    "map auto_home on /System/Volumes/Data/home (autofs, automounted, nobrowse)",
+    "a line that is not one",
+    "/dev/disk9s1 on /private/var/vm (apfs, local, journaled)",
+  ], ["/Users/t/.t3"]],
+  ["state on a volume that is otherwise not listed", [
+    "/dev/disk3s1s1 on / (apfs, local, read-only)",
+    "/dev/disk4s2 on /opt/state (apfs, local, journaled)",
+    "/dev/disk4s3 on /opt/other (apfs, local, journaled)",
+  ], ["/opt/state/t3"]],
+  ["two volumes of one container and a trailing slash", [
+    "/dev/disk5s2 on /Volumes/Longer name/ (apfs, local)",
+    "/dev/disk5s1 on /Volumes/B (apfs, local)",
+    "/dev/disk5s3 on /Volumes/A (apfs, local)",
+    "/dev/disk6s1 on /Volumes/C (exfat, local)",
+    "/dev/disk6s2 on /Volumes/D (exfat, local)",
+  ], ["/Volumes/Longer name"]],
+];
+const recordedMac = macCases.map(([name, lines, dirs]) => {
+  const output = `${lines.join("\n")}\n`;
+  return { name, output, dirs, mounts: parseDarwinMounts(output, dirs) };
+});
+writeFileSync(
+  new URL("expected/mounts-darwin.json", import.meta.url),
+  `${JSON.stringify(recordedMac, null, 1)}\n`,
+);
+console.log(`${recordedMac.length} Mac cases`);

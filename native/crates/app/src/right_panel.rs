@@ -6,7 +6,7 @@ use rune::{Cursor, Drag, El, Icon, Key, KeyEvent, Phase, Tx, col, el, icon, row,
 use crate::app::right::{SHARE, Surface};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL_MEDIUM, TINY};
-use crate::{diff_panel, icons, keys, sidebar, terminal_view};
+use crate::{composer, diff_panel, icons, keys, sidebar};
 
 const LAUNCHER: &str = "launcher";
 
@@ -57,10 +57,16 @@ pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let listing = main.right.adding || shown.is_none();
     let first = !listing && surfaces.first() == shown;
     let tabs = surfaces.iter().map(|surface| {
+        let agent = matches!(surface, Surface::Side(thread) if main.side_is_agent(thread));
+        let drawn = if agent { &icons::AGENT } else { sign(surface) };
         let title = match surface {
-            Surface::Terminal(terminal) => main.terminal_title(terminal),
-            Surface::Side(thread) => { main.view.shell.thread(thread) }
-                .map_or_else(|| surface.title(), |row| row.title.clone()),
+            Surface::Side(thread) => { main.view.shell.thread(thread) }.map_or_else(
+                || surface.title(),
+                |row| match agent {
+                    true => talia_native_client::thread::agent::title(&row.title),
+                    false => row.title.clone(),
+                },
+            ),
             Surface::Browser(tab) => main.browser_title(tab),
             other => other.title(),
         };
@@ -68,6 +74,7 @@ pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         tab(
             look,
             surface,
+            drawn,
             title,
             !listing && Some(surface) == shown,
             preview,
@@ -104,7 +111,9 @@ pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         }
     };
     let actions = match shown {
-        Some(Surface::Side(thread)) if !listing && main.side_chat(thread).is_some() => {
+        Some(Surface::Side(thread))
+            if !listing && main.side_chat(thread).is_some() && !main.side_is_agent(thread) =>
+        {
             Some(crate::forks_view::side_actions(look, main, thread))
         }
         _ => None,
@@ -168,7 +177,14 @@ fn sign(surface: &Surface) -> &'static Icon {
 }
 
 /// A tab. Its sign gives way to a cross under the pointer, as in the web app.
-fn tab(look: &Look, surface: &Surface, title: String, shown: bool, preview: bool) -> El {
+fn tab(
+    look: &Look,
+    surface: &Surface,
+    drawn: &'static Icon,
+    title: String,
+    shown: bool,
+    preview: bool,
+) -> El {
     let (show, close) = (surface.id(), surface.id());
     let cross = el()
         .key("close")
@@ -208,12 +224,9 @@ fn tab(look: &Look, surface: &Surface, title: String, shown: bool, preview: bool
                 }
             }
         })
-        .on_press(move |app: &mut App, tx: &mut Tx| {
+        .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.show_surface(&show);
-                if let Some(Surface::Terminal(terminal)) = main.surface() {
-                    tx.focus(terminal_view::key(terminal), false);
-                }
             }
         })
         .child(
@@ -223,7 +236,7 @@ fn tab(look: &Look, surface: &Surface, title: String, shown: bool, preview: bool
                         .size(14.0, 14.0)
                         .center()
                         .group_opacity(1.0, 0.0)
-                        .child(icon(sign(surface), 14.0).color(look.muted)),
+                        .child(icon(drawn, 14.0).color(look.muted)),
                 )
                 .child(cross),
         )
@@ -246,7 +259,8 @@ fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El 
     match surface {
         Surface::Side(thread) => crate::forks_view::side_pane(app, main, dark, thread),
         Surface::Diff => diff_panel::view(app, main, dark, wide),
-        Surface::Terminal(terminal) => terminal_view::body(app, main, dark, terminal),
+        // It has a tab beside the thread.
+        Surface::Terminal(_) => el(),
         Surface::File(path) => crate::browse_view::file_tab(app, main, dark, path, wide),
         Surface::Files => crate::browse_view::panel(app, main, dark),
         Surface::Browser(tab) => {
@@ -279,9 +293,7 @@ fn open(main: &mut Main, surface: &Surface, tx: &mut Tx) {
         Surface::Browser(_) => main.new_browser_tab(None),
         Surface::Terminal(_) => {
             main.new_terminal();
-            if let Some(Surface::Terminal(terminal)) = main.surface() {
-                tx.focus(terminal_view::key(terminal), false);
-            }
+            composer::focus(main, tx);
         }
         other => main.open_surface(other.clone()),
     }

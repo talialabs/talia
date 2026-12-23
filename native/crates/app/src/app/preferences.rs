@@ -91,8 +91,18 @@ impl Main {
         }
     }
 
+    /// A choice of this device as the file has it now; none where nothing is kept.
+    pub(crate) fn kept_choice(&self, key: &str) -> Option<Value> {
+        let store = self.preferences.store.as_ref()?;
+        Some(store.device().value(key))
+    }
+
     /// Keeps a choice of this device, by its key in the web app's client settings.
     pub fn keep_preference(&mut self, key: &str, value: Value) {
+        // Another server's screen may have kept a choice since this one read the file.
+        if let Some(store) = &self.preferences.store {
+            self.preferences.device = store.device();
+        }
         self.preferences.device.set(key, value);
         if let Some(store) = &self.preferences.store
             && let Err(error) = store.keep_device(&self.preferences.device)
@@ -152,12 +162,23 @@ impl Main {
         self.preferences.active.min(count.saturating_sub(1))
     }
 
+    /// What the search of the settings finds here, the best first.
+    #[must_use]
+    pub fn found_settings(&self) -> Vec<&'static preferences::Item> {
+        let mut found = preferences::search(&self.preferences.search.text);
+        // As the list of pages: secrets only for a server that has secret providers turned on.
+        if !self.offers_secrets() {
+            found.retain(|item| item.page != "secrets");
+        }
+        found
+    }
+
     pub fn search_typed(&mut self) {
         self.preferences.active = 0;
     }
 
     pub fn move_setting(&mut self, down: bool) {
-        let count = preferences::search(&self.preferences.search.text).len();
+        let count = self.found_settings().len();
         if count == 0 {
             return;
         }
@@ -186,7 +207,7 @@ impl Main {
 
     /// The result the arrows stand on, opened.
     pub fn open_found_setting(&mut self, tx: &mut Tx) {
-        let found = preferences::search(&self.preferences.search.text);
+        let found = self.found_settings();
         if let Some(item) = found.get(self.active_setting(found.len())) {
             self.open_setting(&item.id, tx);
         }

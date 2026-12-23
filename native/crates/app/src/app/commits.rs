@@ -62,6 +62,7 @@ struct Running {
     thread: Option<String>,
     /// The message typed for it.
     message: Option<String>,
+    by_key: bool,
     progress: Progress,
 }
 
@@ -94,6 +95,7 @@ pub struct Question {
     cwd: String,
     action: Stacked,
     branch: String,
+    by_key: bool,
 }
 
 /// What an action is started with.
@@ -105,6 +107,8 @@ struct Start {
     expected_branch: Option<String>,
     /// The question about the default branch has been answered, or is not to be asked.
     confirmed: bool,
+    /// Its result is said over the window: the buttons, which say it otherwise, may be hidden.
+    by_key: bool,
 }
 
 impl Start {
@@ -116,6 +120,7 @@ impl Start {
             feature_branch: false,
             expected_branch: None,
             confirmed: false,
+            by_key: false,
         }
     }
 }
@@ -338,6 +343,20 @@ impl Main {
         self.start_action(Start::new(action));
     }
 
+    /// `git.commitPush`. False when the list of actions does not offer it now.
+    pub(super) fn commit_push_by_key(&mut self) -> bool {
+        let offered = self.git_items().commit_push;
+        if offered.is_none_or(|item| item.why.is_some()) {
+            return false;
+        }
+        self.commits.menu = false;
+        self.start_action(Start {
+            by_key: true,
+            ..Start::new(Stacked::CommitPush)
+        });
+        true
+    }
+
     fn start_action(&mut self, start: Start) {
         if self.git_busy() {
             return;
@@ -358,6 +377,7 @@ impl Main {
                 cwd,
                 action: start.action,
                 branch,
+                by_key: start.by_key,
             });
             return;
         }
@@ -381,6 +401,7 @@ impl Main {
             term: status.term(),
             thread,
             message: start.message,
+            by_key: start.by_key,
             progress: Progress::default(),
         });
         let follow = Follow::once(Run::METHOD, run.payload());
@@ -400,6 +421,7 @@ impl Main {
             feature_branch,
             expected_branch: Some(question.branch),
             confirmed: true,
+            by_key: question.by_key,
             ..Start::new(question.action)
         });
     }
@@ -434,6 +456,7 @@ impl Main {
                 if done.committed {
                     self.commits.excluded.clear();
                 }
+                let said_in = run.thread.clone();
                 if let Some((thread, branch)) = run.thread.zip(done.branch) {
                     let command = self.new_id("command");
                     let payload = commands::branch(&command, &thread, &branch);
@@ -448,6 +471,18 @@ impl Main {
                 } else {
                     (done.title, done.description)
                 };
+                if run.by_key {
+                    let notice = Notice::success(title);
+                    let notice = match description {
+                        Some(words) => notice.text(words),
+                        None => notice,
+                    };
+                    self.notify(match said_in {
+                        Some(thread) => notice.in_thread(thread),
+                        None => notice,
+                    });
+                    return;
+                }
                 self.commits.success = Some(Success {
                     cwd: run.cwd,
                     title,
@@ -560,7 +595,12 @@ impl Main {
         self.open_path(&path, None, "Unable to open file");
     }
 
-    fn open_path(&mut self, path: &str, editor: Option<&'static str>, failed: &'static str) {
+    pub(crate) fn open_path(
+        &mut self,
+        path: &str,
+        editor: Option<&'static str>,
+        failed: &'static str,
+    ) {
         let Some(editor) = editor.or_else(|| Some(self.preferred_editor()?.0)) else {
             return;
         };
