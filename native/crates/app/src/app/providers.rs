@@ -5,16 +5,18 @@
 //! A secret lives only in its field (a secure `TextEdit`) and in the request that carries it; the
 //! field is emptied as the request leaves. Nothing here is `Debug`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use rune::TextEdit;
 use rune_kit::Hsv;
 use serde_json::{Map, Value};
+use talia_native_client::acp_registry::{self, Agent};
 use talia_native_client::providers::{self, Control, Driver, Field, Reference, Row, Variable};
 use talia_native_client::settings::{self, UPDATE};
 use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::Main;
+use super::acp_registry::Registry;
 use super::notices::Notice;
 use super::provider_models::{Choices, Models};
 use super::settings::Page;
@@ -349,7 +351,7 @@ impl Draft {
 /// The wizard that adds a provider.
 pub struct Adding {
     /// Which opening of the wizard this is: an answer for an earlier one closes nothing.
-    number: u64,
+    pub(super) number: u64,
     pub step: usize,
     pub driver: &'static str,
     pub more: bool,
@@ -357,12 +359,40 @@ pub struct Adding {
     /// Somebody tried to go on: what is wrong is said.
     pub attempted: bool,
     pub saving: bool,
+    pub registry: Registry,
 }
 
 impl Adding {
     #[must_use]
     pub fn driver(&self) -> &'static Driver {
+        if self.of_registry() {
+            return &providers::REGISTRY;
+        }
         providers::driver(self.driver).unwrap_or(&providers::DRIVERS[0])
+    }
+
+    /// Whether an agent of the registry is being added.
+    #[must_use]
+    pub fn of_registry(&self) -> bool {
+        self.driver == providers::REGISTRY.kind
+    }
+
+    /// Goes on to the identity of the prepared agent, under its name and an id of its own.
+    pub(crate) fn take_agent(&mut self, agent: Agent, taken: &BTreeSet<String>) {
+        let kind = providers::REGISTRY.kind;
+        let colour = self.drafts.remove(kind).map(|draft| draft.colour);
+        let mut draft = Draft::new(&providers::REGISTRY);
+        draft.label = TextEdit::new(agent.name.as_str());
+        draft.id = TextEdit::new(acp_registry::instance_id(&agent.name, taken));
+        draft.overridden = true;
+        if let Some(colour) = colour {
+            draft.colour = colour;
+        }
+        self.drafts.insert(kind, draft);
+        self.driver = kind;
+        self.registry.picked = Some(agent);
+        self.attempted = false;
+        self.step = 1;
     }
 
     /// # Panics
@@ -388,7 +418,13 @@ impl Adding {
     /// The entry as far as it is filled in: which fields the driver offers depends on it.
     #[must_use]
     pub fn entry(&self) -> Entry {
-        self.draft().entry(self.driver())
+        let mut entry = self.draft().entry(self.driver());
+        if self.of_registry()
+            && let Some(agent) = &self.registry.picked
+        {
+            entry.insert("config".to_owned(), agent.config());
+        }
+        entry
     }
 }
 
@@ -404,7 +440,7 @@ pub struct Asking {
 #[derive(Default)]
 pub struct State {
     pub(super) editor: Option<Editor>,
-    adding: Option<Adding>,
+    pub(super) adding: Option<Adding>,
     asking: Option<Asking>,
     /// Entries sent and not yet answered, without their secrets: the next change starts from them.
     ahead: HashMap<String, Entry>,
@@ -507,6 +543,7 @@ impl Main {
             self.providers.open_select = None;
             self.providers.open_source = None;
             self.providers.checks.clear();
+            self.leave_generators();
             return;
         }
         let picked = self.picked_provider();
@@ -1115,6 +1152,7 @@ impl Main {
             drafts: HashMap::new(),
             attempted: false,
             saving: false,
+            registry: Registry::default(),
         };
         adding.choose(&providers::DRIVERS[0]);
         self.providers.open_select = None;
@@ -1128,15 +1166,21 @@ impl Main {
     }
 
     pub fn choose_driver(&mut self, driver: &'static Driver) {
-        if let Some(adding) = &mut self.providers.adding {
+        if let Some(adding) = &mut self.providers.adding
+            && adding.registry.preparing.is_none()
+        {
             adding.choose(driver);
             self.follow_label();
         }
     }
 
     pub fn show_more_drivers(&mut self) {
-        if let Some(adding) = &mut self.providers.adding {
-            adding.more = !adding.more;
+        let Some(adding) = &mut self.providers.adding else {
+            return;
+        };
+        adding.more = !adding.more;
+        if adding.more {
+            self.search_registry(false);
         }
     }
 
@@ -1177,7 +1221,12 @@ impl Main {
         let Some(adding) = &mut self.providers.adding else {
             return;
         };
-        if adding.saving {
+        if adding.saving || adding.registry.preparing.is_some() {
+            return;
+        }
+        // The registry's agents have no configuration step: past the identity they are added.
+        if adding.of_registry() && step > 1 {
+            self.add_provider(true);
             return;
         }
         if wrong && adding.step <= 1 && step > 1 {
