@@ -80,6 +80,12 @@ pub fn view(look: &Look, app: &App, path: &str, dark: bool, stacked: bool) -> El
                     line,
                     dark,
                 ))
+                // The comment on the picked lines, under the file.
+                .children(
+                    main.writing_line_comment()
+                        .filter(|_| main.picked_lines(path).is_some())
+                        .map(|writing| crate::diff_comments::field(look, writing)),
+                )
         }
         Some((_, Opened::Failed(reason))) => said(look, reason),
         _ => said(look, "Loading..."),

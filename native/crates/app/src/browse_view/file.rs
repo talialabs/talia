@@ -5,7 +5,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::{
-    El, GrowthSpec, Key, KeyEvent, ScrollSpec, Span, TextEdit, Tx, col, el, rich_shared, row, text,
+    El, GrowthSpec, Key, KeyEvent, Mods, ScrollSpec, Span, TextEdit, Tx, col, el, rich_shared, row,
+    text,
 };
 use rune_kit::TextInput;
 use rune_kit::syntax::{Highlighter, lang_for_path};
@@ -15,6 +16,7 @@ use talia_native_client::file_tools::{self, Form};
 use super::button;
 use crate::app::browse::file::COPIED;
 use crate::app::{App, Main, Screen};
+use crate::diff_comments;
 use crate::file_view::{SCROLL, line_key};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
@@ -286,6 +288,8 @@ pub(crate) fn listing(
     let current = find.and_then(|one| one.current);
     let wrapped = !main.browse.file.unwrapped;
     let count = lines.len();
+    let picked = main.picked_lines(path);
+    let of: Arc<str> = path.into();
     let digits = u8::try_from(count.to_string().len()).unwrap_or(9);
     let gutter = f32::from(digits) * 8.0 + 12.0;
     #[expect(clippy::cast_precision_loss, reason = "a line's length")]
@@ -323,19 +327,42 @@ pub(crate) fn listing(
                     .min_w(0.0)
                     .selectable(true);
                 let code = lit.fold(code, El::text_highlight);
+                let pick = |extend: bool| {
+                    let of = Arc::clone(&of);
+                    move |app: &mut App, tx: &mut Tx| {
+                        if let Some(main) = app.main_mut() {
+                            main.start_file_comment(&of, index + 1, extend);
+                            tx.focus_when_shown(diff_comments::FIELD, false);
+                        }
+                    }
+                };
+                let shift = Mods {
+                    shift: true,
+                    ..Mods::default()
+                };
                 let line = row()
                     .min_h(LINE)
                     .px(8.0)
                     .gap(10.0)
                     .child(
-                        row().w(gutter).justify_end().child(
-                            text(at.to_string())
-                                .font(SMALL.mono().lh(LINE))
-                                .color(look.muted),
-                        ),
+                        row()
+                            .key(format!("line-pick:{at}"))
+                            .role("button")
+                            .label(format!("Comment on line {at}"))
+                            .w(gutter)
+                            .justify_end()
+                            .on_press(pick(false))
+                            .on_press_with(shift, pick(true))
+                            .child(
+                                text(at.to_string())
+                                    .font(SMALL.mono().lh(LINE))
+                                    .color(look.muted),
+                            ),
                     )
                     .child(if wrapped { code.wrap_anywhere() } else { code });
-                if marked == Some(at) {
+                let chosen =
+                    picked.is_some_and(|(first, last)| (first..=last).contains(&(index + 1)));
+                if chosen || marked == Some(at) {
                     line.fill(look.hover)
                 } else {
                     line

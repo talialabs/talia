@@ -48,6 +48,12 @@ try {
       one(format, "clampReviewCommentSectionId"),
       one(format, "clampReviewCommentShortString"),
       one(format, "clampReviewCommentFenceLanguage"),
+      'const FILE_COMMENT_SECTION_TITLE = "File comment";',
+      'const FILE_EXCERPT_SECTION_TITLE = "File excerpt";',
+      one(format, "isFileReviewSectionId"),
+      one(format, "resolveReviewCommentSectionTitle"),
+      one(format, "inferReviewCommentFenceLanguage"),
+      one(context, "buildFileReviewComment"),
       one(references, "sanitizeComposerContextLabel"),
       one(references, "formatComposerContextHref"),
       one(references, "formatComposerContextReference"),
@@ -143,6 +149,22 @@ try {
     }
   }
 
+  // Lines of a file, selected in the file's view.
+  const contents = "fn light() {\n    on();\n}\n\n```\nfence\n```\n";
+  const files = [];
+  for (const [filePath, startLine, endLine, text] of [
+    ["src/lamp.rs", 1, 3, "  Why?  "],
+    ["src/lamp.rs", 3, 1, ""],
+    ["src/Lamp.TSX", 2, 2, ""],
+    ["a/b/.gitignore", 5, 7, "these"],
+    ["Makefile", 4, 4, ""],
+    ["notes.`x`", 1, 1, ""],
+  ]) {
+    const built = web.buildFileReviewComment({ id: "c1", filePath, startLine, endLine, text, contents });
+    const record = web.reviewCommentContextRecord(built);
+    files.push({ path: filePath, start: startLine, end: endLine, text, record, link: web.formatComposerContextReference(record) });
+  }
+
   const moved = [];
   const before = file(PATCHES.mixed);
   const after = file(MOVED);
@@ -166,7 +188,7 @@ try {
   mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
   writeFileSync(
     new URL("expected/review.json", import.meta.url),
-    `{"patches":${JSON.stringify(inputs)},\n"cases":[\n${rows(cases)}\n],\n"moved":[\n${rows(moved)}\n]}\n`,
+    `{"patches":${JSON.stringify(inputs)},\n"contents":${JSON.stringify(contents)},\n"files":[\n${rows(files)}\n],\n"cases":[\n${rows(cases)}\n],\n"moved":[\n${rows(moved)}\n]}\n`,
   );
   console.log(`${cases.length} cases, ${moved.length} moved`);
 } finally {

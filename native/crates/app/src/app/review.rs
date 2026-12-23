@@ -11,6 +11,7 @@ use talia_native_client::review::{self, Change, Excerpt, Hunk, Record, Section, 
 use super::Main;
 use super::changes::Scope;
 use super::quotes;
+use super::right::Surface;
 
 /// The annotation of the comment that is being written.
 pub const WRITING: &str = "writing";
@@ -30,6 +31,8 @@ pub struct Writing {
     section: Section,
     path: String,
     excerpt: Excerpt,
+    /// The line of a file that was pressed first.
+    anchor: usize,
     pub text: TextEdit,
 }
 
@@ -37,6 +40,16 @@ impl Writing {
     #[must_use]
     pub fn range_label(&self) -> &str {
         &self.excerpt.range_label
+    }
+
+    /// The file whose lines these are, in its view and not in the diff.
+    fn file(&self) -> Option<&str> {
+        self.section.id.strip_prefix("file:")
+    }
+
+    /// The first and last of those lines, from 1.
+    fn file_range(&self) -> (usize, usize) {
+        (self.excerpt.start_index + 1, self.excerpt.end_index + 1)
     }
 }
 
@@ -102,6 +115,11 @@ impl Main {
     #[must_use]
     pub fn writing_line_comment(&self) -> Option<&Writing> {
         let writing = self.review.writing.as_ref()?;
+        if let Some(path) = writing.file() {
+            let shown = matches!(self.surface(), Some(Surface::File(one)) if one == path);
+            let here = Some(writing.thread.as_str()) == self.thread_id() && shown;
+            return here.then_some(writing);
+        }
         // By its id: a commit's subject, its title, comes later than the changes.
         let section = self.line_comment_section().map(|section| section.id);
         let here = Some(writing.thread.as_str()) == self.thread_id()
@@ -141,9 +159,58 @@ impl Main {
             section,
             path,
             excerpt,
+            anchor: 0,
             text: TextEdit::new(""),
         });
         self.changes.diff.set_selection(None);
+        self.mark_line_comments();
+    }
+
+    /// The lines of this file that a comment is being written on, from 1.
+    #[must_use]
+    pub fn picked_lines(&self, path: &str) -> Option<(usize, usize)> {
+        let writing = self.writing_line_comment()?;
+        (writing.file() == Some(path)).then(|| writing.file_range())
+    }
+
+    /// A press on a line's number in a file's view begins a comment on that line. With shift, the
+    /// lines from the first one pressed to this one are taken, and what was typed stays.
+    pub fn start_file_comment(&mut self, path: &str, line: usize, extend: bool) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let before = self
+            .review
+            .writing
+            .take()
+            .filter(|one| extend && one.thread == thread && one.file() == Some(path));
+        let (anchor, typed) = match before {
+            Some(one) => (one.anchor, Some(one.text)),
+            None => (line, None),
+        };
+        let (start, end) = (anchor.min(line), anchor.max(line));
+        let range_label = if start == end {
+            format!("L{start}")
+        } else {
+            format!("L{start} to L{end}")
+        };
+        self.review.writing = Some(Writing {
+            thread,
+            section: Section {
+                id: format!("file:{path}"),
+                title: "File comment".to_owned(),
+            },
+            path: path.to_owned(),
+            excerpt: Excerpt {
+                range_label,
+                start_index: start.saturating_sub(1),
+                end_index: end.saturating_sub(1),
+                diff: String::new(),
+                end: Spot::New(u32::try_from(end).unwrap_or(u32::MAX)),
+            },
+            anchor,
+            text: typed.unwrap_or_else(|| TextEdit::new("")),
+        });
         self.mark_line_comments();
     }
 
@@ -165,13 +232,15 @@ impl Main {
         };
         // Its own letters only: the id stands in a link.
         let id = self.new_id("comment").replace(':', "-");
-        let record = Record::new(
-            &id,
-            &writing.section,
-            &writing.path,
-            &writing.excerpt,
-            &writing.text.text,
-        );
+        let text = &writing.text.text;
+        let record = match writing.file() {
+            // The lines as the file has them now.
+            Some(path) => {
+                let lines = self.file_lines(path).unwrap_or_default();
+                Record::of_file(&id, path, &lines, writing.file_range(), text)
+            }
+            None => Record::new(&id, &writing.section, &writing.path, &writing.excerpt, text),
+        };
         self.insert_chip(&record);
         let added = self.review.added.entry(writing.thread.clone()).or_default();
         added.push(record.context_id.clone());
@@ -330,7 +399,7 @@ impl Main {
                 (record.range_label, record.diff) = (now.range_label, now.diff);
             }
         }
-        if let Some(writing) = self.writing_line_comment() {
+        if let Some(writing) = { self.writing_line_comment() }.filter(|one| one.file().is_none()) {
             let at = { files.iter() }.position(|file| file.entry.path == writing.path);
             if let Some(index) = at {
                 marks.push(Annotation::new(index, line(writing.excerpt.end), WRITING));

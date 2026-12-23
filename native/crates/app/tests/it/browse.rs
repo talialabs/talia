@@ -576,3 +576,34 @@ fn a_files_lines_wrap_until_asked_not_to_and_the_whole_file_is_copied() {
     wait(&mut runtime);
     assert!(shows(&runtime, "Copy contents"));
 }
+
+#[test]
+fn lines_picked_by_their_numbers_go_with_the_message() {
+    let mut runtime = reading();
+    click(&mut runtime, "line-pick:2");
+    assert!(shows(&runtime, "L2"), "{:?}", labels(&runtime));
+    // With shift, the lines between the two.
+    hold(
+        &mut runtime,
+        Mods {
+            shift: true,
+            ..Mods::default()
+        },
+    );
+    click(&mut runtime, "line-pick:1");
+    hold(&mut runtime, Mods::default());
+    assert!(shows(&runtime, "L1 to L2"), "{:?}", labels(&runtime));
+    click(&mut runtime, "comment-quote");
+    let main = runtime.state.main().expect("the main screen");
+    let words = main.draft_words();
+    assert!(
+        words.starts_with("[lamp.rs L1 to L2](t3-context://v1/review-comment/"),
+        "{words}"
+    );
+    assert!(runtime.find("diff-comment-new").is_none());
+}
+
+/// The keyboard now holds `mods`.
+fn hold(runtime: &mut Runtime<App>, mods: Mods) {
+    runtime.physical_input(rune::PhysicalInput::Modifiers(mods));
+}
