@@ -237,6 +237,12 @@ task).
   its hosted address.
 - A thread whose subagent or side chat asks is not held by its snooze and
   cannot be snoozed, for as long as it asks (`threadRaisedHandWhileSnoozed`).
+- The Active list goes by each thread's key, the user's (`activeOrderKey`) or
+  one made of the time it returned, and `shell::order::move_to` says what a move
+  writes; both compared with the web app's code (`client/tests/upstream/`
+  `merged.mjs`, `order.mjs`). Missing: dragging it, thread groups (a Labs
+  switch), and the web app's memory of a return the server does not date (a
+  thread that stops working to ask rises to the top there, not here).
 - A row's word, the time it counts, whether the row steps back and whether it
   is on the "Working" shelf: `client/src/glance.rs`, compared with the web
   app's own code (`client/tests/upstream/glance.mjs`, scenes `states*`). The
