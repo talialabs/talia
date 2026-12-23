@@ -290,8 +290,8 @@ fn stops(look: &Look, main: &Main, guide: &Guide, at: usize) -> Vec<El> {
 
 /// "J" and "K" walk the tour, as in the web app.
 fn walked(what: El, at: usize, count: usize) -> El {
-    what.focusable(true)
-        .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+    what.focusable(true).label("Review guide").on_key(
+        move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             let Key::Text(typed) = &event.key else {
                 return false;
             };
@@ -306,7 +306,8 @@ fn walked(what: El, at: usize, count: usize) -> El {
             }
             go(app, tx, pull_guide::step(at, forward, count));
             true
-        })
+        },
+    )
 }
 
 fn tour(
