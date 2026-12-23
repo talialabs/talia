@@ -3548,6 +3548,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-limit-sources"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
+ "regex",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-codex",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-prims",
+ "talia-providers",
+ "tempfile",
+ "tokio",
+ "tokio-rustls",
+ "tokio-util",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "talia-log"
 version = "0.0.0"
 dependencies = [
@@ -4276,6 +4308,7 @@ dependencies = [
  "talia-kiro",
  "talia-launch",
  "talia-launch-slots",
+ "talia-limit-sources",
  "talia-log",
  "talia-mcp",
  "talia-memory",
