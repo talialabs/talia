@@ -4,8 +4,9 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::Value;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, Server};
-use talia_native_client::Action;
+use talia_native_client::send::Picture;
 use talia_native_client::time::Millis;
+use talia_native_client::{Action, Event};
 
 use crate::threads::choose;
 use crate::{scene, settle};
@@ -264,4 +265,91 @@ fn what_is_thrown_away_is_gone_with_the_offer() {
     );
     undo_key(&mut runtime);
     assert_eq!(says(&runtime).len(), 1);
+}
+
+fn change(runtime: &mut Runtime<App>, what: impl FnOnce(&mut Main)) {
+    what(runtime.state.main_mut().expect("the main screen"));
+    settle(runtime);
+}
+
+/// Whether a message that comes back still has the comment on the diff that it links to.
+fn comment_comes_back(discarded: bool) -> bool {
+    let mut runtime = scene("diff");
+    crate::diff_comments::comment(&mut runtime, "Why 900?");
+    press(&mut runtime, "message");
+    enter(&mut runtime, "please");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let sent = |runtime: &Runtime<App>| {
+        let Server::Scripted(actions) = &main(runtime).server else {
+            panic!("a scripted server");
+        };
+        let found = actions.iter().rev().find_map(|action| match action {
+            Action::Send { thread, message } => Some((thread.clone(), message.clone())),
+            _ => None,
+        });
+        found.expect("a message")
+    };
+    let (thread, message) = sent(&runtime);
+    assert!(message.context.is_some());
+    // While it is under way something else is begun, and thrown away from another thread.
+    enter(&mut runtime, "later");
+    change(&mut runtime, |main| main.open_thread("t2"));
+    if discarded {
+        let of = thread.clone();
+        change(&mut runtime, |main| main.discard_draft(&of));
+    }
+    let of = thread.clone();
+    change(&mut runtime, |main| {
+        main.heard(Event::NotSent {
+            thread: of,
+            message,
+            reason: "The connection broke.".into(),
+            maybe_arrived: false,
+        });
+    });
+    change(&mut runtime, |main| main.open_thread(&thread));
+    assert!(main(&runtime).draft_words().contains("t3-context:"));
+    press(&mut runtime, "message");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    sent(&runtime).1.context.is_some()
+}
+
+#[test]
+fn a_message_that_comes_back_has_its_comment() {
+    assert!(comment_comes_back(false));
+}
+
+#[test]
+fn a_message_under_way_keeps_its_comment_when_a_later_draft_is_discarded() {
+    assert!(comment_comes_back(true));
+}
+
+/// The thread's own words and picture go and come back while the field holds a queued message.
+#[test]
+fn a_queued_message_that_is_edited_is_not_the_draft() {
+    let mut runtime = scene("queue");
+    let thread = main(&runtime).thread_id().expect("a thread").to_owned();
+    let run = main(&runtime).thread().expect("loaded").queued[1]
+        .run
+        .clone();
+    change(&mut runtime, |main| {
+        main.draft.replace_text("My own");
+        let picture = Picture::new("lamp.png", b"\x89PNG\r\n\x1a\n".to_vec());
+        main.attach(picture.expect("a picture"));
+        main.edit_queued(&run);
+    });
+    let edited = main(&runtime).draft_words();
+    assert_ne!(edited, "My own");
+    change(&mut runtime, |main| main.discard_draft(&thread));
+    assert_eq!(main(&runtime).draft_words(), edited);
+    assert!(main(&runtime).pictures().is_empty());
+    change(&mut runtime, |main| {
+        assert!(main.undo_last_thread_action());
+    });
+    assert_eq!(main(&runtime).draft_words(), edited);
+    assert_eq!(main(&runtime).pictures().len(), 1);
+    change(&mut runtime, Main::cancel_queued_edit);
+    assert_eq!(main(&runtime).draft_words(), "My own");
 }

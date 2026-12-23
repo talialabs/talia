@@ -200,7 +200,7 @@ impl Main {
         self.set_own_words(thread, "");
         let pictures = self.field.take(thread);
         let files = self.take_files(thread);
-        let comments = self.take_line_comments(thread);
+        let comments = self.take_line_comments(thread, &words);
         let doubt = self.doubts.remove(thread);
         if let Some(pane) = self.pane_of(thread) {
             self.in_pane(pane, |main| {
