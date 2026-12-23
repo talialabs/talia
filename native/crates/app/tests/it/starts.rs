@@ -583,6 +583,50 @@ fn the_keys_reach_every_way_to_add_a_project() {
 }
 
 #[test]
+fn a_folder_with_no_origin_is_published_once_and_says_what_came_of_it() {
+    let mut runtime = scene("start-publish");
+    let field = |runtime: &Runtime<App>, key: &str| label(runtime, key);
+    assert_eq!(field(&runtime, "publish-owner").as_deref(), Some("Owner"));
+    press(&mut runtime, "publish-go");
+    // While it runs there is no second press.
+    assert!(element(&runtime, "publish-go").expect("it").disabled);
+    runtime.click("publish-go");
+    settle(&mut runtime);
+    let sent_once = sent(&runtime, "sourceControl.publishRepository");
+    assert_eq!(sent_once.len(), 1);
+    assert_eq!(
+        sent_once[0].1,
+        json!({"cwd": "/work/lighthouse", "provider": "github",
+            "repository": "keeper/lighthouse", "visibility": "private",
+            "remoteName": "origin", "protocol": "ssh"})
+    );
+    let no = refused("The name is taken.");
+    heard(&mut runtime, "sourceControl.publishRepository", Err(no));
+    assert_eq!(
+        label(&runtime, "publish-error").as_deref(),
+        Some("Publish failed. The name is taken.")
+    );
+    press(&mut runtime, "publish-public");
+    press(&mut runtime, "publish-https");
+    press(&mut runtime, "publish-go");
+    let again = sent(&runtime, "sourceControl.publishRepository");
+    assert_eq!(again[1].1["visibility"], "public");
+    assert_eq!(again[1].1["protocol"], "https");
+    let answer = json!({"repository": {"provider": "github",
+            "nameWithOwner": "keeper/lighthouse",
+            "url": "https://github.com/keeper/lighthouse"},
+        "remoteName": "origin", "remoteUrl": "https://github.com/keeper/lighthouse.git",
+        "branch": "feat/fog-signal", "status": "pushed"});
+    heard(&mut runtime, "sourceControl.publishRepository", Ok(answer));
+    assert_eq!(
+        label(&runtime, "publish-done").as_deref(),
+        Some("feat/fog-signal is now live on GitHub. keeper/lighthouse")
+    );
+    press(&mut runtime, "publish-finish");
+    assert!(element(&runtime, "publish-dialog").is_none());
+}
+
+#[test]
 fn a_new_worktree_takes_the_chosen_repositories_of_a_project_of_several() {
     let mut runtime = scene("start-repositories");
     let chip = |runtime: &Runtime<App>| label(runtime, "repositories").unwrap_or_default();

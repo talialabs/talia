@@ -18,7 +18,7 @@ pub struct Making {
     /// A new project is being made, whether or not its form still shows.
     pub busy: bool,
     /// What `server.discoverSourceControl` last answered.
-    hosts: Option<Value>,
+    pub(crate) hosts: Option<Value>,
     /// How many lookup forms there were: an answer for a closed one is let go.
     opened: u64,
 }

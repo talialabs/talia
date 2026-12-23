@@ -142,7 +142,21 @@ pub fn beside(look: &Look, main: &Main, branch: El) -> El {
             look.muted
         })
     });
+    // With no origin the branch can be published instead.
+    let publishes = !busy
+        && main.can_publish()
+        && repository(main).is_some_and(|status| status.ref_name.is_some());
     let push = match why {
+        _ if publishes => push
+            .label("Publish repository")
+            .focusable(true)
+            .hover_fill(look.hover)
+            .help("Publish repository")
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_publish();
+                }
+            }),
         Some(why) => push.aria_disabled(true).help(why),
         None => push
             .focusable(true)
@@ -402,6 +416,16 @@ fn menu(look: &Look, main: &Main, status: &Status) -> El {
                 .as_ref()
                 .map(|item| choice(look, "git-sync", &icons::SYNC, item, None, Main::sync)),
         )
+        .children(main.can_publish().then(|| {
+            let item = Item {
+                label: "Publish repository...".to_owned(),
+                why: main
+                    .git_busy()
+                    .then(|| "Git action in progress.".to_owned()),
+            };
+            let sign = &icons::PUSH_CLOUD;
+            choice(look, "git-publish", sign, &item, None, Main::open_publish)
+        }))
         .children(detached.map(|words| warning(words, look.waiting)))
         .children(behind.map(|words| warning(words, look.waiting)))
         .children(

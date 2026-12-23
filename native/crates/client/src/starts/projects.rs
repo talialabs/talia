@@ -93,7 +93,7 @@ pub fn discovery() -> Call {
 }
 
 /// Whether the pickers offer a host: only GitHub until the settings turn others on.
-fn offered(settings: &Value, host: &Host) -> bool {
+pub(super) fn offered(settings: &Value, host: &Host) -> bool {
     let set = &settings["offeredSourceControlProviders"][host.kind];
     set.as_bool().unwrap_or(host.kind == "github")
 }

@@ -1,0 +1,68 @@
+{
+ "hosts": [
+  {
+   "kind": "github",
+   "pickerLabel": "GitHub",
+   "tileLabel": "GitHub",
+   "ownerLabel": "Owner",
+   "host": "github.com",
+   "signedInHost": "github.com"
+  },
+  {
+   "kind": "gitlab",
+   "pickerLabel": "GitLab",
+   "tileLabel": "GitLab",
+   "ownerLabel": "Group",
+   "host": null,
+   "signedInHost": null
+  },
+  {
+   "kind": "bitbucket",
+   "pickerLabel": "Bitbucket",
+   "tileLabel": "Bitbucket",
+   "ownerLabel": "Workspace",
+   "host": "bitbucket.org",
+   "signedInHost": "bitbucket.org"
+  },
+  {
+   "kind": "forgejo",
+   "pickerLabel": "Forgejo / Gitea",
+   "tileLabel": "Forgejo",
+   "ownerLabel": "Owner",
+   "host": "your server",
+   "signedInHost": "git.example.com"
+  },
+  {
+   "kind": "azure-devops",
+   "pickerLabel": "Azure DevOps",
+   "tileLabel": "Azure",
+   "ownerLabel": "Project",
+   "host": "dev.azure.com",
+   "signedInHost": "dev.azure.com"
+  },
+  {
+   "kind": "gitcafe",
+   "pickerLabel": "GitCafe",
+   "tileLabel": "GitCafe",
+   "ownerLabel": "Owner",
+   "host": "git.cafe",
+   "signedInHost": "git.cafe"
+  },
+  {
+   "kind": "cursor-origin",
+   "pickerLabel": "Cursor Origin",
+   "tileLabel": "Cursor Origin",
+   "ownerLabel": "Owner",
+   "host": "origin.cursor.com",
+   "signedInHost": "origin.cursor.com"
+  },
+  {
+   "kind": "tanstack-source",
+   "pickerLabel": "TanStack Source",
+   "tileLabel": "TanStack Source",
+   "ownerLabel": "Owner",
+   "host": "source.tanstack.com",
+   "signedInHost": "source.tanstack.com"
+  }
+ ]
+}

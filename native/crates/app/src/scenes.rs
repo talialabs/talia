@@ -621,7 +621,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
 }
 
 /// A thread whose checkout has two changed files.
-fn git(app: &mut App, dark: bool) {
+pub(crate) fn git(app: &mut App, dark: bool) {
     let items = vec![answer("answer", "r1", "The signal now starts at once.")];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
     let file = |path: &str, insertions: u64, deletions: u64| serde_json::json!({"path": path, "insertions": insertions, "deletions": deletions});

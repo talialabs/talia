@@ -2,6 +2,7 @@
 //! what is drawn.
 
 mod create;
+mod publish;
 mod pull;
 mod repositories;
 
@@ -62,6 +63,7 @@ fn switch_line(
 pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     pull::dialog(app, main, dark, layer);
     create::dialog(app, main, dark, layer);
+    publish::dialog(app, main, dark, layer);
 }
 
 use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};

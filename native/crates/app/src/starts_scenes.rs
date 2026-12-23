@@ -23,9 +23,37 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("start-new-project", |app| new_project(app, false)),
     ("start-new-project-dark", |app| new_project(app, true)),
     ("start-lookup", |app| lookup(app, false)),
+    ("start-publish", |app| publishing(app, false)),
+    ("start-publish-dark", |app| publishing(app, true)),
     ("start-repositories", |app| several(app, false)),
     ("start-repositories-dark", |app| several(app, true)),
 ];
+
+/// The dialog that publishes a folder with no `origin`.
+fn publishing(app: &mut App, dark: bool) {
+    crate::scenes::git(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let local = json!({"isRepo": true, "refName": "feat/fog-signal", "hasPrimaryRemote": false,
+        "workingTree": {"files": []}});
+    main.heard_git(&json!({"_tag": "snapshot", "local": local, "remote": null}));
+    main.set_config(&json!({"settings": {"offeredSourceControlProviders": {"gitlab": true}}}));
+    main.open_publish();
+    let provider = |kind: &str, label: &str, auth: &str| {
+        json!({"kind": kind, "label": label, "status": "available", "installHint": "",
+            "auth": {"status": auth, "account": {"_tag": "Some", "value": "keeper"},
+            "host": {"_tag": "None"}, "detail": {"_tag": "None"}}})
+    };
+    let hosts = json!({"sourceControlProviders": [
+        provider("github", "GitHub", "authenticated"),
+        provider("gitlab", "GitLab", "unauthenticated"),
+    ]});
+    answer_call(main, "server.discoverSourceControl", hosts);
+    if let Some(dialog) = &mut main.starts.publishing.dialog {
+        dialog.name.replace_text("lighthouse".to_owned());
+    }
+}
 
 /// A new worktree of a project whose folder is none itself and tracks repositories in it.
 fn several(app: &mut App, dark: bool) {
