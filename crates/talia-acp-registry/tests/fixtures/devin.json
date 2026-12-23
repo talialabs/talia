@@ -1,0 +1,762 @@
+{
+ "updates": [
+  {
+   "params": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     }
+    }
+   }
+  },
+  {
+   "params": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     },
+     "_meta": null
+    }
+   },
+   "becomes": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     },
+     "_meta": null
+    }
+   }
+  },
+  {
+   "params": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     },
+     "_meta": []
+    }
+   },
+   "becomes": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     },
+     "_meta": []
+    }
+   }
+  },
+  {
+   "params": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     },
+     "_meta": {
+      "cognition.ai/subagent_context": {
+       "parentAgentId": "root"
+      }
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     },
+     "_meta": {
+      "cognition.ai/subagent_context": {
+       "parentAgentId": "root"
+      }
+     }
+    }
+   }
+  },
+  {
+   "params": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     },
+     "_meta": {
+      "cognition.ai/subagent_context": {
+       "parentAgentId": "child"
+      }
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "child",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     },
+     "_meta": {
+      "cognition.ai/subagent_context": {
+       "parentAgentId": "child"
+      }
+     }
+    }
+   }
+  },
+  {
+   "params": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     },
+     "_meta": {
+      "cognition.ai/subagent_context": {
+       "parentAgentId": ""
+      }
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     },
+     "_meta": {
+      "cognition.ai/subagent_context": {
+       "parentAgentId": ""
+      }
+     }
+    }
+   }
+  },
+  {
+   "params": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     },
+     "_meta": {
+      "cognition.ai/subagent_context": {
+       "parentAgentId": 7
+      }
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     },
+     "_meta": {
+      "cognition.ai/subagent_context": {
+       "parentAgentId": 7
+      }
+     }
+    }
+   }
+  },
+  {
+   "params": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     },
+     "_meta": {
+      "cognition.ai/subagent_context": "child"
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     },
+     "_meta": {
+      "cognition.ai/subagent_context": "child"
+     }
+    }
+   }
+  },
+  {
+   "params": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     },
+     "_meta": {
+      "cognition.ai/streamingMessageId": "m1"
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     },
+     "_meta": {
+      "cognition.ai/streamingMessageId": "m1"
+     },
+     "messageId": "m1"
+    }
+   }
+  },
+  {
+   "params": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_thought_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     },
+     "_meta": {
+      "cognition.ai/streamingMessageId": "m1"
+     },
+     "messageId": "own"
+    }
+   },
+   "becomes": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_thought_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     },
+     "_meta": {
+      "cognition.ai/streamingMessageId": "m1"
+     },
+     "messageId": "m1"
+    }
+   }
+  },
+  {
+   "params": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "user_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     },
+     "_meta": {
+      "cognition.ai/streamingMessageId": "m1"
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "user_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     },
+     "_meta": {
+      "cognition.ai/streamingMessageId": "m1"
+     }
+    }
+   }
+  },
+  {
+   "params": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     },
+     "_meta": {
+      "cognition.ai/streamingMessageId": 4
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     },
+     "_meta": {
+      "cognition.ai/streamingMessageId": 4
+     }
+    }
+   }
+  },
+  {
+   "params": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     },
+     "_meta": {
+      "cognition.ai/streamingMessageId": "m2",
+      "cognition.ai/subagent_context": {
+       "parentAgentId": "child"
+      }
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "child",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "word"
+     },
+     "_meta": {
+      "cognition.ai/streamingMessageId": "m2",
+      "cognition.ai/subagent_context": {
+       "parentAgentId": "child"
+      }
+     },
+     "messageId": "m2"
+    }
+   }
+  },
+  {
+   "params": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "c",
+     "title": "Tool",
+     "_meta": {
+      "cognition.ai/subagent_context": {
+       "parentAgentId": "child"
+      }
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "child",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "c",
+     "title": "Tool",
+     "_meta": {
+      "cognition.ai/subagent_context": {
+       "parentAgentId": "child"
+      }
+     }
+    }
+   }
+  },
+  {
+   "params": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "plan",
+     "entries": [],
+     "_meta": {
+      "cognition.ai/subagent_context": {
+       "parentAgentId": "child"
+      },
+      "cognition.ai/streamingMessageId": "m3"
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "child",
+    "update": {
+     "sessionUpdate": "plan",
+     "entries": [],
+     "_meta": {
+      "cognition.ai/subagent_context": {
+       "parentAgentId": "child"
+      },
+      "cognition.ai/streamingMessageId": "m3"
+     }
+    }
+   }
+  }
+ ],
+ "titles": [
+  {
+   "title": null,
+   "meta": null,
+   "becomes": null
+  },
+  {
+   "title": null,
+   "meta": {
+    "cognition.ai/inferenceToolName": "exec"
+   },
+   "becomes": "exec"
+  },
+  {
+   "title": null,
+   "meta": {
+    "cognition.ai/inferenceToolName": 3
+   },
+   "becomes": null
+  },
+  {
+   "title": "",
+   "meta": null,
+   "becomes": ""
+  },
+  {
+   "title": "",
+   "meta": {
+    "cognition.ai/inferenceToolName": "exec"
+   },
+   "becomes": "exec"
+  },
+  {
+   "title": "",
+   "meta": {
+    "cognition.ai/inferenceToolName": 3
+   },
+   "becomes": ""
+  },
+  {
+   "title": "Tool",
+   "meta": null,
+   "becomes": "Tool"
+  },
+  {
+   "title": "Tool",
+   "meta": {
+    "cognition.ai/inferenceToolName": "exec"
+   },
+   "becomes": "exec"
+  },
+  {
+   "title": "Tool",
+   "meta": {
+    "cognition.ai/inferenceToolName": 3
+   },
+   "becomes": "Tool"
+  },
+  {
+   "title": "tool",
+   "meta": null,
+   "becomes": "tool"
+  },
+  {
+   "title": "tool",
+   "meta": {
+    "cognition.ai/inferenceToolName": "exec"
+   },
+   "becomes": "tool"
+  },
+  {
+   "title": "tool",
+   "meta": {
+    "cognition.ai/inferenceToolName": 3
+   },
+   "becomes": "tool"
+  },
+  {
+   "title": "Read a file",
+   "meta": null,
+   "becomes": "Read a file"
+  },
+  {
+   "title": "Read a file",
+   "meta": {
+    "cognition.ai/inferenceToolName": "exec"
+   },
+   "becomes": "Read a file"
+  },
+  {
+   "title": "Read a file",
+   "meta": {
+    "cognition.ai/inferenceToolName": 3
+   },
+   "becomes": "Read a file"
+  }
+ ],
+ "calls": [
+  {
+   "meta": null,
+   "report": null
+  },
+  {
+   "meta": {},
+   "report": null
+  },
+  {
+   "meta": {
+    "cognition.ai/subagent_started": {}
+   },
+   "report": null
+  },
+  {
+   "meta": {
+    "cognition.ai/subagent_started": "child"
+   },
+   "report": null
+  },
+  {
+   "meta": {
+    "cognition.ai/subagent_started": {
+     "agentId": "child"
+    }
+   },
+   "report": {
+    "nativeTaskId": "child",
+    "childSessionId": "child",
+    "prompt": "",
+    "title": null,
+    "model": null,
+    "status": "running",
+    "result": null
+   }
+  },
+  {
+   "meta": {
+    "cognition.ai/subagent_started": {
+     "agentId": "child",
+     "title": "Look",
+     "task": "Look.",
+     "model": "SWE",
+     "depth": 1
+    }
+   },
+   "report": {
+    "nativeTaskId": "child",
+    "childSessionId": "child",
+    "prompt": "Look.",
+    "title": "Look",
+    "model": "SWE",
+    "status": "running",
+    "result": null
+   }
+  },
+  {
+   "meta": {
+    "cognition.ai/subagent_started": {
+     "agentId": "child",
+     "title": 1,
+     "task": 2,
+     "model": 3
+    }
+   },
+   "report": {
+    "nativeTaskId": "child",
+    "childSessionId": "child",
+    "prompt": "",
+    "title": null,
+    "model": null,
+    "status": "running",
+    "result": null
+   }
+  },
+  {
+   "meta": {
+    "cognition.ai/subagent_completed": {
+     "agentId": "child"
+    }
+   },
+   "report": {
+    "nativeTaskId": "child",
+    "childSessionId": "child",
+    "prompt": "",
+    "title": null,
+    "model": null,
+    "status": "completed",
+    "result": null
+   }
+  },
+  {
+   "meta": {
+    "cognition.ai/subagent_completed": {
+     "agentId": "child",
+     "success": true,
+     "summary": "Seen."
+    }
+   },
+   "report": {
+    "nativeTaskId": "child",
+    "childSessionId": "child",
+    "prompt": "",
+    "title": null,
+    "model": null,
+    "status": "completed",
+    "result": "Seen."
+   }
+  },
+  {
+   "meta": {
+    "cognition.ai/subagent_completed": {
+     "agentId": "child",
+     "success": false,
+     "summary": "Lost."
+    }
+   },
+   "report": {
+    "nativeTaskId": "child",
+    "childSessionId": "child",
+    "prompt": "",
+    "title": null,
+    "model": null,
+    "status": "failed",
+    "result": "Lost."
+   }
+  },
+  {
+   "meta": {
+    "cognition.ai/subagent_completed": {
+     "agentId": "child",
+     "success": 0,
+     "summary": 5
+    }
+   },
+   "report": {
+    "nativeTaskId": "child",
+    "childSessionId": "child",
+    "prompt": "",
+    "title": null,
+    "model": null,
+    "status": "completed",
+    "result": null
+   }
+  },
+  {
+   "meta": {
+    "cognition.ai/subagent_completed": {
+     "success": true
+    }
+   },
+   "report": null
+  },
+  {
+   "meta": {
+    "cognition.ai/subagent_started": {
+     "agentId": "a",
+     "title": "A",
+     "task": "Do."
+    },
+    "cognition.ai/subagent_completed": {
+     "agentId": "b"
+    }
+   },
+   "report": {
+    "nativeTaskId": "b",
+    "childSessionId": "b",
+    "prompt": "Do.",
+    "title": "A",
+    "model": null,
+    "status": "completed",
+    "result": null
+   }
+  },
+  {
+   "meta": {
+    "cognition.ai/subagent_started": {
+     "agentId": "a",
+     "title": "A",
+     "task": "Do."
+    },
+    "cognition.ai/subagent_completed": {}
+   },
+   "report": null
+  }
+ ],
+ "skills": [
+  "review",
+  "deploy:prod"
+ ],
+ "texts": [
+  {
+   "text": "$review this",
+   "becomes": "/review this"
+  },
+  {
+   "text": "please $review, then $deploy:prod.",
+   "becomes": "please /review, then /deploy:prod."
+  },
+  {
+   "text": "$other and $review",
+   "becomes": "$other and /review"
+  },
+  {
+   "text": "costs $20 or a$review",
+   "becomes": "costs $20 or a$review"
+  },
+  {
+   "text": "**$review** (€review)",
+   "becomes": "**/review** (€review)"
+  },
+  {
+   "text": "/review",
+   "becomes": "/review"
+  },
+  {
+   "text": "$review$review",
+   "becomes": "$review$review"
+  },
+  {
+   "text": "$Review",
+   "becomes": "$Review"
+  },
+  {
+   "text": "",
+   "becomes": ""
+  }
+ ]
+}

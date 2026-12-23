@@ -517,16 +517,42 @@ When the lookup of a branch's pull request fails, storage clean-up shows why in 
 `src/hosted/{login,api,http,cli,token,forge}.rs`, shared with talia-issues: `Logins` finds the token,
 `Api::request` sends it to the forge's own hosts only. `ApiError` carries the reason.
 
-## TanStack Source: pull request pages and publishing
+## GitCafe's pages (`gitcafe.rs`, `gitcafe_json.rs`, `gitcafe_page.rs`, `gitcafe_write.rs`)
 
-`src/tanstack{,_json,_listing,_page,_write,_repository}.rs`, `branch/tanstack.rs` and
+Exists: the list with its filters and pages, preview, summary, detail with checks, the stack, the
+conversation, the diff (whole; a commit's is refused as upstream refuses it), file contents, linked
+pull requests' refresh and the agents' read tools, and comment, reply to a thread, resolve.
+Expectations: `tests/upstream/gitcafe.mjs`, checked by `tests/it/gitcafe.rs` against a stand-in for
+the network. No real host was asked.
+
+- Capabilities name only what is built: no actions, merge methods, verdicts, inline comments,
+  reviewers, labels, reactions or edits yet, where upstream's provider has them.
+- Upstream reads no checks alone for this host: `pullRequests.checks` answers null and the watch does
+  not poll running checks.
+- No viewed ticks (upstream's provider has none). A linked pull request's stack is not synced.
+- Missing: publishing (`createRepository`) and discovery's account name, a branch's own pull
+  request, one opened as a thread ("Check out" says so), acting (merge, review, close and the rest),
+  `ci_logs` and `ci_rerun`, and the label and author menus, though the filters work.
+- A host that answers "too many requests" is not left alone afterwards, as upstream leaves it.
+
+## TanStack Source: pull request pages, acting and publishing
+
+`src/tanstack{,_json,_listing,_page,_write,_logs,_repository}.rs`, `branch/tanstack.rs` and
 `discovery/tanstack.rs`, over `Api`. Built: the list, preview, summary, detail with its checks,
-stack, activity, diff, file contents, comment, reply, resolve, the pull request of a branch,
-checking one out as a thread, repository lookups, publishing and the account name. Reads and
-answers are compared with upstream's provider under Node against a stand-in
-(`tests/upstream/tanstack.mjs`); no real host was asked. The `branches` cases recorded there are
-not yet replayed.
+stack, activity, diff, file contents; comment, line comments, reply, resolve and review; merge
+and squash, close and reopen, draft and ready, updating the branch, auto-merge, revert; editing
+the title, body and comments; asking for review by username; labels; checks' logs and re-runs;
+the pull request of a branch, checking one out as a thread, repository lookups, publishing and
+the account name. Reads, answers and writes are compared with upstream's provider under Node
+against a stand-in (`tests/upstream/tanstack.mjs`); no real host was asked. The `branches`
+cases recorded there are not yet replayed.
 
-Missing beside upstream: acting (review, merge, close, reopen, drafts, edit, reviewers, labels,
-checks' logs and reruns), the live stream of a pull request's changes, the private media proxy,
-the host-wide pause after a rate limit, and a private pull request from a branch.
+A merge lands every layer below on its own, so the agents' `stack` merge is sent as a plain one
+(`mergeLandsStack`). Unlike upstream: a range that runs backwards on one side of the diff is
+refused, not shortened; a write with no answer or a 5xx says that it may have been done; a label
+already off is not a failure, and a half-done removal names what stayed; a re-run that fails
+after another started is told per check.
+
+Missing beside upstream: the live stream of a pull request's changes, the private media proxy,
+the host-wide pause after a rate limit, and a private pull request from a branch. A review's
+verdict carries no commit in the host's API, so the head is only checked just before it.

@@ -107,6 +107,11 @@ impl Cache {
         news
     }
 
+    /// The skills the agent listed last.
+    pub fn skills(&self) -> &[Value] {
+        self.commands.as_ref().map_or(&[], |(_, skills)| skills)
+    }
+
     pub fn heard_commands(&mut self, commands: (Vec<Value>, Vec<Value>)) -> bool {
         let news = self.commands.as_ref() != Some(&commands);
         self.commands = Some(commands);

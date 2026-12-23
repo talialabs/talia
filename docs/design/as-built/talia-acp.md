@@ -119,11 +119,13 @@ shown.
 
 - Of work after the prompt, what only other agents than `agy` have: monitors and
   background tasks named by the agent.
-- **Subagents**: what one says and calls in its own session is read in its thread
-  only while a turn that knows it runs (a child session of version 2 also between turns,
-  once a turn has claimed it). Of an agent of version 1, what arrives before the call that
-  names it is dropped. Missing:
-  - Devin (`extractDevinSubagentUpdate`).
+- **Subagents**: what one says and calls in its own session is read in its thread,
+  also after the turn it began in (`child_update`; the child sessions of version 2 have
+  `children.rs`). Of an agent of version 1, what arrives before the call that names it is
+  dropped, and such a subagent alone is not background work: the thread shows as idle
+  while it goes on, as upstream. Missing:
+  - A child session of version 2 that starts a subagent by a call of its own: the call
+    is shown, no subagent is made of it (`child_frame`).
   - Kiro's subagents go idle at the end of a turn, where upstream leaves them
     running.
   - Talia's ingestion does not unsettle a settled subagent thread whose work is
@@ -173,8 +175,7 @@ anything else reads the call.)
   On macOS a process outside the group is found and killed, but without the five seconds
   (`marked()` needs `/proc`). Where `watch.rs` gives an agent up by itself (`runtime.kill()`),
   its terminals are not ended; only Antigravity gets there today, which has none. Terminals
-  are not in the memory scope of the agent. A terminal shown inside a subagent's call is
-  not resolved.
+  are not in the memory scope of the agent.
 - Between turns the last turn's mode holds, so in a mode that asks only a session's
   "always" lets a command run.
 
