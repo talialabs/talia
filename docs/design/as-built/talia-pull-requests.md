@@ -444,3 +444,8 @@ When the lookup of a branch's pull request fails, storage clean-up shows why in 
 
 - Publishing: Azure DevOps (`az repos create`, which needs a say on which organisation and
   project it goes to) and Cursor Origin (`OriginSourceControlProvider.ts`).
+
+## GitCafe and TanStack Source: login and requests
+
+`src/hosted/{login,api,http,cli,token,forge}.rs`, shared with talia-issues: `Logins` finds the token,
+`Api::request` sends it to the forge's own hosts only. `ApiError` carries the reason.

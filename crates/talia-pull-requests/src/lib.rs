@@ -83,6 +83,10 @@ pub use discovery::{Claims, Discovery};
 pub use feature::{GitHubClient, PullRequestsFeature};
 pub use forgejo::{ForgejoCli, ForgejoError, Reply as ForgejoReply, Target as ForgejoTarget};
 pub use guides::project_for_repository;
+pub use hosted::{
+    Api, ApiError, Call, Failure, Forge, HostReason, Http, HttpRequest, HttpResponse,
+    LoginSettings, Logins, Network, Output, Processes, Token, Tools, Unreachable,
+};
 pub use kept::Kept;
 pub use link_subjects::LinkReader;
 pub use linked::linked_threads;

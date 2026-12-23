@@ -1,9 +1,22 @@
 //! Repositories of the forges beside GitHub, as "Add project" looks them up
 //! (upstream `getRepositoryCloneUrls` of each provider's driver).
 
+mod api;
 mod azure;
 pub(crate) mod bitbucket;
+mod cli;
+mod forge;
 mod gitlab;
+mod http;
+mod login;
+mod token;
+
+pub use api::{Api, ApiError};
+pub use cli::{Call, Failure, Output, Processes, Tools};
+pub use forge::{Forge, Reason as HostReason};
+pub use http::{Http, HttpRequest, HttpResponse, Network, Unreachable};
+pub use login::{LoginSettings, Logins};
+pub use token::Token;
 
 use std::collections::HashMap;
 use std::path::Path;
