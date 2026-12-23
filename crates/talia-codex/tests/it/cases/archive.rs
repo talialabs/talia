@@ -67,11 +67,8 @@ async fn an_archived_thread_is_taken_out_once() {
         // It is out of the archive though the resume failed.
         if second.is_some() {
             assert!(!play.runtime.is_thread_archived(&play.thread));
-            let (archived, served) = archives(&mut play, |method, _| {
-                assert_ne!(method, "thread/list");
-                Ok(json!({}))
-            })
-            .await;
+            // It is loaded no more, so Codex is asked whether it has it there.
+            let (archived, served) = archives(&mut play, |_, _| Ok(json!({ "data": [] }))).await;
             archived.unwrap();
             assert_eq!(asked(&served, "thread/archive").len(), 1);
         }
