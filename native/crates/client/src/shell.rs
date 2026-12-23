@@ -155,8 +155,6 @@ pub struct ThreadRow {
     pub section: Section,
     /// The newest thing the user or a run did (`resolveThreadActivityTimestamp`).
     pub at: Millis,
-    /// When it was made, or last taken out of the settled (`activeThreadAnchorTimestampMs`).
-    pub made: Millis,
     /// When the running turn began.
     pub since: Option<Millis>,
     pub marks: Watermarks,
@@ -211,6 +209,9 @@ pub struct ThreadRow {
     pub(crate) active_key: Option<String>,
     /// What the Active list sorts it by (`order.rs`), smallest first.
     active_sort: String,
+    /// The same without a Working section (`activeThreadSortKey`): where the user put it, and
+    /// else when it was made or last taken out of the settled (`activeThreadAnchorTimestampMs`).
+    made_sort: String,
 }
 
 impl ThreadRow {
@@ -245,7 +246,6 @@ impl ThreadRow {
             error: None,
             section: Section::of(state, false, false),
             at,
-            made: at,
             since: (state == ThreadState::Working).then_some(at),
             marks: Watermarks::default(),
             used: Used::default(),
@@ -273,6 +273,7 @@ impl ThreadRow {
             order: at,
             active_key: None,
             active_sort: order::implied(at),
+            made_sort: order::implied(at),
         }
     }
 
@@ -398,15 +399,18 @@ fn due(row: &ThreadRow, now: Millis) -> bool {
 }
 
 /// The list as the web app has it with its Working section switched off
-/// (`sidebarWorkingShelfEnabled`): what runs is in it, and it goes by when each thread was made or
-/// taken back, not by what came back last. `rows`: the list's and the section's, in that order.
+/// (`sidebarWorkingShelfEnabled`): what runs is in it, and it goes by where the user put a thread or
+/// else when it was made or taken back, not by what came back last. `rows`: the list's and the
+/// section's, in that order.
 #[must_use]
 pub fn without_shelf<Row: AsRef<ThreadRow>>(mut rows: Vec<Row>) -> Vec<Row> {
     // Stable: the pinned keep their own order.
-    rows.sort_by_key(|row| {
-        let row = row.as_ref();
-        let made = if row.pinned { 0 } else { row.made };
-        (!row.pinned, std::cmp::Reverse(made))
+    rows.sort_by(|a, b| {
+        let (a, b) = (a.as_ref(), b.as_ref());
+        match (a.pinned, b.pinned) {
+            (false, false) => (&a.made_sort, &a.id).cmp(&(&b.made_sort, &b.id)),
+            (a, b) => b.cmp(&a),
+        }
     });
     rows
 }
@@ -604,6 +608,10 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         optional(thread.active_order_at.as_ref()),
         returned,
     );
+    let made = created
+        .max(optional(thread.unsettled_at.as_ref()))
+        .unwrap_or_default();
+    let made_sort = active_key.clone().unwrap_or_else(|| order::implied(made));
     // `sortInboxThreadsByReturn`, `sortWorkingThreadsBySend` and `sortSettledThreads`.
     let order = match awake {
         _ if pinned => created.unwrap_or_default(),
@@ -684,9 +692,6 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         error: thread.last_error.clone().filter(|error| !error.is_empty()),
         section,
         at,
-        made: created
-            .max(optional(thread.unsettled_at.as_ref()))
-            .unwrap_or_default(),
         since: (awake == Section::Working)
             .then(|| started.or(requested))
             .flatten(),
@@ -720,6 +725,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         order,
         active_key,
         active_sort,
+        made_sort,
         snooze,
         may_be_snoozed: snooze::may_be_snoozed(thread),
         unadopted: snooze::unadopted(thread),
@@ -1305,7 +1311,8 @@ mod tests {
     fn without_the_working_section_threads_go_by_when_they_were_made() {
         let row = |id: &str, made: Millis, pinned: bool| {
             let mut row = ThreadRow::sample(id, id, "p", ThreadState::Idle, 0);
-            (row.made, row.pinned) = (made, pinned);
+            row.pinned = pinned;
+            row.made_sort = order::implied(made);
             Arc::new(row)
         };
         let listed = without_shelf(vec![
@@ -1315,6 +1322,12 @@ mod tests {
         ]);
         let ids: Vec<&str> = listed.iter().map(|row| row.id.as_str()).collect();
         assert_eq!(ids, ["kept", "working", "old"]);
+
+        // One the user put above another has the key of that place.
+        let mut placed = ThreadRow::clone(&row("placed", 1, false));
+        placed.made_sort = "0a".to_owned();
+        let listed = without_shelf(vec![row("working", 3, false), Arc::new(placed)]);
+        assert_eq!(listed[0].id, "placed");
     }
 
     #[test]

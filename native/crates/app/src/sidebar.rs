@@ -320,8 +320,10 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                 let held = { main.row_menu() }
                     .is_some_and(|(row, _, menu)| menu.only_times && row.id == thread.id);
                 let draft = main.unsent_mark(&thread.id);
-                // Only the pinned and active rows are arranged.
-                let active = thread.section == Section::Active;
+                // Only the pinned and active rows are arranged, and only where they stand alone:
+                // a place is worked out from the rows beside it.
+                let active = thread.section == Section::Active
+                    && (app.main()).is_some_and(|main| main.device().on("sidebarWorkingShelfEnabled"));
                 let (lifted, line) = if active {
                     app.dragged(server, &thread.id, index)
                 } else {
