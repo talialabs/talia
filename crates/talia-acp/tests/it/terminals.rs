@@ -289,3 +289,32 @@ async fn a_tool_call_shows_what_its_terminal_wrote() {
     assert_eq!(resolve_embedded(&mut others, &terminals), Some(Vec::new()));
     assert_eq!(others["update"]["content"][1], text("[terminal t3-term-1]"));
 }
+
+/// What a command that ended well left running on purpose, in a session of its
+/// own (a server, `tmux`, `gpg-agent`), is not the terminal's any more.
+/// Upstream signals the process group only, and `release` leaves it alone:
+/// `tests/oracle/terminals-detached.mjs` shows it.
+#[tokio::test]
+async fn a_server_that_detached_itself_outlives_the_release_of_its_terminal() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("pid");
+    let command = format!(
+        "setsid sh -c 'echo $$ > {0}; exec sleep 60' >/dev/null 2>&1 </dev/null & \
+            while ! [ -s {0} ]; do sleep 0.05; done; echo ready",
+        file.display()
+    );
+    let (terminals, clock) = usual();
+    let (id, _) = started(&terminals, &command).await;
+    let ended = pass(&clock, terminals.wait_for_exit(&id)).await.unwrap();
+    assert_eq!(json!(ended)["exitCode"], 0);
+    let pid = std::fs::read_to_string(&file).unwrap();
+    let pid = pid.trim();
+    assert!(alive(pid));
+    pass(&clock, terminals.release(&id)).await.unwrap();
+    let outlived = alive(pid);
+    if outlived {
+        let pid = rustix::process::Pid::from_raw(pid.parse().unwrap()).unwrap();
+        let _ = rustix::process::kill_process(pid, rustix::process::Signal::KILL);
+    }
+    assert!(outlived, "the server was ended with the terminal");
+}
