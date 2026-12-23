@@ -167,6 +167,7 @@ async fn stand_in(tls: TlsAcceptor) -> (String, Host) {
 }
 
 /// A root, written to `file`, and a server for `api.github.com` under it.
+#[expect(deprecated, reason = "ring has no post-quantum algorithms")]
 fn certificate(file: &Path) -> TlsAcceptor {
     let since_1970 = SystemTime::now().duration_since(UNIX_EPOCH);
     let now = date_time_ymd(1970, 1, 1) + since_1970.expect("a time");
