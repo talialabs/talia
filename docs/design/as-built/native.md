@@ -338,18 +338,28 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   not switched off for a session without the right to write: the server's refusal
   is shown. A worktree made this way runs the project's setup script, and the
   server only logs a script that did not start.
-- Not built, each with its web file under `apps/web/src/`: a new project
-  (`hooks/useNewProject.ts`, `projects.createNew`); a GitHub or GitLab repository
-  found by search and cloned (`CommandPalette.tsx`, `sourceControl.lookupRepository`,
-  `sourceControl.cloneRepository`; the clone's banner exists); the
-  repositories of a project of several (`hooks/useWorktreeRepositoryChoices.ts`,
+- "Add project…" under the list of projects, and in the dialog that adds one: a new
+  project from a name (`projects.createNew`, with a private repository on a code
+  host if switched on), and a repository of a code host looked up
+  (`sourceControl.lookupRepository`) and then cloned through the dialog's
+  destination step (`projectClone.start`, as the web app does). The two forms hold
+  no word of where they were opened from (`Main::open_new_project`,
+  `Main::open_lookup`). `client/src/starts/projects.rs` (checked against the web
+  app's code by `tests/upstream/new_project.mjs`), `app/src/app/starts/create.rs`,
+  `starts_view/create.rs`. Not as the web app has it: its ghq folder layout for a
+  looked-up repository is not read, the Git URL step does not take a pasted page
+  address or `owner/repo`, and after a publish nothing suggests giving the host's
+  app access.
+- Not built, each with its web file under `apps/web/src/`: the repositories of a
+  project of several (`hooks/useWorktreeRepositoryChoices.ts`,
   `workspace.listFolders`); the keyboard command `chat.newWithoutProject`.
 - Not built and needing a reviewer of its own, because it decides which commands
   run on the machine: approving a project's worktree commands
   (`WorktreeLayoutApprovalDialogHost.tsx`, `worktreeLayoutApproval.ts`,
-  `workspace.layoutCommands`, `workspace.approveLayoutCommands`). What a launch
-  from this app does meanwhile in a project with unapproved commands has not been
-  tried.
+  `workspace.layoutCommands`, `workspace.approveLayoutCommands`). Read from the
+  server's code and not tried: a start into a new worktree of a project whose
+  command is not approved is refused, and the refusal says to approve it in the
+  web or desktop app.
 - The settings page "Projects" (row 73, area `project_setup`) is not begun: its
   files are empty and `NOT_BUILT` hides it.
 - For tests: the folder of `Home::new()` is not a git repository until the test
@@ -578,10 +588,26 @@ is the state, `tabs_view.rs` the strip, the new tab and the menu.
 - The client follows several threads: `Action::OnScreen(threads)` (sent only while
   there is more than one pane), answered in `View::beside` by id; `DetailsOf` and
   `LoadOlderOf` name the thread.
-- Not built: any way for a person to make a second pane, dragging, "Split right" and the other entries of
-  the menu that need a second pane, several selected tabs, surfaces (diff, terminal, file, browser) and pages as
+- Not built: dragging a tab, sizes changed by hand (J6), several selected tabs, "Copy
+  link" and the like in the menu, surfaces (diff, terminal, file, browser) and pages as
   tabs, the launcher's rows for them, "No project" in the launcher, the parent's
   back link.
+
+Side by side. `lib.rs` `panes()` draws `Main::pane_columns()` (columns with their
+shares, panes with theirs) with a gap of 4 on each side of a border; `tabs_view::strip`
+is drawn for each pane, `top` says which of them has the window's corner.
+
+- "Split right", "Split down" and "Move to a new column" in a tab's menu, and the keys
+  `layout.splitRight`, `layout.splitDown` and `layout.focusLeft` and so on. The keys open
+  a new tab in a pane of its own; the menu's entries move the tab there, or do as the keys
+  if it is the only one of its pane.
+- A pane gets the keyboard from any press in it (`claims`), before the press does its
+  work. An answer or a stream in a pane never takes the keyboard.
+- The things that `tx` names are named by pane: `Main::scroll_key()`, `keyboard_key()`
+  and `composer::focus(main, tx)`. Do not write `tx.focus("message")`.
+- The details card is there only while one pane is; side by side the message field shows
+  what it has. In a pane narrower than 500 (`NARROW`) the choices under the field are
+  signs without words.
 
 Panes (`app/src/app/pane.rs`, `app/src/pane_view.rs`). `Main` holds the panes of the
 shown workspace and derefs to the one that is worked for, so `main.draft` is that
@@ -590,7 +616,7 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `right`, `terminal`
 `drafts`), because no thread is ever in two panes.
 
 - Which panes there are follows from the layout (`sync_panes`); nothing else makes or
-  closes one. `Main::open_beside` makes a second one.
+  closes one.
 - Another pane is worked for only within `in_pane`, `with_pane` (to look) and
   `App::enter_pane`, all of which go back. What is for every pane goes through
   `each_pane`. Whoever changes something for a thread asks `pane_of(thread)` first.
@@ -614,8 +640,6 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `right`, `terminal`
   keyboard only. A question that waits for a second press ends when the keyboard leaves
   (`lose_keyboard`). In a second pane's panel the virtual rows of `diff_tree`,
   `file_view` and `browse_view` and the menu of `diff_panel` will need their pane.
-- The keys `timeline` and `message`, which `tx.scroll_*` and `tx.focus` name, are the
-  same in every pane still.
 - An edit of a queued message that is not saved is lost when its pane closes; the
   message itself stays in the queue.
 
@@ -729,6 +753,36 @@ the update check), "Copy Image" on a picture that waits in the message field.
 - In a headless test a typed letter is in the field only after the next frame
   (`settle`). `tests/it/file_tools.rs` has the editing on a real server.
 
+## Opening from outside (row 69, slice 1)
+
+- One app runs: who holds `running.lock` in the app's folder takes requests from
+  `running.sock` beside it (0700 folder, 0600 socket, one line of JSON each way, 64 KiB
+  and 5 s at most). The lock, not an unanswered socket, decides whether a socket was left
+  behind, and it is kept where no socket can be. `client/src/outside/socket.rs`.
+- `ok` means the window's thread took the request. After 10 s without, the second start
+  fails with words and the request is dropped. Beside an app that quits, it starts.
+- `talia-native <folder | file.html | link>`: the folder's project (added if new, never
+  made on disk), the page in the thread's browser (else a new thread without a project,
+  with the panel beside it), or the thread. Links: the web app's forms only
+  (`client/tests/upstream/thread-links.mjs`); a paired server's link switches to it.
+  Anything that begins with `scheme:` is a link; a file so named is written `./a:b`.
+- Options: only those for pictures and scripts, which run alone; any other is refused.
+  Eight targets wait at most, one opened after the other, and no time counts while there
+  is no server.
+- A folder or a page goes only to a server whose data is on this machine: beside the
+  keybindings its configuration names lies its `environment-id` (`data_is_here`). If the
+  one shown is not, a paired server at a loopback or own address is switched to. One
+  paired by a name of this machine is not found that way while another is shown.
+- talia's server program has no `app` command, so nothing else speaks to this socket.
+  Upstream's `t3 app` sends `open-workspace` and expects the new thread's id in the
+  answer: a `talia app` would need both added here.
+- Missing: prompt links, pairing links, web links; taking `talia://` from the system
+  (`scripts/mac-app` would need `CFBundleURLTypes` and `CFBundleDocumentTypes`, the app
+  would need the system's open events, which a second start does not get on a Mac; Rune
+  has `on_open_url` and `on_open_files`; on Linux a `.desktop` file with
+  `MimeType=x-scheme-handler/talia;text/html`); unarchiving the project of an opened
+  folder; more than the first argument.
+
 ## Settings, and names in the tree
 
 - Row 25 so far (`app/src/app/settings.rs`, `settings_page.rs`, `client/src/settings.rs`): the page and the way back,
@@ -785,6 +839,36 @@ runs their logic.
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).
+
+## The server on this computer
+
+`client/src/first_run/`: the app uses the talia server of `~/.talia` that runs, or starts one
+(`talia serve --service`, which prints no pairing link), signs in with a link from `talia pair`
+(read from a pipe, over loopback) and starts it again when it ends (0.5 s doubled, five times,
+then "Try again"). It is looked after while no server is saved or one of the saved ones is this
+computer's (`local-server.json`). The program is `talia` beside the app's, else
+`~/.local/share/talia-app/talia`; without one nothing changes. Only a server the app started is
+stopped, also one left by an app that was killed. An installed service of that folder is waited
+for, never doubled. What the started server prints is in `local-server.log` (0600).
+
+What the review of this settled:
+
+- A removed "this computer" stays removed (`signed_in` in `local-server.json`); "Connect to this
+  computer" brings it back.
+- A sign-in made by itself takes nothing from the person: the screen of that server goes over to
+  the new connection as when it is paired by hand, a pairing screen with something on it stays,
+  and a server elsewhere with the same id is asked about before it is replaced.
+- Exit 78 (another still has the folder) is tried again soon, then every 2 s. A server that has
+  not answered for three minutes is spoken of and waited for, not killed (a long migration).
+- A record that gives no sign-in and is of no known server is doubted once: its process id and
+  port may be another's by now.
+- The pairing code goes only to an address that can be listened on here.
+- Left: with a Keychain or a held lock, a switch not answered yet can be followed by the choice
+  made before it, so the next start shows that server. Nothing is lost.
+
+The Mac bundle carries `talia` (`native.yml`, `release.yml`).
+
+Missing: the welcome (agents, projects, import).
 
 ## Going back to a message
 
