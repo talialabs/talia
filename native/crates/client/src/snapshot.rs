@@ -71,8 +71,8 @@ pub trait Desktop: std::fmt::Debug + Send + Sync {
     /// When nothing was taken.
     fn take(&self, ask: &Ask) -> Result<Taken, Failure>;
 
-    /// The picture, and what the window says where [`Ask::text`] asks for it and it could be
-    /// read.
+    /// The picture, the app's icon, and what the window says where [`Ask::text`] asks for it
+    /// and it could be read.
     ///
     /// # Errors
     /// When nothing was taken.
@@ -220,6 +220,16 @@ pub fn answer(desktop: &dyn Desktop, ask: &Ask, captured_at: &str) -> Result<Val
     }
 }
 
+/// The PNG of the app's icon in a picture's source.
+#[must_use]
+pub fn icon_png(source: &Value) -> Option<Vec<u8>> {
+    let url = source["appIconDataUrl"].as_str()?;
+    STANDARD.decode(url.strip_prefix(ICON)?).ok()
+}
+
+/// How an icon's data URL begins.
+const ICON: &str = "data:image/png;base64,";
+
 /// The picture of an answer, as it was taken: it is not yet brought to what the server takes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Shot {
@@ -268,7 +278,7 @@ fn run(program: &Path, args: &[&str], input: &str, limit: Duration) -> Result<St
             let mut text = Vec::new();
             if let Some(pipe) = pipe {
                 // Room for the elements of a large window.
-            pipe.take(16 << 20).read_to_end(&mut text).ok();
+                pipe.take(16 << 20).read_to_end(&mut text).ok();
             }
             String::from_utf8_lossy(&text).into_owned()
         })

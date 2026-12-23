@@ -320,11 +320,7 @@ fn what_is_read_of_a_window_is_what_upstream_reads() {
         if let Some(read) = &read {
             read.put(&mut ours);
         }
-        let ours = if ours == json!({}) {
-            Value::Null
-        } else {
-            ours
-        };
+        let ours = if ours == json!({}) { Value::Null } else { ours };
         assert_eq!(ours, case["expected"], "case {number}: {}", case["windows"]);
     }
     for case in kept["resized"].as_array().expect("resized") {
@@ -476,7 +472,10 @@ fn a_mac_reads_the_window_s_words_only_when_asked() {
                "x": 0.0, "y": 0.0, "width": 800.0, "height": 500.0})
     );
     let called = std::fs::read_to_string(folder.join("called")).expect("called");
-    assert!(!called.contains("Shopping"), "nothing in arguments: {called}");
+    assert!(
+        !called.contains("Shopping"),
+        "nothing in arguments: {called}"
+    );
 
     // Not asked for: nothing is read.
     std::fs::remove_file(folder.join("asked-text")).expect("remove");

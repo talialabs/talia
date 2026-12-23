@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use rune::{Color, El, ImageMenu, SurfaceFit, Tx, col, el, icon, row, text};
+use rune::{Color, El, ImageMenu, Pixels, SurfaceFit, Transition, Tx, col, el, icon, row, text};
 use serde_json::Value;
 use talia_native_client::attached::bytes;
 use talia_native_client::places::files::{File, Upload};
@@ -98,7 +98,11 @@ fn tile(look: &Look, main: &Main, thread: &str, index: usize, picture: &Picture)
                 main.detach(&in_thread, index);
             }
         });
-    el().key(format!("picture-{index}"))
+    // A snapshot just taken comes into its place (`starting:scale-95 starting:opacity-0`).
+    let source = picture.source.as_deref();
+    let arrives = source.is_some_and(|source| main.snapshot_arrives(source));
+    let tile = el()
+        .key(format!("picture-{index}"))
         .on_hover_change(move |app: &mut App, on: bool, _: &mut Tx| {
             if on && let Some(main) = app.main_mut() {
                 main.arm_attached(&of);
@@ -108,21 +112,30 @@ fn tile(look: &Look, main: &Main, thread: &str, index: usize, picture: &Picture)
         .label(picture.name.as_str())
         .size(width, height)
         .child(image.clip_rounded(8.0))
-        .children(picture.source.as_deref().map(details))
-        .child(remove)
+        .children(source.map(|source| details(source, main.snapshot_icon(source))))
+        .child(remove);
+    if arrives {
+        let from = Transition::scale(0.95);
+        tile.transition(Transition::asymmetric(from, Transition::none()))
+    } else {
+        tile
+    }
 }
 
 /// What a snapshot says about itself, which goes to the agent with it: the program's name and
 /// the window's title (`SnapShotAttachmentDetails`).
-fn details(source: &Value) -> El {
+fn details(source: &Value, icon: Option<Pixels>) -> El {
     let (app, title) = named(source);
     let letter: String = app.chars().take(1).flat_map(char::to_uppercase).collect();
-    let letter = el()
-        .size(28.0, 28.0)
-        .radius(6.0)
-        .center()
-        .fill(Color::WHITE.alpha(0.2))
-        .child(text(letter).font(TINY).color(Color::WHITE));
+    let mark = el().size(28.0, 28.0).radius(6.0).center();
+    let mark = match icon {
+        Some(pixels) => mark
+            .key("snap-shot-icon")
+            .pixels_fit(pixels, SurfaceFit::Fill),
+        None => mark
+            .fill(Color::WHITE.alpha(0.2))
+            .child(text(letter).font(TINY).color(Color::WHITE)),
+    };
     // Whether the window's text goes with it (`SnapShotContentsButton`).
     let kept = if accessibility_data(source).is_some() {
         "Accessibility data"
@@ -148,7 +161,7 @@ fn details(source: &Value) -> El {
         .items_center()
         .fill(Color::BLACK.alpha(0.7))
         .label(kept)
-        .child(letter)
+        .child(mark)
         .child(words)
 }
 

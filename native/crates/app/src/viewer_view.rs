@@ -2,9 +2,8 @@
 //! the picture with the zoom of a file's picture, and tiles of the others.
 
 use rune::{
-    ScrollSpec,
-    Color, CopyImageError, El, FileDialogOptions, Icon, Key, KeyEvent, SurfaceFit, Tx, col, el,
-    icon, row, text,
+    Color, CopyImageError, El, FileDialogOptions, Icon, Key, KeyEvent, ScrollSpec, SurfaceFit, Tx,
+    col, el, icon, row, text,
 };
 use talia_native_client::pictures::{self, Named};
 

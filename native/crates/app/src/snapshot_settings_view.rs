@@ -24,7 +24,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
         );
         return page.child(section(look, "Capture", vec![words]));
     };
-    if let Some(step) = app.snap.step {
+    if let Some(step) = app.snapshot_step() {
         return page.child(setup(look, app, step));
     }
     let on = choices.enabled;
@@ -64,21 +64,32 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
     if !on {
         return page;
     }
-    let mut feedback = vec![sound(look, &choices)];
+    let chosen = sound(look, &choices);
+    let mut feedback = vec![marked(look, main, "snap-shot-sound", chosen)];
     if desktop.can_flash() {
         let flash = choices.flash;
         let toggle = switch(look, flash)
             .key("snap-shot-flash")
             .label("Flash captured window")
             .on_press(move |app: &mut App| app.set_snapshot_flash(!flash));
-        feedback.push(setting(
+        let row = setting(
             look,
             "Flash captured window",
             "Show a gentle cue on the captured window.",
             None,
             vec![toggle],
-        ));
+        );
+        feedback.push(marked(look, main, "snap-shot-flash", row));
     }
+    let moving = choices.animations;
+    let toggle = switch(look, moving)
+        .key("snap-shot-animations")
+        .label("Animate snapshots")
+        .on_press(move |app: &mut App| app.set_snapshot_animations(!moving));
+    let title = "Animate snapshots";
+    let about = "Animate captured windows into your draft.";
+    let row = setting(look, title, about, None, vec![toggle]);
+    feedback.push(marked(look, main, "snap-shot-animations", row));
     page.child(section(look, "Feedback", feedback))
 }
 
@@ -317,7 +328,8 @@ fn permission(
     setting(look, title, about, None, vec![control])
 }
 
-fn allow(which: Permission) {
+fn allow(app: &mut App, which: Permission) {
+    app.keep_snapshot_setup();
     // The system asks once; after that only its settings change the answer.
     privacy::request(which, |_| {});
     privacy::open_privacy_settings(which).ok();
@@ -340,6 +352,11 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
             "Allow snapshots",
             "Allow each permission, then continue. macOS may ask you to restart talia.",
         ),
+        Step::Access if mac => (
+            "Allow snapshots",
+            "Test a snapshot of the current window. If macOS asks to bypass its window picker, \
+             choose Allow. The test image is discarded.",
+        ),
         Step::Access => (
             "Allow snapshots",
             "talia can capture the window you're using.",
@@ -356,7 +373,7 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
             "Capture the window you're using.",
             !may_not_look(app),
             "snap-shot-allow-screen",
-            |_| allow(Permission::ScreenRecording),
+            |app| allow(app, Permission::ScreenRecording),
         )
     };
     let accessibility = || {
@@ -370,7 +387,7 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
             },
             privacy::status(Permission::Accessibility).is_granted(),
             "snap-shot-allow-text",
-            |_| allow(Permission::Accessibility),
+            |app| allow(app, Permission::Accessibility),
         )
     };
     let middle = match step {
@@ -395,6 +412,16 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
     );
     let next = match step {
         Step::Access if waiting => None,
+        Step::Access if app.snapshot_testing() => {
+            Some(said(look, "Working…").key("snap-shot-testing"))
+        }
+        Step::Access if mac => Some(button(
+            look,
+            "snap-shot-continue",
+            "Test capture and continue",
+            ButtonVariant::Submit,
+            App::test_snapshot_capture,
+        )),
         Step::Access => Some(button(
             look,
             "snap-shot-continue",
@@ -446,6 +473,11 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
         .child(text(title).font(TITLE).color(look.text))
         .child(said(look, words))
         .children(middle.map(|middle| middle.key("snap-shot-step")))
+        .children(
+            app.snapshot_test_failure()
+                .filter(|_| step == Step::Access)
+                .map(|why| said(look, why).role("alert").key("snap-shot-test-failed")),
+        )
         .child(
             // Keyed, so that the buttons stay put when a step has something above them.
             row()

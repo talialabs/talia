@@ -3,22 +3,71 @@
 //!
 //! [`client::snapshot`]: talia_native_client::snapshot
 
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use serde_json::Value;
+
+use rune::Pixels;
 use rune::privacy::{self, Permission};
 use talia_native_client::client::Action;
 use talia_native_client::snapshot::{self, Ask, Desktop};
 
 use super::snapshot_settings::{self, Choices};
 
-use super::{App, Main, Notice};
+use super::{App, Main, Notice, conversation};
 
 const FAILED: &str = "Snapshot failed";
 
 const NO_TEXT: &str = "Allow Accessibility in System Settings to include the app's text.";
 
 const LATE: &str = "A snapshot arrived after you pressed send. Look at it, then send again.";
+
+/// The tile of a snapshot that has just come in moves into its place (`snapShotAnimations`).
+#[derive(Default)]
+pub(crate) struct Arrives {
+    /// When that picture was taken, which tells it from others.
+    taken: Option<String>,
+    /// The system asks for less motion.
+    still: Cell<bool>,
+    /// The apps' icons of the tiles, read once, by their data URL.
+    icons: RefCell<HashMap<String, Option<Pixels>>>,
+}
+
+impl Main {
+    /// Whether the tile of the picture this says of is to move in.
+    #[must_use]
+    pub fn snapshot_arrives(&self, source: &Value) -> bool {
+        let arrives = &self.settings.arrives;
+        !arrives.still.get()
+            && arrives.taken.is_some()
+            && arrives.taken.as_deref() == source["capturedAt"].as_str()
+    }
+
+    /// The icon a snapshot's source carries, ready to draw.
+    pub(crate) fn snapshot_icon(&self, source: &Value) -> Option<Pixels> {
+        let url = source["appIconDataUrl"].as_str()?;
+        let mut icons = self.settings.arrives.icons.borrow_mut();
+        let read = || {
+            let png = snapshot::icon_png(source)?;
+            let made = conversation::decode(&png, 64, 64)?;
+            Some(Pixels::from_rgba(made.size.0, made.size.1, made.rgba))
+        };
+        icons.entry(url.to_owned()).or_insert_with(read).clone()
+    }
+
+    /// What the system says of motion, before anything is drawn.
+    pub(crate) fn drawn_still(&self, still: bool) {
+        self.settings.arrives.still.set(still);
+    }
+
+    /// Another thread is shown: its tiles are where they are.
+    pub(super) fn arrived(&mut self) {
+        self.settings.arrives.taken = None;
+    }
+}
 
 impl App {
     /// Takes a picture for the thread in front; the answer comes when the system has taken it.
@@ -92,6 +141,7 @@ impl Main {
         let wanted = choices.text && desktop.can_read_text();
         let may = wanted && privacy::status(Permission::Accessibility).is_granted();
         let unread = wanted && !may;
+        let animate = choices.animations;
         let ask = Ask {
             folder: std::env::temp_dir(),
             id: self.new_id("window"),
@@ -107,7 +157,7 @@ impl Main {
             captured_at,
         };
         self.ask_client(action, move |main, answer| {
-            main.snapshot_taken(&thread, unread, answer);
+            main.snapshot_taken(&thread, unread, animate, answer);
         });
         true
     }
@@ -116,7 +166,8 @@ impl Main {
         &mut self,
         thread: &str,
         unread: bool,
-        answer: Result<serde_json::Value, talia_native_client::Refusal>,
+        animate: bool,
+        answer: Result<Value, talia_native_client::Refusal>,
     ) {
         let failed = match answer {
             Ok(answer) => snapshot::shot(&answer).ok_or_else(|| {
@@ -132,6 +183,8 @@ impl Main {
             Ok(shot) => {
                 // A message sent off before it came does not take it along unseen.
                 self.take_back_held(thread, LATE);
+                let taken = shot.source["capturedAt"].as_str().filter(|_| animate);
+                self.settings.arrives.taken = taken.map(str::to_owned);
                 let took = self.take_picture(thread, &shot.name, shot.png, Some(shot.source));
                 // The draft is behind Settings, where nothing of it shows.
                 if took && self.settings_page().is_some() {

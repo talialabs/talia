@@ -173,6 +173,9 @@ pub struct State {
     /// Why the SnapShot chord last recorded was not taken, while the one before it stands. It
     /// goes with the page.
     snapshot_refusal: Option<ShortcutError>,
+    /// The snapshot whose tile comes in moving (`app/snapshot.rs`).
+    pub(super) arrives: super::snapshot::Arrives,
+    pub(super) tries: super::snapshot_settings::Tries,
 }
 
 impl State {

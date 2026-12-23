@@ -87,7 +87,21 @@ function run(argv) {
     x: one.b.X, y: one.b.Y, width: one.b.Width, height: one.b.Height,
     alpha: one.alpha,
   }));
-  return JSON.stringify({ front: pid, windows });
+  // The app's icon, 64 pixels square; without it the picture has a letter.
+  let icon = "";
+  try {
+    const size = 64;
+    const rep = $.NSBitmapImageRep.alloc.initWithBitmapDataPlanesPixelsWidePixelsHighBitsPerSampleSamplesPerPixelHasAlphaIsPlanarColorSpaceNameBytesPerRowBitsPerPixel(
+      null, size, size, 8, 4, true, false, $.NSCalibratedRGBColorSpace, 0, 0);
+    $.NSGraphicsContext.saveGraphicsState;
+    $.NSGraphicsContext.setCurrentContext($.NSGraphicsContext.graphicsContextWithBitmapImageRep(rep));
+    app.icon.drawInRectFromRectOperationFraction(
+      $.NSMakeRect(0, 0, size, size), $.NSZeroRect, $.NSCompositingOperationSourceOver, 1);
+    $.NSGraphicsContext.restoreGraphicsState;
+    const png = rep.representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $({}));
+    icon = "data:image/png;base64," + ObjC.unwrap(png.base64EncodedStringWithOptions(0));
+  } catch (error) {}
+  return JSON.stringify({ front: pid, windows, icon });
 }
 "#;
 
@@ -102,6 +116,14 @@ pub struct Window {
     y: f64,
     width: f64,
     height: f64,
+}
+
+/// The app's icon from what the lookup printed, as the contract takes one.
+fn app_icon(printed: &str) -> Option<String> {
+    let seen: Value = serde_json::from_str(printed.trim()).ok()?;
+    let url = seen["icon"].as_str()?;
+    let png = url.starts_with("data:image/png;base64,") && url.len() <= 100_000;
+    png.then(|| url.to_owned())
 }
 
 /// The window to take from what the lookup printed: of the app in front, or, when that is `not`,
@@ -224,37 +246,37 @@ impl Desktop for Mac {
     }
 
     fn take(&self, ask: &Ask) -> Result<Taken, Failure> {
-        self.capture(ask).map(|(_, taken)| taken)
+        self.capture(ask).map(|(_, taken, _)| taken)
     }
 
     fn take_with_text(&self, ask: &Ask) -> Result<(Taken, Option<Context>), Failure> {
-        let (window, taken) = self.capture(ask)?;
-        let read = png_size(&taken.png)
-            .filter(|_| ask.text)
-            .and_then(|size| {
-                let title = window.title.trim();
-                let target = mac_text::Target {
-                    pid: window.pid,
-                    captured: Captured {
-                        title,
-                        source_title: &taken.window_title,
-                        bounds: Rect {
-                            x: window.x,
-                            y: window.y,
-                            width: window.width,
-                            height: window.height,
-                        },
-                        bundle: &window.bundle,
+        let (window, taken, icon) = self.capture(ask)?;
+        let read = png_size(&taken.png).filter(|_| ask.text).and_then(|size| {
+            let title = window.title.trim();
+            let target = mac_text::Target {
+                pid: window.pid,
+                captured: Captured {
+                    title,
+                    source_title: &taken.window_title,
+                    bounds: Rect {
+                        x: window.x,
+                        y: window.y,
+                        width: window.width,
+                        height: window.height,
                     },
-                };
-                mac_text::read(&self.osascript, &target, size)
-            });
-        Ok((taken, read))
+                    bundle: &window.bundle,
+                },
+            };
+            mac_text::read(&self.osascript, &target, size)
+        });
+        let mut context = read.unwrap_or_default();
+        context.icon = icon;
+        Ok((taken, Some(context)))
     }
 }
 
 impl Mac {
-    fn capture(&self, ask: &Ask) -> Result<(Window, Taken), Failure> {
+    fn capture(&self, ask: &Ask) -> Result<(Window, Taken, Option<String>), Failure> {
         let passed = ask.not_process.map(|pid| pid.to_string());
         let mut args = vec!["-l", "JavaScript", "-"];
         args.extend(passed.as_deref());
@@ -306,6 +328,6 @@ impl Mac {
             app_name: window.app.clone(),
             app_identifier: (!window.bundle.is_empty()).then(|| window.bundle.clone()),
         };
-        Ok((window, taken))
+        Ok((window, taken, app_icon(&printed)))
     }
 }

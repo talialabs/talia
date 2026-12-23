@@ -103,6 +103,7 @@ impl Main {
     /// The user has chosen a thread.
     pub(super) fn chose_thread(&mut self) {
         self.offline.picked = None;
+        self.arrived();
     }
 
     /// Before another view is drawn.

@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
 use talia_native::app::snapshot_settings::{
-    Bound, Choices, ENABLED, Hotkeys, INCLUDE_TEXT, SHORTCUT, Sound, Step,
+    Bound, Choices, ENABLED, Hotkeys, INCLUDE_TEXT, RESUME, SHORTCUT, Sound, Step, unfit,
 };
 use talia_native::{SIZE, host_with};
 use talia_native_client::send::Picture;
@@ -38,6 +38,7 @@ struct Stood {
     large: bool,
     /// The system can read a window's text.
     reads: bool,
+    icon: Option<String>,
 }
 
 impl Desktop for Stood {
@@ -88,7 +89,9 @@ impl Desktop for Stood {
             text: Some("oat milk".to_owned()),
             tree: Some(tree),
         });
-        Ok((taken, read))
+        let mut context = read.unwrap_or_default();
+        context.icon.clone_from(&self.icon);
+        Ok((taken, Some(context)))
     }
 }
 
@@ -807,7 +810,10 @@ fn the_elements_frames_follow_the_picture_made_smaller() {
     let size = snapshot::png_size(&picture.bytes).expect("a PNG");
     assert!(size.0 < 3000, "{size:?}");
     let tree = &source_of(&runtime)["accessibility"];
-    assert_eq!(tree["imageSize"], json!({"width": size.0, "height": size.1}));
+    assert_eq!(
+        tree["imageSize"],
+        json!({"width": size.0, "height": size.1})
+    );
     assert_eq!(tree["root"]["bounds"]["width"], size.0);
     privacy::clear_headless_state();
 }
@@ -846,4 +852,182 @@ fn switching_the_text_on_asks_for_accessibility() {
     page(&mut runtime);
     assert!(runtime.find("snap-shot-text").is_none());
     assert!(said(&runtime).contains("only provides a screenshot"));
+}
+
+#[test]
+fn a_snapshot_moves_into_the_draft_unless_that_or_motion_is_off() {
+    let moves = |runtime: &Runtime<App>| {
+        let source = source_of(runtime);
+        main_of(runtime).snapshot_arrives(&source)
+    };
+    let mut runtime = with(Stood::default());
+    choose(&mut runtime);
+    answered(&mut runtime);
+    settle(&mut runtime);
+    assert!(moves(&runtime));
+    // The system asks for less motion.
+    runtime.set_system_reduced_motion(true);
+    settle(&mut runtime);
+    runtime.update(|_, _| ());
+    assert!(!moves(&runtime));
+    runtime.set_system_reduced_motion(false);
+    settle(&mut runtime);
+    runtime.update(|_, _| ());
+    assert!(moves(&runtime));
+    // Seen from another thread and back, it is where it is.
+    let thread = main_of(&runtime).thread_id().expect("open").to_owned();
+    runtime.update(|app, _| app.main_mut().expect("main").open_thread("elsewhere"));
+    runtime.update(move |app, _| app.main_mut().expect("main").open_thread(&thread));
+    settle(&mut runtime);
+    assert!(!moves(&runtime));
+
+    let mut runtime = with(Stood::default());
+    page(&mut runtime);
+    press(&mut runtime, "snap-shot-animations");
+    assert!(!Choices::of(&runtime.state.snapshot_device()).animations);
+    runtime.update(|app, _| app.main_mut().expect("main").close_settings());
+    settle(&mut runtime);
+    choose(&mut runtime);
+    answered(&mut runtime);
+    assert!(!moves(&runtime));
+}
+
+/// Does what the client does with a capture, and says what was asked.
+fn tried(runtime: &mut Runtime<App>) -> Option<u32> {
+    let asked = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::SnapShot { ask, .. } => Some(ask.not_process),
+            _ => None,
+        });
+    answered(runtime);
+    runtime.update(|_, _| ());
+    asked.expect("a capture was asked for")
+}
+
+fn mac() -> Stood {
+    Stood {
+        asks_leave: true,
+        ..Stood::default()
+    }
+}
+
+#[test]
+fn a_mac_s_set_up_tries_a_capture_before_it_goes_on() {
+    privacy::set_headless_status(Permission::ScreenRecording, PermissionStatus::Granted);
+    let mut runtime = with(Stood {
+        fails: Some(|| Failure::NoWindow),
+        ..mac()
+    });
+    let keys = keyed(&mut runtime);
+    page(&mut runtime);
+    runtime.update(|app, _| app.open_snapshot_setup(Step::Access, true));
+    press(&mut runtime, "snap-shot-continue");
+    assert!(runtime.find("snap-shot-testing").is_some());
+    assert!(
+        runtime.find("snap-shot-continue").is_none(),
+        "one at a time"
+    );
+    assert_eq!(tried(&mut runtime), None, "this app is not passed over");
+    let said = named_under(&runtime, "snap-shot-test-failed");
+    assert!(said.contains("No window is available"), "{said}");
+    assert!(runtime.find("snap-shot-shortcut").is_none());
+
+    runtime.state.snapshots = Some(Arc::new(mac()));
+    press(&mut runtime, "snap-shot-continue");
+    tried(&mut runtime);
+    assert!(runtime.find("snap-shot-shortcut").is_some());
+    assert!(main_of(&runtime).pictures().is_empty(), "thrown away");
+    assert!(
+        !runtime
+            .state
+            .capturing
+            .load(std::sync::atomic::Ordering::Acquire)
+    );
+    bound(&mut runtime, "ctrl+shift+2", Ok(()));
+    assert!(!asked(&keys).is_empty());
+    press(&mut runtime, "snap-shot-back");
+    assert!(runtime.find("snap-shot-continue").is_some());
+    // An answer of a step that was left changes nothing.
+    press(&mut runtime, "snap-shot-continue");
+    runtime.update(|app, _| app.close_snapshot_setup(true));
+    runtime.update(|app, _| app.open_snapshot_setup(Step::Access, true));
+    tried(&mut runtime);
+    assert!(runtime.find("snap-shot-shortcut").is_none());
+    privacy::clear_headless_state();
+}
+
+#[test]
+fn a_set_up_the_app_was_ended_in_opens_again() {
+    privacy::set_headless_status(Permission::ScreenRecording, PermissionStatus::Denied);
+    let mut runtime = with(mac());
+    page(&mut runtime);
+    runtime.update(|app, _| app.open_snapshot_setup(Step::Access, false));
+    settle(&mut runtime);
+    press(&mut runtime, "snap-shot-allow-screen");
+    let kept = runtime.state.snapshot_device().value(RESUME);
+    assert_eq!(kept, "disabled");
+
+    // As after a restart.
+    runtime.update(|app, _| {
+        app.snap = Default::default();
+        app.main_mut().expect("main").close_settings();
+        app.resume_snapshot_setup();
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("snap-shot-setup").is_some());
+    press(&mut runtime, "snap-shot-later");
+    assert!(runtime.state.snapshot_device().value(RESUME).is_null());
+    assert!(!Choices::of(&runtime.state.snapshot_device()).enabled);
+    runtime.update(|app, _| {
+        app.main_mut().expect("main").close_settings();
+        app.resume_snapshot_setup();
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("snap-shot-setup").is_none());
+    privacy::clear_headless_state();
+}
+
+#[test]
+fn the_tile_shows_the_app_s_icon_where_there_is_one() {
+    let mut runtime = with(Stood::default());
+    choose(&mut runtime);
+    answered(&mut runtime);
+    settle(&mut runtime);
+    assert!(runtime.find("snap-shot-icon").is_none());
+
+    // An 8 by 8 PNG.
+    let url = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAD0lEQVR4nGM4QQAwjAwFACcRyAFnOMn1AAAAAElFTkSuQmCC".to_owned();
+    runtime.state.snapshots = Some(Arc::new(Stood {
+        icon: Some(url),
+        ..Stood::default()
+    }));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let thread = main.thread_id().expect("open").to_owned();
+        main.detach(&thread, 0);
+    });
+    choose(&mut runtime);
+    answered(&mut runtime);
+    settle(&mut runtime);
+    assert!(runtime.find("snap-shot-icon").is_some());
+}
+
+#[test]
+fn a_chord_of_the_menus_is_named_for_what_it_does() {
+    let rules = talia_native_client::shortcuts::defaults();
+    for (keys, name) in [
+        ("super+comma", "Settings"),
+        ("super+0", "Actual Size"),
+        ("ctrl+super+f", "Toggle Full Screen"),
+        ("super+h", "Hide"),
+        ("super+m", "Minimize"),
+        ("super+bracketleft", "Go back"),
+    ] {
+        let chord: Shortcut = keys.parse().expect("a chord");
+        let said = unfit(&chord, rules);
+        let expected = format!("talia already uses this for \"{name}\".");
+        assert_eq!(said, Some(expected), "{keys}");
+    }
 }

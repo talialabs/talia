@@ -46,6 +46,7 @@ pub const BUILT: &[&str] = &[
     "snap-shot-accessibility",
     "snap-shot-sound",
     "snap-shot-flash",
+    "snap-shot-animations",
     // Appearance
     "color-scheme",
     "theme",

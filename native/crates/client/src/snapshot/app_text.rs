@@ -60,11 +60,13 @@ pub struct Captured<'a> {
     pub bundle: &'a str,
 }
 
-/// What a message says of the text of the window.
+/// What a message says of the window beside its picture: its text, and its app's icon.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Context {
     pub text: Option<String>,
     pub tree: Option<Value>,
+    /// The app's icon as a PNG's data URL (`appIconDataUrl`).
+    pub icon: Option<String>,
 }
 
 impl Context {
@@ -75,6 +77,9 @@ impl Context {
         }
         if let Some(tree) = &self.tree {
             source["accessibility"] = tree.clone();
+        }
+        if let Some(icon) = &self.icon {
+            source["appIconDataUrl"] = icon.as_str().into();
         }
     }
 }
@@ -471,14 +476,9 @@ fn element_tree(window: &Element, source: Rect, image: (u32, u32)) -> Option<(No
 }
 
 fn near(a: Rect, b: Rect) -> bool {
-    [
-        a.x - b.x,
-        a.y - b.y,
-        a.width - b.width,
-        a.height - b.height,
-    ]
-    .iter()
-    .all(|by| by.abs() <= 2.0)
+    [a.x - b.x, a.y - b.y, a.width - b.width, a.height - b.height]
+        .iter()
+        .all(|by| by.abs() <= 2.0)
 }
 
 /// Chrome's macOS title can append the browser and the profile to the page's.
@@ -501,7 +501,13 @@ pub fn find_window(windows: &[Element], captured: &Captured) -> Option<usize> {
         .filter(|title| !title.is_empty())
         .collect();
     let fits = |w: &Element| w.bounds.is_some_and(|b| near(b, captured.bounds));
-    let name = |w: &Element| w.name.as_deref().unwrap_or_default().trim_matches(space).to_owned();
+    let name = |w: &Element| {
+        w.name
+            .as_deref()
+            .unwrap_or_default()
+            .trim_matches(space)
+            .to_owned()
+    };
     let one = |found: &[usize]| match found {
         [only] => Some(*only),
         _ => None,
@@ -596,7 +602,11 @@ pub fn context(
         (None, None, Some((root, _))) => Some(as_tree(root, true)),
         (None, None, None) => None,
     };
-    Context { text, tree }
+    Context {
+        text,
+        tree,
+        icon: None,
+    }
 }
 
 /// The source of a picture that was made smaller (or larger) after it was read: the frames of its
