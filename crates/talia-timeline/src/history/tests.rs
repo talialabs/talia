@@ -162,7 +162,7 @@ fn thread(
             params![run, id, turn as i64, status, AT, payload.to_string()],
         )?;
         made.runs.push(run.clone());
-        let superseded = dice.one_in(6).then(|| made.rows.len());
+        let superseded = dice.one_in(6).then_some(made.rows.len());
         let mut next = |dice: &mut Dice, made: &mut Made| {
             // Now and then two rows share an ordinal, or the next is far up.
             ordinal += match dice.below(40) {

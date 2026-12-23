@@ -152,7 +152,7 @@ pub(super) fn read(
             let hiding: HashSet<&str> = hiding.collect();
             let mut hidden = 0;
             if !hiding.is_empty() {
-                let ids = id_list(hiding.into_iter());
+                let ids = id_list(hiding);
                 let under = records::item_index_of(conn, thread_id, 0..lower, Some(&ids))?;
                 hidden = under.iter().filter(|item| !visibility.shows(item)).count();
             }
