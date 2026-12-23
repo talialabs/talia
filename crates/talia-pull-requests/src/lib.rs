@@ -61,4 +61,4 @@ pub use routing::Route;
 pub use settlement::Settlement;
 pub use sign_in::SignIn;
 pub use summary::{ReadFailure, Reason, Summaries};
-pub use watch::{Fingerprint, WatchHost, WatchedThreads, Watcher};
+pub use watch::{Feeds, Fingerprint, WatchHost, WatchedThreads, Watcher};

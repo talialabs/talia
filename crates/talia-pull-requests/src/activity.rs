@@ -97,6 +97,21 @@ impl Listing {
         Ok(activity)
     }
 
+    /// A pull request's `state` and `checks` read alone, for the watch of a
+    /// host that sends no change events: Forgejo is the one with checks.
+    pub(crate) async fn watch_checks(&self, input: &Value) -> Result<Value, ReadFailure> {
+        let Some((gt, repository)) = self.on_forgejo(input).await else {
+            return Err(ReadFailure {
+                reason: Reason::Failed,
+                detail: "This host's checks are not read alone.".to_owned(),
+                operation: "checks",
+            });
+        };
+        let number = input["number"].as_u64().unwrap_or_default();
+        let checks = self.forgejo_checks(gt, &repository, number).await;
+        checks.map_err(|error| ReadFailure::of_wire(&error))
+    }
+
     /// The conversation as the host has it now, for the watch: from its start,
     /// or from where an earlier read stopped (that read's `nextRemarks`). No
     /// commits, which the watch does not look at.
@@ -107,6 +122,10 @@ impl Listing {
     ) -> Result<Value, ReadFailure> {
         if let Some((glab, repository)) = self.on_gitlab(input).await {
             let activity = self.gitlab_activity(glab, &repository, input).await;
+            return activity.map_err(|error| ReadFailure::of_wire(&error));
+        }
+        if let Some((gt, repository)) = self.on_forgejo(input).await {
+            let activity = self.forgejo_activity(gt, &repository, input).await;
             return activity.map_err(|error| ReadFailure::of_wire(&error));
         }
         let repository = self.addressed(input).await;

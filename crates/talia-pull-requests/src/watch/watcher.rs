@@ -24,13 +24,18 @@ use talia_model::{
     WatchReading, WatchWake,
 };
 use talia_prims::DateTimeUtc;
+use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
 
 use super::message;
-use super::rules::{Detail, NO_CHECKS_MS, Remark, evaluate};
+use super::rules::{Check, Detail, NO_CHECKS_MS, Remark, evaluate};
 use crate::summary::{ReadFailure, Reason};
 
 /// Full sweeps spend the account's shared host quota on reviews as well as CI.
 pub(crate) const SWEEP_MS: u64 = 2 * 60_000;
+/// How often running checks are read between sweeps.
+pub(crate) const CHECKS_MS: u64 = 30_000;
 /// A push can target another branch, so an unchanged head cannot hold the
 /// thread forever.
 const PUSH_GRACE_MS: i64 = 30_000;
@@ -64,9 +69,21 @@ pub trait WatchHost: Send + Sync {
     ) -> Result<Value, ReadFailure>;
     async fn thread_comments(&self, input: &Value) -> Result<Value, ReadFailure>;
     async fn fingerprint(&self, reference: &Value) -> Result<Option<Fingerprint>, ReadFailure>;
+    /// `pullRequests.checks` of a host that sends no change events: its
+    /// `state` and `checks`.
+    async fn checks(&self, reference: &Value) -> Result<Value, ReadFailure>;
     /// Forgets what was read of the pull request.
     async fn invalidate(&self, reference: &Value);
+    /// The host has news of the pull request: open views read it again.
+    async fn moved(&self, reference: &Value);
+    /// Follows the pull request's changes, where the host tells of them,
+    /// until `stop` or until it tells no more.
+    async fn changes(&self, reference: &Value, changed: mpsc::Sender<()>, stop: CancellationToken);
 }
+
+/// The change feeds being followed, by pull request.
+#[derive(Default)]
+pub struct Feeds(HashMap<String, (CancellationToken, JoinHandle<()>)>);
 
 /// The stored threads that may hold a watch: not deleted, not archived.
 #[async_trait]
@@ -145,6 +162,9 @@ struct LastRead {
     watches: HashSet<String>,
     status: Option<String>,
     remarks: Option<String>,
+    /// The checks seen running, on a host that is asked for them between
+    /// sweeps.
+    pending_checks: Option<String>,
 }
 
 /// A wake held back so each thread gets one for everything a pass found.
@@ -163,6 +183,8 @@ struct Memory {
     last: HashMap<String, LastRead>,
     tails: HashMap<String, Tails>,
     held: Vec<Held>,
+    /// The pull requests the last sweep read, and how each is named.
+    watched: Vec<(String, Value)>,
 }
 
 /// The pull requests a merge or close command names, or all when one names
@@ -212,6 +234,32 @@ fn targets(thread: Thread) -> Vec<Target> {
             })
         })
         .collect()
+}
+
+/// Which watches a pass reads.
+#[derive(Clone, Copy)]
+enum Trigger<'a> {
+    Sweep,
+    /// Those whose checks were last seen running.
+    Checks,
+    /// Those of one pull request, or one project's of it, which something says
+    /// changed.
+    Of(&'a str),
+}
+
+fn pull_request_of(target: &Target) -> String {
+    let key = target.key();
+    format!("{}/{}#{}", key.host, key.repository, key.number)
+}
+
+/// The checks as far as a change of them is news.
+fn checks_fingerprint(checks: &[Check]) -> String {
+    let mut seen: Vec<_> = checks
+        .iter()
+        .map(|c| (&c.name, &c.status, c.required == Some(true)))
+        .collect();
+    seen.sort();
+    format!("{seen:?}")
 }
 
 fn group_key(target: &Target) -> String {
@@ -413,7 +461,52 @@ impl Watcher {
 
     /// Reads every watch once.
     pub async fn sweep(&self) {
-        self.pass(None).await;
+        self.pass(Trigger::Sweep).await;
+    }
+
+    /// Reads the checks last seen running, where the host sends no change
+    /// events and can be asked for them alone.
+    pub async fn checks(&self) {
+        self.pass(Trigger::Checks).await;
+    }
+
+    /// Reads the watches of one pull request, which the host says changed.
+    pub async fn read_changed(&self, pull_request: &str) {
+        self.pass(Trigger::Of(pull_request)).await;
+    }
+
+    /// Follows the changes of each pull request the last sweep read, one
+    /// feed each, and reads on each change. A feed that ended is asked for
+    /// again, so a host that refused one is asked again each sweep.
+    pub async fn follow(self: &Arc<Self>, feeds: &mut Feeds, stop: &CancellationToken) {
+        let watched = self.memory.lock().await.watched.clone();
+        feeds.0.retain(|pull_request, (end, _)| {
+            let wanted = watched.iter().any(|(name, _)| name == pull_request);
+            if !wanted {
+                end.cancel();
+            }
+            wanted
+        });
+        for (pull_request, reference) in watched {
+            let following = feeds.0.get(&pull_request);
+            if following.is_some_and(|(_, feed)| !feed.is_finished()) {
+                continue;
+            }
+            // Changes that land during a read make one more.
+            let (changed, mut changes) = mpsc::channel(1);
+            let (watcher, name) = (Arc::clone(self), pull_request.clone());
+            tokio::spawn(async move {
+                while changes.recv().await.is_some() {
+                    watcher.read_changed(&name).await;
+                }
+            });
+            let (host, end) = (Arc::clone(&self.host), stop.child_token());
+            let feed = tokio::spawn({
+                let end = end.clone();
+                async move { host.changes(&reference, changed, end).await }
+            });
+            feeds.0.insert(pull_request, (end, feed));
+        }
     }
 
     /// Reads the watches of a thread that have not been read yet, or whose
@@ -445,7 +538,7 @@ impl Watcher {
                 .collect()
         };
         for key in keys {
-            self.pass(Some(&key)).await;
+            self.pass(Trigger::Of(&key)).await;
         }
     }
 
@@ -500,7 +593,7 @@ impl Watcher {
             for target in watched.into_iter().flat_map(targets) {
                 let key = group_key(&target);
                 self.memory.lock().await.last.remove(&key);
-                self.pass(Some(&key)).await;
+                self.pass(Trigger::Of(&key)).await;
             }
         }
         forget(&mut self.ends());
@@ -532,16 +625,28 @@ impl Watcher {
         })
     }
 
-    async fn pass(&self, only: Option<&str>) {
+    async fn pass(&self, trigger: Trigger<'_>) {
         let mut memory = self.memory.lock().await;
         memory.held.clear();
+        let checks = matches!(trigger, Trigger::Checks);
+        if checks && memory.last.values().all(|l| l.pending_checks.is_none()) {
+            return;
+        }
         let watched = self.threads.watched(None).await;
         let mut groups: Vec<Group> = Vec::new();
         let mut ending = Vec::new();
         for target in watched.into_iter().flat_map(targets) {
             let key = group_key(&target);
-            if only.is_some_and(|only| only != key) {
-                continue;
+            match trigger {
+                Trigger::Of(only) if only != key && only != pull_request_of(&target) => continue,
+                Trigger::Checks
+                    if !memory.last.get(&key).is_some_and(|last| {
+                        last.pending_checks.is_some() && last.watches.contains(&target.watch_key())
+                    }) =>
+                {
+                    continue;
+                }
+                _ => {}
             }
             let thread = &target.thread;
             let departed = matches!(set(&thread.handoff), Some(Handoff::Variant2(_)));
@@ -575,7 +680,14 @@ impl Watcher {
             prints.dedup();
             group.fingerprint = prints.join("\n");
         }
-        if only.is_none() {
+        if matches!(trigger, Trigger::Sweep) {
+            let named = groups.iter().filter_map(|group| {
+                Some((pull_request_of(group.targets.first()?), group.reference()))
+            });
+            let mut named: Vec<(String, Value)> = named.collect();
+            named.sort_by(|a, b| a.0.cmp(&b.0));
+            named.dedup_by(|a, b| a.0 == b.0);
+            memory.watched = named;
             let present: HashSet<&String> = groups.iter().map(|g| &g.key).collect();
             memory.read_failures.retain(|key, _| present.contains(key));
             memory.last.retain(|key, _| present.contains(key));
@@ -584,10 +696,17 @@ impl Watcher {
         for target in ending {
             self.record(&target, None, None).await;
         }
+        if checks {
+            for group in groups {
+                self.poll_checks(&mut memory, group).await;
+            }
+            return self.send_held(&mut memory).await;
+        }
+        let changed = matches!(trigger, Trigger::Of(_));
         // Every fingerprint is asked for at once so the host can batch them.
         let asked: Vec<_> = groups
             .iter()
-            .map(|group| self.fingerprint(group.reference(), only.is_some()))
+            .map(|group| self.fingerprint(group.reference(), changed))
             .collect();
         let prints: Vec<_> = futures_util::stream::iter(asked)
             .buffered(GROUP_READS * 4)
@@ -601,11 +720,48 @@ impl Watcher {
                 }
                 print => {
                     let print = print.ok().flatten();
+                    // Open views read again only when the host's state moved.
+                    let last = memory.last.get(&group.key);
+                    let news = print.as_ref().is_some_and(|print| {
+                        !last.is_some_and(|last| {
+                            last.status.as_ref() == Some(&print.status)
+                                && last.remarks.as_ref() == Some(&print.remarks)
+                        })
+                    });
+                    if changed && news {
+                        self.host.moved(&group.reference()).await;
+                    }
                     self.read_group(&mut memory, group, print).await;
                 }
             }
         }
         self.send_held(&mut memory).await;
+    }
+
+    /// Upstream's `pollChecks`: reads the pull request when its checks are no
+    /// longer as last seen.
+    async fn poll_checks(&self, memory: &mut Memory, group: Group) {
+        let seen = memory.last.get(&group.key);
+        let Some(seen) = seen.and_then(|last| last.pending_checks.clone()) else {
+            return;
+        };
+        let pending = |t: &Target| set(&t.watch.checks_pending) == Some(&true);
+        if !group.targets.iter().any(pending) {
+            return;
+        }
+        let reference = group.reference();
+        // A failed read is the next sweep's to tell of.
+        let Ok(found) = self.host.checks(&reference).await else {
+            return;
+        };
+        let checks: Vec<Check> =
+            serde_json::from_value(found["checks"].clone()).unwrap_or_default();
+        if found["state"] == "open" && checks_fingerprint(&checks) == seen {
+            return;
+        }
+        // Checks carry no head commit: a read of the whole confirms the news.
+        self.host.invalidate(&reference).await;
+        self.read_group(memory, group, None).await;
     }
 
     async fn fingerprint(
@@ -1159,6 +1315,10 @@ impl Watcher {
                 false => complete_before,
             },
             watches: targets.iter().map(Target::watch_key).collect(),
+            // Of talia's hosts only Forgejo sends no change events and has
+            // checks: GitLab's merge requests carry none here.
+            pending_checks: (running && detail.provider == "forgejo")
+                .then(|| checks_fingerprint(&detail.checks)),
             status: fingerprint.as_ref().map(|f| f.status.clone()),
             remarks: fingerprint.map(|f| f.remarks),
         };

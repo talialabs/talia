@@ -20,8 +20,11 @@ use talia_model::{
 };
 use talia_prims::ManualClock;
 use talia_pull_requests::{
-    Fingerprint, PullRequestCommands, ReadFailure, Reason, WatchHost, WatchedThreads, Watcher,
+    Feeds, Fingerprint, PullRequestCommands, ReadFailure, Reason, WatchHost, WatchedThreads,
+    Watcher,
 };
+use tokio::sync::{Notify, mpsc};
+use tokio_util::sync::CancellationToken;
 
 const AT: &str = "2023-11-14T22:13:20.000Z";
 const NOW: i64 = 1_700_000_000_000;
@@ -38,13 +41,27 @@ struct Host {
     read_at: Mutex<Option<i64>>,
     /// Where each read of the conversation started.
     asked: Mutex<Vec<Option<String>>>,
+    /// A Forgejo, which sends no change events.
+    forge: AtomicBool,
+    /// The reads of the checks alone.
+    check_reads: AtomicU32,
+    /// The times open views were told to read again.
+    moves: AtomicU32,
+    /// A change the host's feed is to tell of.
+    news: Notify,
+    /// The feeds followed and not yet ended.
+    feeds: AtomicU32,
 }
 
 impl Host {
     fn set(&self, number: u64, state: &str, checks: &str) {
         let merged = (state == "merged").then_some(AT);
+        let provider = match self.forge.load(Ordering::SeqCst) {
+            true => "forgejo",
+            false => "github",
+        };
         let detail = json!({
-            "provider": "github", "number": number, "title": "Watched", "state": state,
+            "provider": provider, "number": number, "title": "Watched", "state": state,
             "url": url(number), "headSha": "abc1234def", "baseBranch": "main",
             "headBranch": "feature", "mergeability": "mergeable", "isDraft": false,
             "updatedAt": AT, "mergedAt": merged, "closedAt": merged, "viewer": "agent-user",
@@ -114,7 +131,43 @@ impl WatchHost for Host {
         }))
     }
 
+    async fn checks(&self, reference: &Value) -> Result<Value, ReadFailure> {
+        self.check_reads.fetch_add(1, Ordering::SeqCst);
+        self.detail(reference).await
+    }
+
     async fn invalidate(&self, _reference: &Value) {}
+
+    async fn moved(&self, _reference: &Value) {
+        self.moves.fetch_add(1, Ordering::SeqCst);
+    }
+
+    async fn changes(
+        &self,
+        _reference: &Value,
+        changed: mpsc::Sender<()>,
+        stop: CancellationToken,
+    ) {
+        self.feeds.fetch_add(1, Ordering::SeqCst);
+        loop {
+            tokio::select! {
+                () = stop.cancelled() => break,
+                () = self.news.notified() => changed.send(()).await.unwrap(),
+            }
+        }
+        self.feeds.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Runs the other tasks until `done`.
+async fn until(done: impl Fn() -> bool) {
+    for _ in 0..10_000 {
+        if done() {
+            return;
+        }
+        tokio::task::yield_now().await;
+    }
+    panic!("it never came");
 }
 
 /// One thread, stored, and the engine that changes it.
@@ -274,6 +327,59 @@ async fn watching(numbers: &[u64]) -> (Arc<Server>, Arc<Host>, Watcher) {
     watcher.sweep().await;
     assert_eq!(server.told(), Vec::<String>::new(), "nothing is news yet");
     (server, host, watcher)
+}
+
+#[tokio::test]
+async fn running_checks_are_read_between_sweeps_where_no_event_tells_of_them() {
+    for forge in [true, false] {
+        let server = Server::new(&[7]);
+        let host = Arc::new(Host::default());
+        host.forge.store(forge, Ordering::SeqCst);
+        host.set(7, "open", "pending");
+        server.watch(7).await;
+        let watcher = server.watcher(&host);
+        watcher.sweep().await;
+        // As last seen: nothing more is read.
+        let read = host.asked.lock().unwrap().len();
+        watcher.checks().await;
+        assert_eq!(host.asked.lock().unwrap().len(), read);
+        assert_eq!(server.told(), Vec::<String>::new());
+
+        host.set(7, "open", "failure");
+        watcher.checks().await;
+        let told = server.told();
+        assert_eq!(told.len(), usize::from(forge), "{told:?}");
+        // GitHub is never asked for its checks alone.
+        let asked = host.check_reads.load(Ordering::SeqCst);
+        assert_eq!(asked, if forge { 2 } else { 0 });
+        // Nothing runs any more, so nothing is read until the next sweep.
+        watcher.checks().await;
+        watcher.checks().await;
+        assert_eq!(host.check_reads.load(Ordering::SeqCst), asked);
+    }
+}
+
+#[tokio::test]
+async fn a_change_the_host_tells_of_is_read_at_once() {
+    let (server, host, watcher) = watching(&[7]).await;
+    let watcher = Arc::new(watcher);
+    let (mut feeds, stop) = (Feeds::default(), CancellationToken::new());
+    watcher.follow(&mut feeds, &stop).await;
+    watcher.follow(&mut feeds, &stop).await;
+    until(|| host.feeds.load(Ordering::SeqCst) == 1).await;
+
+    host.set(7, "open", "failure");
+    host.news.notify_one();
+    until(|| !server.told().is_empty()).await;
+    assert_eq!(host.moves.load(Ordering::SeqCst), 1);
+
+    // Merged: the watch ends, and the next sweep ends its feed.
+    host.set(7, "merged", "failure");
+    watcher.sweep().await;
+    assert_eq!(server.watched_numbers(), Vec::<u64>::new());
+    watcher.sweep().await;
+    watcher.follow(&mut feeds, &stop).await;
+    until(|| host.feeds.load(Ordering::SeqCst) == 0).await;
 }
 
 #[tokio::test]
