@@ -657,6 +657,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("events-steer", |app| events_scenes::steer(app, false)),
     ("events-steer-dark", |app| events_scenes::steer(app, true)),
     ("events-senders", |app| events_scenes::senders(app, false)),
+    ("events-tall", |app| events_scenes::tall(app, false)),
     ("events-senders-dark", |app| {
         events_scenes::senders(app, true)
     }),
