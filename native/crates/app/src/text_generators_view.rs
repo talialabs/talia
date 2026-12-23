@@ -590,7 +590,7 @@ fn question(look: &Look, main: &Main) -> Option<El> {
     let title = format!("Remove {}?", asking.name);
     let said = format!(
         "This deletes the API key stored on {}. Anything set to use this generator falls back to the text generation model.",
-        main.server_label()
+        main.generators_server()
     );
     let card = panel(look, "remove-generator", title.clone(), 420.0)
         .role("alertdialog")
