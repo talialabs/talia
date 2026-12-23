@@ -489,7 +489,10 @@ async fn t165e_an_ordinary_repository_is_not_looked_into() {
         for look in looks {
             assert!(!commands.iter().any(|it| it.contains(look)), "{look}");
         }
-        assert!(!commands.iter().any(|it| it.contains("/private/")));
+        // The ref that marks private work. `/private/` alone is in every path of
+        // a Mac's temporary folder.
+        let marked = format!("{HANDOFF}/private/");
+        assert!(!commands.iter().any(|it| it.contains(&marked)));
     }
 }
 

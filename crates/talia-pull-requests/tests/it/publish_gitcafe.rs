@@ -19,7 +19,7 @@ use talia_pull_requests::github::HostSettings;
 
 use crate::branch::git;
 use crate::fake::Fake;
-use crate::forgejo::program;
+use crate::forgejo::{link_tools, program};
 use crate::publish::{detail, driver, lines};
 
 fn recorded() -> anyhow::Result<Value> {
@@ -88,9 +88,7 @@ async fn listed(
     // `program` writes `gt`.
     program(folder, CAFE)?;
     std::fs::rename(folder.join("gt"), folder.join("cafe"))?;
-    for tool in ["cat", "dirname"] {
-        std::os::unix::fs::symlink(format!("/usr/bin/{tool}"), folder.join(tool))?;
-    }
+    link_tools(folder)?;
     let text = |key: &str| said[key].as_str().unwrap_or_default().to_owned();
     std::fs::write(folder.join("out"), text("stdout"))?;
     std::fs::write(folder.join("err"), text("stderr"))?;
