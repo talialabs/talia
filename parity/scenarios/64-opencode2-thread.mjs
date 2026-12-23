@@ -14,11 +14,18 @@ function asked(t) {
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line))
-    // T3's own tools carry the token of this run, and the instructions name
-    // tools talia does not have yet.
-    .filter((entry) => entry.method && entry.method !== "GET" && !/\/(mcp|instructions)\//.test(entry.path))
-    .map(({ pid: _pid, ...entry }) => entry);
+    // The instructions name tools talia does not have yet. Of T3's own server,
+    // which carries the token of this run, the shape of each addition counts.
+    .filter((entry) => entry.method && entry.method !== "GET" && !/\/instructions\//.test(entry.path))
+    .filter((entry) => !/\/mcp\//.test(entry.path) || entry.method === "PUT")
+    .map(({ pid: _pid, ...entry }) => (/\/mcp\//.test(entry.path) ? { ...entry, body: shape(entry.body) } : entry));
 }
+
+/** What a value holds, without what it says. */
+const shape = (value) =>
+  typeof value === "object" && value !== null
+    ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, shape(inner)]))
+    : typeof value;
 
 const card = (type) => (item) =>
   item.kind === "event" &&

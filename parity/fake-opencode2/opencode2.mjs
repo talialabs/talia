@@ -396,6 +396,8 @@ function sessionRoute(method, path, body, query) {
   if (method === "POST" && path === "/api/rpc/opencode.goal/get") return { location: {}, output: null };
   const added = /^\/api\/experimental\/mcp\/([^/]+)$/.exec(path);
   if (added) {
+    // A body without its `config` is refused, as OpenCode refuses it.
+    if (method === "PUT" && !body.config) return undefined;
     if (method === "PUT") tools = { name: decodeURIComponent(added[1]), url: body.config.url, headers: body.config.headers };
     return null;
   }
