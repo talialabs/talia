@@ -12,6 +12,7 @@ mod acp_registry;
 mod actions;
 mod activity;
 mod alerts;
+mod annotation_card;
 mod app_sign_in;
 mod appearance;
 mod archive;

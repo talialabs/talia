@@ -3602,6 +3602,11 @@ Messages (talia's own): `pick` with `on` or an `op` (submit, erase, rect, style,
 look, calm) one way; `picking`, `selection`, `boxed`, `erased`, `picked` back. A
 server that does not say `picking` with `many` is called too old.
 
+A chip's card, in the message field and under a sent message
+(`app/annotation_card.rs`, `client/browser_draw/card.rs`), shows the picture, the
+page, the comment and what was marked, and unfolds every word of the page that
+goes to the agent. The web app's popover has no such fold.
+
 Differs from upstream: a box's selection and the styles and selectors of an
 element are computed by the script and not by react-grab; the panel is not moved
 when only the page scrolls, and is not dragged. Missing: speaking the comment.
