@@ -116,8 +116,10 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         })
         .build(&look.field)
         .key(FIELD);
+    // A column, here and in every line over the field: in a row, words keep their one line and
+    // run out of a narrow pane.
     let notice = main.notice.as_ref().map(|notice| {
-        row()
+        col()
             .key("notice")
             .role("alert")
             .px(14.0)
