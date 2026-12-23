@@ -17,6 +17,9 @@ use crate::{FRAME, enter};
 
 const PASSWORD: &str = "me@devbox's password: ";
 const ANSWER: &str = "a-password-of-the-test";
+const HOST_KEY: &str = "The authenticity of host 'devbox' can't be established.\n\
+    ED25519 key fingerprint is SHA256:of-the-test.\n\
+    Are you sure you want to continue connecting (yes/no/[fingerprint])? ";
 
 /// The scripted `ssh`, the other machine's home folder and this one's.
 struct Machines {
@@ -36,11 +39,28 @@ impl Machines {
         std::fs::write(&ssh, include_str!("../../../client/tests/it/fake_ssh.py"))
             .expect("the script");
         std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).expect("a program");
-        let scenario = json!({ "home": at.join("there"), "asks": [[PASSWORD, ANSWER]] });
-        std::fs::write(at.join("scenario.json"), scenario.to_string()).expect("the scenario");
         let talia = at.join("there/.local/share/talia-app/talia");
         std::os::unix::fs::symlink(server_program(), talia).expect("a link");
-        Self { folder }
+        let machines = Self { folder };
+        machines.asks(&[[PASSWORD, ANSWER]]);
+        machines
+    }
+
+    /// What `ssh` asks, in turn, and the answer each wants.
+    fn asks(&self, asks: &[[&str; 2]]) {
+        let at = self.folder.path();
+        let scenario = json!({ "home": at.join("there"), "asks": asks });
+        std::fs::write(at.join("scenario.json"), scenario.to_string()).expect("the scenario");
+    }
+
+    /// Ends the signed-in connection from outside, as a network that went does.
+    fn break_off(&self) {
+        let master = std::fs::read_to_string(self.folder.path().join("master")).expect("a master");
+        let ended = std::process::Command::new("kill")
+            .arg(master)
+            .status()
+            .expect("kill");
+        assert!(ended.success());
     }
 
     fn open(&self, store: &Store) -> Runtime<App> {
@@ -162,4 +182,60 @@ fn a_question_given_up_adds_nothing_and_is_not_asked_again_by_itself() {
     assert!(Saved::read(&store).machines.is_empty());
     // The form is still there, to try again.
     assert!(runtime.find("ssh-add").is_some());
+}
+
+#[test]
+fn a_broken_connection_is_signed_in_again() {
+    let machines = Machines::new();
+    let store = Store::new(machines.folder.path().join("store"));
+    let mut runtime = machines.open(&store);
+    ask(&mut runtime);
+    answer(&mut runtime);
+    until(&mut runtime, "the machine's screen", connected);
+    let id = runtime.state.machines.current.clone().expect("shown");
+    let pid = machines.serving().expect("a server there");
+
+    machines.break_off();
+    until(&mut runtime, "the question again", asked);
+    assert!(!runtime.state.ssh.linked(&id));
+    until(&mut runtime, "the screen to notice", |runtime| {
+        !connected(runtime)
+    });
+    answer(&mut runtime);
+    until(&mut runtime, "the connection", connected);
+    assert!(runtime.state.ssh.linked(&id));
+    // The server there went on by itself.
+    assert_eq!(machines.serving(), Some(pid));
+}
+
+#[test]
+fn an_unknown_host_is_shown_and_trusted_only_by_its_button() {
+    let machines = Machines::new();
+    machines.asks(&[[HOST_KEY, "yes"], [PASSWORD, ANSWER]]);
+    let store = Store::new(machines.folder.path().join("store"));
+    let mut runtime = machines.open(&store);
+    ask(&mut runtime);
+    let (question, _) = runtime.state.ssh.asked().expect("asked");
+    let id = question.question.id;
+    assert!(question.question.words.contains("SHA256:of-the-test"));
+
+    // Return trusts nothing.
+    runtime.frame(FRAME);
+    runtime.key(KeyEvent::from(Key::Enter));
+    crate::settle(&mut runtime);
+    let still = runtime
+        .state
+        .ssh
+        .asked()
+        .map(|(asked, _)| asked.question.id);
+    assert_eq!(still, Some(id));
+
+    runtime.frame(FRAME);
+    runtime.click(&format!("ssh-yes:{id}"));
+    until(&mut runtime, "the password's question", asked);
+    // A second press of the same button is not the next question's answer.
+    runtime.frame(FRAME);
+    assert!(runtime.find(format!("ssh-yes:{id}").as_str()).is_none());
+    answer(&mut runtime);
+    until(&mut runtime, "the machine's screen", connected);
 }

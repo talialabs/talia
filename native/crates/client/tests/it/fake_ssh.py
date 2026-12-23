@@ -49,7 +49,10 @@ if master:
         if asked.returncode != 0 or asked.stdout != expected + "\n":
             sys.stderr.write(f"{destination}: Permission denied (publickey,password).\n")
             sys.exit(255)
-    open(control, "w").close()
+    # Its number, which `exec` keeps: what goes through it ends with it, and a test can end it.
+    for at in (control, os.path.join(here, "master")):
+        with open(at, "w") as file:
+            file.write(str(os.getpid()))
     there(command)
 
 if not os.path.exists(control):
@@ -60,8 +63,13 @@ if forward is None:
 host, port = forward.rsplit(":", 1)
 remote = socket.create_connection((host, int(port)))
 ends = {0: remote.fileno(), remote.fileno(): 1}
+through = int(open(control).read())
 while True:
-    ready, _, _ = select.select(list(ends), [], [])
+    ready, _, _ = select.select(list(ends), [], [], 0.2)
+    try:
+        os.kill(through, 0)
+    except ProcessLookupError:
+        sys.exit(255)
     for end in ready:
         piece = os.read(end, 65536)
         if not piece:

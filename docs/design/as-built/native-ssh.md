@@ -40,6 +40,9 @@ What gives access, and how it is kept in:
   settings say.
 - Questions come through `SSH_ASKPASS`: a script in a folder of mode 0700; the answer goes
   through a pipe there. No answer is stored, logged or on a command line.
+- An unknown host is shown with `ssh`'s own words and trusted by its button only, not by Return.
+- A connection that ends by itself is signed in again at once, so its questions come up again (no
+  answer is kept); the server there and the address the screen connects to stay.
 - A name starting with `-` or with blanks is refused. Nothing the other machine prints becomes
   part of a command; the port and the code are checked for their shape.
 - The app listens on `127.0.0.1` itself and runs `ssh -W` for each connection.

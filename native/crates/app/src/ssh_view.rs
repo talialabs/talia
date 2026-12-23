@@ -181,6 +181,8 @@ pub fn question(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
         .children(field)
         .child(
             row()
+                // Stays itself when the next question has a field and this one had none.
+                .key("ssh-choices")
                 .gap(8.0)
                 .justify_end()
                 .child(
