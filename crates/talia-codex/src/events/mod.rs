@@ -5,10 +5,12 @@
 //! events to send on, in order, and then things to do that need Codex or the
 //! server.
 
+mod again;
 mod agent;
 mod compaction;
 mod failure;
 mod finish;
+mod goals;
 mod items;
 mod messages;
 mod records;
@@ -16,6 +18,7 @@ mod requests;
 mod startup;
 mod steers;
 mod subagents;
+mod suggest;
 mod text;
 mod tools;
 mod turn;
@@ -34,18 +37,24 @@ use talia_prims::UuidSource;
 use talia_prims::datetime::Zone;
 use talia_provider::{AdapterEvent, StartTurn};
 
+use self::again::Continuation;
 use self::agent::{Selection, Subagent};
 use self::finish::Waiting;
+use self::goals::Goals;
 use self::messages::ReasoningPart;
 use self::text::Coalescer;
 use self::turn::{Phase, Turn};
 use self::usage::Usage;
+use crate::host::StoppedCommands;
 use crate::limits;
 
+pub(crate) use self::again::Permit;
 pub(crate) use self::finish::StopTarget;
+pub(crate) use self::goals::{GoalTurn, describe as describe_goal, read as read_goal};
 pub(crate) use self::requests::Approval;
 use self::startup::Startup;
 use self::subagents::Early;
+pub(crate) use self::suggest::Suggestion;
 pub(crate) use self::turn::PendingSteer;
 
 /// How often a text that is being written is sent on.
@@ -71,6 +80,27 @@ pub(crate) enum Action {
     Limits(Vec<Value>),
     /// Codex goes on trying after its time was up.
     Interrupt { native_thread: String, turn: String },
+    /// Start a turn that takes the place of a failed one, then call
+    /// [`Events::again_refused`] if it did not start.
+    TryAgain {
+        native_thread: String,
+        input: Arc<StartTurn>,
+        permit: Permit,
+    },
+    /// Pause the goal of a run that is over, then call
+    /// [`Events::goal_paused`].
+    PauseGoal {
+        native_thread: String,
+        waits_for_wake: bool,
+    },
+    /// Stop a turn of a goal that belongs to no run.
+    StopGoalTurn {
+        native_thread: String,
+        turn: String,
+        how: GoalTurn,
+    },
+    /// Ask what the person may write next.
+    Suggest(Box<Suggestion>),
     /// Ask what a subagent runs on, then call [`Events::model_read`].
     ReadModel { native_thread: String },
     /// An MCP server of a thread started, or did not.
@@ -91,6 +121,11 @@ pub(crate) struct Step {
 }
 
 impl Step {
+    fn extend(&mut self, more: Self) {
+        self.events.extend(more.events);
+        self.actions.extend(more.actions);
+    }
+
     fn push<T: DeserializeOwned>(
         &mut self,
         value: Value,
@@ -191,10 +226,15 @@ pub(crate) struct Events {
     limited: IndexMap<ProviderThreadId, TurnItem>,
     /// Terminals that wait for the account's limits.
     waiting: Vec<Waiting>,
-    /// Ends of stopped turns, by turn, that wait for their subagents.
-    deferred: Vec<(String, AdapterEvent)>,
+    /// Ends of stopped runs, by their turns, that wait for their subagents.
+    deferred: Vec<(Vec<String>, AdapterEvent)>,
+    /// Second tries that Codex has not named yet, by native thread.
+    continuing: HashMap<String, Continuation>,
+    /// The turns of each run that had more than one, oldest first
+    /// (`continuedRuns`).
+    runs: Vec<Vec<(String, ProviderTurnId)>>,
     /// Commands the user stopped, which ask for no turn.
-    stopped_commands: HashSet<String>,
+    pub stopped_commands: Arc<StoppedCommands>,
     orphans: HashMap<String, Orphan>,
     /// By native thread.
     subagents: IndexMap<String, Subagent>,
@@ -203,6 +243,7 @@ pub(crate) struct Events {
     /// Turns that ended while their subagents went on: what those ask is shown
     /// in them.
     ended: HashMap<String, Turn>,
+    goals: Goals,
     pub startup: Startup,
 }
 
@@ -228,11 +269,14 @@ impl Events {
             limited: IndexMap::new(),
             waiting: Vec::new(),
             deferred: Vec::new(),
-            stopped_commands: HashSet::new(),
+            continuing: HashMap::new(),
+            runs: Vec::new(),
+            stopped_commands: Arc::default(),
             orphans: HashMap::new(),
             subagents: IndexMap::new(),
             early: HashMap::new(),
             ended: HashMap::new(),
+            goals: Goals::default(),
             startup: Startup::new(session),
         }
     }
@@ -305,6 +349,10 @@ impl Events {
             "turn/completed" => self.turn_completed(thread, &params["turn"], now, &mut step),
             "error" => self.error(turn, params, now, &mut step),
             "thread/closed" => self.thread_closed(thread, now, &mut step),
+            "thread/goal/updated" => {
+                self.goal_changed(thread, goals::read(&params["goal"]), now, &mut step);
+            }
+            "thread/goal/cleared" => self.goal_changed(thread, None, now, &mut step),
             "item/autoApprovalReview/completed" => self.auto_review(turn, params),
             "item/started" => self.item_started(turn, params, before, now, &mut step),
             "item/completed" => self.item_completed(turn, params, before, now, &mut step),
@@ -338,19 +386,20 @@ impl Events {
     }
 
     /// A turn is about to be sent. Codex may start one of its own before.
-    pub fn prepare_turn(&mut self, native_thread: &str, input: &Arc<StartTurn>, has_prompt: bool) {
+    pub fn prepare_turn(&mut self, native_thread: &str, input: &Arc<StartTurn>) {
         let pending = Pending {
             input: Arc::clone(input),
-            has_prompt,
+            has_prompt: false,
             sent: false,
         };
         self.pending.insert(native_thread.to_owned(), pending);
     }
 
     /// `turn/start` goes out now, so the next turn that starts is the run's.
-    pub fn turn_sent(&mut self, native_thread: &str) {
+    pub fn turn_sent(&mut self, native_thread: &str, has_prompt: bool) {
         if let Some(pending) = self.pending.get_mut(native_thread) {
             pending.sent = true;
+            pending.has_prompt = has_prompt;
         }
     }
 
@@ -396,6 +445,9 @@ impl Events {
             self.open_turn(thread, turn, false, now, step);
             return;
         }
+        if self.goal_turn(thread, turn, now, step) {
+            return;
+        }
         let started_at = time_of(&turn["startedAt"], now);
         self.child_started(thread, id, started_at, now, step);
     }
@@ -416,18 +468,28 @@ impl Events {
         let started = time_of(&native["startedAt"], now);
         let mut turn = Turn::new(pending.input, id, thread, started);
         turn.queued = queued;
-        turn.prompt_pending = pending.has_prompt;
+        turn.prompt = pending.has_prompt.then_some(true);
+        if !self.continues(thread, &mut turn) {
+            // A subagent of an earlier turn can still ask on its behalf.
+            let mut ended = std::mem::take(&mut self.ended);
+            ended.retain(|id, it| it.native_thread != thread || self.owns_subagents(id));
+            self.ended = ended;
+        }
+        self.begin(turn, now, step);
+    }
+
+    /// What every turn of a run begins with.
+    fn begin(&mut self, turn: Turn, now: Timestamp, step: &mut Step) {
+        let thread = turn.native_thread.as_str();
         self.startup.turn_opened(thread, now, step);
         self.limited.shift_remove(&turn.provider_thread.id);
-        // A subagent of an earlier turn can still ask on its behalf.
-        let mut ended = std::mem::take(&mut self.ended);
-        ended.retain(|id, it| it.native_thread != thread || self.owns_subagents(id));
-        self.ended = ended;
-        self.usage.entry(thread.to_owned()).or_default().begin(id);
+        let usage = self.usage.entry(thread.to_owned()).or_default();
+        usage.begin(&turn.native);
         step.turn(&turn.thread, records::provider_turn(&turn, "running", None));
         self.startup.knows(thread, &turn.provider_thread);
+        step.extend(self.show_goal(thread, false, now));
         self.startup.report(thread, step);
-        self.turns.insert(id.to_owned(), turn);
+        self.turns.insert(turn.native.clone(), turn);
     }
 
     fn token_usage(
@@ -512,12 +574,16 @@ impl Events {
             .turns
             .values()
             .filter(|turn| turn.phase == Phase::Active && !turn.interrupting)
-            .filter_map(|turn| turn.retry.as_ref())
-            .map(finish::deadline);
+            .filter_map(|turn| match &turn.again {
+                Some(_) if self.goals.is_stopping(&turn.native_thread) => None,
+                Some(again) => Some(again.due),
+                None => turn.retry.as_ref().map(finish::deadline),
+            });
         texts
             .into_iter()
             .filter_map(Coalescer::due)
             .chain(retries)
+            .chain(self.goals.wakeups())
             .min()
     }
 
@@ -533,6 +599,8 @@ impl Events {
             self.show_plan(&update, now, &mut step);
         }
         self.end_stalled(now, &mut step);
+        self.start_again(now, &mut step);
+        self.end_goals(now, &mut step);
         step
     }
 

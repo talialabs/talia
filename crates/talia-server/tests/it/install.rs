@@ -15,7 +15,7 @@ use tempfile::TempDir;
 /// input ends. One from before `--version` refuses that.
 const PROGRAM: &str = r#"#!/bin/sh
 case "$1" in
-  --help) echo usage ;;
+  --help) echo "usage${NO_SERVICE-: talia service}" ;;
   --version) [ -z "$OLD" ] || exit 1; cat "$(dirname "$(readlink -f "$0")")/VERSION" ;;
   *) echo running; read -r _ || true ;;
 esac
@@ -324,4 +324,26 @@ fn only_a_commit_is_packed_and_never_over_what_is_installed() {
         assert_eq!(code, Some(1), "{said}");
         assert!(said.contains("is installed"), "{said}");
     }
+}
+
+#[test]
+fn a_service_is_restarted_as_one() {
+    let home = Home::new();
+    let units = home.top().join(".config/systemd/user");
+    std::fs::create_dir_all(&units).unwrap();
+    std::fs::write(units.join("talia.service"), "").unwrap();
+    let said = home.installs(&package(&home.top(), "1111111"));
+    let restart = format!("{}/talia service restart\n", home.link().display());
+    assert!(said.ends_with(&restart), "{said}");
+    assert!(!said.contains("tmux"), "{said}");
+
+    // One from before there was a service would not come back as one.
+    let old = package(&home.top(), "2222222");
+    program(&old, &PROGRAM.replacen('\n', "\nNO_SERVICE=\n", 1));
+    let said = home.refuses(&old);
+    let uninstall = format!("{}/talia service uninstall\n", home.link().display());
+    assert!(said.ends_with(&uninstall), "{said}");
+    assert_eq!(home.versions(), ["1111111"]);
+    std::fs::remove_file(units.join("talia.service")).unwrap();
+    assert!(home.installs(&old).contains("Installed talia 2222222"));
 }

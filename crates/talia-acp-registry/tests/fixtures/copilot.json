@@ -1,0 +1,824 @@
+{
+ "meta": {
+  "github.com/copilot": {
+   "events": [
+    "subagent.started",
+    "subagent.completed",
+    "subagent.failed",
+    "assistant.message_delta",
+    "assistant.reasoning_delta",
+    "session.compaction_complete",
+    "assistant.turn_start",
+    "assistant.idle",
+    "tool.execution_start"
+   ]
+  }
+ },
+ "steps": [
+  {
+   "update": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "before anything is known"
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "before anything is known"
+     }
+    }
+   }
+  },
+  {
+   "update": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "c0",
+     "title": "Viewing",
+     "kind": "read",
+     "status": "pending",
+     "_meta": {
+      "github.com/copilot": {
+       "agentId": "nobody"
+      }
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "c0",
+     "title": "Viewing",
+     "kind": "read",
+     "status": "pending",
+     "_meta": {
+      "github.com/copilot": {
+       "agentId": "nobody"
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "assistant.message_delta",
+    "data": {
+     "deltaContent": "root"
+    }
+   },
+   "ends": null
+  },
+  {
+   "update": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "root"
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "root"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "assistant.message_delta",
+    "data": {
+     "deltaContent": "named by call",
+     "parentToolCallId": "task-a"
+    }
+   },
+   "ends": null
+  },
+  {
+   "update": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "named by call"
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "copilot-task:task-a",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "named by call"
+     }
+    }
+   }
+  },
+  {
+   "update": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "named by call"
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "named by call"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "subagent.started",
+    "data": {
+     "toolCallId": "task-b"
+    },
+    "agentId": "agent-b"
+   },
+   "ends": null
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "assistant.message_delta",
+    "data": {
+     "deltaContent": "named by agent"
+    },
+    "agentId": "agent-b"
+   },
+   "ends": null
+  },
+  {
+   "update": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "named by agent"
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "copilot-task:task-b",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "named by agent"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "assistant.message_delta",
+    "data": {
+     "deltaContent": "another text",
+     "parentToolCallId": "task-a"
+    }
+   },
+   "ends": null
+  },
+  {
+   "update": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "not the same"
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "not the same"
+     }
+    }
+   }
+  },
+  {
+   "update": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "another text"
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "another text"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "assistant.message_delta",
+    "data": {
+     "deltaContent": "a reply",
+     "parentToolCallId": "task-a"
+    }
+   },
+   "ends": null
+  },
+  {
+   "update": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_thought_chunk",
+     "content": {
+      "type": "text",
+      "text": "a reply"
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_thought_chunk",
+     "content": {
+      "type": "text",
+      "text": "a reply"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "assistant.reasoning_delta",
+    "data": {
+     "deltaContent": "a thought"
+    },
+    "agentId": "agent-b"
+   },
+   "ends": null
+  },
+  {
+   "update": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "agent_thought_chunk",
+     "content": {
+      "type": "text",
+      "text": "a thought"
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "copilot-task:task-b",
+    "update": {
+     "sessionUpdate": "agent_thought_chunk",
+     "content": {
+      "type": "text",
+      "text": "a thought"
+     }
+    }
+   }
+  },
+  {
+   "update": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "view",
+     "title": "Viewing",
+     "kind": "read",
+     "status": "pending",
+     "_meta": {
+      "github.com/copilot": {
+       "agentId": "agent-b"
+      }
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "copilot-task:task-b",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "view",
+     "title": "Viewing",
+     "kind": "read",
+     "status": "pending",
+     "_meta": {
+      "github.com/copilot": {
+       "agentId": "agent-b"
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "tool.execution_start",
+    "data": {
+     "toolCallId": "g",
+     "toolName": "grep"
+    },
+    "agentId": "agent-b"
+   },
+   "ends": null
+  },
+  {
+   "update": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "g",
+     "title": "Viewing",
+     "kind": "read",
+     "status": "pending",
+     "_meta": {
+      "github.com/copilot": {
+       "agentId": "agent-b"
+      }
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "copilot-task:task-b",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "g",
+     "title": "Viewing",
+     "kind": "search",
+     "status": "pending",
+     "_meta": {
+      "github.com/copilot": {
+       "agentId": "agent-b"
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "tool.execution_start",
+    "data": {
+     "toolCallId": "m",
+     "mcpServerName": " files ",
+     "mcpToolName": "open"
+    }
+   },
+   "ends": null
+  },
+  {
+   "update": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "m",
+     "title": "Viewing",
+     "kind": "read",
+     "status": "pending"
+    }
+   },
+   "becomes": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "m",
+     "title": "Viewing",
+     "kind": "read",
+     "status": "pending",
+     "_meta": {
+      "serverId": "files",
+      "toolName": "open"
+     }
+    }
+   }
+  },
+  {
+   "update": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "m",
+     "status": "completed"
+    }
+   },
+   "becomes": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "m",
+     "status": "completed",
+     "_meta": {
+      "serverId": "files",
+      "toolName": "open"
+     }
+    }
+   }
+  },
+  {
+   "update": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "m",
+     "status": "completed"
+    }
+   },
+   "becomes": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "m",
+     "status": "completed"
+    }
+   }
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "tool.execution_start",
+    "data": {
+     "toolCallId": "v",
+     "toolName": "view"
+    }
+   },
+   "ends": null
+  },
+  {
+   "update": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "v",
+     "title": "Viewing",
+     "kind": "read",
+     "status": "pending"
+    }
+   },
+   "becomes": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "v",
+     "title": "Viewing",
+     "kind": "read",
+     "status": "pending"
+    }
+   }
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "subagent.completed",
+    "data": {
+     "toolCallId": "task-b"
+    },
+    "agentId": "agent-b"
+   },
+   "ends": {
+    "sessionId": "s",
+    "childSessionId": "copilot-task:task-b",
+    "status": "completed",
+    "result": null
+   }
+  },
+  {
+   "update": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "after",
+     "title": "Viewing",
+     "kind": "read",
+     "status": "pending",
+     "_meta": {
+      "github.com/copilot": {
+       "agentId": "agent-b"
+      }
+     }
+    }
+   },
+   "becomes": {
+    "sessionId": "s",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "after",
+     "title": "Viewing",
+     "kind": "read",
+     "status": "pending",
+     "_meta": {
+      "github.com/copilot": {
+       "agentId": "agent-b"
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "subagent.failed",
+    "data": {
+     "toolCallId": "task-c",
+     "error": "it broke"
+    }
+   },
+   "ends": {
+    "sessionId": "s",
+    "childSessionId": "copilot-task:task-c",
+    "status": "failed",
+    "result": "it broke"
+   }
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "subagent.completed",
+    "data": {}
+   },
+   "ends": null
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "assistant.idle",
+    "data": {}
+   },
+   "ends": null
+  },
+  {
+   "event": {
+    "sessionId": "s",
+    "type": "something.else",
+    "data": {
+     "toolCallId": "x"
+    }
+   },
+   "ends": null
+  }
+ ],
+ "calls": [
+  {
+   "status": "pending",
+   "rawInput": {
+    "agent_type": "explore",
+    "prompt": "Look.",
+    "description": "Look around",
+    "model": "mini",
+    "mode": "sync"
+   },
+   "report": {
+    "nativeTaskId": "t",
+    "childSessionId": "copilot-task:t",
+    "prompt": "Look.",
+    "title": "Look around",
+    "model": "mini",
+    "status": "running",
+    "result": null
+   }
+  },
+  {
+   "status": "inProgress",
+   "rawInput": {
+    "agent_type": "explore",
+    "prompt": "Look.",
+    "description": "Look around",
+    "model": "mini",
+    "mode": "sync"
+   },
+   "report": {
+    "nativeTaskId": "t",
+    "childSessionId": "copilot-task:t",
+    "prompt": "Look.",
+    "title": "Look around",
+    "model": "mini",
+    "status": "running",
+    "result": null
+   }
+  },
+  {
+   "status": "completed",
+   "rawInput": {
+    "agent_type": "explore",
+    "prompt": "Look.",
+    "description": "Look around",
+    "model": "mini",
+    "mode": "sync"
+   },
+   "report": {
+    "nativeTaskId": "t",
+    "childSessionId": "copilot-task:t",
+    "prompt": "Look.",
+    "title": "Look around",
+    "model": "mini",
+    "status": "completed",
+    "result": "Found it."
+   }
+  },
+  {
+   "status": "failed",
+   "rawInput": {
+    "agent_type": "explore",
+    "prompt": "Look.",
+    "description": "Look around",
+    "model": "mini",
+    "mode": "sync"
+   },
+   "report": {
+    "nativeTaskId": "t",
+    "childSessionId": "copilot-task:t",
+    "prompt": "Look.",
+    "title": "Look around",
+    "model": "mini",
+    "status": "failed",
+    "result": "Found it."
+   }
+  },
+  {
+   "status": "pending",
+   "rawInput": {
+    "agent_type": "explore",
+    "prompt": "Look.",
+    "mode": "background"
+   },
+   "report": {
+    "nativeTaskId": "t",
+    "childSessionId": "copilot-task:t",
+    "prompt": "Look.",
+    "title": null,
+    "model": null,
+    "status": "running",
+    "result": null
+   }
+  },
+  {
+   "status": "inProgress",
+   "rawInput": {
+    "agent_type": "explore",
+    "prompt": "Look.",
+    "mode": "background"
+   },
+   "report": {
+    "nativeTaskId": "t",
+    "childSessionId": "copilot-task:t",
+    "prompt": "Look.",
+    "title": null,
+    "model": null,
+    "status": "running",
+    "result": null
+   }
+  },
+  {
+   "status": "completed",
+   "rawInput": {
+    "agent_type": "explore",
+    "prompt": "Look.",
+    "mode": "background"
+   },
+   "report": {
+    "nativeTaskId": "t",
+    "childSessionId": "copilot-task:t",
+    "prompt": "Look.",
+    "title": null,
+    "model": null,
+    "status": "running",
+    "result": null
+   }
+  },
+  {
+   "status": "failed",
+   "rawInput": {
+    "agent_type": "explore",
+    "prompt": "Look.",
+    "mode": "background"
+   },
+   "report": {
+    "nativeTaskId": "t",
+    "childSessionId": "copilot-task:t",
+    "prompt": "Look.",
+    "title": null,
+    "model": null,
+    "status": "failed",
+    "result": "Found it."
+   }
+  },
+  {
+   "status": "pending",
+   "rawInput": {
+    "agent_type": "explore"
+   },
+   "report": null
+  },
+  {
+   "status": "inProgress",
+   "rawInput": {
+    "agent_type": "explore"
+   },
+   "report": null
+  },
+  {
+   "status": "completed",
+   "rawInput": {
+    "agent_type": "explore"
+   },
+   "report": null
+  },
+  {
+   "status": "failed",
+   "rawInput": {
+    "agent_type": "explore"
+   },
+   "report": null
+  },
+  {
+   "status": "pending",
+   "rawInput": {
+    "prompt": "Look."
+   },
+   "report": null
+  },
+  {
+   "status": "inProgress",
+   "rawInput": {
+    "prompt": "Look."
+   },
+   "report": null
+  },
+  {
+   "status": "completed",
+   "rawInput": {
+    "prompt": "Look."
+   },
+   "report": null
+  },
+  {
+   "status": "failed",
+   "rawInput": {
+    "prompt": "Look."
+   },
+   "report": null
+  },
+  {
+   "status": "pending",
+   "rawInput": null,
+   "report": null
+  },
+  {
+   "status": "inProgress",
+   "rawInput": null,
+   "report": null
+  },
+  {
+   "status": "completed",
+   "rawInput": null,
+   "report": null
+  },
+  {
+   "status": "failed",
+   "rawInput": null,
+   "report": null
+  }
+ ]
+}

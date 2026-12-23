@@ -12,18 +12,21 @@ use tokio::sync::{Notify, OnceCell, mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 use super::act::Actions;
+use super::chooser::Choosers;
 use super::clipboard::Copying;
 use super::control::Control;
+use super::downloads::{self, Address, Kept, Saved};
 use super::engine::Frames;
 use super::profiles;
 use super::recording::Recording;
+use super::sign_in::{Paused, SignIn};
 use super::snapshot::Refs;
 use super::text;
 use super::viewer::{Output, Viewer};
 use crate::cdp::{BROWSER, CdpError, Event};
 use crate::chrome;
 use crate::chrome::launch::Running;
-use crate::model::{ColorScheme, NavStatus, Snapshot, Viewport};
+use crate::model::{ColorScheme, Download, NavStatus, Snapshot, Viewport};
 use crate::sessions::{Sessions, Status};
 use crate::tools::broker::HostError;
 
@@ -43,6 +46,8 @@ const TITLE_CHANGE: &str = include_str!("../../data/title_change.js");
 const MARK_LIMIT: usize = 256;
 /// How long a page may take to answer before its script counts as stuck.
 const PROBE: Duration = Duration::from_secs(1);
+/// Upstream's `ABORTED_NAVIGATION_DOWNLOAD_WAIT_MS`.
+const ABORTED_WAIT: Duration = Duration::from_secs(5);
 /// How long a browser has to close a page (`PAGE_CLOSE_GRACE_MS`).
 pub(crate) const CLOSE_GRACE: Duration = Duration::from_secs(5);
 /// The longest result an agent's script may have.
@@ -55,6 +60,8 @@ pub struct Navigated {
     pub loader: Option<String>,
     /// The browser's word for why there is no page.
     pub error: Option<String>,
+    /// The address is a file, which was downloaded instead.
+    pub download: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,6 +70,21 @@ pub struct Dialog {
     pub kind: String,
     pub message: String,
     pub default_value: String,
+    /// Set for an HTTP sign-in, which is no dialog of the page's script.
+    pub auth: Option<SignIn>,
+}
+
+/// The dialog as a status says it, to agents and viewers.
+pub(super) fn dialog_status(dialog: &Dialog) -> Value {
+    let mut status = json!({
+        "type": dialog.kind,
+        "message": text::cut(&dialog.message, 4_000),
+        "defaultValue": text::cut(&dialog.default_value, 4_000),
+    });
+    if let Some(auth) = &dialog.auth {
+        status["authChallengeId"] = auth.challenge_id.clone().into();
+    }
+    status
 }
 
 #[derive(Clone, Debug)]
@@ -82,6 +104,13 @@ pub struct NetworkEntry {
     pub at: i64,
 }
 
+/// What the reading of a page's events is given, in the order it came.
+enum Unread {
+    Event(Event),
+    /// Asks to be told once what came before is read.
+    Asked(oneshot::Sender<()>),
+}
+
 #[derive(Default)]
 struct State {
     setting: Viewport,
@@ -98,6 +127,11 @@ struct State {
     navigation: Option<(String, String)>,
     /// Whether a person stopped that navigation.
     stopped: bool,
+    /// Where a blank tab was going when the browser gave the load up, as it
+    /// does for a download; with the number of that load.
+    aborted: Option<(u64, String)>,
+    /// How many downloads the tab had when the last load began.
+    downloads_before: u64,
     generation: u64,
     load_error: Option<NavStatus>,
     /// Why this page took over from one that crashed, until it goes anywhere.
@@ -122,6 +156,10 @@ pub struct Context {
 }
 
 impl Context {
+    pub(crate) fn id(&self) -> &str {
+        &self.id
+    }
+
     #[must_use]
     pub fn new(id: &str) -> Arc<Self> {
         Arc::new(Self {
@@ -160,6 +198,10 @@ pub struct Tab {
     actions: Mutex<Actions>,
     recording: Mutex<Option<Recording>>,
     pub(crate) copying: Copying,
+    /// What the page downloaded.
+    pub(crate) kept: Kept,
+    pub(super) choosers: Choosers,
+    pub(super) paused: Paused,
     /// Cancelled when the tab closes.
     pub(crate) gone: CancellationToken,
     pub(crate) created: u64,
@@ -215,6 +257,20 @@ fn shown_url(url: &str) -> String {
     text::cut(&text::without_data_payload(url), 2048).to_owned()
 }
 
+/// A blank tab whose load the browser gave up, with the file it saved instead.
+fn aborted(url: &str, saved: Option<&Saved>) -> NavStatus {
+    NavStatus::LoadFailed {
+        url: shown_url(url),
+        title: String::new(),
+        code: -3,
+        description: "ERR_ABORTED".to_owned(),
+        download: saved.map(|saved| Download {
+            id: saved.id.clone(),
+            file_name: saved.file_name.clone(),
+        }),
+    }
+}
+
 /// What a crashed page's tab says went wrong.
 pub(crate) const CRASHED: &str = "Page crashed";
 
@@ -240,6 +296,12 @@ fn argument_text(argument: &Value) -> String {
 impl Tab {
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Sent at once; the answer says nothing, and may be that what it was
+    /// about has been given up.
+    pub(super) fn tell(&self, method: &str, params: Value) {
+        drop(self.browser.connection.send(&self.session, method, params));
     }
 
     /// A call to the tab's page.
@@ -310,6 +372,9 @@ impl Tab {
             actions: Mutex::default(),
             recording: Mutex::default(),
             copying: Copying::default(),
+            kept: Kept::default(),
+            choosers: Choosers::default(),
+            paused: Paused::default(),
             gone: CancellationToken::new(),
             created: place.created,
             used_at: AtomicI64::new(now),
@@ -327,7 +392,9 @@ impl Tab {
             tab.close().await;
             return Err(error);
         }
-        tokio::spawn(Arc::clone(&tab).follow(events, asked));
+        let (read, unread) = mpsc::unbounded_channel();
+        tokio::spawn(Arc::clone(&tab).hear(events, asked, read));
+        tokio::spawn(Arc::clone(&tab).follow(unread));
         if popup {
             // It loads on its own, and may have done so before it was heard.
             tab.catch_up().await;
@@ -353,6 +420,11 @@ impl Tab {
         }
     }
 
+    /// The id of the tab's own context, if it has one.
+    pub(crate) fn own_context(&self) -> Option<String> {
+        self.context.as_ref().map(|context| context.id.clone())
+    }
+
     pub(crate) fn color_scheme(&self) -> ColorScheme {
         self.lock().color_scheme
     }
@@ -366,6 +438,8 @@ impl Tab {
     }
 
     async fn set_up(&self, snapshot: &Snapshot) -> Result<(), CdpError> {
+        // Which frames are the tab's, for what names only a frame.
+        self.browser.connection.follow_frames(&self.session);
         for domain in [
             "Page.enable",
             "Network.enable",
@@ -377,7 +451,22 @@ impl Tab {
         self.call("Page.setLifecycleEventsEnabled", json!({ "enabled": true }))
             .await?;
         self.record_copies().await?;
+        let pdfs = self.pdf_pattern().await?;
+        self.hear_sign_in(pdfs).await?;
+        // Its own picker would be on the server's screen.
+        let intercept = json!({ "enabled": true });
+        self.call("Page.setInterceptFileChooserDialog", intercept)
+            .await?;
         let tree = self.call("Page.getFrameTree", json!({})).await?;
+        let mut nodes = vec![&tree["frameTree"]];
+        while let Some(node) = nodes.pop() {
+            if let Some(frame) = node["frame"]["id"].as_str() {
+                self.browser.connection.saw_frame(frame, &self.session);
+            }
+            if let Some(children) = node["childFrames"].as_array() {
+                nodes.extend(children);
+            }
+        }
         let frame = &tree["frameTree"]["frame"];
         {
             let mut state = self.lock();
@@ -520,6 +609,7 @@ impl Tab {
         Ok(Navigated {
             loader: text("loaderId"),
             error: text("errorText"),
+            download: answer["isDownload"] == true,
         })
     }
 
@@ -706,7 +796,7 @@ impl Tab {
     }
 
     /// Back or forward one step, if there is one.
-    pub(crate) async fn history(&self, delta: i64) -> Result<(), CdpError> {
+    pub(crate) async fn history(self: &Arc<Self>, delta: i64) -> Result<(), CdpError> {
         let history = self.call("Page.getNavigationHistory", json!({})).await?;
         let current = history["currentIndex"].as_i64().unwrap_or(0);
         if delta < 0 && !can_go_back(&history) {
@@ -717,23 +807,28 @@ impl Tab {
             .and_then(|at| history["entries"].get(at))
             .and_then(|entry| entry["id"].as_i64());
         match entry {
-            Some(entry) => self
-                .call("Page.navigateToHistoryEntry", json!({ "entryId": entry }))
-                .await
-                .map(drop),
+            Some(entry) => {
+                self.leave_busy_page(PROBE).await;
+                self.call("Page.navigateToHistoryEntry", json!({ "entryId": entry }))
+                    .await
+                    .map(drop)
+            }
             None => Ok(()),
         }
     }
 
-    pub(crate) async fn reload(&self, ignore_cache: bool) -> Result<(), CdpError> {
+    pub(crate) async fn reload(self: &Arc<Self>, ignore_cache: bool) -> Result<(), CdpError> {
         // The page that took over from a crashed one has nothing to reload.
         let crashed = match &self.lock().crash {
             Some(NavStatus::LoadFailed { url, .. }) => Some(url.clone()),
             _ => None,
         };
         if let Some(url) = crashed {
-            return self.navigate(&url).await.map(drop);
+            // A sign-in holds the load until somebody answers.
+            let loaded = self.unless_signing_in(self.navigate(&url)).await;
+            return loaded.map_or(Ok(()), |loaded| loaded.map(drop));
         }
+        self.leave_busy_page(PROBE).await;
         self.call("Page.reload", json!({ "ignoreCache": ignore_cache }))
             .await
             .map(drop)
@@ -750,6 +845,7 @@ impl Tab {
             }
             state.loading = false;
             state.navigation = None;
+            state.aborted = None;
         }
         self.settle().await;
         Ok(())
@@ -910,24 +1006,100 @@ impl Tab {
         }
     }
 
-    async fn follow(
+    /// Takes the page's events as they arrive. Reading some asks the page
+    /// something, which a busy one is long to answer, so what must not wait
+    /// for that is answered here and the rest is read in turn.
+    async fn hear(
         self: Arc<Self>,
         mut events: mpsc::UnboundedReceiver<Event>,
         mut asked: mpsc::UnboundedReceiver<oneshot::Sender<()>>,
+        read: mpsc::UnboundedSender<Unread>,
     ) {
         loop {
-            let event = tokio::select! {
+            let unread = tokio::select! {
                 biased;
                 () = self.gone.cancelled() => return,
-                event = events.recv() => event,
-                // Only once nothing is left to read.
-                Some(told) = asked.recv() => {
-                    let _ = told.send(());
-                    continue;
-                }
+                event = events.recv() => match event {
+                    Some(event) if self.at_once(&event.method, &event.params) => continue,
+                    Some(event) => Unread::Event(event),
+                    None => return,
+                },
+                // Only once nothing is left to take.
+                Some(told) = asked.recv() => Unread::Asked(told),
             };
-            let Some(event) = event else { return };
-            self.receive(&event.method, &event.params).await;
+            if read.send(unread).is_err() {
+                return;
+            }
+        }
+    }
+
+    /// What is done with an event without asking the page anything; false
+    /// for one that is left to be read. A document's request is held until it
+    /// is answered here. A sign-in is for one navigation and gives way to a
+    /// dialog of the page, so those are heard here too, in their order.
+    fn at_once(&self, method: &str, params: &Value) -> bool {
+        match method {
+            "Fetch.requestPaused" => {
+                if !self.response_paused(params) {
+                    self.request_paused(params);
+                }
+            }
+            "Fetch.authRequired" => self.sign_in_asked(params),
+            "Page.javascriptDialogOpening" => {
+                self.abandon_sign_in(None);
+                let dialog = Dialog {
+                    id: self.uuids.v4(),
+                    kind: params["type"].as_str().unwrap_or_default().to_owned(),
+                    message: params["message"].as_str().unwrap_or_default().to_owned(),
+                    default_value: params["defaultPrompt"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_owned(),
+                    auth: None,
+                };
+                self.lock().dialog = Some(dialog);
+                self.broadcast_control();
+            }
+            "Page.javascriptDialogClosed" => {
+                if self.dialog_closed() {
+                    self.broadcast_control();
+                }
+            }
+            "Network.requestWillBeSent" => {
+                if let Some(navigation) = self.navigation_of(params) {
+                    self.abandon_sign_in(Some(navigation));
+                }
+                return false;
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// The navigation a `Network.requestWillBeSent` begins, if it is one of
+    /// the tab's own document.
+    fn navigation_of<'a>(&self, params: &'a Value) -> Option<&'a str> {
+        let request = params["requestId"].as_str()?;
+        let main = params["type"] == "Document"
+            && self.is_main(&params["frameId"])
+            && params["loaderId"].as_str() == Some(request);
+        main.then_some(request)
+    }
+
+    async fn follow(self: Arc<Self>, mut unread: mpsc::UnboundedReceiver<Unread>) {
+        loop {
+            let next = tokio::select! {
+                biased;
+                () = self.gone.cancelled() => return,
+                next = unread.recv() => next,
+            };
+            match next {
+                Some(Unread::Event(event)) => self.receive(&event.method, &event.params).await,
+                Some(Unread::Asked(told)) => {
+                    let _ = told.send(());
+                }
+                None => return,
+            }
         }
     }
 
@@ -948,6 +1120,7 @@ impl Tab {
                     return;
                 }
                 self.navigating.send_replace(false);
+                self.close_chooser(None);
                 // The handle of an offered select died with its document.
                 for viewer in self.viewers() {
                     viewer.withdraw_select_menu(self);
@@ -965,6 +1138,7 @@ impl Tab {
                 }
             }
             "Page.frameDetached" => self.document_changed(&params["frameId"]),
+            "Page.fileChooserOpened" => self.chooser_opened(params),
             "Input.dragIntercepted" => self.lock().drag = Some(params["data"].clone()),
             "Page.frameRequestedNavigation" => {
                 if params["disposition"] == "currentTab" && self.is_main(&params["frameId"]) {
@@ -1040,24 +1214,6 @@ impl Tab {
                 let request = params["requestId"].as_str().unwrap_or_default();
                 self.lock().requests.remove(request);
             }
-            "Page.javascriptDialogOpening" => {
-                let dialog = Dialog {
-                    id: self.uuids.v4(),
-                    kind: params["type"].as_str().unwrap_or_default().to_owned(),
-                    message: params["message"].as_str().unwrap_or_default().to_owned(),
-                    default_value: params["defaultPrompt"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .to_owned(),
-                };
-                self.lock().dialog = Some(dialog);
-                self.broadcast_control();
-            }
-            "Page.javascriptDialogClosed" => {
-                if self.lock().dialog.take().is_some() {
-                    self.broadcast_control();
-                }
-            }
             "Runtime.consoleAPICalled" => {
                 let words: Vec<String> = params["args"]
                     .as_array()
@@ -1096,7 +1252,9 @@ impl Tab {
     /// A frame has another document, or none: what was read of it is over.
     fn document_changed(&self, frame: &Value) {
         self.refs().end();
-        self.frames().forget(frame.as_str().unwrap_or_default());
+        let frame = frame.as_str().unwrap_or_default();
+        self.close_chooser(Some(frame));
+        self.frames().forget(frame);
     }
 
     pub(crate) fn frames(&self) -> MutexGuard<'_, Frames> {
@@ -1162,27 +1320,26 @@ impl Tab {
                 .unwrap_or_default(),
         );
         let method = params["request"]["method"].as_str().unwrap_or("GET");
-        let main = {
+        let main = self.navigation_of(params).is_some();
+        {
             let mut state = self.lock();
             if state.requests.len() < 10 * ENTRY_LIMIT {
                 state
                     .requests
                     .insert(request.to_owned(), (method.to_owned(), url.clone()));
             }
-            let main = params["type"] == "Document"
-                && params["frameId"].as_str() == Some(state.main_frame.as_str())
-                && params["loaderId"].as_str() == Some(request);
             if main {
                 state.generation += 1;
                 state.navigation = Some((request.to_owned(), url.clone()));
+                state.aborted = None;
+                state.downloads_before = self.kept.count();
                 // A stop can be read before the first request it was for.
                 state.stopped &= state.generation == 1;
                 state.loading = true;
                 state.load_error = None;
                 state.crash = None;
             }
-            main
-        };
+        }
         if main {
             self.report(NavStatus::Loading {
                 url: shown_url(&url),
@@ -1223,13 +1380,20 @@ impl Tab {
             if error_text.contains("ERR_ABORTED") && (state.stopped || !blank) {
                 None
             } else if error_text.contains("ERR_ABORTED") {
-                Some(NavStatus::LoadFailed {
-                    url: shown_url(&url),
-                    title: String::new(),
-                    code: -3,
-                    description: "ERR_ABORTED".to_owned(),
-                    download: None,
-                })
+                // A file saved from there since the load began is offered
+                // with the failure.
+                let asked = downloads::address(&url);
+                if let Some(saved) = self.kept.newest_since(asked, state.downloads_before) {
+                    Some(aborted(&url, Some(&saved)))
+                } else {
+                    // Most likely a download: the load waits for it.
+                    state.loading = true;
+                    let generation = state.generation;
+                    state.aborted = Some((generation, url));
+                    drop(state);
+                    self.await_download(generation);
+                    return;
+                }
             } else {
                 let (code, description) = net_error(error_text);
                 let failed = NavStatus::LoadFailed {
@@ -1249,26 +1413,144 @@ impl Tab {
         }
     }
 
+    /// Gives the download a blank tab's load waits for `ABORTED_WAIT`.
+    fn await_download(self: &Arc<Self>, generation: u64) {
+        let tab = Arc::clone(self);
+        tokio::spawn(async move {
+            tokio::select! {
+                () = tab.gone.cancelled() => {}
+                () = tab.clock.sleep(ABORTED_WAIT) => tab.settle_aborted(generation, None).await,
+            }
+        });
+    }
+
+    /// Says that a blank tab's load failed, if it still waits, with the file
+    /// that came instead.
+    async fn settle_aborted(&self, generation: u64, saved: Option<&Saved>) {
+        let url = {
+            let mut state = self.lock();
+            let waits = state.aborted.as_ref().map(|(waiting, _)| *waiting);
+            if waits != Some(generation) || state.generation != generation {
+                return;
+            }
+            state.loading = false;
+            state.aborted.take().map(|(_, url)| url)
+        };
+        if let Some(url) = url {
+            self.report(aborted(&url, saved)).await;
+            self.changed.send_replace(());
+        }
+    }
+
+    /// The load of a blank tab that waits for a download from `address`.
+    fn waiting_for(&self, address: Address) -> Option<u64> {
+        let state = self.lock();
+        let (generation, url) = state.aborted.as_ref()?;
+        (downloads::address(url) == address).then_some(*generation)
+    }
+
+    /// A download the tab began failed or was stopped.
+    pub(crate) async fn download_failed(&self, address: Address) {
+        if let Some(generation) = self.waiting_for(address) {
+            self.settle_aborted(generation, None).await;
+        }
+    }
+
+    /// Whether the address the tab was opened on turned out to be a file.
+    pub(crate) fn opened_a_file(&self) -> bool {
+        matches!(self.initial.get(), Some(Ok(loaded)) if loaded.download)
+    }
+
+    /// Tells of a saved download: a blank tab that was sent to it shows it in
+    /// place of a page, and otherwise whoever holds the tab is offered it.
+    pub(crate) async fn offer_download(&self, saved: &Saved) {
+        if let Some(generation) = self.waiting_for(saved.address) {
+            self.settle_aborted(generation, Some(saved)).await;
+            return;
+        }
+        let opening = {
+            let state = self.lock();
+            let blank = state.url.is_empty() || state.url == "about:blank";
+            let going = state.navigation.as_ref();
+            blank && going.is_some_and(|(_, url)| downloads::address(url) == saved.address)
+        };
+        // Its failure, not read yet, finds the file itself.
+        if opening {
+            return;
+        }
+        let Some(holder) = self.control.viewer() else {
+            return;
+        };
+        let message = json!({
+            "type": "download",
+            "id": saved.id,
+            "fileName": saved.file_name,
+            "sizeBytes": saved.size_bytes,
+        });
+        for viewer in self.viewers() {
+            if viewer.id == holder {
+                viewer.push(Output::Message(message.clone()));
+            }
+        }
+    }
+
     pub(crate) fn dialog(&self) -> Option<Dialog> {
         self.lock().dialog.clone()
     }
 
-    /// Answers the dialog that is showing.
-    pub(crate) async fn answer_dialog(
-        &self,
-        accept: bool,
-        prompt: Option<&str>,
-    ) -> Result<(), CdpError> {
-        let mut params = json!({ "accept": accept });
-        if let Some(prompt) = prompt {
-            params["promptText"] = prompt.into();
+    /// Shows a dialog, unless one is showing or the tab is closing.
+    pub(super) fn show_dialog(&self, dialog: Dialog) -> bool {
+        {
+            let mut state = self.lock();
+            if state.dialog.is_some() || self.gone.is_cancelled() {
+                return false;
+            }
+            state.dialog = Some(dialog);
         }
-        self.call("Page.handleJavaScriptDialog", params).await?;
-        self.lock().dialog = None;
-        // What the dialog held up may change the page.
-        self.refs().end();
         self.broadcast_control();
-        Ok(())
+        self.changed.send_replace(());
+        true
+    }
+
+    /// The page's dialog is gone; true if one was showing.
+    pub(super) fn dialog_closed(&self) -> bool {
+        let mut state = self.lock();
+        let of_the_page = state
+            .dialog
+            .as_ref()
+            .is_some_and(|dialog| dialog.auth.is_none());
+        if of_the_page {
+            state.dialog = None;
+        }
+        of_the_page
+    }
+
+    /// Takes down the page's dialog `id`, which was answered.
+    pub(super) fn dialog_answered(&self, id: &str) {
+        let mut state = self.lock();
+        if state.dialog.as_ref().is_some_and(|dialog| dialog.id == id) {
+            state.dialog = None;
+        }
+    }
+
+    /// Takes down the sign-in prompt, if one shows and is as `wanted`.
+    pub(super) fn take_dialog_if(&self, wanted: impl Fn(&SignIn) -> bool) -> Option<SignIn> {
+        let mut state = self.lock();
+        let found = state
+            .dialog
+            .as_ref()
+            .and_then(|dialog| dialog.auth.as_ref())
+            .is_some_and(wanted);
+        if found {
+            state.dialog.take()?.auth
+        } else {
+            None
+        }
+    }
+
+    /// Told of each thing that may have changed where the page is.
+    pub(super) fn changes(&self) -> watch::Receiver<()> {
+        self.changed.subscribe()
     }
 
     pub(crate) fn add_viewer(&self, viewer: Arc<Viewer>) {
@@ -1299,12 +1581,9 @@ impl Tab {
             None => "unclaimed",
         };
         let dialog = self.dialog().map(|dialog| {
-            json!({
-                "dialogId": dialog.id,
-                "type": dialog.kind,
-                "message": text::cut(&dialog.message, 4_000),
-                "defaultValue": text::cut(&dialog.default_value, 4_000),
-            })
+            let mut shown = dialog_status(&dialog);
+            shown["dialogId"] = dialog.id.into();
+            shown
         });
         json!({
             "type": "control",

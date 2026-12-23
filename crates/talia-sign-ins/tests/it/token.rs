@@ -342,6 +342,7 @@ async fn the_driver_hears_who_is_signed_in_and_of_their_models() {
         discovery: "http://127.0.0.1:9/".to_owned(),
         resource: format!("http://{}/v1", socket.local_addr().unwrap()),
         strict: false,
+        stand_in: false,
     };
     let world = World::at(vec![], place);
     let codex = id("codex-work");

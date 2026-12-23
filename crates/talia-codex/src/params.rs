@@ -7,7 +7,9 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use talia_claude::instructions::workspace_instructions;
 use talia_claude::mcp::{offered, variables};
-use talia_contracts::{McpServerTransport, ProviderOptionSelectionValue as Chosen};
+use talia_contracts::{
+    McpServerTransport, ProviderOptionSelection, ProviderOptionSelectionValue as Chosen,
+};
 use talia_model::*;
 use talia_prims::js;
 use talia_provider::{MCP_SERVER, McpCapability, McpSession, RuntimePolicy, StartTurn};
@@ -334,6 +336,11 @@ pub fn service_tier(selection: &ModelSelection) -> Option<&str> {
     text_option(selection, "serviceTier").or_else(|| {
         matches!(option(selection, "fastMode"), Some(Chosen::Bool(true))).then_some("fast")
     })
+}
+
+/// The option that asks for this speed.
+pub fn tier_option(tier: &str) -> Option<ProviderOptionSelection> {
+    serde_json::from_value(json!({ "id": "serviceTier", "value": tier })).ok()
 }
 
 fn application(text: &str) -> Value {

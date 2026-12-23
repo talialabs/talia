@@ -145,6 +145,7 @@ fn sign(surface: &Surface) -> &'static Icon {
         Surface::Terminal(_) => &icons::TERMINAL,
         Surface::File(_) => &icons::FILE,
         Surface::PullRequest { .. } => &icons::PULL_REQUEST,
+        Surface::Issue { .. } => &icons::CIRCLE_DOT,
     }
 }
 
@@ -216,6 +217,7 @@ fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El 
         Surface::Diff => diff_panel::view(app, main, dark, wide),
         Surface::Terminal(terminal) => terminal_view::body(app, main, dark, terminal),
         Surface::File(path) => crate::file_view::view(look, app, path, dark),
+        Surface::Issue { id, .. } => crate::issues_view::issue(app, main, dark, id, true),
         Surface::PullRequest { .. } => crate::git_actions::pull::view(look, main),
     }
 }

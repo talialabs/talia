@@ -1,0 +1,247 @@
+@font-face {
+  font-family: Archivo;
+  src: url("/a/archivo.e3a28eade2.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+/* Close to Archivo's widths, so that nothing moves when the font arrives. */
+@font-face { font-family: Fallback; src: local("Arial"), local("Liberation Sans"); size-adjust: 99.5%; ascent-override: 88%; descent-override: 21%; line-gap-override: 0%; }
+@font-face { font-family: Fallback Wide; src: local("Arial Bold"), local("Liberation Sans Bold"); size-adjust: 128.7%; ascent-override: 68%; descent-override: 16%; line-gap-override: 0%; }
+
+@property --open { syntax: "<number>"; inherits: true; initial-value: 1; }
+@property --told { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --lid { syntax: "<number>"; inherits: true; initial-value: 1; }
+
+:root {
+  color-scheme: light dark;
+  --paper: #f6f6fb;
+  --ink: #0d0d14;
+  --soft: #5a5a69;
+  --line: #d5d5df;
+  --pink: #ff2e88;
+  --eye: #4fc8ff;
+  --side: max(20px, 3.4vw);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --paper: #0d0d14; --ink: #f6f6fb; --soft: #a3a3b3; --line: #2b2b38; }
+}
+
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--paper); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  color: var(--ink);
+  font: 450 18px/1.45 Archivo, Fallback, sans-serif;
+  overflow-x: clip;
+}
+h1, h2, .better { font-family: Archivo, Fallback Wide, sans-serif; }
+h1, h2 { font-weight: 800; font-stretch: 125%; line-height: 1.02; letter-spacing: -.025em; text-wrap: balance; }
+a { color: inherit; text-decoration-thickness: .09em; text-underline-offset: .18em; }
+a:hover { text-decoration-color: var(--pink); }
+:focus-visible { outline: 3px solid var(--pink); outline-offset: 4px; }
+.note { color: var(--soft); font-size: 15px; }
+.shapes { position: absolute; width: 0; height: 0; }
+.skip { position: absolute; left: var(--side); top: -100px; z-index: 9; background: var(--ink); color: var(--paper); padding: 10px 16px; }
+.skip:focus { top: 12px; }
+
+/* The mark, as large as the screen. One unit of its drawing is --u; its corner is at --mx, --my.
+   The cut goes up by one for every two to the right, and here it goes on to the edges of the page. */
+.geo {
+  --head: 64px;
+  --h1: clamp(27px, min(8.2vw, 5.1svh), 54px);
+  --u: min(1.62vw, (100svh - 267px - 3.1 * var(--h1)) / 71);
+  --mx: calc(100vw - 63 * var(--u));
+  --my: 0px; /* the stem runs up between the name and the link */
+  --a: calc(var(--my) + 46.38 * var(--u) + var(--mx) / 2); /* the upper edge of the cut at the left of the page */
+  --b: calc(var(--my) + 52.62 * var(--u) + var(--mx) / 2); /* the lower one */
+  --g: calc(var(--open) * 4.82 * var(--u)); /* how far each side has moved, measured straight up and down */
+}
+@media (min-aspect-ratio: 4/5) {
+  .geo {
+    --u: min(1.42svh, .94vw);
+    --mx: calc(100vw - 62.8 * var(--u));
+    --my: calc(50svh - 31 * var(--u));
+  }
+}
+.stage { position: relative; }
+.scene { position: relative; height: calc(100svh + 90px); min-height: 540px; overflow: clip; }
+@media (min-aspect-ratio: 4/5) { .scene { height: 100svh; min-height: 380px; } }
+.slash {
+  position: absolute; inset: 0; background: var(--pink);
+  clip-path: polygon(0 calc(var(--a) - var(--g)), 100vw calc(var(--a) - 50vw - var(--g)), 100vw calc(var(--b) - 50vw + var(--g)), 0 calc(var(--b) + var(--g)));
+}
+.half, .bolt { position: absolute; left: var(--mx); top: var(--my); width: calc(64 * var(--u)); height: calc(64 * var(--u)); overflow: visible; fill: var(--ink); }
+/* A hair less than the cut, so that no seam shows between the two. */
+.up { transform: translate(calc((var(--g) - .1 * var(--u)) * -.4), calc((var(--g) - .1 * var(--u)) * -.8)); }
+/* The words lie still while the eye opens and leave with their side of the page. */
+.top, .words { --off: calc(var(--s, 0) * var(--full, 0px)); transform: translate(calc(var(--off) * -.4), calc(var(--off) * -.8)); }
+.lo { transform: translate(calc((var(--g) - .1 * var(--u)) * .4), calc((var(--g) - .1 * var(--u)) * .8)); }
+.lid { transform: scaleY(calc(var(--lid) * var(--open))); }
+
+.top { position: absolute; inset: 0 0 auto; height: var(--head); padding: 0 var(--side); display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
+.top a { padding: 8px 0; }
+.name { display: block; height: 28px; fill: var(--ink); overflow: visible; }
+
+.words { position: absolute; left: var(--side); right: var(--side); top: max(var(--my) + 67 * var(--u), var(--b) + 4.82 * var(--u) - var(--side) / 2 + 12px); display: grid; gap: 14px; }
+.words h1 { font-size: var(--h1); }
+.words .state { font-weight: 700; }
+.words p { max-width: 27em; text-wrap: pretty; }
+.go { display: inline-block; background: var(--ink); color: var(--paper); font-weight: 700; text-decoration: none; padding: 12px 20px 12px 26px; clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
+.go:hover { background: var(--pink); color: #0d0d14; }
+.go:focus-visible { outline: none; background: var(--pink); color: #0d0d14; }
+
+@media (max-aspect-ratio: 4/5) and (max-height: 760px) { .words { gap: 10px; } }
+
+/* The button, and what takes its place when there is something to download */
+.act { position: relative; justify-self: start; }
+.get, .more { display: none; }
+.released .plain { visibility: hidden; }
+.released .get { display: flex; gap: 8px; position: absolute; left: 0; top: 0; height: 100%; white-space: nowrap; font-size: clamp(13.5px, 3.6vw, 1em); }
+.get .go { display: grid; align-content: center; padding-top: 0; padding-bottom: 0; line-height: 1.15; }
+.get small { font-size: 12px; font-weight: 550; }
+.get .second { background: var(--line); color: var(--ink); }
+.get .second:hover, .get .second:focus-visible { background: var(--pink); color: #0d0d14; }
+.released .more { display: grid; gap: 4px; position: absolute; left: 0; right: 0; top: calc(100% + 10px); font-size: 14px; line-height: 19px; }
+.more p { max-width: 34em; }
+.more code { font: 12.5px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+@media (max-aspect-ratio: 4/5) { .get .go { padding-left: 20px; padding-right: 16px; } .words { transform: translate(calc(var(--off) * .4), calc(var(--off) * .8)); } }
+@media (min-aspect-ratio: 4/5) {
+  .top { --head: 88px; }
+  .name { height: 44px; }
+  .words { top: max(17svh, 86px); right: auto; width: calc(var(--mx) - var(--side) - .5 * var(--u)); gap: 1.6svh; font-size: clamp(15px, 1.5 * var(--u), 26px); }
+  .words h1 { font-size: min((var(--mx) - var(--side)) / 10, 5.6 * var(--u)); margin-bottom: .8svh; }
+}
+
+/* A low window: a phone on its side */
+@media (min-aspect-ratio: 4/5) and (max-height: 639px) { .words .what, .more .mac, .more .facts { display: none; } }
+/* Nobody installs the Mac app from a phone. */
+@media (max-width: 640px) { .more .mac, .get .long { display: none; } }
+@media (min-width: 641px) { .get .short { display: none; } }
+@media (min-aspect-ratio: 4/5) { .released .get { font-size: min(1em, (var(--mx) - var(--side)) / 28); } }
+
+/* How far talia is, written in the cut, up to where the eye begins */
+.count {
+  position: absolute; left: calc(var(--mx) + 21 * var(--u)); top: calc(var(--my) + 38.85 * var(--u));
+  display: flex; align-items: center; gap: calc(1.8 * var(--u)); color: #0d0d14; white-space: nowrap;
+  transform-origin: 100% 50%;
+  transform: translate(calc(-100% - var(--out, 0) * 125vw), calc(-50% + var(--out, 0) * 62.5vw)) rotate(-26.565deg) scaleY(calc(var(--told) * var(--open)));
+}
+.whole .count { --wide: 3.4; }
+.geo { --told: 0; }
+.counted .geo { --told: 1; }
+.count .percent { font: 800 min(9.2 * var(--u), (var(--mx) + 21 * var(--u) - 16px) / var(--wide, 2.5))/1 Archivo, Fallback Wide, sans-serif; font-stretch: 125%; letter-spacing: -.04em; }
+.count .guess { display: none; }
+.guess b { font-weight: 750; }
+.guess > * { display: block; }
+.apart .guess .eta, html:not(.apart) .groups { display: none; }
+.groups { display: grid; grid-template-columns: repeat(3, max-content); column-gap: 8px; }
+.group { display: contents; }
+.group .much { font-weight: 750; font-variant-numeric: tabular-nums; text-align: right; }
+.words .guess { min-height: 58px; font-size: 14px; line-height: 20px; visibility: hidden; }
+.words .guess .eta { font-size: 17px; line-height: 24px; }
+@media (max-width: 380px) { .words .groups { font-size: 13px; column-gap: 7px; } .words .small { font-size: 12.5px; } }
+.counted .words .guess { visibility: visible; }
+@media (min-aspect-ratio: 4/5) and (min-width: 1000px) and (min-height: 640px) {
+  .count .guess { display: block; font-size: max(13px, 1.4 * var(--u)); line-height: 1.25; font-weight: 550; }
+  .count .eta { font-size: 1.32em; }
+  .count .small { font-size: max(12px, 1.17 * var(--u)); margin-top: .35em; }
+  .count .groups { grid-template-columns: repeat(2, max-content); column-gap: .6em; row-gap: 0; }
+  .count .name-of { grid-column: 2; font-size: 1.12em; }
+  .count .done { grid-column: 2; margin-bottom: .35em; }
+  .count .much { grid-column: 1; grid-row: 1 / 3; font: 800 2.05em/1 Archivo, Fallback Wide, sans-serif; font-stretch: 125%; letter-spacing: -.04em; padding-top: .1em; }
+  .count .group:nth-child(2) .much { grid-row: 3 / 5; }
+  .words .guess { display: none; }
+}
+
+/* What is inside the cut. Without the script, or with reduced motion, it simply follows below. */
+.inside { background: var(--pink); color: #0d0d14; }
+figure { width: min(100% - 2 * var(--side), 1560px, (100svh - 150px) * 1.58); margin: 0 auto; padding: 8svh 0; display: grid; gap: 22px; }
+figure img { display: block; width: 100%; height: auto; border-radius: 10px; }
+figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 32px; font-weight: 550; }
+figcaption h2 { font-size: clamp(22px, 2.3vw, 34px); }
+@media (max-aspect-ratio: 1/1) and (max-width: 640px) { figure { width: min(100% - 2 * var(--side), 40svh); } }
+
+.moves .cut { height: 265lvh; }
+.moves .stage {
+  --s: 0; --out: 0;
+  --full: max(var(--a), 100lvh - var(--b) + 50vw);
+  --g: calc(var(--open) * 4.82 * var(--u) + var(--s) * var(--full));
+  position: sticky; top: 0; height: 100lvh; overflow: clip;
+}
+.moves .stage .scene { position: static; height: 0; min-height: 0; overflow: visible; }
+.moves .stage .slash { display: none; }
+.moves .inside {
+  position: absolute; inset: 0; display: grid; align-items: center;
+  clip-path: polygon(0 calc(var(--a) - var(--g)), 100vw calc(var(--a) - 50vw - var(--g)), 100vw calc(var(--b) - 50vw + var(--g)), 0 calc(var(--b) + var(--g)));
+}
+.moves figure { padding: 0; transform: translateY(calc((1 - var(--s)) * (1 - var(--s)) * 112svh)); }
+.moves .count { z-index: 2; }
+.moves .bolt { z-index: 2; transform: translate(calc(var(--out) * 125vw), calc(var(--out) * -62.5vw)); }
+.closed .geo { --open: 0; }
+
+/* Awake */
+.calls { padding: clamp(80px, 11vw, 190px) 0 0; }
+.text, .speed { padding-left: var(--side); padding-right: var(--side); }
+.text { display: grid; gap: 24px; }
+.text > div { display: grid; gap: 14px; max-width: 36em; }
+.calls h2, .speed h2 { font-size: clamp(34px, 6vw, 112px); }
+.wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(25px, 3.2vw, 64px), 1fr)); gap: clamp(3px, .5vw, 10px); padding: clamp(40px, 5vw, 80px) var(--side) 0; fill: var(--ink); }
+.wall svg { display: block; width: 100%; aspect-ratio: 1; overflow: visible; }
+.wall { position: relative; }
+.wall canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.wall.live .i { display: none; }
+.wall svg { transition: fill .35s; }
+.wall .shut { fill: var(--pink); }
+.wall .p { transform: translate(-.33px, -4.65px); }
+.wall .q { transform: translate(.33px, 4.65px); }
+.asleep .wall .p, .asleep .wall .q, .wall .blink .p, .wall .blink .q, .wall .shut .p, .wall .shut .q { transform: none; }
+.asleep .wall .d, .wall .blink .d, .wall .shut .d { transform: scaleY(0); }
+.bolt.blink { --lid: .06; }
+
+@media (min-width: 900px) {
+  .text { grid-template-columns: 1.5fr 1fr; align-items: end; gap: 5vw; }
+}
+@media (min-width: 1800px) { body { font-size: 21px; } .note { font-size: 17px; } }
+
+/* What is counted */
+.parts { padding: clamp(96px, 12vw, 210px) var(--side) 0; display: grid; gap: clamp(32px, 4vw, 64px); }
+.parts[hidden] { display: none; }
+.parts h2 { font-size: clamp(34px, 6vw, 112px); }
+.parts td b { font-weight: 800; color: var(--ink); }
+@media (min-width: 641px) { .parts tbody th { width: 50%; } }
+
+/* Numbers */
+.speed { padding-top: clamp(96px, 12vw, 210px); display: grid; gap: clamp(32px, 4vw, 64px); }
+.speed h2 { max-width: 13em; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; font-weight: 450; padding: 18px 16px 18px 0; vertical-align: baseline; }
+tbody tr { border-top: 2px solid var(--ink); }
+caption { text-align: left; color: var(--soft); padding-bottom: 14px; }
+thead th { color: var(--soft); padding-bottom: 10px; }
+tbody td { font-stretch: 125%; font-size: clamp(19px, 2.7vw, 50px); letter-spacing: -.02em; white-space: nowrap; line-height: 1.1; color: var(--soft); }
+tbody .better { font-weight: 800; color: var(--ink); }
+.speed .note { max-width: 46em; }
+@media (max-width: 640px) {
+  table, caption, thead, tbody { display: block; }
+  tr { display: grid; grid-template-columns: 1fr 1fr; padding: 12px 0 14px; }
+  thead tr { padding: 0; }
+  thead td { display: none; }
+  tbody th { grid-column: 1 / -1; }
+  th, td { padding: 2px 0; }
+}
+
+footer { padding: clamp(96px, 12vw, 210px) var(--side) max(28px, 3vw); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 40px; }
+footer ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 28px; font-weight: 600; }
+.big { flex: 0 0 100%; width: 100%; margin-top: clamp(28px, 4vw, 70px); fill: var(--ink); overflow: visible; }
+
+/* The page that is not there: the halves have slipped along the cut, and nobody looks out. */
+.lost .geo { --open: 0; }
+.lost .up { transform: translate(calc(4 * var(--u)), calc(-2 * var(--u))); }
+.lost .lo { transform: translate(calc(-4 * var(--u)), calc(2 * var(--u))); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .geo { transition: --open .75s cubic-bezier(.2, 1.3, .4, 1), --told .5s cubic-bezier(.2, 1.3, .4, 1); }
+  .lid { transition: --lid .13s ease-in-out; }
+  .wall svg > g { transition-delay: inherit; }
+  .wall .p, .wall .q, .wall .d { transition: transform .35s cubic-bezier(.2, 1.4, .4, 1); transition-delay: inherit; }
+}

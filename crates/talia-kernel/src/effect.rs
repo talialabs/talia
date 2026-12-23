@@ -5,6 +5,7 @@ use talia_model::*;
 use tokio_util::sync::CancellationToken;
 
 use crate::error::Cause;
+use crate::launches::LaunchSlot;
 
 /// Work a command asks for and that runs after it committed
 /// (`EffectOutbox.ts:36-147`). Stored as JSON in the outbox.
@@ -272,4 +273,16 @@ pub trait EffectHandler: Send + Sync {
         will_retry: bool,
         cancelled: CancellationToken,
     ) -> Result<(), EffectError>;
+
+    /// The same for a handler that may wait long before it begins, and gives
+    /// its worker's place back meanwhile.
+    async fn execute_in_slot(
+        &self,
+        effect: &PendingEffect,
+        will_retry: bool,
+        cancelled: CancellationToken,
+        _slot: LaunchSlot,
+    ) -> Result<(), EffectError> {
+        self.execute(effect, will_retry, cancelled).await
+    }
 }

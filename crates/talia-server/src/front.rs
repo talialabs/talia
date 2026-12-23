@@ -11,12 +11,13 @@ use axum::http::{HeaderValue, StatusCode, Version, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, any_service};
 use serde::Serialize;
-use talia_app::App;
+use talia_app::{App, PublicHost};
+use talia_auth::SessionCheck;
 use talia_prims::Clock;
 use talia_store::MigrationProgress;
 use tokio::sync::watch;
 
-use crate::deadline;
+use crate::{deadline, tunnel};
 
 #[derive(Clone)]
 pub enum Stage {
@@ -158,10 +159,16 @@ fn page(migration: Option<Migration>) -> String {
 }
 
 /// The features' routes and the socket.
-pub fn routes(app: &mut App, socket: MethodRouter) -> MethodRouter {
+pub fn routes(
+    app: &mut App,
+    socket: MethodRouter,
+    sessions: &Arc<dyn SessionCheck>,
+    public: Arc<dyn PublicHost>,
+) -> MethodRouter {
     let mut router = Router::new().route("/ws", socket);
     for route in std::mem::take(&mut app.http) {
-        router = router.route(&route.path, route.handler);
+        let path = route.path.clone();
+        router = router.route(&path, tunnel::guarded(route, sessions));
     }
     // Upstream's router knows no 405. Its CORS answers `OPTIONS` before that.
     // The fallback, the web feature's, has CORS and compression itself.
@@ -171,7 +178,7 @@ pub fn routes(app: &mut App, socket: MethodRouter) -> MethodRouter {
     if let Some(fallback) = app.fallback.take() {
         router = router.fallback_service(fallback);
     }
-    any_service(router)
+    any_service(tunnel::told_apart(router, public))
 }
 
 /// The address a client on this machine uses, for a listener on `host`.
@@ -193,7 +200,18 @@ pub type StageSender = Arc<watch::Sender<Stage>>;
 
 #[cfg(test)]
 mod tests {
+    use std::net::SocketAddr;
+    use std::time::Duration;
+
     use axum::body::{Body, to_bytes};
+    use axum::extract::ConnectInfo;
+    use serde_json::json;
+    use talia_app::{Feature, Registry, RpcRequest, ServerOptions};
+    use talia_kernel::Env;
+    use talia_prims::{ManualClock, SeededRandom, Uuids};
+    use talia_web::{HostFacts, WebFeature};
+    use tokio::sync::mpsc;
+    use tokio::task::JoinHandle;
 
     use super::*;
 
@@ -210,6 +228,100 @@ mod tests {
         let body = std::mem::take(response.body_mut());
         let body = to_bytes(body, usize::MAX).await.unwrap();
         (response, String::from_utf8(body.to_vec()).unwrap())
+    }
+
+    struct Base(ServerOptions, ManualClock);
+
+    impl Feature for Base {
+        fn name(&self) -> &'static str {
+            "test base"
+        }
+        fn register(&self, app: &mut Registry) {
+            app.provides(Arc::new(self.0.clone()));
+            let clock = Arc::new(self.1.clone());
+            let uuids = Uuids::new(Arc::new(SeededRandom::from_text("front")), clock.clone());
+            app.provides(Arc::new(Env {
+                clock,
+                uuids: Arc::new(uuids),
+            }));
+        }
+    }
+
+    /// An upload of `size` bytes through the front to the real upload route,
+    /// its body sent through the channel as the test chooses.
+    async fn upload(
+        app: &App,
+        front: Front,
+        size: usize,
+    ) -> (mpsc::Sender<Vec<u8>>, JoinHandle<StatusCode>) {
+        let input = json!({ "type": "file", "name": "big.zip", "mimeType": "application/zip",
+            "sizeBytes": size });
+        let request = RpcRequest::local("attachments.createUploadUrl", input);
+        let issued = app.rpc.call(request).await.expect("a URL");
+        let (sender, chunks) = mpsc::channel(1);
+        let body = futures_util::stream::unfold(chunks, |mut chunks| async {
+            let chunk: Vec<u8> = chunks.recv().await?;
+            Some((Ok::<_, std::io::Error>(chunk), chunks))
+        });
+        let mut request = Request::post(issued["relativeUrl"].as_str().expect("a path"))
+            .header(header::CONTENT_LENGTH, size)
+            .body(Body::from_stream(body))
+            .unwrap();
+        let peer = SocketAddr::from(([127, 0, 0, 1], 50_000));
+        request.extensions_mut().insert(ConnectInfo(peer));
+        let asked = tokio::spawn(async move { answer(State(front), request).await.status() });
+        (sender, asked)
+    }
+
+    /// The server's limit on a body is upstream's, and so is what it leaves
+    /// out: a large upload that was taken.
+    #[tokio::test]
+    async fn only_a_large_upload_may_take_longer_than_a_body_has() {
+        let home = tempfile::tempdir().unwrap();
+        let clock = ManualClock::at(0);
+        let options = ServerOptions {
+            host: Some("127.0.0.1".to_owned()),
+            port: 0,
+            base_dir: home.path().to_owned(),
+            state_dir: home.path().join("userdata"),
+            cwd: home.path().join("project"),
+            static_dir: None,
+            no_browser: true,
+            auto_bootstrap_project_from_cwd: false,
+        };
+        let random = Arc::new(SeededRandom::from_text("key"));
+        let web = WebFeature::with(random, HostFacts::default());
+        let base = Base(options, clock.clone());
+        let app = talia_app::assemble(&[&base, &web]).expect("the features fit");
+        let ready = Stage::Ready(Box::new(app.fallback.clone().expect("a fallback")));
+        let (_stages, stage) = watch::channel(ready);
+        let front = Front {
+            stage,
+            clock: Arc::new(clock.clone()),
+        };
+
+        const CHUNK: usize = 9 * 1024 * 1024;
+        let (body, asked) = upload(&app, front.clone(), 6 * CHUNK).await;
+        for sent in 0..6 {
+            // Twenty minutes in all, never five with nothing.
+            if sent > 0 {
+                clock.advance(Duration::from_secs(4 * 60)).await;
+            }
+            body.send(vec![1; CHUNK]).await.expect("still read");
+        }
+        drop(body);
+        assert_eq!(asked.await.expect("an answer"), StatusCode::NO_CONTENT);
+
+        let sleeping = clock.sleepers();
+        let (body, asked) = upload(&app, front, 1000).await;
+        body.send(vec![1; 500]).await.expect("read");
+        while clock.sleepers() == sleeping {
+            tokio::task::yield_now().await;
+        }
+        clock.advance(Duration::from_secs(299)).await;
+        assert!(!asked.is_finished());
+        clock.advance(Duration::from_secs(1)).await;
+        assert_eq!(asked.await.expect("an answer"), StatusCode::REQUEST_TIMEOUT);
     }
 
     #[tokio::test]

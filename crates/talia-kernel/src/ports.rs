@@ -13,8 +13,9 @@ use serde_json::Value;
 use talia_app::ClientSession;
 pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
 use talia_contracts::{
-    OrchestrationV2CommandMessageDispatch, OrchestrationV2RemoteTaskChild,
-    OrchestrationV2ThreadHistoryOrigin, Project,
+    OrchestrationV2CommandMessageDispatch, OrchestrationV2MessageMediaSizes,
+    OrchestrationV2RemoteTaskChild, OrchestrationV2ThreadHistoryOrigin, Project,
+    RepositoryIdentity,
 };
 use talia_model::*;
 use talia_provider::{
@@ -27,6 +28,7 @@ use tokio_util::sync::CancellationToken;
 use crate::decide::Decide;
 use crate::effect::EffectError;
 use crate::error::{Cause, DispatchError, cause};
+use crate::launches::{Credentials, InstanceUsage};
 use crate::lock::ThreadGuard;
 
 /// Applies events to records in memory by the same rules as the stored
@@ -182,6 +184,22 @@ pub trait SettingsReader: Send + Sync {
     fn changes(&self) -> BoxStream<'static, ()> {
         Box::pin(futures_util::stream::pending())
     }
+    /// The settings as each change made them, for a switch that must be seen
+    /// though the next change has already turned it back. The default never
+    /// tells.
+    fn values(&self) -> BoxStream<'static, Arc<ServerSettings>> {
+        Box::pin(futures_util::stream::pending())
+    }
+}
+
+/// `remoteSshDeviceHosts` over the `deviceHosts` a client saves: an SSH host
+/// that turns out to be this machine is not kept. Always `wants`.
+/// `talia-devices`.
+#[async_trait]
+pub trait DeviceHostFilter: Send + Sync {
+    /// Those of `hosts`, as the client sent them, that are another machine, in
+    /// their order. One that cannot be read is kept for the settings to refuse.
+    async fn remote_hosts(&self, hosts: Vec<Value>) -> Vec<Value>;
 }
 
 /// Changes the environment's settings as a client's `server.updateSettings`
@@ -261,6 +279,11 @@ pub trait ImportedWork: Send + Sync {
 pub trait ProjectFolders: Send + Sync {
     /// `None` for a project that does not exist or was deleted.
     async fn workspace_root(&self, project_id: &ProjectId) -> Result<Option<String>, Cause>;
+    /// Whether a project that was not deleted has `root` as its folder
+    /// (`findActiveByWorkspaceRoot`), written as it is stored.
+    async fn is_active_root(&self, _root: &str) -> Result<bool, Cause> {
+        Ok(false)
+    }
     /// Whether the project is put away (`archivedAt`): no thread moves into it.
     async fn is_archived(&self, _project_id: &ProjectId) -> Result<bool, Cause> {
         Ok(false)
@@ -279,6 +302,20 @@ pub trait ProjectFolders: Send + Sync {
     async fn repository_key(&self, _folder: &str) -> Option<String> {
         None
     }
+    /// A run may have added a project's first remote (`git remote add`,
+    /// `gh repo create`): looks again for a project that had none, and tells the
+    /// clients if there is one now (`refreshMissingRepositoryIdentity`).
+    async fn find_repository(&self, _project_id: &ProjectId) {}
+}
+
+/// What the logins of the forges' tools say of a remote that its URL does not
+/// (`refineRepositoryIdentity`, `server.ts:487-507`). `talia-pull-requests`.
+#[async_trait]
+pub trait ForgeLogins: Send + Sync {
+    /// The identity with the forge a login confirms for its host, and with the
+    /// address of its web pages where that is not the remote's host. As it came
+    /// where no login says anything.
+    async fn refine(&self, identity: RepositoryIdentity) -> RepositoryIdentity;
 }
 
 /// The thread's mode is above what the organisation allows
@@ -365,6 +402,41 @@ pub trait ThreadFolders: Send + Sync {
     ) -> Result<Workspace, Cause>;
 }
 
+/// A repository a thread reaches besides its own folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ThreadRepository {
+    pub name: String,
+    /// Where the thread has it checked out.
+    pub path: String,
+    /// The checkout of the project that `path` stands in for; `path` itself
+    /// without one. It names the same repository in every worktree.
+    pub repository_path: String,
+}
+
+/// The folder made for a thread of a project with several repositories.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ThreadTaskFolder {
+    /// Else the project's folder is no repository, and only linked into it.
+    pub project_is_worktree: bool,
+    /// The worktrees of the tracked repositories.
+    pub worktrees: Vec<String>,
+}
+
+/// The tracked repositories of a thread and the submodules below them and its
+/// own folder (`WorkspaceFolders.forThread` and `submodules`). Always `wants`:
+/// without it only a thread's own folder has checkpoints. `talia-vcs`.
+#[async_trait]
+pub trait ThreadRepositories: Send + Sync {
+    async fn of_thread(
+        &self,
+        project_id: &ProjectId,
+        worktree_path: Option<&str>,
+    ) -> Result<Vec<ThreadRepository>, Cause>;
+
+    /// The task folder that is, or contains, a thread's worktree.
+    async fn task_folder(&self, worktree_path: &str) -> Result<Option<ThreadTaskFolder>, Cause>;
+}
+
 /// What the forge of a checkout adds to the environment of its agents
 /// (`AgentSourceControlEnvironment.forCheckout`). Always `wants`: without it
 /// nothing is added.
@@ -385,6 +457,8 @@ pub trait ProviderSnapshots: Send + Sync {
     async fn account_changed(&self, instance: &ProviderInstanceId) {
         self.refresh(instance).await;
     }
+    /// Reads the usage limits of one instance again (`refreshUsage`).
+    async fn refresh_usage(&self, _instance: &ProviderInstanceId) {}
     /// Publishes what an instance has to add to its entry by now
     /// ([`ProviderStatus::restate`]), also while it is being checked.
     fn restate(&self, _instance: &ProviderInstanceId) {}
@@ -396,6 +470,26 @@ pub trait ProviderSnapshots: Send + Sync {
         _cwd: &str,
     ) -> Vec<ProviderSnapshot> {
         self.current()
+    }
+    /// [`ProviderSnapshots::refresh_folder`] that asks again, after dropping
+    /// what the other instances know of the folder (`fresh`).
+    async fn rescan_folder(
+        &self,
+        instance: &ProviderInstanceId,
+        cwd: &str,
+    ) -> Vec<ProviderSnapshot> {
+        self.refresh_folder(instance, cwd).await
+    }
+    /// The same list with what the limits are known from.
+    fn usage(&self) -> Vec<InstanceUsage> {
+        self.current()
+            .into_iter()
+            .map(InstanceUsage::whole)
+            .collect()
+    }
+    /// Tells each time the list may have changed. The default never does.
+    fn changes(&self) -> BoxStream<'static, ()> {
+        Box::pin(futures_util::stream::pending())
     }
 }
 
@@ -426,6 +520,11 @@ pub trait SignInGate: Send + Sync {
     ) -> BoxFuture<'a, Result<bool, String>> {
         Box::pin(async { Ok(false) })
     }
+
+    /// `credentialBinding`: `None` for an instance that has no sign-in here.
+    fn credentials(&self, _instance: &ProviderInstanceId) -> Option<Credentials> {
+        None
+    }
 }
 
 /// Lets a session open until the credentials change.
@@ -441,6 +540,33 @@ impl SignInPass {
         let tokens = self.0.iter().map(|token| Box::pin(token.cancelled()));
         futures_util::future::select_all(tokens).await;
     }
+}
+
+/// The sizes of the pictures in an answer, so that a client keeps their place
+/// while they load (`readMessageMediaSizes`). Always `wants`. `talia-files`;
+/// `talia-run` asks when an answer is finished.
+#[async_trait]
+pub trait MediaSizes: Send + Sync {
+    /// Of the files that `markdown` shows, those of this machine that can be
+    /// read. Relative paths start at `folder`. `None` when there is none.
+    async fn read(&self, markdown: &str, folder: &str) -> Option<OrchestrationV2MessageMediaSizes>;
+}
+
+/// When the accounts behind a hub can work again (`UsageLimitResetFallback`),
+/// for an agent that hit a limit there and does not say. Always `wants`.
+/// `talia-usage`; `talia-run` asks when a turn has failed.
+#[async_trait]
+pub trait HubResets: Send + Sync {
+    /// The first reset, in ISO, of the accounts that the hub at `endpoint` gives
+    /// `model` to. `None` when no such hub is known, or one of the accounts has
+    /// room left or could not be read. Must answer within seconds: the end of
+    /// the turn waits for it.
+    async fn reset_at(
+        &self,
+        driver: &ProviderDriverKind,
+        endpoint: &str,
+        model: Option<&str>,
+    ) -> Option<String>;
 }
 
 /// Where the turns of an instance report what its account has left
@@ -523,6 +649,18 @@ pub trait ThreadTasks: Send + Sync {
         thread_ids: &[ThreadId],
         project_id: &ProjectId,
     ) -> Result<(), Cause>;
+
+    /// When the task fires again in this thread, in milliseconds since the
+    /// epoch, if it is enabled, continues there and has a next time
+    /// (`IdleCompactionService.nextScheduledRunMs`). Waits out a run of the
+    /// task that is in progress (`findSettled`).
+    async fn next_run_in(
+        &self,
+        _task_id: &str,
+        _thread_id: &ThreadId,
+    ) -> Result<Option<i64>, Cause> {
+        Ok(None)
+    }
 }
 
 /// A thread an agent's search found (`ThreadSearchHit`).
@@ -568,7 +706,37 @@ pub trait VcsStatusRefresh: Send + Sync {
     /// Reads the status of `cwd` again, past every cache, and publishes it to
     /// those who watch the folder. Returns when that is done. Callers run it in
     /// the background, for one folder also several at a time.
-    async fn refresh_local_status(&self, cwd: &str) -> Result<(), Cause>;
+    async fn refresh_local_status(&self, cwd: &str) -> Result<CheckedOut, Cause>;
+
+    /// Reads what the status says of the remote and of the branch's pull
+    /// request again, without a fetch, also a remembered "there is none"
+    /// (`refreshPullRequestStatus`). Only for a folder whose status was read.
+    async fn refresh_pull_request_status(&self, _cwd: &str) -> Result<(), Cause> {
+        Ok(())
+    }
+
+    /// The branch checked out in `cwd` (`resolveBranchName(cwd, "HEAD")`).
+    /// `None` when there is none or git cannot say.
+    async fn checked_out_branch(&self, _cwd: &str) -> Option<String> {
+        None
+    }
+}
+
+/// What a folder had checked out when its status was read.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CheckedOut {
+    /// `None` when HEAD names no branch, or the folder is no repository.
+    pub ref_name: Option<String>,
+    pub is_default_ref: bool,
+}
+
+/// The index of a folder's files, which search reads
+/// (`WorkspaceEntries.refresh`). Always `wants`. `talia-files`.
+#[async_trait]
+pub trait FileIndex: Send + Sync {
+    /// A run may have changed `cwd`: an index searched in the last minutes is
+    /// built again.
+    async fn refresh_after_run(&self, cwd: &str);
 }
 
 /// The queue of a thread. `talia-cmd-queue`.
@@ -652,10 +820,25 @@ pub trait WorktreeRestore: Send + Sync {
     /// Checks the thread's branch out again where it was, if that is gone and in
     /// a folder for worktrees. The message of an error is for the user.
     async fn restore(&self, thread: &Thread) -> Result<(), Cause>;
+    /// The same for a caller that has the folder already ([`FolderLeases`]), for
+    /// whom `restore` would wait for ever.
+    async fn restore_held(&self, thread: &Thread, _lease: Arc<FolderLease>) -> Result<(), Cause> {
+        self.restore(thread).await
+    }
+    /// Whether [`Self::set_up`] has something to do.
+    async fn needs_set_up(&self, _thread: &Thread) -> bool {
+        false
+    }
     /// Runs the project's setup script in a restored worktree, again when it
     /// failed before. False when nothing had to be done. The message of an error
-    /// is for the user.
+    /// is for the user. It opens a terminal there, so the caller must not have
+    /// the folder.
     async fn set_up(&self, thread: &Thread) -> Result<bool, Cause>;
+    /// The folder to scan for what `cwd` offers: the project's own for a
+    /// worktree of a thread that is gone (`workspaceScanDirectory`).
+    async fn scan_directory(&self, cwd: &str) -> String {
+        cwd.to_owned()
+    }
 }
 
 /// Keeps those who use a folder apart (`workspaceLease.ts`): what one of them
@@ -665,14 +848,25 @@ pub trait WorktreeRestore: Send + Sync {
 /// folders. `talia-vcs`.
 #[async_trait]
 pub trait FolderLeases: Send + Sync {
-    /// For an undo that puts files back, from before the agent forgets its turns
-    /// to the last file (`withCheckpointRestoreReservation`). No turn starts in
-    /// the folder, in one above it or in one below it meanwhile.
-    async fn undo(&self, worktree: &str) -> FolderLease;
+    /// For an undo, from before the agent forgets its turns to the last file
+    /// (`withWorkspaceLease`): the folder is not removed or used meanwhile. When
+    /// it `restores_files`, also no turn starts in a folder above or below it
+    /// (`withCheckpointRestoreReservation`).
+    async fn undo(&self, worktree: &str, restores_files: bool) -> FolderLease;
     /// For the start of a turn, until its run is shown as running
-    /// (`withTurnStartReservation`). Without a worktree the thread works in its
-    /// project's folder.
-    async fn start_turn(&self, project_id: &ProjectId, worktree: Option<&str>) -> FolderLease;
+    /// (`withTurnStartReservation`, `withTurnStartLeases`). No branch switch, pull
+    /// or commit meanwhile, no terminal opens and nobody removes the folder.
+    /// Without a worktree the thread works in its project's folder and in those
+    /// the project lists, as they are once this returns. When they cannot be read
+    /// nothing is kept free, so the turn must not start.
+    async fn start_turn(
+        &self,
+        project_id: &ProjectId,
+        worktree: Option<&str>,
+    ) -> Result<FolderLease, Cause>;
+    /// For opening a terminal in the folder, until its shell runs
+    /// (`withTerminalLease`).
+    async fn open_terminal(&self, folder: &str) -> FolderLease;
 }
 
 /// Gives the folder back when dropped.
@@ -716,6 +910,15 @@ pub enum WorktreePlace {
     OffLimits(String),
     /// Its real path, the same for every name of the folder.
     Ours(PathBuf),
+    /// The same for the folder of a thread without a project, which no git knows.
+    Scratch(PathBuf),
+    /// In the folder of a task in several repositories, which goes as a whole:
+    /// whoever uses any part of it keeps it.
+    Task {
+        root: PathBuf,
+        /// The thread's own place in it, which may be gone.
+        worktree: PathBuf,
+    },
 }
 
 /// Asked again right before the removal; an answer is why the worktree stays.
@@ -726,7 +929,8 @@ pub struct UnneededWorktree {
     pub path: String,
     /// The project's folder, whose repository the worktree belongs to.
     pub project_root: String,
-    /// The branch the threads are on. The worktree stays on any other.
+    /// The branch the threads are on. The worktree stays on any other. Empty for
+    /// [`WorktreePlace::Scratch`].
     pub branch: String,
     /// The threads that may have this worktree. It stays if another one does.
     pub threads: Vec<ThreadId>,
@@ -734,6 +938,14 @@ pub struct UnneededWorktree {
     pub keep_ignored_files: bool,
     /// `None` when it is due whatever its commits are.
     pub only_if: Option<ShippedRule>,
+    /// For a subagent's thread that is settled: the branches of the threads it
+    /// works for, nearest first. Its work also ships through theirs.
+    pub finished_for: Option<Vec<String>>,
+    /// The same for all of one sweep: what is asked of a remote is asked once in
+    /// each.
+    pub sweep: u64,
+    /// Everything is looked at and nothing removed.
+    pub dry_run: bool,
     pub kept_since: KeptSince,
 }
 
@@ -759,6 +971,23 @@ pub enum WorktreeRemoval {
         /// Which of `only_if` held.
         shipped: Option<String>,
     },
+    /// What a dry run says of one that would be removed.
+    WouldRemove {
+        shipped: Option<String>,
+    },
+    /// Of a task in several repositories. In a dry run `removed` would go.
+    Checkouts {
+        removed: Vec<RemovedCheckout>,
+        /// The path and why it stays.
+        kept: Vec<(String, String)>,
+        shipped: Option<String>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemovedCheckout {
+    pub path: String,
+    pub bytes: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -959,6 +1188,19 @@ pub trait DelegationHooks: Send + Sync {
         cx: &mut Decide<'_>,
         command: &Command,
     ) -> Result<(), DispatchError>;
+    /// Part of the decision that deletes the queued wake for `run`'s tasks,
+    /// which carried `carried`: an answer one of them shares with another task of
+    /// a linked environment moves on to that one. Returns the tasks of `run`
+    /// that wait for an answer now.
+    async fn wake_deleted(
+        &self,
+        _cx: &mut Decide<'_>,
+        _run: &RunId,
+        _tasks: &[Subagent],
+        _carried: &[NodeId],
+    ) -> Result<Vec<NodeId>, DispatchError> {
+        Ok(Vec::new())
+    }
     /// Part of the decision that sends `message` to `cx.lock()`'s thread, after
     /// its events. When it gives a delegated child new work after its result, the
     /// parent gets a task for it (`recordSubagentFollowup`,
@@ -1009,6 +1251,10 @@ pub trait CheckpointScopes: Send + Sync {
     -> Result<CheckpointScope, Cause>;
     /// Snapshots the folder before a run changes it.
     async fn capture_baseline(&self, input: BaselineInput) -> Result<(), Cause>;
+    /// Makes the next snapshot of a project's folder faster, for a person who
+    /// is typing into it (`prepareProjectCheckpoint`). Nothing to wait for:
+    /// a snapshot never waits for this, and it fails quietly.
+    async fn prepare_project_checkpoint(&self, _cwd: &str) {}
 }
 
 #[derive(Clone, Debug)]
@@ -1179,6 +1425,11 @@ pub trait Sessions: Send + Sync {
     /// it.
     async fn is_live(&self, _id: &ProviderSessionId) -> bool {
         false
+    }
+    /// For a call of an instance's program that opens no session: waits while
+    /// it is held, then counts it as in use until the guard drops.
+    async fn enter_instance(&self, _: &ProviderInstanceId) -> Box<dyn std::any::Any + Send + Sync> {
+        Box::new(())
     }
     /// Until the guard drops, no session of these instances opens or is taken
     /// up again: their program is being replaced. Who asks meanwhile waits.
@@ -1720,6 +1971,32 @@ pub trait DriverFactory: Send + Sync {
     }
 }
 
+/// The program that runs an instance.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunningProgram {
+    pub path: PathBuf,
+    /// It is the server's own download.
+    pub downloaded: bool,
+}
+
+/// The server's own download of an agent's program, for its one-click update
+/// (`AntigravityDriver.ts`, `CodexManagedProvider.ts`). `talia-install`.
+/// `driver` says whose: `antigravity` or `codex`.
+#[async_trait]
+pub trait AgentDownloads: Send + Sync {
+    /// The release that is installed and the one an install would bring, the
+    /// vendor asked at most hourly and not at all with update checks off.
+    async fn releases(&self, driver: &str) -> (Option<String>, Option<String>);
+    /// The newest release the vendor's channel names, asked now.
+    async fn channel_release(&self, driver: &str) -> Option<String>;
+    /// Installs the newest release, telling each step.
+    async fn install(
+        &self,
+        driver: &str,
+        told: &(dyn Fn(String) + Send + Sync),
+    ) -> Result<(), String>;
+}
+
 /// One instance as the provider list shows it (`ManagedProvider` of
 /// `provider-core/src/server/managedProvider.ts`). Snapshots are `ServerProvider`
 /// as JSON. The list sets `instanceId`, `driver`, `checkedAt`, `accentColor`,
@@ -1727,6 +2004,11 @@ pub trait DriverFactory: Send + Sync {
 /// adapter's `continuation_key`. Keys may come in any order.
 #[async_trait]
 pub trait ProviderStatus: Send + Sync {
+    /// The program that ran the last check, where the settings do not name it
+    /// and only the driver knows which one is taken.
+    fn program(&self) -> Option<RunningProgram> {
+        None
+    }
     /// What is shown until the first check has ended, and all that is shown of
     /// an instance that is off. `now` is in epoch milliseconds.
     fn pending(&self, now: i64) -> serde_json::Value;
@@ -1741,6 +2023,28 @@ pub trait ProviderStatus: Send + Sync {
     async fn limits(&self, _now: i64) -> Option<serde_json::Value> {
         None
     }
+    /// [`Self::limits`] where no person asked for a new reading (`fresh` is
+    /// off): a driver may answer `None` and read in its own time.
+    async fn recent_limits(&self, now: i64) -> Option<serde_json::Value> {
+        self.limits(now).await
+    }
+    /// The periodic [`check`](Self::check) of a ready entry. A failure of it
+    /// is not shown until a check soon after has found it too, so it is not to
+    /// be recorded either (`DeferringFailedCheck`).
+    async fn check_deferring(&self, now: i64) -> serde_json::Value {
+        self.check(now).await
+    }
+    /// Whether the periodic check asks the agent again about an entry that
+    /// shows `shown` (`refreshOnInterval`).
+    fn checks_on_interval(&self, _shown: &serde_json::Value) -> bool {
+        true
+    }
+    /// Whether the periodic check reads the limits alone instead, of a ready,
+    /// signed-in entry that shows windows of them or whose last reading of them
+    /// failed (`refreshUsageOnInterval`, `recoverUsageOnInterval`).
+    fn rereads_limits(&self) -> bool {
+        false
+    }
     /// The windows of the limits that a turn's report changes, as an array of
     /// `ServerProviderUsageWindow`. The default takes the report for just that.
     fn reported(&self, info: &serde_json::Value) -> Option<serde_json::Value> {
@@ -1749,6 +2053,12 @@ pub trait ProviderStatus: Send + Sync {
     /// What the instance offers in one folder, `None` when that is what it
     /// offers everywhere. `machine` is the last checked snapshot.
     async fn folder(&self, _cwd: &str, _machine: &serde_json::Value) -> Option<FolderCatalog> {
+        None
+    }
+    /// Asks again for what only a session of its own tells, for somebody who
+    /// wants the models anew (`refreshModels`). `None` where a check asks for
+    /// all there is; `Err` says why it could not.
+    async fn refresh_models(&self) -> Option<Result<(), String>> {
         None
     }
 }
@@ -1793,6 +2103,53 @@ pub trait TextGenerator: Send + Sync {
     /// The object the model answered with; whether it fits the schema is for
     /// the asker to check. The error is upstream's `TextGenerationError.detail`.
     async fn ask(&self, question: &TextQuestion) -> Result<serde_json::Value, String>;
+    /// As [`Self::ask`], by a model that may read the files and the history of
+    /// `question.cwd` and is given longer (`investigate`). `project` is the
+    /// folder the user's own relative paths resolve in. Only for drivers that
+    /// can be held to reading; the default is for those that cannot.
+    async fn investigate(
+        &self,
+        _question: &TextQuestion,
+        _project: &std::path::Path,
+    ) -> Result<serde_json::Value, String> {
+        Err("This agent cannot investigate a checkout read-only. Choose another review guide model, or source control writer model when none is set.".to_owned())
+    }
+}
+
+/// One review guide to be written from a checkout of the change.
+#[derive(Debug, Clone)]
+pub struct GuideQuestion {
+    pub project_id: String,
+    /// What [`ReviewGuideModel::chosen`] named.
+    pub selection: ModelSelection,
+    /// A checkout of the change.
+    pub cwd: PathBuf,
+    /// The project's folder.
+    pub project_cwd: PathBuf,
+    pub prompt: String,
+    /// The JSON schema of the answer.
+    pub schema: &'static str,
+}
+
+/// What the model answered with; whether it fits the schema is for the asker
+/// to check.
+#[derive(Debug, Clone)]
+pub struct GuideAnswer {
+    pub value: serde_json::Value,
+    /// Who answered, as an error about the answer names it: `Claude`, `Codex`.
+    pub by: &'static str,
+}
+
+/// The models that write review guides of pull requests (`generateReviewGuide`
+/// of `TextGeneration.ts`). `talia-launch`.
+#[async_trait]
+pub trait ReviewGuideModel: Send + Sync {
+    /// The model the settings name for the guides of this project
+    /// (`resolveReviewGuideModelSelection`).
+    async fn chosen(&self, project_id: &str) -> Result<ModelSelection, String>;
+    /// Asks that model, or the one standing in for it. The error is upstream's
+    /// `TextGenerationError.detail`. Dropping the future stops the model.
+    async fn write(&self, question: GuideQuestion) -> Result<GuideAnswer, String>;
 }
 
 /// Text generators set up in settings: model APIs that write texts and run no
@@ -1806,6 +2163,18 @@ pub trait ModelApis: Send + Sync {
 
 #[derive(Clone, Default)]
 pub struct DriverList(pub Vec<Arc<dyn DriverFactory>>);
+
+/// Whether work that nobody asked for may run now (`BackgroundPolicy`): the
+/// host is not saving or locked, and for a folder's status somebody looks at
+/// it. Always `wants`: without it such work always runs. `talia-telemetry`.
+pub trait BackgroundWork: Send + Sync {
+    /// `shouldRunHostWork`.
+    fn host_work(&self) -> bool;
+
+    /// `shouldRunScopeWork` for the `vcs-status` of this folder, named as the
+    /// client that reports it did.
+    fn status_work(&self, cwd: &str) -> bool;
+}
 
 /// Whether a program still runs in one of a thread's terminals
 /// (`TerminalManager.hasActiveSubprocess`). Always `wants`: without it none
@@ -1850,6 +2219,25 @@ pub trait AgentServers: Send + Sync {
     async fn listening(&self, threads: &[ThreadId]) -> bool;
 }
 
+/// Who looks at a thread (`ThreadViewers.isViewed`): a client that follows it.
+/// Always `wants`: without it nobody does. `talia-thread-stream`.
+pub trait ThreadViewers: Send + Sync {
+    fn is_viewed(&self, thread_id: &ThreadId) -> bool;
+}
+
+/// Told of an agent command that a person stops from outside its turn
+/// (`AgentCommandStopWatcher` of `preview/PortScanner.ts`), so that its end
+/// asks for no turn. Always `wants`. `talia-codex`, the only agent that names
+/// its commands.
+pub trait CommandStops: Send + Sync {
+    /// The variable the CLI sets on each command it starts, naming that command.
+    fn variable(&self) -> &'static str;
+    /// Before the signal: the CLI can report the exit at once.
+    fn stopping(&self, command: &str);
+    /// The signal never reached it: it still runs, or ended by itself.
+    fn abandoned(&self, command: &str);
+}
+
 /// Runs the settle script of a project (`ProjectSetupScriptRunner.ts`, trigger
 /// `settle`). Always `wants`: without it none runs. `talia-vcs`.
 #[async_trait]
@@ -1874,6 +2262,49 @@ pub struct SettleRun {
     pub written: BoxFuture<'static, bool>,
     /// Ends when the script did. The terminal of one that worked is closed.
     pub ended: BoxFuture<'static, ()>,
+}
+
+/// The canonical form of the address of a file a code host may ask a login for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostMediaUrl {
+    pub fetch_url: String,
+    pub file_name: String,
+    /// The bytes at it never change.
+    pub immutable: bool,
+}
+
+/// One request for such a file.
+#[derive(Clone, Debug)]
+pub struct HostMediaRequest {
+    /// The `fetch_url`.
+    pub url: String,
+    /// The client's conditional and range headers.
+    pub headers: Vec<(String, String)>,
+    /// `owner/name` of the change request's repository, as the client said it.
+    pub repository: Option<String>,
+    /// The checkout, whose repository stands for an absent `repository`.
+    pub cwd: String,
+}
+
+/// What the host answered, after its redirects.
+pub struct HostMediaAnswer {
+    pub status: u16,
+    /// By lowercase name.
+    pub headers: BTreeMap<String, String>,
+    pub body: BoxStream<'static, std::io::Result<Vec<u8>>>,
+}
+
+/// Pictures and videos of pull requests that only a login gets
+/// (`sourceControlMedia`, `assets/sourceControlMediaResponse.ts`). Always
+/// `wants`: without it the client loads the address itself.
+/// `talia-pull-requests`.
+#[async_trait]
+pub trait HostMedia: Send + Sync {
+    /// `None` for an address no host here reads.
+    fn claim(&self, url: &str) -> Option<HostMediaUrl>;
+
+    /// `None` when the client is to load the address itself.
+    async fn fetch(&self, request: HostMediaRequest) -> Result<Option<HostMediaAnswer>, Cause>;
 }
 
 /// What automatic settlement asks about pull requests: the parts of
@@ -2104,6 +2535,8 @@ pub struct BranchPullRequest {
     /// The checked-out commit is what that pull request merged into the default
     /// branch, so nothing of it is left to ship.
     pub shipped: bool,
+    /// The commit that `pr` has or had at its head, if the forge said it.
+    pub head_sha: Option<String>,
     /// The forge could not be asked: the two above are at best what was seen
     /// last, and nothing may be removed on their word.
     pub failed: bool,
@@ -2320,6 +2753,9 @@ pub struct AgentLaunch {
     /// The schema of the result the first message asks for. A client's launch
     /// cannot name one.
     pub output_schema: Option<serde_json::Value>,
+    /// The pull request the new thread is to review: `{host, repository,
+    /// number, url}`. A client's launch cannot name one.
+    pub review_pull_request: Option<serde_json::Value>,
 }
 
 /// What a launch for a linked environment stores with the thread. The values
@@ -2334,6 +2770,9 @@ pub struct LinkedLaunch {
     /// The thread there that wrote the first message
     /// (`OrchestrationV2LinkedSender`).
     pub sender: Option<serde_json::Value>,
+    /// The workflow run there whose step the thread is
+    /// (`OrchestrationV2WorkflowOrigin`). Only beside `origin`.
+    pub workflow_run: Option<serde_json::Value>,
 }
 
 /// Why an agent's launch made no thread.
@@ -2494,6 +2933,10 @@ pub struct ForgeFailure {
 /// `talia-pull-requests`.
 #[async_trait]
 pub trait PullRequestCreation: Send + Sync {
+    /// A git action pushed: pull requests may have been opened or moved, so the
+    /// project's are read again, listings too (`refreshPushedPullRequests`).
+    async fn pushed(&self, _project: &str) {}
+
     /// Where `branch` is published (`resolveBranchHeadContext`).
     /// `remote_name` is read in place of the branch's configured remote.
     async fn published_head(
@@ -2853,4 +3296,56 @@ pub enum FeedbackRefusal {
     Invalid(String),
     #[error("{0}")]
     Failed(String),
+}
+
+/// A page to draw for an agent: HTML that brings everything with it.
+#[derive(Clone, Debug)]
+pub struct PageToDraw {
+    pub html: String,
+    /// Put behind the page's address, where its bootstrap reads the theme.
+    pub fragment: String,
+}
+
+/// Something a drawn page or its browser said.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PageMessage {
+    /// `log`, `info`, `warning` or `error`.
+    pub level: &'static str,
+    pub text: String,
+}
+
+/// A screenshot of a page.
+#[derive(Clone, Debug)]
+pub struct PagePicture {
+    /// PNG, in base64.
+    pub png: String,
+    pub content_height: u32,
+    /// What the picture shows of it.
+    pub captured_height: u32,
+    pub console: Vec<PageMessage>,
+}
+
+/// Why a page was not drawn, in words for the agent.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct PageNotDrawn(pub String);
+
+/// Draws an agent's page in a headless browser of its own (`htmlRender/`):
+/// the page gets no file of this machine, no address on it or on its
+/// networks, and no profile anyone signed in to. Every call ends by itself.
+/// `talia-preview`.
+#[async_trait]
+pub trait PageRenderer: Send + Sync {
+    /// The page `width` CSS pixels wide, for a `light` or a dark viewer.
+    /// Installs the browser first if there is none.
+    async fn picture(
+        &self,
+        page: PageToDraw,
+        width: u32,
+        light: bool,
+    ) -> Result<PagePicture, PageNotDrawn>;
+
+    /// The page's height at each of `widths`, as `(width, height)`. `None`
+    /// where there is no browser yet or the page cannot be measured in time.
+    async fn heights(&self, page: PageToDraw, widths: &[u32]) -> Option<Vec<(u32, u32)>>;
 }

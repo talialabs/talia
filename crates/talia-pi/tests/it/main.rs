@@ -4,6 +4,9 @@
 
 #![allow(clippy::unwrap_used)]
 
+mod process;
+mod rollback;
+
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::path::Path;
@@ -12,7 +15,7 @@ use serde_json::{Value, json};
 use talia_model::{ProviderTurn, Timestamp};
 use talia_pi::history::{self, Listing};
 use talia_pi::launch::{Env, Launch, build, resolve_launch_args};
-use talia_pi::{commands, models, tool_items};
+use talia_pi::{ask, commands, models, tool_items};
 use talia_provider::{McpCapability, McpSession, McpTools, Secret};
 
 #[test]
@@ -212,5 +215,25 @@ fn a_tool_result_is_shown_as_upstream_shows_it() {
         let tool = case["tool"].as_str().unwrap();
         let ours = tool_items::output(&case["result"], tool).unwrap_or(Value::Null);
         assert_eq!(ours, case["out"], "{tool} {}", case["result"]);
+    }
+}
+
+#[test]
+fn a_question_is_read_back_from_its_call_as_upstream_reads_it() {
+    let rules = rules();
+    for case in cases(&rules, "askUser") {
+        let title = case["event"]["title"].as_str().unwrap();
+        let found = ask::single_select("ui-1", title, &case["event"], [&case["args"]]);
+        let found = found.map_or(Value::Null, |(question, custom)| {
+            json!({
+                "question": question,
+                "customAnswerRoute": {
+                    "optionLines": custom.options,
+                    "sentinel": custom.sentinel,
+                    "followUpTitlePrefix": custom.follow_up,
+                },
+            })
+        });
+        assert_eq!(found, case["out"], "{case}");
     }
 }

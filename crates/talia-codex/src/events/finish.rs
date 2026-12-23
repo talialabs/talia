@@ -16,7 +16,7 @@ use super::{Action, Events, Orphan, Step, compaction, items, records, time_of};
 use crate::limits;
 
 /// How a turn ended.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Ending {
     pub status: &'static str,
     pub prompt_dropped: bool,
@@ -24,6 +24,8 @@ pub(crate) struct Ending {
     pub info: Value,
     /// The replies Codex says the turn has.
     pub reported: HashSet<String>,
+    /// Another turn takes its place at once.
+    pub run_goes_on: bool,
 }
 
 impl Ending {
@@ -47,7 +49,7 @@ pub(super) fn deadline(retry: &Retry) -> i64 {
     retry.started_at.epoch_millis().saturating_add(budget)
 }
 
-fn terminal(turn: &Turn, status: TerminalStatus, prompt_dropped: bool) -> AdapterEvent {
+pub(super) fn terminal(turn: &Turn, status: TerminalStatus, prompt_dropped: bool) -> AdapterEvent {
     AdapterEvent::TurnTerminal {
         provider_thread: turn.provider_thread.id.clone(),
         turn: turn.id.clone(),
@@ -57,6 +59,12 @@ fn terminal(turn: &Turn, status: TerminalStatus, prompt_dropped: bool) -> Adapte
         prompt_dropped,
         retained_requests: None,
     }
+}
+
+/// The end of a run that was stopped.
+pub(super) fn interrupted(turn: &Turn) -> AdapterEvent {
+    let reason = turn.hook_stop.clone();
+    terminal(turn, TerminalStatus::Interrupted { reason }, false)
 }
 
 impl Events {
@@ -90,16 +98,19 @@ impl Events {
             status,
             // Codex can take a turn and be stopped before it records the prompt.
             prompt_dropped: native["status"] == "interrupted"
-                && turn.prompt_pending
+                && turn.prompt == Some(true)
                 && of_kind("userMessage").next().is_none(),
             message: native["error"]["message"].as_str().map(str::to_owned),
             info: native["error"]["codexErrorInfo"].clone(),
             reported: of_kind("agentMessage")
                 .filter_map(|item| item["id"].as_str().map(str::to_owned))
                 .collect(),
+            run_goes_on: false,
         };
         let ended = time_of(&native["completedAt"], now);
-        self.finish(id, ending, ended, now, step);
+        if !self.tries_again(id, &ending, ended, now, step) {
+            self.finish(id, ending, ended, now, step);
+        }
     }
 
     /// Ends turns whose retries took too long. Codex goes on with them, so
@@ -109,6 +120,7 @@ impl Events {
             .turns
             .iter()
             .filter(|(_, turn)| turn.phase == Phase::Active && !turn.interrupting)
+            .filter(|(_, turn)| turn.again.is_none())
             .filter(|(_, turn)| {
                 let retry = turn.retry.as_ref();
                 retry.is_some_and(|retry| deadline(retry) <= now.epoch_millis())
@@ -182,11 +194,17 @@ impl Events {
         };
         turn.change_kinds.clear();
         let retry = turn.retry.take();
+        let elsewhere = { retry.as_ref() }
+            .and_then(|it| it.place.as_ref())
+            .map(|place| place.provider_turn != turn.id);
         if let Some(retry) = &retry
-            && (status != "failed" || turn.subagent.is_some())
+            && !ending.run_goes_on
+            && (elsewhere.is_some() || status != "failed" || turn.subagent.is_some())
         {
             let status = match status {
                 "completed" => TurnItemStatus::Completed,
+                // The failure has a row of its own, below the turn it ended.
+                "failed" if elsewhere == Some(true) => TurnItemStatus::Interrupted,
                 "failed" => TurnItemStatus::Failed,
                 _ => TurnItemStatus::Interrupted,
             };
@@ -194,8 +212,9 @@ impl Events {
         }
         let latest = turn.latest_message.clone();
         let async_messages = turn.async_messages.clone();
-        if !completed {
-            self.terminalized.insert(id.to_owned());
+        if !completed && !ending.run_goes_on {
+            let run = self.run_of(id);
+            self.terminalized.extend(run);
         }
         // A reply that never ended and that a later one took the place of, as
         // after a lost stream, is dropped.
@@ -245,7 +264,17 @@ impl Events {
         if let Some(model) = model {
             record["model"] = json!(model);
         }
-        step.turn(&turn.thread, record);
+        // A run whose goal goes on is not over, and nobody hears of this end
+        // until it is clear what comes next.
+        let is_held =
+            completed && turn.subagent.is_none() && self.goals.holds_ends(&turn.native_thread);
+        let record = match is_held {
+            true => Some(record),
+            false => {
+                step.turn(&turn.thread, record);
+                None
+            }
+        };
         self.child_ended(id, status, ended, now, step);
         let Some(turn) = self.turns.get_mut(id) else {
             return;
@@ -263,6 +292,10 @@ impl Events {
             self.end_waiting_runs(step);
             return;
         }
+        if ending.run_goes_on {
+            self.leave(id, completed, step);
+            return;
+        }
         let failed = (status == "failed").then(|| {
             let snapshot = self.limits.as_ref();
             describe(turn, &ending, retry.as_ref(), snapshot, &self.zone, ended)
@@ -276,29 +309,42 @@ impl Events {
         let end = terminal(turn, status, ending.prompt_dropped);
         // `emitOrDeferRootTerminal`: a failure leaves the subagents at work. A
         // Stop ends them too, and the run has to hear of that before its end.
-        let has_children = self.has_active_children(id);
+        let told = turn.outline();
+        if let Some(record) = record {
+            self.hold_goal(told, record, now, step);
+            self.leave(id, completed, step);
+            return;
+        }
+        let run = self.run_over(id);
+        self.startup.rests(&told.native_thread);
+        let has_children = self.has_active_children(&run);
         match failed {
             Some(mut failure) => {
                 failure.child_turns_continue = has_children;
-                self.fail(id, failure, now, step);
+                self.fail(told, failure, now, step);
             }
-            None if !completed && has_children => self.deferred.push((id.to_owned(), end)),
-            None => step.events.push(end),
+            None if !completed && has_children => self.deferred.push((run, end)),
+            None => {
+                step.events.push(end);
+                if completed {
+                    step.actions.push(Action::suggest(&told));
+                }
+            }
         }
         self.leave(id, completed, step);
     }
 
-    fn has_active_children(&self, id: &str) -> bool {
-        let root = [id.to_owned()];
+    /// `run` are its native turns.
+    pub(super) fn has_active_children(&self, run: &[String]) -> bool {
         let mut turns = self.turns.values();
-        turns.any(|turn| turn.phase == Phase::Active && self.descends(turn, &root))
+        turns.any(|turn| turn.phase == Phase::Active && self.descends(turn, run))
     }
 
     /// `flushReadyRootTerminals`.
     fn end_waiting_runs(&mut self, step: &mut Step) {
-        for (id, end) in std::mem::take(&mut self.deferred) {
-            if self.has_active_children(&id) {
-                self.deferred.push((id, end));
+        for (run, end) in std::mem::take(&mut self.deferred) {
+            if self.has_active_children(&run) {
+                self.deferred.push((run, end));
             } else {
                 step.events.push(end);
             }
@@ -337,10 +383,13 @@ impl Events {
 
     /// `emitRootTerminal` of a failure: a limit whose reset nobody named is
     /// told once the account was asked.
-    fn fail(&mut self, id: &str, failure: TurnFailure, now: Timestamp, step: &mut Step) {
-        let Some(turn) = self.turns.get(id) else {
-            return;
-        };
+    pub(super) fn fail(
+        &mut self,
+        turn: Turn,
+        failure: TurnFailure,
+        now: Timestamp,
+        step: &mut Step,
+    ) {
         let snapshot = self.limits.as_ref();
         let check = turn.failure.as_ref().is_some_and(|it| it.needs_quota_check);
         let known = &failure.failure;
@@ -355,23 +404,16 @@ impl Events {
                     .and_then(|limit| limit.reset_at)
                     .is_none()
         };
-        let mut told = Turn::new(
-            turn.input.clone(),
-            &turn.native,
-            &turn.native_thread,
-            turn.started_at,
-        );
-        told.failure.clone_from(&turn.failure);
         if waits {
             self.waiting.push(Waiting {
-                turn: Box::new(told),
+                turn: Box::new(turn),
                 failure: Box::new(failure),
             });
             step.actions.push(Action::ReadLimits {
                 revision: self.limits_revision,
             });
         } else {
-            self.publish(&told, failure, now, step);
+            self.publish(&turn, failure, now, step);
         }
     }
 
@@ -440,19 +482,24 @@ impl Events {
         turn: &ProviderTurnId,
         thread: &ProviderThreadId,
         restart: bool,
-    ) -> Vec<StopTarget> {
+        of_goal: &[String],
+    ) -> (Vec<String>, Vec<StopTarget>) {
         let mut targets = Vec::new();
+        let turn = &self.latest(turn);
         for it in self.turns.values_mut() {
             let active = it.phase == Phase::Active;
-            let left = restart && it.phase == Phase::Settled && it.provider_thread.id == *thread;
+            let left = it.phase == Phase::Settled
+                && (restart && it.provider_thread.id == *thread || of_goal.contains(&it.native));
             if (active && it.id == *turn) || left {
                 targets.push(StopTarget::of(it));
             }
         }
-        let roots: Vec<String> = targets.iter().map(|it| it.turn.clone()).collect();
+        let roots = targets.iter().flat_map(|it| self.run_of(&it.turn));
+        let mut roots: Vec<String> = roots.collect();
+        roots.extend(of_goal.iter().cloned());
         // Also those an earlier Stop marked, which may not have come to them.
         targets.extend(self.stop_where(|events, turn| events.descends(turn, &roots)));
-        targets
+        (roots, targets)
     }
 
     /// The turns that run among these and below them, without those `told`.
@@ -490,7 +537,6 @@ impl Events {
         for id in found {
             if let Some(turn) = self.turns.get_mut(&id) {
                 targets.push(StopTarget {
-                    child: true,
                     ..StopTarget::of(turn)
                 });
             }
@@ -573,12 +619,15 @@ impl Events {
 
     /// Whether anything runs, in a turn or after one.
     pub fn is_busy(&self, thread: Option<&ProviderThreadId>) -> bool {
-        if thread.is_none() && self.has_running_subagent() {
+        if thread.is_none() && (self.has_running_subagent() || !self.continuing.is_empty()) {
             return true;
         }
-        self.turns
-            .values()
-            .any(|turn| thread.is_none_or(|thread| turn.provider_thread.id == *thread))
+        self.turns.values().any(|turn| {
+            // A turn kept only to route a late end of a command whose outcome
+            // nobody told is not pending work.
+            let works = turn.phase == Phase::Active || turn.has_background_work();
+            works && thread.is_none_or(|thread| turn.provider_thread.id == *thread)
+        })
     }
 
     /// Whether a turn left something running on the thread, or has a subagent
@@ -604,8 +653,6 @@ pub(crate) struct StopTarget {
     pub active: bool,
     /// Codex has not begun it.
     pub queued: bool,
-    /// It is a subagent's.
-    pub child: bool,
     /// Another Stop has not ended it yet.
     pub joined: bool,
 }
@@ -618,14 +665,13 @@ impl StopTarget {
             native_thread: turn.native_thread.clone(),
             active: turn.phase == Phase::Active,
             queued: turn.queued,
-            child: false,
             joined,
         }
     }
 }
 
 /// The failure of `makeRootTerminalEvent`.
-fn describe(
+pub(super) fn describe(
     turn: &mut Turn,
     ending: &Ending,
     retry: Option<&Retry>,
@@ -668,7 +714,8 @@ fn describe(
                 || failure::needs_evidence(&it.info, it.code.as_deref())
         });
     let lost_stream = retry.is_some_and(|retry| {
-        message == Some(retry.details.as_str())
+        message.is_some()
+            && message == retry.details.as_deref()
             && failure::terminal_class(&retry.info, retry.code.as_deref()) == Class::TransportError
     }) || reported.is_some_and(|it| {
         it.failure.class == Class::TransportError && message == Some(it.message.as_str())

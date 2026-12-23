@@ -1,7 +1,11 @@
 //! A Stop reaches everything below its turn, whatever Codex answers and
 //! whoever waits for it.
 
+use std::sync::Arc;
+
 use serde_json::{Value, json};
+use talia_codex::StoppedCommands;
+use talia_kernel::CommandStops as _;
 use talia_model::RuntimeMode;
 use talia_provider::{
     AdapterError, AdapterEvent, RequestResponse, RollbackTarget, RollbackThread, TerminalStatus,
@@ -50,6 +54,20 @@ async fn runs_a_command(play: &mut Play, thread: &str, turn: &str, process: &str
     });
     let params = json!({ "threadId": thread, "turnId": turn, "item": item, "startedAtMs": 0 });
     play.says("item/started", params).await;
+}
+
+#[tokio::test]
+async fn a_command_whose_end_codex_never_told_is_not_pending_work() {
+    let mut play = Play::new().await;
+    play.start("go", "root").await;
+    runs_a_command(&mut play, "native", "root", "7").await;
+    play.ends("native", "root", "completed", Value::Null).await;
+    assert!(play.runtime.has_background_work(None).await);
+    // Codex no longer lists the command and never said how it ended.
+    let listed = json!({ "data": [], "nextCursor": null });
+    soon(play.codex.takes("thread/backgroundTerminals/list", listed)).await;
+    settle().await;
+    assert!(!play.runtime.has_background_work(None).await);
 }
 
 #[tokio::test]
@@ -196,4 +214,51 @@ async fn a_subagent_asks_the_person_who_wrote_again_meanwhile() {
     let answer = soon(play.codex.request()).await;
     assert_eq!(answer["id"], 7);
     assert_eq!(answer["result"], json!({ "decision": "accept" }));
+}
+
+/// So the server does not end a silent command after four hours, and says so on
+/// the thread when one dies with the app-server.
+#[tokio::test]
+async fn a_command_that_goes_on_lives_as_long_as_the_app_server() {
+    let (mut play, _) = at_work(&[]).await;
+    runs_a_command(&mut play, "native", "root", "7").await;
+    play.ends("native", "root", "completed", Value::Null).await;
+    settle().await;
+    assert!(play.runtime.has_background_work(None).await);
+    assert!(play.runtime.features().background_tasks_end_with_process);
+}
+
+/// A command a person stops from outside its turn, as from the list of local
+/// servers, asks for no turn when it ends; one that ends by itself does.
+#[tokio::test]
+async fn a_command_a_person_stopped_asks_for_no_turn() {
+    let stopped = Arc::new(StoppedCommands::default());
+    let mut play = Play::told_of(Arc::clone(&stopped)).await;
+    play.start("go", "root").await;
+    for process in ["1", "2", "3"] {
+        runs_a_command(&mut play, "native", "root", process).await;
+    }
+    play.ends("native", "root", "completed", Value::Null).await;
+
+    stopped.stopping("command 1");
+    stopped.stopping("command 2");
+    stopped.abandoned("command 2");
+    for process in ["1", "2", "3"] {
+        let item = json!({
+            "type": "commandExecution", "id": format!("command {process}"),
+            "command": format!("serve {process}"), "cwd": "/", "processId": process,
+            "status": "completed",
+            "commandActions": [], "aggregatedOutput": "", "exitCode": 143, "durationMs": 1,
+        });
+        play.item("native", "root", item).await;
+    }
+    let mut woken = Vec::new();
+    while let Ok(request) = play.wakes.try_recv() {
+        woken.push(request.detail.expect("what ended").to_string());
+    }
+    assert_eq!(woken.len(), 2, "{woken:?}");
+    assert!(
+        !woken.iter().any(|detail| detail.contains("serve 1")),
+        "{woken:?}"
+    );
 }
