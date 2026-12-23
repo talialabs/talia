@@ -69,10 +69,12 @@ fn answer_last(runtime: &mut Runtime<App>) {
     });
     let number = number.expect("a call");
     runtime.update(|app, _| {
-        app.main_mut().unwrap().heard(Event::Answered {
-            number,
-            answer: Ok(serde_json::json!({})),
-        });
+        app.main_mut()
+            .expect("the main screen")
+            .heard(Event::Answered {
+                number,
+                answer: Ok(serde_json::json!({})),
+            });
     });
     settle(runtime);
 }
