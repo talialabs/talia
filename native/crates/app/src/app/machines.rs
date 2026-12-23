@@ -91,6 +91,11 @@ impl State {
             .map(|(id, main)| (id.as_str(), &mut **main))
     }
 
+    /// The same, to look at only.
+    pub(super) fn every_parked_by_id(&self) -> impl Iterator<Item = (&str, &Main)> {
+        self.parked.iter().map(|(id, main)| (id.as_str(), &**main))
+    }
+
     /// The screen of a server that is not shown, for what the list says of it.
     #[must_use]
     pub fn parked(&self, environment_id: &str) -> Option<&Main> {
@@ -567,6 +572,7 @@ impl Main {
         self.unsent.take_over(old.unsent);
         self.issues.take_over(old.issues);
         self.rewind.take_over(old.rewind);
+        self.workflows.take_over(old.workflows);
         // Before anything is said here: going to a thread puts away what was said.
         if let Some(open) = open {
             self.switch(&open);
@@ -704,7 +710,7 @@ mod tests {
             number: number.expect("a read"),
             answer,
         });
-        old.editor_mut("notes.txt").expect("the editor").text = "one two\n".into();
+        old.file_editor_mut("notes.txt").expect("the editor").text = "one two\n".into();
         old.write_file_now("notes.txt");
         assert!(old.editing("notes.txt").expect("the editor").is_unsaved());
         let view = old.view.clone();
@@ -744,7 +750,7 @@ mod tests {
         let number = *reads(main).last().expect("a read");
         let answer = Ok(serde_json::json!({"contents": "one\n", "truncated": false}));
         main.heard(Event::Answered { number, answer });
-        main.editor_mut("notes.txt").expect("the editor").text = "one two\n".into();
+        main.file_editor_mut("notes.txt").expect("the editor").text = "one two\n".into();
         let before = reads(main).len();
         app.add_machine();
         let parked = app.machines.parked("one").expect("put aside");

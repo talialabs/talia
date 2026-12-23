@@ -71,6 +71,8 @@ mod forks_view;
 pub mod git_actions;
 mod glance_scenes;
 mod glance_view;
+mod handoff_scenes;
+mod handoff_view;
 pub mod icons;
 mod issue_links_scenes;
 pub mod issue_links_view;
@@ -162,6 +164,8 @@ pub mod usage_view;
 mod waits_scenes;
 mod window_frame_scenes;
 mod window_frame_view;
+pub mod workflows_scenes;
+mod workflows_view;
 
 use app::{App, Main, Screen};
 
@@ -213,7 +217,8 @@ fn host_in(
         app
     })
     .on_key_capture(keyboard_view::capture)
-    .on_quit_request(|app: &mut App, tx: &mut Tx| app.quit_asked(tx))
+    .on_quit_request(app::quit_requested)
+    .on_close_request(app::close_requested)
     .on_quit(app::quit)
     .titlebar(Titlebar::new(44.0))
     .on_placement(app::window_frame::placed)
@@ -373,6 +378,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             let quit = window_frame_view::quit_hint(app, dark);
             return (col().w_full().h_full().child(page))
                 .children(file_tools_view::quit_dialog(app, dark))
+                .children(workflows_view::parting(app, look, cx.window_size()))
                 .children(quit);
         }
         Screen::Main(main) => main,
@@ -444,11 +450,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             look, main,
         ))
         .children(issue_links_view::picker(app, main, dark))
+        .children(workflows_view::dialogs(look, main, cx.window_size()))
         .children(thread_pulls_view::dialog(app, main, dark))
+        .children(handoff_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
         .children(browse_view::overlay(app, main, dark))
         .children(palette_view::overlay(app, main, dark))
+        .children(workflows_view::parting(app, look, cx.window_size()))
         .children(menus)
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))

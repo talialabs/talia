@@ -166,14 +166,10 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         } else {
             row
         };
-        let row = match card {
-            Some((setup, watch)) => {
-                col()
-                    .child(row)
-                    .child(setup_card::view(shown.look, setup, &watch.open, app.now))
-            }
-            None => row,
-        };
+        // With and without the card: its coming must not move the message's buttons.
+        let card =
+            card.map(|(setup, watch)| setup_card::view(shown.look, setup, &watch.open, app.now));
+        let row = col().child(row).children(card);
         // It is built when it is scrolled to, so the walk over the pane misses it.
         pane_view::own(main.pane(), row)
     })

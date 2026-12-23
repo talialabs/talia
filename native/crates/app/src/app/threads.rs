@@ -28,6 +28,7 @@ use talia_native_client::wire::{ModelSelection, Project};
 use talia_native_client::{Action, Call, NOT_REACHED};
 
 use super::Main;
+use super::notices::Notice;
 
 #[derive(Default)]
 pub struct State {
@@ -588,9 +589,20 @@ impl Main {
         if self.threads.unconfirmed(id).is_some() {
             self.say_launch_unknown(id, reason);
             self.settle_unanswered();
-        } else {
-            self.say_in(Some(id), format!("Not sent. {reason}"));
+            return;
         }
+        self.say_of(id, format!("Not sent. {reason}"));
+        self.tell_elsewhere(id, reason);
+    }
+
+    /// Says over another thread that this one did not start, with the way back to it.
+    fn tell_elsewhere(&mut self, id: &str, why: &str) {
+        if self.pane_of(id).is_some() {
+            return;
+        }
+        let draft = id.to_owned();
+        let notice = Notice::error("Could not start thread").text(why);
+        self.notify(notice.action("Open draft", move |main| main.open_thread(&draft)));
     }
 
     /// The server may have the thread. The words go back, to be sent by a person if at all; the

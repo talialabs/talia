@@ -1,5 +1,6 @@
 //! Tabs and split panes: several threads, terminals, diffs and pages at once, kept over a restart.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
@@ -349,4 +350,36 @@ fn the_tabs_are_there_after_a_restart() {
     assert_eq!(main_of(&runtime).thread_id(), Some("one"));
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// A thread that goes elsewhere takes its tab along, and the page in front goes on as it was.
+#[test]
+fn a_page_is_still_followed_after_the_tab_of_a_thread_that_went() {
+    let mut runtime = scene("workflows");
+    let follows = |runtime: &Runtime<App>| {
+        let mut open = BTreeSet::new();
+        for action in actions(runtime) {
+            match action {
+                Action::Follow { number, follow } if follow.method == "workflows.subscribe" => {
+                    open.insert(*number);
+                }
+                Action::Unfollow { number } => {
+                    open.remove(number);
+                }
+                _ => {}
+            }
+        }
+        open.len()
+    };
+    assert_eq!(follows(&runtime), 1);
+    let main = main_of(&runtime);
+    let mut shell = (*main.view.shell).clone();
+    let open = main.thread_id().expect("a thread").to_owned();
+    shell.threads.retain(|row| row.id != open);
+    let mut view = main.view.clone();
+    view.shell = Arc::new(shell);
+    runtime.update(|app, tx| app.main_mut().expect("main").show(view, tx));
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).page(), Some(Page::Workflows));
+    assert_eq!(follows(&runtime), 1);
 }
