@@ -44,7 +44,8 @@ scripted `az` (`upstream/azure.mjs`); Azure has no walk step, and upstream's sce
 runs a scripted `gt` (`upstream/page-forgejo.mjs`): list, open, comment.
 
 `service/agent.rs` is what only the agents' tools ask (`projectScope`, `resolveUrl`, `linkMetadata`),
-offered with the `issues.*` calls as `talia_kernel::IssueActions`. `tests/upstream/agent.mjs` and
+offered with the `issues.*` calls as `talia_kernel::IssueActions`. A link reads the title alone
+where the tracker can (`IssueTracker::link`, GitHub). `tests/upstream/agent.mjs` and
 `issue_urls.mjs` record upstream's answers.
 
 ## Missing, against upstream
@@ -53,9 +54,8 @@ offered with the `issues.*` calls as `talia_kernel::IssueActions`. `tests/upstre
   listed as one whose issues cannot be browsed yet. Each would sit beside `gitlab/`;
   `IssueTracker` already gets the project's checkout and can read several issues at once. Both
   read a stored login too (their `*Credentials.ts`).
-- For the agents' tools: an issue URL of a forge without a tracker here is not recognised, and a link
-  reads the whole issue where upstream asks for its title alone (`getIssueLink`). Resolving a Linear
-  or Jira URL follows `resolveUrl` but is not replayed against upstream.
+- For the agents' tools: resolving a Linear or Jira URL follows `resolveUrl` but is not replayed
+  against upstream.
 - Nothing refreshes a link's title after it is made. Upstream does not either.
 - Jira has no walk step: it is only reached over https. The replay covers it.
 - Markdown to Jira's format is parsed here with `pulldown-cmark` and upstream with mdast. The
