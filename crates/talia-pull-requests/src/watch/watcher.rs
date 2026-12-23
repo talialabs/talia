@@ -35,6 +35,7 @@ pub(crate) const SWEEP_MS: u64 = 2 * 60_000;
 /// thread forever.
 const PUSH_GRACE_MS: i64 = 30_000;
 const READ_FAILURE_LIMIT: u32 = 8;
+const CURSOR_FAILURE_LIMIT: u32 = 3;
 /// Group reads in flight at once, inside the host's own request limit.
 const GROUP_READS: usize = 4;
 /// Without fingerprints, how long a quiet pull request stands unread.
@@ -54,7 +55,13 @@ pub struct Fingerprint {
 pub trait WatchHost: Send + Sync {
     /// `pullRequests.detail`, never an earlier answer.
     async fn detail(&self, reference: &Value) -> Result<Value, ReadFailure>;
-    async fn activity(&self, reference: &Value) -> Result<Value, ReadFailure>;
+    /// The conversation: from its start, or from the `nextRemarks` of an
+    /// earlier answer.
+    async fn activity(
+        &self,
+        reference: &Value,
+        after: Option<&Value>,
+    ) -> Result<Value, ReadFailure>;
     async fn thread_comments(&self, input: &Value) -> Result<Value, ReadFailure>;
     async fn fingerprint(&self, reference: &Value) -> Result<Option<Fingerprint>, ReadFailure>;
     /// Forgets what was read of the pull request.
@@ -105,7 +112,32 @@ impl Group {
     }
 }
 
+/// The read of a conversation too long for one pass, carried on by the next
+/// ones.
+struct Pending {
+    failures: u32,
+    /// What was written by then is in no page that was read before an edit to
+    /// it.
+    started_at: i64,
+    fingerprint: String,
+    next: Value,
+    seen: HashSet<String>,
+    comments: HashMap<String, Value>,
+    review_threads: Value,
+}
+
+/// The ends of the long review threads, read once while nothing moves.
+struct Tails {
+    fetched_at: i64,
+    visible_through: i64,
+    /// By thread: how many comments it had, and those past its first page.
+    tails: HashMap<String, (u64, Vec<Remark>)>,
+}
+
 struct LastRead {
+    pending: Option<Pending>,
+    /// Remarks newer than a finished scan's start, which the next one takes.
+    deferred_through: Option<i64>,
     at: i64,
     fingerprint: String,
     in_flight: bool,
@@ -129,6 +161,7 @@ struct Held {
 struct Memory {
     read_failures: HashMap<String, u32>,
     last: HashMap<String, LastRead>,
+    tails: HashMap<String, Tails>,
     held: Vec<Held>,
 }
 
@@ -207,6 +240,20 @@ fn snapshot_fingerprint(target: &Target) -> String {
     ]
     .map(|field| snapshot[field].to_string())
     .join(" ")
+}
+
+/// A scan of a long conversation outlasts a failure or two, and a rate limit
+/// does not count.
+fn scan_failed(pending: &mut Option<Pending>, failure: &ReadFailure) {
+    if matches!(failure.reason, Reason::RateLimited(_)) {
+        return;
+    }
+    if let Some(scan) = pending {
+        scan.failures += 1;
+        if scan.failures >= CURSOR_FAILURE_LIMIT {
+            *pending = None;
+        }
+    }
 }
 
 /// Whether the detail and the comments are to be read now.
@@ -532,6 +579,7 @@ impl Watcher {
             let present: HashSet<&String> = groups.iter().map(|g| &g.key).collect();
             memory.read_failures.retain(|key, _| present.contains(key));
             memory.last.retain(|key, _| present.contains(key));
+            memory.tails.retain(|key, _| present.contains(key));
         }
         for target in ending {
             self.record(&target, None, None).await;
@@ -775,46 +823,111 @@ impl Watcher {
         }
     }
 
-    async fn remarks(&self, reference: &Value, page: &Value) -> Option<Vec<Remark>> {
-        let mut remarks: Vec<Remark> = serde_json::from_value(page["comments"].clone()).ok()?;
-        // A review thread longer than the page holds is read to its end.
-        for thread in page["reviewThreads"].as_array().into_iter().flatten() {
-            let mut cursor = thread["nextCommentsCursor"].as_str().map(str::to_owned);
-            if cursor.is_none() {
-                continue;
+    /// The remarks of a page with the long review threads read to their ends,
+    /// `None` when the host does not give them all, an error when it could not
+    /// be asked.
+    async fn remarks(
+        &self,
+        tails: &mut HashMap<String, Tails>,
+        group: &str,
+        reference: &Value,
+        page: (&[Value], &Value),
+        reread_ms: i64,
+    ) -> Result<Option<Vec<Remark>>, ReadFailure> {
+        let now = self.env.clock.now_millis();
+        let (comments, review_threads) = page;
+        let Ok(mut remarks) =
+            serde_json::from_value::<Vec<Remark>>(Value::Array(comments.to_vec()))
+        else {
+            return Ok(None);
+        };
+        let visible_through = remarks
+            .iter()
+            .filter_map(|remark| millis(remark.active_at()))
+            .fold(0, i64::max);
+        let count = |thread: &Value| thread["commentCount"].as_u64().unwrap_or_default();
+        let paginated: Vec<&Value> = review_threads
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|thread| thread["nextCommentsCursor"].is_string())
+            .collect();
+        // All the tails share one watermark, so a newer remark or a changed
+        // thread reads them all again before it can advance.
+        let cached = tails.remove(group).filter(|cached| {
+            now - cached.fetched_at < reread_ms
+                && cached.visible_through == visible_through
+                && cached.tails.len() == paginated.len()
+                && paginated.iter().all(|thread| {
+                    let id = thread["id"].as_str().unwrap_or_default();
+                    cached
+                        .tails
+                        .get(id)
+                        .is_some_and(|tail| tail.0 == count(thread))
+                })
+        });
+        let (fetched_at, mut held_tails) = match cached {
+            Some(cached) => (cached.fetched_at, cached.tails),
+            None => (now, HashMap::new()),
+        };
+        for thread in paginated {
+            let id = thread["id"].as_str().unwrap_or_default().to_owned();
+            if !held_tails.contains_key(&id) {
+                let Some(tail) = self.tail(reference, thread).await? else {
+                    return Ok(None);
+                };
+                held_tails.insert(id.clone(), (count(thread), tail));
             }
-            let held = thread["comments"].as_array().map_or(0, Vec::len) as u64;
-            let mut tail: HashMap<String, Remark> = HashMap::new();
-            let mut cursors = HashSet::new();
-            let mut hidden = 0;
-            while let Some(at) = cursor {
-                if !cursors.insert(at.clone()) {
-                    return None;
-                }
-                let mut input = reference.clone();
-                input["threadId"] = thread["id"].clone();
-                input["cursor"] = json!(at);
-                let more = self.host.thread_comments(&input).await.ok()?;
-                for comment in more["comments"].as_array().into_iter().flatten() {
-                    let mut comment = comment.clone();
-                    comment["path"] = thread["path"].clone();
-                    comment["reviewState"] = Value::Null;
-                    let remark: Remark = serde_json::from_value(comment).ok()?;
-                    tail.insert(remark.id.clone(), remark);
-                }
-                hidden += more["hiddenCount"].as_u64().unwrap_or_default();
-                cursor = more["nextCursor"].as_str().map(str::to_owned);
-            }
-            let count = thread["commentCount"].as_u64().unwrap_or_default();
-            if held + tail.len() as u64 + hidden < count {
-                return None;
-            }
-            remarks.extend(tail.into_values());
+            remarks.extend(held_tails[&id].1.iter().cloned());
         }
+        tails.insert(
+            group.to_owned(),
+            Tails {
+                fetched_at,
+                visible_through,
+                tails: held_tails,
+            },
+        );
         remarks.sort_by(|left, right| {
             (&left.created_at, &left.id).cmp(&(&right.created_at, &right.id))
         });
-        Some(remarks)
+        Ok(Some(remarks))
+    }
+
+    /// The comments of a review thread past its first page.
+    async fn tail(
+        &self,
+        reference: &Value,
+        thread: &Value,
+    ) -> Result<Option<Vec<Remark>>, ReadFailure> {
+        let mut cursor = thread["nextCommentsCursor"].as_str().map(str::to_owned);
+        let held = thread["comments"].as_array().map_or(0, Vec::len) as u64;
+        let mut tail: HashMap<String, Remark> = HashMap::new();
+        let mut cursors = HashSet::new();
+        let mut hidden = 0;
+        while let Some(at) = cursor {
+            if !cursors.insert(at.clone()) {
+                return Ok(None);
+            }
+            let mut input = reference.clone();
+            input["threadId"] = thread["id"].clone();
+            input["cursor"] = json!(at);
+            let more = self.host.thread_comments(&input).await?;
+            for comment in more["comments"].as_array().into_iter().flatten() {
+                let mut comment = comment.clone();
+                comment["path"] = thread["path"].clone();
+                comment["reviewState"] = Value::Null;
+                let Ok(remark) = serde_json::from_value::<Remark>(comment) else {
+                    return Ok(None);
+                };
+                tail.insert(remark.id.clone(), remark);
+            }
+            hidden += more["hiddenCount"].as_u64().unwrap_or_default();
+            cursor = more["nextCursor"].as_str().map(str::to_owned);
+        }
+        let count = thread["commentCount"].as_u64().unwrap_or_default();
+        let whole = held + tail.len() as u64 + hidden >= count;
+        Ok(whole.then(|| tail.into_values().collect()))
     }
 
     async fn read_group(
@@ -829,16 +942,35 @@ impl Watcher {
         if !wanted {
             return;
         }
+        let new_watch = last.is_none_or(|last| {
+            let known = |t: &Target| last.watches.contains(&t.watch_key());
+            !group.targets.iter().all(known)
+        });
         let at_before = last.map(|last| last.at);
         let complete_before = last.is_some_and(|last| last.remarks_complete);
-        let restart = last.is_some_and(|last| !last.remarks_complete);
+        let mut deferred_through = last.and_then(|last| last.deferred_through);
+        let incomplete = last.is_some_and(|last| !last.remarks_complete);
+        let remarks_moved = last
+            .zip(fingerprint.as_ref())
+            .is_some_and(|(last, print)| last.remarks.as_ref() != Some(&print.remarks));
+        let mut pending = memory
+            .last
+            .get_mut(&group.key)
+            .and_then(|last| last.pending.take())
+            .filter(|_| !new_watch);
+        let restart = incomplete && pending.is_none();
+        // A new watch or changed remarks needs a fresh view of every tail.
+        if new_watch || restart || remarks_moved {
+            memory.tails.remove(&group.key);
+        }
         let reference = group.reference();
         if fingerprint.is_some() || restart {
             self.host.invalidate(&reference).await;
         }
+        let after = pending.as_ref().map(|pending| pending.next.clone());
         let (detail, page) = tokio::join!(self.host.detail(&reference), async {
             match activity {
-                true => Some(self.host.activity(&reference).await),
+                true => Some(self.host.activity(&reference, after.as_ref()).await),
                 false => None,
             }
         });
@@ -852,7 +984,13 @@ impl Watcher {
         let detail = match detail {
             Ok(detail) => detail,
             Err(failure) => {
-                memory.last.remove(&group.key);
+                // A scan under way goes on from where it was.
+                match (pending, memory.last.get_mut(&group.key)) {
+                    (Some(pending), Some(last)) => last.pending = Some(pending),
+                    _ => {
+                        memory.last.remove(&group.key);
+                    }
+                }
                 let key = group.key.clone();
                 let unended = self.end_merged(memory, group).await;
                 // Transport and host failures can outlast the failure limit;
@@ -885,17 +1023,111 @@ impl Watcher {
         }
         // A failed comments read leaves the remarks incomplete, so the next pass
         // reads them again; checks, head and conflicts still reach the rules.
-        let remarks = match page {
-            Some(Ok(page)) => {
-                let whole =
-                    page["commentsTruncated"] != true || page["reviewThreadsTruncated"] == false;
-                match whole {
-                    true => self.remarks(&reference, &page).await,
-                    false => None,
+        let mut remarks = None;
+        let mut reread = false;
+        let whole = |page: &Value| {
+            page["commentsTruncated"] != true || page["reviewThreadsTruncated"] == false
+        };
+        match page {
+            Some(Err(failure)) => {
+                memory.tails.remove(&group.key);
+                scan_failed(&mut pending, &failure);
+            }
+            Some(Ok(page)) if whole(&page) => {
+                let next = page.get("nextRemarks").filter(|next| !next.is_null());
+                let comments = page["comments"].as_array().map_or(&[][..], Vec::as_slice);
+                let stamp = fingerprint
+                    .as_ref()
+                    .map_or(&group.fingerprint, |print| &print.remarks);
+                if let Some(next) = next
+                    && pending.is_none()
+                {
+                    let read_at = page["remarksReadAt"].as_i64().unwrap_or_default();
+                    pending = Some(Pending {
+                        failures: 0,
+                        // Without the host's time, only times seen before this
+                        // scan are safe.
+                        started_at: read_at.max(deferred_through.unwrap_or_default()),
+                        fingerprint: stamp.clone(),
+                        next: next.clone(),
+                        seen: HashSet::new(),
+                        comments: HashMap::new(),
+                        review_threads: page["reviewThreads"].clone(),
+                    });
+                }
+                let cursor =
+                    next.map(|next| format!("{}\n{}", next["commentsAfter"], next["reviewsAfter"]));
+                let repeated = pending
+                    .as_ref()
+                    .zip(cursor.as_ref())
+                    .is_some_and(|(scan, cursor)| scan.seen.contains(cursor));
+                // A cycle spoils the scan; a fresh first page may give a
+                // usable cursor again.
+                if repeated {
+                    pending = None;
+                } else if let Some(scan) = &mut pending {
+                    let through = |t: &Target| millis(&t.watch.remarks_through);
+                    let since = group.targets.iter().filter_map(through).min();
+                    for comment in comments {
+                        let edited = comment["editedAt"].as_str();
+                        let at = edited.or_else(|| comment["createdAt"].as_str());
+                        if at.and_then(millis) >= since
+                            && let Some(id) = comment["id"].as_str()
+                        {
+                            scan.comments.insert(id.to_owned(), comment.clone());
+                        }
+                    }
+                    if let (Some(next), Some(cursor)) = (next, cursor) {
+                        scan.seen.insert(cursor);
+                        scan.next = next.clone();
+                        scan.failures = 0;
+                    }
+                }
+                if next.is_none() {
+                    let gathered: Vec<Value>;
+                    let (comments, review_threads) = match &pending {
+                        Some(scan) => {
+                            gathered = scan.comments.values().cloned().collect();
+                            (gathered.as_slice(), &scan.review_threads)
+                        }
+                        None => (comments, &page["reviewThreads"]),
+                    };
+                    let reread_ms = match fingerprint {
+                        None => QUIET_REREAD_MS,
+                        Some(_) => FINGERPRINT_REREAD_MS,
+                    };
+                    let read = self.remarks(
+                        &mut memory.tails,
+                        &group.key,
+                        &reference,
+                        (comments, review_threads),
+                        reread_ms,
+                    );
+                    match read.await {
+                        Err(failure) => scan_failed(&mut pending, &failure),
+                        Ok(None) => pending = None,
+                        Ok(Some(mut read)) => {
+                            // A newer tail must not move the watch past an edit
+                            // to a page an earlier pass read.
+                            if let Some(scan) = pending.take() {
+                                let all = read.len();
+                                read.retain(|remark| {
+                                    let at = millis(remark.active_at()).unwrap_or_default();
+                                    if at <= scan.started_at {
+                                        return true;
+                                    }
+                                    deferred_through = deferred_through.max(Some(at));
+                                    false
+                                });
+                                reread = read.len() != all || &scan.fingerprint != stamp;
+                            }
+                            remarks = Some(read);
+                        }
+                    }
                 }
             }
-            _ => None,
-        };
+            _ => {}
+        }
         // A fresh host read can still show the commit before the push. Those
         // watches stay unread, so the next pass also reads what they missed.
         let head = detail.head_sha.as_deref();
@@ -914,14 +1146,16 @@ impl Watcher {
             .collect();
         let running = detail.checks.iter().any(|c| c.status == "pending");
         let read = LastRead {
+            pending,
+            deferred_through,
             at: match at_before {
                 Some(at) if !activity => at,
-                _ => now,
+                _ => (memory.tails.get(&group.key)).map_or(now, |tails| tails.fetched_at),
             },
-            fingerprint: group.fingerprint,
+            fingerprint: group.fingerprint.clone(),
             in_flight: detail.mergeability == "unknown" || running,
             remarks_complete: match activity {
-                true => remarks.is_some(),
+                true => remarks.is_some() && !reread,
                 false => complete_before,
             },
             watches: targets.iter().map(Target::watch_key).collect(),

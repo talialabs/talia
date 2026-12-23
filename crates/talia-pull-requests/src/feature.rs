@@ -88,8 +88,12 @@ impl WatchHost for Shared {
         self.0.listing.fresh_detail(reference).await
     }
 
-    async fn activity(&self, reference: &Value) -> Result<Value, ReadFailure> {
-        self.0.listing.fresh_activity(reference).await
+    async fn activity(
+        &self,
+        reference: &Value,
+        after: Option<&Value>,
+    ) -> Result<Value, ReadFailure> {
+        self.0.listing.watch_conversation(reference, after).await
     }
 
     async fn thread_comments(&self, input: &Value) -> Result<Value, ReadFailure> {

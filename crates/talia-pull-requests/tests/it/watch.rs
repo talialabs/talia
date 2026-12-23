@@ -32,6 +32,12 @@ struct Host {
     details: Mutex<HashMap<u64, Value>>,
     version: AtomicU32,
     broken: AtomicBool,
+    /// The conversation, a page at a time.
+    pages: Mutex<Vec<Vec<Value>>>,
+    /// The time the host gives its answers.
+    read_at: Mutex<Option<i64>>,
+    /// Where each read of the conversation started.
+    asked: Mutex<Vec<Option<String>>>,
 }
 
 impl Host {
@@ -69,12 +75,30 @@ impl WatchHost for Host {
         Ok(self.details.lock().unwrap()[&number].clone())
     }
 
-    async fn activity(&self, _reference: &Value) -> Result<Value, ReadFailure> {
+    async fn activity(
+        &self,
+        _reference: &Value,
+        after: Option<&Value>,
+    ) -> Result<Value, ReadFailure> {
         self.up()?;
-        Ok(json!({
-            "comments": [], "commentCount": 0, "commentsTruncated": false,
+        let after = after.and_then(|after| after["commentsAfter"].as_str());
+        self.asked.lock().unwrap().push(after.map(str::to_owned));
+        let at: usize = after.map_or(0, |after| after.parse().unwrap());
+        let pages = self.pages.lock().unwrap();
+        let more = at + 1 < pages.len();
+        let mut page = json!({
+            "comments": pages.get(at).cloned().unwrap_or_default(),
+            "commentsTruncated": more, "reviewThreadsTruncated": false,
             "reviewThreads": [], "commits": [],
-        }))
+        });
+        if more {
+            page["nextRemarks"] =
+                json!({ "commentsAfter": (at + 1).to_string(), "reviewsAfter": null });
+        }
+        if let Some(read_at) = *self.read_at.lock().unwrap() {
+            page["remarksReadAt"] = json!(read_at);
+        }
+        Ok(page)
     }
 
     async fn thread_comments(&self, _input: &Value) -> Result<Value, ReadFailure> {
@@ -266,6 +290,59 @@ async fn a_thread_is_woken_once_for_a_change_and_once_for_several() {
         "{told:?}"
     );
     assert_eq!(server.watched_numbers(), [7, 8]);
+}
+
+fn comment(id: &str, created: &str) -> Value {
+    json!({
+        "id": id, "kind": "issue-comment", "body": format!("words of {id}"),
+        "author": { "login": "reviewer", "name": null, "avatarUrl": null },
+        "createdAt": created, "editedAt": null, "url": null, "path": null,
+    })
+}
+
+/// Three pages of old remarks, then one that is new on the last.
+async fn a_long_conversation(read_at: Option<i64>) -> (Arc<Server>, Arc<Host>, Watcher) {
+    let (server, host, watcher) = watching(&[7]).await;
+    let old = "2023-11-01T00:00:00.000Z";
+    let mut pages: Vec<Vec<Value>> = (0..3)
+        .map(|page| vec![comment(&format!("old-{page}"), old)])
+        .collect();
+    pages[2].push(comment("fresh", "2023-11-14T22:14:00.000Z"));
+    *host.pages.lock().unwrap() = pages;
+    *host.read_at.lock().unwrap() = read_at;
+    host.asked.lock().unwrap().clear();
+    host.set(7, "open", "pending");
+    (server, host, watcher)
+}
+
+#[tokio::test]
+async fn a_long_conversation_is_read_on_until_its_end() {
+    let (server, host, watcher) = a_long_conversation(Some(NOW + 120_000)).await;
+    for _ in 0..2 {
+        watcher.sweep().await;
+    }
+    assert_eq!(server.told(), Vec::<String>::new(), "not at its end yet");
+    watcher.sweep().await;
+    let told = server.told();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("words of fresh"), "{told:?}");
+    // Then nothing moves, and nothing is asked.
+    watcher.sweep().await;
+    let asked = host.asked.lock().unwrap().clone();
+    let page = |at: &str| Some(at.to_owned());
+    assert_eq!(asked, [None, page("1"), page("2")]);
+}
+
+#[tokio::test]
+async fn without_the_hosts_time_a_second_reading_tells_of_it() {
+    let (server, host, watcher) = a_long_conversation(None).await;
+    for _ in 0..8 {
+        watcher.sweep().await;
+    }
+    let told = server.told();
+    assert_eq!(told.len(), 1, "{told:?}");
+    // Two readings of the three pages, and no third.
+    assert_eq!(host.asked.lock().unwrap().len(), 6);
 }
 
 #[tokio::test]
