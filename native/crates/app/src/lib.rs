@@ -21,6 +21,8 @@ pub mod ask;
 pub mod attachments;
 pub mod choose;
 pub mod clipboard;
+mod code_blocks_scenes;
+mod code_blocks_view;
 pub mod composer;
 mod delete_dialog;
 mod diff_base;
@@ -31,8 +33,15 @@ mod diff_tree;
 pub mod failed;
 pub mod field;
 mod file_view;
+mod find_scenes;
+pub mod find_view;
+mod forks_scenes;
+mod forks_view;
 pub mod git_actions;
 pub mod icons;
+pub mod issues_scenes;
+pub mod issues_view;
+pub mod keyboard_view;
 pub mod keys;
 pub mod kit;
 pub mod limits;
@@ -41,6 +50,7 @@ mod media;
 pub mod mentions;
 pub mod menu;
 pub mod new_thread;
+pub mod pages_view;
 pub mod pairing;
 pub mod panel;
 pub mod plan;
@@ -108,11 +118,14 @@ fn host_in(store: Store, clock: fn() -> Millis, downloads: Option<PathBuf>) -> H
         app.downloads = downloads;
         app
     })
+    .on_key_capture(keyboard_view::capture)
     .titlebar(Titlebar::new(44.0));
     // Only a Mac has a menu bar of its own here.
     let host = if cfg!(target_os = "macos") {
         let standard = host.standard_menus();
-        menu::items().into_iter().fold(standard, Host::menu_item)
+        menu::items(false)
+            .into_iter()
+            .fold(standard, Host::menu_item)
     } else {
         host
     };
@@ -120,10 +133,18 @@ fn host_in(store: Store, clock: fn() -> Millis, downloads: Option<PathBuf>) -> H
     #[cfg(feature = "tooling")]
     let host = host.settle_ready(std::time::Duration::from_secs(20), loaded);
     let handle = host.handle();
+    let menus = handle.clone();
     // Reading the session and connecting wait until there is something to look at.
     host.on_ready(move |_| {
+        let menus = menus.clone();
         handle.update(|app, tx| {
             tx.instant();
+            if cfg!(target_os = "macos") {
+                app.menu_bar = Some(Box::new(move |paired| {
+                    // Where the menu bar cannot be changed it stays as it is.
+                    let _ = menus.set_menu(menu::items(paired));
+                }));
+            }
             app.resume();
         });
     })
@@ -159,16 +180,17 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     let width = cx.window_size().0;
     let new = main.new_draft();
-    let listed = new.is_none() && main.thread_row().is_some();
+    let page = pages_view::view(app, main, dark);
+    let listed = page.is_none() && new.is_none() && main.thread_row().is_some();
     let open = listed && main.panel_tabs().is_some();
     // The panel takes the details card's place.
     let offered = !open && width >= panel::FITS && listed;
     let details = offered && !main.details_hidden;
     let right = open.then(|| right_panel::width(main, width));
-    let thread = match new {
+    let thread = page.unwrap_or_else(|| match new {
         Some(draft) => new_thread::view(app, main, draft, dark),
         None => thread::view(app, main, dark, details || open),
-    };
+    });
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
     let mut questions = Vec::new();
@@ -198,7 +220,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(plan::overlays(app, main, dark))
         .children(media::preview(look, main))
         .children(add_project::overlay(look, main))
-        .children(project_menu::menu(look, main))
+        .children(find_view::scope_menu(app, main, dark))
         .children(project_menu::dialog(look, main))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(menus)
