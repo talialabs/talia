@@ -374,7 +374,9 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
                 })),
         );
     }
-    let words = if page.merging {
+    // Read again for auto-merge, which the merge button does not speak for.
+    let enabling = main.pull_branch_running() == Some("enable-auto-merge");
+    let words = if page.merging && !enabling {
         "Merging...".to_owned()
     } else if page.armed.is_some() {
         detail.merge_question()
@@ -406,6 +408,13 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
                 main.disarm_merge();
             }
         });
+    // With one way of merging nothing else on the page says which it is.
+    let merge = match methods[..] {
+        [method] if !page.merging && page.armed.is_none() => {
+            merge.label(format!("Merge now: {}", pulls::method_words(method)))
+        }
+        _ => merge,
+    };
     Some(card.child(row().key("pull-merge-row").child(merge)))
 }
 

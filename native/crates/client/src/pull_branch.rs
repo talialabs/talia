@@ -10,6 +10,31 @@ use crate::pull_review;
 pub const REBASE_HINT: &str = "The host refused it. A rebase stops at the first commit that does \
 not apply cleanly; updating with a merge commit may still work.";
 
+/// Upstream's words of a rebase (`PullRequestStackMenu`).
+pub const REBASE_QUESTION: &str = "This rewrites branch history and may restart checks.";
+
+/// What stands beside "Confirm auto-merge?": the host merges at once what nothing required holds.
+#[must_use]
+pub fn auto_merge_question(detail: &Detail) -> String {
+    let count = |statuses: &[&str]| {
+        { detail.checks.iter() }
+            .filter(|check| statuses.contains(&check.status.as_str()))
+            .count()
+    };
+    let failed = count(&["failure", "cancelled"]);
+    let (count, what) = if failed > 0 {
+        (failed, "failing")
+    } else {
+        (count(&["pending", "action-required"]), "running")
+    };
+    let mut words = "This may merge it immediately.".to_owned();
+    if count > 0 {
+        let all = detail.checks.len();
+        words.push_str(&format!(" {count} of {all} checks {what}."));
+    }
+    words
+}
+
 /// How far behind its base an open one is, and the ways this person may bring it up.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Behind<'a> {

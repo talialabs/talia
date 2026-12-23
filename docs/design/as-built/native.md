@@ -791,12 +791,17 @@ against the web's code by `tests/upstream/pull_branch.mjs`),
 
 - Behind its base and mergeable: "N commits behind …" with "Update branch" and
   "Update with rebase", as far as the forge and the person allow.
-- "Auto-merge" (first where the checks are not through) takes a second press and
-  names the head a merge applies to; "Disable auto-merge" and "Remove from
-  queue" take one. While it is armed, "Merge now" stays.
+- "Auto-merge" (first where the checks are not through) takes a second press.
+  GitHub merges at once on it where nothing required holds the pull request, so
+  it goes the way a merge does: read again, sent only if head, base, checks and
+  method still are what was asked about, and the next read says merged, queued,
+  or on. The question says so and counts the checks.
+- "Update with rebase" takes a second press too, under upstream's sentence.
+- "Disable auto-merge" and "Remove from queue" take one, in a stack as well;
+  who may not is told why. While it is armed, "Merge now" stays.
 - A lost answer or a 5xx is said as "it may have been done", and the page is read
   again.
-- Not built: the same for a stack.
+- Not built: merging, arming or rebasing a whole stack.
 
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
 `client/src/pull_timeline.rs` (order of files, test files, folds, rows of the
