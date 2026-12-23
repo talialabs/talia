@@ -2,8 +2,8 @@
 //! `buildThreadActionMenuItems`), and what it adds to the menu of a row ("Move to project…",
 //! "Turn into project"). Which entries stand there, in what order and when; the commands they send.
 //!
-//! Left out, as this app has no such thing yet: find in the conversation, popping the thread out,
-//! groups and a guest's link.
+//! Left out, as this app has no such thing yet: popping the thread out into a window of its own
+//! and a guest's link.
 
 use std::sync::Arc;
 
@@ -12,6 +12,9 @@ use serde_json::{Value, json};
 use crate::find::fold;
 use crate::handoff::Handoff;
 use crate::shell::{Section, ThreadRow};
+use crate::shortcuts::Rule;
+use crate::shortcuts::page::{menu_keys, parse_keys, shown};
+use crate::threads::actions::RowAction;
 use crate::time::Millis;
 use crate::wire::{Project, Thread};
 
@@ -99,6 +102,12 @@ pub struct Support {
     pub side_chats: bool,
     /// "Continue on another machine…" is offered, and whether it can be pressed now.
     pub elsewhere: Option<bool>,
+    /// The thread is shown and the server finds in threads.
+    pub find: bool,
+    /// The server has groups on.
+    pub groups: bool,
+    /// The server says that this session may not change threads.
+    pub read_only: bool,
 }
 
 impl Support {
@@ -121,6 +130,7 @@ impl Support {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item {
     NewSideChat,
+    Find,
     NewThread,
     Pin,
     Unpin,
@@ -129,6 +139,9 @@ pub enum Item {
     /// Its entry opens the times.
     Snooze,
     Wake,
+    /// "Add to group" or "Move to group"; with groups to join its entry lists them.
+    Group,
+    Ungroup,
     Rename,
     Retitle,
     MarkUnread,
@@ -158,6 +171,10 @@ pub struct Entry {
 pub fn words(item: Item, row: &ThreadRow) -> String {
     let words = match item {
         Item::NewSideChat => "New side chat",
+        Item::Find => "Find in thread",
+        Item::Group if row.group.is_some() => "Move to group…",
+        Item::Group => "Add to group…",
+        Item::Ungroup => "Remove from group",
         Item::ContinueElsewhere => "Continue on another machine…",
         Item::NewThread => {
             let branch = row.branch.as_deref().unwrap_or_default();
@@ -185,6 +202,55 @@ pub fn words(item: Item, row: &ThreadRow) -> String {
     words.to_owned()
 }
 
+/// Why the entries that change something cannot be pressed (`ORCHESTRATION_OPERATE_DENIED_MESSAGE`).
+pub const DENIED: &str = "This connection cannot change threads or projects.";
+
+/// Whether an entry changes something, which takes the operate scope
+/// (`threadActionRequiresOperate`). "New side chat" is the header's own entry, which the web app
+/// leaves as it is.
+#[must_use]
+pub fn requires_operate(item: Item) -> bool {
+    !matches!(
+        item,
+        Item::NewSideChat
+            | Item::Find
+            | Item::NewThread
+            | Item::MarkUnread
+            | Item::CopyLink
+            | Item::CopyOther
+            | Item::ProjectSettings
+    )
+}
+
+/// The same for an entry of the menu of a row.
+#[must_use]
+pub fn row_requires_operate(action: RowAction) -> bool {
+    !matches!(
+        action,
+        RowAction::MarkUnread | RowAction::CopyLink | RowAction::CopyOther
+    )
+}
+
+fn lock(entries: &mut [Entry], support: Support) {
+    for entry in entries {
+        entry.enabled &= !(support.read_only && requires_operate(entry.item));
+    }
+}
+
+/// The keys beside an entry of the open thread's menu (`THREAD_ACTION_SHORTCUTS`): the user's own,
+/// as the menu bar shows them.
+#[must_use]
+pub fn keys(item: Item, rules: &[Rule], mac: bool) -> Option<String> {
+    let (command, usual) = match item {
+        Item::Pin | Item::Unpin => ("thread.pin", "mod+shift+p"),
+        Item::Settle | Item::Unsettle => ("thread.settle", "mod+shift+s"),
+        Item::Retitle => ("thread.regenerateTitle", ""),
+        _ => return None,
+    };
+    let keys = parse_keys(&menu_keys(rules, command, usual, mac)?)?;
+    Some(shown(&keys, mac))
+}
+
 /// "Move to project…" and "Turn into project", where the thread takes them.
 #[must_use]
 pub fn organize(row: &ThreadRow, support: Support) -> Vec<Entry> {
@@ -201,6 +267,7 @@ pub fn organize(row: &ThreadRow, support: Support) -> Vec<Entry> {
     if support.from_scratch && support.scratch && row.worktree && !row.menu.side_chat {
         all.push(entry(Item::TurnIntoProject));
     }
+    lock(&mut all, support);
     all
 }
 
@@ -217,6 +284,9 @@ pub fn header(row: &ThreadRow, now: Millis, support: Support) -> Vec<Entry> {
     if support.side_chats {
         all.push(plain(Item::NewSideChat));
     }
+    if support.find {
+        all.push(plain(Item::Find));
+    }
     if row.branch.is_some() {
         all.push(plain(Item::NewThread));
     }
@@ -232,6 +302,12 @@ pub fn header(row: &ThreadRow, now: Millis, support: Support) -> Vec<Entry> {
         } else {
             entry(Item::Snooze, row.can_snooze(now), false)
         });
+    }
+    if support.groups {
+        all.push(plain(Item::Group));
+        if row.group.is_some() {
+            all.push(plain(Item::Ungroup));
+        }
     }
     all.push(entry(Item::Rename, true, true));
     if support.titles {
@@ -265,6 +341,7 @@ pub fn header(row: &ThreadRow, now: Millis, support: Support) -> Vec<Entry> {
     {
         second.separated = true;
     }
+    lock(&mut all, support);
     all
 }
 
@@ -337,6 +414,9 @@ mod tests {
             links: true,
             side_chats: false,
             elsewhere: None,
+            find: false,
+            groups: false,
+            read_only: false,
         }
     }
 
@@ -436,6 +516,70 @@ mod tests {
         );
         assert_eq!(at("Turn into project"), at("Move to project…") + 2);
         assert!(!shown[at("Continue on another machine…")].1);
+    }
+
+    #[test]
+    fn find_leads_and_the_groups_follow_the_snooze() {
+        let support = Support {
+            find: true,
+            groups: true,
+            ..all()
+        };
+        let mut row = row(ThreadState::Completed);
+        let shown = said(&row, support);
+        let words: Vec<&str> = shown.iter().map(|(word, _)| word.as_str()).collect();
+        assert_eq!(words[..2], ["Find in thread", "New thread on main"]);
+        assert_eq!(words[4..7], ["Snooze", "Add to group…", "Rename thread"]);
+        row.group = Some(Arc::new(crate::thread_groups::Member::sample("g", "Quay")));
+        let shown = said(&row, support);
+        let words: Vec<&str> = shown.iter().map(|(word, _)| word.as_str()).collect();
+        assert_eq!(words[5..7], ["Move to group…", "Remove from group"]);
+    }
+
+    #[test]
+    fn a_session_that_only_reads_keeps_what_changes_nothing() {
+        let support = Support {
+            find: true,
+            groups: true,
+            read_only: true,
+            ..all()
+        };
+        let enabled: Vec<String> = said(&row(ThreadState::Completed), support)
+            .into_iter()
+            .filter(|(_, enabled)| *enabled)
+            .map(|(word, _)| word)
+            .collect();
+        assert_eq!(
+            enabled,
+            [
+                "Find in thread",
+                "New thread on main",
+                "Mark unread",
+                "Copy link",
+                "Copy other",
+                "Project settings"
+            ]
+        );
+        let organized = organize(&row(ThreadState::Idle), support);
+        assert!(organized.iter().all(|entry| !entry.enabled));
+    }
+
+    #[test]
+    fn the_keys_beside_the_entries_are_the_users() {
+        let rules = crate::shortcuts::rules(&Value::Null);
+        assert_eq!(keys(Item::Pin, &rules, true).as_deref(), Some("⇧⌘P"));
+        let unsettle = keys(Item::Unsettle, &rules, false);
+        assert_eq!(unsettle.as_deref(), Some("Ctrl+Shift+S"));
+        // No key asks for a title until the user gives it one.
+        assert_eq!(keys(Item::Retitle, &rules, false), None);
+        assert_eq!(keys(Item::Rename, &rules, false), None);
+        let own = json!([{"command": "thread.regenerateTitle", "shortcut": {
+            "key": "g", "metaKey": false, "ctrlKey": false, "shiftKey": false,
+            "altKey": true, "modKey": true,
+        }}]);
+        let rules = crate::shortcuts::rules(&own);
+        let retitle = keys(Item::Retitle, &rules, false);
+        assert_eq!(retitle.as_deref(), Some("Ctrl+Alt+G"));
     }
 
     #[test]

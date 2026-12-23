@@ -19,6 +19,7 @@ use talia_native_client::handoff_link::{self, Machine};
 use talia_native_client::handoff_request;
 use talia_native_client::{Action, Refusal};
 
+use crate::app::handoff_request::Held;
 use crate::app::{App, Main};
 
 /// A server this app is connected to, as the card of another sees it.
@@ -184,14 +185,9 @@ impl Main {
 
     /// The card stops waiting.
     fn end_link_move(&mut self, item: &str, error: Option<String>) {
-        self.handoff_link.flows.remove(item);
-        self.each_pane(|main| {
-            let error = error.clone();
-            main.change_handoff(item, |form| {
-                form.busy = false;
-                form.error = error;
-            });
-        });
+        if let Some(flow) = self.handoff_link.flows.remove(item) {
+            self.hold_card(item, &flow.thread, error.map(Held::Failed));
+        }
     }
 
     /// The code is here: links, and moves once the link is confirmed.
@@ -224,7 +220,7 @@ impl Main {
     }
 
     fn move_after_link(&mut self, item: &str) {
-        let Some(flow) = self.handoff_link.flows.get(item) else {
+        let Some(flow) = self.handoff_link.flows.remove(item) else {
             return;
         };
         let call = handoff_request::start(
@@ -233,11 +229,7 @@ impl Main {
             &flow.machine.environment_id,
             flow.project.as_deref(),
         );
-        let item = item.to_owned();
-        self.call(call, move |main, answer| {
-            let error = answer.err().map(super::handoff_request::told);
-            main.end_link_move(&item, error);
-        });
+        self.answer_card(item, &flow.thread, call);
     }
 }
 
@@ -330,7 +322,7 @@ impl App {
     }
 
     /// The environments that have a screen.
-    fn all_servers(&self) -> Vec<String> {
+    pub(super) fn all_servers(&self) -> Vec<String> {
         let parked = self
             .machines
             .every_parked_by_id()
@@ -349,7 +341,7 @@ impl App {
         let Some(form) = main.handoff_cards.form(item) else {
             return;
         };
-        if form.busy || main.handoff_link.busy(item) {
+        if main.card_busy(item) || main.handoff_link.busy(item) {
             return;
         }
         let Some((thread, machine, project)) = form.link_destination() else {
@@ -373,10 +365,11 @@ impl App {
             there.make_peer_code(here, item.to_owned(), access.clone());
         }
         let Some(main) = self.main_mut() else { return };
-        main.change_handoff(item, |form| {
-            form.busy = coming;
-            form.error = (!coming).then(|| handoff_link::UNAVAILABLE.to_owned());
-        });
+        let held = match coming {
+            true => Held::Sent,
+            false => Held::Failed(handoff_link::UNAVAILABLE.to_owned()),
+        };
+        main.hold_card(item, &thread, Some(held));
         if coming {
             let flow = Flow {
                 thread,

@@ -325,6 +325,9 @@ pub struct Step {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Told {
     Unpin,
+    Settle,
+    Unsettle,
+    Unsnooze,
     /// Pins it at a key.
     Pin(String),
     PinnedKey(String),
@@ -341,6 +344,9 @@ impl Step {
         let thread = self.thread.as_str();
         match &self.told {
             Told::Unpin => actions::unpin(command, thread),
+            Told::Settle => actions::settle(command, thread),
+            Told::Unsettle => actions::unsettle(command, thread),
+            Told::Unsnooze => actions::unsnooze(command, thread),
             Told::Pin(key) => actions::pin_at(command, thread, key),
             Told::PinnedKey(key) => actions::reorder_pinned(command, thread, key),
             Told::ActiveKey(key) => actions::reorder_active(command, thread, key),
@@ -357,6 +363,9 @@ impl Step {
     pub fn failed(&self) -> &'static str {
         match self.told {
             Told::Unpin => "Failed to unpin thread",
+            Told::Settle => "Failed to settle thread",
+            Told::Unsettle => "Failed to un-settle thread",
+            Told::Unsnooze => "Failed to wake thread",
             Told::Pin(_) | Told::PinTop => "Failed to pin thread",
             Told::PinnedKey(_) => "Failed to reorder pinned threads",
             Told::ActiveKey(_) => "Failed to reorder active threads",
@@ -366,7 +375,12 @@ impl Step {
 
     fn key(&self) -> Option<&str> {
         match &self.told {
-            Told::Unpin | Told::PinTop | Told::Group(_) => None,
+            Told::Unpin
+            | Told::Settle
+            | Told::Unsettle
+            | Told::Unsnooze
+            | Told::PinTop
+            | Told::Group(_) => None,
             Told::Pin(key) | Told::PinnedKey(key) | Told::ActiveKey(key) => Some(key),
         }
     }

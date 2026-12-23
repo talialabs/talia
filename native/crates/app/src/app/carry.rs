@@ -628,32 +628,6 @@ impl Main {
         let front = { self.layout() }.and_then(Layout::pane);
         front.filter(|_| self.is_filled()).map(|pane| &*pane.id)
     }
-
-    /// The pane with the keyboard goes past the one beside, above or below it.
-    pub fn move_pane(&mut self, direction: Direction) {
-        self.rearrange(|layout, ids| layout.move_focused(direction, ids));
-    }
-
-    /// It leaves its column, or joins the one beside it.
-    pub fn pull_pane(&mut self, right: bool) {
-        self.rearrange(|layout, ids| layout.pull(right, ids));
-    }
-
-    /// Its column gets a third, a half, two thirds of the window, or all.
-    pub fn cycle_column(&mut self) {
-        let place = self.place.clone();
-        self.rearrange(|layout, _| {
-            let column = { layout.find_pane(&place) }.map(|at| layout.column_at(at).id.clone());
-            if let Some(column) = column {
-                layout.cycle_width(&column);
-            }
-        });
-    }
-
-    /// The keyboard goes to the first column, or the last.
-    pub fn go_to_edge(&mut self, last: bool) {
-        self.rearrange(|layout, ids| layout.focus_edge(last, ids));
-    }
 }
 
 /// Of the window: the columns' widths need not add up to 1.

@@ -30,7 +30,8 @@ const QUEUED: &str = "Waiting for another provider update to finish.";
 
 const NPM: &str = r#"#!/bin/sh
 case "$1" in
-view) echo '"2.0.0"' ;;
+view)
+    if [ -e "$ROOT/view" ]; then cat "$ROOT/view"; else echo '"2.0.0"'; fi ;;
 outdated)
     if [ -e "$ROOT/outdated" ]; then
         cat "$ROOT/outdated"
@@ -81,6 +82,10 @@ struct Machine {
     before: &'static str,
     /// The release of a server that somebody runs beside the program.
     server: Option<&'static str>,
+    /// The driver restarts that server after an update, so that it runs the
+    /// program.
+    restarts: bool,
+    restarted: AtomicBool,
     /// Instances that are on beside the driver's own.
     also: Vec<&'static str>,
     /// Instances that are off.
@@ -188,7 +193,7 @@ impl Instances for Machine {
             env: self.env(bin),
             server: self.env(bin),
             home: self.root.join("home"),
-            version: Some(self.version().to_owned()),
+            version: Some(self.version().to_owned()).filter(|it| !it.is_empty()),
             downloaded: self.download,
         })
     }
@@ -249,6 +254,10 @@ impl Instances for Machine {
         self.told.notify_one();
     }
 
+    async fn after_update(&self, _instance: &str) {
+        self.restarted.store(self.restarts, Ordering::Relaxed);
+    }
+
     async fn check(&self, _instance: &str) -> Option<Value> {
         assert!(
             !self.fault.swap(false, Ordering::Relaxed),
@@ -257,7 +266,8 @@ impl Instances for Machine {
         let mut found = json!({"installed": true, "status": "ready", "version": self.version()});
         if let Some(server) = self.server {
             found["installedVersion"] = self.version().into();
-            found["version"] = server.into();
+            let restarted = self.restarted.load(Ordering::Relaxed);
+            found["version"] = if restarted { self.version() } else { server }.into();
         }
         Some(found)
     }
@@ -442,9 +452,9 @@ async fn an_installation_that_changed_during_the_wait_is_left_alone() {
     assert!(!root.join("updated").exists());
 }
 
-/// OpenCode 2 converts its database for good and talia cannot run it.
+/// OpenCode 2 converts its database for good, so no 1.x is taken there.
 #[tokio::test]
-async fn a_release_that_talia_cannot_run_is_neither_offered_nor_installed() {
+async fn an_opencode_1_is_neither_offered_nor_given_a_2() {
     let (_folder, root) = folder();
     folders(&root);
     let package = "node/lib/node_modules/opencode-ai/bin/opencode";
@@ -479,6 +489,83 @@ async fn a_release_that_talia_cannot_run_is_neither_offered_nor_installed() {
     assert_eq!(advisory["canUpdate"], true);
 }
 
+/// OpenCode's installer takes the newest release of any major unless it is told
+/// one, so it is told where one is known, and left out where it must be and is
+/// not known.
+#[tokio::test]
+async fn opencodes_own_installer_stays_within_the_installed_generation() {
+    let (_folder, root) = folder();
+    folders(&root);
+    let program = "#!/bin/sh\necho \"$*\" >\"$ROOT/upgraded\"\n: >\"$ROOT/updated\"\n";
+    executable(&root.join("home/.opencode/bin/opencode"), program);
+    executable(&root.join("home/.opencode/bin/npm"), NPM);
+    let says = |text: &str| std::fs::write(root.join("view"), text).unwrap();
+    let opencode = |before| {
+        let _ = std::fs::remove_file(root.join("updated"));
+        let _ = std::fs::remove_file(root.join("upgraded"));
+        Arc::new(Machine {
+            root: root.clone(),
+            driver: "opencode",
+            bin: "home/.opencode/bin",
+            before,
+            ..Machine::default()
+        })
+    };
+    let ran = || std::fs::read_to_string(root.join("upgraded")).ok();
+
+    for (before, latest) in [("1.14.20", "1.15.0"), ("2.0.20", "2.4.0")] {
+        says(&format!("\"{latest}\""));
+        update(&opencode(before)).await;
+        assert_eq!(ran(), Some(format!("upgrade {latest} --method curl\n")));
+    }
+    // A release of the other generation is not installed.
+    says("\"2.4.0\"");
+    let states = update(&opencode("1.14.20")).await;
+    assert_eq!(last(&states), ("failed", INCOMPATIBLE));
+    assert_eq!(ran(), None);
+    says("\"1.15.0\"");
+    let states = update(&opencode("2.0.20")).await;
+    assert_eq!(last(&states), ("succeeded", "Already up to date."));
+    assert_eq!(ran(), None);
+    // No release can be named: only a 2 may take whatever is newest.
+    says("{}");
+    let states = update(&opencode("1.14.20")).await;
+    assert_eq!(last(&states), ("failed", UNVERIFIED));
+    assert_eq!(ran(), None);
+    update(&opencode("2.0.20")).await;
+    assert_eq!(ran(), Some("upgrade --method curl\n".to_owned()));
+    // Nor is one whose version cannot be read given anything.
+    let states = update(&opencode("")).await;
+    assert_eq!(last(&states), ("failed", UNVERIFIED));
+    assert_eq!(ran(), None);
+}
+
+#[tokio::test]
+async fn an_opencode_2_is_updated_within_2() {
+    let (_folder, root) = folder();
+    folders(&root);
+    let package = "node/lib/node_modules/@opencode/cli/bin/opencode";
+    link(&root, package, "node/bin/opencode");
+    executable(&root.join("node/bin/npm"), NPM);
+    let latest = r#"{"@opencode/cli":{"latest":"2.4.0"}}"#;
+    std::fs::write(root.join("outdated"), latest).unwrap();
+    let machine = Arc::new(Machine {
+        root: root.clone(),
+        driver: "opencode",
+        bin: "node/bin",
+        before: "2.0.0",
+        advised: Some("2.0.0"),
+        ..Machine::default()
+    });
+    let program = machine.program("opencode").unwrap();
+
+    let advisory = maintenance().advise(&program, true, AT).await;
+    assert_eq!(advisory["latestVersion"], "2.4.0");
+    assert_eq!(advisory["canUpdate"], true);
+    update(&machine).await;
+    assert!(root.join("updated").exists());
+}
+
 /// The program counts, not the server that somebody still runs with the old one.
 #[tokio::test]
 async fn an_older_server_beside_the_program_is_to_be_restarted() {
@@ -508,6 +595,13 @@ async fn an_older_server_beside_the_program_is_to_be_restarted() {
     let states = update(&opencode("1.14.20")).await;
     assert_eq!(last(&states), ("succeeded", restart));
     assert!(root.join("updated").exists());
+
+    // The driver does what follows an update before the check that verifies it.
+    std::fs::remove_file(root.join("updated")).unwrap();
+    let mut restarted = opencode("1.14.20");
+    Arc::get_mut(&mut restarted).unwrap().restarts = true;
+    let states = update(&restarted).await;
+    assert_eq!(last(&states), ("succeeded", "Provider updated."));
 }
 
 #[tokio::test]

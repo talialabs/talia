@@ -135,9 +135,9 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
             .collect(),
         None => vec![agent(&selection.instance_id)],
     };
-    // A side chat works where its thread does, so no branch is picked there.
-    let here = of.is_none() && !details && !thread.cwd.is_empty();
-    let branch = main.branch().filter(|_| here).map(|words| {
+    // The details card has the pane's branch, but a side chat's stands under its field.
+    let here = (of.is_some() || !details) && !thread.cwd.is_empty();
+    let branch = main.branch_of(thread).filter(|_| here).map(|words| {
         let part = opens(Menu::Branch, "Branch", &[&icons::BRANCH], words);
         part.shrink().min_w(SIGN)
     });
@@ -258,7 +258,7 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
         }
         Menu::Branch => {
             let (cwd, branches) = &*main.view.branches;
-            let here = main.thread_row().is_some_and(|row| row.cwd == *cwd);
+            let here = main.menu_row().is_some_and(|row| row.cwd == *cwd);
             for branch in branches.iter().filter(|branch| here && !branch.taken) {
                 let name = branch.name.clone();
                 rows.push(item(

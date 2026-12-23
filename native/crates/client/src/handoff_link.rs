@@ -9,11 +9,11 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use url::{Host, Url};
 
+use crate::Refusal;
 use crate::access;
 use crate::client::Call;
 use crate::commits::refusal_words;
 use crate::handoff::{Link, Target};
-use crate::Refusal;
 
 /// The other machine is reached and asked while the server answers.
 const LINKING: Duration = Duration::from_secs(2 * 60);

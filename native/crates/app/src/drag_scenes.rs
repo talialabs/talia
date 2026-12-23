@@ -46,7 +46,7 @@ fn columns(app: &mut App, dark: bool) {
         return;
     };
     main.focus_pane(last);
-    main.pull_pane(true);
+    main.lay_out("layout.pullRight");
     main.focus_pane(first);
 }
 

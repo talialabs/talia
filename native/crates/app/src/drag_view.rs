@@ -645,14 +645,3 @@ fn edge(look: &Look, guide: &Guide, drawn: &mut Vec<El>) {
     };
     drawn.push(pill(look, middle, sign, words, "edge-pill"));
 }
-
-/// A command changes where the panes stand, and the keyboard follows. The keys mean nothing else,
-/// also where there is nothing to change. Behind a page nobody would see it.
-pub fn run(main: &mut Main, tx: &mut Tx, change: impl FnOnce(&mut Main)) -> bool {
-    if main.covers_panes() {
-        return true;
-    }
-    change(main);
-    tabs_view::focus(main, tx);
-    true
-}

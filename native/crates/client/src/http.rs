@@ -42,6 +42,9 @@ pub enum HttpError {
     /// The code or the session is not good any more.
     #[error("The server does not accept this sign-in any more.")]
     SignInRefused,
+    /// The sign-in is good and may not do this; elsewhere it counts like a refused one.
+    #[error("The server does not accept this sign-in any more.")]
+    Forbidden,
     #[error("The server answered with {0}.")]
     Status(StatusCode),
     /// It is busy or cannot, and says in words why.
@@ -76,7 +79,8 @@ async fn ask(
 fn read_status(status: StatusCode, body: Bytes) -> Result<Bytes, HttpError> {
     match status {
         _ if status.is_success() => Ok(body),
-        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(HttpError::SignInRefused),
+        StatusCode::UNAUTHORIZED => Err(HttpError::SignInRefused),
+        StatusCode::FORBIDDEN => Err(HttpError::Forbidden),
         _ => Err(HttpError::Status(status)),
     }
 }
