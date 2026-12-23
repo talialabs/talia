@@ -802,6 +802,7 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
     .key("pull-diff")
     .focusable(true)
     .header_height(ROW)
+    .syntax_theme(look.syntax_theme())
     .on_fetch_text(move |app: &mut App, file, _| {
         pane_view::act_in(app, pane, |app| {
             act(app, |main| main.read_pull_context(file));

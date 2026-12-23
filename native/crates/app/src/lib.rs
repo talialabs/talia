@@ -58,6 +58,7 @@ pub mod clipboard;
 mod clone_banner;
 mod code_blocks_scenes;
 mod code_blocks_view;
+mod code_colours;
 pub mod codex_setup_scenes;
 mod codex_setup_view;
 pub mod compaction;

@@ -8,7 +8,7 @@ use rune::{
     El, GrowthSpec, Key, KeyEvent, ScrollSpec, Span, TextEdit, Tx, col, el, rich_shared, row, text,
 };
 use rune_kit::TextInput;
-use rune_kit::syntax::{Highlighter, lang_for_path};
+use rune_kit::syntax::{Highlighter, SyntaxTheme, lang_for_path};
 use talia_native_client::file_look::{self, Match, Query};
 use talia_native_client::file_tools::{self, Form};
 
@@ -208,7 +208,8 @@ struct Painted {
 struct Kept {
     of: Arc<[String]>,
     path: String,
-    dark: bool,
+    /// The colours it was painted in.
+    colours: SyntaxTheme,
     painted: Rc<Painted>,
 }
 
@@ -220,21 +221,17 @@ thread_local! {
     static PAINTED: RefCell<Vec<Kept>> = const { RefCell::new(Vec::new()) };
 }
 
-fn painted(path: &str, lines: &Arc<[String]>, look: &Look, dark: bool) -> Rc<Painted> {
+fn painted(path: &str, lines: &Arc<[String]>, look: &Look) -> Rc<Painted> {
     PAINTED.with_borrow_mut(|kept| {
+        let colours = look.syntax_theme();
         let same =
-            |one: &&Kept| Arc::ptr_eq(&one.of, lines) && one.path == path && one.dark == dark;
+            |one: &&Kept| Arc::ptr_eq(&one.of, lines) && one.path == path && one.colours == colours;
         if let Some(one) = kept.iter().find(same) {
             return Rc::clone(&one.painted);
         }
         let whole = lines.join("\n");
         // Of a large file only the beginning is coloured.
-        let spans = Highlighter::builtin().shared_spans(
-            lang_for_path(path),
-            &whole,
-            &look.syntax_theme(),
-            0,
-        );
+        let spans = Highlighter::builtin().shared_spans(lang_for_path(path), &whole, &colours, 0);
         let painted = Rc::new(Painted {
             lines: split(&spans, lines),
             widest: lines
@@ -249,7 +246,7 @@ fn painted(path: &str, lines: &Arc<[String]>, look: &Look, dark: bool) -> Rc<Pai
             Kept {
                 of: Arc::clone(lines),
                 path: path.to_owned(),
-                dark,
+                colours,
                 painted: Rc::clone(&painted),
             },
         );
@@ -291,7 +288,7 @@ pub(crate) fn listing(
     dark: bool,
 ) -> El {
     let look = app.look(dark);
-    let painted = painted(path, &lines, look, dark);
+    let painted = painted(path, &lines, look);
     let find = main.file_find(path);
     let found: Arc<[Match]> = find.map_or_else(|| Arc::new([]) as _, |one| Arc::clone(&one.found));
     let current = find.and_then(|one| one.current);

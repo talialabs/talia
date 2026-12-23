@@ -4,7 +4,7 @@
 
 use rune::tok::{Family, TextStyle};
 use rune::{Color, Shadow, hex};
-use rune_kit::syntax::{Syntax, SyntaxTheme};
+use rune_kit::syntax::SyntaxTheme;
 use rune_kit::{Kit, Markdown, MarkdownStyle, PaletteSeed, TextAreaMetrics};
 use talia_native_client::appearance::Typography;
 use talia_native_client::preferences::Device;
@@ -54,6 +54,8 @@ pub struct Look {
     pub added: Color,
     pub removed: Color,
     pub markdown: MarkdownStyle,
+    /// The colours of code that is not Markdown (`code_colours.rs`).
+    pub(crate) code_theme: SyntaxTheme,
     /// The setting "Render math".
     pub math: bool,
     /// Links, and the chips of quotes in the message field.
@@ -87,21 +89,6 @@ pub const BADGE: TextStyle = TextStyle::new(8.0, 700.0);
 
 /// The space beside the conversation in a narrow window.
 pub const COLUMN_PAD: f32 = 24.0;
-
-/// The colours of the web app's code, which it gets from Pierre's themes, darkened in the light.
-const SYNTAX: [(Syntax, &str, &str); 11] = [
-    (Syntax::Keyword, "#b12251", "#ff678d"),
-    (Syntax::String, "#116a2d", "#5ecc71"),
-    (Syntax::Number, "#0b5267", "#68cdf2"),
-    (Syntax::Comment, "#5e5e5e", "#737373"),
-    (Syntax::Type, "#912ba7", "#d568ea"),
-    (Syntax::Function, "#693acf", "#9d6afb"),
-    (Syntax::Property, "#8f4e17", "#ffa359"),
-    (Syntax::Variable, "#8f4e17", "#ffa359"),
-    (Syntax::Parameter, "#4b4b4b", "#a3a3a3"),
-    (Syntax::Punctuation, "#4b4b4b", "#636363"),
-    (Syntax::Operator, "#006781", "#08c0ef"),
-];
 
 /// Gray, red, orange, amber, yellow, lime, green, emerald, teal, cyan, sky, blue, indigo, violet,
 /// purple, fuchsia, pink, rose.
@@ -303,13 +290,7 @@ impl Look {
     /// The colours of code, for what is not Markdown.
     #[must_use]
     pub fn syntax_theme(&self) -> SyntaxTheme {
-        let dark = self.kit.dark;
-        SYNTAX.iter().fold(
-            SyntaxTheme::from_kit(&self.kit),
-            |theme, (kind, light, night)| {
-                theme.with(*kind, color(if dark { night } else { light }))
-            },
-        )
+        self.code_theme
     }
 
     /// The light and the dark look, as this device chose.
@@ -317,11 +298,15 @@ impl Look {
     pub fn both(device: &Device) -> [Self; 2] {
         let worn = Mode::BOTH.map(|mode| {
             let theme = themes::chosen(device, mode)?;
-            theme.colors(mode).cloned()
+            Some((theme.colors(mode)?.clone(), theme.syntax.clone()))
+        });
+        let [light, night] = worn.each_ref().map(|worn| {
+            let colors = worn.as_ref().map(|worn| &worn.0);
+            (colors, worn.as_ref().and_then(|worn| worn.1.as_ref()))
         });
         Self::wearing(
             device,
-            [(false, worn[0].as_ref()), (true, worn[1].as_ref())],
+            [(false, light.0, light.1), (true, night.0, night.1)],
         )
     }
 
@@ -332,15 +317,18 @@ impl Look {
         let of = |mode: Mode| {
             let mode = only.unwrap_or(mode);
             let dark = mode == Mode::Dark;
-            (dark, Some(&colors[usize::from(dark)]))
+            (dark, Some(&colors[usize::from(dark)]), None)
         };
         Self::wearing(device, Mode::BOTH.map(of))
     }
 
-    fn wearing(device: &Device, both: [(bool, Option<&Colors>); 2]) -> [Self; 2] {
+    fn wearing(
+        device: &Device,
+        both: [(bool, Option<&Colors>, Option<&serde_json::Value>); 2],
+    ) -> [Self; 2] {
         let typography = Typography::of(device);
         use_families(&typography);
-        both.map(|(dark, colors)| {
+        both.map(|(dark, colors, syntax)| {
             let mut look = Self::styled(dark, &typography, colors);
             // Tailwind's blue and orange, as the web app's "Blue & orange" of the diff colours.
             if device.value("diffColorScheme") == "blue-orange" {
@@ -351,6 +339,7 @@ impl Look {
                 look.kit.roles.removed = Some(look.removed);
             }
             look.math = device.value("mathRenderingEnabled") == true;
+            crate::code_colours::wear(&mut look, syntax);
             look
         })
     }
@@ -481,9 +470,6 @@ impl Look {
             .table_column_rules(Some(of("border", "#eaeaea", "#212121")))
             .table_cell_padding(12.0, 6.5)
             .table_margin(PARAGRAPH, PARAGRAPH);
-        let markdown = SYNTAX.iter().fold(markdown, |style, (kind, light, night)| {
-            style.syntax(*kind, c(light, night))
-        });
         let mut field = kit.clone();
         let mut written = lined(typography.prompt, 13.0, 13.0 * 1.35);
         written.family = named(&typography.prompt_family, Family::Sans);
@@ -494,6 +480,7 @@ impl Look {
         Self {
             icons: crate::app::favicons::Icons::default(),
             scale: typography.scale,
+            code_theme: SyntaxTheme::from_kit(&kit),
             code_font,
             terminal_font,
             column: typography.width.points().unwrap_or(100_000.0),
