@@ -1,0 +1,79 @@
+//! "Notifications" of the settings' General page, as the web app's, with what this app does of it.
+//! Its "Sound only" and in-app toasts are not here.
+
+use rune::{El, col, text};
+use rune_kit::SelectOption;
+use talia_native_client::alerts::{Mode, Preferences};
+
+use crate::app::settings::Choice;
+use crate::app::{App, Main};
+use crate::look::{Look, TINY};
+use crate::settings_page::{Pick, card, heading, pick, setting, switch};
+
+pub fn settings(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
+    let chosen = app.alerts_shown();
+    let options = Mode::ALL
+        .into_iter()
+        .map(|mode| SelectOption::new(mode.word(), mode.label()))
+        .collect();
+    let mode = pick(
+        look,
+        main,
+        layer,
+        Pick {
+            choice: Choice::Notifications,
+            key: "notification-mode",
+            name: "Thread notifications",
+            options,
+            current: Some(chosen.mode.word().to_owned()),
+            words: None,
+            sign: None,
+        },
+        move |main, word| {
+            if let Some(mode) = Mode::ALL.into_iter().find(|mode| mode.word() == word) {
+                main.choose_alerts(Preferences { mode, ..chosen });
+            }
+        },
+    );
+    let mut rows = vec![setting(
+        look,
+        "Thread notifications",
+        "System alerts when a thread finishes, fails, or needs you.",
+        None,
+        vec![mode],
+    )];
+    // Without notifications there is nothing for it to narrow.
+    if chosen.mode != Mode::Off {
+        let only = switch(look, chosen.only_when_needed)
+            .key("only-when-needed")
+            .label("Only when a thread needs you")
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    let only_when_needed = !chosen.only_when_needed;
+                    main.choose_alerts(Preferences {
+                        only_when_needed,
+                        ..chosen
+                    });
+                }
+            });
+        rows.push(setting(
+            look,
+            "Only when a thread needs you",
+            "Approvals, questions and failures. Finished turns stay quiet.",
+            None,
+            vec![only],
+        ));
+    }
+    let problem = app.notices.problem.clone().map(|words| {
+        text(words)
+            .role("alert")
+            .font(TINY)
+            .color(look.failed)
+            .wrap()
+    });
+    col()
+        .gap(12.0)
+        .child(heading(look, "Notifications"))
+        .child(card(look, rows))
+        .children(problem)
+}

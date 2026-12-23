@@ -2,6 +2,7 @@
 //! methods here. Nothing here waits: the server is on a thread of its own ([`talia_native_client`])
 //! and [`poll`] takes what it has published.
 
+pub mod activity;
 pub mod alerts;
 mod asked;
 pub mod background;
@@ -25,6 +26,7 @@ mod message;
 pub mod pages;
 pub mod places;
 pub mod project;
+pub mod quotes;
 pub mod read_aloud;
 pub mod rewind;
 pub mod right;
@@ -88,6 +90,8 @@ pub struct App {
     pub menu_bar: Option<Box<dyn Fn(bool)>>,
     store: Store,
     waker: Option<Waker>,
+    /// What this device does about notifications.
+    pub notices: alerts::Device,
 }
 
 pub enum Screen {
@@ -161,10 +165,12 @@ pub struct Main {
     /// Who waits for the answers of [`Main::call`] and [`Main::follow`].
     waiting: calls::Waiting,
     /// One part of the app each, so that several people can work on them.
+    pub activity: activity::State,
     pub alerts: alerts::State,
     pub keyboard: keyboard::State,
     pub rewind: rewind::State,
     pub forks: forks::State,
+    pub quotes: quotes::State,
     pub find: find::State,
     pub background: background::State,
     pub code_blocks: code_blocks::State,
@@ -302,6 +308,7 @@ impl App {
             clock,
             store,
             waker: None,
+            notices: alerts::Device::default(),
         }
     }
 
@@ -351,6 +358,7 @@ impl App {
         let waker = self.waker.clone();
         let environment = session.label.clone();
         let origin = session.origin.clone();
+        let environment_id = session.environment_id.clone();
         let client = Client::start(session, move || {
             if let Some(waker) = &waker {
                 waker();
@@ -361,6 +369,7 @@ impl App {
                 let mut main = Main::new(Server::Live(client));
                 main.environment = environment;
                 main.sign_in = sign_in::State::at(&origin);
+                main.quotes.environment = environment_id;
                 main.load_scope(self.store.clone());
                 main.watch_config();
                 main.watch_clones();
@@ -426,6 +435,7 @@ impl App {
         let tasks = main.scheduled_changes_at(self.now);
         { ages.into_iter().chain(second).chain(git).chain(tasks) }
             .chain(main.advance_at)
+            .chain(main.browser_due())
             .min()
     }
 
@@ -466,6 +476,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.advance();
         changed = true;
     }
+    if let Some(main) = app.main_mut() {
+        main.send_due_size(now);
+    }
     if let Some(main) = app.main_mut()
         && let Some(due) = main.search_tick(now)
     {
@@ -477,9 +490,19 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(VISIT, due);
     }
     if let Some(main) = app.main_mut() {
+        let (turned, due) = main.issue_card_tick(now);
+        changed |= turned;
+        if let Some(due) = due {
+            tx.wake_at_unix_key(issue_links::WAKE, due);
+        }
+    }
+    if let Some(main) = app.main_mut() {
+        changed |= main.code_blocks.expire(now);
         changed |= main.issues_tick(now);
         changed |= main.tick_git(now);
     }
+    changed |= alerts::tick(app, now, tx);
+    activity::tick(app, now, tx);
     changed |= app.next_change().is_some_and(|due| due <= now);
     if changed {
         app.now = now;
@@ -528,10 +551,12 @@ impl Main {
             asking: None,
             advance_at: None,
             waiting: calls::Waiting::default(),
+            activity: activity::State::default(),
             alerts: alerts::State::default(),
             keyboard: keyboard::State::default(),
             rewind: rewind::State::default(),
             forks: forks::State::default(),
+            quotes: quotes::State::default(),
             find: find::State::default(),
             background: background::State::default(),
             code_blocks: code_blocks::State::default(),
@@ -572,12 +597,16 @@ impl Main {
         };
         let news = client.news();
         let events: Vec<Event> = std::iter::from_fn(|| client.event()).collect();
-        let changed = news.is_some() || !events.is_empty();
+        let mut changed = news.is_some();
         if let Some(view) = news {
             self.show(view, tx);
         }
         for event in events {
             self.heard(event);
+            changed |= !std::mem::take(&mut self.activity.answered);
+        }
+        if let Some(copied) = self.take_browser_copy() {
+            tx.copy(copied);
         }
         if let Some(line) = self.take_jump() {
             tx.scroll_center(crate::file_view::line_key(line));
@@ -629,7 +658,10 @@ impl Main {
         self.open_added_project();
         self.load_linked_issues();
         self.open_fork();
+        self.name_relatives();
         self.follow_checkout();
+        self.sync_browser();
+        self.sync_devices();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.
@@ -657,6 +689,10 @@ impl Main {
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),
+            Event::Seen { number, seen } if number >= devices::WATCHES => {
+                self.device_seen(number, seen);
+            }
+            Event::Seen { number, seen } => self.browser_seen(number, seen),
             Event::NotAnswered {
                 thread,
                 request,
@@ -699,7 +735,7 @@ impl Main {
     #[must_use]
     pub fn works_since(&self) -> Option<Millis> {
         let turn = |entry: &Entry| match entry.row {
-            Row::Working { since, paused } => Some(since.filter(|_| paused.is_none())),
+            Row::Working { since, paused, .. } => Some(since.filter(|_| paused.is_none())),
             _ => None,
         };
         self.rows.iter().rev().find_map(turn)?

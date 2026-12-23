@@ -6,10 +6,10 @@ use rune::{
 };
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, TextArea, TextInput};
 use talia_native_client::issues::{
-    self, Actor, Detail, Entry, Group, IssueState, Label, Order, Reference, Status, Tone, Who,
+    self, Actor, Detail, Entry, Group, IssueState, Label, Order, Part, Reference, Status, Tone, Who,
 };
 
-use crate::app::issues::{self as state, Dropdown, Opened};
+use crate::app::issues::{self as state, Dropdown, Opened, Sub};
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::issue_links_view;
@@ -21,8 +21,14 @@ pub const SEARCH: &str = "issue-search";
 pub const COMMENT: &str = "issue-comment-field";
 /// Wakes the window when a search is to be sent.
 const TYPING: rune::WakeKey = rune::WakeKey::new(31);
+/// Wakes it when trackers are to be asked for people.
+const PICKING: rune::WakeKey = rune::WakeKey::new(32);
 /// The widest the list is.
 const LIST: f32 = 1000.0;
+/// The key of the line with an issue's labels and assignees.
+const FACTS: &str = "issue-facts";
+/// The key of the search field of a list of labels or people.
+pub const PICK: &str = "issue-pick-search";
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -40,6 +46,13 @@ fn search_field(app: &mut App) -> &mut TextEdit {
 fn comment_field(app: &mut App) -> &mut TextEdit {
     match &mut app.screen {
         Screen::Main(main) => &mut main.issues.comment,
+        Screen::Pairing(_) => &mut app.nowhere,
+    }
+}
+
+fn pick_field(app: &mut App) -> &mut TextEdit {
+    match &mut app.screen {
+        Screen::Main(main) => &mut main.issues.pick_search,
         Screen::Pairing(_) => &mut app.nowhere,
     }
 }
@@ -79,7 +92,7 @@ pub(crate) fn avatar(look: &Look, actor: &Actor) -> El {
         .child(text(letter.to_string()).font(TINY).color(look.muted))
 }
 
-fn person(look: &Look, actor: Option<&Actor>) -> El {
+pub(crate) fn person(look: &Look, actor: Option<&Actor>) -> El {
     let ghost = Actor {
         login: "ghost".to_owned(),
         name: None,
@@ -163,11 +176,16 @@ fn dropdown(look: &Look, anchor: &'static str, label: &str, rows: Vec<El>) -> [E
         .h_full()
         .anchored_backdrop(anchor)
         .on_press(|app: &mut App| act(app, Main::close_issue_menu));
-    let list = col()
-        .key("issue-menu")
+    let list =
+        list(look, "issue-menu", label, rows).anchored(anchor, Side::Bottom, rune::Align::End, 4.0);
+    [scrim, list]
+}
+
+fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
+    col()
+        .key(key.to_owned())
         .role("menu")
         .label(label.to_owned())
-        .anchored(anchor, Side::Bottom, rune::Align::End, 4.0)
         .w(250.0)
         .max_h(420.0)
         .scroll(scrolls())
@@ -183,8 +201,7 @@ fn dropdown(look: &Look, anchor: &'static str, label: &str, rows: Vec<El>) -> [E
             act(app, Main::close_issue_menu);
             true
         })
-        .children(rows);
-    [scrim, list]
+        .children(rows)
 }
 
 /// A line of a list; `on`: it has a tick.
@@ -247,6 +264,7 @@ fn tab(look: &Look, words: String, sign: &'static Icon) -> El {
 pub fn view(app: &App, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
     let list = col()
+        .key("issues-column")
         .grow(1.0)
         .min_w(0.0)
         .h_full()
@@ -305,6 +323,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
             .ml(6.0)
             .on_press(|app: &mut App| act(app, Main::close_issue));
         col()
+            .key("issues-beside")
             .w_frac(0.45)
             .min_w(360.0)
             .h_full()
@@ -328,6 +347,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
             )
     });
     let mut page = row()
+        .key("issues-page")
         .grow(1.0)
         .min_w(0.0)
         .h_full()
@@ -391,8 +411,9 @@ fn controls(look: &Look, main: &Main) -> El {
         filter.status != Status::Open,
         filter.who != Who::Everyone,
         !filter.hidden.is_empty(),
+        filter.assignee.is_some(),
     ];
-    let count = narrowed.into_iter().filter(|on| *on).count();
+    let count = narrowed.into_iter().filter(|on| *on).count() + filter.labels.len();
     let filters = button(look, "issue-filters", &icons::FILTER, "Filters")
         .children((count > 0).then(|| text(count.to_string()).font(TINY).color(look.muted)));
     // "All" is a choice beside each host, so one host is enough for the menu. With a host chosen
@@ -435,36 +456,454 @@ fn sorts(look: &Look, main: &Main) -> [El; 2] {
     dropdown(look, "issue-sort", "Sort issues", rows.collect())
 }
 
-fn filters(look: &Look, main: &Main) -> [El; 2] {
-    let filter = main.issues.filter();
-    let mut rows = vec![head(look, "State")];
-    rows.extend(Status::EVERY.into_iter().map(|status| {
-        let on = filter.status == status;
-        entry(
-            look,
-            format!("state:{}", status.words()),
-            status.words(),
-            Some(on),
+/// A line that opens a list beside it, with what is chosen there.
+fn opener(look: &Look, main: &Main, sub: Sub, words: &str, chosen: String) -> El {
+    let open = main.issues.sub() == Some(sub);
+    let line = row()
+        .key(sub_key(sub))
+        .role("menuitem")
+        .focusable(true)
+        .label(format!("{words}: {chosen}"))
+        .expanded(open)
+        .h(28.0)
+        .px(8.0)
+        .gap(8.0)
+        .radius(7.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .child(icon(sub_sign(sub), 14.0).color(look.muted))
+        .child(
+            text(words.to_owned())
+                .font(SMALL)
+                .color(look.text)
+                .grow(1.0),
         )
-        .on_press(move |app: &mut App| act(app, |main| main.set_issue_status(status)))
-    }));
-    rows.push(head(look, "Involvement"));
-    rows.extend(Who::EVERY.into_iter().map(|who| {
-        let on = filter.who == who;
-        entry(look, format!("who:{}", who.words()), who.words(), Some(on))
-            .on_press(move |app: &mut App| act(app, |main| main.set_issue_involvement(who)))
-    }));
-    let projects = &main.view.shell.projects;
-    if !projects.is_empty() {
-        rows.push(head(look, "Projects"));
-        rows.extend(projects.iter().map(|project| {
-            let on = !filter.hidden.contains(&project.id);
-            let id = project.id.clone();
-            entry(look, format!("project:{id}"), &project.title, Some(on))
-                .on_press(move |app: &mut App| act(app, |main| main.toggle_issue_project(&id)))
-        }));
+        .child(
+            text(chosen)
+                .font(TINY)
+                .color(look.muted)
+                .truncate()
+                .max_w(120.0),
+        )
+        .child(icon(&icons::CHEVRON, 12.0).color(look.faint))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            act(app, |main| main.open_issue_sub(sub));
+            if matches!(sub, Sub::Labels | Sub::Assignee) {
+                tx.focus_when_shown(PICK, false);
+            }
+        });
+    if open { line.fill(look.hover) } else { line }
+}
+
+fn sub_key(sub: Sub) -> &'static str {
+    match sub {
+        Sub::State => "filter-state",
+        Sub::Involvement => "filter-involvement",
+        Sub::Projects => "filter-projects",
+        Sub::Labels => "filter-labels",
+        Sub::Assignee => "filter-assignee",
     }
-    dropdown(look, "issue-filters", "Filters", rows)
+}
+
+fn sub_sign(sub: Sub) -> &'static Icon {
+    match sub {
+        Sub::State => &icons::CIRCLE_DOT,
+        Sub::Involvement => &icons::USERS,
+        Sub::Projects => &icons::FOLDER,
+        Sub::Labels => &icons::TAG,
+        Sub::Assignee => &icons::USER,
+    }
+}
+
+fn filters(look: &Look, main: &Main) -> Vec<El> {
+    let filter = main.issues.filter();
+    let labels = match filter.labels.as_slice() {
+        [] => "Any".to_owned(),
+        [one] => one.clone(),
+        several => format!("{} labels", several.len()),
+    };
+    let projects = match filter.hidden.len() {
+        0 => "All projects".to_owned(),
+        hidden => format!("{hidden} hidden"),
+    };
+    let mut rows = vec![
+        opener(
+            look,
+            main,
+            Sub::State,
+            "State",
+            filter.status.words().to_owned(),
+        ),
+        opener(
+            look,
+            main,
+            Sub::Involvement,
+            "Involvement",
+            filter.who.words().to_owned(),
+        ),
+    ];
+    if !main.view.shell.projects.is_empty() || !filter.hidden.is_empty() {
+        rows.push(opener(look, main, Sub::Projects, "Projects", projects));
+    }
+    rows.push(el().key("filter-rule").h(1.0).w_full().fill(look.line));
+    rows.push(opener(look, main, Sub::Labels, "Labels", labels));
+    let assignee = filter.assignee.clone();
+    rows.push(opener(
+        look,
+        main,
+        Sub::Assignee,
+        "Assignee",
+        assignee.unwrap_or_else(|| "Anyone".to_owned()),
+    ));
+    let mut shown: Vec<El> = dropdown(look, "issue-filters", "Filters", rows).into();
+    if let Some(sub) = main.issues.sub() {
+        let (label, rows) = sublist(look, main, sub);
+        shown.push(list(look, "issue-submenu", label, rows).anchored(
+            sub_key(sub),
+            Side::Left,
+            rune::Align::Start,
+            6.0,
+        ));
+    }
+    shown
+}
+
+fn sublist(look: &Look, main: &Main, sub: Sub) -> (&'static str, Vec<El>) {
+    let filter = main.issues.filter();
+    match sub {
+        Sub::State => {
+            let rows = Status::EVERY.into_iter().map(|status| {
+                let on = filter.status == status;
+                let key = format!("state:{}", status.words());
+                entry(look, key, status.words(), Some(on)).on_press(move |app: &mut App| {
+                    act(app, |main| main.set_issue_status(status));
+                })
+            });
+            ("State", rows.collect())
+        }
+        Sub::Involvement => {
+            let rows = Who::EVERY.into_iter().map(|who| {
+                let on = filter.who == who;
+                let key = format!("who:{}", who.words());
+                entry(look, key, who.words(), Some(on)).on_press(move |app: &mut App| {
+                    act(app, |main| main.set_issue_involvement(who));
+                })
+            });
+            ("Involvement", rows.collect())
+        }
+        Sub::Projects => ("Projects", project_rows(look, main)),
+        Sub::Labels => ("Labels", label_rows(look, main)),
+        Sub::Assignee => ("Assignee", assignee_rows(look, main)),
+    }
+}
+
+/// How many projects a list has before it gets a search field.
+const MANY_PROJECTS: usize = 8;
+
+fn project_rows(look: &Look, main: &Main) -> Vec<El> {
+    let projects = &main.view.shell.projects;
+    let hidden = &main.issues.filter().hidden;
+    let searched = projects.len() > MANY_PROJECTS;
+    let needle = if searched {
+        main.issues.pick_search.text.trim().to_lowercase()
+    } else {
+        String::new()
+    };
+    let mut rows = Vec::new();
+    if searched {
+        rows.push(pick_search(look, main, "Search projects"));
+    }
+    let all = hidden.is_empty();
+    rows.push(
+        entry(look, "project-all".to_owned(), "Show all", Some(all))
+            .on_press(move |app: &mut App| act(app, |main| main.show_issue_projects(all))),
+    );
+    rows.push(el().key("project-rule").h(1.0).w_full().fill(look.line));
+    let shown: Vec<_> = { projects.iter() }
+        .filter(|project| project.title.to_lowercase().contains(&needle))
+        .collect();
+    if shown.is_empty() {
+        rows.push(head(look, "No matching projects."));
+    }
+    rows.extend(shown.into_iter().map(|project| {
+        let on = !hidden.contains(&project.id);
+        let id = project.id.clone();
+        entry(look, format!("project:{id}"), &project.title, Some(on))
+            .on_press(move |app: &mut App| act(app, |main| main.toggle_issue_project(&id)))
+    }));
+    rows
+}
+
+fn pick_search(look: &Look, main: &Main, words: &str) -> El {
+    TextInput::new(&main.issues.pick_search)
+        .label(words)
+        .placeholder(words)
+        .width(None)
+        .height(28.0)
+        .text_style(SMALL)
+        .leading_icon(&icons::SEARCH)
+        .leading_icon_size(14.0)
+        .on_edit(pick_field)
+        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            if event.key != Key::Escape {
+                return false;
+            }
+            act(app, Main::close_issue_menu);
+            true
+        })
+        .on_input_selection(|app: &mut App, tx: &mut Tx| {
+            let now = app.time();
+            if let Some(main) = app.main_mut()
+                && let Some(due) = main.issue_pick_typed(now)
+            {
+                tx.wake_at_unix_key(PICKING, due);
+            }
+        })
+        .build(&look.kit)
+        .key(PICK)
+        .radius(7.0)
+}
+
+/// The dot of a label's colour.
+fn dot(look: &Look, color: Option<&str>) -> El {
+    let color = color.and_then(|color| rune::hex(&format!("#{}", color.trim_start_matches('#'))));
+    el().size(8.0, 8.0)
+        .radius(4.0)
+        .fill(color.unwrap_or(look.muted))
+}
+
+/// A line of a list of labels or people: a sign, a name with more words, and a tick.
+fn choice(look: &Look, key: String, sign: El, name: &str, more: Option<&str>, on: bool) -> El {
+    let words = more.map_or_else(|| name.to_owned(), |more| format!("{name} {more}"));
+    row()
+        .key(key)
+        .role("menuitemcheckbox")
+        .focusable(true)
+        .label(words)
+        .checked(on)
+        .min_h(28.0)
+        .px(8.0)
+        .py(3.0)
+        .gap(8.0)
+        .radius(7.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .child(sign)
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .child(
+                    text(name.to_owned())
+                        .font(SMALL)
+                        .color(look.text)
+                        .truncate(),
+                )
+                .children(more.map(|more| {
+                    text(more.to_owned())
+                        .font(TINY)
+                        .color(look.muted)
+                        .truncate()
+                })),
+        )
+        .child(
+            el().w(14.0)
+                .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text))),
+        )
+}
+
+fn label_rows(look: &Look, main: &Main) -> Vec<El> {
+    let choices = main.issues.choices(&main.issue_pick_scopes());
+    let picked = &main.issues.filter().labels;
+    let query = main.issues.pick_search.text.to_string();
+    let visible = issues::label_choices(&choices.all.labels, picked, &query);
+    let mut rows = vec![pick_search(look, main, "Search labels")];
+    if choices.loading {
+        rows.push(head(look, "Loading…"));
+    } else if visible.is_empty() {
+        rows.push(head(
+            look,
+            match choices.error {
+                None => "No labels found",
+                Some(_) => "The labels could not be read",
+            },
+        ));
+    }
+    rows.extend(visible.iter().map(|label| {
+        let on = picked.contains(&label.name);
+        let name = label.name.clone();
+        let sign = dot(look, label.color.as_deref());
+        choice(look, format!("label:{name}"), sign, &label.name, None, on)
+            .on_press(move |app: &mut App| act(app, |main| main.toggle_issue_label(&name)))
+    }));
+    if choices.all.truncated {
+        rows.push(head(look, "More labels exist than are listed here."));
+    }
+    rows
+}
+
+fn assignee_rows(look: &Look, main: &Main) -> Vec<El> {
+    let choices = main.issues.choices(&main.issue_pick_scopes());
+    let picked = main.issues.filter().assignee.as_deref();
+    let query = main.issues.pick_search.text.to_string();
+    let visible = issues::person_choices(&choices.all.assignees, picked, &query, &choices.searched);
+    let mut rows = vec![pick_search(look, main, "Search people")];
+    rows.push(
+        entry(look, "person:".to_owned(), "Anyone", Some(picked.is_none()))
+            .on_press(|app: &mut App| act(app, |main| main.set_issue_assignee(None))),
+    );
+    rows.extend(visible.iter().map(|person| {
+        let on = picked == Some(person.login.as_str());
+        let login = person.login.clone();
+        let sign = avatar(
+            look,
+            &Actor {
+                login: person.login.clone(),
+                name: None,
+            },
+        );
+        let key = format!("person:{login}");
+        choice(look, key, sign, &person.login, person.name.as_deref(), on).on_press(
+            move |app: &mut App| {
+                let login = login.clone();
+                act(app, |main| main.set_issue_assignee(Some(login)));
+            },
+        )
+    }));
+    if choices.loading || choices.searching {
+        rows.push(head(look, "Loading…"));
+    } else if visible.is_empty() && choices.error.is_some() {
+        rows.push(head(look, "The people could not be read"));
+    }
+    if choices.all.truncated {
+        rows.push(head(look, "More people exist than are listed here."));
+    }
+    rows
+}
+
+/// The button that opens the picker of an issue's labels or assignees; with words where there is
+/// none yet.
+fn change(look: &Look, main: &Main, id: &str, part: Part, empty: bool) -> El {
+    let (key, sign, label, words) = match part {
+        Part::Labels => ("issue-labels", &icons::TAG, "Change labels", "Add labels"),
+        Part::Assignees => (
+            "issue-assignees",
+            &icons::USER_PLUS,
+            "Change assignees",
+            "Add assignees",
+        ),
+    };
+    let element = if empty {
+        row()
+            .key(key)
+            .role("button")
+            .focusable(true)
+            .label(words)
+            .h(22.0)
+            .px(4.0)
+            .gap(5.0)
+            .radius(6.0)
+            .items_center()
+            .hover_fill(look.hover)
+            .child(icon(sign, 13.0).color(look.muted))
+            .child(text(words).font(TINY_MEDIUM).color(look.muted))
+    } else {
+        tool(look, key, sign, label).size(22.0, 22.0)
+    };
+    let id = id.to_owned();
+    element
+        .expanded(main.issues.menu() == Some(Dropdown::Picker(part)))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            act(app, |main| main.toggle_issue_picker(&id, part));
+            tx.focus_when_shown(PICK, false);
+        })
+}
+
+/// The list of an issue's picker: what is ticked is written when it closes.
+fn issue_picker(look: &Look, main: &Main, opened: &Opened, part: Part) -> [El; 2] {
+    let choices = main.issues.choices(&main.issue_pick_scopes());
+    let query = main.issues.pick_search.text.to_string();
+    let held = opened.held(part);
+    let picks = opened.picks(part);
+    let (label, search) = match part {
+        Part::Labels => ("Change labels", "Search labels"),
+        Part::Assignees => ("Change assignees", "Search people"),
+    };
+    let mut rows = vec![pick_search(look, main, search)];
+    let none = query.trim().is_empty();
+    let (empty, truncated) = match part {
+        Part::Labels => {
+            let found = issues::matching_labels(&choices.all.labels, &query);
+            rows.extend(found.iter().map(|candidate| {
+                let on = picks.selected(&candidate.name, &candidate.name, &held);
+                let name = candidate.name.clone();
+                let sign = dot(look, candidate.color.as_deref());
+                let more = candidate.description.as_deref().filter(|d| !d.is_empty());
+                choice(
+                    look,
+                    format!("label:{name}"),
+                    sign,
+                    &candidate.name,
+                    more,
+                    on,
+                )
+                .on_press(move |app: &mut App| {
+                    act(app, |main| main.pick_issue_choice(&name, &name));
+                })
+            }));
+            let words = match () {
+                () if choices.error.is_some() => "The labels could not be read.",
+                () if none => "This tracker has no labels.",
+                () => "No label matches that.",
+            };
+            (
+                found.is_empty().then_some(words),
+                "More labels exist than are listed here.",
+            )
+        }
+        Part::Assignees => {
+            let found = issues::assignable(&choices.all.assignees, &query, &choices.searched);
+            rows.extend(found.iter().map(|person| {
+                let on = picks.selected(&person.id, &person.login, &held);
+                let (write, login) = (person.id.clone(), person.login.clone());
+                let actor = Actor {
+                    login: person.login.clone(),
+                    name: None,
+                };
+                let key = format!("person:{}", person.login);
+                let sign = avatar(look, &actor);
+                choice(look, key, sign, &person.login, person.name.as_deref(), on).on_press(
+                    move |app: &mut App| {
+                        act(app, |main| main.pick_issue_choice(&write, &login));
+                    },
+                )
+            }));
+            let words = match () {
+                () if choices.error.is_some() => "The people could not be read.",
+                () if none => "Nobody can be assigned here.",
+                () => "Nobody matches that.",
+            };
+            (
+                found.is_empty().then_some(words),
+                "More people exist than are listed here.",
+            )
+        }
+    };
+    if choices.loading || (choices.searching && empty.is_some()) {
+        rows.push(head(look, "Loading…"));
+    } else if let Some(words) = empty {
+        rows.push(head(look, words));
+    }
+    if choices.all.truncated {
+        rows.push(head(look, truncated));
+    }
+    // Under the whole line of facts: under its button the panel would cut the list.
+    let [scrim, _] = dropdown(look, FACTS, label, Vec::new());
+    let shown = list(look, "issue-menu", label, rows);
+    [
+        scrim,
+        shown.anchored(FACTS, Side::Bottom, rune::Align::Start, 4.0),
+    ]
 }
 
 fn trackers(look: &Look, main: &Main) -> [El; 2] {
@@ -619,6 +1058,8 @@ fn empty(look: &Look, filter: &issues::Filter) -> El {
     let narrowed = filter.status != Status::Open
         || filter.who != Who::Everyone
         || !filter.hidden.is_empty()
+        || !filter.labels.is_empty()
+        || filter.assignee.is_some()
         || filter.host.is_some();
     let clear = narrowed.then(|| {
         secondary(look, "issue-clear-filters", "Clear filters", |main| {
@@ -840,7 +1281,7 @@ pub fn issue(app: &App, main: &Main, dark: bool, id: &str, beside: bool) -> El {
                 .scroll(scrolls())
                 .children(alerts(look, opened))
                 // By key: an alert or a linked pull request appears above them.
-                .child(description(look, detail).key("issue-description"))
+                .child(description(look, main, id, detail).key("issue-description"))
                 .children(pulls(look, detail).map(|pulls| pulls.key("issue-pulls")))
                 .child(activity(look, id, opened, detail, app.now).key("issue-activity")),
         )
@@ -853,6 +1294,9 @@ pub fn issue(app: &App, main: &Main, dark: bool, id: &str, beside: bool) -> El {
     match menu {
         Some(Dropdown::Actions) => column = column.children(actions(look, id, opened)),
         Some(Dropdown::Linked) => column = column.children(linked(look, opened)),
+        Some(Dropdown::Picker(part)) if main.picking_issue() == Some(id) => {
+            column = column.children(issue_picker(look, main, opened, part));
+        }
         _ => {}
     }
     column
@@ -1098,36 +1542,43 @@ fn section(look: &Look, words: &str, count: Option<u64>) -> El {
         .children(count.map(|count| text(count.to_string()).font(SMALL).color(look.muted)))
 }
 
-fn description(look: &Look, detail: &Detail) -> El {
+fn description(look: &Look, main: &Main, id: &str, detail: &Detail) -> El {
     let body = if detail.body.trim().is_empty() {
         "_No description provided._"
     } else {
         &detail.body
     };
     let entry = &detail.entry;
-    let labels = (!entry.labels.is_empty() || detail.capabilities.labels).then(|| {
-        let none = entry
-            .labels
-            .is_empty()
-            .then(|| text("No labels").font(TINY).color(look.muted));
+    let may = |capability, permission| detail.blocked().is_none() && capability && permission;
+    let fact = |words: &str| {
         row()
+            .key(words.to_owned())
             .gap(6.0)
             .items_center()
             .flex_wrap()
-            .child(text("Labels").font(TINY).color(look.muted))
+            .child(text(words.to_owned()).font(TINY).color(look.muted))
+    };
+    let labels = (!entry.labels.is_empty() || detail.capabilities.labels).then(|| {
+        let empty = entry.labels.is_empty();
+        let control = may(detail.capabilities.labels, detail.viewer_permissions.labels)
+            .then(|| change(look, main, id, Part::Labels, empty));
+        let none =
+            (empty && control.is_none()).then(|| text("No labels").font(TINY).color(look.muted));
+        fact("Labels")
             .children(entry.labels.iter().map(|label| chip(look, label)))
             .children(none)
+            .children(control)
     });
     let people = (!entry.assignees.is_empty() || detail.capabilities.assignees).then(|| {
-        let none = entry
-            .assignees
-            .is_empty()
+        let empty = entry.assignees.is_empty();
+        let control = may(
+            detail.capabilities.assignees,
+            detail.viewer_permissions.assignees,
+        )
+        .then(|| change(look, main, id, Part::Assignees, empty));
+        let none = (empty && control.is_none())
             .then(|| text("No one assigned").font(TINY).color(look.muted));
-        row()
-            .gap(6.0)
-            .items_center()
-            .flex_wrap()
-            .child(text("Assignees").font(TINY).color(look.muted))
+        fact("Assignees")
             .children(
                 entry
                     .assignees
@@ -1135,6 +1586,7 @@ fn description(look: &Look, detail: &Detail) -> El {
                     .map(|actor| person(look, Some(actor))),
             )
             .children(none)
+            .children(control)
     });
     col()
         .gap(6.0)
@@ -1142,6 +1594,7 @@ fn description(look: &Look, detail: &Detail) -> El {
         .child(markdown(look, format!("body:{}", entry.url), body))
         .child(
             row()
+                .key(FACTS)
                 .gap(16.0)
                 .flex_wrap()
                 .children(labels)
@@ -1180,7 +1633,7 @@ fn pulls(look: &Look, detail: &Detail) -> Option<El> {
             .on_press(move |_: &mut App, tx: &mut Tx| {
                 let _ = tx.open_url(&url);
             })
-            .child(icon(&icons::BRANCH, 14.0).color(color))
+            .child(icon(&icons::PULL_REQUEST, 14.0).color(color))
             .child(
                 text(pull.title.clone())
                     .font(SMALL)

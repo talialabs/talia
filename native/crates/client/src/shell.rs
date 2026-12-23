@@ -9,6 +9,8 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use crate::alerts::Facts;
+use crate::forks::lineage::Kin;
 use crate::time::{Millis, optional};
 use crate::wire::{Location, ModelSelection, Project, ShellItem, ShellSnapshot, Thread};
 
@@ -112,6 +114,8 @@ pub struct ThreadRow {
     /// It works in a worktree of its own, not in the project's folder.
     pub worktree: bool,
     pub project_id: String,
+    /// What it is to other threads.
+    pub kin: Kin,
     /// The lists show it: not a subagent, a side chat or a workflow's step.
     pub listed: bool,
     /// The thread that started it, for a subagent run by its provider's own program. Such a one
@@ -134,6 +138,8 @@ pub struct ThreadRow {
     /// When the running turn began.
     pub since: Option<Millis>,
     pub marks: Watermarks,
+    /// What decides whether it is worth telling (`alerts.rs`).
+    pub facts: Facts,
     /// The pull request its card names.
     pub pull: Option<crate::commits::pulls::PullRef>,
     /// Listed first, apart from how it is doing.
@@ -171,6 +177,7 @@ impl ThreadRow {
             cwd: String::new(),
             worktree: false,
             project_id: "p".to_owned(),
+            kin: Kin::default(),
             listed: true,
             runs_under: None,
             asking: None,
@@ -183,6 +190,7 @@ impl ThreadRow {
             at,
             since: (state == ThreadState::Working).then_some(at),
             marks: Watermarks::default(),
+            facts: Facts::default(),
             pull: None,
             pinned: false,
             settled: false,
@@ -371,11 +379,12 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         worktree: thread.worktree_path.is_some(),
         listed: thread.lineage.is_listed(),
         runs_under: (thread.lineage.relationship_to_parent.as_deref() == Some("subagent")
-            && thread.creation_source == "provider")
-            .then(|| thread.lineage.parent_thread_id.clone())
-            .flatten(),
+            && thread.creation_source.as_deref() == Some("provider"))
+        .then(|| thread.lineage.parent_thread_id.clone())
+        .flatten(),
         asking: None,
         project_id: thread.project_id.clone(),
+        kin: Kin::of(thread),
         root: project.map_or_else(String::new, |project| project.workspace_root.clone()),
         actions: project.map_or_else(Arc::default, |project| {
             Arc::new(
@@ -397,6 +406,7 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             visited: thread.last_visited_at.clone(),
             completed: thread.latest_run_completed_at.clone(),
         },
+        facts: Facts::of(thread),
         pinned,
         settled: thread.settled_override.as_deref() == Some("settled"),
         can_archive: match thread.status.as_str() {
