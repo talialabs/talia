@@ -152,12 +152,13 @@ const folding = (last) => ({
   "resume with turns": { ...web, ...turns, afterSequence: Math.max(last - 20, 0) },
 });
 
-async function fixture(name, events, { full = true, live, folds = false } = {}) {
+async function fixture(name, events, { full = true, live, folds = false, convert } = {}) {
   if (!name.includes(only)) return;
   const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "talia-stream-"));
   const file = NodePath.join(directory, "state.sqlite");
   try {
     await withDatabase(file, Migrations.runMigrations({}));
+    await convert?.(file);
     const result = await withDatabase(
       file,
       Effect.gen(function* () {
@@ -285,11 +286,11 @@ for (const name of [
   const thread = bulky();
   await fixture("syn_bulky", thread.events);
 }
-for (const name of ["mixed", "attempts", "helpers", "live", "family", "changing", "kinds"]) {
-  const { threads: made, events, later, undone } = folded[name];
+for (const name of ["mixed", "attempts", "helpers", "live", "family", "changing", "kinds", "converted"]) {
+  const { threads: made, events, later, undone, convert } = folded[name];
   // A new turn after folded ones, and their undo, while a client listens.
   const live = undone && { threadId: made[0].threadId, batches: [later.slice(-20), undone] };
   const before = undone ? [...events, ...later.slice(0, -20)] : events;
-  await fixture(`folded_${name}`, before, { folds: true, live });
+  await fixture(`folded_${name}`, before, { folds: true, live, convert });
 }
 process.exit(0);

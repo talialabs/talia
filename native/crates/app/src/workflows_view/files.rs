@@ -12,6 +12,7 @@ use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::keys;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::pane_view;
 use crate::sign_in_view::button;
 
 const EDITOR: &str = "definition-editor";
@@ -124,7 +125,7 @@ fn at_line(look: &Look, key: &str, index: usize, problem: &Problem) -> El {
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.go_to_definition_line(line);
-                tx.focus(EDITOR, false);
+                pane_view::focus_now(main, tx, EDITOR, false);
             }
         })
 }

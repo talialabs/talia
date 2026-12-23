@@ -115,6 +115,17 @@ pub fn of_day(at: &jiff::ZonedDateTime) -> String {
     at.strftime(format).to_string()
 }
 
+/// The time of day to the second, for what can happen again within a minute.
+#[must_use]
+pub fn of_day_to_the_second(then: Millis) -> String {
+    let Ok(time) = jiff::Timestamp::from_millisecond(then) else {
+        return String::new();
+    };
+    let format = if hour12() { "%-I:%M:%S %p" } else { "%H:%M:%S" };
+    let zone = jiff::tz::TimeZone::system();
+    time.to_zoned_datetime(zone).strftime(format).to_string()
+}
+
 /// When something was, as under an answer (`formatDayAwareTimestamp`): `3:04 PM`,
 /// `yesterday at 3:04 PM`, `12/20 3:04 PM`.
 #[must_use]

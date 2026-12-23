@@ -181,6 +181,7 @@ packed_fixtures!(
     folded_family,
     folded_changing,
     folded_kinds,
+    folded_converted,
 );
 
 /// The log deletes old events. A client that missed one of them gets the

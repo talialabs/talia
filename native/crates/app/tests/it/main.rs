@@ -114,6 +114,7 @@ mod rewind;
 mod scheduled;
 mod secrets;
 mod secrets_page;
+mod served;
 mod server;
 mod settings;
 mod settings_chat;
