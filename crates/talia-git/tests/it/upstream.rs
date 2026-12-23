@@ -37,7 +37,8 @@ pub(crate) fn sh(env: &Env, cwd: &Path, script: &str) -> String {
     let (shell, script) = if cfg!(target_os = "macos") {
         let script = script
             .replace("sed -i ", "sed -i '' ")
-            .replace("touch -d @1700000000 ", "touch -d 2023-11-14T22:13:20Z ");
+            .replace("touch -d @1700000000 ", "touch -d 2023-11-14T22:13:20Z ")
+            .replace("touch -d '2001-01-01' ", "touch -d 2001-01-01T00:00:00Z ");
         ("/bin/dash", script)
     } else {
         ("sh", script.to_owned())

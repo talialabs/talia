@@ -77,7 +77,7 @@ async fn a_worktree_that_is_due_goes_and_its_branch_stays() -> Result<()> {
     assert!(!Path::new(&path).exists());
     server.sh(
         "test \"$(cat precious/file)\" = kept; cd repo; test \"$(git show feature:b)\" = b; \
-         test \"$(git worktree list | wc -l)\" = 1",
+         test $(git worktree list | wc -l) = 1",
     )?;
     let again = server.cleanup.remove(due(&server, &path)).await;
     assert_eq!(again, WorktreeRemoval::Missing);
@@ -689,7 +689,7 @@ async fn an_amend_and_a_rebase_on_the_branch_keep_nothing() -> Result<()> {
     server.sh(&format!(
         "cd {path}; for it in b c d; do echo $it > $it; git add $it; git commit -q -m $it; done; \
          git commit -q --amend -m d2; \
-         GIT_SEQUENCE_EDITOR='sed -i 1s/pick/edit/' git rebase -q -i HEAD~2 2> /dev/null; \
+         GIT_SEQUENCE_EDITOR='perl -pi -e \"s/pick/edit/ if \\$. == 1\"' git rebase -q -i HEAD~2 2> /dev/null; \
          git commit -q --amend -m c2; git rebase --continue > /dev/null 2>&1;"
     ))?;
     server.sh(&format!(

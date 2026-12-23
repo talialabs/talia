@@ -80,7 +80,8 @@ fn sh(server: &Server, line: &str) -> Result<()> {
         .sh(&format!(
             "cd {folder}; wt={folder}wt; aside=$wt.removing-0a1b2c; repo={root}/repo; \
              git=$repo/.git/worktrees/wt; \
-             moved() {{ mkdir $aside; find wt -mindepth 1 -maxdepth 1 -exec mv -t $aside {{}} +; rmdir wt; }}; \
+             moved() {{ mkdir $aside; find wt -mindepth 1 -maxdepth 1 -exec sh -c 'mv \"$@\" \"$0\"' $aside {{}} +; rmdir wt; }}; \
+             rel() {{ perl -MCwd=abs_path -MFile::Spec -e 'print File::Spec->abs2rel(abs_path($ARGV[0]), abs_path($ARGV[1])), qq(\\n)' \"$1\" \"$2\"; }}; \
              {line}"
         ))
         .with_context(|| line.to_owned())
@@ -214,7 +215,7 @@ async fn a_killed_removal_is_finished_or_taken_back() -> Result<()> {
         ),
         // The same in the folder itself, which was still there.
         (
-            "mkdir $aside; find wt -mindepth 1 -maxdepth 1 -exec mv -t $aside {} +; \
+            "mkdir $aside; find wt -mindepth 1 -maxdepth 1 -exec sh -c 'mv \"$@\" \"$0\"' $aside {} +; \
              git -C $repo worktree prune; git -C $repo worktree add -q $wt feature",
             Some((Finishing::Removed, FINISHED)),
             "test ! -e $aside; test -e wt/a; test -z \"$(git -C wt status -s)\"",
@@ -364,11 +365,9 @@ async fn metadata_that_somebody_may_need_stays() -> Result<()> {
         ended(&format!("{COPY}; rm $git/index")),
         ended(&format!("{COPY}; rm wt/.git; ln -s $git wt/.git")),
         ended(&format!(
-            "{COPY}; echo \"gitdir: $(realpath --relative-to=wt $git)\" > wt/.git"
+            "{COPY}; echo \"gitdir: $(rel $git wt)\" > wt/.git"
         )),
-        ended(&format!(
-            "{COPY}; realpath --relative-to=$git wt/.git > $git/gitdir"
-        )),
+        ended(&format!("{COPY}; rel wt/.git $git > $git/gitdir")),
         ended("rm -r wt; git -C $repo worktree prune; git -C $repo worktree add -q $wt feature"),
         ended(
             "rm -r wt $git; git -C $repo branch other; \

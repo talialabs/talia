@@ -92,7 +92,7 @@ const LOSSES: &[(&str, &str, &str, &str)] = &[
     (
         // The change is only in the worktree's git folder.
         "git commit -q --allow-empty -m two; echo work > a; \
-         GIT_SEQUENCE_EDITOR='sed -i 1ibreak' git rebase -q -i --autostash HEAD~1 > /dev/null 2>&1; \
+         GIT_SEQUENCE_EDITOR='perl -pi -e \"print qq(break\\n) if \\$. == 1\"' git rebase -q -i --autostash HEAD~1 > /dev/null 2>&1; \
          test -z \"$(git status --porcelain)\"; \
          test -f \"$(git rev-parse --git-dir)/rebase-merge/autostash\"",
         "a",
