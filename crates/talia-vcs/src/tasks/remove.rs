@@ -18,6 +18,7 @@ use talia_git::{GitDriver, Invoke, RemoveWorktree};
 use super::layout::{Asker, Cleared, Commands, LayoutRun};
 use super::{Folder, Operation, TaskError, by_depth, store};
 use crate::at_risk::{reason_to_keep_beside, what_would_be_lost_beside};
+use crate::cleanup::leftovers::entry_at;
 use crate::cleanup::{MayGo, Stop, Unneeded};
 use crate::error::VcsError;
 use crate::feature::Services;
@@ -436,6 +437,7 @@ impl Services {
                 branch,
                 base_branch: None,
                 repositories: &repositories,
+                checkouts: &[],
                 cancel: &self.stopping,
             },
         );
@@ -487,7 +489,8 @@ impl Services {
                     let looked = self.may_checkout_go(folder, &real, &nested, unneeded);
                     looked.boxed()
                 };
-                let removed = self.remove_unasked(&request, None, &may_go).await;
+                let entry = entry_at(&unneeded.request.entry, worktree);
+                let removed = self.remove_unasked(&request, None, &entry, &may_go).await;
                 removed.map_err(Stop::into_reason)?;
             }
         }
@@ -719,6 +722,7 @@ impl Services {
                 branch: "",
                 base_branch: None,
                 repositories: &repositories,
+                checkouts: &[],
                 cancel: &never,
             },
         );
@@ -730,7 +734,7 @@ impl Services {
 
     /// Whether nothing that is nowhere else would go with the whole folder:
     /// every checkout by itself, and beside them only links.
-    async fn all_saved(&self, folder: &Folder) -> bool {
+    pub(super) async fn all_saved(&self, folder: &Folder) -> bool {
         let git = &self.workflow.git;
         let all = checkouts(folder);
         let mut real = Vec::new();

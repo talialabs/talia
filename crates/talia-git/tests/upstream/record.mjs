@@ -71,7 +71,33 @@ const CORE_OPS = new Set([
   "switchRef",
   "createRef",
   "listLocalBranchNames",
+  "pushHooks",
 ]);
+
+const sha256 = (data) => NodeCryptoBuiltin.createHash("sha256").update(data).digest("hex");
+
+/**
+ * The lines upstream's digest of the push hooks is taken over, so that the
+ * comparison holds wherever the case runs: found by putting together what the
+ * answer names, and checked against the digest itself. `null` when nothing put
+ * together that way gives it.
+ */
+const hookParts = (found) => {
+  const files = found.files.map((file) => `${file}\0${sha256(NodeFS.readFileSync(file))}`);
+  const events = ["pre-push", "reference-transaction", "pre-push,reference-transaction"];
+  const find = (parts, commands) => {
+    if (commands.length === 0) {
+      return sha256(parts.join("\n")) === found.digest ? parts : null;
+    }
+    const [{ name, command }, ...rest] = commands;
+    for (const at of events) {
+      const made = find([...parts, `hook\0${name}\0${command}\0${at}`], rest);
+      if (made !== null) return made;
+    }
+    return null;
+  };
+  return find(files, found.commands);
+};
 
 const nameAnswers = (names) => ({
   sanitized: names.map((name) => naming.sanitizeBranchFragment(name)),
@@ -360,6 +386,13 @@ async function record(test) {
         answer = await runCore(
           core.readRefSnapshot(cwd),
           (refs) => refs?.replace(/^\S+ refs\/remotes\/\S+\/HEAD\n/gm, "") ?? null,
+        );
+        break;
+      case "pushHooks":
+        answer = await runCore(core.pushHooks(cwd), (found) =>
+          found === null
+            ? null
+            : { files: found.files, commands: found.commands, parts: hookParts(found) },
         );
         break;
       case "worktreeSnapshot":

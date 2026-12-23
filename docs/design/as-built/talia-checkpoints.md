@@ -133,7 +133,7 @@ What an undo cannot lose, stricter than upstream (`restore.rs`, `rollback.rs`,
   folder when a file in it that git ignores differs from the one in the worktree
   (an `.env` that a hook wrote anew), and `changed`, a new checkout that had to
   give way with somebody's work in it.
-- No page lists the folders that were set aside; only the log names them.
+- Settings lists the folders that were set aside among the unused ones, in words of its own (`talia-vcs/src/unused.rs`).
 - Three things there are not right yet, all rare. When a folder could not be merged
   completely and a later undo completes that, files that the first undo deleted can
   come back. A new checkout that gives way is deleted even if a hook of the

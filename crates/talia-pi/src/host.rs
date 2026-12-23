@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use talia_agent_scope::AgentScopes;
 use talia_kernel::SettingsReader;
 use talia_provider::{Continuations, McpSessions};
 
@@ -23,4 +24,6 @@ pub struct Host {
     /// turn on happens.
     pub settings: Option<Arc<dyn SettingsReader>>,
     pub continuations: Arc<Continuations>,
+    /// Where Pi runs with a limit on its memory, if that is turned on.
+    pub scopes: AgentScopes,
 }
