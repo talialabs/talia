@@ -11,7 +11,7 @@
 //!
 //! - `error`, `warning`, `success`, `info`, `loading(title)`; `.text(words)` below the title.
 //! - `.action(label, |main|)` or `.action_tx(label, |main, tx|)`: a button, which also closes the
-//!   message.
+//!   message. `.keeping(label, |main, number|)`: a button that leaves it, any number of them.
 //! - A message goes after five seconds (`loading` stays). `.lasting(millis)` and `.stays()` say
 //!   otherwise. Its time does not run while the pointer or the keyboard is on the messages or the
 //!   window is left.
@@ -24,6 +24,8 @@
 //! What the message field itself says (a send that failed) stays [`Main::notice`].
 
 mod spoken;
+
+use std::rc::Rc;
 
 use rune::{Tx, WakeKey};
 pub use talia_native_client::notices::Kind;
@@ -39,6 +41,8 @@ const WAKE: WakeKey = WakeKey::new(40);
 const COPIED: Millis = 2_000;
 
 type Run = Box<dyn FnOnce(&mut Main, &mut Tx)>;
+/// A button that leaves its message where it is; it hears the message's number.
+type Kept = Rc<dyn Fn(&mut Main, u64)>;
 
 /// A message to show.
 pub struct Notice {
@@ -46,6 +50,7 @@ pub struct Notice {
     pub(crate) title: String,
     pub(crate) text: Option<String>,
     pub(crate) button: Option<(String, Option<Run>)>,
+    pub(crate) kept: Vec<(String, Kept)>,
     pub(crate) thread: Option<String>,
     lasting: Option<Millis>,
     pub(crate) copy: bool,
@@ -60,6 +65,7 @@ impl Notice {
             title: title.into(),
             text: None,
             button: None,
+            kept: Vec::new(),
             thread: None,
             lasting: kind.lasting(),
             copy: kind == Kind::Error,
@@ -110,6 +116,13 @@ impl Notice {
         run: impl FnOnce(&mut Main, &mut Tx) + 'static,
     ) -> Self {
         self.button = Some((label.to_owned(), Some(Box::new(run))));
+        self
+    }
+
+    /// Another button, which does not close the message. `run` hears the message's number.
+    #[must_use]
+    pub fn keeping(mut self, label: &str, run: impl Fn(&mut Main, u64) + 'static) -> Self {
+        self.kept.push((label.to_owned(), Rc::new(run)));
         self
     }
 
@@ -221,6 +234,22 @@ impl Main {
             .and_then(|notice| notice.button);
         if let Some((_, Some(run))) = run {
             run(self, tx);
+        }
+    }
+
+    /// A button that keeps its message was pressed.
+    pub(crate) fn press_kept(&mut self, id: u64, at: usize) {
+        let notice = self.notices.stack.get_mut(id);
+        let run = notice.and_then(|notice| notice.kept.get(at));
+        if let Some(run) = run.map(|(_, run)| Rc::clone(run)) {
+            run(self, id);
+        }
+    }
+
+    /// Other words below the title of a message that is shown.
+    pub(crate) fn say_notice(&mut self, id: u64, words: &str) {
+        if let Some(notice) = self.notices.stack.get_mut(id) {
+            notice.text = Some(words.to_owned());
         }
     }
 

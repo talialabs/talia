@@ -115,6 +115,13 @@ struct On {
     host: OnceLock<Arc<Scopes>>,
 }
 
+impl std::fmt::Debug for AgentScopes {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let is_on = self.0.is_some();
+        f.debug_struct("AgentScopes").field("on", &is_on).finish()
+    }
+}
+
 impl AgentScopes {
     /// Turned on. `host` is asked when the first agent or the server starts.
     pub fn on(host: impl Fn() -> Host + Send + Sync + 'static) -> Self {
@@ -219,8 +226,9 @@ impl AgentScopes {
         }
     }
 
-    /// The control groups of the agents. None without scopes, and before the
-    /// first agent.
+    /// The control groups of the agents. None without scopes, before the first
+    /// agent and once the user's manager is gone. An agent that got no scope is
+    /// not among them.
     pub async fn groups(&self) -> Option<AgentGroups> {
         self.scopes()?.groups().await
     }
@@ -572,6 +580,10 @@ impl Scopes {
             group.filter(|group| !group.is_empty()).ok_or(())
         });
         let slice = found.await.ok()?.clone();
+        // Gone with the user's manager, which can end before the server. Agents
+        // then start without scopes, and their slice says nothing.
+        let folder = systemd.ender.groups.folder(&slice)?;
+        tokio::fs::metadata(folder).await.ok()?;
         let owned = format!("{slice}/{}", self.owned);
         let mut units = Vec::new();
         if let Some(folder) = systemd.ender.groups.folder(&owned)
