@@ -629,6 +629,44 @@ fn a_draft_of_an_old_file_keeps_a_verdicts_words_with_it() {
 }
 
 #[test]
+fn a_comment_is_rewritten_in_place_and_stays_open_until_the_host_has_it() {
+    let mut runtime = timed();
+    // Only where the host says it may be.
+    assert!(runtime.find("pull-edit:n1").is_none());
+    reach(&mut runtime, "pull-edit:c1");
+    typed(&mut runtime, "pull-comment-edit", " Twice.");
+    returns(&mut runtime, Mods::default());
+    assert!(asked(&runtime, "pullRequests.updateComment").is_empty());
+    reach(&mut runtime, "pull-comment-save");
+    assert!(asked(&runtime, "pullRequests.updateComment").is_empty());
+    read_talk(&mut runtime, talk_activity());
+    let sent = asked(&runtime, "pullRequests.updateComment");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["commentId"], "c1");
+    assert_eq!(sent[0]["kind"], "issue-comment");
+    let body = sent[0]["body"].as_str().expect("words");
+    assert!(body.contains("Twice."), "{body}");
+    answered(&mut runtime, "pullRequests.updateComment", Err(lost()));
+    assert_eq!(newest(&runtime).1, "No answer came; it may have been done");
+    assert!(runtime.find("pull-comment-edit").is_some());
+    read_again(&mut runtime);
+    // Changed on the host meanwhile: shown, and sent only under a second press.
+    let mut theirs = talk_activity();
+    theirs["comments"][0]["body"] = json!("Somebody else wrote this.");
+    reach(&mut runtime, "pull-comment-save");
+    read_talk(&mut runtime, theirs.clone());
+    assert_eq!(asked(&runtime, "pullRequests.updateComment").len(), 1);
+    assert!(says(&runtime, "Somebody else wrote this."));
+    read_again(&mut runtime);
+    pass(&mut runtime, 500);
+    reach(&mut runtime, "pull-comment-save");
+    read_talk(&mut runtime, theirs);
+    assert_eq!(asked(&runtime, "pullRequests.updateComment").len(), 2);
+    answered(&mut runtime, "pullRequests.updateComment", Ok(Value::Null));
+    assert!(runtime.find("pull-comment-edit").is_none());
+}
+
+#[test]
 fn without_the_right_to_write_nothing_that_writes_is_offered() {
     let mut runtime = scene("pull-talk");
     assert!(runtime.find("pull-send").is_some());
@@ -763,7 +801,7 @@ fn read_first(runtime: &mut Runtime<App>, detail: Value) {
 
 #[test]
 fn a_description_changed_on_the_host_is_shown_before_anything_goes_over_it() {
-    let mut runtime = scene("pull-rewrite");
+    let mut runtime = timed_scene("pull-rewrite");
     typed(&mut runtime, "pull-body-field", " Mine.");
     reach(&mut runtime, "pull-body-save");
     let mut theirs = talk_detail();
@@ -773,10 +811,20 @@ fn a_description_changed_on_the_host_is_shown_before_anything_goes_over_it() {
     assert!(runtime.find("pull-body-changed").is_some());
     assert!(says(&runtime, "Somebody else wrote this."));
     read_again(&mut runtime);
+    // Too soon after the newer text appeared to have read it.
+    pass(&mut runtime, 100);
+    reach(&mut runtime, "pull-body-save");
+    assert!(asked(&runtime, "pullRequests.detail").len() == 1);
+    pass(&mut runtime, 500);
     reach(&mut runtime, "pull-body-save");
     read_first(&mut runtime, theirs);
     let sent = asked(&runtime, "pullRequests.update");
     assert_eq!(sent.len(), 1);
     let body = sent[0]["body"].as_str().expect("a body");
     assert!(body.contains(" Mine."), "{body}");
+}
+
+fn read_talk(runtime: &mut Runtime<App>, activity: Value) {
+    answered(runtime, "pullRequests.invalidate", Ok(Value::Null));
+    answered(runtime, "pullRequests.activity", Ok(activity));
 }

@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use rune::TextEdit;
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_native_client::commits::{pulls, refusal_words};
 use talia_native_client::pull_talk::{self, Drafts};
 use talia_native_client::reactions::{self, Reaction};
@@ -29,6 +29,7 @@ const REVIEW: &str = "pullRequests.submitReview";
 const REPLY: &str = "pullRequests.replyToThread";
 const RESOLVE: &str = "pullRequests.setThreadResolution";
 const REACT: &str = "pullRequests.setReaction";
+const UPDATE_COMMENT: &str = "pullRequests.updateComment";
 
 /// The composer's verdicts, as a draft names them.
 const MODES: [&str; 3] = ["comment", "approve", "request-changes"];
@@ -48,6 +49,16 @@ struct Pressed {
     saved: bool,
 }
 
+/// A comment being rewritten.
+struct Rewrite {
+    field: TextEdit,
+    /// What the host had when the rewriting began, or when it was last found changed.
+    from: String,
+    /// What the host was found to have instead, which is shown before anything goes over it, and
+    /// when.
+    changed: Option<(String, Millis)>,
+}
+
 /// By page; what is typed stays while the app runs.
 #[derive(Default)]
 pub struct State {
@@ -60,6 +71,10 @@ pub struct State {
     /// The page whose "close with comment" was pressed once, the words it was pressed for, and
     /// when.
     closing: Option<(String, String, Millis)>,
+    /// Comments being rewritten, by page and id; the words stay while the app runs.
+    rewrites: HashMap<(String, String), Rewrite>,
+    /// The comment whose field is open, by page.
+    editing: HashMap<String, String>,
     /// By page and thread.
     replies: HashMap<(String, String), TextEdit>,
     /// The thread whose reply field is open, by page.
@@ -90,6 +105,8 @@ impl State {
         self.drafts = old.drafts;
         self.summaries = old.summaries;
         self.replies = old.replies;
+        self.rewrites = old.rewrites;
+        self.editing = old.editing;
         self.replying = old.replying;
         self.unfolded = old.unfolded;
         on_its_way
@@ -391,6 +408,175 @@ impl Main {
         let key = self.talk_key()?;
         let thread = self.pull_talk.replying.get(&key)?.clone();
         Some(self.pull_talk.replies.entry((key, thread)).or_default())
+    }
+
+    /// The comment whose field is open on the shown page, and the words in it.
+    #[must_use]
+    pub fn pull_rewriting(&self) -> Option<(&str, &TextEdit)> {
+        let key = self.talk_key()?;
+        let id = self.pull_talk.editing.get(&key)?;
+        let one = self.pull_talk.rewrites.get(&(key, id.clone()))?;
+        Some((id, &one.field))
+    }
+
+    /// What the host has now, where Save found the comment changed since the rewriting began.
+    #[must_use]
+    pub fn pull_rewrite_changed(&self) -> Option<&str> {
+        let key = self.talk_key()?;
+        let id = self.pull_talk.editing.get(&key)?.clone();
+        self.pull_talk
+            .rewrites
+            .get(&(key, id))?
+            .changed
+            .as_ref()
+            .map(|(now, _)| now.as_str())
+    }
+
+    pub(crate) fn pull_rewriting_mut(&mut self) -> Option<&mut TextEdit> {
+        let key = self.talk_key()?;
+        let id = self.pull_talk.editing.get(&key)?.clone();
+        let one = self.pull_talk.rewrites.get_mut(&(key, id))?;
+        Some(&mut one.field)
+    }
+
+    /// Opens a comment's words for rewriting; one field at a time, and what was typed in another
+    /// is there when it is opened again.
+    pub fn rewrite_pull_comment(&mut self, id: &str, body: &str) {
+        let Some(key) = self.talk_key() else { return };
+        self.pull_talk.editing.insert(key.clone(), id.to_owned());
+        let at = (key, id.to_owned());
+        self.pull_talk
+            .rewrites
+            .entry(at)
+            .or_insert_with(|| Rewrite {
+                field: TextEdit::new(body),
+                from: body.to_owned(),
+                changed: None,
+            });
+    }
+
+    pub fn cancel_pull_rewrite(&mut self, page: &str, id: &str) {
+        if self.talk_key().as_deref() != Some(page) {
+            return;
+        }
+        let at = (page.to_owned(), id.to_owned());
+        self.pull_talk.rewrites.remove(&at);
+        if self
+            .pull_talk
+            .editing
+            .get(page)
+            .is_some_and(|open| open == id)
+        {
+            self.pull_talk.editing.remove(page);
+        }
+    }
+
+    fn close_rewrite(&mut self, at: &(String, String)) {
+        self.pull_talk.rewrites.remove(at);
+        if self.pull_talk.editing.get(&at.0) == Some(&at.1) {
+            self.pull_talk.editing.remove(&at.0);
+        }
+    }
+
+    /// Writes the rewritten comment to the host, which is read first, as for a description. The
+    /// field stays open until the host has the words.
+    pub fn save_pull_rewrite(&mut self, page: &str, id: &str, kind: &str, now: Millis) {
+        if !self.talk_on(page) || self.pull_rewriting().is_none_or(|(open, _)| open != id) {
+            return;
+        }
+        let at = (page.to_owned(), id.to_owned());
+        let Some(one) = self.pull_talk.rewrites.get(&at) else {
+            return;
+        };
+        let body = one.field.text.clone();
+        let too_soon = one
+            .changed
+            .as_ref()
+            .is_some_and(|(_, at)| now < at + TOO_SOON);
+        if body.trim().is_empty() || too_soon {
+            return;
+        }
+        if body == one.from {
+            self.close_rewrite(&at);
+            return;
+        }
+        let slot = Slot::Thread(format!("edit:{id}"));
+        let failed = "Could not save the comment";
+        let Some(write) = self.talk_start(slot, failed, "The host refused it.") else {
+            return;
+        };
+        let kind = kind.to_owned();
+        let payload = json!({ "reference": write.shown.payload });
+        // Not `Call::read`, which would be asked again and send the words long after the press.
+        let call = Call::change(pulls::INVALIDATE, payload).within(WITHIN);
+        self.call(call, move |main, answer| match answer {
+            Ok(_) => main.compare_rewrite(write, at, kind, body),
+            Err(refusal) => main.rewrite_unread(&write, &refusal_words(&refusal)),
+        });
+    }
+
+    fn compare_rewrite(&mut self, write: Write, at: (String, String), kind: String, body: String) {
+        let payload = write.shown.payload.clone();
+        let call = Call::change(pulls::ACTIVITY, payload).within(WITHIN);
+        self.call(call, move |main, answer| {
+            let slot = (write.shown.key.clone(), write.slot.clone());
+            if main.pull_talk.sending.get(&slot) != Some(&write.number) {
+                return;
+            }
+            let now = match answer {
+                Ok(answer) => pull_talk::body_of(&pull_talk::read(&answer), &at.1),
+                Err(refusal) => return main.rewrite_unread(&write, &refusal_words(&refusal)),
+            };
+            let Some(now) = now else {
+                return main.rewrite_unread(&write, "The comment was not found on the host.");
+            };
+            let seen = main.time_noted();
+            let Some(one) = main.pull_talk.rewrites.get_mut(&at) else {
+                main.pull_talk.sending.remove(&slot);
+                return;
+            };
+            if now != body && now != one.from {
+                one.from.clone_from(&now);
+                one.changed = Some((now, seen));
+                main.pull_talk.sending.remove(&slot);
+                main.reread_pull(write.shown);
+                return;
+            }
+            if now == body {
+                main.pull_talk.sending.remove(&slot);
+                main.close_rewrite(&at);
+                main.reread_pull(write.shown);
+                return;
+            }
+            let mut payload = write.shown.payload.clone();
+            payload["commentId"] = at.1.clone().into();
+            payload["kind"] = kind.into();
+            payload["body"] = body.clone().into();
+            main.talk_send(write, UPDATE_COMMENT, payload, move |main| {
+                let Some(one) = main.pull_talk.rewrites.get_mut(&at) else {
+                    return;
+                };
+                // Words typed since are kept, over what was just written.
+                if one.field.text == body {
+                    main.close_rewrite(&at);
+                } else {
+                    one.from = body;
+                    one.changed = None;
+                }
+            });
+        });
+    }
+
+    /// The host could not be read before the words went: nothing was written.
+    fn rewrite_unread(&mut self, write: &Write, words: &str) {
+        let slot = (write.shown.key.clone(), write.slot.clone());
+        if self.pull_talk.sending.get(&slot) != Some(&write.number) {
+            return;
+        }
+        self.pull_talk.sending.remove(&slot);
+        let number = write.shown.number;
+        let said = format!("#{number}: {words} Nothing was sent.");
+        self.notify(Notice::error(write.failed).text(said));
     }
 
     /// Opens the reply field of this thread; a second press closes it, keeping the words.
