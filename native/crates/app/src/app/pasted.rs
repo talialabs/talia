@@ -261,14 +261,6 @@ impl Main {
         keys
     }
 
-    /// Those of the open thread's message.
-    pub(crate) fn pasted_keys(&self) -> Vec<(&Key, bool)> {
-        match self.thread_id() {
-            Some(thread) if !self.pasted.keys.is_empty() => self.keys_at(&Place::message(thread)),
-            _ => Vec::new(),
-        }
-    }
-
     pub(crate) fn has_keys(&self, thread: &str) -> bool {
         self.pasted.of(&Place::message(thread)).next().is_some()
     }
@@ -341,13 +333,13 @@ impl Main {
         self.pasted.key(id).map(|key| &mut key.rename)
     }
 
-    fn key_of(&self, id: u64) -> Option<&Key> {
+    fn key_by_id(&self, id: u64) -> Option<&Key> {
         self.pasted.keys.iter().find(|key| key.id == id)
     }
 
     /// The new name, if it can be the key's.
     pub(crate) fn new_key_name(&self, id: u64) -> Option<String> {
-        let key = self.key_of(id)?;
+        let key = self.key_by_id(id)?;
         let name = &key.rename.text;
         let saved = self.saved_names(&key.of);
         let mut taken: Vec<&str> = saved.iter().map(String::as_str).collect();
@@ -380,7 +372,7 @@ impl Main {
 
     /// The user wants it in the message as it is.
     pub(crate) fn paste_plain_key(&mut self, id: u64) {
-        let Some(key) = self.key_of(id) else {
+        let Some(key) = self.key_by_id(id) else {
             return;
         };
         let (place, line) = (key.of.clone(), key.line.clone());
@@ -392,7 +384,7 @@ impl Main {
 
     /// The one with this name goes: the reference in the message, or the key that waited first.
     pub(crate) fn replace_key(&mut self, id: u64) {
-        let Some(key) = self.key_of(id) else {
+        let Some(key) = self.key_by_id(id) else {
             return;
         };
         let (place, name) = (key.of.clone(), key.name.clone());

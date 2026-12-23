@@ -335,7 +335,7 @@ fn chipped(
             .bg(look.hover, 2.0)
     });
     let mut spans: Vec<Span> = spans.chain(keys).collect();
-    spans.sort_by_key(|span| span.range.start);
+    spans.sort_by_key(|span| span.start);
     let mut words = text(words.into_owned())
         .font(BODY.lh(22.0))
         .color(look.text)

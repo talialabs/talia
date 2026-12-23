@@ -106,7 +106,15 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
                         off,
                     )),
             )
-            .child(footer(look, asked, ask, question, &answer, dismissible))
+            .child(footer(
+                look,
+                main,
+                asked,
+                ask,
+                question,
+                &answer,
+                dismissible,
+            ))
     });
     let error = ask.error.as_ref().map(|error| {
         row()
@@ -234,6 +242,7 @@ pub(crate) fn option(
 
 fn footer(
     look: &Look,
+    main: &Main,
     asked: &Asked,
     ask: &Ask,
     question: &Question,
