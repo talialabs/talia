@@ -57,6 +57,15 @@ pub struct Unreachable;
 #[async_trait]
 pub trait Http: Send + Sync + 'static {
     async fn send(&self, request: HttpRequest) -> Result<HttpResponse, Unreachable>;
+
+    /// As `send`, for an answer that is not JSON, which the host is told.
+    async fn send_accepting(
+        &self,
+        request: HttpRequest,
+        _accept: &'static str,
+    ) -> Result<HttpResponse, Unreachable> {
+        self.send(request).await
+    }
 }
 
 /// The server's own.
@@ -73,6 +82,14 @@ impl Network {
 #[async_trait]
 impl Http for Network {
     async fn send(&self, request: HttpRequest) -> Result<HttpResponse, Unreachable> {
+        self.send_accepting(request, "application/json").await
+    }
+
+    async fn send_accepting(
+        &self,
+        request: HttpRequest,
+        accept: &'static str,
+    ) -> Result<HttpResponse, Unreachable> {
         let method = Method::from_bytes(request.method.as_bytes()).map_err(|_| Unreachable)?;
         // Trimmed as `fetch` trims a header value: a key file written by hand
         // may end in a newline.
@@ -82,7 +99,7 @@ impl Http for Network {
         authorization.set_sensitive(true);
         let mut headers = HeaderMap::new();
         headers.insert(AUTHORIZATION, authorization);
-        headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
+        headers.insert(ACCEPT, HeaderValue::from_static(accept));
         let body = match &request.body {
             None => None,
             Some(body) => {

@@ -286,13 +286,12 @@ impl Listing {
             }
             return waited_for(self.bitbucket_candidates(api, &repository, input)).await;
         }
-        if self.on_tanstack(input).await.is_some() {
-            let detail = if method == "labelCandidates" {
-                "This host cannot change the labels on a change request."
-            } else {
-                "This host cannot say who may review a change request."
-            };
-            return Err(Refused::say(method, detail).0);
+        if let Some((api, repository)) = self.on_tanstack(input).await {
+            if method != "labelCandidates" {
+                let detail = "This host cannot say who may review a change request.";
+                return Err(Refused::say(method, detail).0);
+            }
+            return self.tanstack_label_choices(api, &repository, input).await;
         }
         if let Some((pages, repository)) = self.on_azure(input).await {
             // Azure DevOps names nobody and no label to choose from: both are

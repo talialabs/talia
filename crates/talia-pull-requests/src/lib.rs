@@ -69,6 +69,7 @@ mod talk;
 mod tanstack;
 mod tanstack_json;
 pub mod tanstack_listing;
+mod tanstack_logs;
 mod tanstack_page;
 mod tanstack_repository;
 mod tanstack_write;

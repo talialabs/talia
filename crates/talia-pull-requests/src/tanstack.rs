@@ -210,10 +210,10 @@ impl Client<'_> {
         &self,
         method: &'static str,
         path: &str,
-        body: &Value,
+        body: Option<&Value>,
     ) -> Result<(), ApiError> {
         let forge = Forge::TanStackSource;
-        let sent = self.api.request(forge, self.host, method, path, Some(body));
+        let sent = self.api.request(forge, self.host, method, path, body);
         sent.await.map(drop)
     }
 
