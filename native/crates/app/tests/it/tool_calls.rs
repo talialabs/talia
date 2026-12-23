@@ -28,9 +28,10 @@ fn a_call_of_the_servers_own_tools_is_said_in_words() {
         .filter(|words| words.contains("t3-code") || words.contains("T3"));
     assert_eq!(said.collect::<Vec<_>>(), Vec::<&str>::new());
     // Opened, a row still shows what it was called with and what it answered.
+    let words = Some("Scheduled a task");
     let row = { elements.iter() }
-        .find(|one| one.path.ends_with("/schedule/work") || one.path.ends_with("schedule/work"))
-        .map(|one| one.path.to_string());
+        .find(|one| one.label.as_deref() == words || one.text.as_deref() == words)
+        .map(|one| one.path.clone());
     runtime.click(&row.expect("the row of the schedule"));
     settle(&mut runtime);
     assert!(shows(&runtime, "say: Lamp checked."));
