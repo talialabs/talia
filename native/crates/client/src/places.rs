@@ -20,6 +20,7 @@ use crate::pull_list::Entry;
 
 pub use search::skills as ranked_skills;
 pub use trigger::{Kind, Trigger, detect};
+pub(crate) use trigger::{is_currency, is_script_punctuation};
 
 /// How many files and folders one search asks for.
 const MOST_ENTRIES: u32 = 80;
