@@ -6,7 +6,7 @@ use talia_native::app::{App, PaneId};
 use talia_native_client::Action;
 
 use crate::threads::choose;
-use crate::window::{actions, main_of};
+use crate::window::{actions, main_of, stops_of};
 use crate::{scene, settle};
 
 fn key(runtime: &mut Runtime<App>, key: Key, alt: bool, shift: bool) {
@@ -160,11 +160,7 @@ fn a_press_in_a_pane_gives_it_the_keyboard_and_still_does_its_work() {
     assert_ne!(main_of(&runtime).pane(), right);
     click(&mut runtime, right, "stop");
     assert_eq!(main_of(&runtime).pane(), right);
-    let last = actions(&runtime).iter().rev();
-    let stops: Vec<_> = last
-        .filter(|action| matches!(action, Action::Stop { thread } if thread == "t3"))
-        .collect();
-    assert_eq!(stops.len(), 1);
+    assert_eq!(stops_of(&runtime, "t3").len(), 1);
 }
 
 #[test]
