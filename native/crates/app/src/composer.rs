@@ -2,7 +2,8 @@
 //! unless there is something to send.
 
 use rune::{
-    El, TextDecoration, FileDialogOptions, Icon, Key, KeyEvent, PointerPress, Tx, col, el, icon, row, text,
+    El, FileDialogOptions, Icon, Key, KeyEvent, PointerPress, TextDecoration, Tx, col, el, icon,
+    row, text,
 };
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
@@ -21,8 +22,8 @@ use crate::field::Menu;
 use crate::look::{COLUMN_PAD, Look, TINY};
 use crate::sidebar::ThreadDrag;
 use crate::{
-    ask, attachments, choose, dictation_view, icons, keys, limits, mentions, pasted_view,
-    queue_view, surfaces,
+    ask, attachments, choose, dictation_view, drag_view, icons, keys, limits, mentions,
+    pasted_view, queue_view, surfaces,
 };
 
 pub const FIELD: &str = "message";
@@ -120,8 +121,6 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     });
     // The card has the branches' list while it is there.
     let elsewhere = details && main.menu() == Some(Menu::Branch);
-    // Whose field a dropped thread goes into.
-    let into = main.thread_id().map(str::to_owned);
     let written = col()
         .radius(18.0)
         .fill(look.raised)
@@ -182,7 +181,9 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .pr(COLUMN_PAD + 8.0)
         .pb(18.0)
         .pt(6.0)
-        .child(
+        .child(drag_view::field(
+            look,
+            main,
             col()
                 .key("composer")
                 .w_full()
@@ -196,7 +197,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                     }
                 })
                 .on_payload_drop_as(move |app: &mut App, row: &ThreadDrag, _, _: &mut Tx| {
-                    app.drop_on_message(row, into.as_deref());
+                    app.drop_on_message(row, pane);
                 })
                 .child(written)
                 .child(
@@ -210,7 +211,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 )
                 .children(main.suggestions().map(|shown| mentions::view(look, &shown)))
                 .on_key(choose::key),
-        )
+        ))
 }
 
 /// The field's text or caret changed.
@@ -219,8 +220,12 @@ fn typed(app: &mut App, _: &mut Tx) {
     let paired: Vec<(String, String)> = (app.machines.known.iter())
         .map(|one| (one.environment_id.clone(), one.label.clone()))
         .collect();
+    let elsewhere = (app.machines.every_parked_by_id())
+        .map(|(id, other)| (id.to_owned(), other.view.shell.threads.clone()))
+        .collect();
     if let Some(main) = app.main_mut() {
         main.places.mentions.paired = paired;
+        main.places.mentions.elsewhere = elsewhere;
         // Only the person's own keys and pointer come here: what the app writes does not.
         main.touched_field();
         main.chips_for_links();
@@ -373,7 +378,8 @@ fn takes_text(main: &Main) -> bool {
 fn action(look: &Look, main: &Main, now: Millis) -> El {
     // While a question is asked, its own buttons answer; the round one still stops the turn.
     let editing = main.editing_queued().is_some();
-    let attached = !editing && (!main.pictures().is_empty() || !main.files().is_empty());
+    let coming = main.thread_id().is_some_and(|id| main.is_awaited(id));
+    let attached = !editing && (!main.pictures().is_empty() || !main.files().is_empty() || coming);
     let has_text = !main.draft.text.trim().is_empty() || attached;
     let connected = matches!(main.view.connection, Connection::Connected { .. });
     if main.is_running() && connected && !has_text && !editing {
@@ -403,9 +409,9 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     // Into the turn that runs, or behind it: the "Follow-up behavior".
     let queues = main.follow_up_queues(false);
     // While the history is offered for compaction, Send does that first.
-    let offer = main.compaction_offer().filter(|offer| {
-        !editing && resume::compacts_first(offer.keep, main.draft_words().trim())
-    });
+    let offer = main
+        .compaction_offer()
+        .filter(|offer| !editing && resume::compacts_first(offer.keep, main.draft_words().trim()));
     let (name, sign) = if editing {
         ("Update queued message", &icons::CHECK)
     } else if offer.is_some() {
@@ -475,9 +481,7 @@ fn compaction(look: &Look, main: &Main) -> Option<El> {
         row()
             .key("compact-first")
             .role("button")
-            .label(format!(
-                "Compact {tokens} tokens of history before sending"
-            ))
+            .label(format!("Compact {tokens} tokens of history before sending"))
             .checked(!offer.keep)
             .help(format!("Compact {tokens} tokens\n{next}\n{press}"))
             .h(32.0)

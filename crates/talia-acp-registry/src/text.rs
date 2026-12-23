@@ -2,6 +2,7 @@
 //! agent (`textGeneration.ts`): a hidden session of its own in an empty folder,
 //! which is allowed nothing and never signs in.
 
+use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -17,6 +18,7 @@ use talia_kernel::{TextGenerator, TextQuestion};
 use talia_prims::{Clock, clock};
 
 use crate::agents::Shared;
+use crate::devin;
 use crate::flavor::DRIVER;
 use crate::launch;
 use crate::settings::Instance;
@@ -25,6 +27,7 @@ use crate::settings::Instance;
 const TIMEOUT: Duration = Duration::from_secs(3 * 60);
 const DELETE: Duration = Duration::from_secs(5);
 const FAILED: &str = "The ACP text generation request failed.";
+const UNASKED: &str = "Devin would run commands without asking when it is started like this, so it writes no texts here. Choose another agent for text generation.";
 
 /// Writes with whichever agent a question names.
 pub struct Writer {
@@ -115,6 +118,14 @@ impl Writer {
         let command = launch::start(&self.agents, &instance, folder.path(), Vec::new())
             .await
             .map_err(|error| failed(&error))?;
+        // Devin runs its commands itself unless its client offers to, and asks
+        // nobody. So it is offered, and then every command is refused
+        // (`request` above). Upstream does not offer it here.
+        let program = command.program.clone();
+        let link = tokio::task::spawn_blocking(move || devin::is_link(Path::new(&program)));
+        let is_devin = devin::is_started(&instance)
+            || devin::is_command(&command.program, &command.args)
+            || link.await.unwrap_or(true);
         let method = &instance.auth_method_id;
         let cwd = folder.path().display().to_string();
         let launch = Launch {
@@ -124,7 +135,7 @@ impl Writer {
                 "auth": {"terminal": false},
                 "elicitation": {"url": {}},
                 "fs": {"readTextFile": false, "writeTextFile": false},
-                "terminal": false,
+                "terminal": is_devin,
             }),
             auth_method: (!method.is_empty()).then(|| method.clone()),
             authenticate_eagerly: false,
@@ -138,6 +149,11 @@ impl Writer {
         let runtime = Runtime::start(&*self.spawner, launch, Arc::clone(&self.clock), listener)
             .await
             .map_err(|error| failed(&error))?;
+        let unoffered = !is_devin && devin::greets(&runtime.initialized());
+        if unoffered || (is_devin && runtime.is_v2()) {
+            runtime.kill();
+            return Err(UNASKED.to_owned());
+        }
         let session = runtime
             .open_unsigned()
             .await

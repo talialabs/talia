@@ -70,6 +70,19 @@ impl Own {
         }
     }
 
+    /// One with a name and options a person gave it. No name is the id itself.
+    pub(crate) fn defined(slug: &str, name: &str, capabilities: Option<Value>) -> Self {
+        Self {
+            slug: slug.to_owned(),
+            name: if name.is_empty() { slug } else { name }.to_owned(),
+            capabilities,
+        }
+    }
+
+    pub(crate) fn capabilities(&self) -> &Value {
+        self.capabilities.as_ref().unwrap_or(&Value::Null)
+    }
+
     /// The bare id, or what else there is to say about it (`toCustomModelSetting`).
     fn setting(&self) -> Value {
         let name = (self.name != self.slug).then_some(&self.name);
@@ -146,7 +159,7 @@ pub struct Model {
 }
 
 impl Model {
-    fn read(model: &Value) -> Option<Self> {
+    pub(crate) fn read(model: &Value) -> Option<Self> {
         let slug = model["slug"].as_str()?;
         Some(Self {
             slug: slug.to_owned(),
@@ -156,7 +169,7 @@ impl Model {
         })
     }
 
-    fn descriptors(&self) -> impl Iterator<Item = &Value> {
+    pub(crate) fn descriptors(&self) -> impl Iterator<Item = &Value> {
         let all = self.capabilities["optionDescriptors"].as_array();
         all.into_iter().flatten()
     }

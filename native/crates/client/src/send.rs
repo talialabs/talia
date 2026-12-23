@@ -142,8 +142,7 @@ impl Sending {
         }
         if self.message.compact_first && !self.compacted {
             self.step = Step::Compact;
-            let mut payload =
-                commands::message(id, &self.thread, compact::COMMAND, Delivery::Auto);
+            let mut payload = commands::message(id, &self.thread, compact::COMMAND, Delivery::Auto);
             payload["idleCompaction"] = "onReturn".into();
             if let Some(model) = &self.message.model {
                 payload["modelSelection"] = model.clone();

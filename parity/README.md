@@ -141,6 +141,9 @@ A scenario with `codex: true` gets `fake-codex/codex.mjs` as its `codex`, and
 `STEER`, `ASK`, `QUESTION`, `FAIL` and `WAIT`. What the server asked Codex is
 compared too.
 
+Where upstream writes a ref of the project only if it is quick enough, the
+scenario names how the ref's name ends, with the reason, in `racingRefs`.
+
 Where two writers of the server store events at the same time, no wait helps.
 Such a scenario names the event types and the reason in `racing`; their place
 among the other events is then not compared (`lib/run/racing.mjs`), everything

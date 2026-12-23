@@ -115,7 +115,9 @@ impl Main {
         if !dismissed {
             return;
         }
-        let instance = self.selection().map(|selection| selection.instance_id.clone());
+        let instance = self
+            .selection()
+            .map(|selection| selection.instance_id.clone());
         let Some(instance) = instance.filter(|instance| !self.never_offered(instance)) else {
             return;
         };

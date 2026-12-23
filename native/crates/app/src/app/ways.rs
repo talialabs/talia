@@ -1,8 +1,8 @@
 //! The other ways a message leaves the field: once its files are up, with a step to another thread
 //! after it, and aside, to be taken up in any thread.
 
-use talia_native_client::turns::resume;
 use std::collections::HashSet;
+use talia_native_client::turns::resume;
 
 use rune::Tx;
 use serde_json::json;
@@ -102,12 +102,35 @@ impl Main {
             queue,
             then,
             message: self.written_for(thread),
-            compacts: self
-                .compaction_offer()
-                .is_some_and(|offer| !offer.keep),
+            compacts: self.compaction_offer().is_some_and(|offer| !offer.keep),
         };
         self.cancel_held(thread);
         self.ways.held.push(held);
+    }
+
+    /// A picture that was being made ready is part of the message that waits for it.
+    pub(super) fn held_gets(&mut self, thread: &str, picture: &Picture) {
+        for held in &mut self.ways.held {
+            if held.thread == thread {
+                held.message.pictures.push(picture.clone());
+            }
+        }
+    }
+
+    /// The same for a file that was not there yet when the message was sent off.
+    pub(super) fn held_gets_file(&mut self, thread: &str, tag: u64) {
+        for held in &mut self.ways.held {
+            if held.thread == thread {
+                held.message.files.push(tag);
+            }
+        }
+    }
+
+    /// Something of the thread's message is not in it yet: a picture that is made ready, or
+    /// another server's thread that is being read.
+    #[must_use]
+    pub fn is_awaited(&self, thread: &str) -> bool {
+        self.pictures_coming(thread) + self.files_coming(thread) > 0
     }
 
     pub(super) fn cancel_held(&mut self, thread: &str) {
@@ -166,7 +189,11 @@ impl Main {
             return true;
         }
         let attached = self.attached_files().get(&thread);
-        match ways::files(attached.map_or(&[], Vec::as_slice)) {
+        let state = match ways::files(attached.map_or(&[], Vec::as_slice)) {
+            Files::Up if self.is_awaited(&thread) => Files::Going,
+            state => state,
+        };
+        match state {
             Files::Going => {
                 self.ways.held.push(held);
                 return false;
@@ -428,7 +455,11 @@ impl Main {
             return false;
         }
         let text = self.draft_words();
-        if text.trim().is_empty() && self.pictures().is_empty() && self.files().is_empty() {
+        if text.trim().is_empty()
+            && self.pictures().is_empty()
+            && self.files().is_empty()
+            && !self.is_awaited(&thread)
+        {
             match self.stashed() {
                 [only] => {
                     let id = only.thread.clone();
@@ -444,7 +475,11 @@ impl Main {
             self.notify(Notice::error(why));
             return true;
         }
-        match ways::files(self.files()) {
+        let state = match ways::files(self.files()) {
+            Files::Up if self.is_awaited(&thread) => Files::Going,
+            state => state,
+        };
+        match state {
             Files::Up => {}
             Files::Going => {
                 self.notify(Notice::error(

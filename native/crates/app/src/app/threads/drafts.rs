@@ -207,6 +207,7 @@ impl Main {
         let words = self.own_words(thread);
         // The field is emptied before the pane goes, so that nothing puts the words back.
         self.set_own_words(thread, "");
+        self.forget_coming(thread);
         let pictures = self.field.take(thread);
         let files = self.take_files(thread);
         let comments = self.take_line_comments(thread, &words);

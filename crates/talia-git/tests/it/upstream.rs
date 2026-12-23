@@ -32,14 +32,34 @@ fn lines(value: &Value) -> Vec<&str> {
 }
 
 pub(crate) fn sh(env: &Env, cwd: &Path, script: &str) -> String {
-    let output = Command::new("sh")
-        .args(["-c", script])
+    // The scripts are a Linux machine's: its `sh` is dash, and its `sed` and
+    // `touch` are GNU's.
+    let (shell, script) = if cfg!(target_os = "macos") {
+        let script = script
+            .replace("sed -i ", "sed -i '' ")
+            .replace("touch -d @1700000000 ", "touch -d 2023-11-14T22:13:20Z ")
+            .replace("touch -d '2001-01-01' ", "touch -d 2001-01-01T00:00:00Z ");
+        ("/bin/dash", script)
+    } else {
+        ("sh", script.to_owned())
+    };
+    let output = Command::new(shell)
+        .args(["-c", &script])
         .current_dir(cwd)
         .env_clear()
         .envs(env)
         .output()
         .unwrap();
     String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+/// GNU's `sha256sum` writes a name that holds a backslash otherwise than a
+/// Mac's does, so a snapshot's line of that file is left out there.
+fn without_escaped_sum(answer: &mut Value) {
+    if let Some(said) = answer["ok"].as_str() {
+        let kept = said.lines().filter(|line| !line.contains("  ./back\\"));
+        answer["ok"] = Value::from(kept.collect::<Vec<_>>().join("\n"));
+    }
 }
 
 fn text(input: &Value, key: &str) -> Option<String> {
@@ -341,8 +361,13 @@ async fn run_case(name: &str) {
                 "error": { "tag": error.tag(), "message": error.to_string() },
             }),
         };
-        let actual: Value = serde_json::from_str(&made.normalize(&actual.to_string())).unwrap();
-        let expected = answers.next().unwrap();
+        let mut actual: Value = serde_json::from_str(&made.normalize(&actual.to_string())).unwrap();
+        let mut expected = answers.next().unwrap().clone();
+        if cfg!(target_os = "macos") {
+            without_escaped_sum(&mut actual);
+            without_escaped_sum(&mut expected);
+        }
+        let expected = &expected;
         // Compared line by line, so a failure shows where two outputs part.
         if let (Some(ours), Some(theirs)) = (actual["ok"].as_str(), expected["ok"].as_str()) {
             assert_eq!(
