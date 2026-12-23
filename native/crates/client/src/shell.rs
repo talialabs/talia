@@ -1,9 +1,11 @@
 //! The list of threads: upstream's `state/shellReducer.ts`, and the rows of the sidebar.
 
+pub mod across;
 mod asking;
 
 pub use self::asking::Asking;
 
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -162,6 +164,8 @@ pub struct ThreadRow {
     pub pulls: Arc<Vec<crate::thread_pulls::Link>>,
     /// Listed first, apart from how it is doing.
     pub pinned: bool,
+    /// The server and the thread it goes on as, once it has been handed over (`across.rs`).
+    pub moved_to: Option<(String, String)>,
     /// What the thread's row says still runs. None while a run is live, when the row leaves it
     /// out: then [`crate::background::Work::derive`] says.
     pub background: Option<Arc<[Task]>>,
@@ -229,6 +233,7 @@ impl ThreadRow {
             pull: None,
             pulls: Arc::default(),
             pinned: false,
+            moved_to: None,
             background: None,
             settled: false,
             retitling: false,
@@ -355,14 +360,25 @@ fn due(row: &ThreadRow, now: Millis) -> bool {
 
 /// Sections in their order; the pinned first, except among the snoozed, which wake in turn.
 fn sort(threads: &mut [Arc<ThreadRow>]) {
-    threads.sort_unstable_by(|a, b| {
-        let place = |row: &ThreadRow| {
-            let pinned = row.pinned && row.section != Section::Snoozed;
-            let pin = row.pin_key.clone().filter(|_| pinned);
-            (row.section, !pinned, pin.is_none(), pin)
-        };
-        (place(a), b.order, &a.id).cmp(&(place(b), a.order, &b.id))
-    });
+    threads.sort_unstable_by(|a, b| before(a, b));
+}
+
+/// Which of two rows the list has first, of one server or of two.
+fn before(a: &ThreadRow, b: &ThreadRow) -> Ordering {
+    fn place(row: &ThreadRow) -> (Section, bool, bool, Option<&String>) {
+        let pinned = row.pinned && row.section != Section::Snoozed;
+        let pin = row.pin_key.as_ref().filter(|_| pinned);
+        (row.section, !pinned, pin.is_none(), pin)
+    }
+    (place(a), b.order, &a.id).cmp(&(place(b), a.order, &b.id))
+}
+
+fn moved_to(thread: &Thread) -> Option<(String, String)> {
+    let handoff = thread
+        .handoff
+        .as_ref()
+        .filter(|it| it.state == "departed")?;
+    Some((handoff.environment_id.clone(), handoff.thread_id.clone()?))
 }
 
 /// The times of a thread as the server writes them, for telling it that they were seen.
@@ -595,6 +611,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         facts,
         glance,
         pinned,
+        moved_to: moved_to(thread),
         background: (thread.active_run_id.is_none() && thread.status != "queued")
             .then(|| background::roster(&thread.pending_background_tasks).into()),
         settled: thread.settled_override.as_deref() == Some("settled"),

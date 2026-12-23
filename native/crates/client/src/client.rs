@@ -435,6 +435,10 @@ enum Origin {
     Terminal {
         terminal: String,
     },
+    /// The command that was typed into it.
+    Typed {
+        terminal: String,
+    },
     /// The diff of a folder's branch against its base.
     Diff {
         cwd: String,
