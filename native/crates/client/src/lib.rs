@@ -191,6 +191,7 @@ pub mod thread_file;
 pub mod thread_groups;
 pub mod thread_menu;
 pub mod thread_pulls;
+mod thread_title;
 pub mod threads;
 pub mod tidy;
 pub mod time;
