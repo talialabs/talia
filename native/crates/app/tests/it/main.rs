@@ -80,6 +80,7 @@ mod pasted;
 mod pdf;
 mod places;
 mod preferences;
+mod proactive;
 mod project_setup;
 mod provider_models;
 mod providers;

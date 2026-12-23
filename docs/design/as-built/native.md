@@ -2181,17 +2181,30 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   archiving and unpinning: no row, not built.
 - Chat: rich text (51), image resizing, side chats' place (64), opening at your last message,
   tool calls in chat, screen reader announcements and window title (58).
-- Diffs: opening panels by itself, pull requests opened here.
 - Threads: project defaults (73).
 - Appearance but light/dark and word wrap: 55; thread details: 65.
 - Providers, also compact idle threads and usage providers: 72. Source control, all rows: 74. Access, all rows: 75. Secrets: 76.
   Worktree submodules, background activity, diagnostics, telemetry export: 77.
 - Maintenance: agent feedback, git fetch interval: no row, not built.
 - Browser but the agents' access: profiles, defaults, recording, link target (the browser's own
-  settings); Devices, the whole page; Layout; SnapShots: no row, not built.
+  settings); Devices, the whole page; SnapShots: no row, not built.
 - Labs: only workflows, MCP gateway and guest links have something here to switch.
 - About: update track, `t3` command, mobile app, welcome page, privacy policy, licenses.
 - Connections: local and remote environments, load balancing, pull request sharing (78).
+
+## Settings, Layout and Diffs
+
+- Layout is the pane layout page: where a terminal and the other surfaces open and at which size,
+  drawn as a picture that is edited (`client/src/layout_template.rs`, whose edits are replayed
+  from the web app's, `tests/upstream/layout-template.mjs`; `client/src/layout_prefs.rs`;
+  `app/src/layout_editor_view.rs`, `app/src/app/layout_page.rs`). All of it is this device's.
+  Not drawn: "When it doesn't fit" and the three-finger swipe, as there is nothing to scroll. The
+  undo list is lost when the page is left, as in the web app.
+- Diffs has "Open subagents, pull requests, and changes panels proactively"
+  (`client/src/proactive.rs`, `app/src/app/proactive.rs`). What has been offered is remembered
+  while the app runs; the web app keeps it in the browser, so after a restart here a link that
+  was closed may open again once. Not ported: a pull request panel following the thread's link
+  when that changes, which the web app does also with the switch off.
 
 ## Settings: Worktrees, Maintenance and Diagnostics (`upkeep`)
 

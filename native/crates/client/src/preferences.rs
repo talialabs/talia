@@ -96,6 +96,7 @@ pub const BUILT: &[&str] = &[
     "default-diff-file-state",
     "diff-color-scheme",
     "pull-request-links-open-in-app",
+    "proactive-panels",
     // Browser
     "browser-link-target",
     // Worktrees and Maintenance
@@ -891,6 +892,19 @@ pub const TABLE: &[Setting] = &[
         about: "Share a thread with a guest who watches it live in a browser and sends messages you approve. The server needs its public tunnel for this (`talia tunnel setup`).",
         label: "Guest links",
         reset: "Reset guest links to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "proactive-panels",
+        page: "diffs",
+        section: "Pull requests",
+        key: crate::proactive::KEY,
+        held: Held::Device,
+        about: "Open active subagents and linked pull requests first. Otherwise, open Changes for edits to at least 3 files or 50 lines.",
+        label: "Open subagents, pull requests, and changes panels proactively",
+        reset: "Reset proactive panels to default",
         control: Control::Switch,
         default: Val::Bool(false),
         with: None,

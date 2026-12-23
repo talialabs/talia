@@ -691,3 +691,89 @@ impl Template {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::Value;
+
+    use super::*;
+
+    fn read<T: serde::de::DeserializeOwned>(value: &Value) -> T {
+        serde_json::from_value(value.clone()).expect("a recorded value")
+    }
+
+    fn edit(template: &Template, name: &str, args: &[Value]) -> Template {
+        let at = |index: usize| usize::try_from(args[index].as_u64().expect("an index")).unwrap_or(0);
+        let share = |index: usize| args[index].as_f64().expect("a share");
+        let side = |name: &str| match name {
+            "left" => Direction::Left,
+            "right" => Direction::Right,
+            "up" => Direction::Up,
+            _ => Direction::Down,
+        };
+        let edge = |name: &str| match name {
+            "left" => Side::Left,
+            "right" => Side::Right,
+            _ => Side::Bottom,
+        };
+        let word = |index: usize| args[index].as_str().expect("a word");
+        match name {
+            "split" => template.split(read(&args[0]), side(word(1)), read(&args[2]), share(3)),
+            "extend" => template.extend(edge(word(0)), read(&args[1])),
+            "remove" => template.remove(read(&args[0])),
+            "kind" => template.with_kind(read(&args[0]), read(&args[1])),
+            "span" => template.with_span(read(&args[0]), read(&args[1])),
+            "divider" => template.resize_pane_divider(at(0), at(1), share(2)),
+            "columns" => template.resize_column_divider(at(0), share(1)),
+            "share" => template.with_share(read(&args[0]), share(1)),
+            other => panic!("no edit {other}"),
+        }
+    }
+
+    #[test]
+    fn the_edits_of_the_panes_are_the_web_apps() {
+        let walks: Vec<Vec<Value>> =
+            serde_json::from_str(include_str!("../tests/upstream/expected/layout-template.json"))
+                .expect("the recording");
+        for (walk, steps) in walks.iter().enumerate() {
+            let mut template = Template::default();
+            for (step, one) in steps.iter().enumerate() {
+                let name = one["edit"].as_str().expect("an edit");
+                let args = one["args"].as_array().expect("its arguments");
+                template = edit(&template, name, args);
+                let wanted: Template = read(&one["template"]);
+                let here = format!("walk {walk}, step {step}: {name} {args:?}");
+                assert_eq!(template, wanted, "{here}");
+                let (panel, terminal) = template.companion_shares();
+                for (share, key) in [(terminal, "terminal"), (panel, "panel")] {
+                    let wanted = one["shares"].get(key).and_then(Value::as_f64);
+                    assert_eq!(share.is_some(), wanted.is_some(), "{key}: {here}");
+                    let off = share.unwrap_or_default() - wanted.unwrap_or_default();
+                    assert!(off.abs() < 1e-9, "{key}: {here}");
+                }
+                let columns = template.columns.iter().enumerate();
+                let paths: Vec<Path> = columns
+                    .flat_map(|(column, one)| {
+                        (0..one.panes.len()).map(move |pane| Path { column, pane })
+                    })
+                    .collect();
+                let recorded = one["panes"].as_array().expect("its panes");
+                assert_eq!(paths.len(), recorded.len(), "{here}");
+                for (path, wanted) in paths.zip(recorded) {
+                    assert_eq!(template.is_only_chat(path), wanted["onlyChat"] == true, "{here}");
+                    assert_eq!(template.can_span(path), wanted["spans"] == true, "{here}");
+                    let measure = template.measure(path).map(|(axis, share)| {
+                        let axis = match axis {
+                            Axis::Height => "height",
+                            Axis::Width => "width",
+                        };
+                        (axis, share)
+                    });
+                    let wanted = &wanted["measure"];
+                    let wanted = wanted["axis"].as_str().zip(wanted["share"].as_f64());
+                    assert_eq!(measure, wanted, "{here}");
+                }
+            }
+        }
+    }
+}

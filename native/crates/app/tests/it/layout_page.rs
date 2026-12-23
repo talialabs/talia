@@ -9,7 +9,7 @@ use talia_native_client::Store;
 use talia_native_client::layout_prefs::{
     NewTabPosition, OpensOn, SidePanePlacement, TerminalPlacement,
 };
-use talia_native_client::layout_template::{Path as PanePath, Template};
+use talia_native_client::layout_template::{PaneKind, Path as PanePath, Template};
 use talia_native_testing::Home;
 
 use crate::window::main_of;
@@ -220,4 +220,62 @@ fn a_drawn_size_is_the_size_and_forgets_what_was_dragged() {
     assert_eq!(main_of(&runtime).layout_prefs().template, half);
     command(&mut runtime, 'j', false);
     assert!(close_to(columns(&runtime)[0][1], 0.5), "{:?}", columns(&runtime));
+}
+
+/// The panes as they are drawn: by column, each with its kind.
+fn drawn(runtime: &Runtime<App>) -> Vec<Vec<PaneKind>> {
+    let template = main_of(runtime).layout_prefs().template;
+    let columns = template.columns.iter();
+    columns
+        .map(|column| column.panes.iter().map(|pane| pane.kind).collect())
+        .collect()
+}
+
+#[test]
+fn the_picture_of_the_panes_is_edited_taken_back_and_kept() {
+    use PaneKind::{Chat, Diff, Files, Terminal};
+    let home = Home::new();
+    let folder = home.path();
+    let mut runtime = kept(folder);
+    page(&mut runtime);
+    assert_eq!(drawn(&runtime), [vec![Chat, Terminal]]);
+
+    // A chip pressed adds its pane on the right.
+    click(&mut runtime, "layout-chip-diff");
+    assert_eq!(drawn(&runtime), [vec![Chat, Terminal], vec![Diff]]);
+    // A pane is chosen and made another kind, then split.
+    click(&mut runtime, "layout-pane-1-0");
+    click(&mut runtime, "layout-kind-files");
+    assert_eq!(drawn(&runtime), [vec![Chat, Terminal], vec![Files]]);
+    click(&mut runtime, "layout-split-down");
+    assert_eq!(drawn(&runtime), [vec![Chat, Terminal], vec![Files, Files]]);
+
+    // The line between two panes moves with the arrow keys.
+    let first = size_of(PanePath { column: 0, pane: 0 });
+    let before = first(&runtime);
+    runtime.update(|app, _| app.main_mut().expect("main").nudge_divider(0, -0.05));
+    settle(&mut runtime);
+    assert!(first(&runtime) < before);
+    click(&mut runtime, "layout-undo");
+    assert!((first(&runtime) - before).abs() < 0.001);
+
+    // It is there at the next start.
+    drop(runtime);
+    let mut runtime = kept(folder);
+    assert_eq!(drawn(&runtime), [vec![Chat, Terminal], vec![Files, Files]]);
+    page(&mut runtime);
+    click(&mut runtime, "layout-pane-1-1");
+    click(&mut runtime, "layout-remove");
+    assert_eq!(drawn(&runtime), [vec![Chat, Terminal], vec![Files]]);
+    click(&mut runtime, "layout-reset");
+    assert_eq!(drawn(&runtime), [vec![Chat, Terminal]]);
+    assert_eq!(main_of(&runtime).layout_prefs().template, Template::default());
+}
+
+/// The share of a pane in its column.
+fn size_of(path: PanePath) -> impl Fn(&Runtime<App>) -> f64 {
+    move |runtime| {
+        let template = main_of(runtime).layout_prefs().template;
+        template.pane(path).expect("the pane").size
+    }
 }

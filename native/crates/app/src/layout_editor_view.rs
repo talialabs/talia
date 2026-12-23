@@ -1,7 +1,7 @@
 //! "Your layout" of Settings › Layout (`LayoutEditor.tsx`): the picture of the panes, whose lines
 //! can be dragged, a menu on each pane, and kinds of pane to drag onto it.
 
-use rune::{Cursor, Drag, El, Icon, KeyEvent, Phase, Tx, col, el, icon, row, text};
+use rune::{Cursor, Drag, El, Icon, Key, KeyEvent, Phase, Tx, col, el, icon, row, text};
 use rune_kit::{
     Button, ButtonVariant, ControlSize, Placement, Popover, SegmentedControl, Slider,
 };
@@ -195,7 +195,7 @@ fn pane(look: &Look, main: &Main, slot: &PaneSlot, inner: (f64, f64)) -> El {
         .radius(6.0)
         .border(1.0, if selected { look.muted } else { look.line })
         .fill(look.panel)
-        .clip()
+        .clip_rounded(6.0)
         .role("button")
         .focusable(true)
         .label(format!("{name} pane"))
@@ -233,9 +233,9 @@ fn divider(look: &Look, at: usize, line: &Divider, inner: (f64, f64), dragged: b
         .radius(2.0)
         .fill(if dragged { look.text } else { look.faint });
     let (back, forward, name, cursor) = if level {
-        ("ArrowUp", "ArrowDown", "Resize panes", Cursor::ResizeRow)
+        (Key::Up, Key::Down, "Resize panes", Cursor::ResizeRow)
     } else {
-        ("ArrowLeft", "ArrowRight", "Resize columns", Cursor::ResizeColumn)
+        (Key::Left, Key::Right, "Resize columns", Cursor::ResizeColumn)
     };
     placed(strip)
         .key(format!("layout-divider-{at}"))
@@ -254,9 +254,9 @@ fn divider(look: &Look, at: usize, line: &Divider, inner: (f64, f64), dragged: b
             });
         })
         .on_key(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            let step = match event.key.as_str() {
-                key if key == forward => STEP,
-                key if key == back => -STEP,
+            let step = match &event.key {
+                key if *key == forward => STEP,
+                key if *key == back => -STEP,
                 _ => return false,
             };
             with(app, |main| main.nudge_divider(at, step));
@@ -583,7 +583,7 @@ fn menu(look: &Look, main: &Main, template: &Template, path: Path, layer: &mut V
         .open(true)
         .on_close(|app: &mut App| with(app, |main| main.choose_template_pane(None)))
         .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            let gone = matches!(event.key.as_str(), "Backspace" | "Delete");
+            let gone = matches!(event.key, Key::Backspace | Key::Delete);
             if gone {
                 with(app, Main::remove_template_pane);
             }
