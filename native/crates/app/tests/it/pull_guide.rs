@@ -191,6 +191,8 @@ fn the_stops_quote_the_code_and_are_walked_to_the_review() {
     assert!(says(&runtime, "Stop 2 of 2"));
     assert!(says(&runtime, "1 of 2 read"));
     assert!(says(&runtime, "added line 1: # The keeper"));
+    assert!(says(&runtime, "added line 2: The lamp keeps its state."));
+    assert!(!says(&runtime, "added line 2:   private on = this.read();"));
     reach(&mut runtime, "pull-stop-back");
     assert!(says(&runtime, "Stop 1 of 2"));
     typed(&mut runtime, "j");
@@ -202,6 +204,33 @@ fn the_stops_quote_the_code_and_are_walked_to_the_review() {
     assert_eq!(main_of(&runtime).pull_tab(), Tab::Summary);
     reach(&mut runtime, "pull-tab-guide");
     assert!(says(&runtime, "2 of 2 read"));
+}
+
+#[test]
+fn a_file_no_excerpt_shows_unfolds_to_its_diff_and_takes_a_comment() {
+    const LINE: &str = "added line 3: test(\"the lamp remembers\", () => new Lamp().remember());";
+    let mut runtime = timed("pull-guide");
+    assert!(says(&runtime, "Also in this stop"));
+    assert!(says(&runtime, "One new test."));
+    assert!(says(&runtime, "+1"));
+    assert!(!says(&runtime, LINE));
+    reach(&mut runtime, "pull-also:0");
+    assert_eq!(main_of(&runtime).pull_tab(), Tab::Guide);
+    assert!(says(&runtime, LINE));
+    choose(&mut runtime, LINE);
+    write(&mut runtime, "why");
+    reach(&mut runtime, "pull-guide-add");
+    assert_eq!(
+        waiting(&runtime),
+        [("src/lamp.test.ts:3".to_owned(), "why".to_owned())]
+    );
+    assert!(says(&runtime, "Pending"));
+    reach(&mut runtime, "pull-also:0");
+    assert!(!says(&runtime, LINE));
+    assert!(!says(&runtime, "Pending"));
+    // Unfolded again, with the waiting comment under its line.
+    reach(&mut runtime, "pull-also:0");
+    assert!(says(&runtime, "Pending"));
 }
 
 #[test]
@@ -290,8 +319,13 @@ fn choose(runtime: &mut Runtime<App>, line: &str) {
         .find(|one| one.accessible_name.as_deref() == Some(line))
         .and_then(|one| one.key)
         .unwrap_or_else(|| panic!("no line {line}"));
+    // Two diffs of a stop have rows of the same keys: the line's own height, the gutter's place.
     let number = format!("{key}/gutter/nn");
-    let (x, y) = runtime.find(&number).expect("its number");
+    let (x, _) = runtime.find(&number).expect("its number");
+    let found = { runtime.elements().into_iter() }
+        .find(|one| one.accessible_name.as_deref() == Some(line))
+        .expect("the line");
+    let y = found.rect[1] + found.rect[3] / 2.0;
     runtime.pointer_move(x, y);
     runtime.pointer_down(x, y);
     runtime.pointer_up(x, y);
