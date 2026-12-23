@@ -121,6 +121,37 @@ async fn nothing_is_stopped_without_the_record_of_a_dead_server() {
     assert!(world.agent("a").await.unit.is_some());
 }
 
+/// The same, when the two servers have the runtime directory in common, as they
+/// do unless one of them was given another: the record there stays.
+#[tokio::test]
+async fn a_server_whose_data_folder_was_moved_is_still_known() {
+    let (world, slice) = with_leftovers();
+    let runtime = world.systemd.dir().join("run");
+    fs::create_dir(&runtime).unwrap();
+    world.in_runtime(&runtime).start().await;
+    // Its folder goes, with the record in it. The next server is another
+    // process, and finds nothing at that path.
+    fs::remove_dir_all(world.systemd.state_dir()).unwrap();
+    world.systemd.process(PID + 1, "S", 200).unwrap();
+    let second = world.in_runtime_as(&runtime, PID + 1);
+    second.start().await;
+    assert_eq!(world.ends(), Vec::<Vec<String>>::new());
+    // Nor does the one after the second: that the second is gone says nothing
+    // about the first.
+    fs::remove_dir_all(world.systemd.proc().join((PID + 1).to_string())).unwrap();
+    world.systemd.process(PID + 2, "S", 300).unwrap();
+    world.in_runtime_as(&runtime, PID + 2).start().await;
+    assert_eq!(world.ends(), Vec::<Vec<String>>::new());
+    // Once the first is gone too, what is left is nobody's.
+    fs::remove_dir_all(world.systemd.proc().join(PID.to_string())).unwrap();
+    fs::remove_dir_all(world.systemd.proc().join((PID + 2).to_string())).unwrap();
+    world.systemd.process(PID + 3, "S", 400).unwrap();
+    world.in_runtime_as(&runtime, PID + 3).start().await;
+    assert_eq!(world.ends(), stop_of(&slice));
+    let left = runtime.join("talia/agent-scopes").join(&slice);
+    assert_eq!(fs::read_dir(left).unwrap().count(), 1);
+}
+
 /// talia can start itself again in its own place, with the same process id.
 #[tokio::test]
 async fn an_earlier_run_of_this_process_is_not_another_server() {

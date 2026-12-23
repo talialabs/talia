@@ -6,6 +6,10 @@
 //! server leaves a record of itself, which only a later server removes, once it
 //! has seen that the process is gone. A record that cannot be judged counts as
 //! a server that is alive.
+//!
+//! Each record is also in the runtime directory of the user, in a folder named
+//! after the slice. That one stays when the state directory is moved away with
+//! its server running, so a server at the same path finds it.
 
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -114,7 +118,10 @@ fn ticks(proc: &Path, pid: u32) -> Option<u64> {
 pub(crate) struct Owners {
     pub proc: PathBuf,
     pub pid: u32,
+    /// The records in the state directory.
     pub folder: PathBuf,
+    /// The same records in the runtime directory, if there is one.
+    pub runtime: Option<PathBuf>,
 }
 
 /// The records of servers that are gone.
@@ -157,6 +164,10 @@ fn started(proc: &Path, pid: u32) -> io::Result<Option<String>> {
 }
 
 impl Owners {
+    fn folders(&self) -> impl Iterator<Item = &PathBuf> {
+        std::iter::once(&self.folder).chain(&self.runtime)
+    }
+
     fn me(&self) -> io::Result<Record> {
         let boot = std::fs::read_to_string(self.proc.join("sys/kernel/random/boot_id"))?;
         let own = started(&self.proc, self.pid)?;
@@ -174,15 +185,18 @@ impl Owners {
     /// Says that this server has the state directory. `id` names the record.
     pub fn claim(&self, id: &str) -> io::Result<()> {
         let record = talia_json::to_string(&self.me()?).map_err(io::Error::other)?;
-        std::fs::create_dir_all(&self.folder)?;
-        let path = self.folder.join(format!("{id}.json"));
-        let pending = path.with_extension("pending");
-        // On the disk before it has its name: an empty record after a crash of
-        // the machine would count as a living server for ever.
-        let mut file = std::fs::File::create(&pending)?;
-        file.write_all(record.as_bytes())?;
-        file.sync_all()?;
-        std::fs::rename(pending, path)
+        for folder in self.folders() {
+            std::fs::create_dir_all(folder)?;
+            let path = folder.join(format!("{id}.json"));
+            let pending = path.with_extension("pending");
+            // On the disk before it has its name: an empty record after a crash
+            // of the machine would count as a living server for ever.
+            let mut file = std::fs::File::create(&pending)?;
+            file.write_all(record.as_bytes())?;
+            file.sync_all()?;
+            std::fs::rename(pending, path)?;
+        }
+        Ok(())
     }
 
     /// Says that the agents of this server are in groups of their own, for
@@ -198,13 +212,18 @@ impl Owners {
     /// which says nothing about an earlier one. One under another name that says
     /// the same is of an earlier run of this process.
     pub fn earlier(&self, own: &str) -> Result<Gone, String> {
-        let own = self.folder.join(format!("{own}.json"));
+        let own = format!("{own}.json");
         let me = self.me().map_err(|error| error.to_string())?;
         let mut gone = Gone::default();
-        let files = std::fs::read_dir(&self.folder).map_err(|error| error.to_string())?;
-        for file in files {
-            let path = file.map_err(|error| error.to_string())?.path();
-            if path.extension().is_none_or(|it| it != "json") || path == own {
+        let mut files = Vec::new();
+        for folder in self.folders() {
+            for file in std::fs::read_dir(folder).map_err(|error| error.to_string())? {
+                files.push(file.map_err(|error| error.to_string())?.path());
+            }
+        }
+        for path in files {
+            let is_own = path.file_name().is_some_and(|name| name == own.as_str());
+            if path.extension().is_none_or(|it| it != "json") || is_own {
                 continue;
             }
             let doubt = |why: String| format!("{}: {why}", path.display());

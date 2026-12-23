@@ -1,9 +1,10 @@
 use std::cell::RefCell;
 use std::io;
+use std::path::Path;
 use std::sync::{Arc, Once};
 use std::time::Duration;
 
-use talia_agent_scope::scripted::Scripted;
+use talia_agent_scope::scripted::{PID, Scripted};
 use talia_agent_scope::{AgentScopes, Env, Launch, Launched};
 use talia_prims::clock::Sleep;
 use talia_prims::{Clock, ManualClock, SystemClock, SystemRandom, Uuids};
@@ -66,6 +67,20 @@ impl World {
         let shared: Arc<dyn Clock> = Arc::new(self.clock.clone());
         let uuids = Arc::new(Uuids::new(Arc::new(SystemRandom), Arc::clone(&shared)));
         let host = self.systemd.host(shared, uuids);
+        AgentScopes::on(move || host.clone())
+    }
+
+    /// A server with this runtime directory, one that there is.
+    pub fn in_runtime(&self, runtime: &Path) -> AgentScopes {
+        self.in_runtime_as(runtime, PID)
+    }
+
+    pub fn in_runtime_as(&self, runtime: &Path, pid: u32) -> AgentScopes {
+        let shared: Arc<dyn Clock> = Arc::new(self.clock.clone());
+        let uuids = Arc::new(Uuids::new(Arc::new(SystemRandom), Arc::clone(&shared)));
+        let mut host = self.systemd.host(shared, uuids);
+        host.pid = pid;
+        host.env.insert("XDG_RUNTIME_DIR".into(), runtime.into());
         AgentScopes::on(move || host.clone())
     }
 

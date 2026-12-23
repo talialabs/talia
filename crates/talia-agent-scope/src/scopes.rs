@@ -1,7 +1,7 @@
 //! The agents that run in scopes (`process/agentScope.ts`).
 
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
@@ -337,6 +337,9 @@ impl Scopes {
             proc: host.proc.clone(),
             pid: host.pid,
             folder: host.state_dir.join("agent-scopes"),
+            runtime: Some(Path::new(&runtime_dir))
+                .filter(|folder| folder.is_dir())
+                .map(|folder| folder.join("talia/agent-scopes").join(&self.owned)),
         };
         // Before anything runs in the slice that another server might stop.
         let own = host.uuids.v4();
