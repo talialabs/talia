@@ -64,6 +64,24 @@ five minutes (percent by sequence), whether it deletes or only reads, and at the
 end the rows and seconds. A short walk with nothing to delete says nothing.
 Events and receipts are not counted first, which took a walk of its own.
 
+Measured on a made-up home of 1.5 GB (689,000 events, 662,000 of them to go),
+release build without LTO, the database dropped from the file cache, a 16 core
+machine at a load of 16 to 33, while somebody sent a message, opened a thread of
+22 MB and listed, over and over. Middle and worst, in ms:
+
+| | without a pass | during the first pass |
+| --- | --- | --- |
+| send | 38 / 239 | 34 / 270 |
+| the turn after it | 219 / 845 | 234 / 1,470 |
+| open the thread | 2,015 / 5,866 | 2,428 / 5,162 |
+| list | 198 / 1,434 | 230 / 1,431 |
+
+The pass took 292 s, so about 35 minutes for 11 GB (computed, by the number of
+rows). The write-ahead log file grew to 83 MB with the pass and without. The
+longest copy of the rest of the log held the writer 272 ms, the median 19 ms. A
+walk over the same home once pruned, with 27,000 events left, took 3 s from disk
+and 0.3 s from the cache.
+
 ## Proof
 
 `upstream/record.mjs` runs `upstream/scenario.mjs` through upstream's sink and
