@@ -521,6 +521,10 @@ impl Real {
             runtime.find("open:terminal:").is_some()
         });
         runtime.click("open:terminal:");
+        // A press arranges the tabs; what a pane shows follows at the next look.
+        until(&mut runtime, "a terminal's tab", |runtime| {
+            shown_surface(runtime).is_some()
+        });
         let id = shown_surface(&runtime).expect("a terminal's tab");
         // The id has a random end until the server's list is there.
         assert!(id.starts_with("term-1"), "{id}");
