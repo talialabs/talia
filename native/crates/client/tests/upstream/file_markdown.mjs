@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 const WEB = "6deba9acf37ba113e87354f4cf8d6aadf0370c1e";
 const upstream = process.env.TALIA_UPSTREAM;
-const SHARED = ["markdownFrontmatter.ts", "markdownLinks.ts", "fileLinks.ts"];
+const SHARED = ["markdownFrontmatter.ts", "markdownLinks.ts", "fileLinks.ts", "markdownTaskEdits.ts"];
 
 const show = (path) =>
   execFileSync("git", ["-C", upstream, "show", `${WEB}:${path}`], { encoding: "utf8", maxBuffer: 1 << 24 });
@@ -19,6 +19,7 @@ const shared = (name) => import(join(upstream, "packages/shared/src", name));
 const { maskMarkdownFrontmatter } = await shared("markdownFrontmatter.ts");
 const { resolveMarkdownFileLinkTarget, classifyMarkdownImageSource } = await shared("markdownLinks.ts");
 const { resolvePathLinkTarget } = await shared("fileLinks.ts");
+const { setMarkdownTaskChecked } = await shared("markdownTaskEdits.ts");
 const { isWindowsAbsolutePath } = await shared("path.ts");
 
 const preview = show("apps/web/src/components/files/FileMarkdownPreview.tsx");
@@ -89,10 +90,21 @@ for (const file of FILES) {
     pictures.push({ file, src, path: source._tag === "WorkspaceFile" ? source.path : null });
   }
 }
+const TASKS = ["- [ ] a\n- [x] b\n", "- [X] é [ ]\r\n  1. [ ] nested", "> - [ ] quoted", "- [] no", "é- [ ]"];
+const tasks = [];
+for (const text of TASKS) {
+  for (let at = 0; at <= text.length; at++) {
+    for (const checked of [true, false]) {
+      const ticked = setMarkdownTaskChecked(text, at, checked);
+      if (ticked !== text || text[at] === "[") tasks.push({ text, at, checked, ticked });
+    }
+  }
+}
 const answers = {
   masked: TEXTS.map((text) => ({ text, masked: maskMarkdownFrontmatter(text) })),
   links,
   pictures,
+  tasks,
 };
 mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
 writeFileSync(new URL("expected/file_markdown.json", import.meta.url), `${JSON.stringify(answers, null, 1)}\n`);

@@ -10,7 +10,7 @@ use rune::{
 };
 use rune_kit::TextInput;
 use talia_native_client::glance::{self, Link, Mark, Shown};
-use talia_native_client::shell::{Section, ThreadRow};
+use talia_native_client::shell::{self, Section, ThreadRow};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::time::{Millis, age, working};
@@ -18,6 +18,7 @@ use talia_native_client::time::{Millis, age, working};
 use crate::app::glance::Marks;
 use crate::app::{App, Main, Screen};
 use crate::composer;
+use crate::drafts_view;
 use crate::environments;
 use crate::find_view;
 use crate::glance_view;
@@ -25,6 +26,7 @@ use crate::icons;
 use crate::keyboard_view;
 use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view;
+use crate::updates_view;
 
 pub const WIDTH: f32 = 256.0;
 /// The key of the field that renames a thread.
@@ -63,15 +65,29 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
             .collect()
     };
     let searching = !main.thread_query().is_empty();
-    let listed = these(&|row| row.section == Section::Active);
+    let shelved = main.device().on("sidebarWorkingShelfEnabled");
+    let listed = if shelved {
+        these(&|row| row.section == Section::Active)
+    } else {
+        let mut both = these(&|row| row.section == Section::Active).to_vec();
+        both.extend_from_slice(&these(&|row| row.section == Section::Working));
+        shell::without_shelf(both).into()
+    };
+    // What is written and not sent stands above the threads, and is not searched.
+    let drafts = if searching {
+        Vec::new()
+    } else {
+        main.listed_drafts()
+    };
     // Nothing runs, waits or is listed, and a settled thread says it only under a filter.
     let none = main.view.shell.loaded
+        && drafts.is_empty()
         && all.iter().all(|row| row.section == Section::Settled)
         && (all.is_empty() || !main.scoped_projects().is_empty());
     let list = if searching {
-        find_view::results(app, main, dark)
+        find_view::results(app, main, dark).key("found")
     } else if none {
-        find_view::no_threads(look, main)
+        find_view::no_threads(look, main).key("none")
     } else {
         cards("threads", listed, dark)
     };
@@ -83,6 +99,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
                 (Shelf::Settled, Section::Settled),
             ]
             .into_iter()
+            .filter(|(_, section)| shelved || *section != Section::Working)
             .filter_map(|(which, section)| {
                 let threads = these(&|row| row.section == section);
                 shelf(look, main, which, threads, dark)
@@ -108,9 +125,11 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
                 .scroll(ScrollSpec {
                     stick_bottom: false,
                 })
+                .children(drafts_view::rows(look, main, &drafts))
                 .child(list),
         )
         .children(shelves)
+        .children(updates_view::sidebar(look, main))
         .child(environments::switcher(app, main, dark).key("machines"))
         .child(pages_view::footer(look, main).key("footer"))
 }
@@ -292,6 +311,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                 // While the times are open from the row's clock, its buttons stay.
                 let held = { main.row_menu() }
                     .is_some_and(|(row, _, menu)| menu.only_times && row.id == thread.id);
+                let draft = main.unsent_mark(&thread.id);
                 let version = (
                     (
                         &thread.title,
@@ -307,7 +327,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         thread.section as u8,
                         thread.pinned,
                         (thread.settled, thread.retitling, snoozable, held),
-                        one_line,
+                        (one_line, draft),
                         chosen,
                         dark,
                     ),
@@ -320,10 +340,15 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                 };
                 let draw = |title: Option<El>| {
                     if one_line {
-                        col()
-                            .h(SLIM_PITCH)
-                            .py(2.0)
-                            .child(slim(look, thread, shown, &when, &marks, chosen, title))
+                        col().h(SLIM_PITCH).py(2.0).child(slim(
+                            look,
+                            thread,
+                            shown,
+                            &when,
+                            &marks,
+                            (chosen, draft),
+                            title,
+                        ))
                     } else {
                         col().h(PITCH).pt(4.0).child(card(
                             look,
@@ -335,7 +360,11 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                             app.now,
                             chosen,
                             title,
-                            Buttons { snoozable, held },
+                            Buttons {
+                                snoozable,
+                                held,
+                                draft,
+                            },
                         ))
                     }
                 };
@@ -439,10 +468,20 @@ fn set_shelf(app: &mut App, which: Shelf, open: bool) {
     }
 }
 
-fn surface(look: &Look, row: El, thread: &ThreadRow, shown: Shown, chosen: bool) -> El {
+fn surface(
+    look: &Look,
+    row: El,
+    thread: &ThreadRow,
+    shown: Shown,
+    chosen: bool,
+    draft: bool,
+) -> El {
     let id = thread.id.clone();
     let (fill, hover) = if chosen {
         (look.card, look.card)
+    } else if draft {
+        // Something of it is written and not sent.
+        (look.waiting.alpha(0.04), look.hover)
     } else {
         (look.card.alpha(0.0), look.hover)
     };
@@ -521,16 +560,16 @@ fn title_field(look: &Look, title: &TextEdit) -> El {
             }
             escape
         })
+        .on_blur(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.commit_rename();
+            }
+        })
         .build(&look.kit)
         .key(RENAME)
         .fill(look.panel)
         .radius(6.0)
         .grow(1.0)
-        .on_focus_change(|app: &mut App, focused, _: &mut Tx| {
-            if !focused && let Some(main) = app.main_mut() {
-                main.commit_rename();
-            }
-        })
 }
 
 /// What the buttons of a row depend on.
@@ -539,6 +578,8 @@ struct Buttons {
     snoozable: bool,
     /// They stay without the pointer.
     held: bool,
+    /// Something of the thread is not sent.
+    draft: bool,
 }
 
 #[expect(clippy::too_many_arguments, reason = "one card, drawn in one place")]
@@ -552,7 +593,11 @@ fn card(
     now: Millis,
     chosen: bool,
     field: Option<El>,
-    Buttons { snoozable, held }: Buttons,
+    Buttons {
+        snoozable,
+        held,
+        draft,
+    }: Buttons,
 ) -> El {
     // A title the user need not look at now is lighter (`shouldRecedeThreadListRow`).
     let receded = !chosen && shown.recedes;
@@ -608,7 +653,7 @@ fn card(
                 .w_full()
                 .h(20.0)
                 .justify_end()
-                .child(actions(look, thread, snoozable));
+                .child(actions(look, thread, snoozable, draft));
             if held {
                 buttons
             } else {
@@ -626,14 +671,20 @@ fn card(
         .py(8.0)
         .child(top)
         .child(
-            row().mt(4.0).h(20.0).items_center().child(match field {
-                Some(field) => field,
-                None => text(thread.title.as_str())
-                    .font(font)
-                    .color(ink)
-                    .grow(1.0)
-                    .truncate(),
-            }),
+            row()
+                .mt(4.0)
+                .h(20.0)
+                .gap(6.0)
+                .items_center()
+                .children(draft.then(|| unsent(look)))
+                .child(match field {
+                    Some(field) => field,
+                    None => text(thread.title.as_str())
+                        .font(font)
+                        .color(ink)
+                        .grow(1.0)
+                        .truncate(),
+                }),
         )
         .child(
             row()
@@ -657,11 +708,32 @@ fn card(
                 ))
                 .child(agent),
         );
-    surface(look, body, thread, shown, chosen)
+    surface(look, body, thread, shown, chosen, draft)
+}
+
+/// The pen of a thread that something is written in.
+fn unsent(look: &Look) -> El {
+    el().key("unsent")
+        .role("img")
+        .label("Unsent draft")
+        .child(icon(&icons::PENCIL, 12.0).color(look.waiting))
+}
+
+/// "Discard draft" on a thread's row.
+fn discard(look: &Look, thread: &str) -> El {
+    let id = thread.to_owned();
+    small(look, "row-discard", "Discard draft")
+        .w(20.0)
+        .child(icon(&icons::CLOSE, 12.0).color(look.muted))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.discard_draft(&id);
+            }
+        })
 }
 
 /// "Snooze thread" and "Settle" on a card (`SidebarThreadRow`).
-fn actions(look: &Look, thread: &ThreadRow, snoozable: bool) -> El {
+fn actions(look: &Look, thread: &ThreadRow, snoozable: bool, draft: bool) -> El {
     let id = thread.id.clone();
     let snooze = snoozable.then(|| {
         small(look, "row-snooze", "Snooze thread")
@@ -690,6 +762,7 @@ fn actions(look: &Look, thread: &ThreadRow, snoozable: bool) -> El {
         .gap(2.0)
         .radius(6.0)
         .fill(look.raised)
+        .children(draft.then(|| discard(look, &thread.id)))
         .children(snooze)
         .children(settle)
 }
@@ -709,7 +782,7 @@ fn slim_action(look: &Look, thread: &ThreadRow) -> Option<El> {
     Some(button)
 }
 
-fn small(look: &Look, key: &str, words: &str) -> El {
+pub(crate) fn small(look: &Look, key: &str, words: &str) -> El {
     row()
         .key(key.to_owned())
         .role("button")
@@ -757,7 +830,7 @@ fn slim(
     shown: Shown,
     when: &str,
     marks: &Marks,
-    chosen: bool,
+    (chosen, draft): (bool, bool),
     field: Option<El>,
 ) -> El {
     let (font, ink) = if chosen {
@@ -771,6 +844,7 @@ fn slim(
         .gap(10.0)
         .items_center()
         .child(badge(look, &thread.project))
+        .children(draft.then(|| unsent(look)))
         .child(match field {
             Some(field) => field,
             None => text(thread.title.as_str())
@@ -798,12 +872,13 @@ fn slim(
                             .w_full()
                             .justify_end()
                             .group_opacity(0.0, 1.0)
+                            .children(draft.then(|| discard(look, &thread.id).fill(look.raised)))
                             .child(button),
                     ),
                 None => text(when).font(TINY).color(look.faint),
             },
         );
-    surface(look, line, thread, shown, chosen)
+    surface(look, line, thread, shown, chosen, draft)
 }
 
 /// Two letters on a tile of the project's colour, the web app's both (`deriveProjectIdentity`).

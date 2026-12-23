@@ -150,6 +150,8 @@ pub struct ThreadRow {
     pub section: Section,
     /// The newest thing the user or a run did (`resolveThreadActivityTimestamp`).
     pub at: Millis,
+    /// When it was made, or last taken out of the settled (`activeThreadAnchorTimestampMs`).
+    pub made: Millis,
     /// When the running turn began.
     pub since: Option<Millis>,
     pub marks: Watermarks,
@@ -165,6 +167,8 @@ pub struct ThreadRow {
     pub pulls: Arc<Vec<crate::thread_pulls::Link>>,
     /// Listed first, apart from how it is doing.
     pub pinned: bool,
+    /// When the user last took it out of the settled ones, as the server writes it.
+    pub unsettled_at: Option<String>,
     /// The server and the thread it goes on as, once it has been handed over (`across.rs`).
     pub moved_to: Option<(String, String)>,
     /// Its move to another machine.
@@ -176,6 +180,8 @@ pub struct ThreadRow {
     pub settled: bool,
     /// The server is writing it a new title.
     pub retitling: bool,
+    /// What only its menu needs (`thread_menu.rs`).
+    pub menu: crate::thread_menu::Facts,
     /// No turn is being started or run (`threadRuntimeCanArchive`).
     pub can_archive: bool,
     /// Its newest run ended with something to see (`canMarkLatestRunUnread`).
@@ -195,7 +201,7 @@ pub struct ThreadRow {
     /// What its section is sorted by, newest first.
     order: Millis,
     /// Where the user put it among the active ones, as the server has it.
-    active_key: Option<String>,
+    pub(crate) active_key: Option<String>,
     /// What the Active list sorts it by (`order.rs`), smallest first.
     active_sort: String,
 }
@@ -232,6 +238,7 @@ impl ThreadRow {
             error: None,
             section: Section::of(state, false, false),
             at,
+            made: at,
             since: (state == ThreadState::Working).then_some(at),
             marks: Watermarks::default(),
             used: Used::default(),
@@ -241,10 +248,12 @@ impl ThreadRow {
             pulls: Arc::default(),
             handoff: None,
             pinned: false,
+            unsettled_at: None,
             moved_to: None,
             background: None,
             settled: false,
             retitling: false,
+            menu: crate::thread_menu::Facts::default(),
             can_archive: !matches!(state, ThreadState::Working | ThreadState::Starting),
             can_mark_unread: matches!(state, ThreadState::Completed | ThreadState::Failed),
             snooze: None,
@@ -302,6 +311,18 @@ impl ThreadRow {
         self.section = Section::Snoozed;
         self.order = -until;
         self
+    }
+
+    /// Its place among the pinned ones, if it has one.
+    #[must_use]
+    pub fn pin_order(&self) -> Option<&str> {
+        self.pin_key.as_deref()
+    }
+
+    /// Until when it is snoozed, as the server writes it, while its snooze holds.
+    #[must_use]
+    pub fn snoozed_until(&self) -> Option<&str> {
+        self.snooze.as_ref().map(|snooze| snooze.written.as_str())
     }
 
     /// Whether it can be put away for a while (`canSnooze`).
@@ -366,6 +387,19 @@ fn due(row: &ThreadRow, now: Millis) -> bool {
     row.snooze
         .as_ref()
         .is_some_and(|snooze| snooze.until <= now)
+}
+
+/// The list as the web app has it with its Working section switched off
+/// (`sidebarWorkingShelfEnabled`): what runs is in it, and it goes by when each thread was made or
+/// taken back, not by what came back last. `rows`: the list's and the section's, in that order.
+#[must_use]
+pub fn without_shelf(mut rows: Vec<Arc<ThreadRow>>) -> Vec<Arc<ThreadRow>> {
+    // Stable: the pinned keep their own order.
+    rows.sort_by_key(|row| {
+        let made = if row.pinned { 0 } else { row.made };
+        (!row.pinned, std::cmp::Reverse(made))
+    });
+    rows
 }
 
 /// Sections in their order; the pinned first, except among the snoozed, which wake in turn.
@@ -630,6 +664,9 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         error: thread.last_error.clone().filter(|error| !error.is_empty()),
         section,
         at,
+        made: created
+            .max(optional(thread.unsettled_at.as_ref()))
+            .unwrap_or_default(),
         since: (awake == Section::Working)
             .then(|| started.or(requested))
             .flatten(),
@@ -642,11 +679,13 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         facts,
         glance,
         pinned,
+        unsettled_at: thread.unsettled_at.clone(),
         moved_to: moved_to(thread),
         background: (thread.active_run_id.is_none() && thread.status != "queued")
             .then(|| background::roster(&thread.pending_background_tasks).into()),
         settled: thread.settled_override.as_deref() == Some("settled"),
         retitling: thread.title_regeneration.is_some(),
+        menu: crate::thread_menu::Facts::of(thread),
         can_archive: match thread.status.as_str() {
             "queued" => thread.active_run_id.is_none(),
             status => !matches!(status, "preparing" | "starting" | "running"),
@@ -747,8 +786,8 @@ impl ShellFold {
                     identity::retain(&self.projects, &mut project);
                     let known = self.projects.iter().position(|old| old.id == project.id);
                     match known {
-                        Some(index) => self.projects[index] = Arc::new(project),
-                        None => self.projects.push(Arc::new(project)),
+                        Some(index) => self.projects[index] = Arc::from(project),
+                        None => self.projects.push(Arc::from(project)),
                     }
                     self.rebuild();
                     true
@@ -1180,6 +1219,22 @@ mod tests {
         assert!(fold.apply(item(removed)));
         assert_eq!(ids(&fold.view()), ["one"]);
         assert!(!fold.apply(item(json!({"kind": "from the future"}))));
+    }
+
+    #[test]
+    fn without_the_working_section_threads_go_by_when_they_were_made() {
+        let row = |id: &str, made: Millis, pinned: bool| {
+            let mut row = ThreadRow::sample(id, id, "p", ThreadState::Idle, 0);
+            (row.made, row.pinned) = (made, pinned);
+            Arc::new(row)
+        };
+        let listed = without_shelf(vec![
+            row("kept", 1, true),
+            row("old", 2, false),
+            row("working", 3, false),
+        ]);
+        let ids: Vec<&str> = listed.iter().map(|row| row.id.as_str()).collect();
+        assert_eq!(ids, ["kept", "working", "old"]);
     }
 
     #[test]

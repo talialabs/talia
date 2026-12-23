@@ -21,15 +21,21 @@
 //!   message is there whatever thread or page is open. Nothing but its time, its close button, its
 //!   button or [`Main::dismiss_notice`] takes a message away.
 //!
-//! What the message field itself says (a send that failed) stays [`Main::notice`].
+//! What the message field itself says (a send that failed) is [`Main::say`]: it stands there, and
+//! where a page or the settings are in front of the field, a message over the window says it.
 
+mod clones;
 mod spoken;
+mod undo;
+
+pub(crate) use undo::Undoable;
 
 use rune::{Tx, WakeKey};
 pub use talia_native_client::notices::Kind;
 use talia_native_client::notices::{Hold, Stack};
 use talia_native_client::time::Millis;
 
+use super::pages::Page;
 use super::{App, Main};
 use crate::notices_view::NOTICES;
 
@@ -46,9 +52,13 @@ pub struct Notice {
     pub(crate) title: String,
     pub(crate) text: Option<String>,
     pub(crate) button: Option<(String, Option<Run>)>,
+    /// A second button, before the first.
+    pub(crate) other: Option<(String, Option<Run>)>,
     pub(crate) thread: Option<String>,
     lasting: Option<Millis>,
     pub(crate) copy: bool,
+    /// It repeats what the message field says, so it is not shown while that line is.
+    line: bool,
     /// All of a long text is shown.
     pub(crate) open: bool,
 }
@@ -60,9 +70,11 @@ impl Notice {
             title: title.into(),
             text: None,
             button: None,
+            other: None,
             thread: None,
             lasting: kind.lasting(),
             copy: kind == Kind::Error,
+            line: false,
             open: false,
         }
     }
@@ -113,6 +125,14 @@ impl Notice {
         self
     }
 
+    /// A second button (`secondaryActionProps`), before the first.
+    #[must_use]
+    pub fn other(mut self, label: &str, run: impl FnOnce(&mut Main) + 'static) -> Self {
+        let run: Run = Box::new(move |main, _| run(main));
+        self.other = Some((label.to_owned(), Some(run)));
+        self
+    }
+
     #[must_use]
     pub fn in_thread(mut self, thread: impl Into<String>) -> Self {
         self.thread = Some(thread.into());
@@ -146,7 +166,9 @@ impl Notice {
 #[derive(Default)]
 pub struct State {
     spoken: spoken::Spoken,
+    clones: clones::Told,
     pub(crate) stack: Stack<Notice>,
+    undos: undo::Undos,
     /// Which one was copied, and until when its button says so.
     copied: Option<(u64, Option<Millis>)>,
 }
@@ -162,6 +184,47 @@ impl Main {
     pub fn notify(&mut self, notice: Notice) -> u64 {
         let lasting = notice.lasting;
         self.notices.stack.push(notice, lasting)
+    }
+
+    /// Says something at the message field, of the thread it is about, and over the window where
+    /// the field cannot be seen.
+    pub(crate) fn say(&mut self, thread: Option<&str>, words: impl Into<String>) {
+        match thread {
+            Some(thread) => self.say_in(Some(thread), words.into()),
+            None => self.say_here(words.into()),
+        }
+    }
+
+    /// The same for the field of the pane that is worked for.
+    pub(super) fn say_here(&mut self, words: String) {
+        self.notice = Some(words.clone());
+        if !self.line_seen() {
+            let mut notice = Notice::error(words);
+            notice.line = true;
+            self.notify(notice);
+        }
+    }
+
+    /// Whether the line of the message field can be seen: in the field, or on the pages that show
+    /// it at their top.
+    fn line_seen(&self) -> bool {
+        if self.settings_page().is_some() {
+            return false;
+        }
+        match self.page() {
+            Some(Page::Issues | Page::Pulls) => true,
+            Some(Page::Usage | Page::NewTab | Page::Workflows) => false,
+            None => {
+                self.new_draft().is_some() || { self.thread_row() }
+                    .is_some_and(|row| row.runs_under.is_none())
+            }
+        }
+    }
+
+    fn says_on_screen(&self, notice: &Notice) -> bool {
+        let says =
+            |main: &Self| main.line_seen() && main.notice.as_deref() == Some(notice.title.as_str());
+        notice.line && self.of_panes(says).contains(&true)
     }
 
     /// Another message in the place of the one numbered `id`, with its whole time: "Cloning…"
@@ -183,19 +246,40 @@ impl Main {
             .collect()
     }
 
+    pub(super) fn has_notice(&mut self, id: u64) -> bool {
+        self.notices.stack.get_mut(id).is_some()
+    }
+
     pub fn dismiss_notice(&mut self, id: u64) {
         self.notices.stack.remove(id);
     }
 
-    /// The button of a message was pressed.
-    pub(crate) fn press_notice(&mut self, id: u64, tx: &mut Tx) {
-        let run = self
-            .notices
-            .stack
-            .remove(id)
-            .and_then(|notice| notice.button);
+    /// A button of a message was pressed: the second one when `other`.
+    pub(crate) fn press_notice(&mut self, id: u64, other: bool, tx: &mut Tx) {
+        let run = self.notices.stack.remove(id).and_then(|notice| {
+            let Notice {
+                button,
+                other: second,
+                ..
+            } = notice;
+            if other { second } else { button }
+        });
         if let Some((_, Some(run))) = run {
             run(self, tx);
+        }
+    }
+
+    /// The errors of the screen this one takes the place of, which nobody may have read. Their
+    /// buttons stay with it: what they would act on is not here.
+    pub(super) fn take_over_errors(&mut self, old: &mut State) {
+        let errors = old.stack.entries().iter().rev();
+        let errors = errors.filter(|entry| entry.item.kind == Kind::Error);
+        let errors: Vec<u64> = errors.map(|entry| entry.id).collect();
+        for id in errors {
+            if let Some(mut notice) = old.stack.remove(id) {
+                notice.button = None;
+                self.notify(notice);
+            }
         }
     }
 
@@ -236,18 +320,29 @@ impl Main {
 
     /// Whether a message of `thread` can be seen: no thread is, behind a page or Settings.
     pub(crate) fn shows_notice(&self, notice: &Notice) -> bool {
-        notice.thread.as_deref().is_none_or(|thread| {
-            self.settings_page().is_none()
-                && self.page().is_none()
-                && self.pane_of(thread).is_some()
-        })
+        !self.says_on_screen(notice)
+            && notice.thread.as_deref().is_none_or(|thread| {
+                self.settings_page().is_none()
+                    && self.page().is_none()
+                    && self.pane_of(thread).is_some()
+            })
     }
 
     fn tick_notices(&mut self, now: Millis) -> bool {
+        let cloning = self.tell_clones();
         // What is no longer drawn does not say that the pointer or the keyboard left it.
         if !self.any_notice_shown() {
             self.hold_notices(Hold::Pointer, false, now);
             self.hold_notices(Hold::Keyboard, false, now);
+        }
+        // The field has been come back to: what it says is not said twice.
+        let read: Vec<u64> = { self.notices.stack.entries().iter() }
+            .filter(|entry| self.says_on_screen(&entry.item))
+            .map(|entry| entry.id)
+            .collect();
+        let back = !read.is_empty();
+        for id in read {
+            self.notices.stack.remove(id);
         }
         let shown: Vec<_> = self.of_panes(|main| main.thread_id().map(str::to_owned));
         let covered = self.settings_page().is_some() || self.page().is_some();
@@ -267,12 +362,13 @@ impl Main {
             }
             _ => false,
         };
-        gone || said
+        gone || said || back || cloning
     }
 
     fn notices_due(&self) -> Option<Millis> {
         let copied = self.notices.copied.and_then(|(_, until)| until);
-        [self.notices.stack.next_due(), copied]
+        let undo = self.notices.undos.due();
+        [self.notices.stack.next_due(), copied, undo]
             .into_iter()
             .flatten()
             .min()
@@ -286,7 +382,9 @@ pub(super) fn poll(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     let Some(main) = app.main_mut() else {
         return false;
     };
-    let changed = main.tick_notices(now);
+    main.notices.undos.speak(tx);
+    let mut changed = main.tick_notices(now);
+    changed |= main.expire_undos(now);
     if let Some(due) = main.notices_due() {
         tx.wake_at_unix_key(WAKE, due);
     }

@@ -381,6 +381,39 @@ impl Shared {
         });
     }
 
+    /// Stops a turn of an earlier run that is still open here: a Stop can end a
+    /// run before the server has read that its turn began, and the runs of a
+    /// thread follow each other, so nobody waits for that turn. Upstream refuses
+    /// the new turn then; here the thread goes on.
+    async fn end_orphan(&self, native: &str, input: &StartTurn) {
+        let of_another_run = |state: &State| {
+            let turn = state.threads.get(native)?.turn.as_ref()?;
+            let attempt = turn.record.get("runAttemptId").and_then(Value::as_str);
+            (turn.is_root
+                && turn.thread == input.thread_id
+                && attempt != Some(input.attempt_id.as_str()))
+            .then(|| turn.id.clone())
+        };
+        let Some(id) = of_another_run(&self.lock()) else {
+            return;
+        };
+        tracing::warn!(turn = %id, "OpenCode still had the turn of an earlier run; it is stopped");
+        let stop = InterruptTurn {
+            provider_thread: input.provider_thread.clone(),
+            provider_turn_id: id.clone(),
+            request_runtime_restart: false,
+        };
+        if let Err(error) = self.interrupt_of(&stop).await {
+            tracing::warn!(%error, "could not stop it");
+        }
+        // The abort's idle may still be to come.
+        self.update(|state, out| {
+            if of_another_run(state).as_ref() == Some(&id) {
+                state.finalize(native, out, Ending::of("interrupted"), None);
+            }
+        });
+    }
+
     async fn start_turn_of(self: &Arc<Self>, input: &StartTurn) -> Result<(), StartError> {
         {
             let state = self.lock();
@@ -389,6 +422,7 @@ impl Shared {
             }
         }
         let native = self.native_id(&input.provider_thread)?;
+        self.end_orphan(&native, input).await;
         let busy = || AdapterError::Protocol {
             driver: self.driver().clone(),
             detail: format!(

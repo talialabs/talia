@@ -8,11 +8,12 @@ use talia_native_client::threads::snooze::Preset;
 
 use crate::app::threads::menu::{Copied, Submenu};
 use crate::app::{App, Main};
-use crate::{composer, sidebar, tabs_view};
+use crate::{composer, sidebar};
 
 pub const KEY: &str = "thread-menu";
 
 pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    crate::thread_menu_view::menu(app, main, dark, layer);
     let Some((row, at, open)) = main.row_menu() else {
         return;
     };
@@ -31,11 +32,6 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 main.close_row_menu();
             }
         });
-    // A tab's menu begins with what is done to the tab.
-    let of_tab = !open.only_times && main.tab_menu().is_some();
-    if of_tab {
-        menu = tabs_view::entries(main, menu).separator();
-    }
     let entries = if open.only_times {
         for preset in &open.presets {
             menu = menu.item(time_item(&row.id, preset));
@@ -46,6 +42,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         actions::entries(row, app.now, main.offers())
     };
     for entry in entries {
+        menu = crate::thread_menu_view::organize(menu, main, row, open.open, &entry);
         // It stands before "Delete", with what hands the thread on.
         if entry.action == RowAction::Delete
             && let Some(item) = crate::handoff_view::menu_item(main, row)
@@ -56,8 +53,10 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             menu = menu.separator();
         }
         let (id, action) = (row.id.clone(), entry.action);
+        let enabled =
+            entry.enabled && !(action == RowAction::RegenerateTitle && main.retitling(row));
         let words = match action {
-            RowAction::RegenerateTitle if !entry.enabled => "Regenerating…",
+            RowAction::RegenerateTitle if !enabled => "Regenerating…",
             action => action.words(),
         };
         let item = MenuItem::new(words)
@@ -65,9 +64,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             // ends and "Mark unread" comes in.
             .key(format!("{KEY}-{action:?}"))
             // Once is enough.
-            .aria_disabled(
-                !entry.enabled || action == RowAction::Delete && main.is_deleting(&row.id),
-            );
+            .aria_disabled(!enabled || action == RowAction::Delete && main.is_deleting(&row.id));
         let list = match action {
             RowAction::Snooze => {
                 let times = { open.presets.iter() }
@@ -113,7 +110,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     menu.build_overlay(&app.look(dark).kit, layer);
 }
 
-fn copy(main: &mut Main, tx: &mut Tx, thread: &str, what: Copied) {
+pub(crate) fn copy(main: &mut Main, tx: &mut Tx, thread: &str, what: Copied) {
     if let Some(text) = main.copied(thread, what) {
         tx.copy(text);
     }
@@ -121,7 +118,7 @@ fn copy(main: &mut Main, tx: &mut Tx, thread: &str, what: Copied) {
 }
 
 /// What "Copy other" holds: the thread's name first, then where it works.
-fn others(row: &ThreadRow) -> Vec<MenuEntry> {
+pub(crate) fn others(row: &ThreadRow) -> Vec<MenuEntry> {
     let entry = |words: &str, what| {
         let id = row.id.clone();
         MenuEntry::item(
@@ -141,7 +138,7 @@ fn others(row: &ThreadRow) -> Vec<MenuEntry> {
 }
 
 /// The last of the times: a day and a time, or a length, of the user's own.
-fn custom_item(thread: &str) -> MenuItem {
+pub(crate) fn custom_item(thread: &str) -> MenuItem {
     let id = thread.to_owned();
     MenuItem::new("Custom…").on_select(move |app: &mut App| {
         let now = app.now;
@@ -152,7 +149,7 @@ fn custom_item(thread: &str) -> MenuItem {
 }
 
 /// One of the times a thread can be snoozed until.
-fn time_item(thread: &str, preset: &Preset) -> MenuItem {
+pub(crate) fn time_item(thread: &str, preset: &Preset) -> MenuItem {
     let (id, label, when) = (thread.to_owned(), preset.label.clone(), preset.when.clone());
     let preset = preset.clone();
     let mut item = MenuItem::new(label).on_select_tx(move |app: &mut App, tx: &mut Tx| {

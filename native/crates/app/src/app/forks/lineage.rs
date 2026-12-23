@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use talia_native_client::Call;
 use talia_native_client::catalog;
 use talia_native_client::forks::lineage::{self, Kin, Relation, Relative};
+use talia_native_client::wire::Thread;
 
 use crate::app::Main;
 
@@ -27,6 +28,9 @@ pub struct State {
     actions: Option<String>,
     /// The relatives the list does not have, by id.
     named: HashMap<String, Named>,
+    /// The archived threads, as last asked for, by id: the list has them not, and an archived fork
+    /// is still a fork.
+    archived: Vec<(String, Kin)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -80,8 +84,12 @@ impl Main {
         let Some(thread) = self.thread() else {
             return Vec::new();
         };
+        // Those of the archive that the list does not have, as the web app puts both together.
+        let archived = self.forks.lineage.archived.iter();
+        let archived = archived.filter(|(id, _)| self.view.shell.thread(id).is_none());
         let threads: Vec<(&str, &Kin)> = { self.view.shell.threads.iter() }
             .map(|row| (row.id.as_str(), &row.kin))
+            .chain(archived.map(|(id, kin)| (id.as_str(), kin)))
             .collect();
         lineage::relatives(&thread.id, &threads, &thread.origins.transfers)
     }
@@ -185,6 +193,7 @@ impl Main {
         for id in &unknown {
             self.forks.lineage.named.insert(id.clone(), Named::Asked);
         }
+        self.read_archive();
         let payload = json!({"threadIds": unknown});
         let call = Call::read("orchestration.getThreadTitles", payload);
         self.call(call, move |main, answer| {
@@ -197,6 +206,19 @@ impl Main {
                 };
                 main.forks.lineage.named.insert(id, named);
             }
+        });
+    }
+
+    /// Asks what the archived threads are to others (`useArchivedThreadSnapshots`).
+    fn read_archive(&mut self) {
+        let call = Call::read("orchestration.getArchivedShellSnapshot", json!({}));
+        self.call(call, |main, answer| {
+            let Ok(answer) = answer else { return };
+            let threads = answer["threads"].as_array();
+            let read = (threads.into_iter().flatten())
+                .filter_map(|thread| serde_json::from_value::<Thread>(thread.clone()).ok())
+                .map(|thread| (thread.id.clone(), Kin::of(&thread)));
+            main.forks.lineage.archived = read.collect();
         });
     }
 

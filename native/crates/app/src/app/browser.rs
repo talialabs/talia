@@ -46,8 +46,6 @@ pub enum Pressed {
     /// It is the app's.
     No,
     Done,
-    /// To the address field.
-    Address,
     /// Out of the page.
     Leave,
     /// The clipboard goes into the page.
@@ -232,7 +230,7 @@ impl Main {
     }
 
     /// The tab of the panel that shows a page.
-    fn shown_browser_tab(&self) -> Option<&str> {
+    pub(super) fn shown_browser_tab(&self) -> Option<&str> {
         match self.surface() {
             Some(Surface::Browser(tab)) => Some(tab),
             _ => None,
@@ -256,6 +254,7 @@ impl Main {
             main.watch_shown_tab();
         });
         self.each_pane(Self::show_address);
+        self.each_pane(Self::sync_browser_extras);
     }
 
     /// The open thread's tabs, once.
@@ -613,7 +612,7 @@ impl Main {
         let number = live.number;
         self.act(Action::Tell {
             number,
-            message: input.message(),
+            message: input.message().into(),
         });
     }
 
@@ -665,12 +664,36 @@ impl Main {
         }
     }
 
-    /// When a size that was held back is to go.
+    /// The watched socket, its thread and its tab.
+    pub(super) fn browser_watched(&self) -> Option<(u64, &str, &str)> {
+        let live = self.page.live.as_ref()?;
+        Some((live.number, &live.thread, &live.tab))
+    }
+
+    /// Sends a message of another part of the browser. `false` when the page is not yours.
+    pub(super) fn tell_browser_raw(&mut self, message: String) -> bool {
+        let Some(live) = &self.page.live else {
+            return false;
+        };
+        if !live.connected || !live.control.as_ref().is_some_and(Control::yours) {
+            return false;
+        }
+        let number = live.number;
+        self.act(Action::Tell {
+            number,
+            message: message.into(),
+        });
+        true
+    }
+
+    /// When a size that was held back is to go, or the agent's pointer is to fade.
     pub(super) fn browser_due(&self) -> Option<Millis> {
-        self.page.due
+        let due = [self.page.due, self.browser_extras_due()];
+        due.into_iter().flatten().min()
     }
 
     pub(super) fn send_due_size(&mut self, now: Millis) {
+        self.fade_browser_pointer(now);
         if self.page.due.is_some_and(|due| due <= now) {
             self.size_page(now);
         }
@@ -700,14 +723,17 @@ impl Main {
                 live.control = None;
                 live.select = None;
                 live.held = 0;
+                self.browser_extras_lost();
             }
             Seen::Size(width, height) => live.size = Some((*width, *height)),
             Seen::Over { code, reason } => {
                 live.connected = false;
                 live.control = None;
                 live.over = Some((*code, reason.clone()));
+                self.browser_extras_lost();
             }
             Seen::Said(value) => {
+                self.browser_extras_said(value);
                 if let Some(said) = browser::said(value) {
                     self.browser_said(said);
                 }
@@ -885,7 +911,7 @@ impl Main {
         if live.connected {
             self.act(Action::Tell {
                 number,
-                message: message.to_string(),
+                message: message.to_string().into(),
             });
         }
     }
@@ -908,19 +934,6 @@ impl Main {
                     // The app's own.
                     'w' | 'n' | 'j' if shortcut => return Pressed::No,
                     'b' if mods.alt => return Pressed::No,
-                    'l' if shortcut => {
-                        return if down {
-                            Pressed::Address
-                        } else {
-                            Pressed::Done
-                        };
-                    }
-                    'r' if shortcut => {
-                        if down {
-                            self.tell_browser(&Input::Reload);
-                        }
-                        return Pressed::Done;
-                    }
                     'v' if shortcut => return if down { Pressed::Paste } else { Pressed::Done },
                     _ => typed(&c.to_string(), false),
                 }

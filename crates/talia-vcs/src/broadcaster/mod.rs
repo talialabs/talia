@@ -12,6 +12,8 @@ mod poll;
 mod state;
 mod stream;
 mod sync;
+#[cfg(test)]
+mod watch_tests;
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
@@ -90,6 +92,23 @@ pub struct Broadcaster(Arc<Inner>);
 
 fn or_poisoned<T>(result: std::result::Result<T, PoisonError<T>>) -> T {
     result.unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The entry of a folder whose full refreshes run. Dropped by a panic, it
+/// takes the entry out: those who wait hear that it failed, and the next to
+/// ask is not left waiting behind a task that ended.
+struct Running<'a> {
+    inner: &'a Inner,
+    as_named: &'a str,
+    ended: bool,
+}
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        if !self.ended {
+            or_poisoned(self.inner.refreshes.lock()).remove(self.as_named);
+        }
+    }
 }
 
 /// Upstream keys everything by the real path, and by the path as given when
@@ -599,6 +618,11 @@ impl Inner {
 
     /// Runs the refresh asked for, then the one asked for meanwhile, and so on.
     async fn run_refreshes(self: Arc<Self>, as_named: String, mut next: FollowUp) {
+        let mut running = Running {
+            inner: &self,
+            as_named: &as_named,
+            ended: false,
+        };
         loop {
             let refreshed = self.refresh_status(&as_named, false).await;
             next.done.send_replace(Some(refreshed));
@@ -607,6 +631,7 @@ impl Inner {
                 Some(follow_up) => next = follow_up,
                 None => {
                     refreshes.remove(&as_named);
+                    running.ended = true;
                     return;
                 }
             }
