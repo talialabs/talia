@@ -942,16 +942,26 @@ impl Main {
         if self.terminal_place().is_none() {
             return false;
         }
-        // One that runs without a tab, since the app was started again or in another client.
-        let thread = self.thread_id();
-        let listed = { self.terminal.listed.iter() }
-            .find(|one| Some(one.thread_id.as_str()) == thread)
-            .map(|one| one.terminal_id.clone());
-        match listed {
+        self.open_terminal();
+        true
+    }
+
+    /// The thread's terminal is shown: the one it has, else a new one. Pressed again it opens no
+    /// second (the web app's `setTerminalOpen(true)`).
+    pub fn open_terminal(&mut self) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        // One may run without a tab, since the app was started again or in another client.
+        let id = self.terminals_of(&thread).into_iter().next().or_else(|| {
+            let mut listed = self.terminal.listed.iter();
+            let one = listed.find(|one| one.thread_id == thread)?;
+            Some(one.terminal_id.clone())
+        });
+        match id {
             Some(id) => self.open_surface(Surface::Terminal(id)),
             None => self.new_terminal(),
         }
-        true
     }
 
     /// The colours a program is told when it asks for them.

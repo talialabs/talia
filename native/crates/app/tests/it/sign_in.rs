@@ -726,3 +726,41 @@ fn a_provider_that_cannot_be_used_is_said_with_the_way_on() {
     click(&mut runtime, "signed-out-dismiss");
     assert_eq!(title(&runtime), None);
 }
+
+#[test]
+fn open_terminal_of_the_notice_opens_one_in_the_folder_of_a_new_thread() {
+    let mut runtime = scene("signed-out");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.new_thread();
+    let mut all = config(false);
+    let providers = all["providers"].as_array_mut().expect("providers");
+    for one in providers {
+        one["setup"] = json!({});
+    }
+    main.set_config(&all);
+    settle(&mut runtime);
+    let row = main_of(&runtime).thread_row().expect("the new thread");
+    let (id, folder) = (row.id.clone(), row.root.clone());
+    let project = { main_of(&runtime).view.shell.projects.iter() }
+        .any(|project| project.workspace_root == folder);
+    assert!(project && !folder.is_empty(), "{folder:?}");
+
+    let opened = |runtime: &Runtime<App>| {
+        let actions = actions(runtime).into_iter();
+        let opened = actions.filter_map(|action| match action {
+            Action::Call { call, .. } if call.method == "terminal.open" => {
+                Some(call.payload.clone())
+            }
+            _ => None,
+        });
+        opened.collect::<Vec<_>>()
+    };
+    click(&mut runtime, "provider-terminal");
+    let first = opened(&runtime);
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0]["threadId"], id);
+    assert_eq!(first[0]["cwd"], folder);
+    // Pressed again it is the same one.
+    click(&mut runtime, "provider-terminal");
+    assert_eq!(opened(&runtime).len(), 1);
+}

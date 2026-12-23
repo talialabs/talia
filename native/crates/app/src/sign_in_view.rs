@@ -1032,7 +1032,7 @@ pub fn notice(look: &Look, main: &Main) -> Option<El> {
                     "Open terminal",
                     ButtonVariant::Ghost,
                     false,
-                    Main::new_terminal,
+                    Main::open_terminal,
                 ),
                 _ => button(
                     look,
