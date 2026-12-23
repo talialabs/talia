@@ -39,6 +39,8 @@ mod forks_scenes;
 mod forks_view;
 pub mod git_actions;
 pub mod icons;
+mod issue_links_scenes;
+pub mod issue_links_view;
 pub mod issues_scenes;
 pub mod issues_view;
 pub mod keyboard_view;
@@ -212,6 +214,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
         .children(project_menu::dialog(look, main))
+        .children(issue_links_view::picker(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(menus)
         .children(terminal_view::layers(app, main, dark))

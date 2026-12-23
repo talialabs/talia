@@ -12,6 +12,7 @@ use talia_native_client::issues::{
 use crate::app::issues::{self as state, Dropdown, Opened};
 use crate::app::{App, Main, Screen};
 use crate::icons;
+use crate::issue_links_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 
 /// The key of the search field.
@@ -49,7 +50,7 @@ fn scrolls() -> ScrollSpec {
     }
 }
 
-fn state_sign(look: &Look, state: &IssueState) -> (&'static Icon, Color) {
+pub(crate) fn state_sign(look: &Look, state: &IssueState) -> (&'static Icon, Color) {
     match state.tone() {
         Tone::Open => (&icons::CIRCLE_DOT, look.done),
         // Violet, as a merged pull request.
@@ -68,7 +69,7 @@ fn glyph(look: &Look, state: &IssueState) -> El {
 }
 
 /// The first letter of the login, for the picture that is not read.
-fn avatar(look: &Look, actor: &Actor) -> El {
+pub(crate) fn avatar(look: &Look, actor: &Actor) -> El {
     let letter = actor.login.chars().next().unwrap_or('?').to_uppercase();
     el().label(actor.login.clone())
         .size(16.0, 16.0)
@@ -134,7 +135,7 @@ fn chevron(look: &Look) -> El {
 }
 
 /// A square button with only a sign.
-fn tool(look: &Look, key: &str, sign: &'static Icon, words: &str) -> El {
+pub(crate) fn tool(look: &Look, key: &str, sign: &'static Icon, words: &str) -> El {
     el().key(key.to_owned())
         .role("button")
         .focusable(true)
@@ -757,22 +758,6 @@ fn more(look: &Look, main: &Main, host: &str) -> El {
         .child(button)
 }
 
-/// The threads an issue can be linked to: those of the sidebar.
-fn picker(look: &Look, main: &Main, id: &str, opened: &Opened) -> [El; 2] {
-    let reference = &opened.reference;
-    let threads = main.view.shell.threads.iter().take(50).map(|thread| {
-        let linked = { thread.issues.iter() }.any(|link| link.reference().same_issue(reference));
-        let (id, to) = (id.to_owned(), thread.id.clone());
-        entry(look, format!("link:{to}"), &thread.title, Some(linked))
-            .on_press(move |app: &mut App| act(app, |main| main.link_issue(&id, &to, linked)))
-    });
-    let mut rows: Vec<El> = threads.collect();
-    if rows.is_empty() {
-        rows.push(head(look, "No threads to link to."));
-    }
-    dropdown(look, "issue-link", "Link issue to a thread", rows)
-}
-
 fn linked(look: &Look, opened: &Opened) -> [El; 2] {
     let threads = opened.threads.iter().flatten().map(|thread| {
         let id = thread.id.clone();
@@ -866,7 +851,6 @@ pub fn issue(app: &App, main: &Main, dark: bool, id: &str, beside: bool) -> El {
         );
     match menu {
         Some(Dropdown::Actions) => column = column.children(actions(look, id, opened)),
-        Some(Dropdown::Link) => column = column.children(picker(look, main, id, opened)),
         Some(Dropdown::Linked) => column = column.children(linked(look, opened)),
         _ => {}
     }
@@ -1020,7 +1004,7 @@ fn header(
             .child(text(count.to_string()).font(TINY_MEDIUM).color(look.muted));
         dropper(element, Dropdown::Linked, main.issues.menu())
     });
-    let link = link_button(look, main, id, opened, beside);
+    let link = issue_links_view::link_button(look, main, id, opened, beside);
     let more = tool(look, "issue-actions", &icons::DOTS, "Actions");
     let dates = row()
         .gap(8.0)
@@ -1061,32 +1045,6 @@ fn header(
                 .wrap(),
         )
         .child(dates)
-}
-
-fn link_button(look: &Look, main: &Main, id: &str, opened: &Opened, beside: bool) -> El {
-    let here = main
-        .linked_issues()
-        .iter()
-        .any(|link| beside && link.reference().same_issue(&opened.reference));
-    let words = if here {
-        "Unlink from thread"
-    } else {
-        "Link to thread"
-    };
-    let sign = if here { &icons::UNLINK } else { &icons::LINK };
-    let element = tool(look, "issue-link", sign, words);
-    let thread = main.thread_id().filter(|_| beside).map(str::to_owned);
-    match thread {
-        Some(thread) => {
-            let id = id.to_owned();
-            element
-                .aria_disabled(opened.linking)
-                .on_press(move |app: &mut App| {
-                    act(app, |main| main.link_issue(&id, &thread, here));
-                })
-        }
-        None => dropper(element, Dropdown::Link, main.issues.menu()),
-    }
 }
 
 fn alerts(look: &Look, opened: &Opened) -> Vec<El> {
@@ -1448,65 +1406,4 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
                 .child(el().grow(1.0))
                 .child(send),
         )
-}
-
-/// The rows of the details card: the issues the open thread is linked to.
-pub fn card(look: &Look, main: &Main) -> Vec<El> {
-    let links = main.linked_issues();
-    links
-        .iter()
-        .map(|link| {
-            let id = state::id(&link.reference());
-            let detail = main.issues.opened(&id).and_then(|one| one.detail.as_ref());
-            let title = detail.map_or(&link.title, |detail| &detail.entry.title);
-            let (sign, color) = detail.map_or((&icons::CIRCLE_DOT, look.muted), |detail| {
-                state_sign(look, &detail.entry.state)
-            });
-            let comments = detail
-                .map(|detail| detail.entry.comment_count)
-                .filter(|count| *count > 0);
-            let pressed = link.clone();
-            row()
-                .key(format!("card-issue:{id}"))
-                .role("link")
-                .focusable(true)
-                .label(format!("Issue {}: {title}", link.display_key))
-                .min_h(36.0)
-                .pl(10.0)
-                .pr(6.0)
-                .py(3.0)
-                .gap(10.0)
-                .radius(7.0)
-                .items_center()
-                .hover_fill(look.hover)
-                .on_press(move |app: &mut App| {
-                    act(app, |main| main.open_linked_issue(&pressed));
-                })
-                .child(icon(sign, 16.0).color(color))
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .child(
-                            text(title.clone())
-                                .font(SMALL_MEDIUM)
-                                .color(look.title)
-                                .truncate(),
-                        )
-                        .child(
-                            row()
-                                .gap(6.0)
-                                .items_center()
-                                .child(text(link.display_key.clone()).font(TINY).color(look.muted))
-                                .children(comments.map(|count| {
-                                    row()
-                                        .gap(3.0)
-                                        .items_center()
-                                        .child(icon(&icons::COMMENT, 11.0).color(look.muted))
-                                        .child(text(count.to_string()).font(TINY).color(look.muted))
-                                })),
-                        ),
-                )
-        })
-        .collect()
 }
