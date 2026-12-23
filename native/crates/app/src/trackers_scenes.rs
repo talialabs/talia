@@ -88,6 +88,7 @@ pub fn page(app: &mut App, dark: bool) {
         config["environment"]["capabilities"]["issueTrackerAccounts"] = json!(true);
         main.set_config(&config);
         main.open_settings(Page::SourceControl);
+        main.may_write_trackers(Some(true));
         answer(main, trackers::DISCOVER, Ok(found()));
         answer(main, trackers::LIST, Ok(accounts()));
     }

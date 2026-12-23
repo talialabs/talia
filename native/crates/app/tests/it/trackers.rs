@@ -785,3 +785,114 @@ fn a_server_in_a_test_asks_the_wall_and_not_github() {
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+/// Gives the app the server's settings with `bitbucket` saved, or none at all.
+fn settings_say(runtime: &mut Runtime<App>, bitbucket: Option<Value>) {
+    let main = main_of_mut(runtime);
+    let mut config = main.server_config().value().clone();
+    match bitbucket {
+        Some(saved) => config["settings"]["sourceControlHosts"]["bitbucket"] = saved,
+        None => config["settings"] = Value::Null,
+    }
+    main.set_config(&config);
+    settle(runtime);
+}
+
+fn save_an_access_token(runtime: &mut Runtime<App>) -> Value {
+    down(runtime);
+    press(runtime, "field:accessToken");
+    enter_quietly(runtime, SECRET);
+    down(runtime);
+    press(runtime, "save-token");
+    let calls = sent(runtime, "server.updateSettings");
+    calls.last().expect("a save")["patch"]["sourceControlHosts"]["bitbucket"].clone()
+}
+
+#[test]
+fn a_removed_email_is_not_brought_back_by_the_next_save() {
+    let mut runtime = scene("source-control-fields");
+    down(&mut runtime);
+    let key = "fields:bitbucket:email+apiToken:mira@example.com";
+    press(&mut runtime, &format!("remove:{key}"));
+    press(&mut runtime, &format!("remove-yes:{key}"));
+    looked_again(&mut runtime, "server.updateSettings", Ok(json!({})));
+    settings_say(&mut runtime, Some(json!({})));
+    assert_eq!(
+        save_an_access_token(&mut runtime),
+        json!({"accessToken": SECRET})
+    );
+}
+
+#[test]
+fn a_save_does_not_wipe_an_email_saved_meanwhile_elsewhere() {
+    for known in [true, false] {
+        let mut runtime = scene("source-control");
+        if known {
+            settings_say(&mut runtime, Some(json!({})));
+        } else {
+            settings_say(&mut runtime, None);
+        }
+        press(&mut runtime, "host:bitbucket");
+        if !known {
+            // Off until the server has said what it keeps.
+            down(&mut runtime);
+            let _ = runtime.try_click("field:accessToken");
+            enter_quietly(&mut runtime, "x");
+            let form = main_of(&runtime).tracker_form().expect("the form");
+            assert!(form.fields.iter().all(|one| one.1.text.is_empty()));
+        }
+        settings_say(&mut runtime, Some(json!({"email": "mira@example.com"})));
+        let form = main_of(&runtime).tracker_form().expect("the form");
+        assert_eq!(form.fields[1].1.text, "mira@example.com");
+        assert_eq!(
+            save_an_access_token(&mut runtime),
+            json!({"accessToken": SECRET})
+        );
+    }
+}
+
+#[test]
+fn a_session_that_may_not_write_the_settings_is_given_nothing_to_press() {
+    let mut runtime = scene("source-control-token");
+    main_of_mut(&mut runtime).may_write_trackers(Some(false));
+    settle(&mut runtime);
+    type_token(&mut runtime, SECRET);
+    assert!(says(&runtime, "may not change the server's settings"));
+    main_of_mut(&mut runtime).save_token();
+    main_of_mut(&mut runtime).set_offered("github", "GitHub", false);
+    runtime.click("offer:github");
+    let saved = Removal::Token {
+        kind: "github",
+        host: "github.com".to_owned(),
+    };
+    main_of_mut(&mut runtime).ask_forget(saved);
+    settle(&mut runtime);
+    assert!(main_of(&runtime).forget_asked().is_none());
+    assert!(sent(&runtime, "server.updateSettings").is_empty());
+}
+
+#[test]
+fn the_switch_takes_the_answers_settings_and_says_when_none_came() {
+    let mut runtime = scene("source-control");
+    let main = main_of_mut(&mut runtime);
+    let mut settings = main.server_config().settings().clone();
+    settings["offeredSourceControlProviders"] = json!({"github": false});
+    press(&mut runtime, "offer:github");
+    answer(&mut runtime, "server.updateSettings", Ok(settings));
+    assert_eq!(main_of(&runtime).host_offered("github"), Some(false));
+
+    press(&mut runtime, "offer:github");
+    answer(&mut runtime, "server.updateSettings", Err(broke()));
+    assert!(says(
+        &runtime,
+        "No answer from the server: GitHub may have been switched."
+    ));
+}
+
+#[test]
+fn a_switch_not_answered_when_the_server_is_paired_again_is_mentioned() {
+    let mut runtime = scene("source-control");
+    press(&mut runtime, "offer:github");
+    crate::rewind::pair_the_same_again(&mut runtime);
+    assert!(says(&runtime, "It may have been switched."));
+}

@@ -177,7 +177,8 @@ fn offer(look: &Look, main: &Main, one: &Tool, on: bool) -> El {
     let switch = switch(look, on)
         .key(format!("offer:{}", one.kind))
         .label(name);
-    let switch = if waiting {
+    let allowed = main.may_write_tokens();
+    let switch = if waiting || !allowed {
         switch.aria_disabled(true).opacity(0.5)
     } else {
         let (kind, label) = (one.kind.clone(), one.label.clone());
@@ -187,6 +188,7 @@ fn offer(look: &Look, main: &Main, one: &Tool, on: bool) -> El {
             }
         })
     };
+    let why = main.locked(false).filter(|_| !allowed);
     row()
         .key("offered")
         .px(16.0)
@@ -197,7 +199,8 @@ fn offer(look: &Look, main: &Main, one: &Tool, on: bool) -> El {
             col()
                 .grow(1.0)
                 .min_w(0.0)
-                .child(words(look, "Offer when adding or publishing a project")),
+                .child(words(look, "Offer when adding or publishing a project"))
+                .children(why.map(|why| words(look, why).key("locked"))),
         )
         .child(switch)
 }
@@ -405,7 +408,7 @@ fn fields_form(look: &Look, main: &Main, one: &trackers::Fielded, form: &Form) -
             &format!("field:{}", slot.key),
             slot.label,
             field,
-            form.saving,
+            form.saving || !main.knows_tokens(),
             move |main| main.tracker_field_mut(index),
         );
         labelled(look, slot.label, field).child(words(look, slot.about))
@@ -418,7 +421,8 @@ fn fields_form(look: &Look, main: &Main, one: &trackers::Fielded, form: &Form) -
         .link
         .map(|(label, url)| link(look, "new-token", label, url.to_owned()).key("create"));
     let label = if form.saving { "Saving…" } else { "Save" };
-    let off = form.saving || main.locked(false).is_some() || main.fields_to_send().is_empty();
+    let idle = !main.knows_tokens() || !main.has_fields_to_send();
+    let off = form.saving || idle || main.locked(false).is_some();
     let save = button(
         look,
         "save-token",

@@ -8,7 +8,7 @@ use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::starts::projects;
 use talia_native_client::trackers::{self, Account, Fielded, Keyed, Slot, Tool};
-use talia_native_client::{NOT_REACHED, Refusal};
+use talia_native_client::{NOT_REACHED, Refusal, attached::Source, usage};
 
 use super::Main;
 use super::notices::Notice;
@@ -102,6 +102,8 @@ pub struct Form {
     pub token: TextEdit,
     /// What a tracker needs beside its key, in its order.
     pub fields: Vec<(String, TextEdit)>,
+    /// What each field held when it was last filled: a field that reads otherwise was edited.
+    opened: Vec<String>,
     pub saving: bool,
     pub problem: Option<String>,
 }
@@ -126,7 +128,10 @@ pub struct State {
     scan: u64,
     read: u64,
     /// The hosts whose switch was pressed and not answered yet.
-    offering: Vec<String>,
+    offering: Vec<(String, String)>,
+    /// Whether this session may write settings; `None` until the server has said.
+    may_write: Option<bool>,
+    checking: bool,
     /// The changes that are not answered, by their number and what they are about.
     sending: Vec<(u64, String)>,
     /// A change was answered and the list from after it is not in: what is shown may be old.
@@ -144,7 +149,10 @@ impl Main {
         // What was typed or asked goes with the page.
         self.trackers.form = None;
         self.trackers.asked = None;
+        self.trackers.may_write = None;
+        self.trackers.checking = false;
         if shown {
+            self.check_may_write_trackers();
             self.scan_tools();
             self.read_accounts();
         }
@@ -254,7 +262,7 @@ impl Main {
             self.tracker_accounts()
                 .and_then(|all| all.iter().find(|one| one.key() == key))
         };
-        let (host, fields) = match &target {
+        let (host, fields): (_, Vec<(String, TextEdit)>) = match &target {
             Target::Host(kind) => {
                 let host = trackers::keyed(kind).map_or("", |one| one.public_host);
                 let fields = trackers::fielded(kind).map(|one| {
@@ -288,6 +296,7 @@ impl Main {
                 ("", fields.unwrap_or_default())
             }
         };
+        let opened = fields.iter().map(|(_, edit)| edit.text.clone()).collect();
         self.trackers.serial += 1;
         self.trackers.form = Some(Form {
             serial: self.trackers.serial,
@@ -295,6 +304,7 @@ impl Main {
             of: target,
             token: hidden(),
             fields,
+            opened,
             saving: false,
             problem: None,
         });
@@ -313,6 +323,7 @@ impl Main {
         }
         let adds = self.adds_accounts();
         let typed = self.fields_to_send();
+        let known = self.knows_tokens();
         let Some(form) = &mut self.trackers.form else {
             return;
         };
@@ -322,7 +333,7 @@ impl Main {
         if let Target::Host(kind) = &form.of
             && let Some(one) = trackers::fielded(kind)
         {
-            if typed.is_empty() {
+            if typed.is_empty() || !known {
                 return;
             }
             self.send_fields(one, &typed);
@@ -396,33 +407,37 @@ impl Main {
         TextEdit::new(trackers::saved_field(settings, kind, slot.key).unwrap_or_default())
     }
 
-    /// What Save of a host's fields would send: each typed secret, and each other field that no
-    /// longer reads as what is saved.
+    /// Whether Save of a host's fields has anything to send. Copies nothing of them.
     #[must_use]
-    pub fn fields_to_send(&self) -> Vec<(&'static str, String)> {
-        let Some(form) = &self.trackers.form else {
-            return Vec::new();
-        };
-        let Target::Host(kind) = &form.of else {
-            return Vec::new();
-        };
-        let Some(one) = trackers::fielded(kind) else {
-            return Vec::new();
-        };
-        let settings = self.server_config().settings();
-        let slots = one.slots.iter().zip(&form.fields);
-        slots
-            .filter_map(|(slot, (_, edit))| {
+    pub fn has_fields_to_send(&self) -> bool {
+        self.edited_fields().next().is_some()
+    }
+
+    /// Each typed secret, and each other field that was edited since it was filled.
+    fn edited_fields(&self) -> impl Iterator<Item = (&'static str, &str)> {
+        let form = self.trackers.form.as_ref();
+        let host = form.and_then(|form| match &form.of {
+            Target::Host(kind) => Some((trackers::fielded(kind)?, form)),
+            _ => None,
+        });
+        host.into_iter().flat_map(|(one, form)| {
+            let held = form.fields.iter().zip(&form.opened);
+            let slots = one.slots.iter().zip(held);
+            slots.filter_map(|(slot, ((_, edit), opened))| {
                 let typed = edit.text.trim();
-                let saved = trackers::saved_field(settings, kind, slot.key).unwrap_or_default();
-                let changed = if slot.secret {
+                let edited = if slot.secret {
                     !typed.is_empty()
                 } else {
-                    typed != saved
+                    typed != opened.trim()
                 };
-                changed.then(|| (slot.key, typed.to_owned()))
+                edited.then_some((slot.key, typed))
             })
-            .collect()
+        })
+    }
+
+    fn fields_to_send(&self) -> Vec<(&'static str, String)> {
+        let edited = self.edited_fields();
+        edited.map(|(key, value)| (key, value.to_owned())).collect()
     }
 
     fn send_fields(&mut self, one: &'static Fielded, typed: &[(&'static str, String)]) {
@@ -464,26 +479,28 @@ impl Main {
     /// The switch of this host was pressed and the server has not answered.
     #[must_use]
     pub fn offering(&self, kind: &str) -> bool {
-        self.trackers.offering.iter().any(|one| one == kind)
+        self.trackers.offering.iter().any(|one| one.0 == kind)
     }
 
     pub fn set_offered(&mut self, kind: &str, label: &str, on: bool) {
-        if self.offering(kind) {
+        if self.offering(kind) || !self.may_write_tokens() {
             return;
         }
         let (kind, label) = (kind.to_owned(), label.to_owned());
-        self.trackers.offering.push(kind.clone());
+        self.trackers.offering.push((kind.clone(), label.clone()));
         self.call(trackers::offer(&kind, on), move |main, answer| {
-            main.trackers.offering.retain(|one| one != &kind);
-            let Err(refusal) = answer else {
-                return;
+            main.trackers.offering.retain(|one| one.0 != kind);
+            let words = match answer {
+                Ok(settings) => return main.settings_saved(settings),
+                Err(refusal) if lost(&refusal) => {
+                    format!("No answer from the server: {label} may have been switched.")
+                }
+                Err(refusal) => {
+                    let why = trackers::why(&refusal, "");
+                    format!("{label} was not switched: {why}")
+                }
             };
-            let why = if lost(&refusal) {
-                "no answer from the server, so it may have been changed".to_owned()
-            } else {
-                trackers::why(&refusal, "")
-            };
-            main.notify(Notice::error(format!("{label} was not switched: {why}")));
+            main.notify(Notice::error(words));
         });
     }
 
@@ -551,8 +568,87 @@ impl Main {
     /// The connection is back: what the page shows is asked for again.
     pub(super) fn trackers_reconnected(&mut self) {
         if self.trackers.shown {
+            // The session may be another one by now.
+            self.check_may_write_trackers();
             self.scan_anew();
             self.read_accounts();
+        }
+    }
+
+    fn check_may_write_trackers(&mut self) {
+        if self.trackers.checking {
+            return;
+        }
+        self.trackers.checking = true;
+        self.get_file(
+            Source::Own(usage::SESSION.to_owned()),
+            |_| None,
+            |main, file| {
+                main.trackers.checking = false;
+                // A check that failed says nothing: the next settings ask again.
+                let may = file
+                    .ok()
+                    .and_then(|file| serde_json::from_slice(&file.bytes).ok())
+                    .map(|session| usage::may_write_settings(&session));
+                if may.is_some() {
+                    main.may_write_trackers(may);
+                }
+            },
+        );
+    }
+
+    /// What the server said this session may do. Scenes give their own.
+    pub fn may_write_trackers(&mut self, may: Option<bool>) {
+        if self.trackers.shown {
+            self.trackers.may_write = may;
+        }
+    }
+
+    #[must_use]
+    pub fn may_write_tokens(&self) -> bool {
+        self.trackers.may_write == Some(true)
+    }
+
+    /// New settings: what was not edited in an open form reads as what is saved now.
+    pub(crate) fn trackers_follow_settings(&mut self) {
+        if self.trackers.shown && self.trackers.may_write.is_none() {
+            self.check_may_write_trackers();
+        }
+        let Some(Form {
+            of: Target::Host(kind),
+            ..
+        }) = &self.trackers.form
+        else {
+            return;
+        };
+        let Some(one) = trackers::fielded(kind) else {
+            return;
+        };
+        let settings = self.server_config().settings();
+        let saved: Vec<Option<String>> = one
+            .slots
+            .iter()
+            .map(|slot| {
+                let saved = trackers::saved_field(settings, one.kind, slot.key);
+                (!slot.secret).then(|| saved.unwrap_or_default().to_owned())
+            })
+            .collect();
+        let Some(form) = &mut self.trackers.form else {
+            return;
+        };
+        let fields = form.fields.iter_mut().zip(&mut form.opened);
+        for (((_, edit), opened), now) in fields.zip(saved) {
+            let Some(now) = now else {
+                continue;
+            };
+            if edit.text.trim() == opened.trim() {
+                if edit.text != now {
+                    *edit = TextEdit::new(now.clone());
+                }
+                *opened = now;
+            } else if edit.text.trim() == now {
+                *opened = now;
+            }
         }
     }
 
@@ -561,7 +657,11 @@ impl Main {
     /// by then. A host's token is named by its host, so it waits only for what is not answered.
     #[must_use]
     pub fn locked(&self, account: bool) -> Option<&'static str> {
-        if !self.trackers.sending.is_empty() {
+        if self.trackers.may_write.is_none() {
+            Some("Checking what this session may change…")
+        } else if !self.may_write_tokens() {
+            Some("This session may not change the server's settings.")
+        } else if !self.trackers.sending.is_empty() {
             Some("Waiting for the server to answer the last change.")
         } else if !account || !self.trackers.stale {
             None
@@ -597,6 +697,10 @@ impl Main {
             let words = "the connection was replaced before the answer. The change may have been \
                          made.";
             self.notify(Notice::error(format!("{name}: {words}")));
+        }
+        for (_, label) in &old.offering {
+            let words = "the connection was replaced before the answer. It may have been switched.";
+            self.notify(Notice::error(format!("{label}: {words}")));
         }
     }
 

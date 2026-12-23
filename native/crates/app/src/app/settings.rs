@@ -307,6 +307,7 @@ impl Main {
             self.aim_drafts();
             self.sync_tools();
             self.sync_secrets_page();
+            self.trackers_follow_settings();
             self.follow_action_form();
         }
     }
@@ -370,6 +371,7 @@ impl Main {
             self.usage_settings_arrived();
             self.sync_tools();
             self.sync_secrets_page();
+            self.trackers_follow_settings();
             if event["type"] == "snapshot" {
                 self.check_move_session();
                 // A new connection: an open page of links asks again.
