@@ -306,15 +306,6 @@ def texts_that_name(home):
     yield "your crontab", "\n".join(lines_of("crontab", "-l"))
 
 
-def lines_of(*command):
-    try:
-        ran = subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=60,
-                             stdin=subprocess.DEVNULL)
-    except (OSError, subprocess.TimeoutExpired):
-        return []
-    return ran.stdout.splitlines()
-
-
 def named_by(home, versions):
     """The version's name, and what names it, however the way to it is written."""
     found = {}
