@@ -93,11 +93,21 @@ fn the_address_row_and_the_pointer_speak_to_the_page() {
     assert!(sent.contains(&navigate), "{sent:?}");
 
     // The page has the keyboard after it.
+    let focused = { runtime.elements().into_iter() }
+        .find(|element| element.focused)
+        .map(|element| element.path);
+    let there = focused.as_deref();
+    assert!(
+        there.is_some_and(|path| path.ends_with("browser-page")),
+        "{focused:?}"
+    );
     runtime.key(KeyEvent::from(Key::Text("a".to_owned())));
+    settle(&mut runtime);
     let keys: Vec<Value> = { told(&runtime).into_iter() }
         .filter(|message| message["type"] == "key" && message["key"] == "a")
         .collect();
-    assert_eq!(keys.first().map(|key| &key["text"]), Some(&json!("a")));
+    let text = keys.first().map(|key| &key["text"]);
+    assert_eq!(text, Some(&json!("a")), "{:?}", told(&runtime));
 
     runtime.click("browser-page");
     let sent = told(&runtime);
@@ -114,6 +124,7 @@ fn the_address_row_and_the_pointer_speak_to_the_page() {
     let before = told(&runtime).len();
     runtime.click("browser-page");
     runtime.key(KeyEvent::from(Key::Text("b".to_owned())));
+    settle(&mut runtime);
     assert_eq!(told(&runtime).len(), before);
     runtime.click("browser-control");
     assert_eq!(told(&runtime).last(), Some(&json!({"type": "takeControl"})));
