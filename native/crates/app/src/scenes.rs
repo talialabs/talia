@@ -388,6 +388,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("links-thread", |app| links_scenes::thread(app, true)),
     ("links-details", |app| links_scenes::folded(app, false)),
     ("links-math", |app| links_scenes::math(app, false)),
+    ("links-paths", |app| links_scenes::paths(app, false)),
+    ("links-paths-dark", |app| links_scenes::paths(app, true)),
     ("links-forges", |app| links_scenes::forges(app, false)),
     ("links-forges-dark", |app| links_scenes::forges(app, true)),
     ("links-menu", |app| {
@@ -504,6 +506,10 @@ const FIRST: &[(&str, Scene)] = &[
         code_blocks_scenes::unwrapped(app, true)
     }),
     ("links", |app| code_blocks_scenes::links(app, false)),
+    ("footnotes", |app| code_blocks_scenes::footnotes(app, false)),
+    ("footnotes-dark", |app| {
+        code_blocks_scenes::footnotes(app, true)
+    }),
     ("diagram", |app| {
         code_blocks_scenes::diagram(app, false, false)
     }),
@@ -716,6 +722,14 @@ const FIRST: &[(&str, Scene)] = &[
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
     ("diff-split", |app| diff(app, false, diff_scenes::split)),
+    ("diff-long", |app| diff(app, false, diff_scenes::long)),
+    ("diff-long-dark", |app| diff(app, true, diff_scenes::long)),
+    ("diff-long-split", |app| {
+        diff(app, false, diff_scenes::long_split)
+    }),
+    ("diff-long-split-dark", |app| {
+        diff(app, true, diff_scenes::long_split)
+    }),
     ("diff-comment", |app| {
         diff(app, false, diff_scenes::commented)
     }),
@@ -1535,14 +1549,13 @@ fn adding_project(app: &mut App, dark: bool, source: Option<Step>) {
         return;
     };
     main.choose_source(source);
-    let entry =
-        |name: &str| serde_json::json!({"name": name, "fullPath": format!("/home/k/{name}")});
+    let entry = |name: &str| serde_json::json!({"name": name, "fullPath": format!("/home/keeper/code/{name}")});
     let names = ["lighthouse", "lantern", "notes", "tide-tables", "work"];
     let entries: Vec<_> = names.into_iter().map(entry).collect();
     answer_call(
         main,
         "filesystem.browse",
-        serde_json::json!({"parentPath": "/home/k", "entries": entries}),
+        serde_json::json!({"parentPath": "/home/keeper/code", "entries": entries}),
     );
     main.add_project_key(&KeyEvent::from(Key::Down), NOW);
 }

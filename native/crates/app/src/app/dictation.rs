@@ -77,6 +77,8 @@ pub struct State {
     list: Option<Microphones>,
     /// What [`Self::list`] said when the settings were last looked at.
     found: Vec<ChosenMicrophone>,
+    /// When the user last asked for the microphones, and what came of it.
+    looked: Option<(Millis, String)>,
     device: VoiceDevice,
     picking: Option<Pick>,
     /// The microphone being dragged in the settings' order and the place it would be dropped at.
@@ -408,6 +410,42 @@ impl Main {
             }
         }
         self.dictation.found = found;
+    }
+
+    /// Whether there is a way to ask which microphones are there.
+    #[must_use]
+    pub fn can_look_for_microphones(&self) -> bool {
+        self.dictation.list.is_some()
+    }
+
+    /// The user's own look, which says what came of it even where nothing changes on the list.
+    pub fn refresh_microphones(&mut self, now: Millis) {
+        if !self.can_look_for_microphones() {
+            return;
+        }
+        let before = self.dictation.found.clone();
+        self.look_for_microphones();
+        let found = &self.dictation.found;
+        let new: Vec<&str> = found
+            .iter()
+            .filter(|one| !before.iter().any(|old| old.id == one.id))
+            .map(|one| one.name.as_str())
+            .collect();
+        let words = if found.is_empty() {
+            "No microphone found".to_owned()
+        } else if new.is_empty() {
+            "No other microphone found".to_owned()
+        } else {
+            format!("Found {}", new.join(", "))
+        };
+        self.dictation.looked = Some((now, words));
+    }
+
+    /// The last look the user asked for: when, and what came of it.
+    #[must_use]
+    pub fn looked_for_microphones(&self) -> Option<(Millis, &str)> {
+        let (at, words) = self.dictation.looked.as_ref()?;
+        Some((*at, words))
     }
 
     /// The input to record from; none for the system's default.

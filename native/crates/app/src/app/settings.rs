@@ -238,6 +238,7 @@ impl Main {
         self.sharing.unfolded = false;
         self.sharing.choosing = None;
         self.usage_settings_opened();
+        self.recheck_session();
         self.links_opened();
         self.close_menu();
         self.snooze_options.settle();
@@ -385,8 +386,10 @@ impl Main {
                 Ok(settings) => main.settings_saved(settings),
                 Err(refusal) => main.settings.problem = Some(refusal.text),
             }
-            // A field whose value was refused shows again what holds.
+            // A field whose value was refused shows again what holds. Only now: before the answer's
+            // settings are in, a field would be filled with what held before the change.
             main.sync_fields();
+            main.fill_upkeep();
         });
     }
 
@@ -455,6 +458,7 @@ impl Main {
                 self.check_move_session();
                 self.check_publish_session();
                 // A new connection: an open page of links asks again.
+                self.recheck_session();
                 self.links_opened();
                 self.glance_reconnected();
             }

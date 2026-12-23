@@ -1907,3 +1907,51 @@ fn a_model_of_its_own_for_cleanup_is_a_setting_of_the_server() {
         }
     }
 }
+
+#[test]
+fn every_look_for_microphones_says_what_came_of_it() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let host = host_with(Store::new(folder.path().to_owned()), || NOW.with(Cell::get));
+    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    dictation_scenes::ready(&mut runtime.state, false);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Voice);
+    settle(&mut runtime);
+    let said = |runtime: &Runtime<App>| label(runtime, "microphone-looked").unwrap_or_default();
+
+    // Without a way to look the button is off and says why.
+    assert!(said(&runtime).contains("no list of microphones"));
+    let elements = runtime.elements();
+    let button = { elements.into_iter() }
+        .find(|element| element.key.as_deref() == Some("microphone-refresh"))
+        .expect("the button");
+    assert!(button.disabled && button.help.is_some());
+
+    let found = Rc::new(RefCell::new(Vec::new()));
+    let listed = found.clone();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let list = Rc::new(move || listed.borrow().clone());
+    main.dictation.set_microphones(list, VoiceDevice::default());
+    click(&mut runtime, "microphone-refresh");
+    let first = said(&runtime);
+    assert!(
+        first.starts_with("No microphone found · looked at "),
+        "{first}"
+    );
+
+    // A second look, with nothing new, is seen too.
+    NOW.with(|now| now.set(now.get() + 1_000));
+    click(&mut runtime, "microphone-refresh");
+    let second = said(&runtime);
+    assert!(second.starts_with("No microphone found · "), "{second}");
+    assert_ne!(first, second);
+
+    found.borrow_mut().push(ChosenMicrophone {
+        id: "head".to_owned(),
+        name: "Headset".to_owned(),
+    });
+    click(&mut runtime, "microphone-refresh");
+    assert!(said(&runtime).starts_with("Found Headset · "));
+    click(&mut runtime, "microphone-refresh");
+    assert!(said(&runtime).starts_with("No other microphone found · "));
+}

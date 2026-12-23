@@ -192,13 +192,14 @@ const OrchestrationApi = HttpApi.make("environment").add(
   contracts.EnvironmentHttpApi.groups.orchestration,
 );
 
-async function start(directory) {
+async function start(directory, convert) {
   const file = NodePath.join(directory, "userdata/state.sqlite");
   const stateDir = NodePath.join(directory, "userdata");
   NodeFS.mkdirSync(NodePath.join(stateDir, "secrets"), { recursive: true, mode: 0o700 });
   NodeFS.writeFileSync(NodePath.join(stateDir, "secrets/server-signing-key.bin"), SIGNING_KEY);
   NodeFS.writeFileSync(NodePath.join(stateDir, "environment-id"), `${ENVIRONMENT_ID}\n`);
   await withDatabase(file, Migrations.runMigrations({}));
+  await convert?.(file);
 
   const layerConfig = Layer.effect(
     ServerConfig.ServerConfig,
@@ -364,15 +365,15 @@ const condenseRows = (rows) =>
     ]),
   );
 
-/** One recorded world: its events, then the requests `ask` makes. */
-async function world(name, events, ask) {
+/** One recorded world: what `convert` makes, its events, then the requests `ask` makes. */
+async function world(name, events, ask, convert) {
   if (!name.includes(only)) return;
   const directory = NodeFS.realpathSync(
     NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "talia-http-")),
   );
   let running;
   try {
-    running = await start(directory);
+    running = await start(directory, convert);
     const { runtime, nodeServer } = running;
     const sessions = await runtime.runPromise(
       Effect.gen(function* () {
@@ -952,7 +953,7 @@ async function jumps(get, label, threadId) {
   await pages(get, `${label} messages`, threadId, from, `&${TURNS}&view=conversation`, 2);
 }
 
-for (const [name, { threads, events, later, undone }] of Object.entries(folded)) {
+for (const [name, { threads, events, later, undone, convert }] of Object.entries(folded)) {
   const held = new Map();
   const ask = async (get) => {
     for (const { threadId } of threads) {
@@ -974,6 +975,19 @@ for (const [name, { threads, events, later, undone }] of Object.entries(folded))
       const last = rows.findLast((row) => row.item.runId === null);
       const above = before(sequence, last, { inclusive: true });
       await pages(get, "imported messages to the plan", threadId, above, flags, 2);
+    }
+    if (name === "converted") {
+      for (const { threadId } of threads.slice(0, 2)) {
+        const label = threadId.split(":").at(-1);
+        await jumps(get, label, threadId);
+        const { rows, sequence } = await visible(get, threadId);
+        const from = before(sequence, rows.at(-1), { inclusive: true });
+        for (const flags of ["", "&view=conversation"]) {
+          const start = `&throughStart=1${flags}`;
+          await pages(get, `${label} whole${flags} to the start`, threadId, from, start, 2);
+          await pages(get, `${label} whole${flags}`, threadId, from, flags);
+        }
+      }
     }
     if (name !== "mixed") return;
     const [{ threadId }] = threads;
@@ -997,7 +1011,7 @@ for (const [name, { threads, events, later, undone }] of Object.entries(folded))
     );
     await get(`${name} turns alone`, route(threadId, "/bounded?deferTurns=1"));
   };
-  await world(`folded-${name}`, events, ask);
+  await world(`folded-${name}`, events, ask, convert);
   if (later !== undefined) await world(`folded-${name}-later`, [...events, ...later], ask);
   if (undone !== undefined) {
     await world(`folded-${name}-undone`, [...events, ...later, ...undone], ask);

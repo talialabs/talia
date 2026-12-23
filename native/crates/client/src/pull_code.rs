@@ -16,13 +16,14 @@ use serde_json::{Value, json};
 
 use crate::time::millis;
 
-pub const DIFF: &str = "pullRequests.diff";
+/// The one read of a pull request that the socket does not have: a patch is large.
+pub const DIFF: &str = "/api/pull-requests/diff";
 pub const FILES_VIEWED: &str = "pullRequests.filesViewed";
 pub const SET_FILES_VIEWED: &str = "pullRequests.setFilesViewed";
 /// `MAX_FILES_VIEWED_PRESSES`.
 pub const PRESSES: usize = 500;
 
-/// What `pullRequests.diff` answers: one page of the diff.
+/// What [`DIFF`] answers: one page of the diff (`PullRequestDiffResult`).
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Page {
@@ -43,7 +44,7 @@ pub struct Omitted {
     pub deletions: u64,
 }
 
-/// The payload of `pullRequests.diff`.
+/// The payload of [`DIFF`] (`PullRequestDiffInput`).
 #[must_use]
 pub fn diff_payload(
     reference: &Value,
