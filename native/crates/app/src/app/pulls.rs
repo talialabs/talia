@@ -4,8 +4,8 @@ use std::collections::{HashMap, HashSet};
 
 use rune::{TextEdit, WakeKey};
 use serde_json::{Value, json};
-use talia_native_client::Call;
 use talia_native_client::commits::pulls;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::issues;
 use talia_native_client::pull_list::{
     self as list, Answers, Cursors, Entry, Filter, Group, Involvement, ListState, Listing,
@@ -15,6 +15,7 @@ use talia_native_client::pull_query::{Filters, apply_change, parse, shown_in_men
 use talia_native_client::store::Store;
 use talia_native_client::time::Millis;
 use talia_native_client::workflows::Pull;
+use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::Main;
 use super::pages::Page;
@@ -528,6 +529,17 @@ impl Main {
             }
             main.sync_pulls();
         });
+    }
+
+    /// What a read that got no connection keeps: the number of the connection it was lost on.
+    pub(crate) fn lost_on(&self, refusal: &Refusal) -> Option<u64> {
+        (refusal.tag == NOT_REACHED).then_some(self.handoff.connections)
+    }
+
+    /// Whether the server has been reached anew since a read was lost.
+    pub(crate) fn reached_since(&self, lost: Option<u64>) -> bool {
+        let connected = matches!(self.view.connection, Connection::Connected { .. });
+        connected && lost.is_some_and(|on| on < self.handoff.connections)
     }
 
     /// Asks for each list whose request changed.
