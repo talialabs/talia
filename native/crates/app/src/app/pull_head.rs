@@ -13,7 +13,7 @@ use talia_native_client::pullwork::{self, Subject, Unresolved};
 use talia_native_client::review::Record;
 use talia_native_client::starts::pull::{self, Prepared};
 use talia_native_client::time::Millis;
-use talia_native_client::{Call, pull_review};
+use talia_native_client::{Call, pull_checks, pull_review};
 
 use super::Main;
 use super::commits::pulls::Shown;
@@ -496,7 +496,11 @@ impl Main {
             return;
         };
         let here = self.hands_off();
-        let pull = Subject::of(detail, shown.number);
+        let mut pull = Subject::of(detail, shown.number);
+        // Where the list has newer checks than the page, the page's failures are not handed on.
+        if pull_checks::checks_row(&detail.checks, self.pull_listed_checks().as_deref()).stale {
+            pull.checks = &[];
+        }
         let host = pull_head::host_label(&detail.url);
         let (prompt, records) = pullwork::fix_findings(&pull, &heard.open, here, host);
         if !here {
@@ -537,7 +541,9 @@ impl Main {
 
     /// Opens a new thread of the project and checks the pull request out for it.
     fn prepare_pull(&mut self, shown: &Shown, url: &str, worktree: bool, then: Then) {
-        if self.pull_preparing() {
+        // Without the right to it, no thread is opened for what the server would refuse.
+        let may = self.pull_may_write() && (!worktree || self.pull_may_operate());
+        if self.pull_preparing() || !may {
             return;
         }
         let Some(project) = shown.payload["projectId"].as_str() else {
@@ -568,8 +574,12 @@ impl Main {
             let refusal = match answer.map(|answer| Prepared::read(&answer)) {
                 Ok(Some(prepared)) => {
                     main.release_held(&draft);
+                    // Not on the latest commit: the warning alone says how it went.
+                    let said = prepared.on_head || matches!(then, Then::Task { .. });
                     main.checked_out(&draft, prepared, term);
-                    main.pull_checked_out(draft, then);
+                    if said {
+                        main.pull_checked_out(draft, then);
+                    }
                     return;
                 }
                 Ok(None) => (failed, "The server's answer names no branch.".to_owned()),

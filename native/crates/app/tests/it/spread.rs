@@ -1,5 +1,7 @@
 //! New threads spread by load: two made-up machines with the same projects.
 
+use std::sync::Arc;
+
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Server};
@@ -217,6 +219,61 @@ fn go_to(runtime: &mut Runtime<App>, machine: &str) {
     let pane = main_of(&mut runtime.state, machine).keyboard_pane();
     runtime.update(move |app, tx| app.keyboard_in(pane, tx));
     settle(runtime);
+}
+
+/// What the buttons for the machine say, in all panes.
+fn runs_on(runtime: &Runtime<App>) -> Vec<String> {
+    let elements = runtime.elements();
+    let labels = elements.iter().filter_map(|one| one.label.clone());
+    let mut all: Vec<_> = { labels }
+        .filter(|label| label.starts_with("Run on: "))
+        .collect();
+    all.sort();
+    all
+}
+
+/// The button of a pane names the server of that pane, whichever has the keyboard (finding 289).
+#[test]
+fn two_new_threads_side_by_side_each_name_their_own_machine() {
+    let mut runtime = scene("spread-beside");
+    runtime.update(|app, _| {
+        app.set_balancing(false);
+        let main = main_of(app, "env-tower");
+        let projects = &main.view.shell.projects;
+        let project = projects.first().expect("a project").id.clone();
+        main.new_thread_in(&project);
+    });
+    settle(&mut runtime);
+    for machine in ["env-desk", "env-tower"] {
+        go_to(&mut runtime, machine);
+        assert_eq!(
+            runs_on(&runtime),
+            ["Run on: Desk", "Run on: Tower"],
+            "{machine}"
+        );
+    }
+}
+
+/// A project that only the server of a pane has offers no other machine there, whichever server
+/// has the keyboard (finding 289).
+#[test]
+fn a_project_of_one_server_has_no_button_in_its_pane_beside_another() {
+    let mut runtime = scene("spread-beside");
+    runtime.update(|app, _| {
+        app.set_balancing(false);
+        let main = main_of(app, "env-tower");
+        let shell = Arc::make_mut(&mut main.view.shell);
+        let project = Arc::make_mut(shell.projects.last_mut().expect("a project"));
+        let identity = project.repository_identity.as_mut().expect("a repository");
+        identity.canonical_key = "example.test/keeper/only-here".to_owned();
+        let project = project.id.clone();
+        main.new_thread_in(&project);
+    });
+    settle(&mut runtime);
+    for machine in ["env-desk", "env-tower"] {
+        go_to(&mut runtime, machine);
+        assert_eq!(runs_on(&runtime), ["Run on: Desk"], "{machine}");
+    }
 }
 
 #[test]

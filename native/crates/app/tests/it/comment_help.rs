@@ -535,7 +535,8 @@ fn a_click_on_a_row_puts_the_word_into_a_comment_on_a_line() {
 
 #[test]
 fn the_list_is_drawn_only_while_its_field_is() {
-    let mut runtime = scene("pull-help");
+    // Low enough that the reply is out of sight at the top of the page.
+    let mut runtime = crate::scene_in("pull-help", (1360.0, 760.0), || scenes::NOW);
     let main = runtime.state.main_mut().expect("the main screen");
     main.toggle_pull_reply("t1");
     settle(&mut runtime);

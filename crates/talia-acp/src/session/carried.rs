@@ -204,7 +204,7 @@ impl State {
         let quiet = self.turn.is_none() && self.carried_quiet;
         // One card of all that earlier turns show: a child may have several.
         let shown = self.work.children.claim(&report, &call.id);
-        let own = |it: &Subagent| it.claim(&report, &call.id);
+        let own = |it: &Subagent| it.claim(&report);
         let cards = self.carried.iter_mut();
         let cards = cards.filter(|it| own(it).is_some_and(|claim| Some(claim) >= shown));
         let carried = if let Some(known) = cards.max_by_key(|it| own(it)) {

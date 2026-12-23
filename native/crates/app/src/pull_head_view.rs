@@ -302,6 +302,8 @@ fn more(main: &Main) -> Option<Menu> {
             .aria_disabled(busy)
             .on_select(asks(Ask::Explain)),
         );
+    // A checkout writes to the repository, one in a worktree also starts work in a folder of its own.
+    let worktree = main.pull_may_write() && main.pull_may_operate();
     if let Some(findings) = main.pull_findings() {
         let words = if here {
             "Fix findings in this thread"
@@ -317,7 +319,7 @@ fn more(main: &Main) -> Option<Menu> {
         let page = page.clone();
         menu = menu.item(
             item("pull-fix-findings", words, &icons::HAMMER, line)
-                .aria_disabled(busy || findings != Findings::Ready)
+                .aria_disabled(busy || findings != Findings::Ready || !(here || worktree))
                 .on_select(pick(move |main| main.fix_pull_findings(&page))),
         );
     }
@@ -346,7 +348,7 @@ fn more(main: &Main) -> Option<Menu> {
                     &icons::BRANCH_PLUS,
                     "Its own folder and thread. Nothing you have open moves.",
                 )
-                .aria_disabled(busy)
+                .aria_disabled(busy || !worktree)
                 .on_select(checks_out(true)),
             )
             .item(
@@ -356,7 +358,7 @@ fn more(main: &Main) -> Option<Menu> {
                     &icons::BRANCH,
                     "Switches the branch you are working in.",
                 )
-                .aria_disabled(busy)
+                .aria_disabled(busy || !main.pull_may_write())
                 .on_select(checks_out(false)),
             );
     }
