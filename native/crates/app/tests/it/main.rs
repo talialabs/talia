@@ -49,6 +49,7 @@ mod keys;
 mod links;
 mod machines;
 mod many;
+mod math;
 mod models;
 mod navigate;
 mod notices;

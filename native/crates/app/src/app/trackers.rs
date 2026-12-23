@@ -554,6 +554,7 @@ impl Main {
     }
 
     fn after_a_change(&mut self) {
+        self.each_pane(|main| main.links.forget_trackers());
         self.trackers.stale = true;
         // What was asked for before this answer no longer counts.
         self.trackers.read += 1;
@@ -567,6 +568,7 @@ impl Main {
 
     /// The connection is back: what the page shows is asked for again.
     pub(super) fn trackers_reconnected(&mut self) {
+        self.each_pane(|main| main.links.forget_trackers());
         if self.trackers.shown {
             // The session may be another one by now.
             self.check_may_write_trackers();

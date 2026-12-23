@@ -1693,12 +1693,16 @@ Differences from the web app in these two:
 - "Preview media" is offered for pictures only and opens the file panel.
 - "Open diff" does not look at other repositories under the thread's folder.
 
+A link to a forge's page has that forge's mark before it (`forge_signs.rs`; the pictures are made from the
+web app's artwork by `app/assets/forges/make.mjs`). The card of a link to a comment or a commit of a pull
+request shows that comment or commit (`client/src/link_subject.rs`, from `pullRequests.activity`). A Linear
+link opens its issue when a tracker account reaches its workspace and a project reads Linear;
+`issueTrackers.list` is asked once, and only after an answer holds a `linear.app` address.
+
 Missing:
 
-- A forge's sign other than GitHub's (the rest get the globe), and a project's
-  picture on a thread chip.
-- A card for a link to one comment or commit shows the pull request only.
-- Issues of a tracker that is not the repository's forge (Linear).
+- Other sites' own icons (the globe stands for them), and `:emoji:` names in a comment's excerpt.
+- A project's picture on a thread chip.
 - The settings that send these links to the browser or open pages inside the app.
 
 ## Workflows page: what stands beside a run
@@ -1749,3 +1753,10 @@ What is left, with the web files (`apps/web/src/components/settings/`, commit `6
 - Projects bound to a tracker's scopes (`issueTrackers.bindProject`; the list's `bindings`
   and `accountBindings`): `ProjectBindings` in `IssueTrackerSettings.tsx`, logic in
   `packages/client-runtime/src/state/issueTrackers.ts`. The app only counts them.
+Math: `$…$`, `$$…$$`, `\(…\)`, `\[…\]` and ```` ```math ```` are typeset when the web app's setting "Render
+math" is on (off by default, kept on the device; Appearance). `Look::typeset` must wrap every `Markdown`:
+Rune typesets on its own since its `math` feature is on. The rows' memo keys on `rune_kit::math::version`.
+What counts as math is Rune's parser, held against the web app's in `tests/it/math.rs`; it differs on a `$`
+right after a letter or digit, `$$…$$` inside a line, and `\(…\)` starting a paragraph. With the setting off
+an equation alone on its lines shows as a code block (the web app leaves the words). Rune runs RaTeX (wasm in
+`wasmi`), not KaTeX. Cost: release binary +2.4 MB (91.9 to 94.4), eight crates more, build time about the same.

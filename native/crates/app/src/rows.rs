@@ -532,11 +532,12 @@ pub fn copy_button(ink: Color, hover: Color, key: &str, label: &str, copies: &st
 }
 
 fn markdown(look: &Look, key: String, words: &str, streaming: bool) -> Markdown {
-    Markdown::new(words)
+    let markdown = Markdown::new(words)
         .key(key)
         .style(look.markdown.clone())
         .streaming(streaming)
-        .selectable(true)
+        .selectable(true);
+    look.typeset(markdown, words)
 }
 
 /// Whether the row is one step among the agent's work.

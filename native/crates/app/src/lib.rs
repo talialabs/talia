@@ -84,6 +84,7 @@ mod find_scenes;
 pub mod find_view;
 mod first_run_scenes;
 mod first_run_view;
+mod forge_signs;
 mod forges_scenes;
 mod forks_scenes;
 mod forks_view;

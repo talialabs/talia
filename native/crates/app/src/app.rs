@@ -197,6 +197,8 @@ pub struct App {
     pub(crate) away: bool,
     /// Whether there is a newer release of this program.
     pub releases: releases::State,
+    /// Math is typeset aside; this window hears when an equation is ready.
+    math: rune_kit::math::Client,
     /// A row of the list on its way to another place.
     pub(crate) dragging: drag::State,
 }
@@ -498,6 +500,7 @@ impl App {
             parting: None,
             parting_drafts: Vec::new(),
             releases: releases::State::new(store.dismissed_release()),
+            math: rune_kit::math::Client::default(),
             store,
             keeper: None,
             waker: None,
@@ -886,6 +889,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
 
 pub fn setup(app: &mut App, waker: Waker) {
     app.releases.set_waker(waker.clone());
+    app.math.set_waker(waker.clone());
     app.waker = Some(waker);
 }
 
@@ -906,6 +910,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(releases::WAKE, due);
     }
     changed |= app.hear_parked();
+    changed |= app.math.changed();
     changed |= app.hear_here();
     let heard = app.time();
     if let Some(main) = app.main_mut() {

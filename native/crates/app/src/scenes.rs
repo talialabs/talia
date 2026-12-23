@@ -328,9 +328,15 @@ const FIRST: &[(&str, Scene)] = &[
     ("links", |app| links_scenes::answered(app, false)),
     ("links-dark", |app| links_scenes::answered(app, true)),
     ("links-pull", |app| links_scenes::pull(app, false)),
+    ("links-comment", |app| links_scenes::comment(app, false)),
+    ("links-commit", |app| links_scenes::commit(app, true)),
     ("links-issue", |app| links_scenes::issue(app, false)),
+    ("links-linear", |app| links_scenes::linear(app, false)),
     ("links-thread", |app| links_scenes::thread(app, true)),
     ("links-details", |app| links_scenes::folded(app, false)),
+    ("links-math", |app| links_scenes::math(app, false)),
+    ("links-forges", |app| links_scenes::forges(app, false)),
+    ("links-forges-dark", |app| links_scenes::forges(app, true)),
     ("links-menu", |app| {
         let at = rune::PointerPress { x: 560.0, y: 330.0 };
         links_scenes::menu(app, false, links_scenes::PAGE, at);

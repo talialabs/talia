@@ -78,7 +78,7 @@ pub fn picture(look: &Look, main: &Main) -> Option<El> {
             .padding(16.0)
             .fill(look.panel)
             .child(
-                Markdown::new(source)
+                look.typeset(Markdown::new(source), source)
                     .style(look.markdown.clone())
                     .build(&look.kit),
             ),

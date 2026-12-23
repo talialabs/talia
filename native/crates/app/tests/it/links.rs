@@ -5,6 +5,7 @@ use std::cell::Cell;
 use rune::{Env, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
+use talia_native::app::links::Followed;
 use talia_native::app::right::Surface;
 use talia_native::{SIZE, host_with};
 use talia_native_client::client::Event;
@@ -345,4 +346,39 @@ fn an_entry_of_the_menu_does_what_it_says() {
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).surface().cloned(), Some(Surface::Diff));
     assert_eq!(asked(&runtime, "orchestration.getTurnDiff").len(), 1);
+}
+
+#[test]
+fn a_link_to_a_comment_or_a_commit_shows_it_on_the_card() {
+    let runtime = scene("links-comment");
+    assert!(says(&runtime, "mira") && says(&runtime, "commented"));
+    assert!(says(
+        &runtime,
+        "The state is written before the switch is confirmed. If the relay fails, the lamp \
+         stays dark and the file says it is lit."
+    ));
+    assert!(!says(&runtime, "Keep the lamp's state on disk"));
+    let runtime = scene("links-commit");
+    assert!(says(
+        &runtime,
+        "Write the lamp's state after the relay answers"
+    ));
+    assert!(says(&runtime, "4f0c2a9") && says(&runtime, "oskar"));
+}
+
+#[test]
+fn a_linear_link_is_read_through_the_tracker_of_the_server() {
+    let mut runtime = scene("links-linear");
+    assert!(says(&runtime, "SEA-12"));
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(
+        main.follow_link("https://linear.app/harbour/issue/SEA-12/lamp", false),
+        Followed::Done
+    );
+    // Another workspace's link is an ordinary one.
+    let elsewhere = "https://linear.app/pier/issue/SEA-12";
+    assert_eq!(
+        main.follow_link(elsewhere, false),
+        Followed::Browser(elsewhere.to_owned())
+    );
 }
