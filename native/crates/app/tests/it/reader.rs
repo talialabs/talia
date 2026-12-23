@@ -113,6 +113,7 @@ fn command(id: &str, command: &str) -> Arc<Item> {
         pictures: 0,
         viewed: None,
         changes: Vec::new(),
+        own: None,
     };
     item(id, Kind::Tool(tool), Status::Running)
 }

@@ -178,6 +178,7 @@ pub mod tidy;
 pub mod time;
 pub mod timeline;
 pub mod titles;
+pub mod tool_sentences;
 pub mod tools;
 pub mod trackers;
 pub mod trackers_rules;

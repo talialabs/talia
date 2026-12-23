@@ -101,6 +101,7 @@ icons! {
     POWER r#"<path d="M8 2.25v5.5M4.9 4.25a5 5 0 1 0 6.2 0"/>"#
     GLOBE r#"<circle cx="8" cy="8" r="5.75"/><path d="M2.25 8h11.5M8 2.25c3.25 3.5 3.25 8 0 11.5M8 2.25c-3.25 3.5-3.25 8 0 11.5"/>"#
     AGENT r#"<rect x="2.75" y="5" width="10.5" height="8" rx="2"/><path d="M8 5V2.75M6 8.5v1M10 8.5v1"/>"#
+    OWN_TOOL r#"<rect x="2" y="2" width="12" height="12" rx="3"/><path d="M6.75 4.75v5a1.5 1.5 0 0 0 1.5 1.5H9.5M5 7h4.25"/>"#
     TOOL r#"<path d="M9.75 5.25l3-3a3.75 3.75 0 0 1-4.9 4.9l-4.1 4.1a1.4 1.4 0 0 1-2-2l4.1-4.1a3.75 3.75 0 0 1 4.9-4.9z" transform="translate(.75 1)"/>"#
     THOUGHT r#"<path d="M5.75 11.25a4.25 4.25 0 1 1 4.5 0v1.25h-4.5zM6.5 14.25h3"/>"#
     STOPPED r#"<circle cx="8" cy="8" r="5.75"/><rect x="6" y="6" width="4" height="4" rx=".75"/>"#
