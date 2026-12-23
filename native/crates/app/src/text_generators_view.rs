@@ -348,7 +348,10 @@ fn connect_step(look: &Look, main: &Main, wizard: &Wizard) -> Vec<El> {
     let gone = main
         .generator_gone()
         .then(|| "This text generator no longer exists.".to_owned());
-    for (key, words) in [("generator-gone", gone), ("generator-error", wizard.error.clone())] {
+    for (key, words) in [
+        ("generator-gone", gone),
+        ("generator-error", wizard.error.clone()),
+    ] {
         if let Some(words) = words {
             body.push(
                 text(words.clone())
@@ -421,7 +424,7 @@ fn task(
         })
         .on_choose(move |app: &mut App, value, _| {
             if let Some((instance, model)) = value.split_once(':') {
-                press(app, |main| main.choose_task_model(key, instance, model));
+                press(app, |main| main.choose_writer_model(key, instance, model));
             }
         })
         .build(&look.kit, layer);
@@ -527,7 +530,7 @@ fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                 look,
                 "generator-connect",
                 words,
-                ButtonVariant::Primary,
+                ButtonVariant::Contrast,
                 !main.can_connect_generator(),
                 Main::connect_generator,
             ))
@@ -549,7 +552,7 @@ fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                     look,
                     "generator-done",
                     "Done",
-                    ButtonVariant::Primary,
+                    ButtonVariant::Contrast,
                     false,
                     Main::close_generator_form,
                 )
@@ -750,7 +753,7 @@ fn models(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
             look,
             "generator-models-done",
             "Done",
-            ButtonVariant::Primary,
+            ButtonVariant::Contrast,
             false,
             Main::close_generator_models,
         ));

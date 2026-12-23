@@ -3,6 +3,7 @@
 //! and [`poll`] takes what it has published.
 
 pub mod access;
+pub mod acp_registry;
 pub mod activity;
 pub mod alerts;
 pub mod appearance;
@@ -971,6 +972,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.file_pictures_arrived();
         main.each_pane(|main| changed |= main.answer_pictures_arrived());
         changed |= main.issues_tick(now);
+        changed |= main.registry_tick(now);
         changed |= main.pulls_tick(now);
         changed |= main.tick_git(now);
         changed |= main.access_tick(now);

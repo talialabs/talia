@@ -9,6 +9,7 @@
 //! - [`client`] runs all of that on a thread of its own and publishes the newest [`View`]s.
 
 pub mod access;
+pub mod acp_registry;
 pub mod activity;
 pub mod alerts;
 pub mod appearance;

@@ -882,8 +882,12 @@ fn steps(look: &Look, main: &Main) -> El {
     } else {
         label.to_owned()
     };
-    let summaries = [Some(driver.label.to_owned()), Some(preview), None];
-    let names = ["Provider", "Identity", "Config"];
+    let of_registry = adding.of_registry();
+    let agent = adding.registry.picked.as_ref().filter(|_| of_registry);
+    let chosen = agent.map_or(driver.label, |agent| agent.name.as_str());
+    let summaries = [Some(chosen.to_owned()), Some(preview), None];
+    let last = if of_registry { "Sign in" } else { "Config" };
+    let names = ["Provider", "Identity", last];
     row()
         .key("add-steps")
         .gap(16.0)
@@ -942,6 +946,7 @@ fn provider_step(look: &Look, main: &Main) -> Vec<El> {
     if more {
         rows.push(text("More providers").font(SMALL).color(look.muted));
         rows.push(grid(look, false, chosen).key("add-more-drivers"));
+        rows.extend(crate::acp_registry_view::search(look, main));
     }
     rows
 }
@@ -1007,7 +1012,11 @@ fn identity_step(look: &Look, main: &Main) -> Vec<El> {
             colour,
         )
     }));
-    vec![card(look, rows)]
+    let mut parts: Vec<El> = crate::acp_registry_view::picked(look, main)
+        .into_iter()
+        .collect();
+    parts.push(card(look, rows));
+    parts
 }
 
 fn config_step(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
@@ -1029,13 +1038,14 @@ fn footer(look: &Look, main: &Main) -> El {
         return row();
     };
     let (step, saving) = (adding.step, adding.saving);
+    let preparing = adding.registry.preparing.is_some();
     let back = if step == 0 {
         button(
             look,
             "add-cancel",
             "Cancel",
             ButtonVariant::Ghost,
-            saving,
+            saving || preparing,
             Main::close_add_provider,
         )
     } else {
@@ -1076,13 +1086,26 @@ fn footer(look: &Look, main: &Main) -> El {
                 saving || wrong,
                 |main| main.add_provider(true),
             ));
+    } else if step == 1 && adding.of_registry() {
+        row_of = row_of.child(button(
+            look,
+            "add-instance",
+            if saving {
+                "Adding..."
+            } else {
+                "Continue to sign-in"
+            },
+            ButtonVariant::Contrast,
+            saving,
+            |main| main.add_provider(true),
+        ));
     } else if step < 2 {
         row_of = row_of.child(button(
             look,
             "add-next",
             "Next",
             ButtonVariant::Contrast,
-            false,
+            preparing,
             move |main| {
                 main.go_to_step(step + 1);
             },

@@ -414,7 +414,7 @@ impl Main {
         );
     }
 
-    fn form(&mut self, number: u64) -> Option<&mut Wizard> {
+    fn generator_wizard(&mut self, number: u64) -> Option<&mut Wizard> {
         let wizard = self.generators.wizard.as_mut();
         wizard.filter(|one| one.number == number)
     }
@@ -427,7 +427,7 @@ impl Main {
         answer: Result<Value, Refusal>,
     ) {
         let gone = self.generator_gone();
-        let Some(wizard) = self.form(number) else {
+        let Some(wizard) = self.generator_wizard(number) else {
             return;
         };
         let models = match answer {
@@ -448,20 +448,18 @@ impl Main {
         self.settings_trying();
         self.call(
             Call::change(UPDATE, payload).private(),
-            move |main, answer| {
-                match answer {
-                    Ok(saved) => {
-                        main.settings_saved(saved);
-                        main.generator_saved(number, id, models);
-                    }
-                    Err(refusal) => {
-                        let why = main.not_saved(&refusal);
-                        if let Some(wizard) = main.form(number) {
-                            wizard.checking = false;
-                            wizard.error = Some(why);
-                        } else {
-                            main.notify(Notice::error("Setting not saved").text(why));
-                        }
+            move |main, answer| match answer {
+                Ok(saved) => {
+                    main.settings_saved(saved);
+                    main.generator_saved(number, id, models);
+                }
+                Err(refusal) => {
+                    let why = main.not_saved(&refusal);
+                    if let Some(wizard) = main.generator_wizard(number) {
+                        wizard.checking = false;
+                        wizard.error = Some(why);
+                    } else {
+                        main.notify(Notice::error("Setting not saved").text(why));
                     }
                 }
             },
@@ -470,8 +468,10 @@ impl Main {
 
     fn generator_saved(&mut self, number: u64, id: String, models: Vec<Model>) {
         let count = models.len();
-        self.generators.lists.insert(id.clone(), List::Ready(models));
-        if let Some(wizard) = self.form(number) {
+        self.generators
+            .lists
+            .insert(id.clone(), List::Ready(models));
+        if let Some(wizard) = self.generator_wizard(number) {
             wizard.checking = false;
             wizard.saved = Some(id);
             wizard.count = count;
@@ -550,7 +550,10 @@ impl Main {
         }
         viewing.refreshing = true;
         let id = viewing.id.clone();
-        let name = self.generator(&id).map(|one| one.name()).unwrap_or_default();
+        let name = self
+            .generator(&id)
+            .map(|one| one.name())
+            .unwrap_or_default();
         let call = Call::change(rules::LIST_MODELS, rules::refresh(&id)).within(TRYING);
         self.call(call, move |main, answer| {
             if let Some(viewing) = &mut main.generators.viewing
@@ -643,7 +646,7 @@ impl Main {
         *open = (*open != Some(key)).then_some(key);
     }
 
-    pub fn choose_task_model(&mut self, key: &'static str, instance: &str, model: &str) {
+    pub fn choose_writer_model(&mut self, key: &'static str, instance: &str, model: &str) {
         self.generators.open_select = None;
         let payload = rules::pick(&self.settings_wished(), key, instance, model);
         let value = payload["patch"][key].clone();
@@ -659,7 +662,11 @@ impl Main {
 
     pub fn test_task_model(&mut self, key: &'static str) {
         let task = self.generator_task(key);
-        let running = self.generators.tests.get(key).is_some_and(|one| one.running);
+        let running = self
+            .generators
+            .tests
+            .get(key)
+            .is_some_and(|one| one.running);
         if !task.testable || running {
             return;
         }

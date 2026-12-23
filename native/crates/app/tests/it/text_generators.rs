@@ -61,7 +61,9 @@ fn a_switch_saves_at_once_and_a_refusal_takes_it_back() {
     );
     let on = |runtime: &Runtime<App>| {
         let all = crate::window::main_of(runtime).generators();
-        all.iter().find(|one| one.id == "openai").map(|one| one.enabled())
+        all.iter()
+            .find(|one| one.id == "openai")
+            .map(|one| one.enabled())
     };
     assert_eq!(on(&runtime), Some(false));
     answer(&mut runtime, number, Err("The settings file is read only."));
@@ -94,7 +96,10 @@ fn a_new_generator_is_checked_saved_and_put_to_use() {
     assert!(said(&runtime, "Connecting"));
     answer(&mut runtime, number, Ok(models_answer()));
     let (number, payload) = called(&runtime, UPDATE);
-    assert_eq!(payload, json!({"patch": {"textGenerators": {"custom-2": entry}}}));
+    assert_eq!(
+        payload,
+        json!({"patch": {"textGenerators": {"custom-2": entry}}})
+    );
     let saved = with(&runtime, |settings| {
         settings["textGenerators"]["custom-2"] = entry.clone();
     });
@@ -209,7 +214,10 @@ fn a_generator_is_removed_only_after_the_question() {
     }
     press(&mut runtime, "generator-remove-confirm");
     let (number, payload) = called(&runtime, UPDATE);
-    assert_eq!(payload, json!({"patch": {"textGenerators": {"openai": null}}}));
+    assert_eq!(
+        payload,
+        json!({"patch": {"textGenerators": {"openai": null}}})
+    );
     assert!(runtime.find("generator-openai").is_none());
     answer(&mut runtime, number, Err("No."));
     assert!(runtime.find("generator-openai").is_some());

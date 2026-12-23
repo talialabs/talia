@@ -1,7 +1,10 @@
 //! Providers: several accounts, keys and variables, models, installing and updating: made-up data
 //! for its pictures.
 
+use std::collections::BTreeSet;
+
 use serde_json::{Value, json};
+use talia_native_client::acp_registry::Agent;
 use talia_native_client::text_generators::Model;
 
 use crate::app::App;
@@ -22,6 +25,12 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("providers-add-config-dark", |app| add(app, true, 2)),
     ("providers-remove", |app| remove(app, false)),
     ("providers-remove-dark", |app| remove(app, true)),
+    ("providers-add-registry", |app| registry(app, false, false)),
+    ("providers-add-registry-dark", |app| {
+        registry(app, true, false)
+    }),
+    ("providers-add-agent", |app| registry(app, false, true)),
+    ("providers-add-agent-dark", |app| registry(app, true, true)),
     ("providers-models", |app| models(app, false)),
     ("providers-models-dark", |app| models(app, true)),
     ("providers-models-add", |app| adding(app, false)),
@@ -96,6 +105,49 @@ pub(crate) fn add(app: &mut App, dark: bool, step: usize) {
         main.follow_label();
     }
     main.go_to_step(step);
+}
+
+/// The wizard with the ACP Registry's list under "Show more", or with an agent picked from it.
+fn registry(app: &mut App, dark: bool, picked: bool) {
+    open(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.open_add_provider();
+    main.show_more_drivers();
+    let agent = |id: &str, name: &str, about: &str, distribution: &str| Agent {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        version: "1.4.0".to_owned(),
+        description: about.to_owned(),
+        distribution: distribution.to_owned(),
+        website: Some("https://example.com/about".to_owned()),
+        repository: Some("https://example.com/source".to_owned()),
+        icon: None,
+    };
+    let agents = vec![
+        agent(
+            "goose",
+            "Goose",
+            "An extensible agent on your own machine",
+            "binary",
+        ),
+        agent(
+            "auggie",
+            "Auggie CLI",
+            "Augment's agent with a context engine",
+            "npx",
+        ),
+        agent("kimi", "Kimi CLI", "Moonshot's command line agent", "uvx"),
+    ];
+    let Some(adding) = main.adding_mut() else {
+        return;
+    };
+    adding.registry.searching = false;
+    if picked {
+        adding.take_agent(agents[0].clone(), &BTreeSet::new());
+    }
+    adding.registry.agents = Some(agents);
 }
 
 /// [`config`] with a longer list for the second account: a favourite, a hidden one and one of the

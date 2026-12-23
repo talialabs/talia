@@ -49,7 +49,10 @@ pub const PRESETS: [Preset; 4] = [
 
 #[must_use]
 pub fn preset(id: &str) -> &'static Preset {
-    PRESETS.iter().find(|one| one.id == id).unwrap_or(&PRESETS[0])
+    PRESETS
+        .iter()
+        .find(|one| one.id == id)
+        .unwrap_or(&PRESETS[0])
 }
 
 /// The texts a generator can write: the setting that holds the choice, and what it is for.
@@ -62,7 +65,10 @@ pub const TASKS: [(&str, &str); 3] = [
         "sourceControlWriterModelSelection",
         "Commit messages, pull requests, and branch names",
     ),
-    ("speechPostProcessingModelSelection", "Voice transcript cleanup"),
+    (
+        "speechPostProcessingModelSelection",
+        "Voice transcript cleanup",
+    ),
 ];
 
 /// A saved generator, as the settings have it.
@@ -514,6 +520,9 @@ mod tests {
             save("one", entry.clone(), true, false),
             json!({"patch": {"textGenerators": {"one": entry}}})
         );
-        assert_eq!(remove("one"), json!({"patch": {"textGenerators": {"one": null}}}));
+        assert_eq!(
+            remove("one"),
+            json!({"patch": {"textGenerators": {"one": null}}})
+        );
     }
 }

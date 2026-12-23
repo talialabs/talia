@@ -90,8 +90,19 @@ const ANTIGRAVITY_SIGN_IN: &[(&str, &str)] = &[
 
 const GCP: Option<(&str, &[&str])> = Some(("authMethod", &["oauth-business", "agent-platform"]));
 
-/// The web app's `providerClients`, in its order. The ACP Registry's is added by searching the
-/// registry, which this app does not do yet.
+/// The driver of an agent found in the ACP Registry. It is not offered beside the others: the
+/// wizard's search picks the agent.
+pub const REGISTRY: Driver = Driver {
+    kind: crate::acp_registry::DRIVER,
+    label: "ACP Registry",
+    featured: false,
+    badge: None,
+    off_by_default: false,
+    fields: &[],
+    env: &[],
+};
+
+/// The web app's `providerClients`, in its order, without the ACP Registry's ([`REGISTRY`]).
 pub const DRIVERS: &[Driver] = &[
     Driver {
         kind: "codex",
@@ -481,7 +492,7 @@ pub fn taken(config: &Config) -> BTreeSet<String> {
 }
 
 /// `deriveInstanceId`: the driver and the label as a word.
-fn slug(label: &str) -> String {
+pub(crate) fn slug(label: &str) -> String {
     let mut words = String::new();
     for one in label.trim().to_lowercase().chars() {
         if one.is_ascii_lowercase() || one.is_ascii_digit() {
@@ -502,6 +513,11 @@ pub fn offered_id(driver: &Driver, label: &str, taken: &BTreeSet<String>) -> Str
     } else {
         format!("{}_{word}", driver.kind)
     };
+    free(base, taken)
+}
+
+/// `base`, or `base` with the first number that no instance has.
+pub(crate) fn free(base: String, taken: &BTreeSet<String>) -> String {
     if !taken.contains(&base) {
         return base;
     }

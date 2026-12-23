@@ -693,9 +693,14 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   The model pickers there are plain lists by provider, without the model
   picker's favourites and search. A key read from a secret provider is kept but
   cannot be chosen.
-- Not built here: install and update, the ACP Registry, choosing a secret
-  provider (a reference is shown and kept), managed Codex, per-project
-  overrides.
+- "Or choose from ACP Registry" in "Add provider": search, have the server
+  prepare the picked agent, add it under its name and open its sign-in on its
+  card (`client/src/acp_registry.rs`, compared with the web app's code;
+  `app/acp_registry.rs`, `acp_registry_view.rs`). The web app's sign-in is a
+  step of the dialog instead. Not built: "Enter manually", "Local ACP command",
+  the agents' icons and their sessions on the card.
+- Not built here: install and update, choosing a secret provider (a reference
+  is shown and kept), managed Codex, per-project overrides.
 
 ## Keys, notifications, "looked at"
 
