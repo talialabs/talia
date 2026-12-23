@@ -75,6 +75,9 @@ pub const BUILT: &[&str] = &[
     "storage-worktrees",
     "storage-worktree-keep-when",
     "storage-delete-now",
+    // Secrets
+    "secret-providers",
+    "secret-providers-add",
     "storage-artifacts",
     // Switches of the server, on pages of their own or under the above.
     "agent-browser-access",

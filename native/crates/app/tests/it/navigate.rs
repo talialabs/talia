@@ -1,0 +1,414 @@
+//! Getting around in a long thread: the way to its end, from one message to the next, the overview
+//! at the side, and find in the thread.
+
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::App;
+use talia_native::scenes::NOW;
+use talia_native::{SIZE, host_with};
+use talia_native_client::navigate::FIND;
+use talia_native_client::timeline::Row;
+use talia_native_client::{Action, Call, Event, Refusal, Store};
+use talia_native_testing::{Home, Server};
+
+use crate::server::{now, until};
+use crate::window::{actions, main_of};
+use crate::{FRAME, enter, scene, settle};
+
+/// ⌘ on a Mac and Ctrl elsewhere, with a letter.
+fn command(letter: char) -> KeyEvent {
+    let mac = cfg!(target_os = "macos");
+    KeyEvent {
+        key: Key::Text(letter.to_string()),
+        mods: Mods {
+            cmd: true,
+            ctrl: !mac,
+            logo: mac,
+            ..Mods::default()
+        },
+    }
+}
+
+fn typed(runtime: &mut Runtime<App>, words: &str) {
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+fn finds(runtime: &Runtime<App>) -> Vec<(u64, Call)> {
+    let asked = actions(runtime).iter().filter_map(|action| match action {
+        Action::Call { number, call } if call.method == FIND => Some((*number, call.clone())),
+        _ => None,
+    });
+    asked.collect()
+}
+
+/// Lets the time pass for which the find field rests.
+fn rest(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .find_tick(NOW + 500);
+    });
+    settle(runtime);
+}
+
+fn answer(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal>) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered { number, answer });
+    runtime.update(|_, _| ());
+    settle(runtime);
+}
+
+fn found(total: u64, index: u64, entry: &str, listed: &[(&str, u64, u64)]) -> Value {
+    let listed: Vec<Value> = (listed.iter())
+        .map(|(entry, start, count)| {
+            json!({"entryId": entry, "runId": null, "startIndex": start, "count": count})
+        })
+        .collect();
+    json!({"snapshotSequence": 1, "totalMatches": total, "activeIndex": index,
+        "match": {"entryId": entry, "runId": null, "occurrence": 0}, "navigation": listed})
+}
+
+fn count(runtime: &Runtime<App>) -> String {
+    let find = main_of(runtime)
+        .navigate
+        .find
+        .as_ref()
+        .expect("find is open");
+    find.label()
+}
+
+fn there(runtime: &Runtime<App>, key: &str) -> bool {
+    runtime.find(key).is_some()
+}
+
+/// A press of the pointer. `Runtime::click` first lands every motion there is, which takes a
+/// conversation that was scrolled up back to its end.
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    // What the last layout told of the rows is drawn first.
+    settle(runtime);
+    let found =
+        (runtime.elements().into_iter()).find(|element| element.key.as_deref() == Some(key));
+    let Some(element) = found else {
+        panic!("no {key}");
+    };
+    let [x, y, width, height] = element.rect;
+    let (x, y) = (x + width / 2.0, y + height / 2.0);
+    runtime.pointer_move(x, y);
+    settle(runtime);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(runtime);
+}
+
+#[test]
+fn the_button_to_the_end_shows_only_away_from_it_and_leads_there_at_once() {
+    let mut runtime = scene("turns");
+    assert!(!there(&runtime, "to-end"));
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        main.go_to_turn(0);
+        talia_native::navigate_view::show(main, tx);
+    });
+    settle(&mut runtime);
+    assert!(there(&runtime, "ask-0"), "the first message is in sight");
+    assert!(there(&runtime, "to-end"));
+    press(&mut runtime, "to-end");
+    for _ in 0..600 {
+        runtime.frame(FRAME);
+    }
+    assert!(there(&runtime, "answer-39"), "the end is in sight");
+    assert!(!there(&runtime, "to-end"));
+}
+
+#[test]
+fn the_turns_are_stepped_through_and_the_overview_jumps() {
+    let mut runtime = scene("turns");
+    let turns = main_of(&runtime).navigate.turns.len();
+    assert_eq!(turns, 40);
+    // At the end there is no next one.
+    assert_eq!(main_of(&runtime).turn_beside(true), None);
+    let before = main_of(&runtime).current_turn().expect("a turn is read");
+    press(&mut runtime, "overview-previous");
+    assert_eq!(main_of(&runtime).current_turn(), Some(before - 1));
+    press(&mut runtime, "overview-previous");
+    assert_eq!(main_of(&runtime).current_turn(), Some(before - 2));
+    press(&mut runtime, "overview-next");
+    assert_eq!(main_of(&runtime).current_turn(), Some(before - 1));
+    // The top of the rail is the first message.
+    let rail = (runtime.elements().into_iter())
+        .find(|element| element.key.as_deref() == Some("overview-rail"))
+        .expect("the overview");
+    let [x, y, ..] = rail.rect;
+    runtime.pointer_move(x + 2.0, y + 1.0);
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).navigate.hover, Some(0));
+    let shown: Vec<String> = (runtime.elements().into_iter())
+        .filter_map(|element| element.accessible_name)
+        .collect();
+    assert!(there(&runtime, "overview-card"), "{shown:?}");
+    runtime.pointer_down(x + 2.0, y + 1.0);
+    runtime.pointer_up(x + 2.0, y + 1.0);
+    settle(&mut runtime);
+    assert!(there(&runtime, "ask-0"));
+    assert_eq!(main_of(&runtime).current_turn(), Some(0));
+    assert_eq!(main_of(&runtime).turn_beside(false), None);
+}
+
+#[test]
+fn find_asks_once_the_field_rests_and_steps_through_the_hits() {
+    let mut runtime = scene("turns");
+    runtime.key(command('f'));
+    settle(&mut runtime);
+    assert!(there(&runtime, "thread-find"));
+    typed(&mut runtime, "lamp");
+    assert_eq!(finds(&runtime).len(), 0);
+    assert_eq!(count(&runtime), "Searching…");
+    rest(&mut runtime);
+    let asked = finds(&runtime);
+    assert_eq!(asked.len(), 1);
+    let payload = &asked[0].1.payload;
+    assert_eq!(payload["threadId"], "t1");
+    assert_eq!(payload["query"], "lamp");
+    assert!(payload["start"]["entryId"].is_string(), "{payload}");
+    let listed = [("answer-0", 0, 1), ("answer-1", 1, 1), ("answer-39", 2, 1)];
+    answer(
+        &mut runtime,
+        asked[0].0,
+        Ok(found(3, 1, "answer-1", &listed)),
+    );
+    assert_eq!(count(&runtime), "2/3");
+    assert!(there(&runtime, "answer-1"), "the hit is in sight");
+    // A listed hit needs no request.
+    press(&mut runtime, "thread-find-next");
+    assert_eq!(count(&runtime), "3/3");
+    assert!(there(&runtime, "answer-39"));
+    // Return in the field goes on, round to the first.
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(count(&runtime), "1/3");
+    assert!(there(&runtime, "answer-0"));
+    assert_eq!(finds(&runtime).len(), 1);
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(!there(&runtime, "thread-find"));
+}
+
+#[test]
+fn find_loads_older_turns_until_the_hit_is_there() {
+    let mut runtime = scene("turns-older");
+    runtime.key(command('f'));
+    settle(&mut runtime);
+    typed(&mut runtime, "harbour");
+    rest(&mut runtime);
+    let asked = finds(&runtime);
+    answer(
+        &mut runtime,
+        asked[0].0,
+        Ok(found(1, 0, "before-all", &[("before-all", 0, 1)])),
+    );
+    let loads = (actions(&runtime).iter())
+        .filter(|action| matches!(action, Action::LoadOlder))
+        .count();
+    assert!(loads >= 1, "the older turns are asked for");
+    assert_eq!(count(&runtime), "1/1");
+}
+
+#[test]
+fn a_search_that_fails_says_so_and_is_tried_again() {
+    let mut runtime = scene("turns");
+    runtime.key(command('f'));
+    settle(&mut runtime);
+    typed(&mut runtime, "lamp");
+    rest(&mut runtime);
+    let asked = finds(&runtime);
+    let refused = Refusal {
+        tag: "OrchestrationV2SearchThreadError".to_owned(),
+        text: "no".to_owned(),
+    };
+    answer(&mut runtime, asked[0].0, Err(refused));
+    assert_eq!(count(&runtime), "Search failed");
+    press(&mut runtime, "thread-find-retry");
+    assert_eq!(finds(&runtime).len(), 2);
+    let asked = finds(&runtime);
+    answer(&mut runtime, asked[1].0, Ok(found(0, 0, "answer-1", &[])));
+    assert_eq!(count(&runtime), "0/0");
+}
+
+#[test]
+fn an_approval_that_waits_is_named_on_the_way_to_it() {
+    let mut runtime = scene("turns");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let thread = view.thread.as_mut().expect("a thread");
+        let mut thread_view = (**thread).clone();
+        let mut items = thread_view.items.to_vec();
+        items.push(talia_native::navigate_scenes::waiting());
+        thread_view.items = items.into();
+        *thread = std::sync::Arc::new(thread_view);
+        main.show_at_once(view);
+        main.go_to_turn(0);
+    });
+    settle(&mut runtime);
+    runtime.update(|app, tx| {
+        talia_native::navigate_view::show(app.main_mut().expect("the main screen"), tx);
+    });
+    settle(&mut runtime);
+    let button = (runtime.elements().into_iter())
+        .find(|element| element.key.as_deref() == Some("to-end"))
+        .expect("the button");
+    assert_eq!(button.accessible_name.as_deref(), Some("Approval waiting"));
+}
+
+#[test]
+fn a_find_in_a_turn_that_is_not_loaded_loads_it_from_the_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, session, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, session, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    settle(&mut runtime);
+    enter(&mut runtime, &link);
+    until(&mut runtime, "opening the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    // A first page holds ten messages of the user: the first of thirteen is not on it.
+    let mut words = vec!["Is the pelican awake?".to_owned()];
+    words.extend((2..=13).map(|turn| format!("turn number {turn}")));
+    for said in &words {
+        runtime.click("message");
+        settle(&mut runtime);
+        enter(&mut runtime, said);
+        let echo = format!("You said: {said}");
+        until(&mut runtime, "an answer", |runtime| {
+            crate::server::has_answer(runtime, &echo)
+        });
+        until(&mut runtime, "the end of the turn", |runtime| {
+            !runtime.state.main().is_some_and(|main| main.is_running())
+        });
+    }
+    drop(runtime);
+
+    // Another computer, which has none of it kept: it gets the last page only.
+    let link = tokio.block_on(server.new_pairing_url(&session));
+    let host = host_with(Store::in_home(&home.path().join("other")), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    settle(&mut runtime);
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread on another computer", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some() && main.finds())
+    });
+    let loaded = |runtime: &Runtime<App>| {
+        let thread = runtime.state.main().and_then(|main| main.thread());
+        let mut items = thread.into_iter().flat_map(|thread| thread.items.iter());
+        items.any(|item| format!("{:?}", item.kind).contains("pelican"))
+    };
+    assert!(!loaded(&runtime), "the first turn is older than the page");
+    runtime.key(command('f'));
+    runtime.frame(FRAME);
+    typed(&mut runtime, "pelican");
+    until(&mut runtime, "the hit in the loaded turn", |runtime| {
+        let find = runtime
+            .state
+            .main()
+            .and_then(|main| main.navigate.find.as_ref());
+        loaded(runtime) && find.is_some_and(|find| find.row.is_some())
+    });
+    // The message and its echo.
+    let label = count(&runtime);
+    assert!(label.ends_with("/2"), "{label}");
+    until(&mut runtime, "the hit in sight", |runtime| {
+        let main = runtime.state.main().expect("the main screen");
+        let row = main
+            .navigate
+            .find
+            .as_ref()
+            .and_then(|find| find.row.clone());
+        row.is_some_and(|row| runtime.find(&row).is_some())
+    });
+    let first = main_of(&runtime).rows.iter().any(|entry| {
+        matches!(&entry.row, Row::Item(item) if format!("{:?}", item.kind).contains("pelican"))
+    });
+    assert!(first, "the older turn is in the rows");
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn beside_another_pane_each_keeps_its_own_place_and_find() {
+    let mut runtime = scene("turns");
+    let mods = command('f').mods;
+    runtime.key(KeyEvent {
+        key: Key::Command('\\'),
+        mods,
+    });
+    settle(&mut runtime);
+    let [left, right] = main_of(&runtime).panes()[..] else {
+        panic!("two panes");
+    };
+    let place = |runtime: &Runtime<App>, pane| {
+        let pane = main_of(runtime).pane_ref(pane).expect("a pane");
+        format!("pane:{}/", pane.place())
+    };
+    let path = |runtime: &Runtime<App>, pane, key: &str| {
+        let inside = place(runtime, pane);
+        let elements = runtime.elements().into_iter();
+        let mut found = elements.filter(|one| one.key.as_deref() == Some(key));
+        found.find(|one| one.path.contains(&inside))
+    };
+    let message = path(&runtime, left, "message").expect("the field on the left");
+    runtime.click(&message.path);
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).pane(), left);
+    runtime.key(command('f'));
+    settle(&mut runtime);
+    assert!(path(&runtime, right, "thread-find").is_none());
+    let bar = path(&runtime, left, "thread-find").expect("find on the left");
+    let panel = path(&runtime, left, "panel").expect("the left conversation");
+    let [x, y, width, height] = bar.rect;
+    let [left_x, top, left_width, tall] = panel.rect;
+    assert!(width > 0.0 && height > 0.0, "it is drawn: {:?}", bar.rect);
+    assert!(
+        x >= left_x && x + width <= left_x + left_width && y >= top && y < top + tall / 2.0,
+        "{:?} in {:?}",
+        bar.rect,
+        panel.rect
+    );
+    let overview = path(&runtime, left, "overview").expect("the overview on the left");
+    assert!(
+        overview.rect[3] > 0.0 && overview.rect[0] >= left_x,
+        "{:?}",
+        overview.rect
+    );
+    typed(&mut runtime, "lamp");
+    rest(&mut runtime);
+    assert_eq!(finds(&runtime).len(), 1);
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        main.go_to_turn(0);
+        talia_native::navigate_view::show(main, tx);
+    });
+    settle(&mut runtime);
+    let button = path(&runtime, left, "to-end").expect("the way to the end on the left");
+    assert!(button.rect[2] > 0.0, "{:?}", button.rect);
+    assert!(path(&runtime, right, "to-end").is_none());
+}

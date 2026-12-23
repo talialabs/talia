@@ -87,6 +87,8 @@ pub struct Draft {
     prepares: bool,
     /// The address and the branch of the pull request that was checked out for it.
     pub(super) checkout: Option<(String, String)>,
+    /// The models its message goes to, while there are several: each gets a thread of its own.
+    pub(super) several: Option<Vec<ModelSelection>>,
     /// The project tracks a repository in one of its folders, so a new worktree can be asked
     /// for where its own folder is none.
     pub(super) tracks: bool,
@@ -118,6 +120,10 @@ pub enum Stage {
 impl Draft {
     #[must_use]
     pub fn mode(&self) -> Mode {
+        // Each of several threads gets a worktree of its own.
+        if self.several.is_some() && self.refs.as_ref().is_none_or(|refs| refs.is_repo) {
+            return Mode::Worktree;
+        }
         // A folder without git can only work in itself, and so can a thread that took a worktree.
         let plain = self.refs.as_ref().is_some_and(|refs| !refs.is_repo);
         if self.worktree.is_some() || (plain && !self.tracks) {
@@ -180,6 +186,11 @@ impl State {
     fn prepares(&self, id: &str) -> bool {
         self.find(id)
             .is_some_and(|draft| draft.prepares && draft.stage != Stage::Writing)
+    }
+
+    /// The models of a new thread whose message goes to several.
+    pub(super) fn several(&self, id: &str) -> Option<&[ModelSelection]> {
+        self.find(id)?.several.as_deref()
     }
 
     pub(super) fn draft_mut(&mut self, id: &str) -> Option<&mut Draft> {
@@ -337,6 +348,7 @@ impl Main {
                 unconfirmed: None,
                 prepares: false,
                 checkout: None,
+                several: None,
                 tracks: false,
                 begun: self.next_begun(),
             };
@@ -476,6 +488,10 @@ impl Main {
         let Some(draft) = self.new_draft().filter(|one| one.stage == Stage::Writing) else {
             return;
         };
+        if draft.several.is_some() {
+            self.launch_several();
+            return;
+        }
         let worktree = draft.mode() == Mode::Worktree;
         let chosen = { draft.base.as_ref() }.or_else(|| draft.base().filter(|_| worktree));
         let workspace = talia_native_client::starts::strategy(
@@ -516,7 +532,7 @@ impl Main {
             self.notice = Some("Choose a model first.".into());
             return;
         };
-        let text = self.draft_words().trim().to_owned();
+        let text = self.message_to_send();
         let context = self.message_context(&id, &text);
         let launch = Launch {
             context,
@@ -851,6 +867,7 @@ impl Main {
             unconfirmed: None,
             prepares: false,
             checkout: new.checkout.clone(),
+            several: None,
             tracks: false,
             begun: new.begun,
         };

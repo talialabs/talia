@@ -31,9 +31,11 @@ import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github
 import { LINEAR, serveLinear } from "../../../talia-issues/tests/upstream/page-linear.mjs";
 import { GITLAB, glabRuns, writeGlab } from "../../../talia-issues/tests/upstream/page-gitlab.mjs";
 import { FORGEJO, gtRuns, writeGt } from "../../../talia-issues/tests/upstream/page-forgejo.mjs";
+import { GITCAFE, serveHosted, TANSTACK } from "../../../talia-issues/tests/upstream/page-hosted.mjs";
 import { PAGE, replies, servePage } from "../../../talia-pull-requests/tests/upstream/page-github.mjs";
 import { PUBLISH, publishing, writeSignedInGh } from "../../../talia-pull-requests/tests/upstream/page-publish.mjs";
 import { MERGE, mergeRuns, writeMergeGlab } from "../../../talia-pull-requests/tests/upstream/page-merge.mjs";
+import { BITBUCKET, serveBitbucket } from "../../../talia-pull-requests/tests/upstream/page-bitbucket.mjs";
 
 /** What the guard of the real `claude` lets through (`real-claude.mjs`). */
 export const REAL = {
@@ -136,6 +138,19 @@ const LOOKS = {
     settingsShown: (page) => page.locator("body"),
     /** An issue's page has the box for a comment at its end. */
     openIssueComment: async () => {},
+    /** A verdict of the review box, which the composer switches to. */
+    approve: async (page) => {
+      await page.getByRole("button", { name: "Comment on pull request" }).click();
+      await page.getByRole("button", { name: "Review", exact: true }).click();
+      await page.getByLabel("Review verdict").click();
+      await page.getByRole("option", { name: "Approve" }).click();
+      await page.getByRole("button", { name: "Submit review" }).click();
+    },
+    closeIssue: async (page) => {
+      await page.getByRole("button", { name: /^Issue state, Open/ }).first().click();
+      await page.getByRole("menuitem", { name: "Closed" }).click();
+      await page.getByRole("button", { name: /^Issue state, Closed/ }).first().waitFor();
+    },
     /** The terminal is below the conversation, so both are in sight. */
     conversationTab: async () => {},
     showConversation: async () => {},
@@ -210,6 +225,16 @@ const LOOKS = {
     settingsShown: (page) => page.locator('[role="dialog"], [role="alertdialog"]'),
     /** The box for a comment on an issue opens from a button that floats over its page. */
     openIssueComment: (page) => page.getByRole("button", { name: "Add a comment" }).click(),
+    /** A button in the head of the pull request, which asks before it does. */
+    approve: async (page) => {
+      await page.getByRole("button", { name: "Approve", exact: true }).first().click();
+      await page.getByRole("button", { name: "Confirm approve?" }).first().click();
+    },
+    closeIssue: async (page) => {
+      await page.getByRole("button", { name: "Actions", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Closed" }).click();
+      await page.getByText("Closed", { exact: true }).first().waitFor();
+    },
     /** In the headline, which only a screen reader hears. */
     draftOf: (page, project) => page.getByRole("heading", { name: `What should we build in ${project}?`, exact: true }),
     /** The process id is part of the name's cell. */
@@ -3168,6 +3193,21 @@ async function voiceSettings(walk) {
   assert.equal(await page.getByText("can’t transcribe audio").count(), 0);
   await settle();
   await shoot("voice-settings");
+  // Reading aloud with a model there: the same machine runs one, so its models
+  // are offered, with the one that times words.
+  await page.getByRole("combobox", { name: "Read-aloud provider", exact: true }).click();
+  // A model on an environment is named by the environment; this is the only one.
+  await page.getByRole("group", { name: "On an environment" }).getByRole("option").click();
+  const voices = page.getByRole("region", { name: "Read-aloud models", exact: true });
+  await voices.getByRole("button", { name: "Download" }).first().waitFor();
+  await page.getByText("Word timing", { exact: true }).waitFor();
+  assert.equal(await page.getByText("cannot run here").count(), 0);
+  await settle();
+  await voices.scrollIntoViewIfNeeded();
+  await shoot("voice-settings-read-aloud");
+  // Off again, so later steps see replies as before.
+  await page.getByRole("combobox", { name: "Read-aloud provider", exact: true }).click();
+  await page.getByRole("option", { name: "Off", exact: true }).click();
 }
 
 const SETTINGS = [
@@ -3193,11 +3233,21 @@ const LOADING =
 const BROKEN =
   /\w+\.\w+ is not available on this server yet|Defect|SchemaError|_tag|\[object |\bundefined\b|\bNaN\b|An error occurred|went wrong|Unknown request|Failed to|Could not/;
 
-/** What the calls that failed said, from the server's trace file. */
-function tracedFailures(sandbox) {
+/** The records of the server's trace file. */
+function traced(sandbox) {
   const file = join(sandbox.base, "userdata", "logs", "server.trace.ndjson");
-  const records = readFileSync(file, "utf8").split("\n").filter(Boolean);
-  return records.map((line) => JSON.parse(line).exit).flatMap((exit) => (exit._tag === "Failure" ? [exit.cause] : []));
+  return readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
+}
+
+/**
+ * What the calls that failed said: the server's own in their `exit`, those that
+ * the web app sent in their `status`, as OpenTelemetry has it.
+ */
+function tracedFailures(sandbox) {
+  return traced(sandbox).flatMap(({ exit, status }) => {
+    if (exit?._tag === "Failure") return [exit.cause];
+    return status?.code === "2" ? [status.message ?? "Failure"] : [];
+  });
 }
 
 /**
@@ -3262,8 +3312,12 @@ async function everySettingsPage(walk) {
   // The redesigned app has one page more.
   for (const name of walk.look === "redesign" ? [...SETTINGS, "layout"] : SETTINGS) {
     await visit(name);
-    // The calls made so far are in the server's trace file, which the page reads.
-    if (name === "diagnostics") await page.getByText(/ws\.rpc\./).first().waitFor();
+    // The calls made so far are in the server's trace file, which the page reads. Its
+    // lists have ten places, which after a long walk the web app's own spans fill.
+    if (name === "diagnostics") {
+      assert.ok(traced(sandbox).some((record) => record.name.startsWith("ws.rpc.")), "no call is in the trace file");
+      await page.getByRole("heading", { name: "Top Span Names" }).waitFor();
+    }
     await check(name);
     if (name === "tools") {
       await page.getByText("walk-server").first().waitFor();
@@ -4256,6 +4310,64 @@ async function pullRequestsPage(walk) {
 }
 
 /**
+ * A pull request on Bitbucket: the list and the page read it from Bitbucket's
+ * API, and it is commented on, approved and merged there from the page.
+ */
+async function bitbucketPullRequest(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  const fake = await serveBitbucket();
+  writeNoSsh(sandbox.bin);
+  if (git("remote").includes("origin")) git("remote", "remove", "origin");
+  git("remote", "add", "origin", BITBUCKET.remote);
+  // Read as the server starts, by upstream's too.
+  sandbox.env.T3CODE_BITBUCKET_API_BASE_URL = fake.url;
+  sandbox.env.T3CODE_BITBUCKET_ACCESS_TOKEN = BITBUCKET.token;
+  try {
+    await walk.restart();
+    const from = walk.calls.list.length;
+    await page.goto(`${origin}/pull-requests`);
+    await page.getByText(BITBUCKET.row, { exact: true }).first().click();
+    await page.getByText(BITBUCKET.body, { exact: true }).first().waitFor();
+    await page.getByText(BITBUCKET.remark, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("bitbucket-pull-request");
+    await page.getByRole("button", { name: "Comment on pull request" }).click();
+    await page.getByPlaceholder("Leave a comment").fill(BITBUCKET.said);
+    // The other button of this name chooses what the box writes.
+    await page.getByRole("button", { name: "Comment", exact: true }).last().click();
+    await waitUntil(() => fake.writes.includes("POST /comments"), "the comment reaches Bitbucket");
+    await page.getByText(BITBUCKET.said, { exact: true }).first().waitFor();
+    await LOOKS[walk.look].approve(page);
+    await waitUntil(() => fake.writes.includes("POST /approve"), "the approval reaches Bitbucket");
+    await settle();
+    await shoot("bitbucket-approved");
+    // A merge is asked about before it is done.
+    await page.getByRole("button", { name: /^(Merge|Squash and merge)$/ }).first().click();
+    await page.getByRole("button", { name: "Confirm merge?" }).first().click();
+    await waitUntil(() => fake.writes.includes("POST /merge"), "the merge reaches Bitbucket");
+    await page.getByText("Merged", { exact: true }).first().waitFor();
+    await settle();
+    await shoot("bitbucket-merged");
+    assert.deepEqual(fake.writes, ["POST /comments", "POST /approve", "POST /merge"], "each change is sent once");
+    const refused = walk.calls.list
+      .slice(from)
+      .filter(({ method, status }) => method.startsWith("pullRequests.") && (status === "FAILS" || status === "missing"))
+      .filter(({ payload }) => payload.host === undefined || payload.host === "bitbucket.org")
+      .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+    assert.deepEqual(refused, [], "every call of the page is answered");
+    // Back among the threads, where a step that follows starts.
+    await page.keyboard.press("Escape");
+    await newThread(walk);
+  } finally {
+    delete sandbox.env.T3CODE_BITBUCKET_API_BASE_URL;
+    delete sandbox.env.T3CODE_BITBUCKET_ACCESS_TOKEN;
+    git("remote", "remove", "origin");
+    fake.close();
+  }
+}
+
+/**
  * A review guide: asked for on the pull request's page, written by the agent
  * from a checkout of the pull request's head, and shown stop by stop.
  */
@@ -4511,6 +4623,71 @@ async function forgejoIssues(walk) {
   } finally {
     git("remote", "remove", "origin");
     rmSync(join(sandbox.bin, "gt"));
+  }
+}
+
+/**
+ * The issues of a project on GitCafe and then on TanStack Source, whose hosts a
+ * proxy stands for: GitCafe's are read; TanStack Source's are also commented on
+ * and closed. Their logins are what `cafe` and `src` hand out.
+ */
+async function hostedIssues(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  const unbind = () => git("remote").includes("origin") && git("remote", "remove", "origin");
+  const hosted = await serveHosted(sandbox.dir, sandbox.bin);
+  writeNoSsh(sandbox.bin);
+  Object.assign(sandbox.env, hosted.env);
+  try {
+    for (const [forge, tracker] of [[GITCAFE, "gitcafe"], [TANSTACK, "tanstack-source"]]) {
+      unbind();
+      git("remote", "add", "origin", forge.remote);
+      // The server reads where the repository is from as it starts.
+      await walk.restart();
+      const before = walk.calls.list.length;
+      await page.goto(`${origin}/issues`);
+      await page.getByText(forge.row, { exact: true }).first().waitFor();
+      await settle();
+      await shoot(`${tracker}-issues`);
+      await page.getByText(forge.row, { exact: true }).first().click();
+      await page.getByText(forge.body, { exact: true }).first().waitFor();
+      await page.getByText(forge.remark, { exact: true }).first().waitFor();
+      await settle();
+      await shoot(`${tracker}-issue`);
+      if (forge === TANSTACK) {
+        await LOOKS[walk.look].openIssueComment(page);
+        await page.getByPlaceholder("Leave a comment").fill(TANSTACK.said);
+        await page.getByRole("button", { name: "Comment", exact: true }).last().click();
+        await page.getByText(TANSTACK.said, { exact: true }).first().waitFor();
+        await LOOKS[walk.look].closeIssue(page);
+        await settle();
+        await shoot("tanstack-source-issue-closed");
+        const sent = hosted.asked.filter((line) => !line.startsWith("GET "));
+        const at = "source.tanstack.com /api/v1/repos/acme/app/issues/9";
+        assert.deepEqual(sent, [`POST ${at}/comments`, `PATCH ${at}`]);
+      }
+      // The page may read again the issue of another host that a step before
+      // left open, which this repository no longer has.
+      const failed = walk.calls.list
+        .slice(before)
+        .filter(({ method, payload }) => method !== "issues.detail" || payload.tracker === tracker)
+        .filter(({ method, status }) => method.startsWith("issues.") && (status === "FAILS" || status === "missing"))
+        .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+      assert.deepEqual(failed, [], "every call of the page is answered");
+      await LOOKS[walk.look].closePanel(page);
+      await page.goto(origin);
+    }
+    for (const program of ["cafe ", "src "]) {
+      assert.ok(hosted.runs().some((run) => run.startsWith(program)), `${program}was asked for a token`);
+    }
+    assert.ok(!readFileSync(sandbox.serverLog, "utf8").includes("walk-token"), "the token is in the log");
+  } finally {
+    unbind();
+    for (const name of Object.keys(hosted.env)) delete sandbox.env[name];
+    for (const program of ["cafe", "src"]) rmSync(join(sandbox.bin, program), { force: true });
+    hosted.close();
+    await walk.restart();
+    await page.goto(origin);
   }
 }
 
@@ -5131,8 +5308,21 @@ function sharedCheckout({ dir, env }) {
   return folder;
 }
 
+/** Work in a further repository of the project, two levels down, which Git does not see from the top. */
+function furtherWork({ dir, env }) {
+  const shared = join(dir, "shared");
+  const folder = join(shared, "packages/x");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(shared, ".git/info/exclude"), "/packages/\n");
+  writeFileSync(join(folder, "work.txt"), "not committed\n");
+  const git = (...args) => execFileSync("git", args, { cwd: folder, env });
+  git("init", "--quiet");
+  return { file: join(folder, "work.txt"), commit: () => (git("add", "-A"), git("commit", "--quiet", "-m", "Work")) };
+}
+
 /**
- * A thread goes to another machine from its menu: the app follows it there, and
+ * A thread goes to another machine from its menu, once no other repository of its project has
+ * uncommitted work: the app follows it there, says which file arrived as Git stores it, and
  * over there a worktree holds the file that was not committed.
  */
 async function moveThread(main) {
@@ -5166,10 +5356,21 @@ async function moveThread(main) {
   await send(page, "PARITY WRITE a file to move");
   await said(page, "Wrote parity.txt.").waitFor();
   await settle();
+  const further = furtherWork(walk.sandbox);
+  writeFileSync(join(walk.sandbox.dir, "shared/.gitattributes"), "*.key filter=git-crypt\n");
+  writeFileSync(join(walk.sandbox.dir, "shared/door.key"), "as Git stores it\n");
   const threads = page.getByRole("navigation", { name: "Threads" });
   await threads.locator('[aria-current="page"]').first().click({ button: "right" });
   await page.getByRole("menuitem", { name: /^Continue on another machine/ }).click();
   const dialog = page.getByRole("dialog").filter({ hasText: "Continue on another machine" });
+  await dialog.getByRole("button", { name: "Move to second machine" }).click();
+  await page.getByText("Tracked repository x has uncommitted changes that a move would leave behind.").first().waitFor();
+  await settle(1_000, 5_000);
+  await shoot("move-refused");
+  assert.equal(readFileSync(further.file, "utf8"), "not committed\n");
+  assert.equal(worktrees(theirs).length, 0, "nothing over there");
+  further.commit();
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
   const move = dialog.getByRole("button", { name: "Move to second machine" });
   await move.waitFor();
   await shoot("move-dialog");
@@ -5181,6 +5382,7 @@ async function moveThread(main) {
   await shown("PARITY WRITE a file to move");
   await shown(HELLO);
   await page.getByText("Thread moved from").waitFor();
+  await shown("1 file is here as Git stores it");
   // The link keeps talking, so the sockets are never quiet for long.
   await settle(1_000, 5_000);
   await shoot("moved-there");
@@ -7079,8 +7281,10 @@ const STEPS = [
   { name: "the issues page", run: issuesPage, needs: ["a tool, a stop and an answer"] },
   { name: "the issues of GitLab", run: gitlabIssues, needs: ["add a project"] },
   { name: "the issues of Forgejo", run: forgejoIssues, needs: ["add a project"] },
+  { name: "the issues of GitCafe and TanStack Source", run: hostedIssues, needs: ["add a project"] },
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
+  { name: "a pull request on Bitbucket", run: bitbucketPullRequest, needs: ["add a project"] },
   { name: "a stack of pull requests rebased", run: stackRebase, needs: ["add a project"] },
   { name: "a secret kept in 1Password", run: secretProvider, ours: true },
   { name: "a review guide of a pull request", run: reviewGuide, needs: ["add a project"] },

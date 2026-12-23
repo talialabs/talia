@@ -16,6 +16,7 @@ use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::Main;
 use super::notices::Notice;
+use super::provider_models::{Choices, Models};
 use super::settings::Page;
 
 type Entry = Map<String, Value>;
@@ -36,6 +37,9 @@ pub enum Text {
     Id,
     Hex,
     Config(&'static str),
+    /// What the list of models is filtered by, and the id of a model that is being added.
+    ModelFilter,
+    NewModel,
     /// A variable the driver asks for by name, by its place.
     Env(usize),
     RowName(u64),
@@ -155,6 +159,7 @@ pub struct Editor {
     pub fields: Vec<(&'static str, TextEdit)>,
     pub env: Vec<TextEdit>,
     pub rows: Vec<RowDraft>,
+    pub models: Models,
 }
 
 fn env_of(driver: &str) -> &'static [providers::EnvField] {
@@ -183,6 +188,7 @@ impl Editor {
                 .collect(),
             env: env_of(&driver).iter().map(|_| secret()).collect(),
             rows: Vec::new(),
+            models: Models::default(),
             seen: Entry::new(),
             theirs: Entry::new(),
             instance,
@@ -363,7 +369,7 @@ pub struct Asking {
 
 #[derive(Default)]
 pub struct State {
-    editor: Option<Editor>,
+    pub(super) editor: Option<Editor>,
     adding: Option<Adding>,
     asking: Option<Asking>,
     /// Entries sent and not yet answered, without their secrets: the next change starts from them.
@@ -379,6 +385,7 @@ pub struct State {
     sign_in_next: Option<String>,
     rows: u64,
     open_select: Option<(Scope, &'static str)>,
+    pub(super) models: Choices,
 }
 
 /// A change that waits for the answer to one with a secret.
@@ -432,7 +439,7 @@ impl Main {
     }
 
     /// The entry the next change is made on: what waits, else what was sent, else the server's.
-    fn composing(&self, instance: &str, driver: &str) -> Entry {
+    pub(super) fn composing(&self, instance: &str, driver: &str) -> Entry {
         let state = &self.providers;
         let waiting = state.waiting.get(instance).map(|one| &one.mine);
         waiting
@@ -477,6 +484,9 @@ impl Main {
         let state = &mut self.providers;
         match &mut state.editor {
             Some(editor) if editor.instance == picked.instance => {
+                let pending = state.ahead.contains_key(&picked.instance)
+                    || state.waiting.contains_key(&picked.instance);
+                editor.models.heard(&theirs, pending);
                 editor.reseed(entry, theirs, &mut state.rows);
             }
             _ => {
@@ -514,6 +524,8 @@ impl Main {
                         Some(&editor.fields[at].1)
                     }
                     Text::Env(at) => editor.env.get(at),
+                    Text::ModelFilter => Some(&editor.models.filter),
+                    Text::NewModel => editor.models.adding.as_ref().map(|one| &one.input),
                     Text::RowName(id) => editor
                         .rows
                         .iter()
@@ -556,6 +568,8 @@ impl Main {
                         .find(|(one, _)| *one == key)
                         .map(|one| &mut one.1),
                     Text::Env(at) => editor.env.get_mut(at),
+                    Text::ModelFilter => Some(&mut editor.models.filter),
+                    Text::NewModel => editor.models.adding.as_mut().map(|one| &mut one.input),
                     Text::RowName(id) => editor
                         .rows
                         .iter_mut()
@@ -728,7 +742,7 @@ impl Main {
     }
 
     /// Changes the shown instance's entry.
-    fn edit_shown(&mut self, edit: impl FnOnce(&mut Entry, &mut Editor)) {
+    pub(super) fn edit_shown(&mut self, edit: impl FnOnce(&mut Entry, &mut Editor)) {
         let Some(mut editor) = self.providers.editor.take() else {
             return;
         };

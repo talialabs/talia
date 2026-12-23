@@ -174,7 +174,7 @@ fn the_menu_under_the_title_has_the_web_apps_entries() {
     runtime.secondary_down(x, y);
     runtime.secondary_up(x, y);
     settle(&mut runtime);
-    assert_eq!(entries(&runtime).len(), 15);
+    assert_eq!(entries(&runtime).len(), 17);
 }
 
 #[test]
@@ -295,6 +295,8 @@ fn auto_settle_is_set_and_a_refusal_is_said() {
     choose(&mut runtime, "Auto-settle behavior");
     assert!(entries(&runtime).ends_with(&["Follow settings".to_owned(), "Never".to_owned()]));
     pick(&mut runtime, "Never");
+    // Nothing of the menu stays, not the tab's own entries either.
+    assert!(entries(&runtime).is_empty(), "{:?}", entries(&runtime));
     assert_eq!(
         commands(&runtime),
         [json!({"type": "thread.auto-settle.set", "threadId": "t1", "enabled": false})]

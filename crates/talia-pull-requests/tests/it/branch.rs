@@ -250,6 +250,27 @@ async fn a_lookup_is_kept_until_it_is_old_or_the_folder_changes() {
 }
 
 #[tokio::test]
+async fn a_change_of_accounts_drops_what_the_previous_one_read() {
+    let case = recorded()
+        .into_iter()
+        .find(|case| case["name"] == "pushed branch with an open and a closed pull request")
+        .unwrap();
+    let world = world(&case).await;
+    let asked = || world.fake.server.seen().len();
+    let read = async || lookup(&world.lookup, &world.driver, &world.folder, false).await;
+
+    assert!(read().await.0.pr.is_some());
+    world.lookup.forget_accounts();
+    assert!(read().await.0.pr.is_some());
+    assert_eq!(asked(), 2);
+
+    // An account that cannot read it is not shown what the previous one saw.
+    world.fake.server.handle(|_| None);
+    world.lookup.forget_accounts();
+    assert_eq!(read().await.0.pr, None);
+}
+
+#[tokio::test]
 async fn a_missing_pull_request_is_asked_for_again_after_a_run() {
     let case = recorded()
         .into_iter()

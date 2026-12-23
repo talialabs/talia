@@ -127,14 +127,40 @@ fn the_panel_of_the_thread_stays_beside_its_terminal() {
     });
     settle(&mut runtime);
     assert!(runtime.find("right-panel").is_some());
-    terminal(&mut runtime);
+    let id = terminal(&mut runtime);
     assert!(runtime.find("right-panel").is_some());
     assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
-    // Its key works from the terminal too, for the thread.
+    // The key of the changes is for the thread, whose field has the keyboard.
     command(&mut runtime, 'd');
-    let panel = runtime.find("right-panel").is_some();
-    // Off a Mac, Control with a letter belongs to the shell.
-    assert_eq!(panel, !cfg!(target_os = "macos"));
+    assert!(runtime.find("right-panel").is_none());
+    command(&mut runtime, 'd');
+    assert!(runtime.find("right-panel").is_some());
+    // In the terminal the same key means something else (`terminal.split`).
+    runtime.click(&format!("screen:{id}"));
+    settle(&mut runtime);
+    command(&mut runtime, 'd');
+    assert!(runtime.find("right-panel").is_some());
+}
+
+#[test]
+fn a_terminal_with_the_keyboard_leaves_the_app_its_keys() {
+    let mut runtime = scene("tools");
+    command(&mut runtime, 'j');
+    let first = held(&runtime).expect("a terminal");
+    let focused = |runtime: &Runtime<App>, id: &str| {
+        let elements = runtime.elements();
+        let focused = elements.iter().find(|one| one.focused);
+        focused.is_some_and(|one| one.path.contains(id))
+    };
+    assert!(focused(&runtime, &first));
+    // Also off a Mac, where Control with a letter is otherwise the shell's.
+    command(&mut runtime, 'n');
+    let second = held(&runtime).expect("another terminal");
+    assert_ne!(first, second);
+    assert!(focused(&runtime, &second));
+    command(&mut runtime, 'j');
+    assert_eq!(held(&runtime), None);
+    assert_eq!(main_of(&runtime).panes().len(), 1);
 }
 
 #[test]

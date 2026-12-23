@@ -22,7 +22,6 @@ What a person would meet:
   (8): a process that left its group is not found, so it outlives the agent and
   a force stop. Some of these tests also need `setsid`, which macOS has not.
 - `talia-terminal` (9): what runs in a terminal is read from `/proc`.
-- `talia-host` (2): the resource and process diagnostics say they are Linux only.
 - `talia-store`, `talia-server` (2): no file says which server owns a home.
 
 Not looked into:

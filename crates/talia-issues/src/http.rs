@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use hyper::Method;
-use hyper::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue};
+use hyper::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue, USER_AGENT};
 use serde_json::Value;
 use talia_pull_requests::github::Transport;
 
@@ -15,15 +15,22 @@ use crate::secrets::Token;
 
 /// More than any tracker's answer.
 const MAX_BODY: usize = 64 * 1024 * 1024;
+/// As many as `fetch` follows.
+const MAX_REDIRECTS: usize = 20;
 
 pub struct HttpRequest {
-    /// `GET`, `POST` or `PUT`.
+    /// `GET`, `POST`, `PUT` or `PATCH`.
     pub method: &'static str,
     pub url: String,
     /// The value of the `Authorization` header, which holds the key.
     pub authorization: Token,
     pub body: Option<Value>,
     pub timeout: Duration,
+    /// The `User-Agent`, for a host that is told one.
+    pub agent: Option<&'static str>,
+    /// Whether redirects are followed here; a caller that must choose which
+    /// says no and gets the redirect itself.
+    pub follow: bool,
 }
 
 pub struct HttpResponse {
@@ -83,9 +90,14 @@ impl Http for Network {
                 Some(talia_json::stringify(body).into_bytes())
             }
         };
+        if let Some(agent) = request.agent {
+            headers.insert(USER_AGENT, HeaderValue::from_static(agent));
+        }
+        let follow = if request.follow { MAX_REDIRECTS } else { 0 };
+        let url = &request.url;
         let send = self
             .0
-            .send(method, &request.url, headers, body, MAX_BODY, None);
+            .send_following(follow, method, url, headers, body, MAX_BODY, None);
         let answer = tokio::time::timeout(request.timeout, send)
             .await
             .map_err(|_| Unreachable)?

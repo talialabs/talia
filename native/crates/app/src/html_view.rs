@@ -1,0 +1,277 @@
+//! A page an agent showed, at its place in the answer, and enlarged over the window (the web app's
+//! `HtmlRenderFrame` and `HtmlRenderDialog`). It is a picture the server drew: links and hovering
+//! in it do nothing.
+
+use rune::{Color, El, ScrollSpec, SurfaceFit, Tx, col, el, icon, text};
+use talia_native_client::html::{self, Page, Why};
+
+use crate::app::App;
+use crate::app::html::{Drawn, Place, Size, Spot, State};
+use crate::icons;
+use crate::look::{COLUMN, Look, SMALL};
+
+/// The widest a page is drawn enlarged, as in the web app.
+const LARGE: f32 = 1144.0;
+
+/// Tells [`Main`](crate::app::Main) how wide the picture has to be, when the element is laid out.
+fn measured(element: El, look: &Look, page: &Page, spot: Spot, dark: bool) -> El {
+    let page = page.clone();
+    let background = rgb(look.panel);
+    element.on_layout_tx(move |app: &mut App, rect: [f32; 4], tx: &mut Tx| {
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a window's width and scale"
+        )]
+        let size = Size {
+            width: (rect[2].round().max(0.0) as u32).clamp(html::WIDTHS.0, html::WIDTHS.1),
+            scale: (tx.scale().ceil() as u32).clamp(1, 2),
+            dark,
+            background,
+        };
+        if rect[2] >= 1.0
+            && let Some(main) = app.main_mut()
+        {
+            main.page_sized(spot, &page, size);
+        }
+    })
+}
+
+/// Tells [`Main`](crate::app::Main) when a strip comes onto the screen, which is when its picture
+/// is asked for.
+fn seen(element: El, page: &Page, spot: Spot, strip: u32) -> El {
+    let page = page.clone();
+    element.on_visible(move |app: &mut App, on: bool, _: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.page_seen(spot, &page, strip, on);
+        }
+    })
+}
+
+fn rgb(colour: Color) -> u32 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped first"
+    )]
+    let byte = |part: f32| (part.clamp(0.0, 1.0) * 255.0).round() as u32;
+    byte(colour.r) << 16 | byte(colour.g) << 8 | byte(colour.b)
+}
+
+/// The picture at the frame's width, as tall as it is.
+fn drawn(page: &Page, strip: u32, picture: &Drawn) -> El {
+    #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
+    let ratio = picture.size.0.max(1) as f32 / picture.size.1.max(1) as f32;
+    let label = if strip == 0 {
+        page.title.clone()
+    } else {
+        format!("{}, part {}", page.title, strip + 1)
+    };
+    el().key(format!("strip-{strip}"))
+        .w_full()
+        .aspect_ratio(ratio)
+        .role("img")
+        .label(label)
+        .pixels_fit(&picture.pixels, SurfaceFit::Fit)
+}
+
+/// What stands where the picture will, or why it will not.
+fn line(look: &Look, page: &Page, failed: Option<&Why>, spot: Spot, strip: u32) -> El {
+    let title = &page.title;
+    let words = match failed {
+        None => format!("Loading {title}\u{2026}"),
+        Some(Why::NoSuchRoute) => {
+            format!("This server cannot draw pages, so {title} is not shown. Update it.")
+        }
+        Some(Why::Gone) => format!("{title} is not on the server any more."),
+        Some(Why::Said(words)) => words.clone(),
+        Some(Why::Failed) => format!("Unable to load {title}"),
+    };
+    let said = text(words).font(SMALL).color(look.muted).wrap();
+    let room = col()
+        .key(format!("wait-{strip}"))
+        .w_full()
+        .center()
+        .gap(8.0)
+        .child(said);
+    if !matches!(failed, Some(Why::Failed | Why::Said(_))) {
+        return room;
+    }
+    let attachment = page.attachment.clone();
+    room.child(
+        el().key("retry")
+            .role("button")
+            .focusable(true)
+            .label(format!("Try loading {title} again"))
+            .px(10.0)
+            .h(28.0)
+            .radius(8.0)
+            .border(1.0, look.line)
+            .center()
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.retry_page(spot, &attachment, strip);
+                }
+            })
+            .child(text("Try again").font(SMALL).color(look.text)),
+    )
+}
+
+/// The pictures of a page under one another, with room for those that are not here. `room` is the
+/// height while the page's is not known.
+fn strips(look: &Look, page: &Page, spot: Spot, state: &State, room: f32) -> Vec<El> {
+    let Some(stack) = state.stack(spot, &page.attachment) else {
+        let wait = line(look, page, None, spot, 0).h(room);
+        return vec![seen(wait, page, spot, 0)];
+    };
+    let mut rows: Vec<El> = (0..)
+        .zip(&stack.strips)
+        .map(|(strip, one)| {
+            let element = match (one.drawn, one.height) {
+                (Some(picture), _) => drawn(page, strip, picture),
+                (None, Some(height)) => {
+                    #[expect(clippy::cast_precision_loss, reason = "a width and a height")]
+                    let ratio = stack.width as f32 / height.max(1) as f32;
+                    line(look, page, one.failed, spot, strip).aspect_ratio(ratio)
+                }
+                (None, None) => line(look, page, one.failed, spot, strip).h(room),
+            };
+            seen(element, page, spot, strip)
+        })
+        .collect();
+    if stack.cut {
+        let words = "The page goes on below this. The rest is not shown here.";
+        let said = text(words).font(SMALL).color(look.muted).wrap();
+        rows.push(col().key("cut").w_full().center().py(8.0).child(said));
+    }
+    rows
+}
+
+/// The row of a page in the conversation.
+#[must_use]
+pub fn row(look: &Look, page: &Page, state: &State, spot: Spot, dark: bool) -> El {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the column's width"
+    )]
+    let room = html::frame_height(page, COLUMN as u32) as f32;
+    // Another element in the other theme, so that it is measured, and so asked for, again.
+    let frame = col()
+        .key(if dark { "page-dark" } else { "page-light" })
+        .w_full();
+    let mut frame =
+        measured(frame, look, page, spot, dark).children(strips(look, page, spot, state, room));
+    let came = state
+        .stack(spot, &page.attachment)
+        .is_some_and(|stack| stack.strips.iter().any(|one| one.drawn.is_some()));
+    if came {
+        let large = page.clone();
+        let pane = spot.pane;
+        let open = el()
+            .key("enlarge")
+            .size(28.0, 28.0)
+            .radius(8.0)
+            .center()
+            .fill(look.raised)
+            .border(1.0, look.line)
+            .role("button")
+            .focusable(true)
+            .label(format!("Open {} full screen", page.title))
+            .help("Open full screen")
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.enlarge_page(pane, large.clone());
+                }
+            })
+            .child(icon(&icons::MAXIMIZE, 14.0).color(look.muted));
+        // At the far corner, away from where a page begins.
+        let corner = rune::row()
+            .key("corner")
+            .absolute(0.0, 8.0)
+            .w_full()
+            .px(8.0)
+            .justify_end()
+            .child(open);
+        frame = frame.child(corner);
+    }
+    col().w_full().pb(12.0).child(frame)
+}
+
+/// The enlarged page over the window.
+#[must_use]
+pub fn dialog(app: &App, main: &crate::app::Main, dark: bool, window: (f32, f32)) -> Option<El> {
+    let (page, pane) = main.enlarged_page()?;
+    let spot = Spot {
+        pane,
+        place: Place::Dialog,
+    };
+    let look = app.look(dark);
+    let width = (window.0 * 0.92 - 32.0).clamp(1.0, LARGE);
+    let height = (window.1 - 140.0).max(120.0);
+    let frame = col()
+        .key(if dark { "large-dark" } else { "large-light" })
+        .w(width);
+    let frame = measured(frame, look, page, spot, dark).children(strips(
+        look,
+        page,
+        spot,
+        &main.html,
+        height.min(400.0),
+    ));
+    let close = el()
+        .key("close-page")
+        .size(28.0, 28.0)
+        .radius(8.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label("Close full screen")
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_page_dialog();
+            }
+        })
+        .child(icon(&icons::CLOSE, 16.0).color(Color::WHITE));
+    let head = rune::row()
+        .key("head")
+        .w(width + 32.0)
+        .gap(12.0)
+        .items_center()
+        .child(
+            text(page.title.clone())
+                .font(SMALL)
+                .color(Color::WHITE)
+                .grow(1.0)
+                .min_w(0.0),
+        )
+        .child(close);
+    let card = col()
+        .key("card")
+        .w(width + 32.0)
+        .max_h(height)
+        .padding(16.0)
+        .radius(12.0)
+        .fill(look.panel)
+        .scroll(ScrollSpec::default())
+        .child(frame);
+    Some(
+        col()
+            .key("page-dialog")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .center()
+            .gap(8.0)
+            .fill(Color::BLACK.alpha(0.8))
+            .role("dialog")
+            .label(format!("Expanded {} preview", page.title))
+            .modal(true, |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.close_page_dialog();
+                }
+            })
+            .child(head)
+            .child(card),
+    )
+}

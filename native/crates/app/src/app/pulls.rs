@@ -14,8 +14,10 @@ use talia_native_client::pull_list::{
 use talia_native_client::pull_query::{Filters, apply_change, parse, shown_in_menu};
 use talia_native_client::store::Store;
 use talia_native_client::time::Millis;
+use talia_native_client::workflows::Pull;
 
 use super::Main;
+use super::pages::Page;
 use super::saved_views::{SavedViews, ViewsPage, Words};
 
 /// The wake of the search's wait.
@@ -441,6 +443,19 @@ impl Main {
             host: entry.host.clone(),
             repository: entry.repository.clone(),
             number: entry.number,
+        });
+        self.load_shown_pull();
+    }
+
+    /// The page of all pull requests, with this one beside the list.
+    pub(super) fn show_pull_page(&mut self, one: Pull) {
+        self.open_page(Page::Pulls);
+        self.disarm_pulls();
+        self.pulls.chosen = Some(Chosen {
+            project: one.project,
+            host: one.host.unwrap_or_default(),
+            repository: one.repository,
+            number: one.number,
         });
         self.load_shown_pull();
     }
