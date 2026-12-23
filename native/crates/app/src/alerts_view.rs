@@ -1,5 +1,4 @@
-//! "Notifications" of the settings' General page, as the web app's, with what this app does of it.
-//! Its "Sound only" is not here.
+//! "Notifications" of the settings' General page, as the web app's.
 
 use rune::{El, col, text};
 use rune_kit::SelectOption;
