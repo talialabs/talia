@@ -250,16 +250,20 @@ impl App {
         for it in &placed {
             *ids.entry(&it.row.id).or_default() += 1;
         }
-        { placed.iter() }
-            .map(|it| Listed {
-                server: Arc::from(it.server),
-                there: it.server != current,
-                row: names.named(it.server, it.row),
-                key: if ids[it.row.id.as_str()] > 1 {
-                    format!("{}:{}", it.server, it.row.id)
+        let mut listed: Vec<(Arc<str>, Arc<ThreadRow>)> = { placed.iter() }
+            .map(|it| (Arc::from(it.server), Arc::clone(it.row)))
+            .collect();
+        self.dragging.arrange(&mut listed);
+        { listed.into_iter() }
+            .map(|(server, row)| Listed {
+                there: *server != *current,
+                key: if ids[row.id.as_str()] > 1 {
+                    format!("{server}:{}", row.id)
                 } else {
-                    it.row.id.clone()
+                    row.id.clone()
                 },
+                row: names.named(&server, &row),
+                server,
             })
             .collect()
     }

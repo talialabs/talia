@@ -21,6 +21,7 @@ pub mod conversation;
 pub mod details_card;
 pub mod devices;
 pub mod dictation;
+pub(crate) mod drag;
 pub mod file_tools;
 pub mod find;
 pub mod first_run;
@@ -168,6 +169,8 @@ pub struct App {
     quitting: Option<file_tools::Quitting>,
     /// The window does not have the user's eyes.
     pub(crate) away: bool,
+    /// A row of the list on its way to another place.
+    pub(crate) dragging: drag::State,
 }
 
 pub enum Screen {
@@ -452,6 +455,7 @@ impl App {
             here: first_run::Here::default(),
             outside: outside::Waiting::default(),
             away: false,
+            dragging: drag::State::default(),
         }
     }
 
@@ -876,6 +880,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
             visit = visit.into_iter().chain(main.visit(now)).min();
         });
     }
+    changed |= app.follow_drops();
     app.reveal_across();
     if let Some(due) = app.follow_list(now) {
         tx.wake_at_unix_key(find::WAKE, due);

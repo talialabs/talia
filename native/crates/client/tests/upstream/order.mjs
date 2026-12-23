@@ -1,6 +1,6 @@
 // Writes expected/order.json: what the web app writes when a thread is moved in the Active list
 // (`planSidebarThreadDrop` over `deriveSidebarReorderKeys`), for every movable thread to every
-// place, and what its key functions make of some inputs. Run from the web app's own code. Needs
+// place, what a drop among the pinned threads or from them sends (`drops`), and what its key functions make of some inputs. Run from the web app's own code. Needs
 // `. scripts/upstream-env.sh`, then `node order.mjs`.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -117,6 +117,35 @@ const WORLDS = [
   },
 ];
 
+// Pinned threads, with keys and without.
+WORLDS.push(
+  {
+    name: "pinned",
+    servers: {
+      "env-a": [
+        pinned("p1", { pinOrderKey: "g" }), pinned("p2", { pinOrderKey: "n" }), pinned("p3", { pinOrderKey: "t" }),
+        pinned("bare", { pinOrderKey: null, createdAt: at(7, 0) }),
+        thread("a1", 50), thread("a2", 40, { activeOrderKey: null }), placed("a3", "m"),
+      ],
+    },
+  },
+  {
+    name: "pinned, one key twice",
+    servers: {
+      "env-a": [pinned("p1", { pinOrderKey: "m" }), pinned("p2", { pinOrderKey: "m" }), thread("a1", 50)],
+      "env-b": [pinned("p3", { pinOrderKey: "m" }), thread("b2", 40)],
+    },
+  },
+  {
+    name: "pinned, the second away",
+    writable: ["env-a"],
+    servers: {
+      "env-a": [pinned("p1", { pinOrderKey: "g" }), pinned("p3", { pinOrderKey: null }), thread("a1", 50)],
+      "env-b": [pinned("p2", { pinOrderKey: null, createdAt: at(8, 30) }), thread("b2", 40)],
+    },
+  },
+);
+
 const BETWEEN = [null, "", "b", "c", "m", "mn", "mz", "n", "y", "z", "zz", "zzz", "0b", "0c", "0n", "0zzn",
   "0zzzzzzzzzzn", "M", "a", "ba", "0", "0a", "1"];
 const SPREAD = [0, 1, 2, 3, 12, 25, 26, 337, 338, 339];
@@ -220,6 +249,51 @@ export const moves = (world, now) => {
           return [name.get(activeKey), to, writes];
         });
       })),
+    // What handleThreadDragEnd sends for a drop among the pinned, or from them.
+    drops: sections.slice(0, 2).flatMap(([section, listed]) =>
+      listed.flatMap((moved) => {
+        const activeKey = threadShellKey(moved);
+        const pinnedRest = pinnedOrder.filter((key) => key !== activeKey);
+        const activeRest = activeOrder.filter((key) => key !== activeKey);
+        const spots = [
+          ...Array.from({ length: pinnedRest.length + 1 }, (_, to) => ["pinned", to]),
+          ...(section === "pinned" ? Array.from({ length: activeRest.length + 1 }, (_, to) => ["active", to]) : []),
+        ];
+        return spots.map(([spot, to]) => {
+          const rest = spot === "pinned" ? pinnedRest : activeRest;
+          const order = [...rest.slice(0, to), activeKey, ...rest.slice(to)];
+          const plan = planSidebarThreadDrop({
+            activeKey,
+            activeSection: section,
+            activePinned: section === "pinned",
+            activeSettled: false,
+            supportsSettlement: true,
+            target: {
+              section: spot,
+              activeOrder: spot === "active" ? order : activeRest,
+              pinnedOrder: spot === "pinned" ? order : pinnedRest,
+            },
+            pinnedOrder,
+            pinnedKeysById,
+            reorderableKeys,
+            activeOrder,
+            activeKeysById,
+          });
+          const step = (told, id, key) => (key === undefined ? [told, name.get(id)] : [told, name.get(id), key]);
+          const keyWrites = plan.kind === "pin" ? plan.extraAssignments : plan.kind === "none" ? [] : plan.assignments;
+          const steps = [
+            ...(plan.kind === "move-active" && plan.unpin ? [step("unpin", activeKey)] : []),
+            ...(plan.kind === "pin" ? [step("pin", activeKey, plan.orderKey)] : []),
+            ...keyWrites.map(({ id, orderKey }) =>
+              step(
+                plan.kind === "move-active" ? "active" : threadByKey.get(id).pinnedAt == null ? "pin" : "pinned",
+                id,
+                orderKey,
+              )),
+          ];
+          return [name.get(activeKey), spot, to, steps.length === 0 ? null : steps];
+        });
+      })),
   };
 };
 `,
@@ -232,6 +306,8 @@ export const moves = (world, now) => {
   };
   writeFileSync(new URL("expected/order.json", import.meta.url), `${JSON.stringify(answers)}\n`);
   for (const world of answers.worlds) {
+    const drops = world.expected.drops.filter(([, , , steps]) => steps !== null);
+    console.log(world.name, "drops", world.expected.drops.length, "sent", drops.length);
     const all = world.expected.moves;
     const written = all.filter(([, , writes]) => writes !== null);
     console.log(world.name, "moves", all.length, "written", written.length,

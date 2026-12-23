@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use rune::{
-    El, GrowthSpec, Icon, Key, KeyEvent, PointerPress, ScrollSpec, TextEdit, Tx, col, el, icon,
-    memo, row, text,
+    Drag, El, GrowthSpec, Icon, Key, KeyEvent, PointerPress, ScrollSpec, TextEdit, Tx, col, el,
+    icon, memo, row, text,
 };
 use rune_kit::TextInput;
 use talia_native_client::glance::{self, Link, Mark, Shown};
@@ -15,6 +15,7 @@ use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::time::{Millis, age, working};
 
+use crate::app::drag::{DISTANCE, Line};
 use crate::app::glance::Marks;
 use crate::app::one_list::Listed;
 use crate::app::{App, Main, Screen};
@@ -34,7 +35,9 @@ pub const RENAME: &str = "rename";
 pub const RAIL: f32 = 80.0;
 const CARD: f32 = 78.0;
 /// A card and the space around it.
-const PITCH: f32 = 83.0;
+pub(crate) const PITCH: f32 = 83.0;
+/// The part of that space above the card.
+pub(crate) const CARD_TOP: f32 = 4.0;
 /// A settled thread is one line.
 const SLIM: f32 = 36.0;
 const SLIM_PITCH: f32 = 40.0;
@@ -292,6 +295,17 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                 // While the times are open from the row's clock, its buttons stay.
                 let held = { main.row_menu() }
                     .is_some_and(|(row, _, menu)| menu.only_times && row.id == thread.id);
+                // Only the pinned and active rows are arranged.
+                let active = thread.section == Section::Active;
+                let (lifted, line) = if active {
+                    app.dragged(server, &thread.id, index)
+                } else {
+                    (false, None)
+                };
+                let arranges = active
+                    && app.can_drag()
+                    && main.can_arrange()
+                    && main.renaming().is_none_or(|it| it.thread != thread.id);
                 let version = (
                     (
                         &thread.title,
@@ -312,6 +326,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         chosen,
                         dark,
                     ),
+                    (lifted, line.map(|line| (line.after, line.verb)), arranges),
                 );
                 // A title that is being written is drawn anew with each letter.
                 let renaming = { main.renaming() }.filter(|rename| rename.thread == thread.id);
@@ -338,7 +353,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                             shown,
                             chosen,
                         };
-                        col().h(PITCH).pt(4.0).child(card(
+                        let card = card(
                             look,
                             &main.environment,
                             row,
@@ -347,7 +362,19 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                             app.now,
                             title,
                             Buttons { snoozable, held },
-                        ))
+                        );
+                        // A card being dragged keeps what hears the drag, and is fainter.
+                        let card = if arranges || lifted {
+                            dragged(card, server, &thread.id)
+                        } else {
+                            card
+                        };
+                        let card = if lifted { card.opacity(0.5) } else { card };
+                        col()
+                            .h(PITCH)
+                            .pt(CARD_TOP)
+                            .child(card)
+                            .children(line.map(|line| drop_line(look, line)))
                     }
                 };
                 match renaming {
@@ -356,6 +383,38 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                 }
             },
         )
+}
+
+/// The card, which the pointer can take to another place.
+fn dragged(card: El, server: &Arc<str>, thread: &str) -> El {
+    let (server, thread) = (Arc::clone(server), thread.to_owned());
+    card.click_slop(DISTANCE)
+        .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+            app.drag_row(&server, &thread, drag);
+        })
+}
+
+/// Between two cards, where the dragged one goes.
+fn drop_line(look: &Look, line: Line) -> El {
+    let top = if line.after { PITCH - 2.0 } else { 0.0 };
+    let verb = line.verb.map(|verb| {
+        el().px(6.0)
+            .radius(6.0)
+            .fill(look.raised)
+            .child(text(verb).font(TINY_MEDIUM).color(look.link))
+    });
+    row()
+        .key("drop-line")
+        .absolute(0.0, top - 7.0)
+        .w_full()
+        .h(16.0)
+        .items_center()
+        .label(match line.verb {
+            Some(verb) => format!("{verb} here"),
+            None => "Move here".to_owned(),
+        })
+        .child(el().h(2.0).grow(1.0).radius(1.0).fill(look.link))
+        .children(verb)
 }
 
 /// What a row says while its thread is being deleted.
