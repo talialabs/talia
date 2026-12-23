@@ -40,6 +40,9 @@ pub struct RuntimePolicy {
 pub struct Workspace {
     pub folders: Vec<WorkspaceFolder>,
     pub extra_roots: Vec<String>,
+    /// Folders inside one of `extra_roots`, writable with it. Only for an agent
+    /// that protects some files (`.git`) at the top of each root it is given.
+    pub nested_roots: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

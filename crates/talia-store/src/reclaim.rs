@@ -9,6 +9,7 @@
 //! would wait in memory, and be lost with the server.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
@@ -91,6 +92,28 @@ impl Store {
     /// as copying it. Writes wait until it is done.
     pub async fn rewrite(&self) -> Result<(), RewriteError> {
         self.rewrite_with("VACUUM").await
+    }
+
+    /// Writes the database anew into `target`, a file that is not there yet:
+    /// without free pages, and shrinking on its own from then on. For a copy
+    /// that takes the database's place, with nobody at work on it. It needs
+    /// room for what the database holds once, beside `target`, and none in the
+    /// temporary folder.
+    pub async fn rewrite_into(&self, target: PathBuf) -> Result<(), RewriteError> {
+        self.exclusive(move |conn| -> Result<(), RewriteError> {
+            truncate_log(conn)?;
+            let before = message_rows(conn)?;
+            // Of this connection, the new file takes it.
+            conn.execute_batch("PRAGMA auto_vacuum = INCREMENTAL")?;
+            let name = target.as_os_str().as_bytes();
+            conn.execute("VACUUM INTO CAST(?1 AS TEXT)", [name])?;
+            let written = Connection::open(&target)?;
+            if message_rows(&written)? != before {
+                written.execute_batch(REBUILD_MESSAGE_SEARCH)?;
+            }
+            Ok(())
+        })
+        .await
     }
 
     /// [`Store::rewrite`] with `vacuum` as the statements that rewrite, so that
@@ -232,7 +255,7 @@ fn volume(directory: &Path) -> Result<Volume, RewriteError> {
 }
 
 /// SQLite's search order for its temporary files (`unixTempFileDir`).
-fn temporary_directory() -> PathBuf {
+pub fn temporary_directory() -> PathBuf {
     let set = ["SQLITE_TMPDIR", "TMPDIR"]
         .into_iter()
         .filter_map(std::env::var_os)

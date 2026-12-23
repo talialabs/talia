@@ -338,7 +338,7 @@ fn reason(error: &ForgejoError) -> Option<&'static str> {
 }
 
 /// Upstream's `PullRequestError` for a failed `operation`.
-fn unavailable(error: &ForgejoError, operation: &str) -> Value {
+pub(crate) fn unavailable(error: &ForgejoError, operation: &str) -> Value {
     if let Some(requirement) = requirement(error) {
         let missing = matches!(error, ForgejoError::Missing | ForgejoError::WrongCli(_));
         return json!({
@@ -530,8 +530,21 @@ async fn slice(
     })
 }
 
+/// The patch of a pull request, whose `index` lines say the head's blobs
+/// (`getFileRevisions`).
+pub(crate) async fn patch(
+    gt: &ForgejoCli,
+    repository: &Repository,
+    number: u64,
+) -> Result<String, ForgejoError> {
+    let forge = Forge::new(gt, repository).await?;
+    let path = format!("{}.diff", forge.pull(number));
+    let reply = gt.api(forge.cwd, &forge.target, "GET", &path, None).await?;
+    Ok(reply.body)
+}
+
 impl Listing {
-    async fn forgejo_viewer(
+    pub(crate) async fn forgejo_viewer(
         &self,
         gt: &ForgejoCli,
         repository: &Repository,
@@ -836,6 +849,7 @@ impl Listing {
             "capabilities",
             json!({
                 "diff": true,
+                "viewedFiles": "environment",
                 "comment": false,
                 "actions": [],
                 "mergeMethods": [],

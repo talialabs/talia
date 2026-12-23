@@ -25,6 +25,7 @@ pub enum Page {
     Diffs,
     Keybindings,
     Tools,
+    Browser,
     Projects,
     SourceControl,
     Worktrees,
@@ -39,13 +40,7 @@ pub enum Page {
 }
 
 /// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
-const NOT_BUILT: &[Page] = &[
-    Page::Projects,
-    Page::Worktrees,
-    Page::Maintenance,
-    Page::Diagnostics,
-    Page::About,
-];
+const NOT_BUILT: &[Page] = &[Page::Projects, Page::Diagnostics];
 
 impl Page {
     /// The page's name in an element's key.
@@ -62,6 +57,7 @@ impl Page {
             Self::Diffs => "diffs",
             Self::Keybindings => "keybindings",
             Self::Tools => "tools",
+            Self::Browser => "browser",
             Self::Projects => "projects",
             Self::SourceControl => "source-control",
             Self::Worktrees => "worktrees",
@@ -88,6 +84,7 @@ impl Page {
             Self::Diffs => "Diffs & pull requests",
             Self::Keybindings => "Keybindings",
             Self::Tools => "Tools",
+            Self::Browser => "Browser",
             Self::Projects => "Projects",
             Self::SourceControl => "Source control & issues",
             Self::Worktrees => "Worktrees",
@@ -118,6 +115,10 @@ pub enum Choice {
     FallbackEffort,
     Access,
     Workspace,
+    TextModel,
+    TextModelEffort,
+    /// For which project the page is.
+    Scope,
     /// A select of the settings' table, by the setting's id.
     Setting(&'static str),
 }
@@ -201,6 +202,8 @@ impl Main {
     }
 
     pub fn open_settings(&mut self, page: Page) {
+        // What was typed on the page that goes is sent, while it is still that page's.
+        self.commit_typed();
         self.unmark_setting();
         self.settings.page = Some(page);
         self.settings.choosing = None;
@@ -208,13 +211,18 @@ impl Main {
         self.usage_settings_opened();
         self.links_opened();
         self.close_menu();
+        self.sync_fields();
         self.sync_sign_in();
         self.sync_scheduled();
         if page == Page::Voice {
             self.ask_voice_again();
+            self.confirm_reader(None);
+            self.ask_reader_catalog();
         }
         self.sync_providers();
+        self.sync_codex_setup();
         self.sync_tools();
+        self.sync_upkeep();
         self.sync_secrets_page();
         self.sync_archive();
         self.sync_trackers();
@@ -222,15 +230,19 @@ impl Main {
     }
 
     pub fn close_settings(&mut self) {
+        self.commit_typed();
         self.clear_search();
         self.unmark_setting();
+        self.leave_scope();
         self.settings.page = None;
         self.settings.choosing = None;
         self.links_left();
         self.close_sign_in();
         self.sync_scheduled();
         self.sync_providers();
+        self.sync_codex_setup();
         self.sync_tools();
+        self.sync_upkeep();
         self.sync_secrets_page();
         self.sync_archive();
         self.sync_trackers();
@@ -284,6 +296,7 @@ impl Main {
         self.settings.provider = Some(instance.to_owned());
         self.sync_sign_in();
         self.sync_providers();
+        self.sync_codex_setup();
     }
 
     /// The provider whose state the page shows: the chosen one, else the first.
@@ -306,18 +319,37 @@ impl Main {
             }
             self.aim_drafts();
             self.sync_tools();
+            // A host that was turned off is left for the next one.
+            if self.publish.dialog.is_some() {
+                self.publish_settle();
+            }
             self.sync_secrets_page();
+            self.trackers_follow_settings();
             self.follow_action_form();
         }
     }
 
     /// Changes settings of the server; the web app hears of it from the server.
     pub fn change_settings(&mut self, payload: Value) {
+        self.change_settings_then(payload, |_| {});
+    }
+
+    /// The same, and `answered` hears that the server has spoken.
+    pub(super) fn change_settings_then(
+        &mut self,
+        payload: Value,
+        answered: impl FnOnce(&mut Self) + 'static,
+    ) {
         self.settings.problem = None;
         let call = Call::change(settings::UPDATE, payload);
-        self.call(call, |main, answer| match answer {
-            Ok(settings) => main.settings_saved(settings),
-            Err(refusal) => main.settings.problem = Some(refusal.text),
+        self.call(call, |main, answer| {
+            answered(main);
+            match answer {
+                Ok(settings) => main.settings_saved(settings),
+                Err(refusal) => main.settings.problem = Some(refusal.text),
+            }
+            // A field whose value was refused shows again what holds.
+            main.sync_fields();
         });
     }
 
@@ -361,19 +393,29 @@ impl Main {
             // looked at them has no model until then.
             self.aim_drafts();
             self.aim_new_task();
+            self.sync_fields();
             self.sync_sign_in();
             // What a provider can do decides which messages have the button to edit them.
             self.refold();
             self.watch_voice();
             self.sync_providers();
+            self.sync_codex_setup();
             self.sync_browser();
+            self.sync_updates();
+            self.fill_upkeep();
             self.usage_settings_arrived();
             self.sync_tools();
             self.sync_secrets_page();
+            self.trackers_follow_settings();
             if event["type"] == "snapshot" {
                 self.check_move_session();
+                self.check_publish_session();
                 // A new connection: an open page of links asks again.
                 self.links_opened();
+            }
+            // A host that was turned off is left for the next one.
+            if self.publish.dialog.is_some() {
+                self.publish_settle();
             }
             self.follow_action_form();
             self.sync_forget();

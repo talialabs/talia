@@ -1,0 +1,45 @@
+{
+  "setup": [
+    "own() { mkdir -p \"$1\" && git init -q \"$1\" && git -C \"$1\" commit -q --allow-empty -m first; }",
+    "own shop && own shop/top && own shop/packages/x && own shop/packages/deeper/too-deep && own shop/.config-repo && own shop/.hidden/inside",
+    "own shop/apps/one/deep && own outside",
+    "echo '{\"folders\": [{\"path\": \"apps/one/deep\", \"name\": \"Deep one\"}, {\"path\": \"packages/x\", \"name\": \"The x\"}, {\"path\": \"packages\"}, {\"path\": \"../outside\"}, {\"path\": \"gone\"}, {\"path\": \"trees/listed\"}]}' > shop/all.code-workspace",
+    "git init -q --separate-git-dir \"$PWD/elsewhere\" shop/packages/apart",
+    "git -C shop worktree add -q -b own-tree \"$PWD/shop/trees/own\"",
+    "git -C outside worktree add -q -b listed \"$PWD/shop/trees/listed\"",
+    "git -C shop -c protocol.file.allow=always submodule --quiet add \"$PWD/outside\" libs/module",
+    "own shop/vendor/skipped && own shop/skipped && own shop/skipped-not",
+    "ln -s ../outside shop/link-out && ln -s packages/x shop/link-in",
+    "cp -a shop ignoring && echo '{\"ignoreRepositories\": [\"vendor\", \"./skipped\", \"packages/x/\", \"apps\"]}' > ignoring/t3.json",
+    "cp -a shop ignoring-all && echo '{\"ignoreRepositories\": [\".\"]}' > ignoring-all/t3.json",
+    "cp -a shop invalid && echo '{\"ignoreRepositories\": [1]}' > invalid/t3.json",
+    "own many && for i in $(seq 140); do git init -q many/d$i; done",
+    "own below/inner/repo && own below",
+    "mkdir empty"
+  ],
+  "projects": {
+    "repositories of every shape": { "root": "shop", "stored": [] },
+    "with folders someone added": {
+      "root": "shop",
+      "stored": [
+        { "path": "outside", "name": "Outside" },
+        { "path": "shop/packages/x", "name": "Added x" },
+        { "path": "shop/gone", "name": "found once", "discovered": true },
+        { "path": "shop/trees/own", "name": "A worktree" }
+      ]
+    },
+    "some left out": {
+      "root": "ignoring",
+      "stored": [
+        { "path": "ignoring/skipped", "name": "found once", "discovered": true },
+        { "path": "ignoring/vendor/skipped", "name": "Added all the same" }
+      ]
+    },
+    "all left out": { "root": "ignoring-all", "stored": [{ "path": "outside", "name": "Outside" }] },
+    "a t3.json that is not valid": { "root": "invalid", "stored": [] },
+    "more than a project tracks": { "root": "many", "stored": [{ "path": "outside", "name": "Outside" }] },
+    "two levels down": { "root": "below", "stored": [] },
+    "nothing in it": { "root": "empty", "stored": [] },
+    "nothing there": { "root": "gone", "stored": [] }
+  }
+}

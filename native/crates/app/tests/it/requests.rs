@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use rune::{Key, KeyEvent, Runtime};
+use rune::{Key, KeyEvent, Mods, Runtime};
 use talia_native::app::App;
 use talia_native_client::requests::Decision;
 use talia_native_client::thread::{Item, Kind, ThreadView};
@@ -22,7 +22,7 @@ fn click(runtime: &mut Runtime<App>, key: &str) {
 }
 
 /// The server says something else about one item of the thread.
-fn change(runtime: &mut Runtime<App>, item: &str, change: impl Fn(&mut Kind)) {
+pub(crate) fn change(runtime: &mut Runtime<App>, item: &str, change: impl Fn(&mut Kind)) {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         let mut view = main.view.clone();
@@ -47,7 +47,7 @@ fn change(runtime: &mut Runtime<App>, item: &str, change: impl Fn(&mut Kind)) {
     settle(runtime);
 }
 
-fn resolve(kind: &mut Kind) {
+pub(crate) fn resolve(kind: &mut Kind) {
     match kind {
         Kind::Approval(approval) => {
             approval.waiting.pending = false;
@@ -142,21 +142,47 @@ fn the_other_options_are_behind_more() {
     ));
 }
 
+fn answered(runtime: &Runtime<App>) -> bool {
+    actions(runtime)
+        .iter()
+        .any(|action| matches!(action, Action::Decide { .. }))
+}
+
 #[test]
-fn return_approves_and_escape_declines_while_nothing_has_the_keyboard() {
-    for (key, decision) in [
-        (Key::Enter, Decision::Accept),
-        (Key::Escape, Decision::Decline),
-    ] {
-        let mut runtime = scene("approval");
-        runtime.key(KeyEvent::from(key));
-        settle(&mut runtime);
-        assert!(
-            matches!(last(&runtime), Action::Decide { decision: sent, .. } if *sent == decision),
-            "{:?}",
-            last(&runtime)
-        );
+fn no_key_answers_an_approval() {
+    let mut runtime = scene("approval");
+    runtime.key(KeyEvent::from(Key::Enter));
+    runtime.repeat_key(KeyEvent::from(Key::Enter));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(!answered(&runtime), "{:?}", actions(&runtime));
+    assert!(runtime.find("approval").is_some());
+}
+
+#[test]
+fn a_held_return_in_the_field_sends_nothing() {
+    let mut runtime = scene("approval");
+    runtime.click("message");
+    for letter in "Move them away instead".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
     }
+    // Plain, and with ⌘ on a Mac or Ctrl elsewhere, which sends whatever the setting says.
+    let mac = cfg!(target_os = "macos");
+    let held = Mods {
+        cmd: true,
+        ctrl: !mac,
+        logo: mac,
+        ..Mods::default()
+    };
+    for mods in [Mods::default(), held] {
+        runtime.repeat_key(KeyEvent {
+            key: Key::Enter,
+            mods,
+        });
+        settle(&mut runtime);
+    }
+    assert!(!answered(&runtime), "{:?}", actions(&runtime));
+    assert_eq!(&*main_of(&runtime).draft.text, "Move them away instead");
 }
 
 #[test]

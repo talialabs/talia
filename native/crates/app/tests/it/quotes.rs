@@ -1,9 +1,11 @@
 //! Quoting a part of an answer into a reply.
 
+use std::sync::Arc;
+
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
-use talia_native_client::thread::Kind;
+use talia_native_client::thread::{Kind, ThreadView};
 use talia_native_client::{Action, Store};
 use talia_native_testing::{Home, Server};
 
@@ -178,6 +180,53 @@ fn a_sent_message_shows_what_it_quotes() {
     // Its card goes to the answer it quotes, as a search's result does.
     press(&mut runtime, "quote-card");
     assert_eq!(main_of(&runtime).found_row(), Some("source"));
+}
+
+#[test]
+fn a_quote_of_another_thread_leads_to_its_place_there() {
+    let mut runtime = scene("quoted");
+    let quoting = main_of(&runtime).view.thread.clone().expect("a thread");
+    // The same words, sent in another thread.
+    let mut other = (*quoting).clone();
+    other.id = "t2".to_owned();
+    arrives(&mut runtime, "t2", other);
+    press(&mut runtime, "quote-card");
+    // The thread it is of comes from the server, with much said after the quoted answer.
+    let mut long = (*quoting).clone();
+    let mut items = long.items.to_vec();
+    let again = (items.iter()).find(|item| item.id == "again").cloned();
+    let again = again.expect("the message that quotes");
+    for number in 0..40 {
+        let mut one = (*again).clone();
+        one.id = format!("after-{number}");
+        one.message = None;
+        items.push(Arc::new(one));
+    }
+    long.items = items.into();
+    arrives(&mut runtime, "t1", long);
+    assert_eq!(main_of(&runtime).found_row(), Some("source"));
+    let row = (runtime.elements().into_iter())
+        .find(|one| one.key.as_deref() == Some("found-message"))
+        .expect("the answer is drawn")
+        .rect;
+    assert!(
+        row[1] >= 0.0 && row[1] + row[3] <= SIZE.1,
+        "the answer is in view: {row:?}"
+    );
+}
+
+/// The thread is opened, and the server sends it.
+fn arrives(runtime: &mut Runtime<App>, id: &'static str, thread: ThreadView) {
+    runtime.update(move |app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        if main.thread_id() != Some(id) {
+            main.open_thread(id);
+        }
+        let mut view = main.view.clone();
+        view.thread = Some(Arc::new(thread));
+        main.show(view, tx);
+    });
+    settle(runtime);
 }
 
 #[test]

@@ -246,7 +246,8 @@ impl Main {
             &writing.excerpt,
             &writing.text.text,
         );
-        self.insert_chip(&record);
+        self.in_own_draft(|draft| insert_chip(draft, &record));
+        self.say_kept_aside();
         // The diff's tray counts the diff's own.
         if !writing.on_file() {
             let added = self.review.added.entry(writing.thread.clone()).or_default();
@@ -290,37 +291,41 @@ impl Main {
         records.push(record);
     }
 
+    /// The comments that leave with a thread's draft, and that its way back puts in place again:
+    /// those that `words` link to. The thread keeps those of a message that is on its way, and
+    /// of the field where it holds a queued message or an answer.
+    pub(super) fn take_line_comments(&mut self, thread: &str, words: &str) -> Vec<Record> {
+        let taken = self.linked_line_comments(thread, &[words]);
+        let field = self.pane_of(thread).and_then(|pane| {
+            self.with_pane(pane, |main| {
+                let other = main.own_words_while_editing().is_some() || main.asking.is_some();
+                other.then(|| main.draft_words())
+            })
+        });
+        let mut staying: Vec<&str> = self.sending_words(thread).collect();
+        let field = field.flatten();
+        staying.extend(field.as_deref());
+        let staying = self.linked_line_comments(thread, &staying);
+        if staying.is_empty() {
+            self.review.records.remove(thread);
+        } else {
+            self.review.records.insert(thread.to_owned(), staying);
+        }
+        taken
+    }
+
     /// Those of a thread that is gone.
     pub(super) fn forget_line_comments(&mut self, thread: &str) {
         self.review.records.remove(thread);
-    }
-
-    fn insert_chip(&mut self, record: &Record) {
-        let (_, end) = self.draft.range();
-        self.draft.set_selection(end, end);
-        let before = &self.draft.text[..end];
-        if !before.is_empty() && !before.ends_with(char::is_whitespace) {
-            self.draft.insert(" ");
-        }
-        self.draft
-            .insert_pill(record.link(), &quotes::chip(&record.label));
-        self.draft.insert(" ");
-    }
-
-    fn remove_chip(&mut self, link: &str) {
-        let found = self.draft.pills().find(|(_, id)| *id == link);
-        if let Some(range) = found.map(|(range, _)| range) {
-            let blank = self.draft.text[range.end..].starts_with(' ');
-            self.draft
-                .set_selection(range.start, range.end + usize::from(blank));
-            self.draft.insert("");
-        }
     }
 
     /// Whether the message of the open thread has this comment's chip.
     fn chip_is_there(&self, record: &Record) -> bool {
         let link = record.link();
         self.draft.pills().any(|(_, id)| id == link)
+            || self
+                .words_aside()
+                .is_some_and(|words| words.contains(&link))
     }
 
     /// A comment of the open thread whose chip is in the message.
@@ -362,7 +367,11 @@ impl Main {
             return;
         };
         let link = records.remove(at).link();
-        self.remove_chip(&link);
+        // From the field, and from the draft that waits beside it.
+        remove_chip(&mut self.draft, &link);
+        if self.words_aside().is_some() {
+            self.in_own_draft(|draft| remove_chip(draft, &link));
+        }
         self.mark_line_comments();
     }
 
@@ -438,5 +447,25 @@ impl Main {
     /// The records that a message with these words takes along.
     pub(crate) fn review_context(&self, thread: &str, words: &str) -> Option<Value> {
         review::context(words, self.review.records.get(thread)?)
+    }
+}
+
+fn insert_chip(draft: &mut TextEdit, record: &Record) {
+    let (_, end) = draft.range();
+    draft.set_selection(end, end);
+    let before = &draft.text[..end];
+    if !before.is_empty() && !before.ends_with(char::is_whitespace) {
+        draft.insert(" ");
+    }
+    draft.insert_pill(record.link(), &quotes::chip(&record.label));
+    draft.insert(" ");
+}
+
+fn remove_chip(draft: &mut TextEdit, link: &str) {
+    let found = draft.pills().find(|(_, id)| *id == link);
+    if let Some(range) = found.map(|(range, _)| range) {
+        let blank = draft.text[range.end..].starts_with(' ');
+        draft.set_selection(range.start, range.end + usize::from(blank));
+        draft.insert("");
     }
 }

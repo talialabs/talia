@@ -107,13 +107,16 @@ impl Workflow {
     pub(crate) async fn pull_request_of_branch(
         &self,
         head: BranchHead<'_>,
-    ) -> std::result::Result<Option<BranchPullRequest>, &'static str> {
+    ) -> std::result::Result<Option<BranchPullRequest>, String> {
         let Some(lookup) = self.pull_requests.get() else {
             return Ok(None);
         };
         let found = lookup.branch_pull_request(head, true).await;
         match found.failed {
-            true => Err("the pull request of the branch could not be read"),
+            true => {
+                let unsaid = || "the pull request of the branch could not be read".to_owned();
+                Err(found.failure.unwrap_or_else(unsaid))
+            }
             false => Ok(Some(found)),
         }
     }

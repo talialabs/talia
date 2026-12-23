@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use talia_native::app::pages::Page;
 use talia_native::app::{App, Screen};
 use talia_native::{SIZE, host_with, issues_scenes, scenes};
-use talia_native_client::{Action, Refusal, Store};
+use talia_native_client::{Action, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
@@ -156,6 +156,28 @@ fn a_comment_is_sent_and_a_refusal_is_said() {
     assert!(says(&runtime, "GitHub is down."));
     // What was written is still there to send again.
     assert_eq!(&*main_of(&runtime).issues.comment.text, "Fixed now");
+}
+
+#[test]
+fn a_reply_to_the_customer_is_for_one_comment() {
+    let id = FIRST.trim_start_matches("issue:");
+    let mut runtime = scene("issue");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_comment_public(id, true);
+    press(&mut runtime, "issue-comment");
+    comment(&mut runtime, "Fixed now");
+    settle(&mut runtime);
+    // Without an answer it may be there already.
+    let lost = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection broke.".to_owned(),
+    };
+    answer(&mut runtime, "issues.comment", Err(lost));
+    assert!(says(&runtime, "may have been posted"));
+    assert!(main_of(&runtime).issues.goes_public(id));
+    press(&mut runtime, "issue-send");
+    answer(&mut runtime, "issues.comment", Ok(json!({})));
+    assert!(!main_of(&runtime).issues.goes_public(id));
 }
 
 #[test]

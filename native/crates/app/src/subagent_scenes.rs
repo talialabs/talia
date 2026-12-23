@@ -26,6 +26,7 @@ fn agent(id: &str, title: &str, state: State, said: &str) -> Arc<Item> {
         selection: None,
         turn: Some("turn".into()),
         state,
+        stop: None,
         interrupted: false,
     }));
     let status = match state {

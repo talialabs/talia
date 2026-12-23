@@ -26,7 +26,7 @@ use indexmap::IndexMap;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use talia_model::*;
-use talia_provider::{AdapterError, AdapterEvent, McpSession, SteerStatus};
+use talia_provider::{AdapterError, AdapterEvent, McpSession, NativeLog, SteerStatus};
 use tokio::sync::{Mutex, Notify, mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
@@ -456,6 +456,8 @@ struct Shared {
     ended: CancellationToken,
     /// The suggestion being asked for in each thread.
     samplers: StdMutex<HashMap<ThreadId, CancellationToken>>,
+    /// Where what passes to and from Pi is recorded.
+    native: NativeLog,
 }
 
 impl Shared {

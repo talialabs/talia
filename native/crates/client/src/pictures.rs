@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 use crate::client::Call;
 use crate::file_link;
 use crate::file_tools::{absolute, markdown};
+use crate::thread::{Item, Kind, Status, ThreadView, ToolKind};
+use crate::time::Millis;
 
 /// How many pictures of one tool's answer are served.
 pub const MOST_OUTPUT_IMAGES: usize = 8;
@@ -202,6 +204,36 @@ pub fn output_address(thread: &str, item: &str, index: usize) -> Call {
         "index": index,
     });
     Call::read("assets.createUrl", json!({ "resource": resource }))
+}
+
+/// What [`written_mark`] tells apart: the latest finished step that may write, the latest
+/// checkpoint, and how many steps before that one are still under way.
+pub type Mark = (Option<String>, Option<Millis>, usize);
+
+/// `deriveWorkspaceMutationId`: changes when the agent may have written files, so that pictures of
+/// the host's files are asked for again. A command, a change of a file, another tool and a subagent
+/// may write; a search does not.
+#[must_use]
+pub fn written_mark(thread: &ThreadView) -> Option<Mark> {
+    let writes = |item: &Item| match &item.kind {
+        Kind::Tool(tool) => matches!(
+            tool.kind,
+            ToolKind::Command | ToolKind::Edit | ToolKind::Other
+        ),
+        Kind::Agent(_) => true,
+        _ => false,
+    };
+    let mut latest = None;
+    let mut under_way = 0;
+    for item in thread.items.iter().rev().filter(|item| writes(item)) {
+        if item.status == Status::Running {
+            under_way += usize::from(latest.is_some());
+        } else if latest.is_none() {
+            latest = Some(item.id.clone());
+        }
+    }
+    let checkpoint = thread.turns.iter().filter_map(|turn| turn.completed).max();
+    (latest.is_some() || checkpoint.is_some()).then_some((latest, checkpoint, under_way))
 }
 
 /// `viewedImagePreviewPath`: the picture a tool says it looked at.

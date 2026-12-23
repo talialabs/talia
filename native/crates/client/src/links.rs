@@ -8,6 +8,7 @@ use std::ops::Range;
 
 use ::url::Url;
 use rune_markdown::{Event, LinkType, Options, Parser, Tag, TagEnd};
+use serde_json::Value;
 
 use crate::issues::Reference;
 use crate::thread_pulls::identity::Identity;
@@ -474,7 +475,7 @@ fn lends(identity: &Identity, link: &Named) -> bool {
 }
 
 /// `repositorySelector`: how the forge's own API names the project's repository.
-fn selector(identity: &Identity) -> Option<String> {
+pub(crate) fn selector(identity: &Identity) -> Option<String> {
     let owned = match (&identity.owner, &identity.name) {
         (Some(owner), Some(name)) if !owner.is_empty() && !name.is_empty() => {
             Some(format!("{owner}/{name}"))
@@ -787,7 +788,7 @@ fn bindings(identity: &Identity) -> Vec<(&str, String, String)> {
 }
 
 /// The issue an address names, and the project it is read through (`resolveIssueLinkTarget`
-/// without the standalone trackers).
+/// for a git host's tracker; [`linear_target`] is the rest of it).
 #[must_use]
 pub fn issue_target(
     address: &str,
@@ -850,6 +851,107 @@ pub fn issue_target(
             parsed.scope.clone()
         },
         key: parsed.key,
+    })
+}
+
+/// The host of Linear's issues.
+const LINEAR: &str = "linear.app";
+
+/// Whether the words may hold a Linear link (`mayContainStandaloneIssueLink`), which only the
+/// server's trackers can resolve.
+#[must_use]
+pub fn may_link_linear(words: &str) -> bool {
+    let words = words.to_ascii_lowercase();
+    words.match_indices(LINEAR).any(|(at, host)| {
+        let rest = &words[at + host.len()..];
+        let rest = rest.strip_prefix(':').map_or(rest, |port| {
+            port.trim_start_matches(|c: char| c.is_ascii_digit())
+        });
+        rest.starts_with('/')
+    })
+}
+
+/// The Linear issue an address names, and the project it is read through
+/// (`resolveStandaloneIssueLink`). `trackers` is the server's `issueTrackers.list`: a link is one
+/// only when an account that signs in reaches the workspace it names.
+#[must_use]
+pub fn linear_target(
+    address: &str,
+    projects: &[Project],
+    preferred: Option<&str>,
+    trackers: &Value,
+) -> Option<Reference> {
+    let url = http(address)?;
+    if url.scheme() != "https" || authority(&url)? != LINEAR {
+        return None;
+    }
+    let mut path = url.path_segments()?;
+    let workspace = path.next().filter(|workspace| !workspace.is_empty())?;
+    path.next().filter(|resource| *resource == "issue")?;
+    let key = path.next()?;
+    let (team, number) = key.split_once('-')?;
+    let a_team = team.starts_with(|c: char| c.is_ascii_uppercase())
+        && team
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_');
+    let a_number = number.starts_with(|c: char| matches!(c, '1'..='9'))
+        && number.chars().all(|c| c.is_ascii_digit());
+    if !a_team || !a_number {
+        return None;
+    }
+    let linear = |of: &Value| of["tracker"].as_str() == Some("linear");
+    let accounts: Vec<Option<&str>> = ["trackers", "accounts"]
+        .iter()
+        .filter_map(|list| trackers[*list].as_array())
+        .flatten()
+        .filter(|connection| {
+            linear(connection)
+                && connection["account"].is_string()
+                && connection["workspace"]
+                    .as_str()
+                    .is_some_and(|one| one.to_lowercase() == workspace.to_lowercase())
+        })
+        .map(|connection| connection["accountId"].as_str())
+        .collect();
+    // A project bound with an added account is in the second list.
+    let binding = |id: &str| {
+        ["accountBindings", "bindings"]
+            .iter()
+            .find_map(|list| trackers[*list].get(id))
+    };
+    let on_tracker: Vec<(&str, &Value)> = projects
+        .iter()
+        .filter_map(|project| Some((project.id, binding(project.id)?)))
+        .filter(|(_, binding)| linear(binding) && accounts.contains(&binding["accountId"].as_str()))
+        .collect();
+    let bound_scope = |binding: &Value| {
+        let added = binding["additionalScopes"].as_array();
+        std::iter::once(&binding["scope"])
+            .chain(added.into_iter().flatten())
+            .filter_map(Value::as_str)
+            .find(|one| one.to_lowercase() == team.to_lowercase())
+            .map(str::to_owned)
+    };
+    let preferred_first = |own: bool| {
+        let matching = || {
+            on_tracker
+                .iter()
+                .filter(move |(_, binding)| !own || bound_scope(binding).is_some())
+        };
+        matching()
+            .find(|(id, _)| Some(*id) == preferred)
+            .or_else(|| matching().next())
+    };
+    let own = preferred_first(true);
+    let (project, _) = own.or_else(|| preferred_first(false))?;
+    Some(Reference {
+        project_id: (*project).to_owned(),
+        tracker: "linear".to_owned(),
+        host: LINEAR.to_owned(),
+        scope: own
+            .and_then(|(_, binding)| bound_scope(binding))
+            .unwrap_or_else(|| team.to_owned()),
+        key: key.to_owned(),
     })
 }
 

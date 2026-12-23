@@ -301,8 +301,9 @@ impl Main {
     /// The terminal that pane shows.
     #[must_use]
     pub fn keyboard_terminal(&self) -> Option<&str> {
-        match &self.panes.all[self.panes.front].held.as_ref()?.surface {
-            Surface::Terminal(terminal) => Some(terminal),
+        let held = self.panes.all[self.panes.front].held.as_ref()?;
+        match &held.surface {
+            Surface::Terminal(tab) => Some(self.active_in(&held.thread, tab)),
             _ => None,
         }
     }
@@ -502,7 +503,7 @@ impl Main {
     /// window with its name.
     pub(super) fn say_in(&mut self, thread: Option<&str>, words: String) {
         if let Some(pane) = thread.and_then(|thread| self.pane_of(thread)) {
-            self.in_pane(pane, |main| main.notice = Some(words));
+            self.in_pane(pane, |main| main.say_here(words));
             return;
         }
         let title = thread.and_then(|id| {

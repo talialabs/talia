@@ -1,0 +1,55 @@
+{
+ "arguments": [
+  "-nostdin",
+  "-v",
+  "error",
+  "-xerror",
+  "-protocol_whitelist",
+  "file",
+  "-f",
+  "mov",
+  "-enable_drefs",
+  "0",
+  "-codec_whitelist",
+  "aac",
+  "-threads",
+  "1",
+  "-i",
+  "<input>",
+  "-map",
+  "0:a:0",
+  "-ac",
+  "1",
+  "-ar",
+  "16000",
+  "-f",
+  "s16le",
+  "pipe:1"
+ ],
+ "cases": [
+  {
+   "audio": "AAAAGGZ0eXBNNEEgd29yZHM=",
+   "samples": "AEAAQA=="
+  },
+  {
+   "audio": "AAAAGGZ0eXBNNEEgZmFpbHM=",
+   "samples": null
+  },
+  {
+   "audio": "AAAAGGZ0eXBNNEEgb2Rk",
+   "samples": null
+  },
+  {
+   "audio": "AAAAGGZ0eXBNNEEgZW1wdHk=",
+   "samples": null
+  },
+  {
+   "audio": "bm8gaGVhZGVyIGF0IGFsbA==",
+   "samples": null
+  },
+  {
+   "audio": "ZnR5cA==",
+   "samples": null
+  }
+ ]
+}
