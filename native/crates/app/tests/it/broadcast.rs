@@ -91,7 +91,7 @@ fn a_message_that_is_painted_over_is_copied_and_read_as_it_is() {
 
 /// What builds a part of the screen after `lib.rs` has walked it, so the walk
 /// does not reach it, and what gives it to the walk.
-const LATE: [(&[&str], &[&str], &str); 2] = [
+const LATE: [(&[&str], &[&str], &str); 3] = [
     (
         &[
             ".virtual_rows(",
@@ -107,6 +107,12 @@ const LATE: [(&[&str], &[&str], &str); 2] = [
         &["DiffView::new("],
         &["broadcast_view::line("],
         "give the list `.text_highlights` with `broadcast_view::line` of the line's text",
+    ),
+    (
+        &["Markdown::new("],
+        &["typeset("],
+        "pass the Markdown through `Look::typeset`, which keeps its blocks out of memos while the \
+         switch is on",
     ),
 ];
 

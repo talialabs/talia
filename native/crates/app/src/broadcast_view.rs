@@ -4,9 +4,10 @@
 //! it is built. It only paints: what is copied, sent and kept, and what a screen reader is told,
 //! stay as they are.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use rune::{Color, El, TextHighlight, el};
+use rune_kit::{InlineDecorations, Markdown};
 use talia_native_client::broadcast::Found;
 
 use crate::app::{App, Main};
@@ -33,6 +34,30 @@ pub(crate) enum Mask {
 /// Whether this device hides what looks secret.
 pub(crate) fn on(app: &App) -> bool {
     app.device_on(ON)
+}
+
+thread_local! {
+    /// Whether the frame being built hides, for what has no `App` at hand.
+    static HIDING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Before a frame is built.
+pub(crate) fn frame(app: &App) {
+    HIDING.set(on(app));
+}
+
+/// A Markdown keeps its blocks in memos of its own, which the walk cannot look into. A hook on
+/// its words that captures something and has no key makes it keep none, so while the switch is
+/// on every block is built where the walk finds it. The hook itself adds nothing.
+pub(crate) fn written(markdown: Markdown) -> Markdown {
+    if !HIDING.get() {
+        return markdown;
+    }
+    let captured = true;
+    markdown.on_inline_text(move |_, _| {
+        std::hint::black_box(captured);
+        InlineDecorations::new()
+    })
 }
 
 /// The version of a long list's rows: another one while the switch is on, or the list would go on

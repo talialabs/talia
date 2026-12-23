@@ -628,6 +628,7 @@ fn claims(pane: El, id: app::PaneId) -> El {
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    broadcast_view::frame(app);
     broadcast_view::shown(app, drawn(app, cx))
 }
 

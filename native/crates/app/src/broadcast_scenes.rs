@@ -32,7 +32,10 @@ fn scene(app: &mut App, dark: bool, on: bool) {
         scenes::answer(
             "answer",
             "r1",
-            "I will write to **name@**example.com.\n\n```sh\nping 192.0.2.7\n```",
+            "I will write to **name**@example.com.\n\n\
+- Then ask ops@example.com.\n\n\
+| Server | Address |\n| --- | --- |\n| Lamp | 198.51.100.4 |\n\n\
+```sh\nping 203.0.113.9\n```",
         ),
     ];
     let thread = scenes::thread_of(items, &[("r1", RunStatus::Completed)]);
@@ -65,7 +68,8 @@ fn access(app: &mut App, dark: bool) {
 /// A thread whose title has an address.
 fn title(main: &mut Main) {
     let mut shell = (*main.view.shell).clone();
-    if let Some(row) = shell.threads.get_mut(1) {
+    let mut threads = shell.threads.iter_mut();
+    if let Some(row) = threads.find(|row| row.title == "Lamp schedule for the winter") {
         Arc::make_mut(row).title = "Invite name@example.com".to_owned();
     }
     main.view.shell = Arc::new(shell);
