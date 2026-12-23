@@ -124,6 +124,7 @@ fn order_list(look: &Look, main: &Main) -> El {
             }
         });
         let buttons = row()
+            .key(format!("microphone-moves:{key}"))
             .gap(2.0)
             .child(square(
                 look,
