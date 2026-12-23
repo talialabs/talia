@@ -28,8 +28,8 @@ pub(crate) use create::{
 pub(crate) use layout::{Asker, Commands, is_unfinished};
 pub(crate) use plan::{Chosen, Plan, require_some_repository};
 pub(crate) use remove::{
-    ELSEWHERE, ONLY_HERE, Removal, Who, checkouts, holds_only, is_gone, is_only_links, lies_in,
-    remove_links, unregister_gone,
+    ELSEWHERE, ONLY_HERE, Removal, Teardown, Who, checkouts, holds_only, is_gone, is_only_links,
+    lies_in, remove_links, unregister_gone,
 };
 pub use repositories::{
     Unscanned, discover_folders, every_project_folder, merge_project_folders, project_folders,

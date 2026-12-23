@@ -310,7 +310,8 @@ async fn a_worktree_that_is_being_made_is_waited_for() -> Result<()> {
         tokio::time::advance(Duration::from_secs(2)).await;
         tokio::time::resume();
     };
-    assert_eq!(said.as_deref(), Some(still));
+    let stays = "This worktree is still being made, so it stays.";
+    assert_eq!(said.as_deref(), Some(stays));
 
     let restores = server.restores.clone();
     let asked = tokio::spawn(async move { restores.unfinished(&at).await });
@@ -544,24 +545,67 @@ async fn the_removal_of_a_whole_worktree_locked_in_making_names_the_unlock() -> 
             let expected = format!(
                 "The worktree is locked, so it stays. Lock reason: {reason}. If its making \
                  was cut off, make sure that git and its hooks have stopped and save your \
-                 work, then run `git -C '{}/repo' worktree unlock '{}'` and delete it again.",
-                server.root,
-                at.display()
+                 work, then run `git -C '{repo}' worktree unlock '{at}'` and \
+                 `git -C '{repo}' worktree remove '{at}'`.",
+                repo = format_args!("{}/repo", server.root),
+                at = at.display()
             );
             assert_eq!(said, expected);
             assert!(at.exists());
 
-            run_the_command(&server, &said)?;
-            let said = remove(&server, &at).await?;
+            let commands: Vec<&str> = said.split('`').skip(1).step_by(2).collect();
+            let [unlock, take] = commands[..] else {
+                return Err(anyhow!("not two commands: {said}"));
+            };
+            server.sh(unlock)?;
+            let taken = server.sh(take);
             if dirty {
-                let said = said.context("unsaved work went")?;
-                assert!(said.ends_with("`git worktree remove --force`."), "{said}");
+                assert!(taken.is_err(), "git removed a new file");
                 assert!(at.join("kept").exists());
+                let said = remove(&server, &at).await?.context("unsaved work went")?;
+                assert!(said.ends_with("`git worktree remove --force`."), "{said}");
             } else {
-                assert_eq!(said, None);
+                taken?;
                 assert!(!at.exists());
             }
         }
     }
+    Ok(())
+}
+
+/// `git worktree add <branch>` has zeros in HEAD for a moment, before it names
+/// the branch that the creation could be waited for by.
+#[tokio::test]
+async fn at_a_head_of_zeros_it_looks_again() -> Result<()> {
+    let server = server().await?;
+    killed(&server, "one")?;
+    let at = Path::new(&server.root).join(folder("one"));
+    let record = format!("{}/repo/.git/worktrees/one", server.root);
+    server.sh(&format!("printf '%040d\\n' 0 > {record}/HEAD"))?;
+    // One that was killed just then stays so: refused, with the way out.
+    let said = server.restores.unfinished(&at).await;
+    assert!(said.is_some_and(|it| it.starts_with(UNFINISHED)));
+
+    tokio::time::pause();
+    let (hold, held) = std::sync::mpsc::channel::<()>();
+    // The clock stands while a blocking task runs.
+    let held = tokio::task::spawn_blocking(move || held.recv());
+    let restores = server.restores.clone();
+    let asked_of = at.clone();
+    let asked = tokio::spawn(async move { restores.unfinished(&asked_of).await });
+    for _ in 0..20 {
+        server.restores.unfinished(server.root.as_ref()).await;
+    }
+    assert!(!asked.is_finished(), "it did not look again");
+    // Meanwhile git goes on: the branch, then the index.
+    std::fs::write(format!("{record}/HEAD"), "ref: refs/heads/one\n")?;
+    server.sh(&format!(
+        "rm -f {record}/index.lock; git -C {} reset -q",
+        folder("one")
+    ))?;
+    tokio::time::advance(Duration::from_secs(1)).await;
+    assert_eq!(asked.await?, None);
+    drop(hold);
+    let _ = held.await?;
     Ok(())
 }
