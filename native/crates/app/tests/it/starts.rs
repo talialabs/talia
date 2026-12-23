@@ -2,20 +2,23 @@
 
 use std::path::Path;
 use std::process::Command;
+use std::sync::Arc;
 
-use rune::{ElementInfo, Key, KeyEvent, Mods, Runtime};
+use rune::{ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 use talia_native::app::{App, Main};
+use talia_native::{SIZE, host_with};
 use talia_native_client::attached::File;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::threads::{Mode, Ref};
-use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
-use talia_native_testing::{Home, PROJECT, call};
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
+use talia_native_testing::{Home, PROJECT, Server as Talia, call};
 
 use crate::issues::scripted_gh;
-use crate::server::until;
+use crate::server::{now, until};
 use crate::threads::{asked, on_a_real_server};
 use crate::window::actions;
-use crate::{enter, scene, scene_in, settle};
+use crate::{FRAME, enter, scene, scene_in, settle};
 
 fn git(folder: &Path, args: &[&str]) -> String {
     let done = Command::new("git")
@@ -564,9 +567,20 @@ fn a_repository_is_looked_up_and_then_cloned() {
         looked[0].1,
         json!({"provider": "github", "repository": "acme/lamp"})
     );
-    let no = refused("There is no such repository.");
+    let no = Refusal {
+        tag: "SourceControlRepositoryError".to_owned(),
+        text: json!({"_tag": "SourceControlRepositoryError", "provider": "github",
+            "operation": "lookup", "detail": "There is no such repository."})
+        .to_string(),
+    };
     heard(&mut runtime, "sourceControl.lookupRepository", Err(no));
     assert_eq!(said(&runtime, "Repository lookup failed"), 1);
+    let words = runtime
+        .state
+        .main()
+        .expect("the main screen")
+        .notices_said();
+    assert!(!format!("{words:?}").contains("_tag"), "{words:?}");
 
     press(&mut runtime, "making-go");
     let found = json!({"provider": "github", "nameWithOwner": "acme/lamp",
@@ -744,6 +758,22 @@ fn the_buttons_of_the_dialog_of_commands_stay_in_the_smallest_window() {
         let [_, y, _, h] = element(&runtime, key).expect(key).rect;
         assert!(y >= 0.0 && y + h <= small.1, "{key}: {y} + {h}");
     }
+}
+
+/// The branches of a new thread's folder could not be read: git's words, not the error's JSON.
+#[test]
+fn a_look_at_the_branches_that_git_refuses_says_why() {
+    let mut runtime = scene("new-thread");
+    press(&mut runtime, "new-thread");
+    let no = Refusal {
+        tag: "GitCommandError".to_owned(),
+        text: json!({"_tag": "GitCommandError", "operation": "GitVcsDriver.listRefs",
+            "command": "git branch", "cwd": "/code/lamps", "detail": "git took too long."})
+        .to_string(),
+    };
+    heard(&mut runtime, "vcs.listRefs", Err(no));
+    let main = runtime.state.main().expect("the main screen");
+    assert_eq!(main.notice.as_deref(), Some("git took too long."));
 }
 
 #[test]
@@ -954,6 +984,184 @@ fn a_project_s_commands_run_only_after_a_yes_on_the_real_server() {
     assert_ne!(main_of(&runtime).thread_id(), Some(third.as_str()));
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// A folder that is no repository itself, with two in it, as a project of both.
+fn project_of_several(home: &Home) -> Vec<serde_json::Value> {
+    let folder = home.path().join("project");
+    ["api", "web"]
+        .map(|name| {
+            let repository = folder.join(name);
+            std::fs::create_dir_all(&repository).expect("a repository's folder");
+            git(&repository, &["init", "--quiet", "--initial-branch=main"]);
+            std::fs::write(repository.join("lamp.txt"), "off\n").expect("a file");
+            git(&repository, &["add", "-A"]);
+            git(&repository, &["commit", "--quiet", "--message=start"]);
+            json!({"path": repository.display().to_string(), "name": name})
+        })
+        .into()
+}
+
+/// The draft is back from the copy on this computer before the server has answered, so what it
+/// says of the folder can only be asked later.
+#[test]
+fn a_new_thread_of_several_repositories_has_its_chooser_after_a_restart() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let tracked = project_of_several(&home);
+    let (server, session) = tokio.block_on(async {
+        let server = Talia::start(&home, 0).await;
+        let session = server.pair().await;
+        let project = json!({
+            "type": "project.create", "commandId": "command-project",
+            "projectId": PROJECT, "title": "Lighthouse",
+            "workspaceRoot": home.path().join("project").display().to_string(),
+            "trackedFolders": tracked,
+        });
+        call(&session, "projects.mutate", &project).await;
+        (server, session)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    store.save(&session).expect("a session");
+    let start = || {
+        let host = host_with(store.clone(), now);
+        let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+        runtime.frame(FRAME);
+        runtime
+    };
+    let mut runtime = start();
+    until(&mut runtime, "the project", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| !main.view.shell.projects.is_empty())
+    });
+    new_thread(&mut runtime);
+    runtime.update(|app, _| app.main_mut().expect("main").choose_mode(Mode::Worktree));
+    until(&mut runtime, "the chooser", |runtime| {
+        element(runtime, "repositories").is_some()
+    });
+    runtime.click("message");
+    type_in(&mut runtime, "Trim the wick");
+    runtime.request_quit(rune::QuitReason::User);
+    drop(runtime);
+    let port = server.port();
+    tokio.block_on(server.kill());
+
+    let mut runtime = start();
+    until(&mut runtime, "the draft", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| {
+            main.new_draft().is_some() && matches!(main.view.connection, Connection::Waiting { .. })
+        })
+    });
+    let _server = tokio.block_on(Talia::start(&home, port));
+    until(&mut runtime, "the chooser again", |runtime| {
+        element(runtime, "repositories").is_some()
+    });
+    assert_eq!(
+        label(&runtime, "repositories").as_deref(),
+        Some("Repositories in the new worktree: All repositories")
+    );
+    until(&mut runtime, "what to run it with", |runtime| {
+        let main = main_of(runtime);
+        main.selection().is_some_and(|one| !one.model.is_empty())
+    });
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::Enter));
+    until(&mut runtime, "the thread", |runtime| {
+        main_of(runtime).new_draft().is_none()
+    });
+}
+
+/// The view as the server has it now: whether it is reached, and which projects keep folders.
+fn view_is(runtime: &mut Runtime<App>, reached: bool, tracked: &[bool]) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let mut view = main.view.clone();
+        view.connection = if reached {
+            Connection::Connected { failures: 0 }
+        } else {
+            Connection::Waiting {
+                failures: 1,
+                reason: "It did not answer".into(),
+            }
+        };
+        let mut shell = (*view.shell).clone();
+        for (project, tracks) in shell.projects.iter_mut().zip(tracked) {
+            Arc::make_mut(project).tracks_folders = *tracks;
+        }
+        view.shell = Arc::new(shell);
+        main.show_at_once(view);
+    });
+    settle(runtime);
+}
+
+#[test]
+fn what_a_new_thread_asks_of_its_folder_is_asked_when_the_server_can_answer() {
+    const FOLDERS: &str = "workspace.listFolders";
+    const REFS: &str = "vcs.listRefs";
+    let asked = |runtime: &Runtime<App>| (sent(runtime, REFS).len(), sent(runtime, FOLDERS).len());
+    let mut runtime = scene("new-thread");
+    let (refs, folders) = asked(&runtime);
+    let ids: Vec<String> = {
+        let projects = &main_of(&runtime).view.shell.projects;
+        projects.iter().map(|one| one.id.clone()).collect()
+    };
+
+    // The list kept on this computer, before the server is reached: nothing is asked, also not of
+    // a second new thread.
+    view_is(&mut runtime, false, &[true, true]);
+    runtime.update(|app, _| app.main_mut().expect("main").new_thread_in(&ids[1]));
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime), (refs, folders));
+    main_of(&runtime);
+
+    // Both are asked about once it is, and not again however often the list is heard.
+    view_is(&mut runtime, true, &[true, true]);
+    assert_eq!(asked(&runtime), (refs + 2, folders + 2));
+    view_is(&mut runtime, true, &[true, true]);
+    assert_eq!(asked(&runtime), (refs + 2, folders + 2));
+
+    // The project loses its folders, and gets them again.
+    runtime.update(|app, _| app.main_mut().expect("main").choose_mode(Mode::Worktree));
+    view_is(&mut runtime, true, &[true, false]);
+    assert_eq!(asked(&runtime).1, folders + 2);
+    view_is(&mut runtime, true, &[true, true]);
+    assert_eq!(asked(&runtime).1, folders + 3);
+
+    // A read that failed is asked again after a reconnect, and not before.
+    let refused = Refusal {
+        tag: NOT_REACHED.into(),
+        text: "The connection was lost.".into(),
+    };
+    heard(&mut runtime, FOLDERS, Err(refused));
+    view_is(&mut runtime, true, &[true, true]);
+    assert_eq!(asked(&runtime).1, folders + 3);
+    view_is(&mut runtime, false, &[true, true]);
+    view_is(&mut runtime, true, &[true, true]);
+    assert_eq!(asked(&runtime).1, folders + 5);
+
+    // Return before the answers: no base is named and the server decides, as in the web app.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.set_config(&json!({
+            "scratchWorkspaceRoot": "/home/keeper/scratch",
+            "settings": {},
+            "environment": {"capabilities": {"worktreeLaunchWithoutBaseRef": true}},
+        }));
+    });
+    runtime.click("message");
+    type_in(&mut runtime, "Trim the wick");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    heard(
+        &mut runtime,
+        "workspace.layoutCommands",
+        Ok(json!({"commands": []})),
+    );
+    let launches = sent(&runtime, "orchestration.launchThread");
+    let strategy = &launches.last().expect("a launch").1["workspaceStrategy"];
+    assert_eq!(strategy["type"], "worktree", "{strategy}");
+    assert_eq!(strategy.get("baseRef"), None, "{strategy}");
 }
 
 /// The lines of the open list of refs that stand out: the one Return takes.

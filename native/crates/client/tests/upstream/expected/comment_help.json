@@ -1,0 +1,1829 @@
+{
+ "options": {
+  "authors": [
+   {
+    "login": "amelie",
+    "name": "Amélie Poulain",
+    "avatarUrl": null
+   },
+   {
+    "login": "bob",
+    "name": null,
+    "avatarUrl": null
+   },
+   {
+    "login": "carol",
+    "name": "Sigrid Straße",
+    "avatarUrl": null
+   },
+   {
+    "login": "dimitris",
+    "name": "ΓΙΩΡΓΟΣ",
+    "avatarUrl": null
+   },
+   {
+    "login": "user0",
+    "name": null,
+    "avatarUrl": null
+   },
+   {
+    "login": "user1",
+    "name": null,
+    "avatarUrl": null
+   },
+   {
+    "login": "user2",
+    "name": null,
+    "avatarUrl": null
+   },
+   {
+    "login": "user3",
+    "name": null,
+    "avatarUrl": null
+   },
+   {
+    "login": "user4",
+    "name": null,
+    "avatarUrl": null
+   },
+   {
+    "login": "user5",
+    "name": null,
+    "avatarUrl": null
+   },
+   {
+    "login": "user6",
+    "name": null,
+    "avatarUrl": null
+   },
+   {
+    "login": "user7",
+    "name": null,
+    "avatarUrl": null
+   },
+   {
+    "login": "user8",
+    "name": null,
+    "avatarUrl": null
+   },
+   {
+    "login": "user9",
+    "name": null,
+    "avatarUrl": null
+   }
+  ],
+  "references": [
+   {
+    "reference": "#12",
+    "kind": "issue",
+    "number": 12,
+    "title": "Crème brûlée",
+    "state": "open"
+   },
+   {
+    "reference": "#120",
+    "kind": "change-request",
+    "number": 120,
+    "title": "Fix the thing",
+    "state": "merged"
+   },
+   {
+    "reference": "!12",
+    "kind": "change-request",
+    "number": 12,
+    "title": "Fix the other",
+    "state": "closed"
+   },
+   {
+    "reference": "#7",
+    "kind": "issue",
+    "number": 7,
+    "title": "fix 12 more",
+    "state": "closed"
+   },
+   {
+    "reference": "#300",
+    "kind": "issue",
+    "number": 300,
+    "title": "many",
+    "state": "open"
+   },
+   {
+    "reference": "#301",
+    "kind": "issue",
+    "number": 301,
+    "title": "many",
+    "state": "open"
+   },
+   {
+    "reference": "#302",
+    "kind": "issue",
+    "number": 302,
+    "title": "many",
+    "state": "open"
+   },
+   {
+    "reference": "#303",
+    "kind": "issue",
+    "number": 303,
+    "title": "many",
+    "state": "open"
+   },
+   {
+    "reference": "#304",
+    "kind": "issue",
+    "number": 304,
+    "title": "many",
+    "state": "open"
+   },
+   {
+    "reference": "#305",
+    "kind": "issue",
+    "number": 305,
+    "title": "many",
+    "state": "open"
+   },
+   {
+    "reference": "#306",
+    "kind": "issue",
+    "number": 306,
+    "title": "many",
+    "state": "open"
+   },
+   {
+    "reference": "#307",
+    "kind": "issue",
+    "number": 307,
+    "title": "many",
+    "state": "open"
+   },
+   {
+    "reference": "#308",
+    "kind": "issue",
+    "number": 308,
+    "title": "many",
+    "state": "open"
+   },
+   {
+    "reference": "#309",
+    "kind": "issue",
+    "number": 309,
+    "title": "many",
+    "state": "open"
+   }
+  ]
+ },
+ "detect": [
+  {
+   "text": "@",
+   "cursor": 1,
+   "support": "both",
+   "found": {
+    "sigil": "@",
+    "query": "",
+    "start": 0,
+    "end": 1
+   }
+  },
+  {
+   "text": "@",
+   "cursor": 1,
+   "support": "all",
+   "found": {
+    "sigil": "@",
+    "query": "",
+    "start": 0,
+    "end": 1
+   }
+  },
+  {
+   "text": "@",
+   "cursor": 1,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "@",
+   "cursor": 1,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "@ab",
+   "cursor": 3,
+   "support": "both",
+   "found": {
+    "sigil": "@",
+    "query": "ab",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "text": "@ab",
+   "cursor": 3,
+   "support": "all",
+   "found": {
+    "sigil": "@",
+    "query": "ab",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "text": "@ab",
+   "cursor": 3,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "@ab",
+   "cursor": 3,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "hi @ab",
+   "cursor": 6,
+   "support": "both",
+   "found": {
+    "sigil": "@",
+    "query": "ab",
+    "start": 3,
+    "end": 6
+   }
+  },
+  {
+   "text": "hi @ab",
+   "cursor": 6,
+   "support": "all",
+   "found": {
+    "sigil": "@",
+    "query": "ab",
+    "start": 3,
+    "end": 6
+   }
+  },
+  {
+   "text": "hi @ab",
+   "cursor": 6,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "hi @ab",
+   "cursor": 6,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "hi @ab there",
+   "cursor": 6,
+   "support": "both",
+   "found": {
+    "sigil": "@",
+    "query": "ab",
+    "start": 3,
+    "end": 6
+   }
+  },
+  {
+   "text": "hi @ab there",
+   "cursor": 6,
+   "support": "all",
+   "found": {
+    "sigil": "@",
+    "query": "ab",
+    "start": 3,
+    "end": 6
+   }
+  },
+  {
+   "text": "hi @ab there",
+   "cursor": 6,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "hi @ab there",
+   "cursor": 6,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "hi @abc",
+   "cursor": 6,
+   "support": "both",
+   "found": null
+  },
+  {
+   "text": "hi @abc",
+   "cursor": 6,
+   "support": "all",
+   "found": null
+  },
+  {
+   "text": "hi @abc",
+   "cursor": 6,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "hi @abc",
+   "cursor": 6,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "(@ab)",
+   "cursor": 4,
+   "support": "both",
+   "found": {
+    "sigil": "@",
+    "query": "ab",
+    "start": 1,
+    "end": 4
+   }
+  },
+  {
+   "text": "(@ab)",
+   "cursor": 4,
+   "support": "all",
+   "found": {
+    "sigil": "@",
+    "query": "ab",
+    "start": 1,
+    "end": 4
+   }
+  },
+  {
+   "text": "(@ab)",
+   "cursor": 4,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "(@ab)",
+   "cursor": 4,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "((cc @a.b-c))",
+   "cursor": 11,
+   "support": "both",
+   "found": {
+    "sigil": "@",
+    "query": "a.b-c",
+    "start": 5,
+    "end": 11
+   }
+  },
+  {
+   "text": "((cc @a.b-c))",
+   "cursor": 11,
+   "support": "all",
+   "found": {
+    "sigil": "@",
+    "query": "a.b-c",
+    "start": 5,
+    "end": 11
+   }
+  },
+  {
+   "text": "((cc @a.b-c))",
+   "cursor": 11,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "((cc @a.b-c))",
+   "cursor": 11,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "a@b",
+   "cursor": 3,
+   "support": "both",
+   "found": null
+  },
+  {
+   "text": "a@b",
+   "cursor": 3,
+   "support": "all",
+   "found": null
+  },
+  {
+   "text": "a@b",
+   "cursor": 3,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "a@b",
+   "cursor": 3,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "#",
+   "cursor": 1,
+   "support": "both",
+   "found": {
+    "sigil": "#",
+    "query": "",
+    "start": 0,
+    "end": 1
+   }
+  },
+  {
+   "text": "#",
+   "cursor": 1,
+   "support": "all",
+   "found": {
+    "sigil": "#",
+    "query": "",
+    "start": 0,
+    "end": 1
+   }
+  },
+  {
+   "text": "#",
+   "cursor": 1,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "#",
+   "cursor": 1,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "#12",
+   "cursor": 3,
+   "support": "both",
+   "found": {
+    "sigil": "#",
+    "query": "12",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "text": "#12",
+   "cursor": 3,
+   "support": "all",
+   "found": {
+    "sigil": "#",
+    "query": "12",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "text": "#12",
+   "cursor": 3,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "#12",
+   "cursor": 3,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "see #12 now",
+   "cursor": 7,
+   "support": "both",
+   "found": {
+    "sigil": "#",
+    "query": "12",
+    "start": 4,
+    "end": 7
+   }
+  },
+  {
+   "text": "see #12 now",
+   "cursor": 7,
+   "support": "all",
+   "found": {
+    "sigil": "#",
+    "query": "12",
+    "start": 4,
+    "end": 7
+   }
+  },
+  {
+   "text": "see #12 now",
+   "cursor": 7,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "see #12 now",
+   "cursor": 7,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "(#12)",
+   "cursor": 4,
+   "support": "both",
+   "found": null
+  },
+  {
+   "text": "(#12)",
+   "cursor": 4,
+   "support": "all",
+   "found": null
+  },
+  {
+   "text": "(#12)",
+   "cursor": 4,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "(#12)",
+   "cursor": 4,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "#12)",
+   "cursor": 3,
+   "support": "both",
+   "found": null
+  },
+  {
+   "text": "#12)",
+   "cursor": 3,
+   "support": "all",
+   "found": null
+  },
+  {
+   "text": "#12)",
+   "cursor": 3,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "#12)",
+   "cursor": 3,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "!7",
+   "cursor": 2,
+   "support": "both",
+   "found": null
+  },
+  {
+   "text": "!7",
+   "cursor": 2,
+   "support": "all",
+   "found": {
+    "sigil": "!",
+    "query": "7",
+    "start": 0,
+    "end": 2
+   }
+  },
+  {
+   "text": "!7",
+   "cursor": 2,
+   "support": "only",
+   "found": {
+    "sigil": "!",
+    "query": "7",
+    "start": 0,
+    "end": 2
+   }
+  },
+  {
+   "text": "!7",
+   "cursor": 2,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "#fix-thing",
+   "cursor": 10,
+   "support": "both",
+   "found": {
+    "sigil": "#",
+    "query": "fix-thing",
+    "start": 0,
+    "end": 10
+   }
+  },
+  {
+   "text": "#fix-thing",
+   "cursor": 10,
+   "support": "all",
+   "found": {
+    "sigil": "#",
+    "query": "fix-thing",
+    "start": 0,
+    "end": 10
+   }
+  },
+  {
+   "text": "#fix-thing",
+   "cursor": 10,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "#fix-thing",
+   "cursor": 10,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "#a.b",
+   "cursor": 4,
+   "support": "both",
+   "found": null
+  },
+  {
+   "text": "#a.b",
+   "cursor": 4,
+   "support": "all",
+   "found": null
+  },
+  {
+   "text": "#a.b",
+   "cursor": 4,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "#a.b",
+   "cursor": 4,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "@-a",
+   "cursor": 3,
+   "support": "both",
+   "found": null
+  },
+  {
+   "text": "@-a",
+   "cursor": 3,
+   "support": "all",
+   "found": null
+  },
+  {
+   "text": "@-a",
+   "cursor": 3,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "@-a",
+   "cursor": 3,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "@_a",
+   "cursor": 3,
+   "support": "both",
+   "found": {
+    "sigil": "@",
+    "query": "_a",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "text": "@_a",
+   "cursor": 3,
+   "support": "all",
+   "found": {
+    "sigil": "@",
+    "query": "_a",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "text": "@_a",
+   "cursor": 3,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "@_a",
+   "cursor": 3,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "@é",
+   "cursor": 3,
+   "support": "both",
+   "found": {
+    "sigil": "@",
+    "query": "é",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "text": "@é",
+   "cursor": 3,
+   "support": "all",
+   "found": {
+    "sigil": "@",
+    "query": "é",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "text": "@é",
+   "cursor": 3,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "@é",
+   "cursor": 3,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "@é́",
+   "cursor": 5,
+   "support": "both",
+   "found": {
+    "sigil": "@",
+    "query": "é́",
+    "start": 0,
+    "end": 5
+   }
+  },
+  {
+   "text": "@é́",
+   "cursor": 5,
+   "support": "all",
+   "found": {
+    "sigil": "@",
+    "query": "é́",
+    "start": 0,
+    "end": 5
+   }
+  },
+  {
+   "text": "@é́",
+   "cursor": 5,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "@é́",
+   "cursor": 5,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "@́",
+   "cursor": 3,
+   "support": "both",
+   "found": null
+  },
+  {
+   "text": "@́",
+   "cursor": 3,
+   "support": "all",
+   "found": null
+  },
+  {
+   "text": "@́",
+   "cursor": 3,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "@́",
+   "cursor": 3,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "@名前",
+   "cursor": 7,
+   "support": "both",
+   "found": {
+    "sigil": "@",
+    "query": "名前",
+    "start": 0,
+    "end": 7
+   }
+  },
+  {
+   "text": "@名前",
+   "cursor": 7,
+   "support": "all",
+   "found": {
+    "sigil": "@",
+    "query": "名前",
+    "start": 0,
+    "end": 7
+   }
+  },
+  {
+   "text": "@名前",
+   "cursor": 7,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "@名前",
+   "cursor": 7,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "好，@ab",
+   "cursor": 9,
+   "support": "both",
+   "found": {
+    "sigil": "@",
+    "query": "ab",
+    "start": 6,
+    "end": 9
+   }
+  },
+  {
+   "text": "好，@ab",
+   "cursor": 9,
+   "support": "all",
+   "found": {
+    "sigil": "@",
+    "query": "ab",
+    "start": 6,
+    "end": 9
+   }
+  },
+  {
+   "text": "好，@ab",
+   "cursor": 9,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "好，@ab",
+   "cursor": 9,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "好。#3",
+   "cursor": 8,
+   "support": "both",
+   "found": {
+    "sigil": "#",
+    "query": "3",
+    "start": 6,
+    "end": 8
+   }
+  },
+  {
+   "text": "好。#3",
+   "cursor": 8,
+   "support": "all",
+   "found": {
+    "sigil": "#",
+    "query": "3",
+    "start": 6,
+    "end": 8
+   }
+  },
+  {
+   "text": "好。#3",
+   "cursor": 8,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "好。#3",
+   "cursor": 8,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "@ab。",
+   "cursor": 3,
+   "support": "both",
+   "found": {
+    "sigil": "@",
+    "query": "ab",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "text": "@ab。",
+   "cursor": 3,
+   "support": "all",
+   "found": {
+    "sigil": "@",
+    "query": "ab",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "text": "@ab。",
+   "cursor": 3,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "@ab。",
+   "cursor": 3,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "@ab,",
+   "cursor": 3,
+   "support": "both",
+   "found": null
+  },
+  {
+   "text": "@ab,",
+   "cursor": 3,
+   "support": "all",
+   "found": null
+  },
+  {
+   "text": "@ab,",
+   "cursor": 3,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "@ab,",
+   "cursor": 3,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "@ab.",
+   "cursor": 3,
+   "support": "both",
+   "found": null
+  },
+  {
+   "text": "@ab.",
+   "cursor": 3,
+   "support": "all",
+   "found": null
+  },
+  {
+   "text": "@ab.",
+   "cursor": 3,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "@ab.",
+   "cursor": 3,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "word #1",
+   "cursor": 6,
+   "support": "both",
+   "found": null
+  },
+  {
+   "text": "word #1",
+   "cursor": 6,
+   "support": "all",
+   "found": null
+  },
+  {
+   "text": "word #1",
+   "cursor": 6,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "word #1",
+   "cursor": 6,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "x\n@",
+   "cursor": 3,
+   "support": "both",
+   "found": {
+    "sigil": "@",
+    "query": "",
+    "start": 2,
+    "end": 3
+   }
+  },
+  {
+   "text": "x\n@",
+   "cursor": 3,
+   "support": "all",
+   "found": {
+    "sigil": "@",
+    "query": "",
+    "start": 2,
+    "end": 3
+   }
+  },
+  {
+   "text": "x\n@",
+   "cursor": 3,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "x\n@",
+   "cursor": 3,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "x\t#4",
+   "cursor": 4,
+   "support": "both",
+   "found": {
+    "sigil": "#",
+    "query": "4",
+    "start": 2,
+    "end": 4
+   }
+  },
+  {
+   "text": "x\t#4",
+   "cursor": 4,
+   "support": "all",
+   "found": {
+    "sigil": "#",
+    "query": "4",
+    "start": 2,
+    "end": 4
+   }
+  },
+  {
+   "text": "x\t#4",
+   "cursor": 4,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "x\t#4",
+   "cursor": 4,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "x #5",
+   "cursor": 4,
+   "support": "both",
+   "found": {
+    "sigil": "#",
+    "query": "5",
+    "start": 2,
+    "end": 4
+   }
+  },
+  {
+   "text": "x #5",
+   "cursor": 4,
+   "support": "all",
+   "found": {
+    "sigil": "#",
+    "query": "5",
+    "start": 2,
+    "end": 4
+   }
+  },
+  {
+   "text": "x #5",
+   "cursor": 4,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "x #5",
+   "cursor": 4,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "x﻿@y",
+   "cursor": 6,
+   "support": "both",
+   "found": {
+    "sigil": "@",
+    "query": "y",
+    "start": 4,
+    "end": 6
+   }
+  },
+  {
+   "text": "x﻿@y",
+   "cursor": 6,
+   "support": "all",
+   "found": {
+    "sigil": "@",
+    "query": "y",
+    "start": 4,
+    "end": 6
+   }
+  },
+  {
+   "text": "x﻿@y",
+   "cursor": 6,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "x﻿@y",
+   "cursor": 6,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "x#",
+   "cursor": 2,
+   "support": "both",
+   "found": null
+  },
+  {
+   "text": "x#",
+   "cursor": 2,
+   "support": "all",
+   "found": null
+  },
+  {
+   "text": "x#",
+   "cursor": 2,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "x#",
+   "cursor": 2,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "##1",
+   "cursor": 3,
+   "support": "both",
+   "found": null
+  },
+  {
+   "text": "##1",
+   "cursor": 3,
+   "support": "all",
+   "found": null
+  },
+  {
+   "text": "##1",
+   "cursor": 3,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "##1",
+   "cursor": 3,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "@@a",
+   "cursor": 3,
+   "support": "both",
+   "found": null
+  },
+  {
+   "text": "@@a",
+   "cursor": 3,
+   "support": "all",
+   "found": null
+  },
+  {
+   "text": "@@a",
+   "cursor": 3,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "@@a",
+   "cursor": 3,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "#１２",
+   "cursor": 7,
+   "support": "both",
+   "found": {
+    "sigil": "#",
+    "query": "１２",
+    "start": 0,
+    "end": 7
+   }
+  },
+  {
+   "text": "#１２",
+   "cursor": 7,
+   "support": "all",
+   "found": {
+    "sigil": "#",
+    "query": "１２",
+    "start": 0,
+    "end": 7
+   }
+  },
+  {
+   "text": "#１２",
+   "cursor": 7,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "#１２",
+   "cursor": 7,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "@ab！",
+   "cursor": 3,
+   "support": "both",
+   "found": {
+    "sigil": "@",
+    "query": "ab",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "text": "@ab！",
+   "cursor": 3,
+   "support": "all",
+   "found": {
+    "sigil": "@",
+    "query": "ab",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "text": "@ab！",
+   "cursor": 3,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "@ab！",
+   "cursor": 3,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "😀@ab",
+   "cursor": 7,
+   "support": "both",
+   "found": null
+  },
+  {
+   "text": "😀@ab",
+   "cursor": 7,
+   "support": "all",
+   "found": null
+  },
+  {
+   "text": "😀@ab",
+   "cursor": 7,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "😀@ab",
+   "cursor": 7,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "@ab😀",
+   "cursor": 3,
+   "support": "both",
+   "found": null
+  },
+  {
+   "text": "@ab😀",
+   "cursor": 3,
+   "support": "all",
+   "found": null
+  },
+  {
+   "text": "@ab😀",
+   "cursor": 3,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "@ab😀",
+   "cursor": 3,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "@Σ",
+   "cursor": 3,
+   "support": "both",
+   "found": {
+    "sigil": "@",
+    "query": "Σ",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "text": "@Σ",
+   "cursor": 3,
+   "support": "all",
+   "found": {
+    "sigil": "@",
+    "query": "Σ",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "text": "@Σ",
+   "cursor": 3,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "@Σ",
+   "cursor": 3,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "$a",
+   "cursor": 2,
+   "support": "both",
+   "found": null
+  },
+  {
+   "text": "$a",
+   "cursor": 2,
+   "support": "all",
+   "found": null
+  },
+  {
+   "text": "$a",
+   "cursor": 2,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "$a",
+   "cursor": 2,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "/x",
+   "cursor": 2,
+   "support": "both",
+   "found": null
+  },
+  {
+   "text": "/x",
+   "cursor": 2,
+   "support": "all",
+   "found": null
+  },
+  {
+   "text": "/x",
+   "cursor": 2,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "/x",
+   "cursor": 2,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "@a b",
+   "cursor": 4,
+   "support": "both",
+   "found": null
+  },
+  {
+   "text": "@a b",
+   "cursor": 4,
+   "support": "all",
+   "found": null
+  },
+  {
+   "text": "@a b",
+   "cursor": 4,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "@a b",
+   "cursor": 4,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "[@ab]",
+   "cursor": 4,
+   "support": "both",
+   "found": null
+  },
+  {
+   "text": "[@ab]",
+   "cursor": 4,
+   "support": "all",
+   "found": null
+  },
+  {
+   "text": "[@ab]",
+   "cursor": 4,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "[@ab]",
+   "cursor": 4,
+   "support": "none",
+   "found": null
+  },
+  {
+   "text": "“@ab",
+   "cursor": 6,
+   "support": "both",
+   "found": null
+  },
+  {
+   "text": "“@ab",
+   "cursor": 6,
+   "support": "all",
+   "found": null
+  },
+  {
+   "text": "“@ab",
+   "cursor": 6,
+   "support": "only",
+   "found": null
+  },
+  {
+   "text": "“@ab",
+   "cursor": 6,
+   "support": "none",
+   "found": null
+  }
+ ],
+ "insert": [
+  {
+   "text": "@ab",
+   "cursor": 3,
+   "token": "@abby",
+   "after": "@abby ",
+   "caret": 6,
+   "still": false
+  },
+  {
+   "text": "@ab x",
+   "cursor": 3,
+   "token": "@abby",
+   "after": "@abby x",
+   "caret": 6,
+   "still": false
+  },
+  {
+   "text": "@ab\tx",
+   "cursor": 3,
+   "token": "@abby",
+   "after": "@abby\tx",
+   "caret": 6,
+   "still": false
+  },
+  {
+   "text": "@ab\nx",
+   "cursor": 3,
+   "token": "@abby",
+   "after": "@abby \nx",
+   "caret": 6,
+   "still": false
+  },
+  {
+   "text": "(@ab)",
+   "cursor": 4,
+   "token": "@abby",
+   "after": "(@abby)",
+   "caret": 6,
+   "still": true
+  },
+  {
+   "text": "@ab。",
+   "cursor": 3,
+   "token": "@abby",
+   "after": "@abby。",
+   "caret": 5,
+   "still": true
+  },
+  {
+   "text": "see #1 end",
+   "cursor": 6,
+   "token": "#12",
+   "after": "see #12 end",
+   "caret": 8,
+   "still": false
+  },
+  {
+   "text": "é @",
+   "cursor": 4,
+   "token": "@名",
+   "after": "é @名 ",
+   "caret": 8,
+   "still": false
+  },
+  {
+   "text": "@ab　",
+   "cursor": 3,
+   "token": "@abby",
+   "after": "@abby 　",
+   "caret": 6,
+   "still": false
+  }
+ ],
+ "keys": [
+  {
+   "query": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "key": "@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "query": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "key": "@éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+  },
+  {
+   "query": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "key": "@éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+  },
+  {
+   "query": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀b",
+   "key": "@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "query": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc",
+   "key": "@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀"
+  }
+ ],
+ "search": [
+  {
+   "sigil": "#",
+   "rested": "#007",
+   "search": "7"
+  },
+  {
+   "sigil": "#",
+   "rested": "#000",
+   "search": "0"
+  },
+  {
+   "sigil": "#",
+   "rested": "#0a",
+   "search": "0a"
+  },
+  {
+   "sigil": "#",
+   "rested": "#",
+   "search": null
+  },
+  {
+   "sigil": "#",
+   "rested": "@ab",
+   "search": null
+  },
+  {
+   "sigil": "#",
+   "rested": null,
+   "search": null
+  },
+  {
+   "sigil": "@",
+   "rested": "@007",
+   "search": "007"
+  },
+  {
+   "sigil": "@",
+   "rested": "@ab",
+   "search": "ab"
+  },
+  {
+   "sigil": "!",
+   "rested": "!01",
+   "search": "1"
+  }
+ ],
+ "narrow": [
+  {
+   "text": "@",
+   "cursor": 1,
+   "tokens": [
+    "@amelie",
+    "@bob",
+    "@carol",
+    "@dimitris",
+    "@user0",
+    "@user1",
+    "@user2",
+    "@user3"
+   ]
+  },
+  {
+   "text": "@a",
+   "cursor": 2,
+   "tokens": [
+    "@amelie",
+    "@carol"
+   ]
+  },
+  {
+   "text": "@AM",
+   "cursor": 3,
+   "tokens": [
+    "@amelie"
+   ]
+  },
+  {
+   "text": "@amelie p",
+   "cursor": 9,
+   "tokens": null
+  },
+  {
+   "text": "@amél",
+   "cursor": 6,
+   "tokens": [
+    "@amelie"
+   ]
+  },
+  {
+   "text": "@ame",
+   "cursor": 4,
+   "tokens": [
+    "@amelie"
+   ]
+  },
+  {
+   "text": "@pou",
+   "cursor": 4,
+   "tokens": [
+    "@amelie"
+   ]
+  },
+  {
+   "text": "@straße",
+   "cursor": 8,
+   "tokens": [
+    "@carol"
+   ]
+  },
+  {
+   "text": "@γιωργος",
+   "cursor": 15,
+   "tokens": [
+    "@dimitris"
+   ]
+  },
+  {
+   "text": "@γιωργοσ",
+   "cursor": 15,
+   "tokens": [
+    "@dimitris"
+   ]
+  },
+  {
+   "text": "@user",
+   "cursor": 5,
+   "tokens": [
+    "@user0",
+    "@user1",
+    "@user2",
+    "@user3",
+    "@user4",
+    "@user5",
+    "@user6",
+    "@user7"
+   ]
+  },
+  {
+   "text": "@zzz",
+   "cursor": 4,
+   "tokens": []
+  },
+  {
+   "text": "#",
+   "cursor": 1,
+   "tokens": [
+    "#12",
+    "#120",
+    "#7",
+    "#300",
+    "#301",
+    "#302",
+    "#303",
+    "#304"
+   ]
+  },
+  {
+   "text": "#1",
+   "cursor": 2,
+   "tokens": [
+    "#12",
+    "#120",
+    "#7"
+   ]
+  },
+  {
+   "text": "#012",
+   "cursor": 4,
+   "tokens": [
+    "#12",
+    "#120"
+   ]
+  },
+  {
+   "text": "#fix",
+   "cursor": 4,
+   "tokens": [
+    "#120",
+    "#7"
+   ]
+  },
+  {
+   "text": "#creme",
+   "cursor": 6,
+   "tokens": [
+    "#12"
+   ]
+  },
+  {
+   "text": "#thing",
+   "cursor": 6,
+   "tokens": [
+    "#120"
+   ]
+  },
+  {
+   "text": "!1",
+   "cursor": 2,
+   "tokens": [
+    "!12"
+   ]
+  },
+  {
+   "text": "!fix",
+   "cursor": 4,
+   "tokens": [
+    "!12"
+   ]
+  },
+  {
+   "text": "#3",
+   "cursor": 2,
+   "tokens": [
+    "#300",
+    "#301",
+    "#302",
+    "#303",
+    "#304",
+    "#305",
+    "#306",
+    "#307"
+   ]
+  }
+ ]
+}

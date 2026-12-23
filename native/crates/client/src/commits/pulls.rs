@@ -4,6 +4,7 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::lenient;
 use crate::time::millis;
 
 pub const DETAIL: &str = "pullRequests.detail";
@@ -177,10 +178,13 @@ impl Check {
 pub struct Abilities {
     pub actions: Vec<String>,
     pub merge_methods: Vec<String>,
+    #[serde(deserialize_with = "lenient::rows")]
     pub update_methods: Vec<String>,
     pub delete_branch: Option<bool>,
     /// The host has stacks of pull requests, and merges them.
+    #[serde(deserialize_with = "lenient::or_default")]
     pub stacks: bool,
+    #[serde(deserialize_with = "lenient::or_default")]
     pub stack_actions: bool,
     pub comment: bool,
     /// The person may resolve threads; for the host's own abilities see `review`.
@@ -204,6 +208,10 @@ pub struct Abilities {
     /// What the host lets be rewritten.
     pub edit: Option<EditAbilities>,
     pub edit_change_request: Option<bool>,
+    /// What a markdown field completes: logins after `@`, and after which other signs.
+    pub mentions: Option<bool>,
+    #[serde(deserialize_with = "lenient::rows")]
+    pub reference_sigils: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -231,6 +239,7 @@ pub struct ReviewAbilities {
     #[serde(rename = "inlineComment")]
     pub inline_comment: bool,
     #[serde(rename = "rangeComment")]
+    #[serde(deserialize_with = "lenient::or_default")]
     pub range_comment: bool,
 }
 
@@ -249,6 +258,7 @@ pub struct MergeCapabilities {
     pub squash: bool,
     pub rebase: bool,
     #[serde(rename = "fast-forward")]
+    #[serde(deserialize_with = "lenient::or_default")]
     pub fast_forward: bool,
 }
 
@@ -291,7 +301,9 @@ pub struct Detail {
     pub workflow_approvals_required: Option<u64>,
     /// Who is signed in on the host.
     pub viewer: Option<String>,
+    #[serde(deserialize_with = "lenient::rows")]
     pub labels: Vec<crate::issues::Label>,
+    #[serde(deserialize_with = "lenient::rows")]
     pub reviewers: Vec<Actor>,
 }
 
