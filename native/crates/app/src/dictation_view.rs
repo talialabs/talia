@@ -3,7 +3,7 @@
 
 use rune::{El, Key, KeyEvent, ScrollSpec, Span, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Dialog, Spinner};
-use talia_native_client::dictation::{Chosen, OPENROUTER_MODEL, Way};
+use talia_native_client::dictation::{Chosen, Way};
 
 use crate::app::dictation::{Dictating, Phase};
 use crate::app::settings::Page;
@@ -11,7 +11,7 @@ use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::settings_page::heading;
 use crate::speech_models_view;
-use crate::{composer, icons, quotes_view, voice_device_view};
+use crate::{composer, icons, quotes_view, voice_device_view, voice_keys_view};
 
 /// The microphone's button; none when this app cannot record or has nowhere to send the sound.
 pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
@@ -302,7 +302,6 @@ pub fn page(look: &Look, main: &Main, layers: &mut Vec<El>) -> El {
         });
     }
     let waiting = offer.is_none() && main.voice_problem().is_none();
-    let keyless = offer.is_some_and(|offer| offer.keys.is_empty());
     let note = |words: String| text(words).font(TINY).color(look.muted).wrap();
     if let Some(Way::Cloud(provider)) = main.voice_confirming() {
         consent(look, environment, provider, layers);
@@ -336,13 +335,7 @@ pub fn page(look: &Look, main: &Main, layers: &mut Vec<El>) -> El {
                 .color(look.failed)
                 .wrap()
         }))
-        .children(keyless.then(|| {
-            note(
-                "To dictate with a cloud provider, save its API key in Settings → Voice of the \
-                 web app."
-                    .to_owned(),
-            )
-        }))
+        .children(voice_keys_view::section(look, main, layers))
 }
 
 fn option(look: &Look, key: &str, words: &str, on: bool, press: impl Fn(&mut App) + 'static) -> El {
@@ -377,22 +370,7 @@ fn consent(
 ) {
     let name = provider.label();
     let way = Way::Cloud(provider);
-    let what = if matches!(
-        way,
-        Way::Cloud(talia_native_client::dictation::Provider::Openrouter)
-    ) {
-        format!(
-            "After you stop, {environment} sends the recording to OpenRouter, to be written down \
-             by the model {OPENROUTER_MODEL}. OpenRouter chooses who runs it. The request asks \
-             for zero data retention; your OpenRouter account may allow safety retention."
-        )
-    } else {
-        format!(
-            "After you stop, {environment} sends your recording and vocabulary hints, including \
-             project names, to {}.",
-            provider.name()
-        )
-    };
+    let what = voice_keys_view::disclosure(provider, environment);
     let cancel = Button::new("Cancel")
         .variant(ButtonVariant::Outline)
         .on_press(|app: &mut App| {

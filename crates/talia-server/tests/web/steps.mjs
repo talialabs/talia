@@ -4460,6 +4460,10 @@ async function reviewGuide(walk) {
       .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
     assert.deepEqual(calls, [], "every call about the guide is answered");
     await enable(false);
+    // Back among the threads, where a step that follows starts: the settings
+    // cover the list of them.
+    await page.goto(origin);
+    await settle();
   } finally {
     fake.close();
     writeNoSsh(sandbox.bin);
@@ -4866,6 +4870,14 @@ async function watchedPullRequest(walk) {
     await said(page, HELLO).waitFor();
     await settle();
     await shoot("pull-request-watch-woke");
+    // The link goes with the step. Left behind, it is read again whenever the
+    // server starts, from a GitHub that is closed by then, and every read that
+    // fails is a warning on the diagnostics page, as it is with upstream.
+    const linked = page.locator('a[href="https://github.com/Acme/App/pull/7"]').filter({ hasText: PAGE.title });
+    await linked.hover();
+    await page.getByRole("button", { name: "Actions for #7" }).click();
+    await page.getByRole("menuitem", { name: "Unlink from thread" }).click();
+    await linked.waitFor({ state: "hidden" });
     // In the redesign the panel stays beside whatever thread or page comes after.
     await LOOKS[walk.look].closePanel(page);
   } finally {
@@ -5832,7 +5844,10 @@ exec '${real}' "$@"
     await dialog.getByRole("button", { name: "Rebase stack" }).click();
   };
   try {
-    await walk.restart();
+    // A step before may have asked a GitHub without stacks about this same pull
+    // request, and the server, as upstream's, keeps that answer for a minute,
+    // across a restart too.
+    await walk.restart(() => rmSync(join(sandbox.base, "caches", "pull-requests"), { recursive: true, force: true }));
     await page.goto(`${origin}/pull-requests`);
     await page.getByText(PAGE.row, { exact: true }).first().click();
     await page.getByText(PAGE.title, { exact: true }).first().waitFor();

@@ -510,7 +510,7 @@ impl Shared {
                 message.text = format!(
                     "This thread's goal is already set. Do not call create_goal. Start working on it now: {objective}"
                 );
-                let input = self.input(&message).await?;
+                let input = self.input(&message, &turn.model_selection.model).await?;
                 self.activate_goal(turn, native, input).await
             }
             _ if current.is_none() => answers(Some(NO_GOAL)),

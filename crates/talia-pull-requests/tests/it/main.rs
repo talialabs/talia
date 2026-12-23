@@ -18,6 +18,7 @@ mod detail;
 mod diff;
 mod discovery;
 mod fake;
+mod feature;
 mod forgejo;
 mod github;
 mod gitlab;

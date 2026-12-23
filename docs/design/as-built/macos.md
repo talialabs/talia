@@ -3,8 +3,8 @@
 `.github/workflows/macos.yml` builds the workspace and runs its tests on a Mac:
 on `main` when `crates/`, `Cargo.lock` or the workflow changes, and on
 `ci-mac/<name>` for a try. No Mac of a person was used. GitHub had no ARM
-runner to give on Dec 22 2026, so all of this is from an Intel one
-(`macos-15-intel`); the workflow asks for ARM.
+runner to give on Dec 22 2026, so the figures of memory below are from an Intel
+one; the workflow asks for ARM, which ran the tests on Dec 23.
 
 Processes, their folders and their marks are asked of one helper,
 `talia-mac`: the list of `ps` (which is setuid root, so it has all), folders and
@@ -35,6 +35,31 @@ not.
 Every process of the same user whose folder is not told (one with a folder that
 was deleted under it may be such a one). Programs of other users, `sudo` too,
 are not counted, as on Linux.
+
+## Known to differ, cause not proven
+
+From the full run of Dec 23 2026 (GitHub's ARM Mac: 5024 of 5035 tests
+passed). What a person could meet:
+
+- After a branch switch in a checkout that is followed, the status can stay
+  without ahead and behind counts until something reads it again
+  (`talia-vcs/tests/it/upstream.rs`, `a_plain_repository`). macOS tells of
+  changes in more batches than Linux, which may be why.
+- A project with automatic pull was not pulled during a first turn
+  (`a_checkout_that_pulls_does_not_hold_up_an_agents_pull_request`).
+- The matrix of `talia-run`'s run ends takes over 180 s there, 42 s on Linux.
+- A file search gave the same entries with two pairs in another order
+  (`talia-files`, `searches_as_upstream_does`).
+- A project's setup script in a terminal with `/bin/bash` (3.2): the tail that
+  is shown can hold pieces of the typed command, since that bash breaks an
+  echoed line where it wraps. Upstream reads the output the same way.
+
+## What a test on a Mac has to know
+
+`mv -t`, `realpath --relative-to`, `sed -i` without a suffix, `stat -c`,
+`timeout`, `touch -d` with words and `/bin/true` are not there; `wc` pads its
+count; the temporary folder is reached through a link; the disk takes no name
+that is not UTF-8 and takes `a` and `A` for one.
 
 ## The places that read `/proc` (T150, server.md row 99)
 
