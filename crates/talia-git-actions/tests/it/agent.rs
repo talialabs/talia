@@ -226,6 +226,23 @@ async fn an_agent_opens_a_pull_request_on_forgejo() -> Result<()> {
     Ok(())
 }
 
+/// Upstream opens a private one there, which is not built. The refusal must not
+/// send the agent to open a public one.
+#[tokio::test]
+async fn a_private_pull_request_on_tanstack_source_is_refused_and_not_made_public() -> Result<()> {
+    let stack = Stack::new().await?;
+    stack
+        .server
+        .sh("git -C one remote set-url origin https://source.tanstack.com/@acme/one.git")?;
+    let mut asked = stack.asked(Some("topic"));
+    asked.private = true;
+    let refused = stack.open(asked).await.err().context("it was opened")?;
+    ensure!(refused.contains("Nothing was pushed"), "{refused}");
+    ensure!(!refused.contains("open a public one."), "{refused}");
+    ensure!(stack.pushed("topic")?.is_empty());
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_draft_is_asked_of_github_as_one() -> Result<()> {
     let stack = Stack::new().await?;

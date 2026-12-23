@@ -15,6 +15,10 @@ use crate::template;
 use crate::thread_context::{self, ThreadContext};
 use crate::writing::{Change, Writing};
 
+const PRIVATE_HEAD: &str = "This branch is in a private repository on TanStack Source, and a pull \
+    request opened here would put a title and description of its private commits into the public \
+    repository. Nothing was opened. Open it as a private pull request on source.tanstack.com.";
+
 /// What the pull request of one checkout is made with.
 pub(crate) struct PullRequests<'a> {
     /// `github`, `forgejo` and so on, as errors name it.
@@ -72,6 +76,32 @@ impl PullRequests<'_> {
         let cwd = self.cwd.to_string_lossy();
         let found = self.creation.open_pull_request(&cwd, head, base).await;
         found.map_err(|failure| forge_failed(self.cwd, self.provider, failure))
+    }
+
+    /// Whether the branch is in a private companion repository (TanStack
+    /// Source's `owner/name.private`): where its head is, or where a push of it
+    /// goes.
+    async fn is_private(
+        &self,
+        branch: &str,
+        has_upstream: bool,
+        head: &PublishedHead,
+    ) -> Result<bool, Failed> {
+        let named = head.repository.as_deref().unwrap_or_default();
+        if self.provider == "tanstack-source" && named.to_ascii_lowercase().ends_with(".private") {
+            return Ok(true);
+        }
+        let target = self
+            .git
+            .resolve_push_target(self.cwd, branch, has_upstream)
+            .await?;
+        let pushed = target.map(|target| target.remote_name);
+        for remote in head.remote_name.iter().chain(&pushed) {
+            if self.git.is_private_remote(self.cwd, remote).await? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// `resolvePrBase`
@@ -141,6 +171,10 @@ impl PullRequests<'_> {
                 "headBranch": found.head,
                 "title": found.title,
             }));
+        }
+        // Upstream opens it all the same, in the public repository.
+        if self.is_private(branch, status.has_upstream, &head).await? {
+            return Err(self.refused(PRIVATE_HEAD, Reason::PrivateUnsupported));
         }
         // A request made now would leave those out. The count is against the
         // upstream, which a push elsewhere leaves behind.
@@ -309,5 +343,180 @@ impl PullRequests<'_> {
     fn refused(&self, detail: impl Into<String>, reason: Reason) -> Failed {
         let cwd = self.cwd.to_string_lossy();
         manager("runPrStep", &cwd, detail, Some(reason), None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::process::Command;
+    use std::sync::{Arc, Mutex, PoisonError};
+
+    use async_trait::async_trait;
+    use talia_git::{GitSettings, LocalStatusOptions};
+    use talia_kernel::ForgeFailure;
+    use talia_kernel::testing::CountingUuids;
+
+    use super::*;
+
+    /// A host that notes what it is asked. The head is where `.0` says.
+    struct Host(&'static str, Mutex<Vec<&'static str>>);
+
+    impl Host {
+        fn note(&self, asked: &'static str) {
+            let mut all = self.1.lock().unwrap_or_else(PoisonError::into_inner);
+            all.push(asked);
+        }
+    }
+
+    #[async_trait]
+    impl PullRequestCreation for Host {
+        async fn pushed(&self, _: &str) {}
+
+        async fn published_head(
+            &self,
+            _: &str,
+            branch: &str,
+            _: Option<&str>,
+            _: Option<&str>,
+        ) -> PublishedHead {
+            PublishedHead {
+                local_branch: branch.to_owned(),
+                head_branch: branch.to_owned(),
+                selectors: vec![branch.to_owned()],
+                remote_name: Some(self.0.to_owned()),
+                repository: None,
+                owner: None,
+                cross_repository: false,
+            }
+        }
+
+        async fn open_pull_request(
+            &self,
+            _: &str,
+            _: &PublishedHead,
+            _: Option<&str>,
+        ) -> Result<Option<OpenPullRequest>, ForgeFailure> {
+            self.note("list");
+            Ok(None)
+        }
+
+        async fn default_branch(&self, _: &str) -> Result<Option<String>, ForgeFailure> {
+            self.note("default branch");
+            Ok(Some("main".to_owned()))
+        }
+
+        async fn create_pull_request(
+            &self,
+            _: &str,
+            _: &PublishedHead,
+            _: &str,
+            _: &str,
+            _: &str,
+        ) -> Result<(), ForgeFailure> {
+            self.note("create");
+            Ok(())
+        }
+
+        async fn create_draft_pull_request(
+            &self,
+            _: &str,
+            _: &PublishedHead,
+            _: &str,
+            _: &str,
+            _: &str,
+        ) -> Result<(), ForgeFailure> {
+            self.note("create");
+            Ok(())
+        }
+    }
+
+    /// A branch of a private pull request and one of the public repository.
+    /// The pushes go to folders here.
+    const REPOSITORY: &str = r"git init -q --bare public.git && git init -q --bare private.git
+git init -q app && cd app
+git config user.name t && git config user.email t@t
+git config url.../public.git.insteadOf https://source.tanstack.com/@acme/app.git
+git config url.../private.git.insteadOf https://source.tanstack.com/@acme/app.private.git
+git remote add origin https://source.tanstack.com/@acme/app.git
+git remote add acme https://source.tanstack.com/@acme/app.private.git
+echo a > a && git add -A && git commit -qm Start && git push -qu origin HEAD:main
+git switch -qc secret && echo s > s && git add -A && git commit -qm Secret && git push -qu acme secret
+git switch -qc open && echo o > o && git add -A && git commit -qm Open && git push -qu origin open";
+
+    #[tokio::test]
+    async fn nothing_of_a_private_branch_is_written_or_sent() {
+        let folder = tempfile::tempdir().unwrap();
+        let ran = Command::new("/bin/sh")
+            .args(["-ec", REPOSITORY])
+            .current_dir(folder.path())
+            .env("HOME", folder.path())
+            .status();
+        assert!(ran.unwrap().success());
+        let cwd = folder.path().join("app");
+        let settings = GitSettings::new(std::env::vars_os().collect());
+        let git = GitDriver::new(settings, Arc::new(CountingUuids::default()));
+        for (branch, remote, given, private) in [
+            // With and without words of the agent's: without them a model
+            // would be asked next, which there is none of here.
+            ("secret", "acme", true, true),
+            ("secret", "acme", false, true),
+            ("open", "origin", true, false),
+        ] {
+            let switched = Command::new("git")
+                .args(["switch", "-q", branch])
+                .current_dir(&cwd)
+                .status();
+            assert!(switched.unwrap().success());
+            let options = LocalStatusOptions {
+                include_numstat: false,
+                ..LocalStatusOptions::default()
+            };
+            let status = git.status_details(&cwd, options).await.unwrap();
+            let host = Host(remote, Mutex::default());
+            let requests = PullRequests {
+                provider: "tanstack-source",
+                git: &git,
+                cwd: &cwd,
+                creation: &host,
+            };
+            let stop = CancellationToken::new();
+            let opening = Opening {
+                status: &status,
+                branch,
+                pushed_to: None,
+                writing: None,
+                reads: None,
+                thread: None,
+                stop: &stop,
+                terms: Terms {
+                    short: "PR",
+                    with_article: "a PR",
+                    singular: "pull request",
+                },
+                given: given.then_some(Given {
+                    title: "Title",
+                    body: "Body",
+                    base: None,
+                    draft: false,
+                }),
+            };
+            let opened = requests.open(opening, &mut |_| {}).await;
+            let asked = host
+                .1
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
+            match private {
+                true => {
+                    let refused = opened.unwrap_err().message;
+                    assert!(refused.contains("private commits"), "{refused}");
+                    assert_eq!(asked, ["list"]);
+                }
+                false => {
+                    assert!(opened.is_ok());
+                    assert!(asked.contains(&"create"), "{asked:?}");
+                }
+            }
+        }
     }
 }
