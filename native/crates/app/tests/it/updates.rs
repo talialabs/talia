@@ -622,6 +622,17 @@ fn an_installation_nobody_looks_at_outlives_a_lost_connection() {
     assert!(says(&runtime, "Wait for the installation of Antigravity"));
 }
 
+#[test]
+fn the_answer_to_a_start_holds_until_the_stream_tells() {
+    let mut runtime = scene("update-install");
+    press(&mut runtime, "install-start");
+    let (number, _) = called(&runtime, install::START)[0].clone();
+    let answer = Ok(installation("downloading"));
+    hear(&mut runtime, Event::Answered { number, answer });
+    assert!(runtime.find("install-start").is_none(), "it runs");
+    assert!(runtime.find("install-cancel").is_some());
+}
+
 /// What talia's own server says: who may update it, and that it never replaces itself. No
 /// program is run: the provider that is asked for does not exist.
 #[test]

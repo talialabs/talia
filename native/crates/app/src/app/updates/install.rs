@@ -310,10 +310,18 @@ impl Main {
         one.pending = Some(doing);
         one.error = None;
         let instance = instance.to_owned();
+        let starts = call.method == install::START;
         self.call(call, move |main, answer| {
             if let Some(one) = main.updates.installs.of_mut(&instance) {
                 one.pending = None;
-                // The stream says how it went; only a refusal is said here.
+                // The stream can still tell of what was before the start: the answer is newer then.
+                if starts
+                    && let Some(state) = answer.as_ref().ok().and_then(Install::read)
+                    && { one.install.as_ref() }
+                        .is_none_or(|known| known.operation != state.operation)
+                {
+                    one.install = Some(state);
+                }
                 one.error = match answer {
                     Ok(_) => None,
                     Err(refusal) if update::interrupted(&refusal) => None,
