@@ -79,8 +79,10 @@ impl Listing {
             if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
                 return Ok(held);
             }
+            let about = About::of(&repository, number);
+            let mark = self.mark(&about);
             let activity = self.gitlab_activity(glab, &repository, input).await?;
-            self.hold_about(key, About::of(&repository, number), activity.clone());
+            self.hold_read(key, about, mark, activity.clone());
             return Ok(activity);
         }
         if let Some((gt, repository)) = self.on_forgejo(input).await {
@@ -88,8 +90,10 @@ impl Listing {
             if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
                 return Ok(held);
             }
+            let about = About::of(&repository, number);
+            let mark = self.mark(&about);
             let activity = self.forgejo_activity(gt, &repository, input).await?;
-            self.hold_about(key, About::of(&repository, number), activity.clone());
+            self.hold_read(key, about, mark, activity.clone());
             return Ok(activity);
         }
         if let Some((api, repository)) = self.on_bitbucket(input).await {
@@ -97,9 +101,11 @@ impl Listing {
             if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
                 return Ok(held);
             }
+            let about = About::of(&repository, number);
+            let mark = self.mark(&about);
             let read = self.bitbucket_activity(api, &repository, input);
             let activity = waited_for(read).await?;
-            self.hold_about(key, About::of(&repository, number), activity.clone());
+            self.hold_read(key, about, mark, activity.clone());
             return Ok(activity);
         }
         if let Some((pages, repository)) = self.on_azure(input).await {
@@ -107,8 +113,10 @@ impl Listing {
             if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
                 return Ok(held);
             }
+            let about = About::of(&repository, number);
+            let mark = self.mark(&about);
             let activity = self.azure_activity(pages, &repository, input).await?;
-            self.hold_about(key, About::of(&repository, number), activity.clone());
+            self.hold_read(key, about, mark, activity.clone());
             return Ok(activity);
         }
         if let Some((pages, repository)) = self.on_origin(input).await {
@@ -116,9 +124,11 @@ impl Listing {
             if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
                 return Ok(held);
             }
+            let about = About::of(&repository, number);
+            let mark = self.mark(&about);
             let read = self.origin_activity(pages, &repository, input);
             let activity = waited_for(read).await?;
-            self.hold_about(key, About::of(&repository, number), activity.clone());
+            self.hold_read(key, about, mark, activity.clone());
             return Ok(activity);
         }
         let repository = self.addressed(input).await?;
@@ -126,6 +136,8 @@ impl Listing {
         if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
             return Ok(held);
         }
+        let about = About::of(&repository, number);
+        let mark = self.mark(&about);
         let activity = self.read_activity(&repository, number).await;
         let activity = activity.map_err(|failure| {
             let mut wire = failure.wire();
@@ -134,7 +146,7 @@ impl Listing {
             }
             wire
         })?;
-        self.hold_about(key, About::of(&repository, number), activity.clone());
+        self.hold_read(key, about, mark, activity.clone());
         Ok(activity)
     }
 

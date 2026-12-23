@@ -34,7 +34,7 @@
        "url": null
       }
      ],
-     "observedAt": 1798032695401
+     "observedAt": 1798033350002
     }
    },
    "asked": [
@@ -133,7 +133,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:04Z",
-       "observedAt": 1798032695516,
+       "observedAt": 1798033350323,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -168,7 +168,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-01T00:00:00Z",
-       "observedAt": 1798032695516,
+       "observedAt": 1798033350323,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -267,7 +267,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:07Z",
-       "observedAt": 1798032695538,
+       "observedAt": 1798033350352,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -307,7 +307,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:02Z",
-       "observedAt": 1798032695538,
+       "observedAt": 1798033350352,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -403,7 +403,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:05Z",
-       "observedAt": 1798032695556,
+       "observedAt": 1798033350367,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -491,7 +491,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:06Z",
-       "observedAt": 1798032695561,
+       "observedAt": 1798033350373,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -591,7 +591,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:07Z",
-       "observedAt": 1798032695566,
+       "observedAt": 1798033350383,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -631,7 +631,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:06Z",
-       "observedAt": 1798032695566,
+       "observedAt": 1798033350383,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -670,7 +670,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:05Z",
-       "observedAt": 1798032695566,
+       "observedAt": 1798033350383,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -709,7 +709,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:04Z",
-       "observedAt": 1798032695566,
+       "observedAt": 1798033350383,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -749,7 +749,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:02Z",
-       "observedAt": 1798032695566,
+       "observedAt": 1798033350383,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -784,7 +784,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-01T00:00:00Z",
-       "observedAt": 1798032695566,
+       "observedAt": 1798033350383,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -861,7 +861,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:07Z",
-       "observedAt": 1798032695571,
+       "observedAt": 1798033350394,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -900,7 +900,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:05Z",
-       "observedAt": 1798032695571,
+       "observedAt": 1798033350394,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -939,7 +939,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:04Z",
-       "observedAt": 1798032695571,
+       "observedAt": 1798033350394,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -1085,7 +1085,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:04Z",
-     "observedAt": 1798032695577,
+     "observedAt": 1798033350408,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -1240,7 +1240,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:05Z",
-     "observedAt": 1798032695588,
+     "observedAt": 1798033350420,
      "mergedAt": "2026-01-03T00:00:00Z",
      "closedAt": "2026-01-03T00:00:00Z",
      "reviewers": [],
@@ -1382,7 +1382,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-01T00:00:00Z",
-     "observedAt": 1798032695597,
+     "observedAt": 1798033350432,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -1527,7 +1527,7 @@
      "baseBranch": "release",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:02Z",
-     "observedAt": 1798032695609,
+     "observedAt": 1798033350442,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -1691,7 +1691,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:07Z",
-     "observedAt": 1798032695619,
+     "observedAt": 1798033350458,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -1838,7 +1838,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:06Z",
-     "observedAt": 1798032695624,
+     "observedAt": 1798033350466,
      "mergedAt": null,
      "closedAt": "2026-01-03T00:00:00Z",
      "reviewers": [],
@@ -2258,7 +2258,7 @@
      "closedAt": null,
      "mergedAt": null,
      "updatedAt": "2026-01-02T00:00:04Z",
-     "observedAt": 1798032695577
+     "observedAt": 1798033350408
     }
    },
    "asked": [],
@@ -2298,7 +2298,7 @@
      "closedAt": "2026-01-03T00:00:00Z",
      "mergedAt": "2026-01-03T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:05Z",
-     "observedAt": 1798032695588
+     "observedAt": 1798033350420
     }
    },
    "asked": [],
@@ -3202,7 +3202,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:04Z",
-     "observedAt": 1798032695804,
+     "observedAt": 1798033350882,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -3402,7 +3402,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:04Z",
-     "observedAt": 1798032695827,
+     "observedAt": 1798033350931,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -3603,7 +3603,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:04Z",
-     "observedAt": 1798032695845,
+     "observedAt": 1798033350959,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -3818,6 +3818,361 @@
    ]
   },
   {
+   "name": "the detail of nobody known",
+   "method": "detail",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4
+   },
+   "nameless": true,
+   "answer": {
+    "ok": {
+     "provider": "cursor-origin",
+     "capabilities": {
+      "diff": true,
+      "comment": true,
+      "actions": [
+       "merge",
+       "ready",
+       "draft",
+       "close",
+       "reopen"
+      ],
+      "mergeMethods": [
+       "merge",
+       "squash"
+      ],
+      "search": false,
+      "reactions": false,
+      "review": {
+       "inlineComment": true,
+       "reply": true,
+       "resolve": true,
+       "verdicts": [
+        "comment",
+        "approve",
+        "request-changes"
+       ]
+      },
+      "reviewers": {
+       "request": false,
+       "listCandidates": false
+      },
+      "edit": {
+       "changeRequest": true,
+       "comment": true
+      }
+     },
+     "projectId": "app",
+     "projectTitle": "app",
+     "workspaceRoot": "/work/app",
+     "repository": "acme/web",
+     "number": 4,
+     "title": "Change 4",
+     "body": "What change 4 does.",
+     "url": "https://cursor.com/codebase/acme/web/pull/4",
+     "author": {
+      "login": "author-one",
+      "name": "author-one Person",
+      "avatarUrl": "https://example.test/author-one.png"
+     },
+     "state": "open",
+     "isDraft": false,
+     "mergeability": "mergeable",
+     "additions": 3,
+     "deletions": 1,
+     "changedFiles": 2,
+     "headBranch": "feature/4",
+     "headSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "baseBranch": "main",
+     "createdAt": "2026-01-01T00:00:00Z",
+     "updatedAt": "2026-01-02T00:00:04Z",
+     "observedAt": 1798033351000,
+     "mergedAt": null,
+     "closedAt": null,
+     "reviewers": [],
+     "labels": [
+      {
+       "name": "bug",
+       "color": "d73a4a",
+       "description": "It is broken"
+      },
+      {
+       "name": "plain",
+       "color": "888888",
+       "description": null
+      }
+     ],
+     "checks": [
+      {
+       "name": "build",
+       "status": "success",
+       "description": "Built",
+       "url": "https://ci.example.test/1"
+      },
+      {
+       "name": "lint",
+       "status": "pending",
+       "description": null,
+       "url": null
+      },
+      {
+       "name": "deploy",
+       "status": "skipped",
+       "description": null,
+       "url": null
+      }
+     ],
+     "mergeCapabilities": {
+      "merge": false,
+      "squash": true,
+      "rebase": false
+     },
+     "viewerPermissions": {
+      "actions": [
+       "merge",
+       "ready",
+       "draft",
+       "close",
+       "reopen"
+      ],
+      "comment": true,
+      "resolve": true,
+      "verdicts": [
+       "comment",
+       "approve",
+       "request-changes"
+      ],
+      "requestReviewers": false
+     }
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"name\":\"web\",\"fullName\":\"acme/web\",\"owner\":{\"slug\":\"acme\"},\"defaultBranch\":\"main\",\"allowMergeCommit\":false,\"allowSquashMerge\":true}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/",
+     "authorization": null,
+     "reply": {
+      "status": 404,
+      "body": "{\"message\":\"Not recorded\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/check-runs?pageSize=100",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"checkRuns\":[{\"name\":\"build\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://ci.example.test/1\",\"output\":{\"title\":\"Built\"}},{\"name\":\"lint\",\"status\":\"in_progress\",\"detailsUrl\":null},{\"name\":\"deploy\",\"status\":\"completed\",\"conclusion\":\"skipped\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/git/ref/heads%2Fmain",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"object\":{\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}"
+     }
+    }
+   ],
+   "programs": [
+    [
+     "auth",
+     "token"
+    ],
+    [
+     "auth",
+     "status",
+     "--json"
+    ],
+    [
+     "pr",
+     "view",
+     "4",
+     "-R",
+     "acme/web",
+     "--json",
+     "author"
+    ]
+   ]
+  },
+  {
+   "name": "the detail without a head",
+   "method": "detail",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4
+   },
+   "answer": {
+    "ok": {
+     "provider": "cursor-origin",
+     "capabilities": {
+      "diff": true,
+      "comment": true,
+      "actions": [
+       "merge",
+       "ready",
+       "draft",
+       "close",
+       "reopen"
+      ],
+      "mergeMethods": [
+       "merge",
+       "squash"
+      ],
+      "search": false,
+      "reactions": false,
+      "review": {
+       "inlineComment": true,
+       "reply": true,
+       "resolve": true,
+       "verdicts": [
+        "comment",
+        "approve",
+        "request-changes"
+       ]
+      },
+      "reviewers": {
+       "request": false,
+       "listCandidates": false
+      },
+      "edit": {
+       "changeRequest": true,
+       "comment": true
+      }
+     },
+     "projectId": "app",
+     "projectTitle": "app",
+     "workspaceRoot": "/work/app",
+     "repository": "acme/web",
+     "number": 4,
+     "title": "Change 4",
+     "body": "What change 4 does.",
+     "url": "https://cursor.com/codebase/acme/web/pull/4",
+     "author": {
+      "login": "author-one",
+      "name": "author-one Person",
+      "avatarUrl": "https://example.test/author-one.png"
+     },
+     "state": "open",
+     "isDraft": false,
+     "mergeability": "unknown",
+     "additions": 3,
+     "deletions": 1,
+     "changedFiles": 2,
+     "headBranch": "feature/4",
+     "baseBranch": "main",
+     "createdAt": "2026-01-01T00:00:00Z",
+     "updatedAt": "2026-01-02T00:00:04Z",
+     "observedAt": 1798033351020,
+     "mergedAt": null,
+     "closedAt": null,
+     "reviewers": [],
+     "labels": [
+      {
+       "name": "bug",
+       "color": "d73a4a",
+       "description": "It is broken"
+      },
+      {
+       "name": "plain",
+       "color": "888888",
+       "description": null
+      }
+     ],
+     "checks": [],
+     "mergeCapabilities": {
+      "merge": false,
+      "squash": true,
+      "rebase": false
+     },
+     "viewerPermissions": {
+      "actions": [
+       "merge",
+       "ready",
+       "draft",
+       "close",
+       "reopen"
+      ],
+      "comment": true,
+      "resolve": true,
+      "verdicts": [
+       "comment",
+       "approve",
+       "request-changes"
+      ],
+      "requestReviewers": false
+     },
+     "viewer": "octo@example.test"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"name\":\"web\",\"fullName\":\"acme/web\",\"owner\":{\"slug\":\"acme\"},\"defaultBranch\":\"main\",\"allowMergeCommit\":false,\"allowSquashMerge\":true}"
+     }
+    }
+   ],
+   "programs": [
+    [
+     "auth",
+     "token"
+    ],
+    [
+     "auth",
+     "status",
+     "--json"
+    ],
+    [
+     "pr",
+     "view",
+     "4",
+     "-R",
+     "acme/web",
+     "--json",
+     "author"
+    ]
+   ]
+  },
+  {
    "name": "the checks fail",
    "method": "checks",
    "input": {
@@ -3835,6 +4190,15 @@
     }
    },
    "asked": [
+    {
+     "method": "GET",
+     "path": "/",
+     "authorization": null,
+     "reply": {
+      "status": 404,
+      "body": "{\"message\":\"Not recorded\"}"
+     }
+    },
     {
      "method": "GET",
      "path": "/v1/origin/repos/acme/web/pulls/4",
@@ -4951,6 +5315,46 @@
      "reply": {
       "status": 200,
       "body": "{\"object\":{\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "merging a head that nobody names",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge",
+    "expectedHeadSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "The head is now unknown, not bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb. Review the new commits first."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"name\":\"web\",\"fullName\":\"acme/web\",\"owner\":{\"slug\":\"acme\"},\"defaultBranch\":\"main\",\"allowMergeCommit\":false,\"allowSquashMerge\":true}"
      }
     }
    ]
@@ -6197,7 +6601,7 @@
       "error": {
        "_tag": "PullRequestOperationError",
        "operation": "summary",
-       "detail": "cursor-origin requests to origin.cursor.com are paused due to a rate limit. Retry at 2026-12-23T13:32:36.424Z."
+       "detail": "cursor-origin requests to origin.cursor.com are paused due to a rate limit. Retry at 2026-12-23T13:43:31.562Z."
       }
      },
      "asked": []
@@ -6227,7 +6631,7 @@
        "closedAt": "2026-01-03T00:00:00Z",
        "mergedAt": "2026-01-03T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:05Z",
-       "observedAt": 1798032696427,
+       "observedAt": 1798033351566,
        "author": {
         "login": "author-one",
         "name": "author-one Person",

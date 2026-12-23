@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Once};
 
 use serde_json::{Value, json};
 use talia_app::Want;
@@ -34,6 +34,7 @@ case "$*" in
     cat "$here/token" ;;
   "auth status --json")
     [ -f "$here/signed-out" ] && { echo '{"authenticated":false}'; exit 0; }
+    [ -f "$here/nameless" ] && { echo 'Error: the keychain is locked' >&2; exit 1; }
     echo '{"authenticated":true,"tokenValid":true,"account":{"email":"octo@example.test"}}' ;;
   "pr list "*) cat "$here/list" ;;
   "pr view "*) cat "$here/view" ;;
@@ -51,6 +52,12 @@ fn recorded() -> anyhow::Result<Value> {
 
 fn cases(recorded: &Value, group: &str) -> Vec<Value> {
     recorded[group].as_array().unwrap().clone()
+}
+
+/// How many of the pages' cases come before the failures.
+fn shared(cases: &[Value]) -> usize {
+    let first = |case: &Value| case["name"] == "a refused token, the list";
+    cases.iter().position(first).unwrap()
 }
 
 /// A checkout of `acme/web`, the program `origin`, and the API.
@@ -161,6 +168,11 @@ impl Origin {
     /// Answers each request with what upstream was answered for it, the last
     /// time it asked.
     fn replay(&self, cases: &[Value]) {
+        self.answer(cases, |_| ());
+    }
+
+    /// The same, and does `also` before each answer.
+    fn answer(&self, cases: &[Value], also: impl Fn(&Seen) + Send + 'static) {
         let mut replies = HashMap::new();
         for one in cases.iter().flat_map(|case| case["asked"].as_array()) {
             for one in one {
@@ -169,6 +181,7 @@ impl Origin {
             }
         }
         self.fake.server.handle(move |seen| {
+            also(seen);
             let asked = (seen.method.clone(), seen.path.clone());
             replies.get(&asked).cloned()
         });
@@ -294,10 +307,7 @@ async fn the_pages_of_an_origin_project_answer_as_upstream_does() -> anyhow::Res
     let cases = cases(&recorded, "pages");
     // The first ran against one server with one memory; each failure after
     // them had its own.
-    let shared = cases
-        .iter()
-        .position(|case| case["name"] == "a refused token, the list")
-        .unwrap();
+    let shared = shared(&cases);
     let groups =
         std::iter::once(&cases[..shared]).chain(cases[shared..].iter().map(std::slice::from_ref));
     for group in groups {
@@ -305,6 +315,9 @@ async fn the_pages_of_an_origin_project_answer_as_upstream_does() -> anyhow::Res
         origin.replay(group);
         if group[0]["signedOut"] == true {
             origin.sign_out();
+        }
+        if group[0]["nameless"] == true {
+            std::fs::write(origin.home.join("nameless"), "")?;
         }
         let listing = origin.listing()?;
         for case in group {
@@ -383,6 +396,39 @@ async fn the_pages_write_to_origin_what_upstream_writes() -> anyhow::Result<()> 
         let seen = origin.fake.server.seen();
         carried(&seen, name);
         same_writes(&seen, &case["asked"], name);
+    }
+    Ok(())
+}
+
+/// What was written while a page was read may be missing in it, so the next
+/// reader is not given it.
+#[tokio::test]
+async fn a_page_of_origin_read_over_a_write_is_not_held() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let cases = cases(&recorded, "pages");
+    let cases = &cases[..shared(&cases)];
+    let page = cases.iter().find(|case| case["name"] == "one pull request");
+    let input = &page.unwrap()["input"];
+    for (method, part) in [
+        ("activity", "/comments"),
+        ("checks", "/check-runs"),
+        ("preview", "/pulls/4"),
+        ("summary", "/pulls/4"),
+    ] {
+        let origin = Origin::new().await?;
+        let listing = origin.listing()?;
+        let (writes, written) = (Arc::clone(&listing), Once::new());
+        origin.answer(cases, move |seen| {
+            if seen.path.split('?').next().unwrap().ends_with(part) {
+                written.call_once(|| writes.invalidate());
+            }
+        });
+        for (reads, again) in [(1, true), (2, true), (3, false)] {
+            let said = ask(&listing, method, input).await;
+            assert!(said["ok"].is_object(), "{method}: {said}");
+            let asked = !origin.fake.server.take_seen().is_empty();
+            assert_eq!(asked, again, "{method}, read {reads}");
+        }
     }
     Ok(())
 }
@@ -652,10 +698,11 @@ async fn a_name_stays_one_part_of_an_origin_address() -> anyhow::Result<()> {
 async fn a_push_right_after_a_page_was_read_stops_the_merge() -> anyhow::Result<()> {
     let recorded = recorded()?;
     let cases = cases(&recorded, "pages");
+    let cases = &cases[..shared(&cases)];
     let page = cases.iter().find(|case| case["name"] == "one pull request");
     let input = page.unwrap()["input"].clone();
     let origin = Origin::new().await?;
-    origin.replay(&cases);
+    origin.replay(cases);
     let listing = origin.listing()?;
     let read = ask(&listing, "detail", &input).await;
     let head = text(&read["ok"]["headSha"]);
@@ -682,7 +729,7 @@ async fn a_push_right_after_a_page_was_read_stops_the_merge() -> anyhow::Result<
     merge["expectedHeadSha"] = json!(pushed);
     let said = ask(&listing, "runAction", &merge).await;
     assert!(said["error"].is_null(), "{said}");
-    origin.replay(&cases);
+    origin.replay(cases);
     origin.fake.server.take_seen();
     let mut other = input;
     other["number"] = json!(7);

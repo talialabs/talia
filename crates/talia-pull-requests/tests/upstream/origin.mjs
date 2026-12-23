@@ -196,6 +196,8 @@ const SIGNED_IN = {
   "auth token": { stdout: "test-token\n" },
   "auth status --json": { stdout: JSON.stringify({ authenticated: true, tokenValid: true, account: { email: "octo@example.test" } }) },
 };
+/** The token is there, and whose it is cannot be read. */
+const NAMELESS = { ...SIGNED_IN, "auth status --json": { stderr: "Error: the keychain is locked\n", exitCode: 1 } };
 const SIGNED_OUT = { "auth token": { stderr: "Error: not authenticated\n", exitCode: 1 }, "auth status --json": { stdout: JSON.stringify({ authenticated: false }) } };
 /** What `origin` prints for `args`. */
 const printed = (args, programs) => {
@@ -344,6 +346,8 @@ const FAILING = [
   read("the detail without the repository", "detail", reference, { change: on("/acme/web", 500) }),
   read("the detail without the base", "detail", reference, { change: on("heads%2Fmain", 500) }),
   read("the detail while the checks are limited", "detail", reference, { change: on("/check-runs", 429) }),
+  read("the detail of nobody known", "detail", reference, { programs: NAMELESS, nameless: true }),
+  read("the detail without a head", "detail", reference, { change: on("/pulls/4", 200, pull(4, { head: { ref: "feature/4" }, version: null })) }),
   read("the checks fail", "checks", reference, { change: on("/check-runs", 500) }),
   read("the activity without its reviews", "activity", reference, { change: on("/reviews", 500) }),
   read("the activity of a missing one", "activity", of(9)),
@@ -376,6 +380,7 @@ const WRITES = [
   acting("merging the head that was read", { action: "merge", expectedHeadSha: sha("b") }),
   acting("merging a head that is named short", { action: "merge", expectedHeadSha: "bbbbbbb" }),
   acting("merging a head that has moved", { action: "merge", expectedHeadSha: sha("c") }),
+  acting("merging a head that nobody names", { action: "merge", expectedHeadSha: sha("b") }, { change: on("/pulls/4", 200, pull(4, { head: { ref: "feature/4" } })) }),
   acting("merging one on top of an open one", { number: 8, action: "merge" }),
   acting("merging one on top of a merged one", { number: 1, action: "merge" }),
   acting("merging one whose parent cannot be read", { number: 8, action: "merge" }, { change: on("/pulls/4", 500) }),
@@ -447,7 +452,7 @@ for (const { change: over, programs, ...test } of FAILING) {
   const failing = pages({ change: over, programs });
   const answered = said(await failing.call(test.method, test.input));
   await failing.dispose();
-  recorded.push({ ...test, ...(programs ? { signedOut: true } : {}), answer: answered, asked: taken(), programs: failing.ran() });
+  recorded.push({ ...test, ...(programs === SIGNED_OUT ? { signedOut: true } : {}), answer: answered, asked: taken(), programs: failing.ran() });
   told(test.name, answered);
 }
 const writes = [];
