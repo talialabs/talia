@@ -10,10 +10,6 @@ use http_body_util::{BodyExt as _, Full, Limited};
 use hyper::body::Bytes;
 use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue, USER_AGENT};
 use hyper::{Method, Request};
-use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
-use hyper_util::client::legacy::Client;
-use hyper_util::client::legacy::connect::HttpConnector;
-use hyper_util::rt::TokioExecutor;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -122,7 +118,7 @@ impl Record {
 }
 
 pub struct Cloudflare {
-    client: Client<HttpsConnector<HttpConnector>, Full<Bytes>>,
+    client: talia_net::Client<Full<Bytes>>,
     address: String,
     /// `Bearer` and the API token; marked, so that no log shows it.
     bearer: HeaderValue,
@@ -134,23 +130,13 @@ impl Cloudflare {
     ///
     /// # Errors
     /// Without TLS roots, or with a token no header can hold.
-    #[allow(
-        deprecated,
-        reason = "ring: aws-lc-rs is a C library that takes minutes to build"
-    )]
     pub fn at(address: &str, api_token: &str, clock: Arc<dyn Clock>) -> Result<Self, ApiError> {
         let mut bearer = HeaderValue::try_from(format!("Bearer {api_token}"))
             .map_err(|_| ApiError::TokenShape)?;
         bearer.set_sensitive(true);
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
-        let connector = HttpsConnectorBuilder::new()
-            .with_provider_and_native_roots(provider)
-            .map_err(|_| ApiError::NoCertificates)?
-            .https_or_http()
-            .enable_http1()
-            .build();
+        let trusted = talia_tls::client_config().map_err(|_| ApiError::NoCertificates)?;
         Ok(Self {
-            client: Client::builder(TokioExecutor::new()).build(connector),
+            client: talia_net::client(talia_net::connector(trusted)),
             address: address.to_owned(),
             bearer,
             clock,
