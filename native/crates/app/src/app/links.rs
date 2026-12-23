@@ -348,6 +348,10 @@ impl Main {
             if let Some((id, ..)) = self.linked_thread(&link) {
                 self.close_link_card();
                 self.open_thread(&id);
+            } else if let Some((machine, id)) = (link.candidates(self.environment_id()).into_iter())
+                .find(|(environment, _)| environment != self.environment_id())
+            {
+                self.open_if_linked(machine, id);
             }
             return Followed::Done;
         }

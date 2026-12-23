@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use rune::{Latest, Tx};
 use serde_json::Value;
+use talia_native_client::handoff;
 use talia_native_client::linked::{self, Dialled, Failure, Offer, Renamed};
 use talia_native_client::output::Detail;
 use talia_native_client::thread::{Kind, Older, ThreadFold, ThreadView};
@@ -380,6 +381,18 @@ impl Main {
             }
         }
         self.ask_linked_steps(prefix);
+    }
+
+    /// A thread of another machine that is only named: read where this server links to it.
+    pub(crate) fn open_if_linked(&mut self, machine: String, thread: String) {
+        self.call(handoff::linked_names(), move |main, answer| {
+            let names = answer
+                .map(|answer| handoff::names(&answer))
+                .unwrap_or_default();
+            if let Some((_, label)) = names.iter().find(|(one, _)| *one == machine) {
+                main.open_linked_thread(&machine, &thread, label, None);
+            }
+        });
     }
 
     /// The turns before the ones shown.

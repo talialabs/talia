@@ -444,10 +444,19 @@ task).
 - A task sent to a linked machine has its row, here and in the conversation,
   with "on <machine>". Where this app is paired with that machine, its title and
   whether it is at work (again, after it came back) are what that machine says,
-  and a press shows the thread there. Not built: the read-only view of a thread
-  on a machine only the thread's server is linked to (the web app reads it
-  through `peerLinks.subscribeThread`), so such a row does not open. Neither app
-  has a stop on such a row.
+  and a press shows the thread there. Neither app has a stop on such a row.
+- A thread on a machine only the shown server is linked to (the row, the panel's
+  row, "Open on …" on a moved thread, a thread link) is read through that server
+  in a tab (`app/linked.rs`, `linked_view.rs`): it streams, older turns load at
+  the top, long items are asked whole (`peerLinks.threadItem`), and nothing can
+  be sent. Every id of it is under machine and thread (`linked~…`), so it is
+  never taken for a thread here; its pictures and files are not fetched.
+  "Connect to interact" asks for a pairing (`peerLinks.pairClient`), pairs with
+  the first address that answers as that machine and opens the thread there;
+  else it says why, with "Enter code". Not built: the web app's full-window form
+  of this view (`/linked/…`, "Open subagents and side chats in: Main view",
+  "Open in main view"), the lineage card's remote children, and the pairing a
+  moved thread's page starts by itself.
 - A workspace's usage limit offers "Copy request for admin" under the
   conversation (`banners_view.rs`).
 

@@ -393,12 +393,25 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
         "departed" => {
             let there = handoff.thread_id.clone();
             let environment = handoff.environment_id.clone();
-            if let Some(there) = there.filter(|_| app.paired_with(&environment)) {
+            if let Some(there) = there {
+                let paired = app.paired_with(&environment);
+                let label = machine.clone();
+                let here = main.thread_row().map(|row| row.title.clone());
+                let press: Pressed = match paired {
+                    true => Box::new(move |app, tx| app.open_moved(&environment, &there, tx)),
+                    // Not a machine of this app: it is read through this server.
+                    false => Box::new(move |app, _| {
+                        act(app, |main| {
+                            let title = here.as_deref();
+                            main.open_linked_thread(&environment, &there, &label, title);
+                        });
+                    }),
+                };
                 buttons.push(button(
                     &format!("Open on {machine}"),
                     format!("handoff-open:{id}"),
                     false,
-                    Box::new(move |app, tx| app.open_moved(&environment, &there, tx)),
+                    press,
                 ));
             }
         }

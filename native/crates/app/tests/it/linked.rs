@@ -1,13 +1,17 @@
 //! A thread of a linked machine read through the shown server, with made-up answers for each
 //! state.
 
-use rune::Runtime;
+use rune::{Env, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
-use talia_native_client::{Action, Event, News, Refusal};
+use talia_native::{SIZE, host_with};
+use talia_native_client::http::environment;
+use talia_native_client::{Action, Event, News, Refusal, Store};
+use talia_native_testing::{Home, Server, call};
 
+use crate::server::{now, until};
 use crate::window::actions;
-use crate::{FRAME, scene, settle};
+use crate::{FRAME, enter, scene, settle};
 
 const ROW: &str = "subagent-open:remote:env-tide:tide-thread";
 
@@ -361,4 +365,88 @@ fn connect_to_interact_says_how_far_it_is() {
     let path = named(&runtime, "Enter code");
     press(&mut runtime, &path);
     assert!(says(&runtime, "Add environment"));
+}
+
+#[test]
+fn a_thread_of_a_linked_server_is_read_and_then_joined() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (here, there) = (Home::new(), Home::new());
+    crate::handoff::named(&here, "Desk");
+    crate::handoff::named(&there, "Tower");
+    let (_from, _to, desk, tower) = tokio.block_on(async {
+        let from = Server::start(&here, 0).await;
+        let to = Server::start(&there, 0).await;
+        let mine = from.pair().await;
+        let theirs = to.pair().await;
+        from.create_project(&here, &mine).await;
+        from.create_thread(&mine, "one", "The lamp").await;
+        to.create_project(&there, &theirs).await;
+        to.create_thread(&theirs, "far", "Tide tables").await;
+        let message = json!({
+            "type": "message.dispatch", "commandId": "command-ask",
+            "createdBy": "user", "creationSource": "web",
+            "threadId": "far", "messageId": "command-ask",
+            "text": "When is high water?", "attachments": [],
+            "dispatchMode": {"type": "start_immediately"},
+        });
+        call(&theirs, "orchestration.dispatchCommand", &message).await;
+        let code = to.new_pairing_url(&theirs).await;
+        let (_, code) = code.split_once("#token=").expect("a code");
+        let link = json!({"url": to.origin, "pairingCode": code, "access": "full-access"});
+        call(&mine, "peerLinks.link", &link).await;
+        let tower = environment(&to.origin).await.expect("the other server");
+        let desk = from.new_pairing_url(&mine).await;
+        (from, to, desk, tower.environment_id)
+    });
+    let store = Store::in_home(&here.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &desk);
+    until(&mut runtime, "the thread here", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    let at = tower;
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the screen");
+        main.open_linked_thread(&at, "far", "Tower", None);
+    });
+    until(&mut runtime, "the thread over there", |runtime| {
+        says(runtime, "You said: When is high water?")
+    });
+    assert!(says(&runtime, "On Tower via Desk"));
+    let button = named(&runtime, "Connect to interact");
+    runtime.click(&button);
+    until(&mut runtime, "the thread on its own machine", |runtime| {
+        let open = runtime.state.main().and_then(|main| main.thread_id());
+        open == Some("far") && says(runtime, "Connected to Tower")
+    });
+    assert!(says(&runtime, "You said: When is high water?"));
+}
+
+#[test]
+fn a_link_to_a_thread_of_a_linked_machine_opens_it() {
+    let mut runtime = scene("subagent-panel-linked");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.follow_link("t3-thread://v2/env-tide/tide-thread", false);
+    });
+    settle(&mut runtime);
+    let asked = calls(&runtime, "peerLinks.names");
+    let (number, _) = asked
+        .last()
+        .expect("asked which machines are linked")
+        .clone();
+    let names = json!({"links": [{"environmentId": "env-tide", "label": "Tide"}]});
+    heard(
+        &mut runtime,
+        Event::Answered {
+            number,
+            answer: Ok(names),
+        },
+    );
+    assert_eq!(follows(&runtime).len(), 1);
+    assert!(says(&runtime, "Reading from Tide…"));
 }

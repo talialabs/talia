@@ -591,7 +591,7 @@ fn repository(home: &Home) {
     ]);
 }
 
-fn named(home: &Home, name: &str) {
+pub(crate) fn named(home: &Home, name: &str) {
     let path = home.path().join("base/userdata/settings.json");
     let kept = std::fs::read_to_string(&path).expect("the settings");
     let mut settings: Value = serde_json::from_str(&kept).expect("JSON");
