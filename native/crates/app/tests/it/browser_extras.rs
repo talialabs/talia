@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use talia_native::app::browser_extras::Saving;
 use talia_native::app::{App, Server};
 use talia_native::{SIZE, host_with};
+use talia_native_client::Refusal;
 use talia_native_client::browser::stream::Seen;
 use talia_native_client::browser_files::Job;
 use talia_native_client::{Action, Event, Store};
@@ -493,6 +494,14 @@ fn the_previews_keys_work_while_the_page_has_the_keyboard() {
     press(&mut runtime, '=');
     let asked = called(&runtime, "preview.adjust").expect("a zoom");
     assert_eq!(asked["zoomFactor"], 1.1, "{asked}");
+    press(&mut runtime, '-');
+    let asked = called(&runtime, "preview.adjust").expect("a zoom");
+    assert_eq!(asked["zoomFactor"], 0.9, "{asked}");
+    press(&mut runtime, '0');
+    let asked = called(&runtime, "preview.adjust").expect("a zoom");
+    assert_eq!(asked["zoomFactor"], 1.0, "{asked}");
+    press(&mut runtime, 'f');
+    assert!(shows(&runtime, "Find on page isn't available"));
     press(&mut runtime, 'l');
     let focused = { runtime.elements().into_iter() }
         .find(|element| element.focused)
@@ -503,4 +512,157 @@ fn the_previews_keys_work_while_the_page_has_the_keyboard() {
             .is_some_and(|path| path.contains("browser-address")),
         "{focused:?}"
     );
+}
+
+fn refuse(runtime: &mut Runtime<App>, number: u64, tag: &str, text: &str) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let refusal = Refusal {
+            tag: tag.into(),
+            text: text.into(),
+        };
+        main.heard(Event::Answered {
+            number,
+            answer: Err(refusal),
+        });
+    });
+    settle(runtime);
+}
+
+fn last_call(runtime: &Runtime<App>) -> u64 {
+    (actions(runtime).iter().rev())
+        .find_map(|action| match action {
+            Action::Call { number, .. } => Some(*number),
+            _ => None,
+        })
+        .expect("a call")
+}
+
+fn shows(runtime: &Runtime<App>, words: &str) -> bool {
+    runtime.elements().iter().any(|one| {
+        [&one.text, &one.label, &one.accessible_name]
+            .into_iter()
+            .any(|said| said.as_deref().is_some_and(|said| said.contains(words)))
+    })
+}
+
+#[test]
+fn the_dialogs_files_go_only_to_the_picker_it_was_opened_for() {
+    let mut runtime = scene("browser-files");
+    assert!(shows(&runtime, "at http://localhost:5173"), "who asks");
+    runtime.click("browser-files:choose");
+    say(
+        &mut runtime,
+        json!({"type": "fileChooser", "id": "other", "multiple": false, "accept": ""}),
+    );
+    runtime
+        .resolve_file_dialog_files(Some(vec!["/home/keeper/secret.txt".into()]))
+        .expect("a dialog");
+    settle(&mut runtime);
+    assert!(job(&runtime).is_none(), "{:?}", job(&runtime));
+    assert!(shows(&runtime, "The files were not sent"));
+
+    runtime.click("browser-files:choose");
+    runtime
+        .resolve_file_dialog_files(Some(vec!["/home/keeper/note.txt".into()]))
+        .expect("a dialog");
+    settle(&mut runtime);
+    let (_, asked) = job(&runtime).expect("an upload");
+    assert!(matches!(asked, Job::Upload { path, .. } if path.ends_with("chooser=other")));
+}
+
+#[test]
+fn a_refused_upload_and_a_lost_one_are_told_apart() {
+    let upload = |runtime: &mut Runtime<App>| {
+        runtime.click("browser-files:choose");
+        runtime
+            .resolve_file_dialog_files(Some(vec!["/home/keeper/note.txt".into()]))
+            .expect("a dialog");
+        settle(runtime);
+        job(runtime).expect("an upload").0
+    };
+    let mut runtime = scene("browser-files");
+    let number = upload(&mut runtime);
+    refuse(&mut runtime, number, "", "It is too large.");
+    assert!(shows(&runtime, "Could not send the files"));
+
+    let number = upload(&mut runtime);
+    refuse(
+        &mut runtime,
+        number,
+        "NotReached",
+        "The server did not answer.",
+    );
+    assert!(shows(&runtime, "not known whether the page got the files"));
+
+    runtime.click("browser-files:cancel");
+    let number = job(&runtime).expect("a cancel").0;
+    refuse(&mut runtime, number, "", "The server answered with 500.");
+    assert!(shows(&runtime, "Could not cancel the page's file request"));
+}
+
+#[test]
+fn a_fourth_download_takes_no_place_of_one_that_is_not_done() {
+    let mut runtime = scene("browser-files");
+    runtime.click("browser-download:save:d1");
+    let number = job(&runtime).expect("a download").0;
+    assert!(
+        runtime.find("browser-download:dismiss:d1").is_none(),
+        "saving"
+    );
+    for id in ["d5", "d6", "d7"] {
+        say(
+            &mut runtime,
+            json!({"type": "download", "id": id, "fileName": id, "sizeBytes": 1}),
+        );
+    }
+    refuse(&mut runtime, number, "", "The disk is full.");
+    assert!(shows(&runtime, "The disk is full."));
+    assert!(shows(&runtime, "1 more downloads"));
+}
+
+#[test]
+fn a_second_question_empties_the_fields_and_an_old_press_answers_nothing() {
+    let mut runtime = scene("browser-sign-in");
+    runtime.click("browser-password");
+    runtime.key(rune::Key::Text("zxqv".to_string()).into());
+    settle(&mut runtime);
+    assert!(!shows(&runtime, "zxqv"), "masked");
+    say(
+        &mut runtime,
+        json!({"type": "control", "controller": "you", "canOperate": true, "dialog": {
+            "type": "auth", "message": "Again", "authChallengeId": "again",
+        }}),
+    );
+    let main = runtime.state.main().expect("the main screen");
+    let asked = main.browser_sign_in().expect("a question");
+    assert!(asked.password.text.is_empty() && asked.username.text.is_empty());
+    let told = actions(&runtime).len();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.answer_browser_sign_in("who", true);
+    });
+    assert_eq!(actions(&runtime).len(), told);
+}
+
+#[test]
+fn what_the_menu_clears_says_how_it_failed() {
+    for (key, tag, words) in [
+        (
+            "browser-clear-cookies",
+            "",
+            "Unable to change the browser tab",
+        ),
+        (
+            "browser-clear-cache",
+            "NotReached",
+            "not known whether the browser tab was changed",
+        ),
+    ] {
+        let mut runtime = scene("browser-more");
+        runtime.click(key);
+        let number = last_call(&runtime);
+        refuse(&mut runtime, number, tag, "No.");
+        assert!(shows(&runtime, words), "{words}");
+    }
 }

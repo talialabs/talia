@@ -15,6 +15,7 @@ use talia_native_client::browser_extras::{
     upload_path, zoom_step,
 };
 use talia_native_client::browser_files::Job;
+use talia_native_client::client::NOT_REACHED;
 use talia_native_client::time::Millis;
 
 use super::Main;
@@ -22,8 +23,8 @@ use crate::browser_extras_more::TOOLBAR;
 
 /// The web app's: how long the pointer stays bright after it moved.
 const POINTER_ACTIVE: Millis = 700;
-/// Downloads that are offered at once; the oldest goes.
-const MOST_OFFERED: usize = 3;
+/// Cards of downloads at once. One that was saved and seen makes room; the others wait.
+pub const MOST_OFFERED: usize = 3;
 
 /// A sign-in a page's server asks for, and what has been typed.
 pub struct Asked {
@@ -53,6 +54,25 @@ pub struct Offered {
     pub tab: String,
     pub download: Download,
     pub state: Saving,
+    /// Its tab was shown when or after it was saved.
+    pub seen: bool,
+}
+
+/// Lets the oldest go that the person is done with. Never one that is offered, saving, failed or
+/// not yet seen.
+fn trim(offered: &mut Vec<Offered>) {
+    while offered.len() > MOST_OFFERED {
+        let done = |one: &Offered| one.seen && matches!(one.state, Saving::Saved(_));
+        let Some(at) = offered.iter().position(done) else {
+            break;
+        };
+        offered.remove(at);
+    }
+}
+
+/// The server may have done it, and its answer was lost.
+fn unknown(refusal: &Refusal) -> bool {
+    refusal.tag == NOT_REACHED && !refusal.never_sent()
 }
 
 /// The agent's pointer, in the page's points.
@@ -265,10 +285,9 @@ impl Main {
                         tab,
                         download,
                         state: Saving::Offered,
+                        seen: false,
                     });
-                    if state.offered.len() > MOST_OFFERED {
-                        state.offered.remove(0);
-                    }
+                    trim(&mut state.offered);
                 }
             }
             None => {}
@@ -297,6 +316,22 @@ impl Main {
         }
     }
 
+    /// The picker that is shown: the watched socket's number and the picker's id.
+    #[must_use]
+    pub fn browser_picker(&self) -> Option<(u64, String)> {
+        let chooser = self.browser_chooser()?;
+        Some((self.browser_extras.watch, chooser.id.clone()))
+    }
+
+    /// The files that the dialog gave. It was opened for the picker `asked`: no other gets them.
+    pub fn browser_files_chosen(&mut self, asked: &(u64, String), files: Vec<PathBuf>) {
+        if self.browser_picker().as_ref() == Some(asked) {
+            self.browser_answer_chooser(files);
+        } else {
+            self.notify(Notice::error(FILES_DROPPED));
+        }
+    }
+
     /// Answers the page's picker with the chosen files; none cancels it.
     pub fn browser_answer_chooser(&mut self, files: Vec<PathBuf>) {
         let Some((_, thread, tab)) = self.browser_watched() else {
@@ -311,6 +346,7 @@ impl Main {
         let id = chooser.id.clone();
         let path = upload_path(thread, tab, &id);
         self.browser_extras.sending = Some(id.clone());
+        let cancel = files.is_empty();
         self.browser_file(Job::Upload { path, files }, move |main, answer| {
             let state = &mut main.browser_extras;
             if state.sending.as_ref() == Some(&id) {
@@ -324,17 +360,21 @@ impl Main {
                 }
                 // The picker stays, to try again.
                 Err(refusal) => {
-                    main.notify(Notice::error(not_sent(&refusal)));
+                    main.notify(Notice::error(not_answered(&refusal, cancel)));
                 }
             }
         });
     }
 
     /// Signs in with what was typed, or dismisses the question.
-    pub fn answer_browser_sign_in(&mut self, accept: bool) {
+    /// `challenge` is the question that was read; a newer one is not answered by it.
+    pub fn answer_browser_sign_in(&mut self, challenge: &str, accept: bool) {
         let Some(asked) = self.browser_sign_in() else {
             return;
         };
+        if asked.challenge != challenge {
+            return;
+        }
         let username = asked.username.text.to_string();
         let password = asked.password.text.to_string();
         let message = browser_extras::answer_sign_in(
@@ -377,13 +417,28 @@ impl Main {
                 Ok(saved) => Saving::Saved(saved["path"].as_str().unwrap_or_default().into()),
                 Err(refusal) => Saving::Failed(refusal.text),
             };
+            main.see_browser_downloads();
         });
+    }
+
+    /// What was saved for the shown tab is seen.
+    fn see_browser_downloads(&mut self) {
+        let Some((_, thread, tab)) = self.browser_watched() else {
+            return;
+        };
+        let (thread, tab) = (thread.to_owned(), tab.to_owned());
+        for one in &mut self.browser_extras.offered {
+            if one.thread == thread && one.tab == tab && matches!(one.state, Saving::Saved(_)) {
+                one.seen = true;
+            }
+        }
     }
 
     pub fn dismiss_browser_download(&mut self, id: &str) {
         self.browser_extras
             .offered
-            .retain(|one| one.download.id != id);
+            // One that is saving stays, to say how it ended.
+            .retain(|one| one.download.id != id || one.state == Saving::Saving);
     }
 
     #[must_use]
@@ -440,6 +495,7 @@ impl Main {
             return;
         };
         let tab = tab.to_owned();
+        self.see_browser_downloads();
         let size = self
             .browser_tab(&tab)
             .and_then(|tab| tab.shown.viewport.size());
@@ -460,10 +516,12 @@ impl Main {
         let call = browser_extras::adjust(thread, tab, change);
         self.call(call, |main, answer| {
             if let Err(refusal) = answer {
-                main.notify(Notice::error(format!(
-                    "Unable to change the browser tab. {}",
-                    refusal.text
-                )));
+                let what = if unknown(&refusal) {
+                    "It is not known whether the browser tab was changed."
+                } else {
+                    "Unable to change the browser tab."
+                };
+                main.notify(Notice::error(format!("{what} {}", refusal.text)));
             }
         });
     }
@@ -492,10 +550,12 @@ impl Main {
             match answer {
                 Ok(_) => main.browser_extras.devices.lock = lock,
                 Err(refusal) => {
-                    main.notify(Notice::error(format!(
-                        "Unable to resize browser viewport. {}",
-                        refusal.text
-                    )));
+                    let what = if unknown(&refusal) {
+                        "It is not known whether the browser viewport was resized."
+                    } else {
+                        "Unable to resize browser viewport."
+                    };
+                    main.notify(Notice::error(format!("{what} {}", refusal.text)));
                 }
             }
             main.sync_browser_extras();
@@ -612,15 +672,24 @@ impl Main {
                     size: 0,
                 },
                 state: Saving::Offered,
+                seen: false,
             });
-            if offered.len() > MOST_OFFERED {
-                offered.remove(0);
-            }
+            trim(offered);
         }
         self.save_browser_download(id, folder);
     }
 }
 
-fn not_sent(refusal: &Refusal) -> String {
-    format!("Could not send the files to the page. {}", refusal.text)
+const FILES_DROPPED: &str =
+    "The files were not sent: the page that asked for them is no longer the one shown.";
+
+/// What is said of a picker's answer that did not come back well.
+fn not_answered(refusal: &Refusal, cancel: bool) -> String {
+    let what = match (unknown(refusal), cancel) {
+        (true, true) => "It is not known whether the page's file request was cancelled.",
+        (true, false) => "It is not known whether the page got the files.",
+        (false, true) => "Could not cancel the page's file request.",
+        (false, false) => "Could not send the files to the page.",
+    };
+    format!("{what} {}", refusal.text)
 }

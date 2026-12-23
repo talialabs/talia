@@ -600,7 +600,7 @@ impl Main {
         let number = live.number;
         self.act(Action::Tell {
             number,
-            message: input.message(),
+            message: input.message().into(),
         });
     }
 
@@ -667,7 +667,10 @@ impl Main {
             return false;
         }
         let number = live.number;
-        self.act(Action::Tell { number, message });
+        self.act(Action::Tell {
+            number,
+            message: message.into(),
+        });
         true
     }
 
@@ -900,7 +903,7 @@ impl Main {
         if live.connected {
             self.act(Action::Tell {
                 number,
-                message: message.to_string(),
+                message: message.to_string().into(),
             });
         }
     }

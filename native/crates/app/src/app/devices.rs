@@ -234,7 +234,7 @@ impl Main {
         let message = if away { AWAY } else { BACK };
         self.act(Action::Tell {
             number,
-            message: message.to_owned(),
+            message: message.to_owned().into(),
         });
     }
 
@@ -541,7 +541,10 @@ impl Main {
         };
         let number = live.number;
         for message in messages {
-            self.act(Action::Tell { number, message });
+            self.act(Action::Tell {
+                number,
+                message: message.into(),
+            });
         }
     }
 
@@ -647,7 +650,10 @@ impl Main {
         let message = format!("{SAVE}{}", file.display());
         self.devices.saved = None;
         self.dismiss_device_error();
-        self.act(Action::Tell { number, message });
+        self.act(Action::Tell {
+            number,
+            message: message.into(),
+        });
     }
 
     /// The tab of a device that was turned off leaves every thread's panel.

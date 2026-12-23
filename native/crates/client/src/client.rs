@@ -57,6 +57,36 @@ const PING_TIMEOUT: Duration = Duration::from_secs(15);
 /// As long as upstream waits for a message to be taken.
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// The words of an [`Action::Tell`]. They may be a sign-in: `Debug` never shows a password.
+#[derive(Clone)]
+pub struct Told(pub String);
+
+impl From<String> for Told {
+    fn from(words: String) -> Self {
+        Self(words)
+    }
+}
+
+impl std::ops::Deref for Told {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for Told {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match serde_json::from_str::<serde_json::Value>(&self.0) {
+            Ok(mut said) if said.get("password").is_some() => {
+                said["password"] = "…".into();
+                said.to_string().fmt(f)
+            }
+            _ => self.0.fmt(f),
+        }
+    }
+}
+
 /// What the user does.
 #[derive(Clone, Debug)]
 pub enum Action {
@@ -169,7 +199,7 @@ pub enum Action {
     /// Sends input to what an [`Action::Watch`] watches.
     Tell {
         number: u64,
-        message: String,
+        message: Told,
     },
     Unwatch {
         number: u64,
@@ -961,7 +991,7 @@ impl Worker {
                 let (session, trust) = (self.session.clone(), self.trust.clone());
                 tokio::spawn(screen::run(session, trust, screen, inbox, tell));
             }
-            Action::Tell { number, message } => self.watches.send(number, message),
+            Action::Tell { number, message } => self.watches.send(number, message.0),
             Action::Unwatch { number } => self.watches.stop(number),
             Action::BrowserFile { number, job } => {
                 let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
@@ -1183,4 +1213,23 @@ async fn fetch(
         bytes,
         decoded: decoded.ok().flatten(),
     })
+}
+
+#[cfg(test)]
+mod told_tests {
+    use super::*;
+
+    #[test]
+    fn a_password_is_not_printed() {
+        let message = crate::browser_extras::answer_sign_in("who", Some(("ann", "tide")));
+        let action = Action::Tell {
+            number: 1,
+            message: message.into(),
+        };
+        let printed = format!("{action:?}");
+        assert!(
+            printed.contains("ann") && !printed.contains("tide"),
+            "{printed}"
+        );
+    }
 }

@@ -152,6 +152,11 @@ with a real page in `app/tests/it/browser.rs`.
   "more" menu (hard reload, appearance, zoom, clearing cookies and cache) and
   the device toolbar are in `browser_extras*.rs`. Files are read and written
   only by `client/src/browser_files.rs`, which sends the session's token.
+- An upload is under 50 MB together (the server's browser engine). A download
+  is `<name>.part` until all of it has come. A change or a file whose answer is
+  lost is said to be "not known", not failed.
+- On macOS a download gets `com.apple.quarantine` through `/usr/bin/xattr`;
+  not tried on a Mac.
 - With a locked shape the other side follows when the size is applied, not as
   it is typed. The toolbar applies when the focus leaves it.
 - A profile other than "Default" and "Incognito" has no name here: the web app

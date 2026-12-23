@@ -49,7 +49,7 @@ fn answer(runtime: &mut Runtime<App>, method: &str, value: Value) {
 /// What was said to the device's screen.
 fn told(runtime: &Runtime<App>) -> Vec<String> {
     let message = |action: &Action| match action {
-        Action::Tell { message, .. } => Some(message.clone()),
+        Action::Tell { message, .. } => Some(message.to_string()),
         _ => None,
     };
     actions(runtime).iter().filter_map(message).collect()

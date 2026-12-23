@@ -3,12 +3,13 @@
 
 use std::path::PathBuf;
 
-use rune::{Color, El, FileDialogOptions, TextEdit, Tx, col, el, icon, row, text};
+use rune::{Color, El, FileDialogError, FileDialogOptions, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, TextInput};
 use talia_native_client::attached::bytes;
 use talia_native_client::browser_extras::{Chooser, endings};
 
-use crate::app::browser_extras::{Asked, Offered, Saving};
+use crate::app::browser_extras::{Asked, MOST_OFFERED, Offered, Saving};
+use crate::app::notices::Notice;
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
@@ -59,6 +60,7 @@ fn field(
     name: &'static str,
     key: &'static str,
     of: fn(&mut Asked) -> &mut TextEdit,
+    challenge: String,
 ) -> El {
     TextInput::new(edit)
         .label(name)
@@ -76,9 +78,9 @@ fn field(
                 None => &mut app.nowhere,
             }
         })
-        .on_submit(|app: &mut App, _: &mut Tx| {
+        .on_submit(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.answer_browser_sign_in(true);
+                main.answer_browser_sign_in(&challenge, true);
             }
         })
         .build(&look.kit)
@@ -89,6 +91,8 @@ fn field(
 #[must_use]
 pub fn sign_in(look: &Look, main: &Main, yours: bool) -> Option<El> {
     let asked = main.browser_sign_in()?;
+    let challenge = asked.challenge.clone();
+    let (dismissed, accepted) = (challenge.clone(), challenge.clone());
     let mut dialog = card(look)
         .key("browser-sign-in")
         .role("dialog")
@@ -101,6 +105,7 @@ pub fn sign_in(look: &Look, main: &Main, yours: bool) -> Option<El> {
             "Password",
             "browser-password",
             |asked| &mut asked.password,
+            challenge.clone(),
         );
         dialog = dialog
             .child(field(
@@ -109,6 +114,7 @@ pub fn sign_in(look: &Look, main: &Main, yours: bool) -> Option<El> {
                 "Username",
                 "browser-username",
                 |asked| &mut asked.username,
+                challenge,
             ))
             .child(password)
             .child(
@@ -121,7 +127,7 @@ pub fn sign_in(look: &Look, main: &Main, yours: bool) -> Option<El> {
                         "browser-sign-in:dismiss".into(),
                         ButtonVariant::Ghost,
                         false,
-                        |main| main.answer_browser_sign_in(false),
+                        move |main| main.answer_browser_sign_in(&dismissed, false),
                     ))
                     .child(press(
                         look,
@@ -129,7 +135,7 @@ pub fn sign_in(look: &Look, main: &Main, yours: bool) -> Option<El> {
                         "browser-sign-in:accept".into(),
                         ButtonVariant::Contrast,
                         false,
-                        |main| main.answer_browser_sign_in(true),
+                        move |main| main.answer_browser_sign_in(&accepted, true),
                     )),
             );
     } else {
@@ -154,7 +160,7 @@ pub fn sign_in(look: &Look, main: &Main, yours: bool) -> Option<El> {
 }
 
 /// Asks the person for files and gives them to the page.
-fn choose(look: &Look, chooser: &Chooser, off: bool) -> El {
+fn choose(look: &Look, chooser: &Chooser, asked: (u64, String), off: bool) -> El {
     let multiple = chooser.multiple;
     let filters = endings(&chooser.accept).map(|endings| vec![("Files".to_owned(), endings)]);
     Button::new(if multiple {
@@ -164,26 +170,35 @@ fn choose(look: &Look, chooser: &Chooser, off: bool) -> El {
     })
     .variant(ButtonVariant::Contrast)
     .disabled(off)
-    .on_press(move |_: &mut App, tx: &mut Tx| {
+    .on_press(move |app: &mut App, tx: &mut Tx| {
         let options = FileDialogOptions {
             filters: filters.clone().unwrap_or_default(),
             add_to_recent: true,
             ..FileDialogOptions::default()
         };
-        let give = |app: &mut App, files: Vec<PathBuf>| {
-            if let Some(main) = app.main_mut()
-                && !files.is_empty()
-            {
-                main.browser_answer_chooser(files);
+        // The files are chosen for this picker of this machine's thread.
+        let (from, asked) = (app.place(), asked.clone());
+        let give = move |app: &mut App, chosen: Result<Vec<PathBuf>, FileDialogError>| {
+            let elsewhere = app.place() != from;
+            let Some(main) = app.main_mut() else { return };
+            match chosen {
+                Err(error) => {
+                    let title = "Unable to open the file dialog";
+                    main.notify(Notice::error(title).text(error.0));
+                }
+                Ok(files) if files.is_empty() => {}
+                // No picker's number is zero: these are dropped, and it is said.
+                Ok(files) if elsewhere => main.browser_files_chosen(&(0, String::new()), files),
+                Ok(files) => main.browser_files_chosen(&asked, files),
             }
         };
         if multiple {
             tx.open_files(options, move |app: &mut App, chosen, _: &mut Tx| {
-                give(app, chosen.ok().flatten().unwrap_or_default());
+                give(app, chosen.map(Option::unwrap_or_default));
             });
         } else {
             tx.open_file(options, move |app: &mut App, chosen, _: &mut Tx| {
-                give(app, chosen.ok().flatten().into_iter().collect());
+                give(app, chosen.map(|file| file.into_iter().collect()));
             });
         }
     })
@@ -192,8 +207,13 @@ fn choose(look: &Look, chooser: &Chooser, off: bool) -> El {
 }
 
 /// The page's file picker, which the pictures do not show.
-fn chooser(look: &Look, main: &Main) -> Option<El> {
+fn chooser(look: &Look, main: &Main, tab: &str) -> Option<El> {
     let open = main.browser_chooser()?;
+    let asked = main.browser_picker()?;
+    let page = main.browser_tab(tab).map(|tab| match tab.title.trim() {
+        "" => tab.url.clone(),
+        title => format!("“{title}” at {}", tab.url),
+    });
     let off = main.browser_sending();
     Some(
         card(look)
@@ -202,11 +222,11 @@ fn chooser(look: &Look, main: &Main) -> Option<El> {
             .label("Choose files for the page")
             .child(words(
                 look,
-                if open.multiple {
-                    "The page asks for files."
-                } else {
-                    "The page asks for a file."
-                },
+                format!(
+                    "{} asks for {}.",
+                    page.as_deref().unwrap_or("The page"),
+                    if open.multiple { "files" } else { "a file" },
+                ),
             ))
             .child(
                 row()
@@ -220,7 +240,7 @@ fn chooser(look: &Look, main: &Main) -> Option<El> {
                         off,
                         |main| main.browser_answer_chooser(Vec::new()),
                     ))
-                    .child(choose(look, open, off)),
+                    .child(choose(look, open, asked, off)),
             ),
     )
 }
@@ -236,21 +256,22 @@ fn offered(look: &Look, offered: &Offered, can_save: bool) -> El {
         Saving::Failed(why) => (why.clone(), Some("Try again")),
     };
     let dismiss = id.clone();
-    let close = el()
-        .key(format!("browser-download:dismiss:{id}"))
-        .role("button")
-        .label(format!("Dismiss {name}"))
-        .focusable(true)
-        .size(24.0, 24.0)
-        .radius(7.0)
-        .center()
-        .hover_fill(look.hover)
-        .child(icon(&icons::CLOSE, 13.0).color(look.muted))
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.dismiss_browser_download(&dismiss);
-            }
-        });
+    let close = (offered.state != Saving::Saving).then(|| {
+        el().key(format!("browser-download:dismiss:{id}"))
+            .role("button")
+            .label(format!("Dismiss {name}"))
+            .focusable(true)
+            .size(24.0, 24.0)
+            .radius(7.0)
+            .center()
+            .hover_fill(look.hover)
+            .child(icon(&icons::CLOSE, 13.0).color(look.muted))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.dismiss_browser_download(&dismiss);
+                }
+            })
+    });
     let save = again.filter(|_| can_save).map(|words| {
         let id = id.clone();
         Button::new(words)
@@ -289,7 +310,7 @@ fn offered(look: &Look, offered: &Offered, can_save: bool) -> El {
                 .child(text(said).font(TINY).color(look.muted).wrap()),
         )
         .children(save)
-        .child(close)
+        .children(close)
 }
 
 fn words_line(look: &Look, words: String) -> El {
@@ -300,7 +321,7 @@ fn words_line(look: &Look, words: String) -> El {
 #[must_use]
 pub fn overlays(look: &Look, main: &Main, tab: &str, yours: bool, can_save: bool) -> Vec<El> {
     let mut over = Vec::new();
-    if let Some(picker) = chooser(look, main).filter(|_| yours) {
+    if let Some(picker) = chooser(look, main, tab).filter(|_| yours) {
         over.push(
             col()
                 .key("browser-files-room")
@@ -312,10 +333,21 @@ pub fn overlays(look: &Look, main: &Main, tab: &str, yours: bool, can_save: bool
         );
     }
     let thread = main.thread_id();
-    let downloads: Vec<El> = (main.browser_extras.offered.iter())
+    let of_tab: Vec<&Offered> = (main.browser_extras.offered.iter())
         .filter(|one| Some(one.thread.as_str()) == thread && one.tab == tab)
+        .collect();
+    let mut downloads: Vec<El> = (of_tab.iter().take(MOST_OFFERED))
         .map(|one| offered(look, one, can_save))
         .collect();
+    let more = of_tab.len().saturating_sub(MOST_OFFERED);
+    if more > 0 {
+        let words = format!("{more} more downloads wait behind these.");
+        downloads.push(
+            card(look)
+                .key("browser-downloads:more")
+                .child(self::words(look, words)),
+        );
+    }
     if !downloads.is_empty() {
         over.push(
             col()
