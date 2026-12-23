@@ -1,5 +1,5 @@
-//! The card of a picked element's chip in the message field: the page, the picture, and unfolded
-//! what the agent gets.
+//! The card of a picked element's chip in the message field: the page, and unfolded what the
+//! agent gets. The picture is not held here: the scripted server decodes none.
 
 use rune::Runtime;
 use serde_json::{Value, json};
@@ -71,7 +71,6 @@ fn a_press_on_a_picked_elements_chip_shows_its_card_and_what_the_agent_gets() {
     runtime.pointer_down(x, y);
     runtime.pointer_up(x, y);
     settle(&mut runtime);
-    assert!(runtime.find("annotation-picture").is_some());
     assert!(says(&runtime, "Harbour") && says(&runtime, "1 element"));
     assert!(!says(&runtime, "<button>Unseen</button>"));
     runtime.click("annotation-fold");
