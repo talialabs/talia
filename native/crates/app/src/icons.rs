@@ -21,6 +21,10 @@ icons! {
     SHIELD r#"<path d="M8 1.75l5 1.75v4c0 3.250-2 5.5-5 6.750-3-1.250-5-3.500-5-6.750v-4zM5.750 8l1.5 1.5 3-3"/>"#
     KEY r#"<circle cx="5.25" cy="10.75" r="2.75"/><path d="M7.25 8.750l6-6M10.750 5.250l2 2"/>"#
     ARCHIVE r#"<rect x="2" y="2.750" width="12" height="3" rx=".75"/><path d="M3 5.750v6.250A1.25 1.25 0 0 0 4.250 13.250h7.500A1.25 1.25 0 0 0 13 12V5.750M6.500 8.500h3"/>"#
+    ALARM_OFF r#"<circle cx="8" cy="9" r="4.75"/><path d="M2.25 4.5l2.25-2.25M13.75 4.5L11.5 2.25M2.5 2.5l11 11"/>"#
+    CLOCK r#"<circle cx="8" cy="8" r="5.75"/><path d="M8 4.75V8l2.25 1.5"/>"#
+    UNDO r#"<path d="M5.75 3.25L2.75 6.25l3 3M2.75 6.25h6.5a4 4 0 0 1 0 8H7"/>"#
+    ALARM r#"<circle cx="8" cy="9" r="4.75"/><path d="M8 6.5V9l1.75 1.25M2.25 4.5l2.25-2.25M13.75 4.5L11.5 2.25"/>"#
     DOWNLOAD r#"<path d="M8 2.5v7.5M4.75 6.75L8 10l3.25-3.25M3 13.5h10"/>"#
     CHART r#"<path d="M3 13.5V8.75M8 13.5V2.5M13 13.5V6"/>"#
     TRENDING_UP r#"<path d="M1.75 11.5l4-4 2.75 2.75 5.75-5.75M10.5 4.5h3.75v3.75"/>"#
@@ -49,6 +53,7 @@ icons! {
     CHEVRON_LEFT r#"<path d="M9.75 4.25L6 8l3.75 3.75"/>"#
     CHEVRON_DOWN r#"<path d="M4.25 6.25L8 10l3.75-3.75"/>"#
     CHEVRON_UP r#"<path d="M4.25 9.75L8 6l3.75 3.75"/>"#
+    SERVER r#"<rect x="2.25" y="2.75" width="11.5" height="4.5" rx="1.25"/><rect x="2.25" y="8.75" width="11.5" height="4.5" rx="1.25"/><path d="M4.75 5h.01M4.75 11h.01"/>"#
     TERMINAL r#"<rect x="2" y="3" width="12" height="10" rx="1.75"/><path d="M4.75 6.25L6.75 8l-2 1.75M8.5 10h2.5"/>"#
     PENCIL r#"<path d="M10.75 2.75l2.5 2.5-7.5 7.5-3.25.75.75-3.25zM9.25 4.25l2.5 2.5"/>"#
     SEARCH r#"<circle cx="7" cy="7" r="4.25"/><path d="M10.25 10.25L13.5 13.5"/>"#
@@ -116,6 +121,7 @@ icons! {
     QUOTE r#"<path d="M6.5 4.5H3.75a1 1 0 0 0-1 1v2.75a1 1 0 0 0 1 1H6.5V6M6.500 9.250c0 1.5-.75 2.25-2 2.5M13.25 4.5H10.5a1 1 0 0 0-1 1v2.750a1 1 0 0 0 1 1h2.75V6M13.25 9.25c0 1.5-.75 2.25-2 2.500"/>"#
     USER r#"<circle cx="8" cy="5" r="2.5"/><path d="M4 13.5a4 4 0 0 1 8 0"/>"#
     USERS r#"<circle cx="6" cy="5" r="2.5"/><path d="M2 13.5a4 4 0 0 1 8 0M10.5 2.75a2.5 2.5 0 0 1 0 4.5M11.5 9.75a4 4 0 0 1 2.5 3.75"/>"#
+    BOOKMARK r#"<path d="M4.25 2.75h7.5v10.5L8 10.5l-3.75 2.75z"/>"#
     TAG r#"<path d="M2.5 7.5V3.25a.75.75 0 0 1 .75-.75H7.5l6 6-5 5z"/><circle cx="5.25" cy="5.25" r="1" fill="currentColor"/>"#
     USER_PLUS r#"<circle cx="6" cy="5" r="2.5"/><path d="M2 13.5a4 4 0 0 1 8 0M12.5 5v4M10.5 7h4"/>"#
     PARENT r#"<path d="M11.5 13.5V6.75a2 2 0 0 0-2-2H3.25M6 2L3.25 4.75 6 7.5"/>"#

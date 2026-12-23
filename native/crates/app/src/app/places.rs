@@ -1,5 +1,6 @@
 //! What the message field suggests: which list is open, what is in it, and what choosing does.
 
+use crate::app::notices::Notice;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -39,6 +40,18 @@ pub struct State {
     pub(crate) clones: Vec<ProjectClone>,
     /// A project that was added and whose new thread opens once the list has it.
     added: Option<String>,
+}
+
+impl State {
+    /// The attached files of a screen this one takes the place of. What was still on its way to
+    /// the server is not any more.
+    pub(super) fn take_over(&mut self, old: Self) {
+        self.attached = old.attached;
+        let files = self.attached.files.values_mut().flatten();
+        for file in files.filter(|file| file.upload == Upload::UnderWay) {
+            file.upload = Upload::Failed("Upload failed.".to_owned());
+        }
+    }
 }
 
 /// The files and thumbnails of the messages being written.
@@ -943,7 +956,9 @@ impl Main {
                 adding.busy = false;
                 adding.error = Some(format!("{title}: {why}"));
             }
-            None => self.notice = Some(format!("{title}: {why}")),
+            None => {
+                self.notify(Notice::error(title).text(why));
+            }
         }
     }
 
