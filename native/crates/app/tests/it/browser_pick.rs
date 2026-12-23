@@ -7,7 +7,6 @@ use std::time::{Duration, Instant};
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::browser_mark::MarkTool;
-use talia_native::app::settings::Page;
 use talia_native::app::{App, Main, Server, poll};
 use talia_native::{SIZE, browser_scenes, dictation_scenes, host_with, scenes};
 use talia_native_client::browser::stream::Seen;
@@ -686,13 +685,13 @@ fn noted() -> (Runtime<App>, String) {
 
 #[test]
 fn what_is_marked_stays_with_its_page_while_something_else_is_shown() {
-    let (mut runtime, _) = noted();
+    let (mut runtime, thread) = noted();
     let before = asked(&runtime);
-    in_main(&mut runtime, |main| main.open_settings(Page::About));
+    in_main(&mut runtime, |main| main.open_thread("t2"));
     // Neither picking nor the page is let go, and the server is still heard.
     assert_eq!(asked(&runtime), before);
     say(&mut runtime, selection(2));
-    in_main(&mut runtime, |main| main.close_settings());
+    in_main(&mut runtime, |main| main.open_thread(&thread));
     assert!(picking(&runtime));
     assert_eq!(marked(&runtime), 2);
     assert_eq!(comment(&runtime), "Make it bluer.");
@@ -708,12 +707,12 @@ fn what_is_marked_stays_with_its_page_while_something_else_is_shown() {
 #[test]
 fn a_marking_that_is_lost_while_away_is_said_and_keeps_the_comment() {
     let (mut runtime, thread) = noted();
-    in_main(&mut runtime, |main| main.open_settings(Page::About));
+    in_main(&mut runtime, |main| main.open_thread("t2"));
     say(
         &mut runtime,
         json!({"type": "control", "controller": "agent", "canOperate": true}),
     );
-    in_main(&mut runtime, |main| main.close_settings());
+    in_main(&mut runtime, |main| main.open_thread(&thread));
     assert!(!picking(&runtime));
     assert!(shows(
         &runtime,
