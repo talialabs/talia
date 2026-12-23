@@ -106,6 +106,15 @@ impl SessionRuntime for CodexSession {
         Some(8 * 60 * 1000)
     }
 
+    async fn viewed_idle_invalidated(&self) {
+        self.0.login.replaced.cancelled().await;
+    }
+
+    fn is_usage_login_current(&self, retry: Option<(&str, &str)>) -> Option<bool> {
+        let logins = &self.0.adapter.logins;
+        Some(logins.is_current(&self.0.login, retry))
+    }
+
     async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {
         let thread = self.0.new_thread(&input).await;
         thread.map_err(|error| AdapterError::EnsureThread {

@@ -11,7 +11,8 @@ use talia_contracts::{
 };
 use talia_kernel::{
     Cause, DelegationHooks, DispatchError, Dispatcher, EffectError, EffectHandler, EffectRequest,
-    Env, ImportedWork, MissedEnd, PendingEffect, Reads, RecordFilter, SettingsReader, cause,
+    Env, ImportedWork, MissedEnd, PendingEffect, Reads, RecordFilter, Sessions, SettingsReader,
+    cause,
 };
 use talia_model::*;
 use talia_rules as rules;
@@ -36,6 +37,8 @@ pub struct CarryOn {
     /// Without it no thread is a delegated task's.
     pub delegation: Want<dyn DelegationHooks>,
     pub imported: Want<dyn ImportedWork>,
+    /// Without it no agent holds anything for a continuation.
+    pub sessions: Want<dyn Sessions>,
 }
 
 /// The run to go on with, and what is known about its end.
@@ -166,6 +169,44 @@ impl CarryOn {
         }
     }
 
+    /// A source that is itself a continuation left what its load kept at work
+    /// to this try. With none made, nothing takes that over (`endRestartLoad`,
+    /// `Orchestrator.ts:4003-4031`, 20494-20505).
+    async fn end_load(&self, source: &Source<'_>) -> Result<(), Cause> {
+        let Some(sessions) = self.sessions.get() else {
+            return Ok(());
+        };
+        let fields = [RecordField::Runs, RecordField::ProviderThreads];
+        let reads = self.reads.get();
+        let records = reads.thread_records(source.thread_id, &fields, RecordFilter::default());
+        let records = records.await.map_err(cause)?;
+        let mut runs = records.runs.iter();
+        if runs.any(|run| rules::continued_run(run) == Some(source.run_id)) {
+            return Ok(());
+        }
+        let run = records.runs.iter().find(|run| run.id == *source.run_id);
+        let ended = run
+            .filter(|run| matches!(run.status, RunStatus::Failed | RunStatus::Interrupted))
+            .and_then(|run| Some((run, rules::continued_run(run)?)));
+        let Some((run, before)) = ended else {
+            return Ok(());
+        };
+        let mut threads = records.provider_threads.iter();
+        let thread = threads.find(|thread| Some(&thread.id) == run.provider_thread_id.as_ref());
+        let Some((thread, session)) =
+            thread.and_then(|thread| Some((thread, thread.provider_session_id.as_ref()?)))
+        else {
+            return Ok(());
+        };
+        if let Some(session) = sessions.get(session).await {
+            // A try that ended before its start left the load with the run it
+            // was to go on with.
+            session.retry_restart_load(thread, before, &run.id);
+            session.end_restart_load(thread, &run.id).await;
+        }
+        Ok(())
+    }
+
     /// A delegated task that is not carried on still owes its parent a result.
     async fn tell_parent(&self, source: &Source<'_>) -> Result<(), Cause> {
         let Some(delegation) = self.delegation.get() else {
@@ -202,10 +243,13 @@ impl EffectHandler for CarryOn {
             exited: why.as_deref() == Some("provider_exit"),
         };
         let mut done = self.go_on(&source, &cancelled).await;
-        if (done.is_ok() || !will_retry)
-            && let Err(error) = self.tell_parent(&source).await
-        {
-            done = done.and(Err(error));
+        if done.is_ok() || !will_retry {
+            if let Err(error) = self.end_load(&source).await {
+                tracing::warn!(thread_id = %source.thread_id, %error, "failed to end a restart load");
+            }
+            if let Err(error) = self.tell_parent(&source).await {
+                done = done.and(Err(error));
+            }
         }
         done.map_err(|error| EffectError {
             message: error.to_string(),

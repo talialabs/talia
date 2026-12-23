@@ -16,14 +16,19 @@ use crate::app::threads::Stage;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY};
-use crate::{ask, attachments, choose, dictation_view, icons, keys, limits, mentions, queue_view};
+use crate::{
+    ask, attachments, choose, dictation_view, icons, keys, limits, mentions, queue_view,
+    terminal_view,
+};
 
 pub const FIELD: &str = "message";
 
 /// Gives the message field the keyboard, as the web app does when a thread is opened
-/// (`useFocusComposerOnThreadOpen`).
+/// (`useFocusComposerOnThreadOpen`), or the terminal where the pane shows one.
 pub fn focus(main: &Main, tx: &mut Tx) {
-    tx.focus_when_shown_in(main.keyboard_key(), FIELD, false);
+    let terminal = main.keyboard_terminal().map(terminal_view::key);
+    let field = terminal.unwrap_or_else(|| FIELD.to_owned());
+    tx.focus_when_shown_in(main.keyboard_key(), field, false);
 }
 
 /// The same after something was done to a thread of any server: the shown one's field has it.
