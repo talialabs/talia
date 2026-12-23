@@ -245,6 +245,7 @@ fn markdown(shown: &Shown, key: String, words: &str, streaming: bool) -> El {
         .style(look.markdown.clone())
         .streaming(streaming)
         .selectable(true)
+        .wrap_anywhere(true)
         // Nothing of it is fetched: an image is its words.
         .missing_image(MissingImage::AltText)
         .on_link_tx(press);
