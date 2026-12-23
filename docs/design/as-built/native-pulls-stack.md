@@ -5,11 +5,11 @@ Compared with the web's components at the pinned upstream. "Card" is the app's
 
 | Web | Line | App |
 | --- | --- | --- |
-| StackGroup | Layers of one stack fold into one row of the list, with a chain of layer dots | missing |
-| StackGroup | The row sums the diff and shows the worst layer's state | missing |
-| StackGroup | Opened, it lists the layers on a rail | missing |
+| StackGroup | Layers of one stack fold into one row of the list, with a chain of layer dots | built (`pulls_stack_view.rs`) |
+| StackGroup | The row sums the diff and shows the worst layer's state | built (`pulls_stack_view.rs`) |
+| StackGroup | Opened, it lists the layers on a rail | built (`pulls_stack_view.rs`) |
 | StackPopover | "2/3" on a list row opens the stack without leaving the list | built, with the folded rows, in `pulls_stack_view.rs` (`native.md`) |
-| StackPopover | "Loading stack…", "no longer in a stack" inside it | missing |
+| StackPopover | "Loading stack…", "no longer in a stack" inside it | built (`pulls_stack_view.rs`) |
 | StackHeader | "Stack" and the number of pull requests | same |
 | StackHeader | "#9" before the stack is read | differs: the card appears once read |
 | StackHeader | "May be stale" / "Refreshing…" | differs: a line under the layers, with a retry |
