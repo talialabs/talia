@@ -50,6 +50,8 @@ pub const BUILT: &[&str] = &[
     "code-font",
     "terminal-font",
     "separate-fonts",
+    #[cfg(target_os = "macos")]
+    "font-smoothing",
     "math-rendering",
     "word-wrap",
     // General

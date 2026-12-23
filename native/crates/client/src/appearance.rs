@@ -11,6 +11,11 @@ use crate::preferences::Device;
 pub const SEPARATE: &str = "typographyAdvanced";
 pub const CONTRAST: &str = "appearanceContrast";
 pub const CHAT_WIDTH: &str = "chatWidth";
+/// The light appearance with a black window and sidebar. The web app keeps it beside its settings
+/// (`t3code:theme-black-chrome`).
+pub const BLACK_CHROME: &str = "themeBlackChrome";
+/// Thinner grayscale text in place of the Mac's own smoothing; on unless switched off.
+pub const FONT_SMOOTHING: &str = "fontSmoothing";
 
 pub const CONTRAST_RANGE: (u16, u16, u16) = (50, 200, 100);
 pub const CONTRAST_STEP: u16 = 5;
@@ -119,6 +124,16 @@ pub fn family(device: &Device, face: Face) -> String {
 }
 
 #[must_use]
+pub fn black_chrome(device: &Device) -> bool {
+    device.on(BLACK_CHROME)
+}
+
+#[must_use]
+pub fn font_smoothing(device: &Device) -> bool {
+    device.value(FONT_SMOOTHING) != false
+}
+
+#[must_use]
 pub fn separate(device: &Device) -> bool {
     device.on(SEPARATE)
 }
@@ -161,7 +176,8 @@ pub fn kept(key: &str, value: Value) -> Value {
         (Some(face), _) => Value::from(face.sizes().2),
         (None, CONTRAST) => Value::from(CONTRAST_RANGE.2),
         (None, CHAT_WIDTH) => Value::from(Width::Comfortable.value()),
-        (None, SEPARATE) => Value::from(false),
+        (None, SEPARATE | BLACK_CHROME) => Value::from(false),
+        (None, FONT_SMOOTHING) => Value::from(true),
         _ => Value::from(""),
     };
     if value == default { Value::Null } else { value }

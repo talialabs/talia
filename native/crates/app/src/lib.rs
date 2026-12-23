@@ -693,8 +693,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
         .w_full()
         .h_full()
-        .fill(look.window)
-        .child(sidebar::view(app, main, dark, width))
+        .fill(app.look(app.chrome_dark(dark)).window)
+        .child(sidebar::view(app, main, app.chrome_dark(dark), width))
         // The details' column is the right part of the thread's panel, and its margin.
         .child(if details { thread.pr(0.0) } else { thread })
         .children(details.then(|| {

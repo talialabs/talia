@@ -2,13 +2,14 @@
 //! the row at the sidebar's bottom that opens it.
 
 use rune::{Color, El, Icon, ScrollSpec, col, el, icon, row, text};
-use rune_kit::{Select, SelectOption};
+use rune_kit::{Menu, MenuItem, Select, SelectOption};
 use talia_native_client::catalog::Catalog;
 use talia_native_client::settings::{self, Appearance, Provider, Tone};
 use talia_native_client::wire::ModelSelection;
 
 use crate::access_view;
 use crate::agent_sign;
+use crate::app::appearance::Open;
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
 use crate::appearance_view;
@@ -209,7 +210,12 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                 }
             }
         })
-        .child(nav(look, main, page))
+        .child(if app.black_chrome() {
+            let chrome = app.look(true);
+            nav(chrome, main, page, chrome.window)
+        } else {
+            nav(look, main, page, look.panel)
+        })
         .child(
             col()
                 .grow(1.0)
@@ -312,7 +318,7 @@ fn header(look: &Look, app: &App, main: &Main, page: Page, layer: &mut Vec<El>) 
         )
 }
 
-fn nav(look: &Look, main: &Main, page: Page) -> El {
+fn nav(look: &Look, main: &Main, page: Page, ground: Color) -> El {
     let item = |one: Page, sign: &'static Icon| {
         let on = one == page;
         let entry = row()
@@ -389,7 +395,7 @@ fn nav(look: &Look, main: &Main, page: Page) -> El {
         .h_full()
         .padding(12.0)
         .gap(2.0)
-        .fill(look.panel)
+        .fill(ground)
         .border_sides([0.0, 1.0, 0.0, 0.0], look.line)
         .child(preferences_view::search_field(look, main))
         .children(match preferences_view::results(look, main) {
@@ -533,21 +539,23 @@ pub(crate) fn reset(look: &Look, key: &str, name: &str, press: impl Fn(&mut Main
         })
 }
 
-/// The mock of the window on a card of the appearance's choice.
-fn sketch(look: &Look, width: f32) -> El {
+/// The mock of the window on a card of the appearance's choice; `chrome` paints what is around the
+/// conversation.
+fn sketch(look: &Look, chrome: &Look, width: f32) -> El {
     let bar = |width: f32| el().w(width).h(4.0).radius(2.0).fill(look.line);
+    let rail = |width: f32| el().w(width).h(4.0).radius(2.0).fill(chrome.line);
     row()
         .w(width)
         .h(104.0)
-        .fill(look.window)
+        .fill(chrome.window)
         .child(
             col()
                 .w(width * 0.3)
                 .padding(7.0)
                 .gap(6.0)
-                .child(bar(width * 0.18))
-                .child(bar(width * 0.14))
-                .child(bar(width * 0.16)),
+                .child(rail(width * 0.18))
+                .child(rail(width * 0.14))
+                .child(rail(width * 0.16)),
         )
         .child(
             col()
@@ -572,13 +580,17 @@ fn sketch(look: &Look, width: f32) -> El {
 
 fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     let current = app.appearance();
+    let black = app.black_chrome();
+    let (light, night) = (app.look(false), app.dark_look());
+    // What is around the conversation on the card "Light".
+    let around = app.look(black);
     let width = (CONTENT - 2.0 * 16.0) / 3.0;
     let choice = |one: Appearance, name: &'static str| {
         let on = current == one;
         let inner = width - 16.0;
         let preview = match one {
-            Appearance::Light => sketch(app.look(false), inner),
-            Appearance::Dark => sketch(app.look(true), inner),
+            Appearance::Light => sketch(light, around, inner),
+            Appearance::Dark => sketch(night, night, inner),
             // Half of each, as the system may be either.
             Appearance::System => row()
                 .w(inner)
@@ -588,7 +600,7 @@ fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
                         .w(inner / 2.0)
                         .h(104.0)
                         .clip_x()
-                        .child(sketch(app.look(false), inner)),
+                        .child(sketch(light, around, inner)),
                 )
                 .child(
                     col()
@@ -596,7 +608,7 @@ fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
                         .h(104.0)
                         .clip_x()
                         .items_end()
-                        .child(sketch(app.look(true), inner)),
+                        .child(sketch(night, night, inner)),
                 ),
         };
         col()
@@ -636,7 +648,14 @@ fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
                 .label("Appearance mode")
                 .gap(16.0)
                 .child(choice(Appearance::System, "System"))
-                .child(choice(Appearance::Light, "Light"))
+                .child(
+                    // The choice of its chrome lies on the card "Light", as in the web app.
+                    col()
+                        .key("theme-light-slot")
+                        .w(width)
+                        .child(choice(Appearance::Light, "Light"))
+                        .child(light_options(look, main, layer).absolute(width - 30.0, 120.0)),
+                )
                 .child(choice(Appearance::Dark, "Dark")),
         );
     let modes = preferences_view::marked(look, main, "color-scheme", modes);
@@ -644,6 +663,57 @@ fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
         .gap(16.0)
         .child(modes)
         .child(appearance_view::page(look, app, main, layer))
+}
+
+/// "Light mode options": what is around the conversation in the light.
+fn light_options(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+    let trigger = el()
+        .key("light-options")
+        .size(22.0, 22.0)
+        .radius(5.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label("Light mode options")
+        .hover_fill(look.hover)
+        .child(icon(&icons::DOTS, 12.0).color(look.muted));
+    Menu::new("light-options-menu")
+        .label("Light mode options")
+        .trigger(trigger)
+        .open(main.appearance_open() == Some(Open::LightChrome))
+        .on_toggle(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_appearance_list(Open::LightChrome);
+            }
+        })
+        .on_close(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_appearance_list();
+            }
+        })
+        .item(
+            MenuItem::new("Light chrome")
+                .key("light-chrome")
+                .on_select(|app: &mut App| {
+                    app.set_appearance(Appearance::Light);
+                    close_list(app);
+                }),
+        )
+        .item(
+            MenuItem::new("Black chrome")
+                .key("black-chrome")
+                .on_select(|app: &mut App| {
+                    app.set_black_chrome();
+                    close_list(app);
+                }),
+        )
+        .build(&look.kit, layer)
+}
+
+fn close_list(app: &mut App) {
+    if let Some(main) = app.main_mut() {
+        main.close_appearance_list();
+    }
 }
 
 fn sign(driver: &str) -> &'static Icon {

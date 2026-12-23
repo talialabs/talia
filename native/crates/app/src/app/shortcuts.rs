@@ -589,14 +589,19 @@ fn new_thread(main: &mut Main, tx: &mut Tx) -> bool {
     true
 }
 
-/// `appearance.cycle`, in the web app's order; there is no black chrome here.
+/// `appearance.cycle`, in the web app's order.
 fn cycle_appearance(app: &mut App) -> bool {
     let (next, name) = match app.appearance() {
         Appearance::System => (Appearance::Light, "Light"),
+        Appearance::Light if !app.black_chrome() => (Appearance::Light, "Black chrome"),
         Appearance::Light => (Appearance::Dark, "Dark"),
         Appearance::Dark => (Appearance::System, "System"),
     };
-    app.set_appearance(next);
+    if name == "Black chrome" {
+        app.set_black_chrome();
+    } else {
+        app.set_appearance(next);
+    }
     if let Some(main) = app.main_mut() {
         main.notify(Notice::success(format!("Appearance: {name}")).lasting(1500));
     }

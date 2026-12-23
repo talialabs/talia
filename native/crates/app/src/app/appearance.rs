@@ -18,6 +18,8 @@ pub enum Open {
     Width,
     Family(Face),
     Size(Face),
+    /// The menu of the card "Light".
+    LightChrome,
 }
 
 #[derive(Default)]
