@@ -305,15 +305,15 @@ impl Exporter {
         }
     }
 
-    /// Passes on spans somebody else made, once and without waiting: they are
-    /// in the trace file whatever the collector says, and upstream neither
-    /// tries again nor pauses for them.
     /// How many batches of the web app's spans are on their way.
     #[cfg(test)]
     pub(super) fn forwarding(&self) -> usize {
         FORWARDS - self.forwards.available_permits()
     }
 
+    /// Passes on spans somebody else made, once and without waiting: they are
+    /// in the trace file whatever the collector says, and upstream neither
+    /// tries again nor pauses for them.
     pub(super) fn forward(self: &Arc<Self>, data: &Value) {
         let Ok(turn) = Arc::clone(&self.forwards).try_acquire_owned() else {
             tracing::warn!("Failed to export browser OTLP traces: the collector is not keeping up");
