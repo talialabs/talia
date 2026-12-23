@@ -10,8 +10,8 @@ use talia_model::*;
 use talia_muse::{Host, MuseFactory};
 use talia_prims::ManualClock;
 use talia_provider::{
-    AdapterError, AdapterEvent, AdapterEvents, EnsureThread, OpenSession, RuntimePolicy,
-    SessionRuntime, StartTurn, TerminalStatus, TurnMessage,
+    AdapterEvent, AdapterEvents, EnsureThread, OpenSession, RuntimePolicy, SessionRuntime,
+    StartTurn, TerminalStatus, TurnMessage,
 };
 
 /// Takes every turn and ends one when it is interrupted, or at once when its
@@ -196,10 +196,12 @@ impl Muse {
         }
     }
 
-    async fn start(&self, input: StartTurn) -> Result<(), AdapterError> {
+    /// The refusal in words.
+    async fn start(&self, input: StartTurn) -> Result<(), String> {
         let start = self.runtime.start_turn(input);
         let done = tokio::time::timeout(Duration::from_secs(10), start).await;
-        done.expect("the turn starts or is refused")
+        let done = done.expect("the turn starts or is refused");
+        done.map_err(|error| format!("{error:?}"))
     }
 
     /// The run ordinal and the end of the next turn that ends.
@@ -259,8 +261,8 @@ async fn a_running_turn_is_not_taken_for_an_earlier_runs() {
     "agent".clone_into(&mut continuation.message.created_by);
     "provider".clone_into(&mut continuation.message.creation_source);
     for input in [same_run, continuation] {
-        let refused = muse.start(input).await;
-        assert!(refused.is_err(), "{refused:?}");
+        let refused = muse.start(input).await.unwrap_err();
+        assert!(refused.contains("previous_turn_active"), "{refused}");
     }
     assert_eq!(muse.interrupts(), 0);
 }
