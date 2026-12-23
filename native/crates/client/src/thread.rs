@@ -138,6 +138,9 @@ pub enum Kind {
     Stopped(String),
     Error(String),
     Notice(String),
+    /// Something this client has no screen for: a card, or a kind it does not know. The agent may
+    /// wait for it while the item runs.
+    Unshown,
     Wake(Wake),
     /// The context was compacted, or could not be.
     Compaction {
@@ -252,7 +255,7 @@ impl Status {
     }
 }
 
-/// None for items that have no row: checkpoints, and what this client does not know.
+/// None for items that have no row, all of which ask the user nothing.
 fn kind(item: &mut TurnItem) -> Option<Kind> {
     let text = |field: &mut Option<String>| field.take().unwrap_or_default();
     let streaming = item.streaming;
@@ -374,11 +377,10 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             ))
         }
         "run_interrupt_result" => Some(Kind::Stopped(text(&mut item.message))),
-        "error" => Some(Kind::Error(
-            item.failure
-                .take()
-                .map_or_else(String::new, |it| it.message),
-        )),
+        "error" => {
+            let said = item.failure.get("message").and_then(Value::as_str);
+            Some(Kind::Error(said.unwrap_or_default().to_owned()))
+        }
         "system_notice" => Some(Kind::Notice(text(&mut item.message))),
         // Upstream's `V2LifecycleRow`: a turn of another thread began this one, or else this is
         // the thread a fork of the agent's conversation went to.
@@ -434,7 +436,9 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
                 waiting: Waiting::default(),
             }))
         }
-        _ => None,
+        "checkpoint" | "run_interrupt_request" | "handoff" | "thread_created" => None,
+        // A card it has no screen for yet, or a kind that is newer than it.
+        _ => Some(Kind::Unshown),
     }
 }
 
