@@ -50,6 +50,10 @@ pub(super) struct Card {
     /// When it opens, or closes where it is open.
     due: Option<Millis>,
     closed: Option<Millis>,
+    /// Whether the pointer is on the row, and on the card. Which of the two is told first where
+    /// it goes from one to the other is not promised, so the wait's end looks at both.
+    over_row: bool,
+    over_card: bool,
 }
 
 impl Card {
@@ -77,6 +81,8 @@ impl Card {
         self.row = None;
         self.badge = None;
         self.due = None;
+        self.over_row = false;
+        self.over_card = false;
     }
 }
 
@@ -108,14 +114,17 @@ impl Main {
                 card.row = Some((Arc::clone(server), thread.to_owned()));
                 card.badge = None;
                 card.due = None;
+                card.over_card = false;
             } else if card.part.is_some() {
                 card.due = None;
             }
+            card.over_row = true;
             return card.aim(now);
         }
         if !card.is_row(server, thread) {
             return None;
         }
+        card.over_row = false;
         if card.part.is_some() {
             card.due = Some(now + CLOSE_AFTER);
         } else {
@@ -142,18 +151,24 @@ impl Main {
                 card.due = None;
             }
             card.badge = Some(part);
-        } else if card.badge == Some(part) && card.is_row(server, thread) {
-            card.badge = None;
-        } else {
+            return card.aim(now);
+        }
+        if card.badge != Some(part) || !card.is_row(server, thread) {
             return None;
         }
-        card.aim(now)
+        card.badge = None;
+        // The badge's card stays for the wait, so that the pointer can go into it.
+        if card.part.is_some() {
+            card.due = Some(now + CLOSE_AFTER);
+        }
+        card.due
     }
 
     /// The pointer came into the open card, which stays, or left it.
     pub fn point_thread_card(&mut self, on: bool, now: Millis) -> Option<Millis> {
         let card = &mut self.glance.card;
         card.part?;
+        card.over_card = on;
         card.due = (!on).then_some(now + CLOSE_AFTER);
         card.due
     }
@@ -168,8 +183,16 @@ impl Main {
         match card.due {
             Some(due) if due > now => (false, Some(due)),
             Some(_) if card.part.is_some() => {
-                card.close(now);
-                (true, None)
+                card.due = None;
+                if card.over_card {
+                    (false, None)
+                } else if card.over_row {
+                    let want = card.badge.unwrap_or(Part::Row);
+                    (card.part.replace(want) != Some(want), None)
+                } else {
+                    card.close(now);
+                    (true, None)
+                }
             }
             Some(_) => {
                 card.part = Some(card.badge.unwrap_or(Part::Row));

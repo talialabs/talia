@@ -674,15 +674,15 @@ fn a_row_under_a_resting_pointer_says_what_its_thread_does() {
     runtime.pointer_move(x, y);
     settle(&mut runtime);
     pass(&mut runtime, 599);
-    assert!(!labelled(&runtime, "Thread details"));
+    assert!(!labelled(&runtime, "About this thread"));
     pass(&mut runtime, 1);
-    assert!(labelled(&runtime, "Thread details"));
+    assert!(labelled(&runtime, "About this thread"));
     assert!(labelled(&runtime, "Stack of 2 pull requests"));
     // A press takes it away, and it stays away while the pointer rests there.
     runtime.click("m4/card");
     settle(&mut runtime);
     pass(&mut runtime, 700);
-    assert!(!labelled(&runtime, "Thread details"));
+    assert!(!labelled(&runtime, "About this thread"));
 }
 
 #[test]
@@ -692,21 +692,21 @@ fn the_card_of_a_badge_lists_what_it_stands_for_and_opens_it() {
     assert!(labelled(&runtime, "Pull requests"));
     let line = "#17 Trim the wick";
     assert!(labelled(&runtime, line));
-    let (x, y) = runtime
-        .find("card-pull:github.com/keeper/lamp#17")
-        .expect("its line");
+    let (x, y) = runtime.find("card-pull:keeper~lamp:17").expect("its line");
     // The way to the card crosses nothing that takes it away.
     runtime.pointer_move(x, y);
     settle(&mut runtime);
     pass(&mut runtime, 300);
-    runtime.click("card-pull:github.com/keeper/lamp#17");
+    assert!(labelled(&runtime, "Pull requests"), "the card stays");
+    runtime.click("card-pull:keeper~lamp:17");
     settle(&mut runtime);
     assert!(matches!(
         surface(&runtime),
         Some(Surface::PullRequest { number: 17, .. })
     ));
     assert_eq!(runtime.state.main().and_then(Main::thread_id), Some("m4"));
-    assert!(!labelled(&runtime, "Pull requests"));
+    // The card is gone; what is beside the thread may be headed the same.
+    assert!(!drawn(&runtime, "card-pull:keeper~lamp:17"));
 
     rest_on(&mut runtime, "m3/card/row-issue");
     assert!(labelled(&runtime, "Linked issues"));
@@ -715,7 +715,7 @@ fn the_card_of_a_badge_lists_what_it_stands_for_and_opens_it() {
 
 /// Whether an element of this path is drawn.
 fn drawn(runtime: &Runtime<App>, path: &str) -> bool {
-    { runtime.elements().into_iter() }.any(|one| one.path.ends_with(path))
+    runtime.find(path).is_some()
 }
 
 fn edit(runtime: &mut Runtime<App>, edit: &Edit) {

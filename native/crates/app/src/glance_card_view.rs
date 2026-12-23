@@ -69,7 +69,7 @@ pub(crate) fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .placement(Placement::RightStart)
         .width(320.0)
         .label(match part {
-            Part::Row => "Thread details",
+            Part::Row => "About this thread",
             Part::Pulls => "Pull requests",
             Part::Issues => "Linked issues",
         })
@@ -248,7 +248,10 @@ fn listed(look: &Look, links: &[Link], opens: Option<&Opens>) -> Option<El> {
             .child(words(look, stack_words(*size, &first.url)));
         rows.push(
             col()
-                .key(format!("stack:{}#{}", first.repository, first.number))
+                .key(plain(format!(
+                    "stack:{}:{}",
+                    first.repository, first.number
+                )))
                 .role("group")
                 .label(format!("Stack of {}", stack_words(*size, &first.url)))
                 .px(6.0)
@@ -306,6 +309,11 @@ fn state(look: &Look, state: Option<(&str, bool)>) -> (&'static Icon, Color) {
     }
 }
 
+/// A key without the signs that part the names in an element's path.
+fn plain(key: String) -> String {
+    key.replace(['/', '#'], "~")
+}
+
 /// `#12` and the words of it, pressable where the card is a badge's.
 fn entry(look: &Look, sign: (&'static Icon, Color), key: String, title: &str) -> El {
     row()
@@ -331,10 +339,7 @@ fn pull_line(look: &Look, one: &Line<'_>, opens: Option<&Opens>) -> El {
     let link = one.link;
     let snapshot = link.snapshot.as_ref();
     let sign = state(look, snapshot.map(|it| (it.state.as_str(), it.is_draft)));
-    let id = format!(
-        "card-pull:{}/{}#{}",
-        link.host, link.repository, link.number
-    );
+    let id = plain(format!("card-pull:{}:{}", link.repository, link.number));
     let line = entry(look, sign, format!("#{}", link.number), link.title());
     let Some(opens) = opens.cloned() else {
         return line.key(id);
@@ -417,7 +422,7 @@ fn issues_card(look: &Look, screen: &Main, server: &Arc<str>, it: &ThreadRow) ->
             });
         let line = entry(look, (sign, color), link.display_key.clone(), &link.title);
         let label = format!("{} {}", link.display_key, link.title);
-        let id = format!("card-row-issue:{}:{}", link.scope, link.key);
+        let id = plain(format!("card-row-issue:{}:{}", link.scope, link.key));
         let (opens, link) = (opens.clone(), link.clone());
         pressable(look, line, id, label).on_press(move |app: &mut App, tx: &mut Tx| {
             press(app, tx, &opens, |main| {

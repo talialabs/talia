@@ -100,7 +100,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         find_view::no_threads(app, look, main)
     } else {
         let lines = app.group_lines(main, &listed, Section::Active);
-        cards("threads", listed, lines, 0, dark)
+        cards("threads", listed, lines, 0, arranged(main), dark)
     };
     let shelves = (!searching).then(|| {
         col().key("shelves").px(8.0).children(
@@ -298,7 +298,15 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
 }
 
 /// `hidden`: how many the list leaves out, which a last row offers to show.
-fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -> El {
+/// `arranged`: the row layout is not the stock one, so cards differ in height.
+fn cards(
+    key: &str,
+    threads: Threads,
+    lines: Lines,
+    hidden: usize,
+    arranged: bool,
+    dark: bool,
+) -> El {
     // The shelves of those that rest have a line for each.
     let one_line = threads
         .iter()
@@ -477,6 +485,10 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                 }
             },
         );
+    // As they were where every card is as tall as the others.
+    if estimated.is_none() && !arranged {
+        return list;
+    }
     let measured = Arc::clone(&heights);
     list.virtual_row_estimates(move |app: &App, index| {
         let at = match estimated.as_ref().map(|lines| lines.get(index)) {
@@ -488,6 +500,10 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
         let card = measured.get(at).filter(|_| !one_line);
         Some(card.map_or(pitch, |it| app.card_pitch(&it.server, &it.row)))
     })
+}
+
+fn arranged(main: &Main) -> bool {
+    !main.row_layout().is_default()
 }
 
 /// A card's place in the list, where a dragged row can be let go.
@@ -635,7 +651,7 @@ fn shelf(app: &App, main: &Main, which: Shelf, threads: Threads, dark: bool) -> 
             .scroll(ScrollSpec {
                 stick_bottom: false,
             })
-            .child(cards(name, threads, lines, hidden, dark))
+            .child(cards(name, threads, lines, hidden, arranged(main), dark))
     } else {
         el()
     };
@@ -1042,11 +1058,12 @@ fn slim(look: &Look, it: Row, when: &str, marks: &Marks, field: Option<El>, layo
     } else {
         (BODY, look.muted)
     };
-    let line = row()
-        .h(SLIM)
-        .px(10.0)
+    // What the layout may hide is in one box, so that the corner keeps its place.
+    let left = row()
         .gap(10.0)
         .items_center()
+        .grow(1.0)
+        .min_w(0.0)
         .children((!layout.hides(Item::ProjectIcon)).then(|| badge(look, &thread.project)))
         .children(draft.then(|| unsent(look)))
         .child(match field {
@@ -1057,7 +1074,13 @@ fn slim(look: &Look, it: Row, when: &str, marks: &Marks, field: Option<El>, layo
                 .grow(1.0)
                 .truncate(),
         })
-        .children(glance_view::marks(look, (server, &thread.id), marks, 0).shown(layout))
+        .children(glance_view::marks(look, (server, &thread.id), marks, 0).shown(layout));
+    let line = row()
+        .h(SLIM)
+        .px(10.0)
+        .gap(10.0)
+        .items_center()
+        .child(left)
         .child(
             match slim_action(look, server, thread).filter(|_| when != DELETING && hint.is_none()) {
                 Some(button) => el()
