@@ -310,3 +310,13 @@ fn a_referenced_pull_request_is_the_web_apps_chip() {
         assert_eq!(record["kind"], "review-comment");
     }
 }
+
+/// The server counts a query in UTF-16 units and refuses one over 256, pictures' names too.
+#[test]
+fn a_query_is_cut_as_the_server_counts_it() {
+    let long = "\u{1F600}".repeat(200);
+    let units = |payload: &Value| payload["query"].as_str().map(|q| q.encode_utf16().count());
+    assert_eq!(units(&search("/srv", &long).1), Some(256));
+    let call = crate::project_setup::image_search("/srv", &long);
+    assert_eq!(units(&call.payload), Some(256));
+}

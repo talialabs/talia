@@ -87,6 +87,7 @@ mod palette_rest;
 mod pane;
 pub mod pasted;
 pub mod pdf;
+pub mod pins;
 pub mod places;
 pub mod preferences;
 mod proactive;

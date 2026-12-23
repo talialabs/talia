@@ -29,6 +29,30 @@ fn same(layout: &Layout, said: &Value, what: &str) {
     assert_eq!(layout.stored(), said["stored"], "{what}");
 }
 
+/// Whether a draft's card holds what the web app says.
+fn same_draft(layout: &Layout, case: &Value) {
+    let absent = case["absent"].as_array().expect("absent");
+    let (draft, in_corner) = layout.draft_lines(|token| {
+        let named = matches!(
+            token.item,
+            Item::ProjectIcon | Item::ProjectName | Item::Environment
+        );
+        token.item == Item::Title || (named && !absent.iter().any(|one| *one == token.key()))
+    });
+    let draft =
+        draft.map(|line| line.map(|tokens| tokens.iter().map(|one| one.key()).collect::<Vec<_>>()));
+    let what = format!("a draft of {} without {absent:?}", case["given"]);
+    assert_eq!(json!(draft), case["draft"], "{what}");
+    assert_eq!(in_corner, case["markInCorner"] == true, "{what}");
+}
+
+#[test]
+fn a_drafts_mark_is_placed_as_the_web_app_places_it() {
+    for case in recorded()["drafts"].as_array().expect("drafts") {
+        same_draft(&Layout::resolve(&case["given"]), case);
+    }
+}
+
 fn line(name: &Value) -> Line {
     let found = Line::ALL.into_iter().find(|one| name == one.wire());
     found.expect("a line")
@@ -46,6 +70,8 @@ fn rows_are_arranged_as_the_web_app_arranges_them() {
         let shown = shown
             .map(|line| line.map(|tokens| tokens.iter().map(|one| one.key()).collect::<Vec<_>>()));
         assert_eq!(json!(shown), case["shown"], "{given} without {absent:?}");
+
+        same_draft(&layout, case);
 
         let step = &case["move"];
         let key = step["key"].as_str().expect("a key");
