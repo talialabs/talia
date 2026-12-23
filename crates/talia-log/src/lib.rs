@@ -14,6 +14,7 @@ mod publish;
 mod purge;
 mod receipts;
 mod rewrite;
+mod runs;
 mod sink;
 mod subscribe;
 
@@ -41,6 +42,7 @@ struct Shared {
     lanes: Lanes,
     cancellations: Cancellations,
     settled: Settled,
+    counted_runs: runs::Counted,
 }
 
 impl Shared {
@@ -77,6 +79,7 @@ impl Log {
             lanes: Lanes::default(),
             cancellations: Cancellations::default(),
             settled: Settled::default(),
+            counted_runs: runs::Counted::default(),
         }))
     }
 
