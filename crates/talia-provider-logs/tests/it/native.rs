@@ -237,7 +237,7 @@ async fn a_disk_that_hangs_holds_up_nobody() {
     assert!(made.unwrap().success());
     let store = logs.open(Limits::default()).await;
     store.write(Stream::Native, Some("stuck"), &json!({ "id": 0 }));
-    logs.clock.advance(std::time::Duration::from_secs(1)).await;
+    logs.window().await;
     // Each of these returns, though nothing is being written.
     for id in 0..5_000 {
         store.write(Stream::Native, Some("one"), &json!({ "id": id }));

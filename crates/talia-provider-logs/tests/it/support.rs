@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use talia_prims::ManualClock;
 use talia_provider_logs::{Limits, Store};
@@ -29,6 +30,14 @@ impl Logs {
 
     pub fn file(&self, thread: &str) -> PathBuf {
         self.folder.path().join(format!("events.{thread}.log"))
+    }
+
+    /// Once the writer waits for its batch, lets the window pass. It may still
+    /// be busy with the last one, and a window that begins after the clock has
+    /// moved would never end.
+    pub async fn window(&self) {
+        until(|| self.clock.sleepers() == 1).await;
+        self.clock.advance(Duration::from_secs(1)).await;
     }
 
     pub async fn open(&self, limits: Limits) -> Store {

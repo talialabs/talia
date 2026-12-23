@@ -6,8 +6,6 @@ use talia_provider_logs::{Limits, Stream};
 
 use crate::support::{Logs, until};
 
-const SECOND: Duration = Duration::from_secs(1);
-
 fn lines(logs: &Logs, thread: &str) -> usize {
     let content = fs::read_to_string(logs.file(thread)).unwrap_or_default();
     content.lines().count()
@@ -96,13 +94,13 @@ async fn a_full_disk_costs_records_only() {
     let store = logs.open(Limits::default()).await;
     store.write(Stream::Native, Some("full"), &json!({ "id": 1 }));
     store.write(Stream::Native, Some("fine"), &json!({ "id": 1 }));
-    logs.clock.advance(SECOND).await;
+    logs.window().await;
     until(|| lines(&logs, "fine") == 1).await;
 
     // There is room again.
     fs::remove_file(logs.file("full")).unwrap();
     store.write(Stream::Native, Some("full"), &json!({ "id": 2 }));
-    logs.clock.advance(SECOND).await;
+    logs.window().await;
     until(|| lines(&logs, "full") == 1).await;
     store.close().await;
     let content = fs::read_to_string(logs.file("full")).unwrap();
@@ -124,12 +122,12 @@ async fn a_file_left_alone_for_an_interval_may_go() {
     let logs = Logs::new();
     let store = logs.open(Limits::default()).await;
     store.write(Stream::Native, Some("finished"), &json!({ "id": 1 }));
-    logs.clock.advance(SECOND).await;
+    logs.window().await;
     until(|| lines(&logs, "finished") == 1).await;
     // The first pass: the file was written since the store opened, so it stays.
     logs.clock.advance(Duration::from_secs(5 * 60)).await;
     store.write(Stream::Native, Some("active"), &json!({ "id": 1 }));
-    logs.clock.advance(SECOND).await;
+    logs.window().await;
     until(|| lines(&logs, "active") == 1).await;
 
     let large = fs::OpenOptions::new()
@@ -139,7 +137,7 @@ async fn a_file_left_alone_for_an_interval_may_go() {
     large.set_len(512 * 1024 * 1024 + 1).unwrap();
     logs.clock.advance(Duration::from_secs(5 * 60)).await;
     store.write(Stream::Native, Some("active"), &json!({ "id": 2 }));
-    logs.clock.advance(SECOND).await;
+    logs.window().await;
     until(|| !logs.file("finished").exists()).await;
 
     store.write(Stream::Native, Some("finished"), &json!({ "id": 2 }));
