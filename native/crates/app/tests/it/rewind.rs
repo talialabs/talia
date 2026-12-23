@@ -1,17 +1,18 @@
 //! Editing an earlier message and going back to it.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
-use talia_native::app::App;
+use talia_native::app::{App, Pairing, Phase, Screen};
 use talia_native::{SIZE, host_with, rewind_scenes, scenes};
 use talia_native_client::attached::File;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::rewind::{self, Failure};
 use talia_native_client::thread::{Item, Kind, Queued, ThreadView};
-use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Session, Store};
 use talia_native_testing::{Home, PROJECT, Server, call};
 
 use crate::server::{now, until};
@@ -737,49 +738,77 @@ fn go_back(runtime: &mut Runtime<App>, line: &str, button: &str) {
     });
 }
 
+/// A thread in a worktree of its own, on a real server, open in the app.
+struct Real {
+    tokio: tokio::runtime::Runtime,
+    home: Home,
+    server: Server,
+    runtime: Runtime<App>,
+    tree: PathBuf,
+}
+
+impl Real {
+    fn start() -> Self {
+        let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+        let home = Home::new();
+        let user = home.path().join("home");
+        let project = home.path().join("project");
+        let tree = home.path().join("tree");
+        git(&project, &user, &["init", "-q", "-b", "main"]);
+        std::fs::write(project.join("readme"), "here\n").expect("a file");
+        git(&project, &user, &["add", "."]);
+        git(&project, &user, &["commit", "-qm", "start"]);
+        let folder = tree.display().to_string();
+        git(
+            &project,
+            &user,
+            &["worktree", "add", "-q", "-b", "feature", &folder],
+        );
+
+        let (server, link) = tokio.block_on(async {
+            let server = Server::start(&home, 0).await;
+            let session = server.pair().await;
+            server.create_project(&home, &session).await;
+            let thread = json!({
+                "type": "thread.create", "createdBy": "user", "creationSource": "web",
+                "commandId": "command-one", "threadId": "one", "projectId": PROJECT,
+                "title": "Lamp",
+                "modelSelection": {"instanceId": "claudeAgent", "model": "claude-opus-5-5"},
+                "runtimeMode": "full-access", "interactionMode": "default",
+                "branch": "feature", "worktreePath": tree.display().to_string(),
+            });
+            call(&session, "orchestration.dispatchCommand", &thread).await;
+            let link = server.new_pairing_url(&session).await;
+            (server, link)
+        });
+        let host = host_with(Store::in_home(&user), now);
+        let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+        runtime.frame(FRAME);
+        runtime.click("link");
+        enter(&mut runtime, &link);
+        until(&mut runtime, "opening the thread", |runtime| {
+            let main = runtime.state.main();
+            main.is_some_and(|main| main.thread().is_some())
+        });
+        Self {
+            tokio,
+            home,
+            server,
+            runtime,
+            tree,
+        }
+    }
+}
+
 #[test]
 fn a_real_thread_goes_back_with_and_without_its_files() {
-    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
-    let home = Home::new();
-    let user = home.path().join("home");
-    let project = home.path().join("project");
-    let tree = home.path().join("tree");
-    git(&project, &user, &["init", "-q", "-b", "main"]);
-    std::fs::write(project.join("readme"), "here\n").expect("a file");
-    git(&project, &user, &["add", "."]);
-    git(&project, &user, &["commit", "-qm", "start"]);
-    let folder = tree.display().to_string();
-    git(
-        &project,
-        &user,
-        &["worktree", "add", "-q", "-b", "feature", &folder],
-    );
-
-    let (server, link) = tokio.block_on(async {
-        let server = Server::start(&home, 0).await;
-        let session = server.pair().await;
-        server.create_project(&home, &session).await;
-        let thread = json!({
-            "type": "thread.create", "createdBy": "user", "creationSource": "web",
-            "commandId": "command-one", "threadId": "one", "projectId": PROJECT,
-            "title": "Lamp",
-            "modelSelection": {"instanceId": "claudeAgent", "model": "claude-opus-5-5"},
-            "runtimeMode": "full-access", "interactionMode": "default",
-            "branch": "feature", "worktreePath": tree.display().to_string(),
-        });
-        call(&session, "orchestration.dispatchCommand", &thread).await;
-        let link = server.new_pairing_url(&session).await;
-        (server, link)
-    });
-    let host = host_with(Store::in_home(&user), now);
-    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
-    runtime.frame(FRAME);
-    runtime.click("link");
-    enter(&mut runtime, &link);
-    until(&mut runtime, "opening the thread", |runtime| {
-        let main = runtime.state.main();
-        main.is_some_and(|main| main.thread().is_some())
-    });
+    let Real {
+        tokio,
+        home: _home,
+        server,
+        mut runtime,
+        tree,
+    } = Real::start();
     let (first, second) = ("write first.txt", "write second.txt");
     turn(&mut runtime, first);
     turn(&mut runtime, second);
@@ -881,5 +910,148 @@ fn a_message_that_comes_back_does_not_go_into_a_queued_one_being_edited() {
         draft(&runtime),
         AGAIN,
         "it waited with the thread's own words"
+    );
+}
+
+#[test]
+fn a_rewind_cut_off_by_a_broken_connection_is_not_sent_again() {
+    let Real {
+        tokio,
+        home,
+        server,
+        mut runtime,
+        tree,
+    } = Real::start();
+    let (first, second) = ("write first.txt", "write second.txt");
+    turn(&mut runtime, first);
+    turn(&mut runtime, second);
+
+    // The server hangs, the files are asked back, and the server goes without having read it.
+    let item = message(&runtime, second);
+    runtime.click(&format!("{item}/sent/edit-from-here"));
+    runtime.frame(FRAME);
+    until(&mut runtime, "the question", |runtime| {
+        runtime.find("rewind-files").is_some()
+    });
+    server.freeze();
+    runtime.click("rewind-files");
+    for _ in 0..20 {
+        runtime.frame(FRAME);
+    }
+    let port = server.port();
+    tokio.block_on(server.kill());
+    let server = tokio.block_on(Server::start(&home, port));
+    until(&mut runtime, "the server again", |runtime| {
+        let main = main_of(runtime);
+        matches!(main.view.connection, Connection::Connected { .. }) && !main.rewinding()
+    });
+    assert_eq!(
+        main_of(&runtime).notice.as_deref(),
+        Some("The connection broke before the server answered.")
+    );
+
+    // Another turn runs through: had the command been kept, it would have gone before it.
+    let third = "write third.txt";
+    turn(&mut runtime, third);
+    assert_eq!(said(&runtime), [first, second, third]);
+    assert!(tree.join("second.txt").exists() && tree.join("third.txt").exists());
+    assert_eq!(draft(&runtime), "");
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// The same server is paired again while this screen is shown.
+fn pair_the_same_again(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        app.machines.current = Some("lighthouse".into());
+        app.add_machine();
+        let mut pairing = Pairing::default();
+        pairing.phase = Phase::Replace {
+            was: "http://127.0.0.1:2".into(),
+            session: Box::new(Session {
+                origin: "http://127.0.0.1:1".into(),
+                environment_id: "lighthouse".into(),
+                label: "Lighthouse".into(),
+                token: "token".into(),
+            }),
+            asked: 0,
+        };
+        app.screen = Screen::Pairing(Box::new(pairing));
+        app.answer_replace(true);
+    });
+    settle(runtime);
+}
+
+/// The scene, with a place of its own for what is saved.
+fn saving_scene(home: &Home) -> Runtime<App> {
+    let host = host_with(Store::in_home(&home.path().join("home")), || scenes::NOW);
+    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    rewind_scenes::shown(&mut runtime.state, false, true);
+    settle(&mut runtime);
+    runtime
+}
+
+#[test]
+fn pairing_the_same_server_again_takes_along_what_a_rewind_holds() {
+    let home = Home::new();
+    let mut runtime = saving_scene(&home);
+    rewind_second(&mut runtime);
+    pair_the_same_again(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let mut thread = rewind_scenes::thread();
+        rewound(&mut thread);
+        let mut view = main.view.clone();
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    assert_eq!(draft(&runtime), AGAIN);
+
+    // One that still gets its attachments has thrown nothing away, and says that it stopped.
+    let mut runtime = saving_scene(&home);
+    let picture = vec![stored("image", "a1", "shot.png", "image/png")];
+    carrying(&mut runtime, picture, Value::Null);
+    press(&mut runtime, "again/sent/edit-from-here");
+    press(&mut runtime, "rewind-keep");
+    pair_the_same_again(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let mut view = main.view.clone();
+        view.thread = Some(Arc::new(rewind_scenes::thread()));
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    assert!(!runtime.state.main().expect("main").rewinding());
+    assert_eq!(notice(&runtime), Some(rewind::CHANGED));
+}
+
+#[test]
+fn an_attachment_that_does_not_come_back_is_named() {
+    let mut runtime = scene("rewind");
+    press(&mut runtime, "ask/sent/edit-from-here");
+    press(&mut runtime, "rewind-keep");
+    let (number, _) = rollbacks(&runtime).pop().expect("a command");
+    answer(&mut runtime, number, Ok(json!({"sequence": 1})));
+    too_long(&mut runtime);
+    // A second try, for the later message, still gets its picture when the first succeeds.
+    let picture = vec![stored("image", "a1", "shot.png", "image/png")];
+    carrying(&mut runtime, picture, Value::Null);
+    press(&mut runtime, "again/sent/edit-from-here");
+    press(&mut runtime, "rewind-keep");
+    show(&mut runtime, |thread| {
+        let mut facts = (*thread.rewind).clone();
+        for run in &mut facts.runs {
+            "rolled_back".clone_into(&mut run.status);
+        }
+        facts.agents[0].last_run_ordinal = None;
+        thread.rewind = Arc::new(facts);
+        thread.items = Vec::new().into();
+    });
+    let first = "Why does the fog signal start a minute late?";
+    assert_eq!(draft(&runtime), format!("{first}\n\n{AGAIN}"));
+    assert_eq!(
+        notice(&runtime),
+        Some("Could not restore attachment: shot.png")
     );
 }

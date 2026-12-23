@@ -80,6 +80,32 @@ pub struct State {
     focus: bool,
 }
 
+impl State {
+    /// For the screen that takes the place of another over the same server: what was asked for and
+    /// not yet shown comes along. No answer of the old connection arrives here.
+    pub(super) fn take_over(&mut self, old: State) {
+        self.attempts = old.attempts;
+        self.errors = old.errors;
+        for (thread, mut tries) in old.pending {
+            let before = tries.len();
+            // One that still gets its attachments has thrown nothing away, and will not now.
+            tries.retain(|one| one.sent.is_some());
+            if tries.len() < before {
+                self.errors
+                    .insert(thread.clone(), rewind::CHANGED.to_owned());
+            }
+            for sent in tries.iter_mut().filter_map(|one| one.sent.as_mut()) {
+                // Unanswered for good: the thread says whether it was done.
+                sent.given_up |= !sent.accepted;
+                sent.accepted = true;
+            }
+            if !tries.is_empty() {
+                self.pending.insert(thread, tries);
+            }
+        }
+    }
+}
+
 impl Main {
     /// Whether the open thread is being rewound: nothing is sent into it meanwhile.
     #[must_use]
@@ -394,7 +420,10 @@ impl Main {
             });
         }
         let thread = thread.to_owned();
-        self.call(Call::command(command), move |main, answer| {
+        // Once only: sent again after a broken connection, it would throw away whatever has been
+        // done since, such as a turn begun in another window.
+        let once = Call::change("orchestration.dispatchCommand", command);
+        self.call(once, move |main, answer| {
             main.rewind_answered(&thread, attempt, answer);
         });
     }
@@ -457,17 +486,21 @@ impl Main {
             }
         }
         if let Some((turn, unrestored)) = done {
-            self.gone_back(&id, turn);
-            if let Some(warning) = rewind::unrestored_warning(&unrestored) {
-                self.notice = Some(warning);
+            let missing = self.gone_back(&id, turn);
+            let lost = (!missing.is_empty())
+                .then(|| format!("Could not restore attachment: {}", missing.join(", ")));
+            let kept = rewind::unrestored_warning(&unrestored);
+            let said: Vec<String> = lost.into_iter().chain(kept).collect();
+            if !said.is_empty() {
+                self.notice = Some(said.join(" "));
             }
             self.rewind.focus = true;
         }
     }
 
     /// The thread has gone back to `turn`: every message that a try wanted from after it is gone,
-    /// and comes back, once each.
-    fn gone_back(&mut self, thread: &str, turn: u32) {
+    /// and comes back, once each. Answers with the attachments that do not.
+    fn gone_back(&mut self, thread: &str, turn: u32) -> Vec<String> {
         let tries = self.rewind.pending.remove(thread).unwrap_or_default();
         let (mut gone, kept): (Vec<_>, Vec<_>) =
             tries.into_iter().partition(|one| one.turn >= turn);
@@ -484,9 +517,15 @@ impl Main {
         // Of several tries for a message, the last one that was sent has all of it.
         gone.sort_by_key(|one| (one.turn, one.sent.is_none(), u64::MAX - one.attempt));
         gone.dedup_by_key(|one| one.turn);
+        let mut missing = Vec::new();
         for one in gone {
+            // A try that was still getting them has not got them all.
+            let carried = one.message.attachments.iter().zip(&one.message.got);
+            let lacking = carried.filter(|(_, got)| got.is_none());
+            missing.extend(lacking.map(|(attachment, _)| attachment.name.clone()));
             self.give_message_back(thread, one.message);
         }
+        missing
     }
 
     fn give_message_back(&mut self, thread: &str, message: Message) {

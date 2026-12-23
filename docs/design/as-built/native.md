@@ -329,6 +329,8 @@ it worked); `app/src/app/rewind.rs` acts, `app/src/rewind_view.rs` asks.
 - An accepted command is not a done rewind. It is done when the thread shows
   it, and after 120 s the app says it has not. A try that was given up is kept
   until it fails or another does its work, so its message still comes back.
+- `checkpoint.rollback` is sent once. Kept over a broken connection it could
+  later discard a turn that another window had run meanwhile.
 - The server takes a rewind while a message is on its way, so the app does not
   offer one until the thread shows the message (by the server's sequence).
 - A turn that a notification woke counts when the target is chosen.

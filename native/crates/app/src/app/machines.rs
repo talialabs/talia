@@ -261,6 +261,7 @@ impl Main {
         self.places.take_over(old.places);
         self.threads.take_over(old.threads);
         self.issues.take_over(old.issues);
+        self.rewind.take_over(old.rewind);
         // Before anything is said here: going to a thread puts away what was said.
         if let Some(open) = open {
             self.switch(&open);
