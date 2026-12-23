@@ -6,6 +6,7 @@
 use std::collections::{HashMap, HashSet};
 
 use rune::TextEdit;
+use serde_json::Value;
 use talia_native_client::Refusal;
 use talia_native_client::client::{Call, NOT_REACHED};
 use talia_native_client::devices::tools::{self, Action, Decision, Detail};
@@ -43,15 +44,11 @@ pub enum Open {
     Filter,
 }
 
-pub struct State {
+/// What a pane's tools are, beside its device.
+pub struct Shown {
     /// The device whose tools are looked at.
-    pub shown: Option<Target>,
+    pub target: Option<Target>,
     pub reading: Reading,
-    reads: u64,
-    /// Devices something is being done to.
-    busy: HashSet<Target>,
-    /// Why the last thing done to a device did not work.
-    errors: HashMap<Target, String>,
     /// The panel of tools is open.
     pub panel: bool,
     pub menu: Option<Open>,
@@ -66,14 +63,11 @@ pub struct State {
     pub push: TextEdit,
 }
 
-impl Default for State {
+impl Default for Shown {
     fn default() -> Self {
         Self {
-            shown: None,
+            target: None,
             reading: Reading::default(),
-            reads: 0,
-            busy: HashSet::new(),
-            errors: HashMap::new(),
             panel: false,
             menu: None,
             width: 0.0,
@@ -88,35 +82,34 @@ impl Default for State {
     }
 }
 
+/// What holds for a device in whichever pane shows it.
+#[derive(Default)]
+pub struct State {
+    reads: u64,
+    /// Devices something is being done to.
+    busy: HashSet<Target>,
+    /// Why the last thing done to a device did not work.
+    errors: HashMap<Target, String>,
+}
+
 impl Main {
     /// Reads the device that has come into view; its tools start afresh.
     pub(super) fn sync_device_tools(&mut self) {
         let service = self.devices.service.as_ref();
-        let wanted = self
-            .devices
-            .live
-            .as_ref()
-            .map(|live| &live.target)
-            .filter(|target| {
-                let host = service.and_then(|service| service.host(&target.host));
-                host.is_some_and(|host| host.kind.runs_commands())
-            });
-        if self.devices_tools.shown.as_ref() == wanted {
+        let live = self.device.live.as_ref().map(|live| &live.target);
+        let wanted = live.filter(|target| {
+            let host = service.and_then(|service| service.host(&target.host));
+            host.is_some_and(|host| host.kind.runs_commands())
+        });
+        if self.device.tools.target.as_ref() == wanted {
             return;
         }
         let wanted = wanted.cloned();
-        let tools = &mut self.devices_tools;
-        tools.shown.clone_from(&wanted);
-        tools.reading = Reading::default();
-        tools.panel = false;
-        tools.menu = None;
-        tools.app = TextEdit::new("");
-        tools.permission = "camera";
-        tools.latitude = TextEdit::new("");
-        tools.longitude = TextEdit::new("");
-        tools.url = TextEdit::new("");
-        tools.launch = TextEdit::new("");
-        tools.push = TextEdit::new("");
+        self.device.tools = Shown {
+            target: wanted.clone(),
+            width: self.device.tools.width,
+            ..Shown::default()
+        };
         if let Some(target) = wanted {
             self.read_device(target);
         }
@@ -125,9 +118,9 @@ impl Main {
     fn read_device(&mut self, target: Target) {
         self.devices_tools.reads += 1;
         let number = self.devices_tools.reads;
-        self.devices_tools.reading.number = number;
+        self.device.tools.reading.number = number;
         self.call(tools::detail(&target), move |main, answer| {
-            let reading = &mut main.devices_tools.reading;
+            let reading = &mut main.device.tools.reading;
             // Another device is looked at, or something has been done to this one since.
             if reading.number != number {
                 return;
@@ -145,29 +138,29 @@ impl Main {
     /// Why the shown device could not be read, or what was last done to it failed.
     #[must_use]
     pub fn device_tools_error(&self) -> Option<&str> {
-        let tools = &self.devices_tools;
-        let target = tools.shown.as_ref()?;
-        let done = tools.errors.get(target).map(String::as_str);
+        let tools = &self.device.tools;
+        let target = tools.target.as_ref()?;
+        let done = self.devices_tools.errors.get(target).map(String::as_str);
         done.or(tools.reading.error.as_deref())
     }
 
     /// Something is being done to the shown device.
     #[must_use]
     pub fn device_tools_pending(&self) -> bool {
-        let tools = &self.devices_tools;
-        (tools.shown.as_ref()).is_some_and(|target| tools.busy.contains(target))
+        let target = self.device.tools.target.as_ref();
+        target.is_some_and(|target| self.devices_tools.busy.contains(target))
     }
 
     /// Nothing can be changed now.
     #[must_use]
     pub fn device_tools_disabled(&self) -> bool {
-        self.devices_tools.reading.detail.is_none() || self.device_tools_pending()
+        self.device.tools.reading.detail.is_none() || self.device_tools_pending()
     }
 
     /// The app in front of the shown device.
     #[must_use]
     pub fn device_front_app(&self) -> Option<&str> {
-        self.devices_tools.reading.detail.as_ref()?.app.as_deref()
+        self.device.tools.reading.detail.as_ref()?.app.as_deref()
     }
 
     /// Does one thing to the shown device.
@@ -178,7 +171,7 @@ impl Main {
     /// What is typed into a field, when it says something.
     #[must_use]
     pub fn device_line(&self, line: Line) -> Option<&str> {
-        let tools = &self.devices_tools;
+        let tools = &self.device.tools;
         let edit = match line {
             Line::Url => &tools.url,
             Line::Launch => &tools.launch,
@@ -207,7 +200,7 @@ impl Main {
     }
 
     fn device_do(&mut self, action: Action, sent: Option<Line>) {
-        let Some(target) = self.devices_tools.shown.clone() else {
+        let Some(target) = self.device.tools.target.clone() else {
             return;
         };
         if self.device_tools_disabled() {
@@ -215,28 +208,35 @@ impl Main {
         }
         self.devices_tools.busy.insert(target.clone());
         self.devices_tools.errors.remove(&target);
-        self.devices_tools.reading.error = None;
+        self.device.tools.reading.error = None;
         let call: Call = tools::action(&target, &action);
         self.call(call, move |main, answer| {
             main.devices_tools.busy.remove(&target);
-            let shown = main.devices_tools.shown.as_ref() == Some(&target);
+            let shown = main.device.tools.target.as_ref() == Some(&target);
             match answer {
-                Ok(value) => {
-                    if shown && let Some(detail) = Detail::read(&value) {
-                        // What a read still on its way says is older than this.
-                        main.devices_tools.reads += 1;
-                        main.devices_tools.reading.number = main.devices_tools.reads;
-                        main.devices_tools.reading.detail = Some(detail);
-                    }
-                    let tools = &mut main.devices_tools;
-                    match sent.filter(|_| shown) {
-                        Some(Line::Url) => tools.url = TextEdit::new(""),
-                        Some(Line::Launch) => tools.launch = TextEdit::new(""),
-                        Some(Line::Push) => tools.push = TextEdit::new(""),
-                        None => {}
-                    }
-                }
+                Ok(value) => main.device_done(&target, &value, sent.filter(|_| shown)),
                 Err(refusal) => main.device_act_failed(target, refusal, shown),
+            }
+        });
+    }
+
+    /// What the device says after something was done to it, to every pane that shows it.
+    fn device_done(&mut self, target: &Target, value: &Value, sent: Option<Line>) {
+        match sent {
+            Some(Line::Url) => self.device.tools.url = TextEdit::new(""),
+            Some(Line::Launch) => self.device.tools.launch = TextEdit::new(""),
+            Some(Line::Push) => self.device.tools.push = TextEdit::new(""),
+            None => {}
+        }
+        let Some(detail) = Detail::read(value) else {
+            return;
+        };
+        self.each_pane(|main| {
+            if main.device.tools.target.as_ref() == Some(target) {
+                // What a read still on its way says is older than this.
+                main.devices_tools.reads += 1;
+                main.device.tools.reading.number = main.devices_tools.reads;
+                main.device.tools.reading.detail = Some(detail.clone());
             }
         });
     }
@@ -271,7 +271,7 @@ impl Main {
         let Some(app) = self.device_right_app() else {
             return;
         };
-        let permission = self.devices_tools.permission;
+        let permission = self.device.tools.permission;
         self.device_act(Action::Permission {
             app,
             permission,
@@ -282,7 +282,7 @@ impl Main {
     /// The app a right would be decided for.
     #[must_use]
     pub fn device_right_app(&self) -> Option<String> {
-        let tools = &self.devices_tools;
+        let tools = &self.device.tools;
         let typed = tools.app.text.trim();
         let app = if typed.is_empty() {
             self.device_front_app()?.to_owned()
@@ -294,7 +294,7 @@ impl Main {
 
     /// Stands the device at the place typed.
     pub fn device_locate(&mut self) {
-        let tools = &self.devices_tools;
+        let tools = &self.device.tools;
         if let Some((latitude, longitude)) =
             tools::location(&tools.latitude.text, &tools.longitude.text)
         {
@@ -313,8 +313,8 @@ impl Main {
         if self.device_tools_disabled() {
             return;
         }
-        self.devices_tools.latitude = TextEdit::new(latitude.to_string());
-        self.devices_tools.longitude = TextEdit::new(longitude.to_string());
+        self.device.tools.latitude = TextEdit::new(latitude.to_string());
+        self.device.tools.longitude = TextEdit::new(longitude.to_string());
         self.device_locate();
     }
 
@@ -322,8 +322,8 @@ impl Main {
         if platform != Platform::Ios || self.device_tools_disabled() {
             return;
         }
-        self.devices_tools.latitude = TextEdit::new("");
-        self.devices_tools.longitude = TextEdit::new("");
+        self.device.tools.latitude = TextEdit::new("");
+        self.device.tools.longitude = TextEdit::new("");
         self.device_act(Action::ClearLocation);
     }
 }

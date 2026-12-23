@@ -7,24 +7,13 @@ use talia_native_client::threads::Mode;
 use crate::app::threads::{Draft, Menu, Stage};
 use crate::app::{App, Main};
 use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{composer, icons, sidebar, starts_view};
+use crate::{composer, icons, sidebar, starts_view, tabs_view};
 
 /// The widest the list of projects is.
 const PROJECTS: f32 = 440.0;
 
-pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool) -> El {
+pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool, narrow: bool) -> El {
     let look = app.look(dark);
-    let tab = row()
-        .key("tab")
-        .role("heading")
-        .h(36.0)
-        .px(10.0)
-        .gap(7.0)
-        .items_center()
-        .corners([9.0, 9.0, 0.0, 0.0])
-        .fill(look.panel)
-        .child(sidebar::badge(look, &draft.row.project))
-        .child(text("New thread").font(SMALL_MEDIUM).color(look.text));
     let above = match &draft.stage {
         Stage::Sending(words) => sending(look, words, "Starting…"),
         Stage::Asked(words) => sending(
@@ -40,14 +29,14 @@ pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool) -> El {
         .h_full()
         .pr(8.0)
         .pb(8.0)
-        .child(row().h(44.0).items_end().window_drag().child(tab))
+        .child(tabs_view::top(app, main, dark))
         .child(
             col()
                 .key("panel")
                 .role("main")
                 .grow(1.0)
                 .min_h(0.0)
-                .corners([0.0, 12.0, 12.0, 12.0])
+                .corners(tabs_view::corners(main))
                 .fill(look.panel)
                 .clip_rounded(12.0)
                 .child(
@@ -58,7 +47,7 @@ pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool) -> El {
                         .justify_end()
                         .child(above),
                 )
-                .child(composer::view(app, main, dark, true).key("writing"))
+                .child(composer::view(app, main, dark, true, narrow).key("writing"))
                 .child(strip(app, look, main, draft).key("strip"))
                 .child(col().key("below").grow(1.0)),
         )
@@ -147,7 +136,7 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.choose_project(&id);
-                    composer::focus(tx);
+                    composer::focus(main, tx);
                 }
             })
     });
@@ -163,7 +152,8 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
             stick_bottom: false,
         })
         .children(rows)
-        .children(starts_view::no_project(look, main));
+        .children(starts_view::no_project(look, main))
+        .children([starts_view::add_project(look)]);
     col().items_center().px(COLUMN_PAD).pb(16.0).child(list)
 }
 

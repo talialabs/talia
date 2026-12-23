@@ -113,8 +113,8 @@ fn the_panel_places_the_device_and_decides_rights() {
     assert!(calls(&runtime, "device.action").is_empty());
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.devices_tools.latitude = rune::TextEdit::new("59.5");
-        main.devices_tools.longitude = rune::TextEdit::new("18");
+        main.device.tools.latitude = rune::TextEdit::new("59.5");
+        main.device.tools.longitude = rune::TextEdit::new("18");
     });
     settle(&mut runtime);
     press(&mut runtime, "device-locate");
@@ -137,8 +137,8 @@ fn the_panel_places_the_device_and_decides_rights() {
     answer(&mut runtime, "device.action", detail());
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.devices_tools.app = rune::TextEdit::new(" dev.other ");
-        main.devices_tools.permission = "motion";
+        main.device.tools.app = rune::TextEdit::new(" dev.other ");
+        main.device.tools.permission = "motion";
     });
     settle(&mut runtime);
     press(&mut runtime, "device-revoke");
@@ -262,7 +262,7 @@ fn the_app_section_opens_launches_and_ends_apps() {
     assert_eq!(calls(&runtime, "device.action").len(), before);
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.devices_tools.url = rune::TextEdit::new("  lighthouse://tides ");
+        main.device.tools.url = rune::TextEdit::new("  lighthouse://tides ");
     });
     settle(&mut runtime);
     press(&mut runtime, "device-open-url");
@@ -273,7 +273,7 @@ fn the_app_section_opens_launches_and_ends_apps() {
     // What was typed stays until it is done.
     let typed = |runtime: &Runtime<App>| {
         let main = runtime.state.main().expect("the main screen");
-        main.devices_tools.url.text.clone()
+        main.device.tools.url.text.clone()
     };
     assert!(!typed(&runtime).is_empty());
     answer(&mut runtime, "device.action", detail());
@@ -327,9 +327,8 @@ fn a_push_goes_to_the_app_in_front() {
     said["foregroundApp"] = json!({"id": "dev.example.lighthouse"});
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.devices_tools.reading.detail =
-            talia_native_client::devices::tools::Detail::read(&said);
-        main.devices_tools.push = rune::TextEdit::new("Fog rising");
+        main.device.tools.reading.detail = talia_native_client::devices::tools::Detail::read(&said);
+        main.device.tools.push = rune::TextEdit::new("Fog rising");
     });
     settle(&mut runtime);
     // It is the last part of the panel.

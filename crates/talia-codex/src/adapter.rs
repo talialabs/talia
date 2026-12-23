@@ -11,6 +11,7 @@ use talia_provider::{
     AdapterError, OpenAdapterSession, OpenSession, ProviderAdapter, SelectionTransition,
 };
 
+use crate::helper::Helper;
 use crate::host::{Host, StoppedCommands};
 use crate::session;
 use crate::settings::{Instance, NOT_YET, parse_instance};
@@ -136,6 +137,7 @@ impl DriverFactory for CodexFactory {
     ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
         Ok(Some(Arc::new(Status {
             ran: RwLock::default(),
+            helper: Helper::new(Arc::clone(&self.host.env.clock)),
             host: self.host.clone(),
             id: instance.clone(),
             instance: self.instance(instance, config)?,

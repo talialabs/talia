@@ -4,6 +4,7 @@
 pub mod input;
 pub mod screen;
 pub mod tools;
+mod video;
 pub mod words;
 
 use std::collections::HashMap;

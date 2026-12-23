@@ -255,8 +255,11 @@ jobs:
         working-directory: src/native
         env: # the version the app can know itself by; a build from source has none
           TALIA_RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+      # The app starts it on a computer that has no server.
+      - run: cargo build --release --locked -p talia-server --bin talia
+        working-directory: src
       - name: talia.app
-        run: native/scripts/mac-app native/target/release/talia-native out
+        run: native/scripts/mac-app native/target/release/talia-native out target/release/talia
         working-directory: src
       # mac-app puts the day of the build there. Changed, the bundle has to be signed again.
       - name: The release's version in Info.plist
@@ -294,12 +297,15 @@ jobs:
           "$program" --list-scenes >/dev/null
           "$program" --scene tools --settle --snap "$RUNNER_TEMP/picture.png"
           test -s "$RUNNER_TEMP/picture.png"
-          # And as a person opens it: with no server yet it asks for the link, and stays.
+          # And as a person opens it: with no server yet it starts its own, and stays.
           "$program" & pid=$!
           sleep 15
           kill -0 "$pid" || { wait "$pid" || true; echo "::error::the app did not stay open"; exit 1; }
           kill "$pid"
           wait "$pid" || true
+          # Killed like this the app leaves its server: the next step is to start its own.
+          record="$HOME/.talia/userdata/server-runtime.json"
+          [ ! -f "$record" ] || kill "$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["pid"])' "$record")" || true
           echo "PASS"
       # What native/scripts/sign-mac will ask of it: the hardened runtime, with no entitlement. Signed
       # for this machine only, here, to see that the app still draws and starts so.
@@ -308,6 +314,7 @@ jobs:
         run: |
           set -euo pipefail
           app="$RUNNER_TEMP/unpacked/talia-mac-app-arm64/talia.app"
+          codesign --force --options runtime --sign - "$app/Contents/MacOS/talia"
           codesign --force --options runtime --sign - "$app"
           codesign --display --verbose=2 "$app" 2>&1 | tee "$RUNNER_TEMP/signed.txt"
           grep -q 'flags=.*runtime' "$RUNNER_TEMP/signed.txt"

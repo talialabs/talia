@@ -329,7 +329,7 @@ impl Main {
         let (model, access) = self.take_changes(row.as_deref());
         let message = Outgoing {
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
-            context: self.with_thread_context(None, &text),
+            context: self.with_thread_context(self.message_context(thread, &text), &text),
             text,
             model,
             access,
@@ -456,13 +456,16 @@ impl Main {
         self.settle_side_ask(&thread);
         let asks = { self.view.shell.thread(&thread) }
             .is_some_and(|row| row.state == talia_native_client::shell::ThreadState::NeedsInput);
-        let state = &mut self.forks.side;
-        let Some(chat) = state.chats.get_mut(&thread) else {
+        let Some(chat) = self.forks.side.chats.get(&thread) else {
             return;
         };
         let view = chat.view.as_ref();
-        chat.rows = view.map_or_else(Vec::new, |view| rows(view, &self.open, asks));
-        state.revision += 1;
+        let rows = view.map_or_else(Vec::new, |view| rows(view, &self.open, asks));
+        let state = &mut self.forks.side;
+        if let Some(chat) = state.chats.get_mut(&thread) {
+            chat.rows = rows;
+            state.revision += 1;
+        }
         self.ask_side_steps(&thread);
     }
 

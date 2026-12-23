@@ -37,6 +37,7 @@ impl Home {
         for made in [&bin, &sdk.join("platform-tools"), &sdk.join("emulator")] {
             std::fs::create_dir_all(made).expect("a folder");
         }
+        std::fs::write(folder.join("video.h264"), include_bytes!("screen.h264")).expect("a video");
         let hub = folder.join("hub.py");
         std::fs::write(&hub, include_str!("devices.py")).expect("the hub");
         // The server runs the hub as `node <cli.mjs> --port <port> …`.
@@ -89,6 +90,11 @@ impl Home {
         settings["deviceOnboardingCompleted"] = json!(true);
         std::fs::write(path, talia_json::stringify(&settings)).expect("the settings");
         self
+    }
+
+    /// What the emulator's video is from now on: H.264 with access unit delimiters.
+    pub fn video(&self, stream: &[u8]) {
+        std::fs::write(self.path().join("devices/video.h264"), stream).expect("a video");
     }
 
     /// What the device hub was asked, one line each: `POST <path>`, `socket <path>`,

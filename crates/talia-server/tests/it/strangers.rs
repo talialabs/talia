@@ -15,7 +15,7 @@ use crate::server::{Home, PATIENCE, Server, command_on};
 use crate::sign_in::{http, pair, signed_in_by, ticket};
 
 /// The usual limit is not much more.
-const DESCRIPTORS: usize = 900;
+pub const DESCRIPTORS: usize = 900;
 /// The connections strangers have then, and the bodies that are waited for.
 const STRANGERS: usize = 263;
 const BODIES: usize = STRANGERS / 4;
@@ -23,7 +23,11 @@ const FLOOD: usize = 1_050;
 
 /// The server under these limits of its shell, as `ulimit` takes them.
 fn limited(home: &Home, limits: &str) -> Command {
-    let server = command_on(home, "0");
+    under(&command_on(home, "0"), limits)
+}
+
+/// `server` as [`limited`] would run it.
+pub fn under(server: &Command, limits: &str) -> Command {
     let server = server.as_std();
     let mut shell = Command::new("/bin/sh");
     shell
@@ -145,15 +149,8 @@ async fn slow_requests_of_strangers_leave_room_for_who_is_signed_in() {
     }
 }
 
-/// Strangers that hold their connections, with a request that never ends to
-/// come, and what they are told once there are too many.
-#[tokio::test]
-async fn who_is_signed_in_gets_in_beside_as_many_strangers_as_there_can_be() {
-    const DESCRIPTOR: &str = "GET /.well-known/t3/environment";
-    let home = Home::new();
-    let command = limited(&home, &format!("-n {DESCRIPTORS}"));
-    let (server, token) = signed_in_by(command).await;
-    let cookie = pair(&server, &token).await;
+/// All the connections strangers can have, and some more.
+pub async fn crowd(server: &Server) -> Vec<TcpStream> {
     let host = server.origin.strip_prefix("http://").expect("an origin");
     let mut held = Vec::new();
     for _ in 0..STRANGERS + 5 {
@@ -164,6 +161,19 @@ async fn who_is_signed_in_gets_in_beside_as_many_strangers_as_there_can_be() {
             .expect("sent");
         held.push(socket);
     }
+    held
+}
+
+/// Strangers that hold their connections, with a request that never ends to
+/// come, and what they are told once there are too many.
+#[tokio::test]
+async fn who_is_signed_in_gets_in_beside_as_many_strangers_as_there_can_be() {
+    const DESCRIPTOR: &str = "GET /.well-known/t3/environment";
+    let home = Home::new();
+    let command = limited(&home, &format!("-n {DESCRIPTORS}"));
+    let (server, token) = signed_in_by(command).await;
+    let cookie = pair(&server, &token).await;
+    let held = crowd(&server).await;
     // A file or an answer that is for everybody, too: their page has to load.
     let answer = http(&server, DESCRIPTOR, Some(&cookie), None).await;
     assert_eq!(answer.status, 200, "{}", answer.head);

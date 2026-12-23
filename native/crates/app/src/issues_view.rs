@@ -321,12 +321,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .issues
         .selected()
         .filter(|id| main.issues.opened(id).is_some());
-    let side = if main.sidebar_hidden {
-        sidebar::RAIL
-    } else {
-        sidebar::WIDTH
-    };
-    let narrow = window - side < SPLIT;
+    let narrow = window - sidebar::width(main) < SPLIT;
     let beside = selected.map(|id| {
         let key = main
             .issues
@@ -2170,6 +2165,7 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
     let locked = blocked.is_some() || opened.posting;
     let empty = main.issues.comment.text.trim().is_empty();
     let field = TextArea::new(&main.issues.comment)
+        .spellcheck(true)
         .label("Add a comment")
         .placeholder(blocked.unwrap_or("Leave a comment"))
         .width(None)

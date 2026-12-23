@@ -209,6 +209,14 @@ pub fn unpin(command: &str, thread: &str) -> Value {
     simple("thread.unpin", command, thread)
 }
 
+/// Places the thread among the active ones (`shell::order`).
+#[must_use]
+pub fn reorder_active(command: &str, thread: &str, key: &str) -> Value {
+    let mut value = simple("thread.active.reorder", command, thread);
+    value["orderKey"] = key.into();
+    value
+}
+
 /// Hides the thread until `until` (an ISO 8601 time).
 #[must_use]
 pub fn snooze(command: &str, thread: &str, until: &str) -> Value {
@@ -353,6 +361,7 @@ mod tests {
             unsettle(id, thread),
             pin(id, thread),
             unpin(id, thread),
+            reorder_active(id, thread, "0zzn"),
             snooze(id, thread, at),
             unsnooze(id, thread),
             archive(id, thread),

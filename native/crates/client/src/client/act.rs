@@ -12,20 +12,22 @@ impl Worker {
     }
 
     /// A row was opened or closed while nothing can be asked.
-    pub(super) fn want(&mut self, item: String, open: bool) {
-        if open {
-            self.details.open(item);
-        } else {
-            self.details.close(&item);
+    pub(super) fn want(&mut self, thread: Option<&str>, item: String, open: bool) {
+        if let Some(opened) = self.opened(thread) {
+            if open {
+                opened.details.open(item);
+            } else {
+                opened.details.close(&item);
+            }
         }
         self.publish_details();
     }
 
     pub(super) async fn ask_details(&mut self, link: &mut Link) -> Result<(), Ended> {
-        match &self.thread {
-            Some(thread) => self.details.ask(link, thread).await,
-            None => Ok(()),
+        for one in &mut self.threads {
+            one.details.ask(link, &one.fold).await?;
         }
+        Ok(())
     }
 
     pub(super) async fn act(&mut self, link: &mut Link, action: Action) -> Result<(), Ended> {
@@ -43,8 +45,16 @@ impl Worker {
                     link.interrupt(request).await?;
                 }
                 // Asked for first: reading the copy must not hold the answer back.
-                self.subscribe_thread(link).await?;
-                self.show_kept_thread().await;
+                self.subscribe_threads(link).await?;
+                self.show_kept_threads().await;
+                self.subscribe_vcs(link).await
+            }
+            Action::OnScreen(threads) => {
+                for request in self.watch(threads) {
+                    link.interrupt(request).await?;
+                }
+                self.subscribe_threads(link).await?;
+                self.show_kept_threads().await;
                 self.subscribe_vcs(link).await
             }
             Action::Send { thread, message } => {
@@ -106,18 +116,9 @@ impl Worker {
                 self.call(link, "terminal.close", run.close(), Origin::Other)
                     .await
             }
-            Action::Details { item, open: true } => {
-                self.details.open(item);
-                self.publish_details();
-                self.ask_details(link).await
-            }
-            Action::Details { item, open: false } => {
-                let request = self.details.close(&item);
-                self.publish_details();
-                match request {
-                    Some(request) => link.interrupt(request).await,
-                    None => Ok(()),
-                }
+            Action::Details { item, open } => self.details(link, None, item, open).await,
+            Action::DetailsOf { thread, item, open } => {
+                self.details(link, Some(&thread), item, open).await
             }
             action @ (Action::Decide { .. } | Action::Answer { .. } | Action::Dismiss { .. }) => {
                 let id = commands::id("command", random());
@@ -127,24 +128,11 @@ impl Worker {
                 }
             }
             Action::LoadOlder => {
-                let Some(thread) = &mut self.thread else {
-                    return Ok(());
-                };
-                if let Some(cursor) = thread.load_older() {
-                    let (session, pages) = (self.session.clone(), link.pages.clone());
-                    let trust = self.trust.clone();
-                    let thread = thread.id().to_owned();
-                    tokio::spawn(async move {
-                        let page = http::history(&session, &trust, &thread, &cursor).await;
-                        // The socket ended meanwhile.
-                        let _ = pages.send(Page {
-                            thread,
-                            cursor,
-                            page,
-                        });
-                    });
-                    self.publish_thread();
-                }
+                self.load_older(link, None);
+                Ok(())
+            }
+            Action::LoadOlderOf(thread) => {
+                self.load_older(link, Some(&thread));
                 Ok(())
             }
             Action::RetryNow => Ok(()),
@@ -181,7 +169,8 @@ impl Worker {
             action @ (Action::Watch { .. }
             | Action::Tell { .. }
             | Action::Unwatch { .. }
-            | Action::Screen { .. }) => {
+            | Action::Screen { .. }
+            | Action::BrowserFile { .. }) => {
                 self.watching(action);
                 Ok(())
             }
@@ -195,6 +184,51 @@ impl Worker {
                 None => Ok(()),
             },
         }
+    }
+
+    async fn details(
+        &mut self,
+        link: &mut Link,
+        thread: Option<&str>,
+        item: String,
+        open: bool,
+    ) -> Result<(), Ended> {
+        let Some(opened) = self.opened(thread) else {
+            return Ok(());
+        };
+        let request = if open {
+            opened.details.open(item);
+            None
+        } else {
+            opened.details.close(&item)
+        };
+        self.publish_details();
+        match request {
+            Some(request) => link.interrupt(request).await,
+            None => self.ask_details(link).await,
+        }
+    }
+
+    fn load_older(&mut self, link: &Link, thread: Option<&str>) {
+        let Some(opened) = self.opened(thread) else {
+            return;
+        };
+        let Some(cursor) = opened.fold.load_older() else {
+            return;
+        };
+        let thread = opened.fold.id().to_owned();
+        self.publish_thread(&thread);
+        let (session, pages) = (self.session.clone(), link.pages.clone());
+        let trust = self.trust.clone();
+        tokio::spawn(async move {
+            let page = http::history(&session, &trust, &thread, &cursor).await;
+            // The socket ended meanwhile.
+            let _ = pages.send(Page {
+                thread,
+                cursor,
+                page,
+            });
+        });
     }
 
     /// Messages and answers that the server did not confirm, back to whoever wrote them.
@@ -238,14 +272,7 @@ impl Worker {
         payload: Value,
         origin: Origin,
     ) -> Result<(), Ended> {
-        let timeout = COMMAND_TIMEOUT;
-        let call = Call {
-            method,
-            payload,
-            again: false,
-            changes: true,
-            timeout,
-        };
+        let call = Call::change(method, payload);
         self.start(link, call, origin).await
     }
 
@@ -277,34 +304,16 @@ impl Worker {
     }
 
     pub(super) fn turn_page(&mut self, page: Page) {
-        let Some(thread) = &mut self.thread else {
+        let Some(opened) = self.opened(Some(&page.thread)) else {
             return;
         };
-        if thread.id() != page.thread {
-            return;
-        }
         match page.page {
             Ok(rows) => {
-                thread.add_older(&page.cursor, rows);
+                opened.fold.add_older(&page.cursor, rows);
             }
-            Err(_) => thread.older_failed(),
+            Err(_) => opened.fold.older_failed(),
         }
-        self.publish_thread();
-    }
-
-    /// Returns the requests of the rows that were open, to be ended.
-    pub(super) fn open(&mut self, thread: Option<String>) -> Vec<RequestId> {
-        if thread.as_deref() == self.thread.as_ref().map(ThreadFold::id) {
-            return Vec::new();
-        }
-        let ends = self.details.clear();
-        if let Some(kept) = &mut self.kept {
-            kept.opened(thread.as_deref());
-        }
-        self.thread = thread.map(ThreadFold::new);
-        self.publish_thread();
-        self.publish_details();
-        ends
+        self.publish_thread(&page.thread);
     }
 
     pub(super) fn expire(&mut self) {

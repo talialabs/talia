@@ -30,6 +30,7 @@ use crate::app::settings::Page;
 use crate::app::usage::{Breakdown, Metric};
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::background_scenes;
+use crate::browser_extras_scenes;
 use crate::browser_scenes;
 use crate::code_blocks_scenes;
 use crate::devices_scenes;
@@ -56,9 +57,11 @@ use crate::subagent_scenes;
 use crate::terminal_scenes;
 use crate::thread_pulls_scenes;
 use crate::threads_scenes;
+use crate::trackers_scenes;
 use crate::turns_scenes;
 use crate::usage_scenes;
 use crate::waits_scenes;
+use crate::ways_scenes;
 use crate::workflows_scenes;
 
 /// 2026-12-21 12:00 UTC.
@@ -308,6 +311,10 @@ const FIRST: &[(&str, Scene)] = &[
         handoff_scenes::moved(app, true, "failed")
     }),
     ("linked-machines", |app| handoff_scenes::linked(app, false)),
+    ("link-machine", |app| handoff_scenes::linking(app, false)),
+    ("forget-machine-dark", |app| {
+        handoff_scenes::forgetting(app, true)
+    }),
     ("linked-machines-dark", |app| {
         handoff_scenes::linked(app, true)
     }),
@@ -322,9 +329,21 @@ const FIRST: &[(&str, Scene)] = &[
     ("pull-ready", |app| pullwork_scenes::ready(app, false)),
     ("pull-resolve", |app| pullwork_scenes::resolve(app, false)),
     ("pull-watch", |app| pullwork_scenes::watch(app, false)),
+    ("pull-preview", |app| pullwork_scenes::preview(app, false)),
+    ("pull-issues", |app| pullwork_scenes::issues(app, false)),
     ("link-pull", |app| thread_pulls_scenes::dialog(app, false)),
     ("link-pull-dark", |app| {
         thread_pulls_scenes::dialog(app, true)
+    }),
+    ("source-control", |app| trackers_scenes::page(app, false)),
+    ("source-control-dark", |app| {
+        trackers_scenes::page(app, true)
+    }),
+    ("source-control-token", |app| {
+        trackers_scenes::host(app, false)
+    }),
+    ("source-control-remove", |app| {
+        trackers_scenes::removal(app, false)
     }),
     ("limits-low", |app| settings_scenes::limits(app, false, 86)),
     ("limits-low-dark", |app| {
@@ -403,9 +422,46 @@ const FIRST: &[(&str, Scene)] = &[
     ("panel-dark", |app| panel(app, true)),
     ("terminal", |app| terminal_scenes::terminal(app, false)),
     ("terminal-dark", |app| terminal_scenes::terminal(app, true)),
+    ("terminal-link", |app| terminal_scenes::link(app, false)),
+    ("terminal-link-dark", |app| terminal_scenes::link(app, true)),
+    ("terminal-find", |app| terminal_scenes::find(app, false)),
+    ("terminal-find-dark", |app| terminal_scenes::find(app, true)),
+    ("terminal-menu", |app| terminal_scenes::menu(app, false)),
+    ("terminal-menu-dark", |app| terminal_scenes::menu(app, true)),
+    ("terminal-chat", |app| terminal_scenes::chat(app, false)),
     ("browser", |app| browser_scenes::page(app, false)),
     ("browser-dark", |app| browser_scenes::page(app, true)),
     ("browser-empty", |app| browser_scenes::empty(app, false)),
+    ("browser-files", |app| {
+        browser_extras_scenes::files(app, false)
+    }),
+    ("browser-files-dark", |app| {
+        browser_extras_scenes::files(app, true)
+    }),
+    ("browser-sign-in", |app| {
+        browser_extras_scenes::sign_in(app, false)
+    }),
+    ("browser-sign-in-dark", |app| {
+        browser_extras_scenes::sign_in(app, true)
+    }),
+    ("browser-devices", |app| {
+        browser_extras_scenes::devices(app, false)
+    }),
+    ("browser-devices-dark", |app| {
+        browser_extras_scenes::devices(app, true)
+    }),
+    ("browser-more", |app| {
+        browser_extras_scenes::more(app, false)
+    }),
+    ("browser-more-dark", |app| {
+        browser_extras_scenes::more(app, true)
+    }),
+    ("browser-file", |app| {
+        browser_extras_scenes::file(app, false)
+    }),
+    ("browser-file-dark", |app| {
+        browser_extras_scenes::file(app, true)
+    }),
     ("devices", |app| devices_scenes::list(app, false)),
     ("devices-dark", |app| devices_scenes::list(app, true)),
     ("devices-setup", |app| devices_scenes::setup(app, false)),
@@ -421,6 +477,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("device-tools-phone", |app| {
         devices_tools_scenes::phone(app, false)
     }),
+    ("device-slow", |app| devices_scenes::slow(app, false)),
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
     ("diff-split", |app| diff(app, false, diff_scenes::split)),
@@ -465,8 +522,19 @@ const FIRST: &[(&str, Scene)] = &[
             &["fold:first-words", "group:thought", "run-tests", "edit"],
         );
     }),
+    ("ways-stash", |app| ways_scenes::stash(app, false)),
+    ("ways-stash-dark", |app| ways_scenes::stash(app, true)),
+    ("ways-held", |app| ways_scenes::held(app, false)),
+    ("ways-held-dark", |app| ways_scenes::held(app, true)),
+    ("ways-suggest", |app| ways_scenes::suggestion(app, false)),
+    ("ways-suggest-dark", |app| {
+        ways_scenes::suggestion(app, true)
+    }),
     ("palette", |app| palette_scenes::open(app, false, "")),
     ("palette-dark", |app| palette_scenes::open(app, true, "")),
+    ("palette-actions", |app| {
+        palette_scenes::open(app, false, ">")
+    }),
     ("palette-search", |app| {
         palette_scenes::open(app, false, "lamp")
     }),
@@ -608,6 +676,8 @@ fn live(app: &mut App) {
         return;
     };
     app.stop_time(now);
+    // A picture starts no server.
+    app.here.config = None;
     app.resume();
     if let (Some(main), Some(thread)) = (app.main_mut(), set("TALIA_LOOKS_THREAD")) {
         main.open_thread(&thread);
@@ -639,6 +709,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
         connection: Connection::Connected { failures: 0 },
         shell: Arc::new(shell(first)),
         thread: Some(Arc::new(thread)),
+        beside: Arc::default(),
         catalog: Arc::new(catalog()),
         branches: Arc::new(("/work/lighthouse".into(), branches())),
         run: None,
@@ -1231,7 +1302,7 @@ pub(crate) fn actions(app: &mut App, dark: bool) {
     }));
 }
 
-fn streaming(app: &mut App, dark: bool) {
+pub(crate) fn streaming(app: &mut App, dark: bool) {
     let mut items = work("r1");
     items.truncate(9);
     let half = FIXED.find("        _ => Signal").unwrap_or(FIXED.len());
@@ -1499,7 +1570,7 @@ fn asks_to(request: &str, what: &str, prompt: &str, waiting: Waiting) -> Kind {
 }
 
 /// A command that waits to be let through, after two that were answered.
-fn approval(app: &mut App, dark: bool) {
+pub(crate) fn approval(app: &mut App, dark: bool) {
     let answered = |request: &str, prompt: &str, decision| {
         let waiting = Waiting {
             decision: Some(decision),
@@ -1580,7 +1651,7 @@ fn approval_of_a_change(app: &mut App) {
     }
 }
 
-fn question(app: &mut App, dark: bool) {
+pub(crate) fn question(app: &mut App, dark: bool) {
     let choice = |label: &str, description: &str| wire::Choice {
         label: label.into(),
         description: description.into(),

@@ -151,3 +151,49 @@ fn the_page_offers_them_too() {
     press(&mut runtime, "pull-resolve");
     assert!(words(&runtime).contains("conflicts with its base branch"));
 }
+
+#[test]
+fn the_dialog_says_what_its_link_names_once_the_host_answers() {
+    let mut runtime = scene("pull-preview");
+    assert!(says(
+        &runtime,
+        "Start the horn on time, Open. #63 keeper wants to merge into horn/clock"
+    ));
+    let asked = sent(&runtime, "pullRequests.detail");
+    let (_, payload) = asked.last().expect("asked");
+    assert_eq!(payload["number"], 63);
+    assert_eq!(payload["repository"], "harbour/lighthouse");
+    // Another number: the old answer is not shown for it.
+    runtime.key(rune::KeyEvent::from(rune::Key::Text("4".into())));
+    settle(&mut runtime);
+    assert!(!says(&runtime, "Start the horn on time, Open."));
+    assert!(says(&runtime, "github.com/harbour/lighthouse #634"));
+}
+
+#[test]
+fn the_tab_lists_linked_issues_above_the_pull_requests() {
+    let runtime = scene("pull-issues");
+    assert!(says(
+        &runtime,
+        "Issue #31: The horn is late after a power cut"
+    ));
+    assert!(says(&runtime, "Linked issues"));
+    assert!(says(&runtime, "Pull requests"));
+    assert!(
+        runtime
+            .find("linked-pull:github.com/harbour/lighthouse#51")
+            .is_some()
+    );
+}
+
+#[test]
+fn a_row_says_what_was_read_of_its_pull_request_since() {
+    let mut runtime = scene("pull-ready");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let links = main.live_pulls();
+        let read = links.iter().find(|link| link.number == 52).expect("#52");
+        // The row's own words are of ten o'clock and say it is ready; the read one is later.
+        assert!(read.snapshot.as_ref().is_some_and(|one| one.is_draft));
+    });
+}

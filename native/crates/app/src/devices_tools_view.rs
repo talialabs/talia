@@ -6,11 +6,14 @@ use rune_kit::{Button, ButtonVariant, Menu, MenuItem, Select, SelectOption, Text
 use talia_native_client::devices::tools::{self, Action, Decision, Named, Toggle};
 use talia_native_client::devices::{Device, HostKind, Platform, Service, Status};
 
-use crate::app::devices_tools::{Line, Open};
-use crate::app::{App, Main, Screen};
+use crate::app::devices_tools::{Line, Open, Shown};
+use crate::app::{App, Main, PaneId};
 use crate::devices_view::{sign, trigger};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::{icons, settings_page};
+
+/// A text of a pane's tools.
+type TextOf = fn(&mut Shown) -> &mut TextEdit;
 
 const PANEL: f32 = 288.0;
 /// From this width on the panel is beside the device, not over it.
@@ -19,27 +22,27 @@ const BESIDE: f32 = 700.0;
 /// The room of the device and its tools, as it was last laid out.
 pub(crate) fn measured(app: &mut App, rect: [f32; 4], _: &mut Tx) {
     if let Some(main) = app.main_mut() {
-        main.devices_tools.width = rect[2];
+        main.device.tools.width = rect[2];
     }
 }
 
 fn toggle(app: &mut App, which: Open) {
     if let Some(main) = app.main_mut() {
         main.devices.menu = None;
-        main.devices_tools.menu = (main.devices_tools.menu != Some(which)).then_some(which);
+        main.device.tools.menu = (main.device.tools.menu != Some(which)).then_some(which);
     }
 }
 
 fn close_menu(app: &mut App) {
     if let Some(main) = app.main_mut() {
-        main.devices_tools.menu = None;
+        main.device.tools.menu = None;
     }
 }
 
 /// A thing done to the device from a press.
 fn act(app: &mut App, action: Action) {
     if let Some(main) = app.main_mut() {
-        main.devices_tools.menu = None;
+        main.device.tools.menu = None;
         main.device_act(action);
     }
 }
@@ -58,7 +61,7 @@ pub(crate) fn turn(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     Menu::new("device-turn-menu")
         .label(name)
         .trigger(trigger(look, "device:rotate", name, &icons::TURN))
-        .open(main.devices_tools.menu == Some(Open::Turn))
+        .open(main.device.tools.menu == Some(Open::Turn))
         .on_toggle(|app: &mut App| toggle(app, Open::Turn))
         .on_close(close_menu)
         .item(choose("Portrait", "portrait"))
@@ -71,7 +74,7 @@ pub(crate) fn rail(look: &Look, main: &Main, kind: HostKind, layer: &mut Vec<El>
     if !kind.runs_commands() {
         return Vec::new();
     }
-    let detail = main.devices_tools.reading.detail.as_ref();
+    let detail = main.device.tools.reading.detail.as_ref();
     let disabled = main.device_tools_disabled();
     let dark = detail.and_then(|detail| detail.dark);
     let (name, picture) = if dark == Some(true) {
@@ -89,7 +92,7 @@ pub(crate) fn rail(look: &Look, main: &Main, kind: HostKind, layer: &mut Vec<El>
         move |app: &mut App, _: &mut Tx| act(app, Action::Appearance { dark: next }),
     );
     let divider = el().w(20.0).h(1.0).fill(look.line).key("device:divider");
-    let panel = main.devices_tools.panel;
+    let panel = main.device.tools.panel;
     let tools = sign(
         look,
         "device:tools",
@@ -98,8 +101,8 @@ pub(crate) fn rail(look: &Look, main: &Main, kind: HostKind, layer: &mut Vec<El>
         false,
         |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.devices_tools.menu = None;
-                main.devices_tools.panel = !main.devices_tools.panel;
+                main.device.tools.menu = None;
+                main.device.tools.panel = !main.device.tools.panel;
             }
         },
     )
@@ -110,7 +113,7 @@ pub(crate) fn rail(look: &Look, main: &Main, kind: HostKind, layer: &mut Vec<El>
 
 fn size_menu(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let name = "Device text size";
-    let detail = main.devices_tools.reading.detail.as_ref();
+    let detail = main.device.tools.reading.detail.as_ref();
     let size = detail.and_then(|detail| detail.text_size);
     if main.device_tools_disabled() || size.is_none() {
         return sign(
@@ -125,7 +128,7 @@ fn size_menu(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let mut menu = Menu::new("device-text-menu")
         .label(name)
         .trigger(trigger(look, "device:text", name, &icons::TEXT_SIZE))
-        .open(main.devices_tools.menu == Some(Open::RailSize))
+        .open(main.device.tools.menu == Some(Open::RailSize))
         .on_toggle(|app: &mut App| toggle(app, Open::RailSize))
         .on_close(close_menu);
     for &(value, label) in tools::TEXT_SIZES {
@@ -142,7 +145,7 @@ fn size_menu(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
 /// What failed, above the device while the panel is closed.
 pub(crate) fn error(look: &Look, main: &Main) -> Option<El> {
     let words = main.device_tools_error()?;
-    (!main.devices_tools.panel).then(|| failed(look, words))
+    (!main.device.tools.panel).then(|| failed(look, words))
 }
 
 fn failed(look: &Look, words: &str) -> El {
@@ -164,8 +167,8 @@ pub(crate) fn panel(
     device: &Device,
     layer: &mut Vec<El>,
 ) -> Option<El> {
-    let state = &main.devices_tools;
-    if !state.panel || state.shown.as_ref() != Some(&device.target()) {
+    let state = &main.device.tools;
+    if !state.panel || state.target.as_ref() != Some(&device.target()) {
         return None;
     }
     let ios = device.platform == Platform::Ios;
@@ -303,8 +306,8 @@ pub(crate) fn panel(
         false,
         |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.devices_tools.panel = false;
-                main.devices_tools.menu = None;
+                main.device.tools.panel = false;
+                main.device.tools.menu = None;
             }
         },
     );
@@ -402,7 +405,7 @@ fn choice(
         .on_choose(move |app: &mut App, id, _| {
             let value = list.iter().find(|one| one.0 == id).map(|one| one.0);
             if let (Some(main), Some(value)) = (app.main_mut(), value) {
-                main.devices_tools.menu = None;
+                main.device.tools.menu = None;
                 // The one that is already so is not asked for again.
                 if choice.current != Some(value) {
                     then(main, value);
@@ -420,7 +423,7 @@ fn input(
     name: &str,
     placeholder: &str,
     disabled: bool,
-    of: fn(&mut Main) -> &mut TextEdit,
+    (pane, of): (PaneId, TextOf),
 ) -> TextInput {
     TextInput::new(edit)
         .label(name)
@@ -429,10 +432,7 @@ fn input(
         .height(28.0)
         .text_style(SMALL)
         .read_only(disabled)
-        .on_edit(move |app: &mut App| match &mut app.screen {
-            Screen::Main(main) => of(main),
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
+        .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(of(&mut pane.device.tools))))
 }
 
 /// A field in the room it has, faded while it takes nothing.
@@ -447,9 +447,9 @@ fn field(
     (key, name): (&'static str, &str),
     placeholder: &str,
     disabled: bool,
-    of: fn(&mut Main) -> &mut TextEdit,
+    (pane, of): (PaneId, TextOf),
 ) -> El {
-    let field = input(edit, name, placeholder, disabled, of)
+    let field = input(edit, name, placeholder, disabled, (pane, of))
         .build(&look.kit)
         .key(key);
     held(field, disabled)
@@ -476,7 +476,7 @@ fn button(
 }
 
 fn app_section(look: &Look, main: &Main, ios: bool) -> El {
-    let state = &main.devices_tools;
+    let state = &main.device.tools;
     let disabled = main.device_tools_disabled();
     let front = main.device_front_app();
     let shown = text(front.unwrap_or("-").to_owned())
@@ -514,7 +514,7 @@ fn app_section(look: &Look, main: &Main, ios: bool) -> El {
         ("device-url", "https://… or myapp://"),
         ("device-open-url", "Open"),
         Line::Url,
-        |main| &mut main.devices_tools.url,
+        |tools| &mut tools.url,
     ));
     children.push(submit(
         look,
@@ -523,7 +523,7 @@ fn app_section(look: &Look, main: &Main, ios: bool) -> El {
         ("device-launch-id", launch),
         ("device-launch", "Launch"),
         Line::Launch,
-        |main| &mut main.devices_tools.launch,
+        |tools| &mut tools.launch,
     ));
     section(look, "App", children)
 }
@@ -532,11 +532,11 @@ fn push(look: &Look, main: &Main) -> El {
     let mut children = vec![submit(
         look,
         main,
-        &main.devices_tools.push,
+        &main.device.tools.push,
         ("device-alert", "Alert text"),
         ("device-push", "Send"),
         Line::Push,
-        |main| &mut main.devices_tools.push,
+        |tools| &mut tools.push,
     )];
     if main.device_front_app().is_none() {
         let words = text("Open an app first.").font(TINY).color(look.muted);
@@ -553,11 +553,11 @@ fn submit(
     (key, placeholder): (&'static str, &str),
     (press, words): (&'static str, &'static str),
     line: Line,
-    of: fn(&mut Main) -> &mut TextEdit,
+    of: TextOf,
 ) -> El {
     let disabled =
         main.device_tools_disabled() || (line == Line::Push && main.device_front_app().is_none());
-    let field = input(edit, placeholder, placeholder, disabled, of)
+    let field = input(edit, placeholder, placeholder, disabled, (main.pane(), of))
         .on_submit(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.device_send(line);
@@ -581,7 +581,7 @@ fn submit(
 }
 
 fn glass(look: &Look, main: &Main) -> El {
-    let detail = main.devices_tools.reading.detail.as_ref();
+    let detail = main.device.tools.reading.detail.as_ref();
     let current = detail.and_then(|detail| detail.liquid_glass);
     let disabled = main.device_tools_disabled() || current.is_none();
     let styles = tools::LIQUID_GLASS.iter().map(|&(value, words)| {
@@ -642,7 +642,7 @@ fn segment(
 }
 
 fn location(look: &Look, main: &Main, platform: Platform, layer: &mut Vec<El>) -> El {
-    let state = &main.devices_tools;
+    let state = &main.device.tools;
     let disabled = main.device_tools_disabled();
     let valid = tools::location(&state.latitude.text, &state.longitude.text).is_some();
     let fields = row()
@@ -654,7 +654,7 @@ fn location(look: &Look, main: &Main, platform: Platform, layer: &mut Vec<El>) -
             ("device-latitude", "Latitude"),
             "Latitude",
             disabled,
-            |main| &mut main.devices_tools.latitude,
+            (main.pane(), |tools| &mut tools.latitude),
         ))
         .child(field(
             look,
@@ -662,7 +662,7 @@ fn location(look: &Look, main: &Main, platform: Platform, layer: &mut Vec<El>) -
             ("device-longitude", "Longitude"),
             "Longitude",
             disabled,
-            |main| &mut main.devices_tools.longitude,
+            (main.pane(), |tools| &mut tools.longitude),
         ));
     let presets: Vec<SelectOption> = (tools::PRESETS.iter())
         .map(|one| SelectOption::new(one.0, one.0))
@@ -676,7 +676,7 @@ fn location(look: &Look, main: &Main, platform: Platform, layer: &mut Vec<El>) -
         .on_close(close_menu)
         .on_choose(|app: &mut App, name, _| {
             if let Some(main) = app.main_mut() {
-                main.devices_tools.menu = None;
+                main.device.tools.menu = None;
                 main.device_preset(name);
             }
         });
@@ -709,7 +709,7 @@ fn location(look: &Look, main: &Main, platform: Platform, layer: &mut Vec<El>) -
 }
 
 fn rights(look: &Look, main: &Main, platform: Platform, layer: &mut Vec<El>) -> El {
-    let state = &main.devices_tools;
+    let state = &main.device.tools;
     let disabled = main.device_tools_disabled();
     let front = state
         .reading
@@ -722,7 +722,7 @@ fn rights(look: &Look, main: &Main, platform: Platform, layer: &mut Vec<El>) -> 
         ("device-app", "App ID"),
         front.unwrap_or("App ID"),
         disabled,
-        |main| &mut main.devices_tools.app,
+        (main.pane(), |tools| &mut tools.app),
     );
     let kind = choice(
         look,
@@ -737,7 +737,7 @@ fn rights(look: &Look, main: &Main, platform: Platform, layer: &mut Vec<El>) -> 
             disabled,
         },
         layer,
-        |main, value| main.devices_tools.permission = value,
+        |main, value| main.device.tools.permission = value,
     );
     let none = disabled || main.device_right_app().is_none();
     let decide = |key, words, variant, decision| {

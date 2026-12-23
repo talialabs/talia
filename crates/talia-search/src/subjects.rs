@@ -3,6 +3,7 @@
 //! candidates and `subjectWithLatest`).
 
 use std::collections::HashMap;
+use std::sync::{Arc, OnceLock};
 
 use serde_json::Value;
 use talia_contracts::{
@@ -13,7 +14,8 @@ use talia_prims::DateTimeUtc;
 use talia_store::rusqlite::{Connection, params};
 
 use crate::SearchError;
-use crate::palette::thread::{Issue, Opens, Pick, PullRequest, Subject};
+use crate::palette::field::Weighted;
+use crate::palette::thread::{Issue, Opens, Pick, PullRequest, Subject, thread_fields};
 use crate::query::searchable_thread;
 use crate::read::{required, text};
 
@@ -234,7 +236,6 @@ pub(crate) fn of_opens(
 }
 
 /// A thread that title search can find.
-#[derive(Clone, Debug)]
 pub(crate) struct Candidate {
     pub(crate) thread_id: String,
     pub(crate) project_id: String,
@@ -243,9 +244,15 @@ pub(crate) struct Candidate {
     pub(crate) subject: Subject,
     created_at: String,
     created_by: Option<String>,
+    /// The subject's fields, folded as letters match them.
+    fields: OnceLock<Vec<Weighted>>,
 }
 
 impl Candidate {
+    pub(crate) fn fields(&self) -> &[Weighted] {
+        self.fields.get_or_init(|| thread_fields(&self.subject))
+    }
+
     /// The subject once the thread's messages are known: what the user last
     /// wrote, else when the thread began.
     pub(crate) fn subject_with(&self, latest: &Latest) -> Subject {
@@ -268,9 +275,9 @@ impl Candidate {
 struct Fields(std::vec::IntoIter<Value>);
 
 impl Fields {
-    fn parse(stored: Option<String>) -> Result<Self, SearchError> {
+    fn parse(stored: Option<&str>) -> Result<Self, SearchError> {
         let stored = stored.ok_or_else(|| decode("a thread payload is not JSON"))?;
-        match serde_json::from_str(&stored) {
+        match serde_json::from_str(stored) {
             Ok(Value::Array(values)) => Ok(Self(values.into_iter())),
             _ => Err(decode("a thread payload cannot be read")),
         }
@@ -347,7 +354,7 @@ fn scored(fields: &mut Fields, project_title: String) -> Result<Scored, SearchEr
 pub(crate) fn title_candidates(
     conn: &Connection,
     project_id: Option<&str>,
-) -> Result<Vec<Candidate>, SearchError> {
+) -> Result<Vec<Arc<Candidate>>, SearchError> {
     let scope = match project_id {
         Some(_) => "AND threads.project_id = ?1",
         None => "",
@@ -377,21 +384,22 @@ pub(crate) fn title_candidates(
     let mut found = Vec::new();
     while let Some(row) = rows.next()? {
         let project_title = required(row, 2)?;
-        let mut fields = Fields::parse(text(row, 1)?)?;
+        let mut fields = Fields::parse(text(row, 1)?.as_deref())?;
         let thread_id: String = fields.get()?;
         let project_id: String = fields.get()?;
         let mut scored = scored(&mut fields, project_title)?;
         let settled: Option<String> = fields.get()?;
         scored.subject.id = Some(thread_id.clone());
         scored.subject.settled = settled.as_deref() == Some("settled");
-        found.push(Candidate {
+        found.push(Arc::new(Candidate {
             thread_id,
             project_id,
             title: scored.title,
             subject: scored.subject,
             created_at: scored.created_at,
             created_by: scored.created_by,
-        });
+            fields: OnceLock::new(),
+        }));
     }
     Ok(found)
 }
@@ -424,12 +432,21 @@ fn older_settled_condition() -> String {
     )
 }
 
-/// Every older settled thread, with the caller's name for this environment.
-pub(crate) fn older_settled_candidates(
+/// What the database holds of one older settled thread, as far as search reads
+/// it.
+pub(crate) struct OlderRow {
+    pub(crate) thread_id: String,
+    pub(crate) project_id: String,
+    pub(crate) project_title: String,
+    /// The scored fields of the payload, as `json_extract` gathered them.
+    pub(crate) fields: String,
+}
+
+/// Every older settled thread.
+pub(crate) fn older_settled_rows(
     conn: &Connection,
     older: &OlderSettled,
-    environment_label: Option<&str>,
-) -> Result<Vec<Candidate>, SearchError> {
+) -> Result<Vec<OlderRow>, SearchError> {
     let mut statement = conn.prepare_cached(&format!(
         "SELECT
            threads.thread_id,
@@ -450,23 +467,35 @@ pub(crate) fn older_settled_candidates(
     let mut rows = statement.query(params![older.before, older.project_ids])?;
     let mut found = Vec::new();
     while let Some(row) = rows.next()? {
-        let thread_id = required(row, 0)?;
-        let project_title = required(row, 2)?;
-        let mut fields = Fields::parse(text(row, 1)?)?;
-        let mut scored = scored(&mut fields, project_title)?;
-        scored.subject.id = Some(thread_id.clone());
-        scored.subject.settled = true;
-        scored.subject.environment_label = environment_label.map(str::to_owned);
-        found.push(Candidate {
-            thread_id,
+        found.push(OlderRow {
+            thread_id: required(row, 0)?,
+            fields: text(row, 1)?.ok_or_else(|| decode("a thread payload is not JSON"))?,
+            project_title: required(row, 2)?,
             project_id: required(row, 3)?,
-            title: scored.title,
-            subject: scored.subject,
-            created_at: scored.created_at,
-            created_by: scored.created_by,
         });
     }
     Ok(found)
+}
+
+/// The candidate of a row, with the caller's name for this environment.
+pub(crate) fn older_settled_candidate(
+    row: &OlderRow,
+    environment_label: Option<&str>,
+) -> Result<Candidate, SearchError> {
+    let mut fields = Fields::parse(Some(row.fields.as_str()))?;
+    let mut scored = scored(&mut fields, row.project_title.clone())?;
+    scored.subject.id = Some(row.thread_id.clone());
+    scored.subject.settled = true;
+    scored.subject.environment_label = environment_label.map(str::to_owned);
+    Ok(Candidate {
+        thread_id: row.thread_id.clone(),
+        project_id: row.project_id.clone(),
+        title: scored.title,
+        subject: scored.subject,
+        created_at: scored.created_at,
+        created_by: scored.created_by,
+        fields: OnceLock::new(),
+    })
 }
 
 /// Those of `ids` that are older settled threads.

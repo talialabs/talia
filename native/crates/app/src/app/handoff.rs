@@ -12,7 +12,7 @@ use talia_native_client::{NOT_REACHED, Refusal, usage};
 
 use super::notices::Notice;
 use super::settings::Page;
-use super::{App, Main};
+use super::{App, Main, linking};
 
 /// Of a move under way here whose request was not answered: the server goes on finding out.
 pub(crate) const UNSURE: &str = "Not known yet whether it arrived; this machine keeps checking.";
@@ -34,6 +34,8 @@ struct Unsure {
 #[derive(Default)]
 pub struct State {
     pub dialog: Option<Dialog>,
+    /// Linking one and forgetting one.
+    pub link: linking::State,
     /// The linked machines as last listed, or why they could not be.
     pub links: Option<Result<Vec<Link>, String>>,
     /// Which question or list an answer belongs to.
@@ -41,11 +43,13 @@ pub struct State {
     /// The list of links under way.
     listed: u64,
     /// Moves this app sent that have no answer yet, by thread, with the machine's name.
-    moving: HashMap<String, String>,
+    pub(super) moving: HashMap<String, String>,
     /// Unanswered moves, by thread.
     unsure: HashMap<String, Unsure>,
     /// Whether this session may move threads, once the server has said.
     may_move: Option<bool>,
+    /// And whether it may link and forget machines.
+    pub may_link: Option<bool>,
     /// Failed moves that were closed here, by their id.
     dismissed: HashSet<String>,
     /// Waiting moves being called off, by their id.
@@ -271,6 +275,12 @@ impl Main {
         unsure.is_some_and(|one| one.id.as_ref() == open)
     }
 
+    /// Linking and forgetting are shown once the server says this session may.
+    #[must_use]
+    pub fn may_link(&self) -> bool {
+        self.handoff.may_link == Some(true)
+    }
+
     /// Asks what this session may do, on every configuration that offers links.
     pub(super) fn check_move_session(&mut self) {
         if !self.links_offered() {
@@ -284,7 +294,8 @@ impl Main {
                 let session = file
                     .ok()
                     .and_then(|file| serde_json::from_slice::<serde_json::Value>(&file.bytes).ok());
-                main.handoff.may_move = session.map(|session| handoff::may_move(&session));
+                main.handoff.may_move = session.as_ref().map(handoff::may_move);
+                main.handoff.may_link = session.as_ref().map(handoff::may_link);
             },
         );
     }
@@ -345,12 +356,12 @@ impl Main {
 
     /// Asks which machines are linked. Every time the page is shown: asking probes them.
     pub(super) fn links_opened(&mut self) {
+        self.links_left();
         if self.settings_page() != Some(Page::Links) {
             return;
         }
         self.handoff.listed += 1;
         let number = self.handoff.listed;
-        self.handoff.links = None;
         self.call(handoff::list(), move |main, answer| {
             if main.handoff.listed != number {
                 return;

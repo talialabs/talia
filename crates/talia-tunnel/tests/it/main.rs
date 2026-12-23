@@ -3,6 +3,8 @@
 //! reaches Cloudflare.
 #![allow(clippy::unwrap_used)]
 
+mod calls;
 mod connector;
 mod install;
+mod made;
 mod support;

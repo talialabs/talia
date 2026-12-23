@@ -39,7 +39,7 @@ pub fn answers(main: &mut Main, method: &str, value: Value) {
 
 fn open(main: &mut Main) {
     answers(main, "device.detail", detail());
-    main.devices_tools.panel = true;
+    main.device.tools.panel = true;
 }
 
 /// An emulator with its tools open.
@@ -78,5 +78,5 @@ pub fn phone(app: &mut App, dark: bool) {
         "reduceMotion": false, "increaseContrast": false, "reduceTransparency": true,
         "showBorders": false, "liquidGlass": "clear", "colorFilter": "none"});
     answers(main, "device.detail", said);
-    main.devices_tools.panel = true;
+    main.device.tools.panel = true;
 }
