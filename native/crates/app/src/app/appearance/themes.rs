@@ -65,6 +65,8 @@ pub struct Editor {
     /// The installed theme that is changed; none makes a new one.
     pub editing: Option<String>,
     pub name: TextEdit,
+    /// What narrows the colours of the advanced list.
+    pub filter: TextEdit,
     /// The appearance that was picked; until then the one on the screen.
     pub picked: Option<Mode>,
     pub advanced: bool,
@@ -100,6 +102,7 @@ impl Editor {
         let mut editor = Self {
             name: TextEdit::new(label.map_or("", |theme| theme.label.as_str())),
             editing,
+            filter: TextEdit::new(""),
             picked: None,
             // A theme not made from two colours keeps the colours it has.
             advanced: source.is_some_and(|theme| !theme.managed),
@@ -676,6 +679,14 @@ impl App {
     pub fn theme_name(&mut self) -> &mut TextEdit {
         match self.theme_editor.as_mut() {
             Some(editor) => &mut editor.name,
+            None => &mut self.nowhere,
+        }
+    }
+
+    /// The field that filters the editor's colours.
+    pub fn theme_filter(&mut self) -> &mut TextEdit {
+        match self.theme_editor.as_mut() {
+            Some(editor) => &mut editor.filter,
             None => &mut self.nowhere,
         }
     }

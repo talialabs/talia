@@ -397,6 +397,32 @@ fn a_theme_is_made_in_the_editor_from_two_colours() {
 }
 
 #[test]
+fn the_advanced_colours_are_filtered_by_name() {
+    let mut runtime = scene("appearance");
+    click(&mut runtime, "theme-new");
+    assert!(runtime.find("theme-filter").is_none());
+    click(&mut runtime, "theme-advanced-switch");
+    let shown = |runtime: &Runtime<App>, role: &str| {
+        let key = format!("theme-color-light-{role}");
+        runtime.find(&key).is_some()
+    };
+    assert!(shown(&runtime, "canvas"));
+    write(&mut runtime, "theme-filter", "SIDEBAR");
+    assert!(shown(&runtime, "sidebar"));
+    assert!(!shown(&runtime, "canvas"));
+    write(&mut runtime, "theme-filter", "nothing at all");
+    assert!(runtime.find("theme-filter-none").is_some());
+    // Escape empties the filter first, and only then closes the editor.
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("theme-editor").is_some());
+    assert!(shown(&runtime, "canvas"));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("theme-editor").is_none());
+}
+
+#[test]
 fn the_keys_of_the_theme_commands_open_the_list_and_the_editor() {
     let mut runtime = scene("appearance");
     runtime.key(chord('t', true, true));
