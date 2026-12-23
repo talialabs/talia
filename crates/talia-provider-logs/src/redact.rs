@@ -9,7 +9,7 @@ use talia_prims::js;
 
 use crate::record::bound;
 
-const REMOVED: &str = "[REDACTED]";
+pub(crate) const REMOVED: &str = "[REDACTED]";
 const HIDDEN: &str = "<redacted>";
 /// Where any value may be a secret, whatever its name: upstream's `env` and
 /// `http_headers`, and what the other agents' protocols call the same.
@@ -24,6 +24,7 @@ const SECRET_NAMES: &[&str] = &[
     "token",
     "secret",
     "passw",
+    "passphrase",
     "credential",
     "cookie",
     "authorization",
@@ -90,9 +91,44 @@ fn kept_variable(name: &str) -> bool {
 
 /// Whether the value of a variable or header of this name is a secret.
 fn secret_name(name: &str) -> bool {
-    let name = name.to_ascii_lowercase();
+    let name = name.to_ascii_lowercase().replace('-', "_");
+    let last = name.rsplit('_').next().unwrap_or_default();
     SECRET_NAMES.iter().any(|part| name.contains(part))
         || (name.contains("auth") && !name.contains("author"))
+        || ["pass", "dsn", "pat"].contains(&last)
+        // `MYSQL_PWD`, and not the shell's own two.
+        || (name.ends_with("pwd") && name != "pwd" && name != "oldpwd")
+}
+
+/// The password of `scheme://user:password@host`.
+fn url_password(value: &str) -> Option<&str> {
+    let (_, rest) = value.split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let (user, _) = authority.rsplit_once('@')?;
+    user.split_once(':').map(|(_, password)| password)
+}
+
+/// The item at `index`, should it hold what a flag for a secret takes
+/// (`--token abc`, `--token=abc`): the secret, and the item without it.
+fn flagged(items: &[Value], index: usize) -> Option<(&str, String)> {
+    let item = items.get(index)?.as_str()?;
+    let secret = |flag: &str| flag.starts_with('-') && secret_name(flag.trim_start_matches('-'));
+    if let Some((flag, value)) = item.split_once('=')
+        && secret(flag)
+    {
+        return Some((value, format!("{flag}={REMOVED}")));
+    }
+    let flag = items.get(index.checked_sub(1)?)?.as_str()?;
+    (!flag.contains('=') && !item.starts_with('-') && secret(flag))
+        .then(|| (item, REMOVED.to_owned()))
+}
+
+/// Whether a value that only a record names may be taken out of other records
+/// too. A word such as `string` would take much else with it.
+pub(crate) fn distinct(value: &str) -> bool {
+    let length = value.chars().count();
+    !value.contains(char::is_whitespace)
+        && (length >= 16 || (length >= 8 && !value.chars().all(char::is_alphabetic)))
 }
 
 fn found(value: &str, into: &mut Vec<String>) {
@@ -117,8 +153,17 @@ fn found_in(value: &Value, into: &mut Vec<String>) {
 
 /// The values of `value` that its names say are secret, so that they can be
 /// taken out where nothing says it: a tool that prints one.
-pub(crate) fn secrets(value: &Value, into: &mut Vec<String>) {
-    walk(value, 0, into);
+pub(crate) fn secrets(value: &Value) -> Vec<String> {
+    let mut found = Vec::new();
+    walk(value, 0, &mut found);
+    found
+}
+
+/// The password in an address that a variable holds, whatever its name.
+fn found_in_address(value: &Value, into: &mut Vec<String>) {
+    if let Some(password) = value.as_str().and_then(url_password) {
+        found(password, into);
+    }
 }
 
 fn walk(value: &Value, depth: usize, into: &mut Vec<String>) {
@@ -127,8 +172,16 @@ fn walk(value: &Value, depth: usize, into: &mut Vec<String>) {
     }
     match value {
         Value::String(text) if bearer(text) => found(text, into),
+        Value::String(text) => {
+            if let Some(parsed) = json_in(text) {
+                walk(&parsed, depth + 1, into);
+            }
+        }
         Value::Array(items) => {
-            for item in items {
+            for (index, item) in items.iter().enumerate() {
+                if let Some((secret, _)) = flagged(items, index) {
+                    found(secret, into);
+                }
                 walk(item, depth + 1, into);
             }
         }
@@ -136,10 +189,13 @@ fn walk(value: &Value, depth: usize, into: &mut Vec<String>) {
             // A variable as instance settings hold it.
             let marked = map.get("sensitive").and_then(Value::as_bool) == Some(true);
             let named = map.get("name").and_then(Value::as_str);
-            if let Some(value) = map.get("value")
-                && (marked || named.is_some_and(secret_name))
-            {
-                found_in(value, into);
+            if let Some(value) = map.get("value") {
+                if marked || named.is_some_and(secret_name) {
+                    found_in(value, into);
+                }
+                if named.is_some() {
+                    found_in_address(value, into);
+                }
             }
             for (key, nested) in map {
                 if sensitive(key) || named_secret(key) {
@@ -159,6 +215,7 @@ fn walk(value: &Value, depth: usize, into: &mut Vec<String>) {
                                 if secret(name) {
                                     found_in(value, into);
                                 }
+                                found_in_address(value, into);
                             }
                         }
                         Value::Array(items) => {
@@ -174,6 +231,9 @@ fn walk(value: &Value, depth: usize, into: &mut Vec<String>) {
                             for (name, value) in pairs.filter_map(|one| one.split_once('=')) {
                                 if secret_name(name) {
                                     found(value, into);
+                                }
+                                if let Some(password) = url_password(value) {
+                                    found(password, into);
                                 }
                             }
                         }
@@ -235,19 +295,25 @@ fn bearer(text: &str) -> bool {
             .is_some_and(|next| js::trim(next.encode_utf8(&mut [0; 4])).is_empty())
 }
 
-/// A string that holds JSON is taken apart, so that its names are seen too.
+/// The JSON that a string holds, so that its names are seen too.
+fn json_in(text: &str) -> Option<Value> {
+    let trimmed = js::trim(text);
+    let wrapped = |open, close| trimmed.starts_with(open) && trimmed.ends_with(close);
+    if wrapped('{', '}') || wrapped('[', ']') {
+        talia_json::from_str(trimmed).ok()
+    } else {
+        None
+    }
+}
+
 fn string(text: &str) -> Value {
     if bearer(text) {
         return REMOVED.into();
     }
-    let trimmed = js::trim(text);
-    let wrapped = |open, close| trimmed.starts_with(open) && trimmed.ends_with(close);
-    if (wrapped('{', '}') || wrapped('[', ']'))
-        && let Ok(parsed) = talia_json::from_str::<Value>(trimmed)
-    {
-        return talia_json::stringify(&redact(&bound(&parsed))).into();
+    match json_in(text) {
+        Some(parsed) => talia_json::stringify(&redact(&bound(&parsed))).into(),
+        None => text.into(),
     }
-    text.into()
 }
 
 /// `redactCodexProtocolValue`: the value without what its names say is secret:
@@ -257,7 +323,14 @@ fn string(text: &str) -> Value {
 pub fn redact(value: &Value) -> Value {
     match value {
         Value::String(text) => string(text),
-        Value::Array(items) => items.iter().map(redact).collect(),
+        Value::Array(items) => items
+            .iter()
+            .enumerate()
+            .map(|(index, item)| match flagged(items, index) {
+                Some((_, kept)) => kept.into(),
+                None => redact(item),
+            })
+            .collect(),
         Value::Object(map) => {
             let cleaned = map.iter().map(|(key, nested)| {
                 let kept = match nested {
@@ -278,6 +351,11 @@ pub fn redact(value: &Value) -> Value {
 
 /// What is cut out: the pattern, and what takes the place of a match.
 const SECRETS: &[(&str, &str)] = &[
+    // A private key in the PEM form, to its end or the end of the text.
+    (
+        r"(?s)-{5}BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-{5}.*?(?:-{5}END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-{5}|\z)",
+        HIDDEN,
+    ),
     // The way in, should a line ever quote what was printed.
     (
         r"(?i)\b(pairing ?url|connection string|token): *\S+",
@@ -293,9 +371,14 @@ const SECRETS: &[(&str, &str)] = &[
         r#"([A-Za-z][A-Za-z0-9+.-]*://)[^/\s"'\\<>]+@"#,
         "${1}<redacted>@",
     ),
-    // `SOME_API_KEY=…`, `password="…"`.
+    // `SOME_API_KEY=…`, `password="…"`, `secret_access_key = …`.
     (
-        r#"(?i)([\w-]*(?:token|secret|password|passwd|api_?key|api-key|cookie|credential)=\\?["']?)[^\s"'\\&,;<]+"#,
+        r#"(?i)([\w-]*(?:token|secret|password|passwd|passphrase|api_?key|api-key|_key|_pass|_pwd|_dsn|_pat|cookie|credential)[ \t]*=[ \t]*\\?["']?)[^\s"'\\&,;<=>][^\s"'\\&,;<]*"#,
+        "${1}<redacted>",
+    ),
+    // `password: …`, as YAML has it.
+    (
+        r#"(?i)((?:password|passwd|passphrase|secret|api_?key|api-key|_key|_pass|_pwd|credential)s?:[ \t]+["']?)[^\s"'\\<>{\[(|][^\s"'\\<,;]*"#,
         "${1}<redacted>",
     ),
     // `"apiKey":"…"`, also inside a string that holds JSON.
@@ -317,7 +400,7 @@ const SECRETS: &[(&str, &str)] = &[
     ),
     // Keys that show what they are.
     (
-        r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|xox[abposr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,})",
+        r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|xox[abposr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{10,}|npm_[A-Za-z0-9]{30,}|hf_[A-Za-z0-9]{30,})",
         HIDDEN,
     ),
     // A JSON web token.

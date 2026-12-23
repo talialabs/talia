@@ -50,6 +50,14 @@ impl Http {
     }
 }
 
+/// The log of the session, which never shows the server's password, should a
+/// tool print it.
+fn recording(password: &str) -> NativeLog {
+    let native = NativeLog::current();
+    native.environment([(&"OPENCODE_SERVER_PASSWORD".into(), &password.into())]);
+    native
+}
+
 /// A request that did not get a usable answer. It reads as the SDK's error.
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[error("{message}")]
@@ -93,7 +101,7 @@ impl Client {
             base: base.trim_end_matches('/').to_owned(),
             authorization,
             directory: directory.to_owned(),
-            native: NativeLog::current(),
+            native: recording(password),
         }
     }
 
@@ -340,5 +348,33 @@ mod tests {
         assert_eq!(parse_block(&ping), None);
         assert_eq!(take_block(&mut buffer), None);
         assert_eq!(buffer, b"data: 2");
+    }
+}
+
+#[cfg(test)]
+mod recording_tests {
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+
+    #[derive(Default)]
+    struct Hidden(Mutex<Vec<Value>>);
+
+    impl talia_provider::SessionLog for Hidden {
+        fn frame(&self, _: &str, _: bool, _: bool, _: Value) {}
+
+        fn hide(&self, value: &Value) {
+            self.0.lock().unwrap().push(value.clone());
+        }
+    }
+
+    #[tokio::test]
+    async fn the_servers_password_is_named_to_the_log() {
+        let hidden = Arc::new(Hidden::default());
+        let log = NativeLog::new(hidden.clone());
+        let opening = async { Client::new(Http::default(), "http://127.0.0.1:1", "made-up", "/") };
+        log.during(opening).await;
+        let named = serde_json::json!({ "env": { "OPENCODE_SERVER_PASSWORD": "made-up" } });
+        assert_eq!(*hidden.0.lock().unwrap(), [named]);
     }
 }

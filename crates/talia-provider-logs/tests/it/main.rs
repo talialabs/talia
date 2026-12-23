@@ -3,6 +3,7 @@
 #![allow(clippy::unwrap_used, reason = "test helpers")]
 
 mod native;
+mod secrets;
 mod store;
 mod support;
 mod upstream;

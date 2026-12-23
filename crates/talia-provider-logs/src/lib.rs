@@ -9,6 +9,7 @@
 //! that fails, a full disk among them, is a warning and nothing more.
 
 mod feature;
+mod known;
 mod native;
 mod record;
 mod redact;

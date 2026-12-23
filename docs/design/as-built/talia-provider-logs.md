@@ -15,11 +15,21 @@ and ten older files each, 512 MB and 14 days in all.
 - `NTIVE` records are `{provider, protocol, kind, providerSessionId, event: {direction, stage, payload}}`. Codex's go
   to the thread upstream's router says (`CodexThreads`).
 - `ORCH` records are the server's committed events of the thread, without `message.updated` and `node.updated`.
-- Secrets, before anything is written: Codex's rules of upstream for every agent; the patterns of talia's own log; and
-  every value that a name has marked as secret (the server's environment, an instance's settings, any record's keys,
-  headers and variables) wherever it turns up again. A record that cannot be redacted is dropped, said once.
-- Files 0600, the folder 0700. A record is made where it is recorded and waits in a batch of 2 MB at most for the one
-  task that writes; what does not fit is dropped and counted. A start and a stop wait 5 s at most for a disk.
+- Secrets, before anything is written: known values first, then Codex's rules of upstream for every agent and the
+  patterns of talia's own log (both take `args` after a flag such as `--token`), then known values again. A record that
+  cannot be redacted is dropped, said once. OpenCode's list of providers loses each provider's `key`, and Codex's
+  answers to a question marked `isSecret` are taken out, in the frame and in the server's event.
+- Which values are known (`known.rs`), so that they are taken out wherever they turn up:
+  - From the environment (the server's and each agent's process) and the settings, and keys and answers that are secret
+    for certain: at least 6 characters and not all digits. They are never forgotten.
+  - From a record, because a name in it says secret: only one without white space that is 16 characters or longer, or 8
+    or longer with something other than letters. So `{"password":"string"}` does not take "string" from every thread.
+    One record adds 64 at most, 2000 are kept, the oldest go.
+  - A value is replaced in strings, as it is and as JSON escapes it once or twice. Keys are never replaced.
+- Files 0600, older ones too, the folder 0700. A record is made where it is recorded and waits in a batch of 2 MB at
+  most for the one task that writes; what does not fit is dropped and counted. A start and a stop wait 5 s at most for a
+  disk. Until the store is open records are not kept, but what they and the settings name is; the server's events are
+  followed from the start, also after the follower fell behind.
 
 ## Differences from upstream
 
@@ -31,7 +41,9 @@ and ten older files each, 512 MB and 14 days in all.
 
 - A secret that no name ever marked and that has no shape of one is written, as any other text.
 - One that an agent splits, encodes or cuts short is not recognised.
-- History imports and the probes of the provider list are not recorded.
+- History imports, the probes of the provider list and Pi's runs that write a title or another text are not recorded.
+- A secret from a record that the rule above does not take (a short word, a passphrase with spaces) is taken out where
+  it is named, and not where it is only repeated.
 - Storage cleanup does not remove the logs of deleted threads before their 14 days (`storageCleanup.ts`
   `deletedThreadProviderLogs`).
 - An OpenCode server that the user runs for several sessions sends each of them the events of all, and each thread's

@@ -176,7 +176,7 @@ async fn a_named_secret_is_taken_out_where_nothing_names_it() {
     );
     let printed = "s3cr3t-header s3cr3t-spawned s3cr3t-dotted kept-accept kept-home s3cr3t-marked s3cr3t-password s3cr3t-bearer s3cr3t-\"quoted\" \
         s3cr3t-dropped kept-author";
-    log.received("acp.json-rpc", &json!({"output": printed, printed: 1}));
+    log.received("acp.json-rpc", &json!({"output": printed}));
     let store = sink.store().unwrap();
     store.write(
         Stream::Orchestration,

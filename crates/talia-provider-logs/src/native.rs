@@ -9,24 +9,44 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use serde_json::{Value, json};
 use talia_provider::{NativeSink, SessionLog};
 
+use crate::known::{Heard, Known};
 use crate::record::Stream;
+use crate::redact::REMOVED;
 use crate::store::Store;
 
+const OPENCODE: &str = "opencode.http";
 /// The protocol whose one process serves several threads.
 pub(crate) const CODEX: &str = "codex.app-server";
 /// Under it each `thread/start` names its thread (`CODEX_THREAD_ENV_CONFIG_KEY`).
 const CODEX_THREAD: &str = "shell_environment_policy.set.T3CODE_THREAD_ID";
 
-/// The sink of the store that is put in `slot`; until then nothing is kept.
+/// The sink of the store that is put in `slot`; until then no record is kept,
+/// and what is secret is remembered for it.
 #[derive(Clone, Default)]
 pub struct Sink {
     slot: Arc<OnceLock<Store>>,
+    early: Arc<Mutex<Known>>,
 }
 
 impl Sink {
     /// From now on records go to `store`. Only the first one counts.
     pub fn attach(&self, store: Store) {
-        let _ = self.slot.set(store);
+        // Held until the store is there, so that nothing falls between.
+        let mut early = self.early.lock().unwrap_or_else(PoisonError::into_inner);
+        if self.slot.get().is_none() {
+            store.adopt(std::mem::take(&mut early));
+            let _ = self.slot.set(store);
+        }
+    }
+
+    /// Whether `heard` was kept for a store that is not there yet.
+    fn keep_early(&self, heard: impl FnOnce() -> Heard) -> bool {
+        let mut early = self.early.lock().unwrap_or_else(PoisonError::into_inner);
+        let early_still = self.slot.get().is_none();
+        if early_still {
+            early.add(heard());
+        }
+        early_still
     }
 
     #[must_use]
@@ -47,7 +67,9 @@ impl NativeSink for Sink {
     }
 
     fn hide(&self, settings: &Value) {
-        if let Some(store) = self.store() {
+        if !self.keep_early(|| Heard::given(settings))
+            && let Some(store) = self.store()
+        {
             store.hide(settings);
         }
     }
@@ -62,7 +84,16 @@ struct Session {
 }
 
 impl SessionLog for Session {
-    fn frame(&self, protocol: &str, outgoing: bool, decoded: bool, payload: Value) {
+    fn frame(&self, protocol: &str, outgoing: bool, decoded: bool, mut payload: Value) {
+        if protocol == OPENCODE {
+            let keys = provider_keys(&mut payload);
+            if !keys.is_empty() {
+                self.sink.hide(&keys.into());
+            }
+        }
+        if self.sink.keep_early(|| Heard::record(&payload)) {
+            return;
+        }
         let Some(store) = self.sink.store() else {
             return;
         };
@@ -92,6 +123,36 @@ impl SessionLog for Session {
     fn hide(&self, value: &Value) {
         self.sink.hide(value);
     }
+}
+
+/// Takes the `key` of each provider out of OpenCode's list of them, and says
+/// what they were, as variables that are marked secret.
+fn provider_keys(record: &mut Value) -> Vec<Value> {
+    fn take(value: &mut Value, into: &mut Vec<Value>) {
+        match value {
+            Value::Array(items) => items.iter_mut().for_each(|item| take(item, into)),
+            Value::Object(map) => {
+                for (name, nested) in map {
+                    if name == "key" && nested.is_string() {
+                        let key = std::mem::replace(nested, REMOVED.into());
+                        into.push(json!({ "value": key, "sensitive": true }));
+                    } else {
+                        take(nested, into);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let listed = record["path"].as_str().is_some_and(|path| {
+        let path = path.split('?').next().unwrap_or_default();
+        path.ends_with("/provider") || path.ends_with("/providers")
+    });
+    let mut keys = Vec::new();
+    if listed && let Some(body) = record.get_mut("body") {
+        take(body, &mut keys);
+    }
+    keys
 }
 
 /// The deltas of the agents upstream keeps no native log of, which its rules
