@@ -1,4 +1,5 @@
 mod agent_folders;
+mod auto_pull;
 mod branch_sync;
 mod cleanup;
 mod cleanup_folders;
@@ -8,6 +9,7 @@ mod guard;
 mod handoff;
 mod losses;
 mod neighbours;
+mod repositories;
 mod restore;
 mod scan;
 mod task_launches;

@@ -14,6 +14,10 @@ leaves no `agy` that serves. A Codex instance with `setupMode: managed` uses a
 `codex` of the person's own that serves, and otherwise the server's own download.
 Only what the server downloaded can be removed.
 
+The one-click update of a provider's card (`server.updateProvider`) replaces the
+server's own Antigravity and Codex through `AgentDownloads`, which `service.rs`
+provides: it installs as the setup page does and tells each step.
+
 The server's own Antigravity runtime, in
 `<base>/tools/antigravity-acp/<platform>-<arch>/`, laid out as upstream's, so that
 `versions/` and `active.json` of an imported home are read as they are.
@@ -75,16 +79,13 @@ the pinned one.
 
 ## What is missing
 
-- `server.updateProvider` replaces Antigravity's download through
-  `AgentDownloads`, but does not install the server's own Codex, so that one's
-  update notice says `canUpdate: false` and points at the setup page's update,
-  which works. Upstream says `true` and runs the same install for both.
 - Upstream's installation gate is not built.
 - The real Codex download has never been tried, and no real Codex has been
   installed by talia.
 - Upstream does not offer a release that its model manifest has withdrawn.
-- Upstream looks for a newer release as the driver starts and when the settings
-  change. Here it is looked for when somebody watches the installation.
+- Upstream looks for a newer Codex with each check of a kept account. Here it is
+  looked for when the list asks what an update would bring, which follows each
+  check, and when somebody watches the installation; at most hourly, as upstream.
 - macOS: the download has not been tried against Google, nor anywhere against
   Google's real server.
 

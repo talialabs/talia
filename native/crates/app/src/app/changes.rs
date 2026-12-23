@@ -15,6 +15,8 @@ use super::right::Surface;
 
 /// Patches asked for at a time.
 const AT_ONCE: usize = 4;
+/// About how often the view is drawn while the patches of many files come in.
+const BATCHES: usize = 16;
 
 /// Which changes are shown.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -97,10 +99,14 @@ pub struct File {
     pub open: bool,
     /// Why its patch is not there.
     pub failed: Option<String>,
+    /// Its patch is only the start of it.
+    pub cut: bool,
     patch: Option<FileDiff>,
     /// The patch is of before the files changed again.
     stale: bool,
     asked: bool,
+    /// The view has been given the patch.
+    drawn: bool,
 }
 
 impl File {
@@ -112,6 +118,8 @@ impl File {
             patch: None,
             stale: false,
             asked: false,
+            cut: false,
+            drawn: false,
         }
     }
 
@@ -119,6 +127,12 @@ impl File {
     #[must_use]
     pub fn patch(&self) -> Option<&FileDiff> {
         self.patch.as_ref()
+    }
+
+    /// Its patch, once the view has it too.
+    #[must_use]
+    pub fn drawn_patch(&self) -> Option<&FileDiff> {
+        self.patch.as_ref().filter(|_| self.drawn)
     }
 }
 
@@ -130,6 +144,8 @@ struct Shown {
     phase: Phase,
     preview: Preview,
     files: Vec<File>,
+    /// The list is asked for and not answered.
+    asking: bool,
 }
 
 #[derive(Default)]
@@ -156,6 +172,8 @@ pub struct State {
     numbers: u64,
     /// What the view draws the files from.
     pub diff: DiffState,
+    /// Patches that have been read since the view was last given them.
+    undrawn: usize,
     /// The base chosen for a thread's branch; none for the one git finds.
     bases: HashMap<String, String>,
     /// What is typed in the list of bases.
@@ -405,6 +423,16 @@ impl Main {
         Some(&self.changes.shown.as_ref()?.phase)
     }
 
+    /// Whether nothing more is on its way: the list is there, and the patch of every open file.
+    #[must_use]
+    pub fn diff_is_settled(&self) -> bool {
+        let shown = self.changes.shown.as_ref();
+        let waits = |file: &File| {
+            file.open && file.failed.is_none() && (file.stale || file.patch.is_none())
+        };
+        shown.is_none_or(|shown| !shown.asking && !shown.files.iter().any(waits))
+    }
+
     #[must_use]
     pub fn diff_files(&self) -> &[File] {
         let shown = self.changes.shown.as_ref();
@@ -635,6 +663,7 @@ impl Main {
             phase,
             preview,
             files,
+            asking: call.is_some(),
         });
         self.draw_diff();
         let Some(call) = call else { return };
@@ -645,9 +674,14 @@ impl Main {
             if shown.number != number {
                 return;
             }
+            shown.asking = false;
             let read = answer.map_err(|refusal| refusal.text).and_then(|answer| {
                 let read = match what {
-                    What::Turn(_) => changes::read_turn(&answer).map(of_patch),
+                    What::Turn(_) => changes::read_turn(&answer).map(|(patch, cut)| {
+                        let (mut preview, files) = of_patch(patch);
+                        preview.truncated = cut;
+                        (preview, files)
+                    }),
                     What::Checkout(against) => {
                         changes::read_preview(&answer, against).map(|preview| {
                             let files = listed(&preview, &shown.files);
@@ -687,12 +721,30 @@ impl Main {
         let drawn = drawn.collect();
         let open: Vec<bool> = files.iter().map(|file| file.open).collect();
         let (split, wrap) = (self.changes.split, !self.changes.unwrapped);
+        if let Some(shown) = &mut self.changes.shown {
+            for file in &mut shown.files {
+                file.drawn = file.patch.is_some();
+            }
+        }
+        self.changes.undrawn = 0;
         let diff = &mut self.changes.diff;
         diff.set_files(drawn);
         diff.set_mode(mode(split));
         diff.set_wrap(wrap);
         for (index, open) in open.into_iter().enumerate() {
             diff.set_collapsed(index, !open);
+        }
+    }
+
+    /// Gives the view a patch that has just been read, or waits for more of them: a draw copies
+    /// and lays out all there is, so of many open files the patches are drawn a batch at a time.
+    fn draw_batch(&mut self) {
+        self.changes.undrawn += 1;
+        let open = { self.diff_files().iter() }
+            .filter(|file| file.open)
+            .count();
+        if self.diff_is_settled() || self.changes.undrawn >= (open / BATCHES).max(1) {
+            self.draw_diff();
         }
     }
 
@@ -742,6 +794,7 @@ impl Main {
                     Ok(answer) => {
                         let patch = changes::read_file(&answer, against).map(rune_kit::diff::parse);
                         file.patch = patch.and_then(|patch| patch.into_iter().next());
+                        file.cut = changes::file_is_cut(&answer, against);
                         // Nothing in the patch: the file is as it was by now.
                         if file.patch.is_none() {
                             let path = file.entry.path.clone();
@@ -750,8 +803,8 @@ impl Main {
                     }
                     Err(refusal) => file.failed = Some(refusal.text),
                 }
-                main.draw_diff();
                 main.ask_patches();
+                main.draw_batch();
             });
         }
     }
