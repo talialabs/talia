@@ -858,9 +858,6 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   with what is still on its way; an own model is part of the instance's entry.
   Not built: an own model's name and options (the web app's pencil), moving a
   legacy browser's favourites into the settings.
-- Not built here: models for titles, install and update, the ACP Registry,
-  choosing a secret provider (a reference is shown and kept), per-project
-  overrides.
 - A Codex the server installs (`config.setupMode` `managed`, `client/src/codex_setup.rs`, compared with the web
   app's code; `app/codex_setup.rs`, `codex_setup_view.rs`). Its "ChatGPT account" card installs before it signs in,
   shows the download, cancels it, offers "Update Codex" and "Use existing CLI"; "Runtime" shows the three paths the
@@ -868,6 +865,23 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   As in the web app, an instance on the existing CLI has no switch back: an account is added instead.
   Not built: installing the CLI for the existing way (`ProviderSetupSection`, `provider.install` for other drivers),
   and hiding the buttons from a session without `providers:manage` (the server refuses it).
+- "Text generators" under the providers: add and edit in two steps (check the
+  service's model list, then pick it for titles, commit messages or voice
+  cleanup and test it), switch, remove after a question, list and refresh the
+  models (`client/src/text_generators.rs`, compared with the web app's code;
+  `app/text_generators.rs`, `text_generators_view.rs`). Unlike the web app, the
+  second step opens only once the server has saved the generator, a form that is
+  cancelled during the check saves nothing, and a sent key leaves its field.
+  The model pickers there are plain lists by provider, without the model
+  picker's favourites and search. A key read from a secret provider is kept but
+  cannot be chosen.
+- "Or choose from ACP Registry" in "Add provider": search, have the server
+  prepare the picked agent, add it under its name and open its sign-in on its
+  card (`client/src/acp_registry.rs`, compared with the web app's code;
+  `app/acp_registry.rs`, `acp_registry_view.rs`). The web app's sign-in is a
+  step of the dialog instead. Not built: "Enter manually", "Local ACP command",
+  the agents' icons and their sessions on the card.
+- Not built here: install and update, per-project overrides.
 
 ## Keys, notifications, "looked at"
 

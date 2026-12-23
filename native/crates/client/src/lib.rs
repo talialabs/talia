@@ -9,6 +9,7 @@
 //! - [`client`] runs all of that on a thread of its own and publishes the newest [`View`]s.
 
 pub mod access;
+pub mod acp_registry;
 pub mod activity;
 pub mod alerts;
 pub mod appearance;
@@ -110,6 +111,7 @@ pub mod store;
 pub mod tabs;
 mod term;
 pub mod terminal;
+pub mod text_generators;
 pub mod thread;
 pub mod thread_groups;
 pub mod thread_menu;

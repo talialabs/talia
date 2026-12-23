@@ -3,6 +3,7 @@
 //! and [`poll`] takes what it has published.
 
 pub mod access;
+pub mod acp_registry;
 pub mod activity;
 pub mod alerts;
 pub mod appearance;
@@ -90,6 +91,7 @@ pub mod sign_in;
 pub mod starts;
 pub mod tabs;
 pub mod terminal;
+pub mod text_generators;
 pub mod thread_groups;
 pub mod thread_menu;
 pub mod thread_pulls;
@@ -355,6 +357,7 @@ pub struct Main {
     pub pullwork: pullwork::State,
     pub preferences: preferences::State,
     pub providers: providers::State,
+    pub generators: text_generators::State,
     pub project_setup: project_setup::State,
     pub forges: forges::State,
     pub access: access::State,
@@ -1016,6 +1019,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.file_pictures_arrived();
         main.each_pane(|main| changed |= main.answer_pictures_arrived());
         changed |= main.issues_tick(now);
+        changed |= main.registry_tick(now);
         changed |= main.pulls_tick(now);
         changed |= main.tick_git(now);
         changed |= main.access_tick(now);
@@ -1150,6 +1154,7 @@ impl Main {
             pullwork: pullwork::State::default(),
             preferences: preferences::State::default(),
             providers: providers::State::default(),
+            generators: text_generators::State::default(),
             project_setup: project_setup::State::default(),
             forges: forges::State::default(),
             access: access::State::default(),

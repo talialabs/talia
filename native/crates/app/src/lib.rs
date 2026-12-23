@@ -17,6 +17,7 @@ use talia_native_client::{Store, Wake};
 
 mod access_scenes;
 mod access_view;
+mod acp_registry_view;
 pub mod actions;
 pub mod actions_scenes;
 pub mod add_project;
@@ -193,6 +194,7 @@ mod tabs_scenes;
 mod tabs_view;
 pub mod terminal_scenes;
 pub mod terminal_view;
+mod text_generators_view;
 pub mod thread;
 mod thread_groups_scenes;
 mod thread_groups_view;

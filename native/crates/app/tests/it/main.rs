@@ -6,6 +6,7 @@ use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
 
 mod access;
+mod acp_registry;
 mod actions;
 mod activity;
 mod alerts;
@@ -91,6 +92,7 @@ mod subagent;
 mod tabs;
 mod terminal;
 mod text;
+mod text_generators;
 mod thread_groups;
 mod thread_menu;
 mod thread_pulls;
