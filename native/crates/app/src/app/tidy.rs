@@ -33,6 +33,8 @@ pub struct State {
     store: Option<Store>,
     /// Settled threads shown besides the first ten.
     settled_more: usize,
+    /// Files of another program are held over the list.
+    over: bool,
 }
 
 /// Several threads one thing was done to at once.
@@ -99,6 +101,15 @@ impl Main {
     pub(in crate::app) fn list_scope_changed(&mut self) {
         self.clear_picks();
         self.tidy.settled_more = 0;
+    }
+
+    #[must_use]
+    pub fn files_over_list(&self) -> bool {
+        self.tidy.over
+    }
+
+    pub fn hold_files_over_list(&mut self, over: bool) {
+        self.tidy.over = over;
     }
 
     pub fn show_more_settled(&mut self) {

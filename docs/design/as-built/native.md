@@ -278,6 +278,26 @@ task).
   is said), dismissing "Woke" from the clock button, the link to the settings of
   the listed times, the menu's entries for groups, moving a thread and guests.
 
+Tidying the list (row 52): `client/src/tidy.rs`, `app/src/app/tidy.rs`,
+`app/src/tidy_view.rs`.
+
+- Several threads: Ctrl or Shift and a press, Escape ends it. Their menu is the
+  web app's: unpin, snooze, settle, mark unread, regenerate titles, delete. It
+  has no pin and no archive for several there either. What fails is named by
+  title and the rest stays done. Deleting goes one thread after the other,
+  because each may ask about its worktree. The selection is recorded from the web
+  app's own store (`client/tests/upstream/tidy.mjs`).
+- The list's width is dragged, kept in `list.json` and hidden when dragged far
+  in; a double press on the edge takes the default. Settled threads come ten and
+  then 25 at a time. A project is pinned in the filter's menu
+  (`project.update`), where the server says `projectOrganization`.
+- A folder dropped on the list goes the way of `talia <folder>` (`app/outside.rs`),
+  so only a server of this machine takes it; a file says why not.
+- Missing: the filter by machine (needs the list of all servers, row 33),
+  ordering projects by hand (the web app has it only in its folder layout, which
+  is not built), the toast "Title kept", pinned projects first in the new
+  thread's project chooser. Dragging active threads into an order is row 79.
+
 Not built yet (audit rows 53 and 65, none of it started here):
 
 - The thread's menu, against `threadActionMenu.logic.ts`: the row menu

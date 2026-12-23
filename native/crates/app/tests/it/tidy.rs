@@ -1,5 +1,7 @@
 //! Tidying the thread list: selecting several, ordering by hand, undo, its width, the filter by machine.
 
+use std::path::Path;
+
 use rune::{Key, KeyEvent, Mods, PhysicalInput, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
@@ -413,4 +415,49 @@ fn a_project_is_pinned_from_the_filter() {
     assert_eq!(calls[0].payload["type"], "project.update");
     assert_eq!(calls[0].payload["projectId"], "p1");
     assert_eq!(calls[0].payload["pinned"], true);
+}
+
+/// The scene's server, made to have its data in `folder`, so that its paths are this machine's.
+fn keeps_data_in(runtime: &mut Runtime<App>, folder: &Path) {
+    std::fs::write(folder.join("environment-id"), "here").expect("written");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_config(&json!({
+        "environment": {"environmentId": "here"},
+        "keybindingsConfigPath": folder.join("keybindings.json"),
+    }));
+    settle(runtime);
+}
+
+#[test]
+fn folders_dropped_on_the_list_become_projects_one_after_the_other() {
+    let mut runtime = scene("several");
+    let data = tempfile::tempdir().expect("a folder");
+    keeps_data_in(&mut runtime, data.path());
+    let [first, second] = ["Pharos", "Quay"].map(|name| data.path().join(name));
+    std::fs::create_dir(&first).expect("made");
+    std::fs::create_dir(&second).expect("made");
+    let note = data.path().join("note.txt");
+    std::fs::write(&note, "x").expect("written");
+    let over = Some((100.0, 300.0));
+
+    runtime.drag_files(vec![first.clone()], over);
+    settle(&mut runtime);
+    assert!(runtime.find("folder-drop").is_some());
+    runtime.drag_files_leave();
+    settle(&mut runtime);
+    assert!(runtime.find("folder-drop").is_none());
+
+    runtime.drop_files(vec![first.clone(), note, second.clone()], over);
+    settle(&mut runtime);
+    assert!(runtime.find("folder-drop").is_none());
+    let refused = (
+        "Only folders can be added as projects".to_owned(),
+        "Drop files on a thread to attach them.".to_owned(),
+    );
+    assert!(toasts(&runtime).contains(&refused));
+    let added = calls(&runtime, "projects.mutate");
+    assert_eq!(added.len(), 1, "one at a time");
+    assert_eq!(added[0].payload["type"], "project.create");
+    assert_eq!(added[0].payload["workspaceRoot"], json!(first));
+    assert_eq!(added[0].payload["createWorkspaceRootIfMissing"], false);
 }

@@ -119,6 +119,9 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .children(shelves)
         .child(environments::switcher(app, main, dark).key("machines"))
         .child(pages_view::footer(look, main).key("footer"))
+        .on_drop_files(tidy_view::dropped)
+        .on_drop_hover(tidy_view::held_over)
+        .children(tidy_view::drop_cover(look, main, wide))
         .child(tidy_view::handle(wide, window))
 }
 
