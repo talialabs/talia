@@ -163,6 +163,32 @@ async fn the_server_and_its_child_are_read_while_somebody_subscribes() -> Result
     Ok(())
 }
 
+/// Upstream's sidecar looks once when it is set up, so its first reading has an
+/// average for what ran then. What started later has none yet.
+#[tokio::test]
+async fn the_first_reading_has_the_average_since_the_server_started() -> Result<()> {
+    let proc = Proc::new()?;
+    let ticks = rustix::param::clock_ticks_per_second();
+    let machine = |all: u64| {
+        let text = format!("cpu  {all} 0 0 0\ncpu0 {all} 0 0 0\nbtime 1767322800\n");
+        std::fs::write(proc.path().join("stat"), text)
+    };
+    machine(1_000 * ticks)?;
+    proc.process(CHILD, SERVER, "claude", 1)?;
+    let server = proc.server()?;
+    // Two seconds later it has had one more of the only processor.
+    machine(1_002 * ticks)?;
+    proc.process(CHILD, SERVER, "claude", 3)?;
+    proc.process(CHILD + 1, SERVER, "codex", 4)?;
+    let mut stream = Subscription::new(&server, WATCH, json!({}));
+    stream.next().await?;
+    let first = stream.next().await?;
+    assert_eq!(pids(&first), [100, 101, 102]);
+    assert_eq!(first["processes"][1]["cpuPercent"], 50);
+    assert_eq!(first["processes"][2]["cpuPercent"], 0);
+    stream.end().await
+}
+
 #[tokio::test]
 async fn retry_reads_again_after_a_reading_failed_and_not_before() -> Result<()> {
     let proc = Proc::new()?;

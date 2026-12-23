@@ -311,22 +311,17 @@ fn a_link_from_the_system_shows_and_asks() {
     });
     assert!(says(&runtime, "Read it before you send."));
 
-    // Over the words of a new thread too, and the answer leads back to it.
+    // A new thread that has words keeps them: the next prompt gets another, as "New thread" does.
     let written = runtime.state.main().and_then(|main| main.thread_id());
     let written = written.map(str::to_owned).expect("the new thread");
     assert!(follow(&mut runtime, "talia://new?prompt=Fill%20the%20lamp"));
-    assert!(says(&runtime, "already has a draft."));
-    assert_eq!(draft_words(&runtime), "Trim the wick");
-    let plain = format!("talia://threads/{}/thread-a", a.environment_id);
-    assert!(follow(&mut runtime, &plain));
-    until(&mut runtime, "the other thread", |runtime| {
+    until(&mut runtime, "another new thread", |runtime| {
         let main = runtime.state.main().expect("a server");
-        main.thread_id() == Some("thread-a")
+        main.thread_id() != Some(written.as_str()) && draft_words(runtime) == "Fill the lamp"
     });
-    answer(&mut runtime);
-    let main = runtime.state.main().expect("a server");
-    assert_eq!(main.thread_id(), Some(written.as_str()));
-    assert_eq!(draft_words(&runtime), "Fill the lamp");
+    runtime.update(|app, _| app.main_mut().expect("a server").open_thread(&written));
+    settle(&mut runtime);
+    assert_eq!(draft_words(&runtime), "Trim the wick");
 
     // A prompt for a thread fills an empty field, and replaces words only on the person's word.
     let linked = format!("talia://threads/{}/thread-a", a.environment_id);

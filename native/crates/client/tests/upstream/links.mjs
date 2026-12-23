@@ -1,208 +1,134 @@
-// Writes expected/links.json: what the desktop app makes of a link it is opened with, run from
-// upstream's own code (`readPairingAppLink`, `promptLinkAppPath`, the two prompt link readers, and
-// the choices of model and project a new-thread link makes). Needs `. scripts/upstream-env.sh`,
-// then `node links.mjs`. The app's scheme stands in the cases where upstream's stands for it.
+// Writes expected/links.json: what the web app's own code reads in made-up addresses: which thread a
+// link names, and where a change request's or an issue's link opens. Needs
+// `. scripts/upstream-env.sh`, then `node links.mjs`.
+import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
-const from = (path) => import(`${process.env.TALIA_UPSTREAM}/packages/${path}`);
-const { readPairingAppLink } = await from("shared/src/remote.ts");
-const { promptLinkAppPath, parseThreadLinkPrompt } = await from("shared/src/promptLinks.ts");
-const { parseNewThreadLink, resolvePromptLinkModelSelection, findPromptLinkProjects } = await from(
-  "client-runtime/src/promptLinks.ts",
-);
+const WEB = "6deba9acf37ba113e87354f4cf8d6aadf0370c1e";
+const upstream = process.env.TALIA_UPSTREAM;
+const runtime = "packages/client-runtime/src";
+// The modules are run where they lie, so the checkout has to have the web app's text of them.
+execFileSync("git", ["-C", upstream, "diff", "--quiet", "HEAD", WEB, "--",
+  `${runtime}/changeRequestLinks.ts`, `${runtime}/issueLinks.ts`, `${runtime}/sourceControlClients.ts`,
+  "packages/shared/src/threadLinks.ts", "packages/shared/src/git.ts",
+  "packages/source-control-definitions", "packages/source-control-*/src/shared"]);
+const load = (path) => import(pathToFileURL(join(upstream, path)));
+const requests = await load(`${runtime}/changeRequestLinks.ts`);
+const issues = await load(`${runtime}/issueLinks.ts`);
+const threads = await load("packages/shared/src/threadLinks.ts");
 
-const e = encodeURIComponent;
-const fresh = (query) => `talia://new?${query}`;
-const prompt = (text) => fresh(`prompt=${e(text)}`);
-const repo = (name) => fresh(`prompt=hi&repo=${e(name)}`);
-const code = e("http://127.0.0.1:3773/pair#token=ABCDEFGH2345");
+let seed = 11;
+const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+const one = (values) => values[Math.floor(random() * values.length)];
 
-const CASES = [
-  `talia://pair?pairingUrl=${code}`,
-  `talia://pair/?pairingUrl=%20${code}%20`,
-  `talia://pair/x?pairingUrl=${code}`,
-  `talia://pair`,
-  `talia://pair?pairingUrl=%20`,
-  `talia://new?prompt=Fix+the%20bug`,
-  `talia://new/?prompt=hi`,
-  `talia://new`,
-  `talia://new?prompt=`,
-  `talia://new?prompt=%20%20`,
-  `talia://new?prompt=one&prompt=two`,
-  `talia://new?prompt=%ff`,
-  `talia://new/more?prompt=hi`,
-  `talia://newer?prompt=hi`,
-  `talia://settings`,
-  `talia://threads/env-1/thread-1`,
-  `talia://threads/env-1/thread-1/`,
-  `talia://threads/env-1/thread-1?prompt=go%20on`,
-  `talia://threads/env%2D1/thread%3Aone`,
-  `talia://threads/env-1`,
-  `talia://threads/env-1/thread-1/more`,
-  `https://app.t3.codes/new?prompt=hi`,
-  `https://app.t3.codes/new/?prompt=hi`,
-  `https://APP.t3.codes:443/new?prompt=hi`,
-  `http://app.t3.codes/new?prompt=hi`,
-  `https://app.t3.codes.example.test/new?prompt=hi`,
-  `https://app.t3.codes/threads/env-1/thread-1`,
-  `https://app.t3.codes/env-1/thread-1?prompt=go`,
-  `https://app.t3.codes/env-1/thread-1`,
-  `https://app.t3.codes/settings`,
-  prompt("a\r\nb\rc d e"),
-  prompt("\n\n  indented\n  more  \n"),
-  prompt("  one line  "),
-  prompt("  /compact now\n  and then"),
-  prompt("  /srv/tower\n  is the folder"),
-  prompt("see​‎‮ this⁦⁩﻿\u{E0041}\u{E007F}"),
-  prompt("bell\u{7} del\u{7F} nel\u{85} soft­ tab\there"),
-  prompt("family \u{1F468}‍\u{1F469} a‍b ‍x x‍"),
-  prompt("heart ❤️‍\u{1F525} kept, letter︀︎ kept︎"),
-  prompt("​‌"),
-  repo("octo/lamp"),
-  repo(" octo/lamp.git "),
-  repo("https://www.GitHub.com/Octo/Lamp.git/"),
-  repo("http://github.com/octo/lamp"),
-  repo("https://gitlab.com/group/sub/lamp"),
-  repo("lamp"),
-  repo("../lamp"),
-  repo("octo/.."),
-  repo("-octo/lamp"),
-  repo("git@github.com:octo/lamp"),
-  repo("file:///srv/lamp"),
-  fresh("repo=octo/lamp"),
-  fresh("prompt=hi&provider=%20Claude%20&model=%20opus%20"),
-  fresh("prompt=hi&provider=&model="),
-  fresh("pr=octo/lamp%2312"),
-  `talia://new?prompt=${"%E2%80%8B"}&repo=lamp`,
-];
-
-const KINDS = [
-  [/longer than/, "too-long"],
-  [/only hidden/, "only-hidden"],
-  [/pull request/, "pull-request"],
-  [/no prompt/, "no-prompt"],
-  [/repository/, "repository"],
-];
-const failed = (error) => {
-  const kind = KINDS.find(([words]) => words.test(error));
-  if (!kind) throw new Error(`upstream says something new: ${error}`);
-  return { error: kind[1] };
-};
-const shown = (found) => found && { text: found.text, hidden: found.hiddenCharacters };
-
-function read(link) {
-  const pairing = readPairingAppLink(link);
-  if (pairing !== null) return { pairing };
-  const path = promptLinkAppPath(link);
-  if (path === null) return null;
-  const at = path.indexOf("?");
-  const [route, search] = at < 0 ? [path, ""] : [path.slice(0, at), path.slice(at)];
-  if (route === "/new") {
-    const result = parseNewThreadLink(search, (message) => JSON.stringify(message));
-    if (!result.ok) return failed(result.error);
-    // Starting from a pull request is not made here.
-    if (result.value.kind === "pull-request") return { error: "pull-request" };
-    const { repository, provider, model } = result.value;
-    return {
-      new: shown(result.value.prompt),
-      repository: repository && { host: repository.host, path: repository.path },
-      provider,
-      model,
-    };
-  }
-  const [, environment, thread] = route.split("/").map(decodeURIComponent);
-  const result = parseThreadLinkPrompt(search);
-  if (!result.ok) return failed(result.error);
-  return { thread: [environment, thread], prompt: shown(result.value) };
-}
-
-const asked = (link) => read(link.replace(/^talia:/, "t3code:"));
-const cases = CASES.map((link) => [link, asked(link)]);
-// The longest prompts, told by what they repeat so that they are not kept whole.
-const long = [
-  ["a", 8000, ""],
-  ["a", 8001, ""],
-  ["\u{1F600}", 4000, ""],
-  ["\u{1F600}", 4000, "a"],
-].map(([unit, count, more]) => {
-  const found = asked(prompt(unit.repeat(count) + more));
-  return [unit, count, more, found.error ?? null];
-});
-
-const model = (slug, name, more = {}) => ({ slug, name, ...more });
-const provider = (instanceId, driver, status, models, more = {}) => ({
-  instanceId,
-  driver,
-  status,
-  enabled: true,
-  models,
+// Projects as the server says them, one of each kind of host and some odd ones.
+const identity = (provider, key, more = {}) => ({
+  canonicalKey: key,
+  locator: { source: "git-remote", remoteName: "origin", remoteUrl: `https://${key}.git` },
+  provider,
+  displayName: key.split("/").slice(1).join("/"),
   ...more,
 });
-const providers = [
-  provider("claude-off", "claudeAgent", "ready", [model("claude-x", "X")], { enabled: false }),
-  provider("claude-warn", "claudeAgent", "warning", [model("claude-w", "Warned")]),
-  provider("claude", "claudeAgent", "ready", [
-    model("claude-sonnet", "Sonnet", { aliases: ["quick"] }),
-    model("claude-opus", "Opus", { isDefault: true }),
-  ]),
-  provider("codex", "codex", "ready", [model("gpt-5.4", "GPT"), model("gpt-5.3-codex", "Codex")]),
-  provider("grok", "grok", "error", [model("grok-1", "Grok")]),
-  provider("pi", "pi", "ready", [model("pi-1", "Pi")], { availability: "unavailable" }),
-  provider("kiro", "kiro", "ready", []),
+const ssh = (value) => ({ ...value, locator: { ...value.locator, remoteUrl: `git@${value.canonicalKey.replace("/", ":")}.git` } });
+const identities = [
+  identity("github", "github.com/harbour/lighthouse", { owner: "harbour", name: "lighthouse" }),
+  ssh(identity("github", "github.com/harbour/map")),
+  identity("github", "github.example.com/harbour/buoy"),
+  identity("github", "github.com/fork/lighthouse", {
+    origin: { canonicalKey: "github.com/harbour/lighthouse", remoteUrl: "https://github.com/harbour/lighthouse.git" },
+  }),
+  identity("gitlab", "gitlab.com/harbour/tides/charts"),
+  identity("gitlab", "altssh.gitlab.com/harbour/chart"),
+  identity("forgejo", "codeberg.org/harbour/lamp", { webUrl: "https://codeberg.org/harbour/lamp" }),
+  identity("forgejo", "git.example.com:3000/sub/harbour/horn", { webUrl: "https://git.example.com:3000/sub/harbour/horn" }),
+  identity("bitbucket", "bitbucket.org/harbour/pier"),
+  identity("azure-devops", "dev.azure.com/acme/sea/_git/web"),
+  identity("azure-devops", "acme.visualstudio.com/defaultcollection/sea/_git/web"),
+  identity("gitcafe", "git.cafe/harbour/kettle"),
+  identity("unknown", "example.org/harbour/other"),
+  null,
 ];
-const ASKED = [
-  ["claude", null],
-  ["claude", "claude-sonnet"],
-  ["claude", "opus"],
-  ["claude", "QUICK"],
-  ["claude", "warned"],
-  ["claude", "none such"],
-  ["claudeagent", null],
-  ["codex", "5.4"],
-  ["codex", "gpt-5.3"],
-  ["codex", null],
-  ["grok", null],
-  ["pi", null],
-  ["kiro", null],
-  ["nobody", null],
-];
-const choices = ASKED.map(([name, wanted]) => {
-  const found = resolvePromptLinkModelSelection(providers, { provider: name, model: wanted });
-  return [
-    name,
-    wanted,
-    found && {
-      instance: found.selection.instanceId,
-      model: found.selection.model,
-      exact: found.exact,
-    },
-  ];
+
+const owners = ["harbour", "Harbour", "fork", "acme", "other"];
+const repos = ["lighthouse", "Map", "buoy", "tides/charts", "chart", "lamp", "horn", "pier", "kettle", "web"];
+const hosts = ["github.com", "github.example.com", "gitlab.com", "codeberg.org", "git.example.com:3000",
+  "bitbucket.org", "dev.azure.com", "acme.visualstudio.com", "git.cafe", "example.org", "GitHub.com"];
+const routes = ["pull", "pulls", "-/merge_requests", "pull-requests", "pullrequest", "issues", "-/issues",
+  "-/work_items", "_workitems/edit", "commit", "tree/main", "-/issues/incident"];
+const tails = ["", "", "/", "/files", "#issuecomment-1", "?tab=x"];
+const address = () => {
+  const host = one(hosts);
+  const scheme = one(["https://", "https://", "https://", "http://"]);
+  const number = one(["1", "42", "0", "007", "x"]);
+  const route = one(routes);
+  let path = `${one(owners)}/${one(repos)}`;
+  if (host.startsWith("git.example") && random() < 0.6) path = `sub/${path}`;
+  if (host.includes("azure") || host.includes("visualstudio")) {
+    const project = one(["sea", "Sea%20North"]);
+    path = one([`acme/${project}/_git/web`, `acme/${project}`, `${project}/_git/web`, `defaultcollection/${project}`, project]);
+  }
+  return `${scheme}${host}/${path}/${route}/${number}${one(tails)}`;
+};
+// The addresses that match something, on top of the made-up ones.
+const real = identities.flatMap((id) => {
+  if (!id) return [];
+  const [host, ...path] = id.canonicalKey.split("/");
+  const repo = path.join("/");
+  return ["pull/7", "pulls/7", "-/merge_requests/7", "pull-requests/7", "pullrequest/7", "issues/7",
+    "-/issues/7", "_workitems/edit/7"].map((tail) => `https://${host}/${repo}/${tail}`);
 });
 
-const project = (id, canonicalKey, origin) => ({
-  id,
-  repositoryIdentity: canonicalKey && {
-    canonicalKey,
-    ...(origin ? { origin: { canonicalKey: origin } } : {}),
-  },
-});
-const projects = [
-  project("plain", "github.com/octo/lamp"),
-  project("fork", "github.com/me/lamp", "github.com/octo/lamp"),
-  project("mirror", "git.cafe/octo/lamp"),
-  project("other", "github.com/octo/lamp-2"),
-  project("lab", "gitlab.com/octo/lamp"),
-  project("none", null),
-];
-const matched = [
-  { host: "github.com", path: "Octo/Lamp" },
-  { host: "gitlab.com", path: "octo/lamp" },
-  { host: "git.cafe", path: "octo/lamp" },
-  { host: "github.com", path: "octo/none" },
-].map((repository) => [repository, findPromptLinkProjects(projects, repository).map((p) => p.id)]);
+const cases = [];
+const addresses = [...real, ...Array.from({ length: 500 }, address), "mailto:a@b.c", "not a url", "#anchor"];
+for (const url of addresses) {
+  const chosen = identities.map((value, at) => ({ value, at })).filter(() => random() < 0.5);
+  const first = chosen.length ? chosen : [{ value: identities[0], at: 0 }];
+  // The address's own project is mostly among them.
+  const listed = random() < 0.7 ? identities.map((value, at) => ({ value, at })) : first;
+  if (random() < 0.5) listed.reverse();
+  const current = one([...listed.map((p) => `p${p.at}`), "p99"]);
+  const projects = listed.map((p) => ({ id: `p${p.at}`, environmentId: "e", repositoryIdentity: p.value }));
+  const lend = random() < 0.8;
+  const open = requests.resolveChangeRequestLinkTarget({
+    url, projects, configLoaded: () => true, environmentId: "e", projectId: current, lendHostProject: lend });
+  const card = requests.resolvePullRequestPreviewTarget({
+    environmentId: "e", projects, pullRequestsEnabled: true, url, projectId: current });
+  const issue = issues.resolveIssueLinkTarget({ url, projects, preferredProjectId: current });
+  cases.push({
+    url, projects: listed.map((p) => p.at), current, lend,
+    open: open && { project: open.project.id, host: open.host, repository: open.repository, number: open.number },
+    card: card && { project: card.input.projectId, host: card.input.host, repository: card.input.repository, number: card.input.number },
+    issue: issue && { project: issue.ref.projectId, tracker: issue.ref.tracker, host: issue.ref.host,
+      scope: issue.ref.scope, key: issue.ref.key },
+  });
+}
 
-mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
-writeFileSync(
-  new URL("expected/links.json", import.meta.url),
-  `${JSON.stringify({ cases, long, providers, choices, projects, matched }, null, 1)}\n`,
-);
+const origins = ["http://localhost:3773", "https://box.example.com"];
+const hrefs = [
+  "t3-thread://v1/thread-1", "t3-thread://v1/", "t3-thread://v1/a%20b", "t3-thread://v2/env/thread-1",
+  "t3-thread://v2/env/a/b", "t3-thread://v2//x", "t3-thread://v2/env", "t3-thread://v3/x",
+  "t3-thread://v1/  ", "t3-thread://v1/thread%3A1", "https://app.t3.codes/threads/env/thread-1",
+  "https://app.t3.codes/threads/env%3A1/th%2Ex", "https://app.t3.codes/threads/env/th.x",
+  "https://app.t3.codes/threads/env/th.", "https://app.t3.codes/threads/env", "https://app.t3.codes/threads/env/a/b",
+  "https://app.t3.codes/threads/env/%zz", "http://localhost:3773/env/thread-1", "http://localhost:3773/threads/env/thread-1",
+  "http://localhost:3773/settings/general", "http://localhost:3773/env/thread-1?x=1", "http://localhost:3773/env/thread-1#a",
+  "http://localhost:3773/env/thread-1?", "http://localhost:3774/env/thread-1", "https://box.example.com/env/t",
+  "https://BOX.example.com:443/env/t", "https://box.example.com/env/", "https://box.example.com/env",
+  "https://github.com/harbour/lighthouse", "file:///tmp/a", "src/main.rs",
+];
+const links = hrefs.map((href) => {
+  const link = threads.parseThreadLinkHref(href, origins);
+  return {
+    href,
+    link: link && { environment: link.environmentId, thread: link.threadId, hosted: link.hosted === true },
+    candidates: link && threads.threadLinkCandidates(link, "own").map((r) => [r.environmentId, r.threadId]),
+  };
+});
+
+const expected = join(import.meta.dirname, "expected");
+mkdirSync(expected, { recursive: true });
+writeFileSync(join(expected, "links.json"),
+  `${JSON.stringify({ identities, origins, cases, links })}\n`);
+console.log(cases.length, cases.filter((c) => c.open).length, cases.filter((c) => c.issue).length, cases.filter((c) => c.card).length);

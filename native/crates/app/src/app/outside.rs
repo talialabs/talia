@@ -860,14 +860,14 @@ impl Main {
 
     /// The thread's message: in the field, or beside it while an agent's question has the field
     /// for its answer.
-    fn own_words(&self) -> String {
+    fn message_words(&self) -> String {
         match &self.asking {
             Some(asking) => asking.kept.clone(),
             None => self.draft_words(),
         }
     }
 
-    fn set_own_words(&mut self, words: &str) {
+    fn set_message_words(&mut self, words: &str) {
         match &mut self.asking {
             Some(asking) => words.clone_into(&mut asking.kept),
             None => self.set_draft_words(words),
@@ -876,7 +876,9 @@ impl Main {
 
     /// Whether nothing of the person's is in the message field.
     fn field_is_free(&self) -> bool {
-        self.own_words().trim().is_empty() && self.pictures().is_empty() && self.files().is_empty()
+        self.message_words().trim().is_empty()
+            && self.pictures().is_empty()
+            && self.files().is_empty()
     }
 
     /// Puts a link's prompt into the message field of the open thread, over nothing without the
@@ -907,7 +909,7 @@ impl Main {
                 "Read it before you send."
             };
             self.notify(Notice::info(title).text(words));
-        } else if self.own_words() != linked.prompt.text {
+        } else if self.message_words() != linked.prompt.text {
             // The question stays when another thread is opened, so it says which one it means.
             let title = (self.view.shell.thread(&thread).map(|one| &one.title))
                 .or_else(|| self.new_draft().map(|draft| &draft.row.title));
@@ -940,8 +942,8 @@ impl Main {
     }
 
     fn fill_field(&mut self, linked: &Linked) {
-        self.set_own_words(&linked.prompt.text);
-        let words = self.own_words();
+        self.set_message_words(&linked.prompt.text);
+        let words = self.message_words();
         if let Some(thread) = self.thread_id().map(str::to_owned)
             && !words.is_empty()
         {
@@ -1285,5 +1287,46 @@ impl Start {
             });
         }
         host.run();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rune::Env;
+    use talia_native_client::dictation::Heard;
+
+    use super::*;
+    use crate::{dictation_scenes, scenes};
+
+    /// A link with a prompt can bring its words into the field while the person is being recorded.
+    /// Sending the recording does not send them along. Here, because the scene that can record has
+    /// no server to open a link with.
+    #[test]
+    fn a_dictation_does_not_send_a_links_words() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let host = crate::host_with(Store::new(folder.path().to_owned()), || scenes::NOW);
+        let mut runtime = host.headless_runtime(crate::SIZE, Env::new(false, 1.0));
+        dictation_scenes::ready(&mut runtime.state, false);
+        runtime.update(|app, tx| {
+            let main = app.main_mut().expect("the main screen");
+            main.draft.replace_text("");
+            main.press_dictation();
+            main.hear_microphone();
+            let text = "delete it".to_owned();
+            let prompt = Prompt { text, hidden: 0 };
+            main.place_prompt(Linked {
+                prompt,
+                provider: None,
+                model: None,
+            });
+            main.send(tx);
+            dictation_scenes::told(main, Heard::Transcript("now".to_owned()));
+            main.tick_dictation(scenes::NOW, tx);
+            let words = main.draft_words();
+            assert!(
+                words.contains("delete it") && words.contains("now"),
+                "{words}"
+            );
+        });
     }
 }

@@ -10,16 +10,14 @@ use talia_native_client::attached::{Decoded, File, Source};
 use talia_native_client::file_link::Target;
 use talia_native_client::retry::{self, Failed};
 use talia_native_client::thread::Kind;
-use talia_native_client::{Call, NOT_REACHED, Refusal, attached, commands, file_link};
+use talia_native_client::{Call, NOT_REACHED, Refusal, attached, commands, commits, file_link};
 
 use super::Main;
 use super::right::Surface;
+use crate::app::Notice;
 
 /// Twice the points a picture takes in the conversation at most.
 const SMALL: (u32, u32) = (1200, 768);
-/// Of a picture opened over the window.
-const LARGE: u32 = 2400;
-
 /// A picture of a sent message.
 #[derive(Clone)]
 pub enum Loaded {
@@ -52,14 +50,6 @@ pub struct Picture {
     pub copyable: Option<Image>,
 }
 
-/// The picture that is open over the window.
-struct Preview {
-    id: String,
-    name: String,
-    /// The small one until the large one is made.
-    picture: Picture,
-}
-
 impl Picture {
     fn of(file: Arc<[u8]>, decoded: Decoded) -> Self {
         let (width, height) = decoded.natural;
@@ -77,10 +67,6 @@ impl Picture {
 
 fn small(file: &[u8]) -> Option<Decoded> {
     decode(file, SMALL.0, SMALL.1)
-}
-
-fn large(file: &[u8]) -> Option<Decoded> {
-    decode(file, LARGE, LARGE)
 }
 
 pub(crate) fn decode(file: &[u8], width: u32, height: u32) -> Option<Decoded> {
@@ -103,11 +89,14 @@ pub struct State {
     /// The run that was sent again. It stays so until the server says how it goes on, so that a
     /// slow one gives no second press.
     retrying: Option<String>,
+    /// The runs whose workspace is asked to be prepared again.
+    preparing: HashSet<String>,
     /// By attachment.
     pictures: HashMap<String, Loaded>,
     /// Counts what came, so that rows are drawn again.
     arrived: u64,
-    preview: Option<Preview>,
+    /// The picture of the message field that is ready to be copied.
+    attached: Option<(Arc<[u8]>, Image)>,
     /// Makes what the clipboard takes.
     images: Option<ImageCache>,
     /// The thread whose pictures are kept.
@@ -142,11 +131,49 @@ impl Main {
         let thread = self.thread().filter(|thread| thread.id == row.id);
         let retry = thread.and_then(retry::failed);
         let under_way = self.conversation.retrying.as_ref();
+        let asked = |it: &Failed| {
+            under_way.is_some_and(|run| it.run == *run) || self.is_preparing_again(&it.run)
+        };
         Some(Failure {
             words: retry::readable(error),
-            retrying: under_way.is_some_and(|run| retry.as_ref().is_some_and(|it| it.run == *run)),
+            retrying: retry.as_ref().is_some_and(asked),
             retry,
         })
+    }
+
+    /// The run of the open thread stopped while its workspace was prepared, and can do that again.
+    #[must_use]
+    pub fn can_prepare_again(&self, run: &str) -> bool {
+        let runs = self.thread().map(|thread| &thread.runs);
+        runs.is_some_and(|runs| { runs.iter() }.any(|one| one.id == run && one.retry_preparation))
+    }
+
+    #[must_use]
+    pub fn is_preparing_again(&self, run: &str) -> bool {
+        self.conversation.preparing.contains(run)
+    }
+
+    /// `prepared-run.retry`: the same run, from the making of its workspace.
+    pub fn prepare_again(&mut self, run: &str) {
+        let Some(thread) = self.thread().map(|thread| thread.id.clone()) else {
+            return;
+        };
+        if !self.conversation.preparing.insert(run.to_owned()) {
+            return;
+        }
+        // Its button is off until the answer.
+        self.each_pane(Self::refold);
+        let id = self.new_id("command");
+        let command = retry::prepare_again(&id, &thread, run);
+        let run = run.to_owned();
+        self.call(Call::command(command), move |main, answer| {
+            main.conversation.preparing.remove(&run);
+            main.each_pane(Self::refold);
+            if let Err(refusal) = answer {
+                let why = commits::refusal_words(&refusal);
+                main.notify(Notice::error("Could not retry workspace preparation").text(why));
+            }
+        });
     }
 
     /// Sends the failed run's message again, with the model and access the field stands at.
@@ -157,6 +184,11 @@ impl Main {
         let (Some(failed), Some(row)) = (failure.retry, self.thread_row().cloned()) else {
             return;
         };
+        // A run whose workspace failed has no turn to send again: its preparation is.
+        if self.can_prepare_again(&failed.run) {
+            self.prepare_again(&failed.run);
+            return;
+        }
         let (model, access) = self.take_changes(Some(&row));
         let id = self.new_id("command");
         let message = retry::payload(&id, &row.id, &failed, model.as_ref());
@@ -214,7 +246,7 @@ impl Main {
         if self.conversation.pictures_of.as_ref() != Some(&thread.id) {
             self.conversation.pictures_of = Some(thread.id.clone());
             self.conversation.pictures.clear();
-            self.conversation.preview = None;
+            self.forget_viewed();
         }
         let wanted: Vec<String> = { thread.items.iter() }
             .filter_map(|item| match &item.kind {
@@ -307,53 +339,23 @@ impl Main {
             })
     }
 
-    pub fn preview_picture(&mut self, id: &str) {
-        let Some(Loaded::Ready(picture)) = self.conversation.pictures.get(id) else {
+    /// The same for a picture that goes with the message being written.
+    pub fn arm_attached(&mut self, file: &Arc<[u8]>) {
+        if self.armed_attached(file).is_some() {
             return;
-        };
-        let picture = picture.clone();
-        let file = Source::File(Arc::clone(&picture.file));
-        let name = self.thread().and_then(|thread| {
-            { thread.items.iter() }.find_map(|item| match &item.kind {
-                Kind::User { attachments, .. } => attached::attached(attachments)
-                    .into_iter()
-                    .find(|one| one.id == id)
-                    .map(|one| one.name),
-                _ => None,
-            })
-        });
-        let name = name.unwrap_or_default();
-        let id = id.to_owned();
-        self.conversation.preview = Some(Preview {
-            id: id.clone(),
-            name,
-            picture,
-        });
-        self.get_file(file, large, move |main, file| {
-            let preview = main.conversation.preview.as_mut();
-            if let Some(preview) = preview.filter(|preview| preview.id == id)
-                && let Ok(File {
-                    bytes,
-                    decoded: Some(decoded),
-                }) = file
-            {
-                let copyable = preview.picture.copyable.take();
-                preview.picture = Picture {
-                    copyable,
-                    ..Picture::of(bytes, decoded)
-                };
-            }
-        });
+        }
+        let conversation = &mut self.conversation;
+        let images = conversation
+            .images
+            .get_or_insert_with(|| ImageCache::new(Arc::new(|| {})));
+        let image = images.load(Arc::clone(file));
+        conversation.attached = Some((Arc::clone(file), image));
     }
 
     #[must_use]
-    pub fn previewed(&self) -> Option<(&str, &Picture)> {
-        let preview = self.conversation.preview.as_ref();
-        preview.map(|preview| (preview.name.as_str(), &preview.picture))
-    }
-
-    pub fn close_preview(&mut self) {
-        self.conversation.preview = None;
+    pub fn armed_attached(&self, file: &Arc<[u8]>) -> Option<&Image> {
+        let (of, image) = self.conversation.attached.as_ref()?;
+        Arc::ptr_eq(of, file).then_some(image)
     }
 
     fn folder(&self) -> Option<String> {
@@ -396,11 +398,11 @@ impl Main {
         self.conversation.jump = line;
     }
 
-    /// Reads the file of the tab that is shown, if it is not here. Only the panel of the pane with
-    /// the keyboard is drawn: a file of another one is not shown, and what is typed in it is
+    /// Reads the file of the tab that is shown, if it is not here. Only the panel beside the pane
+    /// with the keyboard is drawn: a file of another one is not shown, and what is typed in it is
     /// written as it is left.
     pub(super) fn load_shown_file(&mut self) {
-        if !self.is_front() || self.follow_file_tools() {
+        if !self.has_panel() || self.follow_file_tools() {
             return;
         }
         let Some(Surface::File(path)) = self.surface() else {

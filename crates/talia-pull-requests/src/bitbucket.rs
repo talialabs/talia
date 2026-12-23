@@ -1,0 +1,317 @@
+//! Bitbucket's REST API as the pull request pages and the branch lookup read and
+//! write it (`BitbucketApi`). The token goes to the API's address and nowhere
+//! else: a redirect or a next page that names another origin is refused, not
+//! followed. A write is one request: no redirect of its is followed, and
+//! nothing sends it again.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use hyper::header::{
+    ACCEPT, AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, HeaderMap, HeaderValue, LOCATION,
+};
+use serde_json::Value;
+use talia_prims::Clock;
+use tokio::sync::Semaphore;
+use url::Url;
+
+use crate::github::{Answer, HostSettings, Method, Transport};
+use crate::hosted::bitbucket::{DEFAULT_API, credential};
+
+/// Upstream's largest answer; a longer diff is cut there.
+pub(crate) const MAX_BYTES: usize = 8 * 1024 * 1024;
+const MAX_REDIRECTS: usize = 3;
+const CONCURRENCY: usize = 4;
+const TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Why a request failed. None of these holds anything the credential was in.
+#[derive(Debug, Clone, thiserror::Error)]
+pub(crate) enum BitbucketError {
+    /// 401 or 403, or a 429 for a request with no token.
+    #[error("{}", refused(*.status, *.credentialed))]
+    Refused { status: u16, credentialed: bool },
+    #[error("{}", answered(*.0))]
+    Status(u16),
+    #[error("The response pointed at {0}, outside the configured Bitbucket.")]
+    Elsewhere(String),
+    #[error("Failed to send the Bitbucket request.")]
+    Unsent,
+    #[error("Bitbucket returned an unreadable {0} response.")]
+    Unreadable(&'static str),
+    /// An answer that `BitbucketApi` itself cannot read.
+    #[error("Bitbucket returned invalid JSON for the requested resource.")]
+    Invalid,
+    #[error(
+        "Could not read the credential from the secret provider \"{0}\". Unlock or fix it in Settings, then try again."
+    )]
+    Secret(String),
+    #[error("A Bitbucket repository is addressed as workspace/repository.")]
+    Repository,
+    #[error("The named commit was not a commit sha.")]
+    Commit,
+    #[error("Bitbucket returned no account name for the configured credentials.")]
+    NoAccount,
+    #[error("No Bitbucket repository remote was detected for {0}.")]
+    NoRemote(String),
+}
+
+fn refused(status: u16, credentialed: bool) -> &'static str {
+    if !credentialed {
+        return "Bitbucket isn't connected. Add your Bitbucket token in Settings → Source control & issues.";
+    }
+    if status == 403 {
+        return "Your Bitbucket token can't access this repository or action.";
+    }
+    "Bitbucket rejected the configured credentials. Check Settings → Source control & issues (an access token there takes precedence over an API token); API tokens require \"Create API token with scopes\" for Bitbucket, not classic Atlassian API tokens."
+}
+
+fn answered(status: u16) -> String {
+    if status == 429 {
+        "Bitbucket's rate limit was reached. Try again later.".to_owned()
+    } else {
+        format!("Bitbucket returned HTTP {status}.")
+    }
+}
+
+impl BitbucketError {
+    /// Upstream's name for the failure.
+    pub(crate) fn tag(&self) -> &'static str {
+        match self {
+            Self::Refused { .. } => "BitbucketAuthenticationError",
+            Self::Status(_) => "BitbucketResponseError",
+            Self::Elsewhere(_) => "BitbucketUntrustedUrlError",
+            Self::Unsent => "BitbucketRequestError",
+            Self::Unreadable(_) | Self::Invalid | Self::Commit | Self::NoAccount => {
+                "BitbucketResponseDecodeError"
+            }
+            Self::Secret(_) => "SettingsSecretUnresolvedError",
+            Self::Repository => "BitbucketRepositoryLocatorError",
+            Self::NoRemote(_) => "BitbucketRepositoryRemoteNotFoundError",
+        }
+    }
+
+    /// The provider's word for it (`bitbucketProviderFailure`).
+    pub(crate) fn reason(&self) -> &'static str {
+        match self {
+            Self::Refused {
+                status: 403,
+                credentialed: true,
+            } => "forbidden",
+            Self::Refused { .. } | Self::Secret(_) => "unauthenticated",
+            Self::Status(429) => "rate-limited",
+            Self::Status(404) => "not-found",
+            _ => "failed",
+        }
+    }
+
+    /// Whether a part of a page is shown without what failed: not where asking
+    /// is what is refused (`recoverRead`).
+    pub(crate) fn recoverable(&self) -> bool {
+        !matches!(
+            self,
+            Self::Refused { status: 429, .. } | Self::Status(429) | Self::Secret(_)
+        )
+    }
+}
+
+/// The body of a 2xx answer.
+pub(crate) struct Body {
+    pub bytes: Vec<u8>,
+    pub truncated: bool,
+}
+
+pub(crate) struct Bitbucket {
+    env: HashMap<String, String>,
+    settings: Arc<dyn HostSettings>,
+    clock: Arc<dyn Clock>,
+    http: Transport,
+    requests: Semaphore,
+}
+
+impl Bitbucket {
+    pub(crate) fn new(
+        env: HashMap<String, String>,
+        settings: Arc<dyn HostSettings>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        Self {
+            env,
+            settings,
+            clock,
+            http: Transport::default(),
+            requests: Semaphore::new(CONCURRENCY),
+        }
+    }
+
+    fn base(&self) -> Option<&str> {
+        let base = self.env.get("T3CODE_BITBUCKET_API_BASE_URL");
+        base.map(String::as_str).filter(|base| !base.is_empty())
+    }
+
+    /// Whether the configured API has the repositories of `host`
+    /// (`BitbucketServesHost`): another API's hosts are its own business.
+    pub(crate) fn serves(&self, host: &str) -> bool {
+        self.base().is_some() || host == "bitbucket.org" || host.ends_with(".bitbucket.org")
+    }
+
+    /// The address asked for `path`, which is under the API or a full URL that
+    /// the API gave.
+    fn address(&self, path: &str) -> Result<Url, BitbucketError> {
+        let base = self.base().unwrap_or(DEFAULT_API);
+        let api = Url::parse(base).map_err(|_| BitbucketError::Unsent)?;
+        if path.starts_with("https://") || path.starts_with("http://") {
+            let url = Url::parse(path).map_err(|_| elsewhere(None))?;
+            if url.origin() != api.origin() {
+                return Err(elsewhere(Some(&url)));
+            }
+            return Ok(url);
+        }
+        let joined = format!("{}{path}", base.trim_end_matches('/'));
+        Url::parse(&joined).map_err(|_| BitbucketError::Unsent)
+    }
+
+    /// The headers of one request, and whether it carries the credential.
+    async fn headers(&self) -> Result<(HeaderMap, bool), BitbucketError> {
+        let (settings, _) = self.settings.bitbucket();
+        let secrets = self.settings.secrets();
+        let credential = credential(&settings, &self.env, secrets.as_deref()).await;
+        let credential = credential.map_err(|unread| BitbucketError::Secret(unread.0))?;
+        let mut headers = HeaderMap::new();
+        headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
+        let authorization = credential.as_ref().and_then(|held| held.header());
+        let credentialed = authorization.is_some();
+        if let Some(value) = authorization {
+            headers.insert(AUTHORIZATION, value);
+        }
+        Ok((headers, credentialed))
+    }
+
+    /// One request to `url`, no redirect followed.
+    async fn exchange(
+        &self,
+        method: Method,
+        url: &Url,
+        headers: HeaderMap,
+        body: Option<Vec<u8>>,
+    ) -> Result<Answer, BitbucketError> {
+        let asked =
+            self.http
+                .send_following(0, method, url.as_str(), headers, body, MAX_BYTES, None);
+        talia_prims::timeout(self.clock.as_ref(), TIMEOUT, asked)
+            .await
+            .and_then(Result::ok)
+            .ok_or(BitbucketError::Unsent)
+    }
+
+    /// A GET of `path`, its redirects followed while they stay at the API.
+    pub(crate) async fn get(&self, path: &str) -> Result<Body, BitbucketError> {
+        let (headers, credentialed) = self.headers().await?;
+        let mut url = self.address(path)?;
+        let _permit = self.requests.acquire().await.ok();
+        for hop in 0.. {
+            let answer = self
+                .exchange(Method::GET, &url, headers.clone(), None)
+                .await?;
+            if (300..400).contains(&answer.status)
+                && hop < MAX_REDIRECTS
+                && let Some(next) = self.redirected(&url, &answer)?
+            {
+                url = next;
+                continue;
+            }
+            return read(answer, credentialed);
+        }
+        Err(BitbucketError::Unsent)
+    }
+
+    /// Where an answer points, if the API's own origin.
+    fn redirected(&self, url: &Url, answer: &Answer) -> Result<Option<Url>, BitbucketError> {
+        let Some(location) = answer.headers.get(LOCATION) else {
+            return Ok(None);
+        };
+        let location = location.to_str().map_err(|_| elsewhere(None))?;
+        let next = url.join(location).map_err(|_| elsewhere(None))?;
+        self.address(next.as_str()).map(Some)
+    }
+
+    /// A change at `path`, sent once. A redirect is not followed, not one of
+    /// the API's own either: it would send the change a second time.
+    pub(crate) async fn send(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<Body, BitbucketError> {
+        let (mut headers, credentialed) = self.headers().await?;
+        let url = self.address(path)?;
+        let body = match body {
+            Some(value) => {
+                headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+                Some(talia_json::stringify(value).into_bytes())
+            }
+            None => {
+                headers.insert(CONTENT_LENGTH, HeaderValue::from_static("0"));
+                None
+            }
+        };
+        let _permit = self.requests.acquire().await.ok();
+        let answer = self.exchange(method, &url, headers, body).await?;
+        if (300..400).contains(&answer.status) {
+            // One that names another server is said to.
+            self.redirected(&url, &answer)?;
+        }
+        read(answer, credentialed)
+    }
+
+    /// The JSON that `operation` reads from `path`.
+    pub(crate) async fn json(
+        &self,
+        path: &str,
+        operation: &'static str,
+    ) -> Result<Value, BitbucketError> {
+        let body = self.get(path).await?;
+        serde_json::from_slice(&body.bytes).map_err(|_| BitbucketError::Unreadable(operation))
+    }
+
+    /// One page of a list, and the address of the one after it.
+    pub(crate) async fn page(
+        &self,
+        path: &str,
+        operation: &'static str,
+    ) -> Result<(Vec<Value>, Option<String>), BitbucketError> {
+        let mut page = self.json(path, operation).await?;
+        let Value::Array(values) = page["values"].take() else {
+            return Err(BitbucketError::Unreadable(operation));
+        };
+        let next = page["next"].as_str().map(talia_prims::js::trim);
+        let next = next.filter(|next| !next.is_empty()).map(str::to_owned);
+        Ok((values, next))
+    }
+}
+
+/// What an answer that was not followed on means.
+fn read(answer: Answer, credentialed: bool) -> Result<Body, BitbucketError> {
+    // A 204 among them, which upstream takes for a body it could not read.
+    let status = answer.status;
+    match status {
+        200..300 => Ok(Body {
+            bytes: answer.body,
+            truncated: answer.truncated,
+        }),
+        401 | 403 => Err(BitbucketError::Refused {
+            status,
+            credentialed,
+        }),
+        429 if !credentialed => Err(BitbucketError::Refused {
+            status,
+            credentialed,
+        }),
+        _ => Err(BitbucketError::Status(status)),
+    }
+}
+
+fn elsewhere(url: Option<&Url>) -> BitbucketError {
+    let origin = url.map(|url| url.origin().ascii_serialization());
+    BitbucketError::Elsewhere(origin.unwrap_or_else(|| "an unreadable url".to_owned()))
+}

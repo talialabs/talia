@@ -14,8 +14,10 @@ use talia_native_client::pull_list::{
 use talia_native_client::pull_query::{Filters, apply_change, parse, shown_in_menu};
 use talia_native_client::store::Store;
 use talia_native_client::time::Millis;
+use talia_native_client::workflows::Pull;
 
 use super::Main;
+use super::pages::Page;
 use super::saved_views::{SavedViews, ViewsPage, Words};
 
 /// The wake of the search's wait.
@@ -29,6 +31,7 @@ pub enum Dropdown {
     Sort,
     Filters,
     Views,
+    Host,
 }
 
 /// A list beside one line of the menu "Filters".
@@ -444,6 +447,19 @@ impl Main {
         self.load_shown_pull();
     }
 
+    /// The page of all pull requests, with this one beside the list.
+    pub(super) fn show_pull_page(&mut self, one: Pull) {
+        self.open_page(Page::Pulls);
+        self.disarm_pulls();
+        self.pulls.chosen = Some(Chosen {
+            project: one.project,
+            host: one.host.unwrap_or_default(),
+            repository: one.repository,
+            number: one.number,
+        });
+        self.load_shown_pull();
+    }
+
     pub fn close_chosen_pull(&mut self) {
         self.disarm_pulls();
         self.pulls.chosen = None;
@@ -494,6 +510,7 @@ impl Main {
             }
             main.pulls.sizes.clear();
             main.pulls.sizing.clear();
+            main.pull_review.forget_hosts();
             for read in &mut main.pulls.reads {
                 read.request = Value::Null;
             }
@@ -537,6 +554,7 @@ impl Main {
                     });
                 match listing {
                     Ok(mut listing) => {
+                        main.pull_review.remember(&listing.providers);
                         if !wanted["cursors"].is_null() {
                             listing.entries = continued(&main.pulls.before, listing.entries);
                         }
@@ -589,7 +607,7 @@ impl Main {
     }
 
     /// The list is narrowed or ordered otherwise.
-    fn filter_pulls(&mut self, change: impl FnOnce(&mut Filter)) {
+    pub(super) fn filter_pulls(&mut self, change: impl FnOnce(&mut Filter)) {
         let mut filter = self.pulls.filter.clone();
         change(&mut filter);
         if filter == self.pulls.filter {

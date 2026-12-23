@@ -55,6 +55,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
       <key>LSItemContentTypes</key><array><string>public.html</string></array>
     </dict>
   </array>
+  <key>NSMicrophoneUsageDescription</key><string>talia uses the microphone while you dictate a message.</string>
 </dict>
 </plist>
 PLIST

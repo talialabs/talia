@@ -157,6 +157,7 @@ impl Feature for Rest {
                 dispatcher: app.needs(),
                 delegation: app.wants(),
                 imported: app.wants(),
+                sessions: Want::absent(),
             },
         });
     }

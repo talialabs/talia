@@ -467,7 +467,7 @@ mod tests {
     use super::*;
 
     fn recorded() -> Value {
-        let recorded = include_str!("../../tests/upstream/expected/links.json");
+        let recorded = include_str!("../../tests/upstream/expected/outside-links.json");
         serde_json::from_str(recorded).expect("the recording")
     }
 

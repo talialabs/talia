@@ -1,0 +1,88 @@
+[
+ {
+  "name": "the system's and two disks",
+  "output": "/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)\ndevfs on /dev (devfs, local, nobrowse)\n/dev/disk3s5 on /System/Volumes/Data (apfs, local, journaled, nobrowse, protect, root data)\n/dev/disk3s7 on /Volumes/SharedPool (apfs, local, journaled)\n/dev/disk5s1 on /Volumes/Samsung T7 (apfs, local, nodev, nosuid, journaled)\n/dev/disk7s1 on /Volumes/Firefox (apfs, local, nodev, nosuid, read-only, noowners)\n//user@nas/share on /Volumes/NAS (smbfs, nodev, nosuid, mounted by user)\n",
+  "dirs": [
+   "/System/Volumes/Data/Users/t/.t3",
+   "/Volumes/Samsung T7/worktrees"
+  ],
+  "mounts": [
+   {
+    "mount": "/",
+    "isT3Storage": true
+   },
+   {
+    "mount": "/Volumes/Samsung T7",
+    "label": "Samsung T7",
+    "isT3Storage": true
+   }
+  ]
+ },
+ {
+  "name": "nothing",
+  "output": "\n",
+  "dirs": [
+   "/Users/t"
+  ],
+  "mounts": []
+ },
+ {
+  "name": "brackets and blanks in a name, and lines that are none",
+  "output": "/dev/disk3s1s1 on / (apfs, local)\n/dev/disk6s1 on /Volumes/Work (old)  (hfs, local, journaled)\n/dev/disk8s1 on /Volumes/ (hfs, local)\nmap auto_home on /System/Volumes/Data/home (autofs, automounted, nobrowse)\na line that is not one\n/dev/disk9s1 on /private/var/vm (apfs, local, journaled)\n",
+  "dirs": [
+   "/Users/t/.t3"
+  ],
+  "mounts": [
+   {
+    "mount": "/",
+    "isT3Storage": true
+   },
+   {
+    "mount": "/Volumes/Work (old) ",
+    "label": "Work (old)",
+    "isT3Storage": false
+   }
+  ]
+ },
+ {
+  "name": "state on a volume that is otherwise not listed",
+  "output": "/dev/disk3s1s1 on / (apfs, local, read-only)\n/dev/disk4s2 on /opt/state (apfs, local, journaled)\n/dev/disk4s3 on /opt/other (apfs, local, journaled)\n",
+  "dirs": [
+   "/opt/state/t3"
+  ],
+  "mounts": [
+   {
+    "mount": "/",
+    "isT3Storage": false
+   },
+   {
+    "mount": "/opt/other",
+    "isT3Storage": true
+   }
+  ]
+ },
+ {
+  "name": "two volumes of one container and a trailing slash",
+  "output": "/dev/disk5s2 on /Volumes/Longer name/ (apfs, local)\n/dev/disk5s1 on /Volumes/B (apfs, local)\n/dev/disk5s3 on /Volumes/A (apfs, local)\n/dev/disk6s1 on /Volumes/C (exfat, local)\n/dev/disk6s2 on /Volumes/D (exfat, local)\n",
+  "dirs": [
+   "/Volumes/Longer name"
+  ],
+  "mounts": [
+   {
+    "mount": "/Volumes/A",
+    "label": "A",
+    "isT3Storage": true
+   },
+   {
+    "mount": "/Volumes/C",
+    "label": "C",
+    "isT3Storage": false
+   },
+   {
+    "mount": "/Volumes/D",
+    "label": "D",
+    "isT3Storage": false
+   }
+  ]
+ }
+]

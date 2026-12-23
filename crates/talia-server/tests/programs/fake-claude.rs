@@ -531,6 +531,11 @@ impl Cli {
             self.background();
         } else if prompt.contains("wait") {
             self.waiting = Some(self.command("sleep 600"));
+        } else if let Some(name) = task.strip_prefix("print env ") {
+            // A tool that shows what the agent's process was given.
+            let id = self.command("printenv");
+            self.printed(&id, &std::env::var(name).unwrap_or_default());
+            self.answer("Printed.");
         } else if prompt.contains("tool") {
             let id = self.command("echo hi");
             self.printed(&id, "hi");

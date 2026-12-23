@@ -4,6 +4,7 @@
 
 mod apply;
 mod checkout_modules;
+mod filters;
 mod lfs;
 mod modules;
 mod pack;
@@ -16,6 +17,7 @@ use std::path::Path;
 use talia_model::Thread;
 
 pub(crate) use apply::{Applied, ApplyRequest};
+pub(crate) use filters::notice;
 pub(crate) use pack::PackRequest;
 
 use crate::conversation::Subagents;
