@@ -5,6 +5,7 @@ use rune_kit::{Select, SelectOption, TextArea, TextInput};
 use serde_json::Value;
 use talia_native_client::browser_settings;
 use talia_native_client::preferences::{self, Control, Held, Item, Setting, TABLE};
+use talia_native_client::shell::groups::Mode;
 
 use crate::alerts_view;
 use crate::app::preferences::{SCOPED_PAGES, page_with};
@@ -301,6 +302,17 @@ pub(crate) fn control(
                 .key(key)
                 .label(one.label)
                 .on_press(move |app: &mut App| app.set_setting(one, (!on).into()))
+        }
+        Control::Grouping => {
+            let on = value.as_str() != Some(Mode::Separate.id());
+            switch(look, on)
+                .key(key)
+                .label(one.label)
+                .on_press(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.set_project_grouping(!on);
+                    }
+                })
         }
         Control::Nullable { on: given } => {
             let on = !value.is_null();

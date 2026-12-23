@@ -148,6 +148,24 @@ impl Main {
         )
     }
 
+    /// Switches the joining of checkouts off, or on in the way it was last on
+    /// (`projectGroupingModeFromToggle`).
+    pub fn set_project_grouping(&mut self, on: bool) {
+        let mode = if on {
+            let last = self.preferences.device.value(groups::LAST_MODE);
+            let last = last.as_str().and_then(Mode::of_id);
+            last.filter(|mode| *mode != Mode::Separate)
+                .unwrap_or_default()
+        } else {
+            let was = self.grouping_rules().mode;
+            if was != Mode::Separate {
+                self.keep_preference(groups::LAST_MODE, was.id().into());
+            }
+            Mode::Separate
+        };
+        self.keep_preference(groups::MODE, mode.id().into());
+    }
+
     /// Gives a checkout its own rule; with none it follows the device's.
     pub fn set_grouping_rule(&mut self, checkout: &str, mode: Option<Mode>) {
         self.change_preference(groups::OVERRIDES, |kept| {
