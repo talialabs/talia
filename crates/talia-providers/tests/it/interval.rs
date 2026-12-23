@@ -9,6 +9,7 @@ use async_trait::async_trait;
 use futures_util::StreamExt;
 use futures_util::stream::BoxStream;
 use serde_json::{Value, json};
+use talia_app::Want;
 use talia_contracts::{ProviderInstanceId, ServerSettings};
 use talia_kernel::{Cause, DriverFactory, DriverList, ProviderStatus, SettingsReader, cause};
 use talia_prims::{Clock, ManualClock};
@@ -240,6 +241,7 @@ async fn replay(scenario: &Value, rules: &[Value]) -> Vec<Value> {
         Arc::new(move || Arc::clone(&settings.lock().unwrap())),
         Arc::new(move || drivers.clone()),
         move || Arc::clone(&time) as Arc<dyn Clock>,
+        Want::absent(),
     );
     let reader = Arc::new(Reader {
         settings: Arc::clone(&machine.settings),

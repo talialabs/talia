@@ -216,11 +216,12 @@ async fn a_thread_that_comes_while_programs_end_keeps_the_folder() -> Result<()>
     Ok(())
 }
 
+/// What stays with the command ends with it. This one has a session of its own.
 #[cfg(target_os = "linux")]
 #[tokio::test]
-async fn a_program_that_the_command_leaves_running_keeps_the_folder() -> Result<()> {
+async fn a_program_that_left_the_command_keeps_the_folder() -> Result<()> {
     let command = "cd \"$T3_WORKTREE_PROJECT_PATH\" && \
-        { sleep 60 </dev/null >/dev/null 2>&1 & echo $! > \"$T3_PROJECT_ROOT/../pid\"; }";
+        { setsid sleep 60 </dev/null >/dev/null 2>&1 & echo $! > \"$T3_PROJECT_ROOT/../pid\"; }";
     let shop = shop(false, &[("remove", command)]).await?;
     let exit = shop.remove().await;
     let there = Path::new(&shop.made).join("api/.git").exists();

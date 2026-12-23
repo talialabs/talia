@@ -10,6 +10,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 
 use crate::alerts::Facts;
+use crate::background::{self, Task};
 use crate::forks::lineage::Kin;
 use crate::threads::snooze;
 use crate::time::{Millis, optional};
@@ -145,6 +146,9 @@ pub struct ThreadRow {
     pub pull: Option<crate::commits::pulls::PullRef>,
     /// Listed first, apart from how it is doing.
     pub pinned: bool,
+    /// What the thread's row says still runs. None while a run is live, when the row leaves it
+    /// out: then [`crate::background::Work::derive`] says.
+    pub background: Option<Arc<[Task]>>,
     /// The user has it settled (`settledOverride`), so that it offers "Un-settle".
     pub settled: bool,
     /// The server is writing it a new title.
@@ -202,6 +206,7 @@ impl ThreadRow {
             facts: Facts::default(),
             pull: None,
             pinned: false,
+            background: None,
             settled: false,
             retitling: false,
             can_archive: !matches!(state, ThreadState::Working | ThreadState::Starting),
@@ -538,6 +543,8 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         },
         facts,
         pinned,
+        background: (thread.active_run_id.is_none() && thread.status != "queued")
+            .then(|| background::roster(&thread.pending_background_tasks).into()),
         settled: thread.settled_override.as_deref() == Some("settled"),
         retitling: thread.title_regeneration.is_some(),
         can_archive: match thread.status.as_str() {
