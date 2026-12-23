@@ -12,6 +12,7 @@ use crate::commits::pulls::Detail;
 use crate::lenient;
 use crate::pull_code::comments::Held;
 use crate::pull_review;
+use crate::pull_talk_order;
 use crate::reactions::Reaction;
 use crate::time::millis;
 use crate::unsent::write_private;
@@ -136,6 +137,8 @@ pub struct Talk {
     pub posted: Vec<Posted>,
     /// No thread and no reply was left out, so a review without line comments posted none.
     pub threads_complete: bool,
+    /// What [`pull_talk_order`] orders them by besides.
+    pub facts: pull_talk_order::Facts,
 }
 
 fn remark(comment: Comment) -> Remark {
@@ -161,6 +164,7 @@ fn remark(comment: Comment) -> Remark {
 /// without words and without a verdict stay out.
 #[must_use]
 pub fn read(activity: &Value) -> Talk {
+    let facts = pull_talk_order::facts(activity);
     let activity = Activity::deserialize(activity).unwrap_or_default();
     let posted: Vec<Posted> = { activity.review_threads.iter() }
         .flat_map(|thread| {
@@ -239,6 +243,7 @@ pub fn read(activity: &Value) -> Talk {
         items,
         posted,
         threads_complete,
+        facts,
     }
 }
 
