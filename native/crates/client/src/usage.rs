@@ -2,6 +2,7 @@
 //! as the web app sums it (`usageMerge.ts`) and worded as it words it (`usageFormat.ts`); what the
 //! web app's own code says of made-up summaries is in `tests/upstream/expected/usage.json`.
 
+mod credit_locks;
 pub(crate) mod format;
 pub mod kept;
 pub mod pools;
@@ -979,6 +980,12 @@ pub const SESSION: &str = "/api/auth/session";
 #[must_use]
 pub fn may_answer(session: &Value) -> bool {
     grants(session, "providers:manage")
+}
+
+/// Whether it may read this machine's files, so name one of them.
+#[must_use]
+pub fn may_read_files(session: &Value) -> bool {
+    grants(session, "filesystem:read")
 }
 
 /// And whether it may write the settings, so own prices of models.

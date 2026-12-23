@@ -2,8 +2,9 @@
 //! app (`TimelineUserMessageRow`), and what an answer names, shown in it (`ChatMarkdownMedia`).
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
-use rune::{El, ImageMenu, SurfaceFit, Tx, col, el, icon, row, text};
+use rune::{Color, El, Image, ImageCache, ImageMenu, SurfaceFit, Tx, col, el, icon, row, text};
 use rune_kit::Markdown;
 use talia_native_client::attached::Attached;
 use talia_native_client::pictures::{self, Media};
@@ -169,9 +170,11 @@ fn arm(id: String) -> impl Fn(&mut App, bool, &mut Tx) {
 /// The most an answer's picture takes, across and down (`30rem`).
 const INLINE: f32 = 480.0;
 
-/// Shows the pictures the words name, as far as they are here, and opens one that is pressed.
-/// `beside` is the side chat or subagent whose words they are, `None` for the thread's.
+/// Shows the pictures the words name, as far as they are here, and opens one that is pressed;
+/// a video or a sound is its player, where the words have it. `beside` is the side chat or
+/// subagent whose words they are, `None` for the thread's.
 pub fn inline(
+    look: &Look,
     markdown: Markdown,
     item: &str,
     words: &str,
@@ -181,17 +184,33 @@ pub fn inline(
     if !words.contains("![") {
         return markdown;
     }
-    let ready: HashMap<_, _> = (pictures::sources(words).into_iter())
-        .filter_map(|source| {
-            let image = seen.picture(&viewer::kept(beside, &source))?.clone();
-            Some((source, image))
-        })
-        .collect();
+    let mut ready = HashMap::new();
+    let mut players = HashMap::new();
+    for (index, source) in pictures::sources(words).into_iter().enumerate() {
+        let key = viewer::kept(beside, &source);
+        if let Some(said) = played_as(&source) {
+            let address = seen.played(&key).map(str::to_owned);
+            players.insert(source.clone(), (index, said, address));
+            ready.insert(source, stand());
+        } else if let Some(image) = seen.picture(&key) {
+            ready.insert(source, image.clone());
+        }
+    }
+    let inks = Inks::of(look);
     let item = item.to_owned();
     let beside = beside.map(str::to_owned);
     markdown
         .images(move |source| ready.get(source).cloned())
         .image_frame(move |shown, frame| {
+            if let Some((index, said, address)) = players.get(frame.src) {
+                let name = viewer::name_of(frame.src, "");
+                let card = player(inks, &name, format!("Open {said} {name}"))
+                    .key(format!("media-{index}"));
+                let (item, beside) = (item.clone(), beside.clone());
+                return opens(card, address.clone(), move |main| {
+                    main.want_players_of(beside.as_deref(), &item);
+                });
+            }
             let [width, height] = frame.image.size().unwrap_or([1, 1]);
             #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
             let (width, height) = (width.max(1) as f32, height.max(1) as f32);
@@ -360,69 +379,86 @@ pub fn strip(look: &Look, pictures: &[Looked], seen: &viewer::Seen, beside: Opti
     col().pb(8.0).child(pictures)
 }
 
-/// Under an answer: its videos and sounds, which the system's player opens, and what of its
-/// pictures could not be got.
-pub fn played(
-    look: &Look,
-    item: &str,
-    words: &str,
-    seen: &viewer::Seen,
-    beside: Option<&str>,
-) -> Vec<El> {
+/// What a source is played as, if it is a video or a sound.
+fn played_as(source: &str) -> Option<&'static str> {
+    match pictures::media(source)? {
+        Media::Video => Some("video"),
+        Media::Audio => Some("audio"),
+        Media::Picture => None,
+    }
+}
+
+/// Stands for a video or a sound in the words: a picture Rune has at once, in whose place its
+/// player is drawn.
+fn stand() -> Image {
+    thread_local! {
+        static STAND: Image = {
+            let image = ImageCache::new(Arc::new(|| {})).rgba(1, 1, vec![0; 4]);
+            // One pixel: this is at once.
+            let _ = image.wait();
+            image
+        };
+    }
+    STAND.with(Image::clone)
+}
+
+/// Under an answer: what of its pictures could not be got.
+pub fn unavailable(look: &Look, words: &str, seen: &viewer::Seen, beside: Option<&str>) -> Vec<El> {
     let sources = pictures::sources(words).into_iter().enumerate();
     sources
-        .filter_map(|(index, source)| {
-            let kind = pictures::media(&source);
-            let name = viewer::name_of(&source, "");
-            match kind {
-                Some(Media::Video | Media::Audio) => {
-                    let said = if kind == Some(Media::Video) {
-                        "video"
-                    } else {
-                        "audio"
-                    };
-                    let address = seen.played(&viewer::kept(beside, &source));
-                    let address = address.map(str::to_owned);
-                    let card = player(look, &name, format!("Open {said} {name}"))
-                        .key(format!("media-{index}"));
-                    let item = item.to_owned();
-                    let beside = beside.map(str::to_owned);
-                    Some(opens(card, address, move |main| {
-                        main.want_answer_media_of(beside.as_deref(), &item);
-                    }))
-                }
-                _ if seen.failed(&viewer::kept(beside, &source)) => Some(
-                    text(format!("Image unavailable: {name}"))
-                        .key(format!("media-{index}"))
-                        .font(TINY)
-                        .color(look.muted)
-                        .wrap_anywhere(),
-                ),
-                _ => None,
-            }
+        .filter(|(_, source)| played_as(source).is_none())
+        .filter(|(_, source)| seen.failed(&viewer::kept(beside, source)))
+        .map(|(index, source)| {
+            text(format!(
+                "Image unavailable: {}",
+                viewer::name_of(&source, "")
+            ))
+            .key(format!("media-{index}"))
+            .font(TINY)
+            .color(look.muted)
+            .wrap_anywhere()
         })
         .collect()
 }
 
+/// A player's colours.
+#[derive(Clone, Copy)]
+struct Inks {
+    fill: Color,
+    hover: Color,
+    muted: Color,
+    text: Color,
+}
+
+impl Inks {
+    fn of(look: &Look) -> Self {
+        Self {
+            fill: look.bubble,
+            hover: look.hover,
+            muted: look.muted,
+            text: look.text,
+        }
+    }
+}
+
 /// A video's or a sound's card.
-fn player(look: &Look, name: &str, label: String) -> El {
+fn player(inks: Inks, name: &str, label: String) -> El {
     row()
-        .mt(6.0)
         .max_w(WIDTH)
         .padding(8.0)
         .gap(10.0)
         .items_center()
         .radius(RADIUS)
-        .fill(look.bubble)
+        .fill(inks.fill)
         .role("button")
         .focusable(true)
         .label(label)
-        .hover_fill(look.hover)
-        .child(icon(&icons::PLAY, 16.0).color(look.muted))
+        .hover_fill(inks.hover)
+        .child(icon(&icons::PLAY, 16.0).color(inks.muted))
         .child(
             text(name.to_owned())
                 .font(BODY)
-                .color(look.text)
+                .color(inks.text)
                 .truncate()
                 .shrink()
                 .min_w(0.0),

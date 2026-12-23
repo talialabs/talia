@@ -19,3 +19,4 @@ record links apps/server
 record antigravity apps/server
 record chatgpt apps/server
 record token apps/server
+record terminal packages/provider-acp-registry

@@ -145,13 +145,16 @@ mod tests {
             origins: Arc::default(),
             stop: None,
             tasks: None,
+            task_line: None,
             resume: Default::default(),
+            stamps: Default::default(),
             items: vec![Arc::new(message)].into(),
             runs: vec![RunTimes {
                 id: "run:1".into(),
                 status,
                 started: None,
                 completed: None,
+                stop_asked: false,
                 retry_preparation: false,
             }]
             .into(),

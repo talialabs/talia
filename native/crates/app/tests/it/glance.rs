@@ -562,7 +562,8 @@ fn an_upload_from_before_the_discard_does_not_spoil_the_file() {
     });
     let (second, _) = crate::threads::asked(&runtime, method).expect("asked");
     assert_ne!(first, second);
-    let address = serde_json::json!({"attachmentId": "a2", "relativeUrl": "/u"});
+    let address =
+        serde_json::json!({"attachmentId": "a2", "relativeUrl": "/api/attachments/upload/u.s"});
     reply(&mut runtime, method, Ok(address));
     let Server::Scripted(actions) = &main(&runtime).server else {
         panic!("a scripted server");
@@ -822,7 +823,14 @@ fn a_drafts_card_is_drawn_as_the_row_layout_says() {
 
 fn editor() -> Runtime<App> {
     let mut runtime = scene_in("appearance", (1200.0, 2400.0), || scenes::NOW);
+    // Down to the editor, however much of the page stands above it.
+    let y = point(&runtime, "row-customize", 0.5)[1];
+    runtime.wheel(800.0, 450.0, 200.0 - y);
+    settle(&mut runtime);
     runtime.click("row-customize");
+    settle(&mut runtime);
+    let y = point(&runtime, "row-customize", 0.5)[1];
+    runtime.wheel(800.0, 450.0, 200.0 - y);
     settle(&mut runtime);
     runtime
 }

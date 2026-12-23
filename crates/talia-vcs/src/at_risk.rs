@@ -241,21 +241,34 @@ fn program_on_mac(folder: &Path) -> Option<Option<Program>> {
     Some(program_in_table(&table, folder))
 }
 
-/// A program that works in the folder, or `None` when this system does not let
-/// it be told. `folder` is its real path.
-fn look_at(folder: &Path) -> Option<Option<Program>> {
-    if cfg!(target_os = "macos") {
-        return program_on_mac(folder);
+/// Where the running programs are looked up: what the system says, or a folder
+/// laid out as `/proc` is, which only tests have.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Processes(pub Option<PathBuf>);
+
+impl Processes {
+    /// `None` on a Mac, which is asked in another way.
+    fn proc(&self) -> Option<&Path> {
+        let system = (!cfg!(target_os = "macos")).then_some(Path::new("/proc"));
+        self.0.as_deref().or(system)
     }
-    let can_tell = std::fs::read_link("/proc/self/cwd").is_ok();
-    can_tell.then(|| program_in(Path::new("/proc"), folder))
+
+    /// A program that works in the folder, or `None` when this system does not
+    /// let it be told. `folder` is its real path.
+    fn look_at(&self, folder: &Path) -> Option<Option<Program>> {
+        let Some(proc) = self.proc() else {
+            return program_on_mac(folder);
+        };
+        let can_tell = std::fs::read_link(proc.join("self/cwd")).is_ok();
+        can_tell.then(|| program_in(proc, folder))
+    }
 }
 
 /// Why nothing may go from the folder by itself: a program works in it, or that
 /// cannot be known on this system. `folder` is its real path.
-pub(crate) async fn occupied(folder: &Path) -> Option<String> {
-    let folder = folder.to_owned();
-    let looked = tokio::task::spawn_blocking(move || look_at(&folder));
+pub(crate) async fn occupied(processes: &Processes, folder: &Path) -> Option<String> {
+    let (processes, folder) = (processes.clone(), folder.to_owned());
+    let looked = tokio::task::spawn_blocking(move || processes.look_at(&folder));
     match looked.await {
         Ok(Some(None)) => None,
         Ok(Some(Some(Program {
@@ -273,14 +286,11 @@ pub(crate) async fn occupied(folder: &Path) -> Option<String> {
 
 /// What the user's own removal waits for. On Linux a `/proc` that does not
 /// answer holds nothing back; a Mac has to say that nothing is there.
-async fn look(folder: &Path) -> Result<Option<Program>, ()> {
-    let folder = folder.to_owned();
-    let found = tokio::task::spawn_blocking(move || {
-        if cfg!(target_os = "macos") {
-            program_on_mac(&folder).ok_or(())
-        } else {
-            Ok(program_in(Path::new("/proc"), &folder))
-        }
+async fn look(processes: &Processes, folder: &Path) -> Result<Option<Program>, ()> {
+    let (processes, folder) = (processes.clone(), folder.to_owned());
+    let found = tokio::task::spawn_blocking(move || match processes.proc() {
+        None => program_on_mac(&folder).ok_or(()),
+        Some(proc) => Ok(program_in(proc, &folder)),
     });
     // A look that did not end has seen nothing, which to a Mac is not "nobody".
     let lost = match cfg!(target_os = "macos") {
@@ -354,10 +364,14 @@ pub(crate) async fn what_would_be_lost_with_submodules(
 
 /// Waits for programs in the worktree to end, which an agent that was just
 /// stopped still does. `worktree` is its real path.
-pub(crate) async fn program_to_wait_for(clock: &dyn Clock, worktree: &Path) -> Option<String> {
+pub(crate) async fn program_to_wait_for(
+    clock: &dyn Clock,
+    processes: &Processes,
+    worktree: &Path,
+) -> Option<String> {
     let mut looks = 1;
     loop {
-        let Ok(found) = look(worktree).await else {
+        let Ok(found) = look(processes, worktree).await else {
             return Some("Could not check whether a program runs in the worktree.".to_owned());
         };
         let Program {

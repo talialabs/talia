@@ -186,6 +186,14 @@ pub fn providers() -> Value {
     ])
 }
 
+/// The limits tab with the question before a reset credit is used.
+pub fn credit(app: &mut App) {
+    limits(app, false);
+    if let Some(offer) = app.credit_offers().into_iter().next() {
+        app.ask_credit(offer);
+    }
+}
+
 /// The limits tab, filled.
 pub fn limits(app: &mut App, dark: bool) {
     settings_scenes::limits(app, dark, 46);

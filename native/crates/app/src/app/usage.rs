@@ -122,6 +122,8 @@ pub struct State {
     may_answer: Option<bool>,
     /// And may write the settings.
     pub(super) may_write: Option<bool>,
+    /// And may read the server's files.
+    may_files: Option<bool>,
     /// The dialog of own prices; kept while something in it is not saved.
     pub(super) prices: Option<Box<super::usage_rest::Editor>>,
     pub(super) prices_open: bool,
@@ -166,6 +168,7 @@ impl Default for State {
             email_shown: None,
             may_answer: None,
             may_write: None,
+            may_files: None,
             prices: None,
             price_writes: std::collections::BTreeMap::new(),
             price_tries: 0,
@@ -291,12 +294,14 @@ impl State {
 
 impl Main {
     pub fn open_usage(&mut self, now: Millis) {
+        self.forget_credit_question();
         self.open_page(Page::Usage);
         self.usage.hovered = None;
         self.usage.save_problem = None;
         self.usage.may_answer = None;
         self.usage.picked = None;
         self.usage.may_write = None;
+        self.usage.may_files = None;
         self.usage.filtering = false;
         self.usage.many.opened();
         self.recall_usage_view();
@@ -314,6 +319,15 @@ impl Main {
         self.usage.may_answer == Some(true)
     }
 
+    /// The same, and whether it is still being asked (`None`) or the asking failed.
+    pub(super) fn may_answer_providers(&self) -> Option<Result<bool, ()>> {
+        match self.usage.may_answer {
+            Some(may) => Some(Ok(may)),
+            None if self.usage.checking => None,
+            None => Some(Err(())),
+        }
+    }
+
     /// What the server said this session may do with the providers. Scenes give their own.
     pub fn may_manage(&mut self, may: Option<bool>) {
         self.usage.may_answer = may;
@@ -326,11 +340,23 @@ impl Main {
         self.usage.may_write = may;
     }
 
+    /// For tests, as [`Main::may_manage`]: whether the session has `filesystem:read`.
+    #[doc(hidden)]
+    pub fn may_read(&mut self, may: Option<bool>) {
+        self.usage.may_files = may;
+    }
+
     /// The server has said that the session does not have `providers:manage`: the providers are
     /// then only shown.
     #[must_use]
     pub fn providers_read_only(&self) -> bool {
         self.usage.may_answer == Some(false)
+    }
+
+    /// The session may read the server's files, as far as the server has said.
+    #[must_use]
+    pub fn may_read_files(&self) -> bool {
+        self.usage.may_files == Some(true)
     }
 
     /// The session has `settings:write`, as far as the server has said.
@@ -356,6 +382,7 @@ impl Main {
             // A check that failed says nothing: the next read of the figures asks again.
             main.usage.may_answer = session.as_ref().map(usage::may_answer);
             main.usage.may_write = session.as_ref().map(usage::may_write_settings);
+            main.usage.may_files = session.as_ref().map(usage::may_read_files);
             main.session_answered();
         });
     }
@@ -371,6 +398,7 @@ impl Main {
             if let Some(session) = &session {
                 main.usage.may_answer = Some(usage::may_answer(session));
                 main.usage.may_write = Some(usage::may_write_settings(session));
+                main.usage.may_files = Some(usage::may_read_files(session));
                 main.session_answered();
             }
         });
@@ -394,6 +422,7 @@ impl Main {
             self.look_at_limits(now);
         }
         self.usage.metric = metric;
+        self.forget_credit_question();
         self.keep_usage_view();
     }
 
@@ -443,9 +472,23 @@ impl Main {
         }
         self.usage.limits_refreshing = true;
         self.usage.limits_now = now;
-        let payload = json!({"limitsOnly": true, "fresh": !automatic});
+        // Only what the person asked for says anything about a credit that may be used.
+        let due = if automatic {
+            Vec::new()
+        } else {
+            self.credit_refresh_begins(now)
+        };
+        // Where a lock may open, the answer has to list the providers, as a full check's does.
+        let payload = if due.is_empty() {
+            json!({"limitsOnly": true, "fresh": !automatic})
+        } else {
+            json!({"fresh": true})
+        };
         let call = Call::read(usage::pools::REFRESH, payload).within(SCAN);
-        self.call(call, move |main, _| {
+        self.call(call, move |main, answer| {
+            if let Ok(answer) = answer {
+                main.credit_refreshed(&due, &answer);
+            }
             // What it read arrives with the configuration.
             main.usage.limits_refreshing = false;
             main.usage.limits_rest = now + LIMITS_AGAIN;

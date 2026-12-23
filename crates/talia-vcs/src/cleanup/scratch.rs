@@ -69,7 +69,7 @@ impl Services {
             }
             None => {}
         }
-        match occupied(real).await {
+        match occupied(&self.processes, real).await {
             Some(reason) => Err(Stop::Kept(reason)),
             None => Ok(measured.bytes),
         }

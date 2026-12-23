@@ -1,8 +1,10 @@
 //! Fonts, sizes, themes, contrast, the width of the conversation: made-up data for its pictures.
 
-use talia_native_client::appearance::{CONTRAST, Face, SEPARATE};
+use talia_native_client::appearance::{BLACK_CHROME, CONTRAST, Face, SEPARATE};
+use talia_native_client::themes::open_vsx::Extension;
 
 use crate::app::App;
+use crate::app::appearance::Open;
 use crate::app::palette::Page as Palette;
 use crate::app::settings::Page;
 use crate::scenes::{self, Scene};
@@ -25,13 +27,38 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("appearance-palette-dark", |app| {
         themes_of_palette(app, true)
     }),
+    ("appearance-theme-search", |app| search(app, false)),
+    ("appearance-theme-search-dark", |app| search(app, true)),
     ("appearance-editor", |app| editor(app, false)),
     ("appearance-editor-dark", |app| editor(app, true)),
     ("appearance-large", |app| large(app, false)),
     ("appearance-large-dark", |app| large(app, true)),
     ("appearance-restore", |app| restore(app, false)),
     ("appearance-restore-dark", |app| restore(app, true)),
+    ("appearance-black", |app| {
+        settings_scenes::page(app, false, Page::Appearance);
+        black(app);
+    }),
+    ("appearance-black-options", |app| {
+        settings_scenes::page(app, false, Page::Appearance);
+        black(app);
+        if let Some(main) = app.main_mut() {
+            main.toggle_appearance_list(Open::LightChrome);
+        }
+    }),
+    ("appearance-black-thread", |app| {
+        scenes::tools(app, false);
+        black(app);
+    }),
 ];
+
+/// Black chrome, without keeping it: all scenes of a test run share the device's file.
+fn black(app: &mut App) {
+    let Some(main) = app.main() else { return };
+    let mut device = main.device().clone();
+    device.set(BLACK_CHROME, true.into());
+    app.restyle(&device);
+}
 
 /// The page with every font of its own, and "Advanced" unfolded.
 fn fonts(app: &mut App, dark: bool) {
@@ -79,6 +106,21 @@ fn themes_of_palette(app: &mut App, dark: bool) {
     palette_scenes::open(app, dark, "");
     if let Some(main) = app.main_mut() {
         main.palette_enter(Palette::Theme);
+    }
+}
+
+/// "Add theme" searching Open VSX, with made-up results.
+fn search(app: &mut App, dark: bool) {
+    settings_scenes::page(app, dark, Page::Appearance);
+    app.add_theme();
+    app.open_theme_search();
+    let night = "A calm dark theme with warm accents and quiet comments.";
+    let found = vec![
+        Extension::made_up("keeper", "Harbour Night", night, 128_000.0),
+        Extension::made_up("lantern", "Paper Day", "Black on warm white.", 940.0),
+    ];
+    if let Some(main) = app.main_mut() {
+        main.show_theme_results("harbour", found);
     }
 }
 

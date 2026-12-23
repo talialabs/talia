@@ -16,6 +16,7 @@ use tokio_util::sync::CancellationToken;
 
 mod filters;
 mod further;
+mod private;
 mod submodules;
 
 use super::apply::{ApplyRequest, apply_in};
@@ -497,4 +498,102 @@ async fn no_filter_or_fsmonitor_here_runs_a_file_that_was_sent() {
     assert!(!ran.exists(), "a sent file ran");
     let note = Path::new(&applied.worktree_path).join("note.txt");
     assert_eq!(fs::read_to_string(note).unwrap(), "note\n");
+}
+
+#[tokio::test]
+async fn a_worktree_git_did_not_finish_is_not_moved() {
+    let world = World::new();
+    let source = &world.source;
+    write(source, ".gitattributes", "z.txt filter=slow\n");
+    write(source, "z.txt", "last\n");
+    world.commit(source, "Filtered");
+    // `git worktree add`, killed while it fills the folder.
+    let kill = "kill -9 $(ps -o ppid= -p $PPID) $PPID";
+    world.git(source, &["config", "filter.slow.smudge", kill]);
+    let half = world.dir.path().join("half");
+    let added = Command::new("git")
+        .args(["worktree", "add", "--quiet", "-b", "half"])
+        .arg(&half)
+        .current_dir(source)
+        .env_clear()
+        .envs(environment(world.dir.path()))
+        .status()
+        .unwrap();
+    assert!(!added.success() && half.join(".git").is_file());
+    assert!(!half.join("z.txt").exists());
+
+    let tip = world.git(&half, &["rev-parse", "HEAD"]);
+    let thread = thread();
+    let request = PackRequest {
+        thread: &thread,
+        cwd: half.to_str().unwrap(),
+        handoff_id: HANDOFF,
+        confirming: false,
+        extras: Vec::new(),
+    };
+    let refused = pack_from(&world.repo(), &half, &tip, request).await;
+    let message = refused.err().expect("it is not refused").message;
+    assert!(
+        message.starts_with("git did not finish checking out this worktree."),
+        "{message}"
+    );
+}
+
+/// A server killed while git checks an arriving worktree out leaves it there,
+/// holding the branch. The move sent again takes another folder; where it has
+/// to take this one, the refusal says how to get past it.
+#[tokio::test]
+async fn what_a_killed_arrival_leaves_is_named_with_the_way_out() {
+    let world = World::new();
+    world.work();
+    let package = world.pack(Vec::new()).await.unwrap();
+    let (program, reached) = stuck_git(world.dir.path(), "checkout");
+    let mut settings = GitSettings::new(environment(world.dir.path()));
+    settings.program = program;
+    let ids = Arc::new(CountingUuids::default());
+    let stuck = Repo::new(GitDriver::new(settings, ids).without_hooks());
+    let file = world.dir.path().join("sent.bundle");
+    fs::write(&file, &package.bytes).unwrap();
+    let sent = Bundle {
+        attachment_id: "pending-bundle".to_owned(),
+        branch: package.branch.clone(),
+        tip: package.tip.clone(),
+        snapshot: package.snapshot.clone(),
+    };
+    let stop = CancellationToken::new();
+    let request = ApplyRequest {
+        repo_root: world.there.to_str().unwrap(),
+        handoff_id: HANDOFF,
+        bundle_path: &file,
+        bundle: &sent,
+        extras: &[],
+        submodules: None,
+        fenced: false,
+        stop: &stop,
+    };
+    let folder = world.worktree();
+    let locks = KeyedLocks::default();
+    let there = tokio::task::spawn_blocking(move || fs::read(reached).unwrap());
+    // Dropped there, as by a kill: nothing is taken back.
+    tokio::select! {
+        _ = apply_in(&stuck, &locks, &request, |_| Ok(folder)) => panic!("it ended"),
+        read = there => { read.unwrap(); }
+    }
+
+    let why = world.apply(&package).await.err().unwrap().message;
+    let start = "A checkout already sits where this one would go. git did not finish";
+    assert!(why.starts_with(start), "{why}");
+    assert!(why.ends_with("Then hand off again."), "{why}");
+    let command: Vec<&str> = why.split('`').nth(1).unwrap().split('\'').collect();
+    let [_, repository, _, folder, _] = command[..] else {
+        panic!("{why}");
+    };
+    world.git(
+        Path::new(repository),
+        &["worktree", "remove", "-f", "-f", folder],
+    );
+    let applied = world.apply(&package).await.unwrap();
+    assert_eq!(applied.branch.as_deref(), Some("feature/move"));
+    let listed = world.git(&world.there, &["worktree", "list", "--porcelain"]);
+    assert!(!listed.contains("locked"), "{listed}");
 }

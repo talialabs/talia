@@ -540,3 +540,43 @@ fn a_later_word_of_a_turn_keeps_what_it_said_about_the_context() {
         "nativeTurnRef": {"driver": "opencode"}});
     assert_eq!(send(13, finished), None);
 }
+
+#[test]
+fn a_run_in_which_a_stop_was_asked_for_says_so() {
+    let ask = turn_item("ask", 1, "user_message", json!({"text": "Watch the horn"}));
+    let stop = turn_item("stop", 2, "run_interrupt_request", json!({}));
+    let mut fold = ThreadFold::new("t");
+    let items = std::slice::from_ref(&ask);
+    fold.apply(snapshot(items, "completed", json!({}))).unwrap();
+    assert!(!fold.view().runs[0].stop_asked);
+    fold.apply(snapshot(&[ask, stop], "completed", json!({})))
+        .unwrap();
+    assert!(fold.view().runs[0].stop_asked);
+}
+
+/// The made-up threads of `tests/upstream/limit_rows.mjs`, with what upstream's own rules leave
+/// out of each.
+#[test]
+fn a_usage_limit_is_said_once_as_upstreams_own_rules_say() {
+    let cases: Value = serde_json::from_str(include_str!(
+        "../../tests/upstream/expected/limit_rows.json"
+    ))
+    .unwrap();
+    let cases = cases.as_array().unwrap();
+    assert!(cases.len() > 15);
+    for case in cases {
+        let projection = &case["projection"];
+        let mut fold = ThreadFold::new("t");
+        fold.apply(item(json!({"kind": "snapshot", "snapshotSequence": 10,
+            "projection": projection})))
+            .unwrap();
+        let all = projection["turnItems"].as_array().unwrap();
+        let hidden = case["hidden"].as_array().unwrap();
+        let shown: Vec<_> = all
+            .iter()
+            .filter(|one| !hidden.contains(&one["id"]))
+            .map(|one| one["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids(&fold), shown, "{}", case["name"]);
+    }
+}

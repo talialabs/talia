@@ -509,7 +509,9 @@ impl Ask {
         !matches!(self, Self::Session)
     }
 
-    fn path(&self) -> &'static str {
+    /// The route it goes to.
+    #[must_use]
+    pub fn path(&self) -> &'static str {
         match self {
             Self::Session => "/api/auth/session",
             Self::Link { .. } | Self::ApprovalCode { .. } | Self::PeerCode { .. } => {

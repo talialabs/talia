@@ -120,6 +120,7 @@ impl Main {
         self.browse.file.unwrapped = !on;
         if self.changes.unwrapped == on {
             self.toggle_wrap();
+            self.every_pane(Self::follow_pull_settings);
         }
     }
 

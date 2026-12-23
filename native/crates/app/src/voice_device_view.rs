@@ -10,6 +10,7 @@ use crate::app::dictation::Pick;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::preferences_view::around;
 use crate::voice_mic_view;
 
 /// What a press would send sound to: the languages it speaks, whether it finds them by itself,
@@ -101,7 +102,7 @@ fn setting(
         .child(button)
 }
 
-fn entry(
+pub(crate) fn entry(
     look: &Look,
     key: String,
     words: &str,
@@ -132,7 +133,7 @@ fn entry(
 }
 
 /// The open list, under its button, and what closes it on a press beside it.
-fn list(look: &Look, anchor: &'static str, label: &str, entries: Vec<El>) -> [El; 2] {
+pub(crate) fn list(look: &Look, anchor: &'static str, label: &str, entries: Vec<El>) -> [El; 2] {
     let scrim = el()
         .key("voice-pick-scrim")
         .a11y_hidden()
@@ -214,7 +215,10 @@ pub fn section(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
         col()
             .key("voice-device")
             .gap(12.0)
-            .children(language(look, main, layers))
+            .children(
+                language(look, main, layers)
+                    .map(|part| around(look, main, "speech-language", part)),
+            )
             .child(voice_mic_view::section(look, main))
     })
 }

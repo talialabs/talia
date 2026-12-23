@@ -467,21 +467,6 @@ async fn an_unclear_answer_says_the_project_may_be_there() -> anyhow::Result<()>
     Ok(())
 }
 
-#[tokio::test]
-async fn publishing_to_a_provider_without_it_says_so() -> anyhow::Result<()> {
-    let fake = Fake::start().await?;
-    let dir = fake.dir.path().to_owned();
-    let repositories = with_glab(&fake, &dir, &Value::Null)?;
-    let input = json!({ "cwd": dir, "provider": "gitcafe", "repository": "a/b" });
-    let refused = repositories.publish(&input).await.expect_err("not built");
-    assert!(
-        refused["detail"]
-            .as_str()
-            .is_some_and(|detail| detail.starts_with("Publishing to this provider is not built"))
-    );
-    Ok(())
-}
-
 /// Repositories whose `gt` is the one in `home`, with nothing to commit in
 /// `home/app`.
 fn with_gt(fake: &Fake, home: &Path) -> anyhow::Result<Repositories> {
@@ -615,8 +600,13 @@ version) echo 'gt 2.0.0';;
 config) echo {B};;
 auth) cat "$here/accounts";;
 api)
-  for url; do :; done
+  method=GET previous=
+  for url; do
+    [ "$previous" = --method ] && method=$url
+    previous=$url
+  done
   echo "$url" >> "$here/asked-api"
+  echo "$method $url" >> "$here/gt-calls"
   echo "HTTP/1.1 200" >&2
   case "$url" in */api/v1/user) echo '{{"login":"octo"}}';; *) cat "$here/made";; esac;;
 esac
@@ -742,6 +732,43 @@ async fn a_repository_that_got_no_remote_is_said_to_be_there() -> anyhow::Result
     let made = format!("was made at {}", bare.display());
     assert!(told.contains(&made), "{told}");
     assert!(told.contains("name taken"), "{told}");
+    Ok(())
+}
+
+/// Work of a private repository is refused before anything is made, and goes
+/// once the user says that it may be seen there.
+#[tokio::test]
+async fn private_work_is_refused_before_a_repository_is_made() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    let home = fake.dir.path().join("private");
+    std::fs::create_dir_all(&home)?;
+    let repositories = with_gt(&fake, &home)?;
+    let bare = to_push(&home)?;
+    gt_on(&home, &[A], false, &bare)?;
+    let app = home.join("app");
+    let url = "https://source.tanstack.com/acme/app.private.git";
+    git(&app, &["remote", "add", "origin", url]);
+    git(&app, &["branch", "-M", "mine"]);
+    git(&app, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+
+    let told = detail(published(&repositories, &home, "made").await);
+
+    assert!(told.starts_with("No repository was made. "), "{told}");
+    assert!(told.contains("acme/app.private"), "{told}");
+    // `origin` is taken, so that is its name.
+    let set = "`git config branch.mine.pushRemote origin-1`";
+    assert!(told.contains(set), "{told}");
+    let made = |calls: Vec<Value>| calls.iter().filter(|call| call[0] == "POST").count();
+    assert_eq!(made(gt_calls(&home)), 0);
+    assert_eq!(lines(&app, &["remote"]), ["origin"]);
+
+    git(&app, &["config", "branch.mine.pushRemote", "origin-1"]);
+    let done = published(&repositories, &home, "made").await;
+
+    let done = done.map_err(|error| anyhow::anyhow!("{error}"))?;
+    assert_eq!(done["status"], "pushed", "{done}");
+    assert_eq!(done["remoteName"], "origin-1", "{done}");
+    assert_eq!(made(gt_calls(&home)), 1);
     Ok(())
 }
 

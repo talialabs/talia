@@ -589,14 +589,19 @@ fn new_thread(main: &mut Main, tx: &mut Tx) -> bool {
     true
 }
 
-/// `appearance.cycle`, in the web app's order; there is no black chrome here.
+/// `appearance.cycle`, in the web app's order.
 fn cycle_appearance(app: &mut App) -> bool {
     let (next, name) = match app.appearance() {
         Appearance::System => (Appearance::Light, "Light"),
+        Appearance::Light if !app.black_chrome() => (Appearance::Light, "Black chrome"),
         Appearance::Light => (Appearance::Dark, "Dark"),
         Appearance::Dark => (Appearance::System, "System"),
     };
-    app.set_appearance(next);
+    if name == "Black chrome" {
+        app.set_black_chrome();
+    } else {
+        app.set_appearance(next);
+    }
     if let Some(main) = app.main_mut() {
         main.notify(Notice::success(format!("Appearance: {name}")).lasting(1500));
     }
@@ -782,7 +787,12 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     // With more than one server, or with groups, the list these go by is not the screen's rows as
     // they come.
     let Some(to) = to.filter(|_| by_list) else {
-        return main.run_command(&command, now, tx);
+        let taken = main.run_command(&command, now, tx);
+        // A send by a command of the field is looked at in the same press, as Return is.
+        if name.starts_with("composer.") {
+            app.spread_tick(tx);
+        }
+        return taken;
     };
     if !main.reaches(name, Reach::List) {
         return false;

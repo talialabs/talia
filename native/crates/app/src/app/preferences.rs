@@ -70,10 +70,13 @@ fn words(value: &Value) -> String {
 #[must_use]
 pub fn page_with(item: &Item) -> Option<Page> {
     // The web app has this one with the worktrees.
-    if item.id == "start-from-origin" {
-        return Some(Page::Threads);
+    match item.id.as_str() {
+        "start-from-origin" => Some(Page::Threads),
+        // This app draws these two elsewhere than the web app does.
+        "local-environment" => Some(Page::Access),
+        "automatic-pull" => Some(Page::Projects),
+        _ => page_of(&item.page),
     }
-    page_of(&item.page)
 }
 
 /// The page of this app that holds a page of the web app.
@@ -99,6 +102,7 @@ pub fn page_of(web: &str) -> Option<Page> {
         "source-control" => Page::SourceControl,
         "worktrees" => Page::Worktrees,
         "access" => Page::Access,
+        "connections" => Page::Links,
         "secrets" => Page::Secrets,
         "maintenance" => Page::Maintenance,
         "diagnostics" => Page::Diagnostics,
@@ -575,6 +579,10 @@ impl Main {
             found.retain(|item| item.page != "secrets");
         }
         found.retain(|item| browser_settings::offered(&item.id));
+        // The page of the other machines is there only for a server that links them.
+        if !self.links_offered() {
+            found.retain(|item| page_with(item) != Some(Page::Links));
+        }
         found
     }
 
@@ -606,8 +614,21 @@ impl Main {
             return;
         };
         self.open_settings(page);
-        self.preferences.marked = Some(id);
-        tx.scroll_center(format!("setting-{id}"));
+        // A project's own rows are on its page: the open thread's project, else the first.
+        if page == Page::Projects && self.project_page().is_none() {
+            let first = self.view.shell.projects.first().map(|one| one.id.as_str());
+            if let Some(project) = self.current_project().or(first).map(str::to_owned) {
+                self.open_project_page(&project);
+            }
+        }
+        // Its row is in a dialog of the one that stands on the page.
+        let row = if id == "git-fetch-interval" {
+            "background-activity"
+        } else {
+            id
+        };
+        self.preferences.marked = Some(row);
+        tx.scroll_center(format!("setting-{row}"));
     }
 
     /// The result the arrows stand on, opened.

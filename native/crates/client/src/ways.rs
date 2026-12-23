@@ -128,6 +128,7 @@ mod tests {
             status,
             started: None,
             completed: None,
+            stop_asked: false,
             retry_preparation: false,
         };
         let next = suggested(&json!({"runId": "two", "text": "Run the tests"})).unwrap();

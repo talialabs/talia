@@ -12,7 +12,8 @@ use sha2::{Digest, Sha256};
 use talia_app::{RpcError, Want};
 use talia_contracts::ServerSettings;
 use talia_files::Files;
-use talia_kernel::SettingsReader;
+use talia_kernel::{Cause, SettingsReader, WorktreeRestore};
+use talia_model::Thread;
 use talia_store::{Query, Store};
 
 use crate::home::in_empty_home;
@@ -515,5 +516,56 @@ fn a_save_that_says_what_it_read_overwrites_nothing_newer() {
         std::fs::write(&file, "the agent's").expect("a write");
         assert!(save("mine too", json!(null)).await.is_err());
         assert_eq!(on_disk(), b"the agent's");
+    });
+}
+
+/// Which worktrees are unfinished is talia-vcs's to know.
+struct Half;
+
+#[async_trait::async_trait]
+impl WorktreeRestore for Half {
+    async fn removed(&self, _thread: &Thread) -> Option<String> {
+        None
+    }
+    async fn restore(&self, _thread: &Thread) -> Result<(), Cause> {
+        Ok(())
+    }
+    async fn set_up(&self, _thread: &Thread) -> Result<bool, Cause> {
+        Ok(false)
+    }
+    async fn unfinished(&self, folder: &std::path::Path) -> Option<String> {
+        let half = folder.components().any(|it| it.as_os_str() == "half");
+        half.then(|| "git did not finish it.".to_owned())
+    }
+}
+
+#[test]
+fn nothing_is_written_into_an_unfinished_worktree() {
+    let test = "answers::nothing_is_written_into_an_unfinished_worktree";
+    in_empty_home(test, async {
+        let sandbox = Sandbox::new(
+            r#"[{"path":"base/worktrees/repo/half/kept.txt","text":"kept"},
+                {"path":"base/worktrees/repo/whole/kept.txt","text":"kept"}]"#,
+        );
+        let files = sandbox.files().await;
+        files.heed(Want::ready(Arc::new(Half)));
+        let repo = format!("{}/base/worktrees/repo", sandbox.root_text());
+        // The project is the half worktree, or the file lies in one below it.
+        for (cwd, path) in [("half", "kept.txt"), ("half", "new/file.txt")] {
+            let cwd = format!("{repo}/{cwd}");
+            let save = json!({ "cwd": cwd, "relativePath": path, "contents": "mine" });
+            let Err(RpcError::Fail(error)) = files.write_file(&save).await else {
+                panic!("written: {path}");
+            };
+            assert_eq!(error["_tag"], "ProjectWriteFileError", "{error}");
+            assert_eq!(error["message"], "git did not finish it.", "{error}");
+        }
+        let half = std::path::Path::new(&repo).join("half");
+        assert!(!half.join("new").exists());
+        let kept = std::fs::read_to_string(half.join("kept.txt")).expect("the file");
+        assert_eq!(kept, "kept");
+        let cwd = format!("{repo}/whole");
+        let save = json!({ "cwd": cwd, "relativePath": "kept.txt", "contents": "mine" });
+        files.write_file(&save).await.expect("a save");
     });
 }

@@ -1,6 +1,7 @@
 //! The Code tab of a pull request's page: its files, their marks and the pages of its diff.
 
 use rune::Runtime;
+use rune_kit::diff::DiffMode;
 use serde_json::{Value, json};
 use talia_native::app::notices::Kind;
 use talia_native::app::pull_code::Tab;
@@ -268,4 +269,23 @@ fn a_link_to_a_line_of_the_diff_opens_the_code_tab_at_it() {
     assert!(!code.files()[index].folded);
     let selected = code.diff.selection().expect("the line is marked");
     assert_eq!((selected.file, selected.start.line), (index, 3));
+}
+
+#[test]
+fn the_split_button_and_the_settings_redraw_the_tab_that_is_open() {
+    let mut runtime = scene("pull-code");
+    let drawn = |runtime: &Runtime<App>| {
+        let code = main_of(runtime).pull_code().expect("the code tab");
+        (code.diff.mode(), code.diff.wrap())
+    };
+    let (mode, wrap) = drawn(&runtime);
+    assert_eq!(mode, DiffMode::Unified);
+    press(&mut runtime, "pull-code-split");
+    assert_eq!(drawn(&runtime), (DiffMode::Split, wrap));
+    press(&mut runtime, "pull-code-split");
+    assert_eq!(drawn(&runtime), (DiffMode::Unified, wrap));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.apply_word_wrap(!wrap);
+    settle(&mut runtime);
+    assert_eq!(drawn(&runtime), (DiffMode::Unified, !wrap));
 }

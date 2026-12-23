@@ -518,6 +518,8 @@ pub fn body(app: &App, look: &Look, main: &Main, wide: bool) -> Option<Vec<El>> 
     let mut parts: Vec<El> = left_out.collect();
     if !view.has_limits() {
         let none = view.notices.is_empty();
+        // What came of a credit is said also where no limit is left to show.
+        parts.extend(crate::usage_credit_view::card(app, look, main));
         parts.extend(noticed);
         parts.push(empty(look, !none));
         return Some(parts);
@@ -527,6 +529,10 @@ pub fn body(app: &App, look: &Look, main: &Main, wide: bool) -> Option<Vec<El>> 
             .iter()
             .map(|pool| pool_section(look, &view, pool, now, wide)),
     );
+    // Over the bars: it is what there is to do here.
+    if let Some(card) = crate::usage_credit_view::card(app, look, main) {
+        parts.insert(0, card);
+    }
     let quotas = view.quotas.iter().enumerate();
     parts.extend(quotas.map(|(at, source)| quota_card(look, at, source)));
     let placed = |link: &pools::Link| view.pools.iter().any(|pool| pool.driver == link.driver);
