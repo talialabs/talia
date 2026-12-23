@@ -56,6 +56,17 @@ pub async fn unfinished_worktree(folder: &Path) -> Option<String> {
     Some(half.refusal(""))
 }
 
+/// [`is_unfinished`], but a plain worktree can be a person's own, so a lock that
+/// is neither git's nor this server's while making one is left to them: who locks
+/// their `--no-checkout` worktree is not refused.
+fn is_half(record: &Path) -> bool {
+    let making =
+        |reason: String| reason.trim_end() == "initializing" || reason.starts_with("t3-create-");
+    is_unfinished(record)
+        && (fs::symlink_metadata(record.join("index.lock")).is_ok()
+            || fs::read_to_string(record.join("locked")).is_ok_and(making))
+}
+
 /// The unfinished worktree that `folder` is in.
 fn half_around(folder: &Path) -> Option<Half> {
     let at = folder
@@ -64,7 +75,7 @@ fn half_around(folder: &Path) -> Option<Half> {
     let file = fs::read_to_string(at.join(".git")).ok()?;
     let target = file.strip_prefix("gitdir: ")?;
     let record = resolve_path(at, target.trim_end_matches(['\r', '\n']));
-    if !is_unfinished(&record) {
+    if !is_half(&record) {
         return None;
     }
     let common = fs::read_to_string(record.join("commondir")).ok()?;
@@ -89,7 +100,7 @@ fn half_gone(common: &Path, repository: &Path, worktree: &Path) -> Option<Half> 
     let was_at = as_git_writes(worktree);
     let records = fs::read_dir(common.join("worktrees")).ok()?;
     let mut records = records.filter_map(Result::ok).map(|it| it.path());
-    let record = records.find(|it| is_record_of(it, &was_at) && is_unfinished(it))?;
+    let record = records.find(|it| is_record_of(it, &was_at) && is_half(it))?;
     Some(Half {
         at: worktree.to_owned(),
         repository: repository.to_owned(),
