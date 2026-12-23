@@ -344,6 +344,9 @@ pub struct View {
     pub beside: Arc<HashMap<String, Beside>>,
     /// The lines changed in the open thread's checkout, when it is a repository.
     pub changes: Option<Changes>,
+    /// The server has said that the open thread's folder is in no repository. False while that is
+    /// not known.
+    pub no_repository: bool,
     /// The project action that was run last, and what its terminal shows.
     pub run: Option<Arc<RunView>>,
     /// Of the rows that are open, by item.
@@ -417,6 +420,7 @@ impl Client {
             thread: None,
             beside: Arc::default(),
             changes: None,
+            no_repository: false,
             run: None,
             details: Arc::default(),
             catalog: Arc::default(),
@@ -621,6 +625,8 @@ struct Checkout {
     /// What the files of the branch's diff add up to, once they are known.
     preview: Option<(Option<String>, u64, u64)>,
     status: Option<Changes>,
+    /// The last status said that the folder is in no repository.
+    no_repository: bool,
 }
 
 impl Checkout {

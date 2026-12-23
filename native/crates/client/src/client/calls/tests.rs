@@ -35,6 +35,7 @@ pub(in crate::client) fn worker() -> (
         thread: None,
         beside: Arc::default(),
         changes: None,
+        no_repository: false,
         run: None,
         details: Arc::default(),
         catalog: Arc::default(),

@@ -1362,6 +1362,7 @@ impl Main {
                 beside: Arc::default(),
                 run: None,
                 changes: None,
+                no_repository: false,
                 details: Arc::default(),
                 catalog: Arc::default(),
                 branches: Arc::default(),
