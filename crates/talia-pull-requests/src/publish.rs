@@ -11,6 +11,7 @@ use talia_git::{Error as GitError, GitFailureReason, Invoke, LocalStatusOptions}
 
 use crate::clone::{Failure, Repositories, refused};
 use crate::github::{Context, RestRequest};
+use crate::gitlab::Unmade;
 use crate::remote;
 use crate::repository;
 
@@ -20,6 +21,8 @@ const UNCONFIRMED: &str =
     "The GitLab destination could not be confirmed. Reopen the publish dialog and try again.";
 const UNNAMED: &str = "Which GitLab this would be published to could not be told, so nothing was \
      created. Create the project on the one you mean, then add it as a remote.";
+const UNSHOWN: &str = "Which GitLab you meant could not be told, so nothing was created. Use \
+     Publish repository in the Git menu, which names the host.";
 const NOT_BUILT: &str = "Publishing to this provider is not built yet. Create the repository on \
      it, then add it as a remote.";
 
@@ -44,23 +47,19 @@ impl Repositories {
         let cwd = Path::new(text("cwd"));
         let private = text("visibility") == "private";
         let created = match provider {
-            "github" => self.create_repository(text("repository"), private).await,
+            "github" => {
+                let made = self.create_repository(text("repository"), private).await;
+                made.ok_or_else(|| UNFINISHED.to_owned())
+            }
             "gitlab" => {
-                // Nothing is made on a GitLab the dialog did not name. Upstream
-                // leaves the choice to `glab` then.
-                let expected = text("expectedHost");
-                if expected.is_empty() {
-                    return Err(failed(UNNAMED));
-                }
-                if self.gitlab_host(cwd).await.as_deref() != Some(expected) {
-                    return Err(failed(UNCONFIRMED));
-                }
-                self.create_project(cwd, expected, text("repository"), text("visibility"))
+                let host = self.confirmed_host(cwd, text("expectedHost")).await;
+                let host = host.map_err(failed)?;
+                self.create_project(cwd, &host, text("repository"), text("visibility"))
                     .await
             }
             _ => return Err(failed(NOT_BUILT)),
         };
-        let created = created.ok_or_else(|| failed(UNFINISHED))?;
+        let created = created.map_err(|detail| failed(&detail))?;
         let protocol = input["protocol"].as_str().unwrap_or("auto");
         let mut remote_url = match protocol {
             "https" => created.url.clone(),
@@ -155,24 +154,47 @@ impl Repositories {
         json!({ "host": host })
     }
 
+    /// The one GitLab a publish may go to. A client that names none (New
+    /// project) has shown only the account, so it is that account's host or
+    /// nothing; `glab` never picks. Upstream lets it pick.
+    async fn confirmed_host(&self, cwd: &Path, expected: &str) -> Result<String, &'static str> {
+        let host = self.gitlab_host(cwd).await;
+        if !expected.is_empty() {
+            let host = host.filter(|host| host.eq_ignore_ascii_case(expected));
+            return host.map(|_| expected.to_owned()).ok_or(UNCONFIRMED);
+        }
+        let host = host.ok_or(UNNAMED)?;
+        let glab = self.glab.as_ref().ok_or(UNNAMED)?;
+        let account = glab.account_host(&self.cwd).await;
+        let same = account.is_some_and(|account| account.eq_ignore_ascii_case(&host));
+        same.then_some(host).ok_or(UNSHOWN)
+    }
+
     async fn gitlab_host(&self, cwd: &Path) -> Option<String> {
         let glab = self.glab.as_ref()?;
         glab.publish_host(&cwd.to_string_lossy()).await
     }
 
-    /// GitLab's `createRepository`.
+    /// GitLab's `createRepository`. An error is what the reader is told.
     async fn create_project(
         &self,
         cwd: &Path,
         host: &str,
         asked: &str,
         visibility: &str,
-    ) -> Option<Created> {
-        let glab = self.glab.as_ref()?;
+    ) -> Result<Created, String> {
+        let unfinished = || UNFINISHED.to_owned();
+        let glab = self.glab.as_ref().ok_or_else(unfinished)?;
         let cwd = cwd.to_string_lossy();
         let made = glab.create_repository(&cwd, host, asked, visibility).await;
-        let (name_with_owner, urls) = made.ok()?;
-        Some(Created {
+        let (name_with_owner, urls) = made.map_err(|why| match why {
+            Unmade::Refused => unfinished(),
+            Unmade::Unsure => format!(
+                "GitLab gave no clear answer. The project may already have been made on {host}; \
+                 look there before trying again."
+            ),
+        })?;
+        Ok(Created {
             name_with_owner,
             url: urls.https,
             ssh_url: urls.ssh,

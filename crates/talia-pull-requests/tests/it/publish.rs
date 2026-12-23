@@ -181,8 +181,8 @@ echo "$*|${GITLAB_HOST-}|${GITLAB_TOKEN-}" >> "$here/glab-calls"
 case "$*" in
   "config get host") [ -f "$here/config" ] && cat "$here/config" || exit 1 ;;
   "auth status") cat "$here/status-out"; cat "$here/status-err" >&2; exit "$(cat "$here/status-code")" ;;
-  *namespaces/*) echo '{"id":9}' ;;
-  *"--method POST projects "*) [ -f "$here/made" ] && cat "$here/made" || exit 1 ;;
+  *namespaces/*) [ -f "$here/group" ] && cat "$here/group" || echo '{"id":9,"full_path":"Group"}' ;;
+  *"--method POST projects "*) [ -f "$here/made" ] && cat "$here/made" && exit 0; cat "$here/made-err" >&2; exit 1 ;;
   *) exit 1 ;;
 esac
 "#;
@@ -218,8 +218,7 @@ fn calls(dir: &Path) -> Vec<Value> {
 }
 
 /// Which GitLab is named for a checkout, and what is then asked of it, as
-/// upstream does (`record.sh publish_gitlab`). One difference: with no host
-/// confirmed talia makes nothing.
+/// upstream does (`record.sh publish_gitlab`).
 #[tokio::test]
 async fn a_gitlab_publish_goes_to_the_host_that_was_named() -> anyhow::Result<()> {
     let recorded: Vec<Value> =
@@ -271,35 +270,197 @@ async fn a_gitlab_publish_goes_to_the_host_that_was_named() -> anyhow::Result<()
         let before = lines(&cwd, &["remote", "-v"]);
         let done = repositories.publish(&input).await;
         let asked = calls(&dir);
+        // With none confirmed talia differs, which the next test covers.
         if case.get("expectedHost").is_none() {
-            let refused = done.expect_err(name);
-            assert!(
-                refused["detail"]
-                    .as_str()
-                    .is_some_and(|detail| detail.starts_with("Which GitLab")),
-                "{name}: {refused}"
-            );
-            assert!(asked.is_empty(), "{name}: {asked:?}");
-        } else {
-            assert_eq!(json!(asked), case["asked"], "{name}");
-            match case["published"]["refused"].as_str() {
-                None => {
-                    let done = done.map_err(|error| anyhow::anyhow!("{name}: {error}"))?;
-                    assert_eq!(done["status"], "pushed", "{name}: {done}");
-                    continue;
-                }
-                Some(why) => {
-                    let refused = done.expect_err(name);
-                    let detail = text(&refused["detail"]);
-                    let unconfirmed =
-                        detail.starts_with("The GitLab destination could not be confirmed.");
-                    assert_eq!(unconfirmed, why == "unconfirmed", "{name}: {detail}");
-                }
+            continue;
+        }
+        assert_eq!(json!(asked), case["asked"], "{name}");
+        match case["published"]["refused"].as_str() {
+            None => {
+                let done = done.map_err(|error| anyhow::anyhow!("{name}: {error}"))?;
+                assert_eq!(done["status"], "pushed", "{name}: {done}");
+                continue;
+            }
+            Some(why) => {
+                let refused = done.expect_err(name);
+                let detail = text(&refused["detail"]);
+                let unconfirmed =
+                    detail.starts_with("The GitLab destination could not be confirmed.");
+                assert_eq!(unconfirmed, why == "unconfirmed", "{name}: {detail}");
             }
         }
         // Refused: no remote was added and nothing was pushed.
         assert_eq!(lines(&cwd, &["remote", "-v"]), before, "{name}");
         assert!(lines(&bare, &["for-each-ref"]).is_empty(), "{name}");
+    }
+    Ok(())
+}
+
+const CORP: &str = "gitlab.corp.example";
+
+fn signed_in(host: &str) -> String {
+    format!("{host}\n  \u{2713} Logged in to {host} as someone (config)\n")
+}
+
+/// A folder to publish from, whose `glab` is signed in as `status` says, has
+/// `config` as its host and answers the request that makes a project.
+struct Publish {
+    repositories: Repositories,
+    dir: std::path::PathBuf,
+    bare: std::path::PathBuf,
+}
+
+impl Publish {
+    fn new(
+        fake: &Fake,
+        name: &str,
+        status: &str,
+        config: &str,
+        env: &Value,
+    ) -> anyhow::Result<Self> {
+        let dir = fake.dir.path().join(name);
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(dir.join("config"), config)?;
+        std::fs::write(dir.join("status-out"), "")?;
+        std::fs::write(dir.join("status-err"), status)?;
+        std::fs::write(dir.join("status-code"), "0")?;
+        std::fs::write(dir.join("made-err"), "")?;
+        let bare = dir.join("made.git");
+        std::fs::create_dir(&bare)?;
+        git(&bare, &["init", "-q", "--bare"]);
+        let made = json!({
+            "path_with_namespace": "group/made",
+            "web_url": bare,
+            "ssh_url_to_repo": bare,
+        });
+        std::fs::write(dir.join("made"), made.to_string())?;
+        checkout(&dir.join("app"), &Value::Null);
+        let repositories = with_glab(fake, &dir, env)?;
+        Ok(Self {
+            repositories,
+            dir,
+            bare,
+        })
+    }
+
+    /// Publishes as `expected` confirms, or as New project does without it.
+    async fn publish(&self, expected: Option<&str>) -> Result<Value, Value> {
+        let mut input = json!({
+            "cwd": self.dir.join("app"),
+            "provider": "gitlab",
+            "repository": "group/made",
+            "visibility": "private",
+        });
+        if let Some(expected) = expected {
+            input["expectedHost"] = json!(expected);
+        }
+        self.repositories.publish(&input).await
+    }
+
+    /// What was asked of GitLab's API.
+    fn asked(&self) -> Vec<String> {
+        calls(&self.dir)
+            .iter()
+            .filter_map(|call| call[0].as_str().map(str::to_owned))
+            .filter(|argv| argv.starts_with("api "))
+            .collect()
+    }
+
+    fn untouched(&self) {
+        assert!(lines(&self.dir.join("app"), &["remote", "-v"]).is_empty());
+        assert!(lines(&self.bare, &["for-each-ref"]).is_empty());
+    }
+}
+
+fn detail(answer: Result<Value, Value>) -> String {
+    let refused = answer.expect_err("refused");
+    refused["detail"].as_str().unwrap_or_default().to_owned()
+}
+
+/// New project names no host. It goes to the one of the account that was
+/// shown, pinned on every call, or nowhere.
+#[tokio::test]
+async fn a_new_project_goes_to_the_accounts_gitlab_or_nowhere() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    let one = Publish::new(&fake, "one", &signed_in(CORP), CORP, &Value::Null)?;
+    let done = one.publish(None).await;
+    let done = done.map_err(|error| anyhow::anyhow!("{error}"))?;
+    assert_eq!(done["status"], "pushed", "{done}");
+    let made = one.asked();
+    assert_eq!(made.len(), 2, "{made:?}");
+    for argv in made {
+        assert!(
+            argv.starts_with(&format!("api --hostname {CORP} ")),
+            "{argv}"
+        );
+    }
+
+    // The account shown is gitlab.com's, `glab` would take the other host.
+    let two = signed_in("gitlab.com") + &signed_in(CORP);
+    let two = Publish::new(&fake, "two", &two, CORP, &Value::Null)?;
+    let refused = detail(two.publish(None).await);
+    assert!(
+        refused.contains("Publish repository in the Git menu"),
+        "{refused}"
+    );
+    assert!(two.asked().is_empty());
+    two.untouched();
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_configured_host_that_is_a_url_is_named_as_a_host() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    let url = format!("https://{CORP}/");
+    let env = json!({ "GITLAB_HOST": url });
+    let one = Publish::new(&fake, "url", &signed_in(CORP), &url, &env)?;
+    let asked = json!({ "cwd": one.dir.join("app"), "provider": "gitlab" });
+    let named = one.repositories.publish_host(&asked).await;
+    assert_eq!(named, json!({ "host": CORP }));
+    assert!(one.publish(Some(CORP)).await.is_ok());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_group_read_as_another_is_refused() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    let one = Publish::new(&fake, "group", &signed_in(CORP), CORP, &Value::Null)?;
+    let other = r#"{"id":9,"full_path":"someone/else"}"#;
+    std::fs::write(one.dir.join("group"), other)?;
+    assert!(one.publish(Some(CORP)).await.is_err());
+    let asked = one.asked();
+    assert!(!asked.iter().any(|argv| argv.contains("POST")), "{asked:?}");
+    one.untouched();
+    Ok(())
+}
+
+/// A request to make a project that got no clear answer may have made it.
+#[tokio::test]
+async fn an_unclear_answer_says_the_project_may_be_there() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    let cases = [
+        (
+            "taken",
+            None,
+            "glab: has already been taken (HTTP 400)",
+            false,
+        ),
+        ("forbidden", None, "glab: 403 Forbidden (HTTP 403)", false),
+        ("gateway", None, "glab: 502 Bad Gateway (HTTP 502)", true),
+        ("cut", None, "read: connection reset by peer", true),
+        ("page", Some("<html>busy</html>"), "", true),
+    ];
+    for (name, made, error, unsure) in cases {
+        let one = Publish::new(&fake, name, &signed_in(CORP), CORP, &Value::Null)?;
+        std::fs::remove_file(one.dir.join("made"))?;
+        if let Some(made) = made {
+            std::fs::write(one.dir.join("made"), made)?;
+        }
+        std::fs::write(one.dir.join("made-err"), error)?;
+        let said = detail(one.publish(Some(CORP)).await);
+        let may = format!("may already have been made on {CORP}");
+        assert_eq!(said.contains(&may), unsure, "{name}: {said}");
+        one.untouched();
     }
     Ok(())
 }

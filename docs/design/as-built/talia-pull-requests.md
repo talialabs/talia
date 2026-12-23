@@ -325,9 +325,13 @@ approves, ticks a file and merges. All of it against a server of our own, never 
   not offered to choose from (as upstream). After an action the answer carries no summary; the
   client reads again. A watch on one of its pull requests is not tested, nor is a thread in its
   own worktree. Never run against Azure DevOps or the Azure CLI itself.
-- Publishing to GitLab needs the host the dialog named (`publishHost`, `Glab::publish_host`),
-  and pins every `glab` call to it. Upstream publishes on whatever `glab` picks when no host
-  could be named (remotes on several hosts, say); talia creates nothing then. The address pushed
+- Publishing to GitLab pins every `glab` call to one host: the one the dialog named
+  (`publishHost`, `Glab::publish_host`). New project, on the web and on mobile, names none; then
+  it is that host only if it is also the host of the account discovery reports, which was shown
+  as the owner, and nothing is made otherwise. Upstream lets `glab` pick then. Also unlike
+  upstream: a configured host that is a URL is read as its host (upstream names none), a group
+  whose `full_path` is not the one asked is refused (a name of digits is read as an id), and a
+  request to make the project that got no clear answer says it may be there. The address pushed
   to is the one GitLab answers with, as upstream. `tests/upstream/publish_gitlab.mjs` records
   upstream's host and calls. Not seen against a GitLab or a real `glab`.
 - A read that reuses an `etag` under the app's sign-in is not asked again with the user's own

@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use regex::Regex;
 use serde_json::Value;
-use talia_git::{GitDriver, Invoke};
+use talia_git::{GitDriver, Invoke, Output};
 use talia_kernel::{CloneUrls, PublishedHead};
 use talia_prims::{Clock, DateTimeUtc};
 
@@ -93,6 +93,30 @@ impl GlabError {
             Self::Failed
         }
     }
+}
+
+/// Why no project came of a publish.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Unmade {
+    /// None was made.
+    Refused,
+    /// The request that makes it got no clear answer, so it may be there.
+    Unsure,
+}
+
+/// Whether `glab`'s words are GitLab, or `glab` itself, turning a request down
+/// before it did anything: a 4xx, or no sign-in to send it with.
+fn turned_down(stderr: &str) -> bool {
+    let said = stderr.to_lowercase();
+    let unsigned = ["glab auth login", "no oauth token", "not logged in"];
+    if unsigned.iter().any(|it| said.contains(it)) {
+        return true;
+    }
+    // 408 is a request the server gave up waiting for.
+    said.split("(http ").skip(1).any(|rest| {
+        let status = rest.split(')').next().and_then(|code| code.parse().ok());
+        status.is_some_and(|status: u16| (400..500).contains(&status) && status != 408)
+    })
 }
 
 /// `host` or `host:port` of a host named as a URL.
@@ -267,8 +291,9 @@ impl Glab {
             let args = ["config", "get", "host"];
             let printed = self.run(cwd, &args, None).await.ok()?;
             let host = Some(printed.as_str()).filter(|host| !host.is_empty());
-            let host = host.unwrap_or("gitlab.com");
-            return is_host_line(host).then(|| host.to_owned());
+            // A `GITLAB_HOST` that is a URL is printed as one.
+            let host = host_of(host.unwrap_or("gitlab.com"));
+            return is_host_line(&host).then_some(host);
         }
         let hosts: HashSet<Option<String>> = remotes
             .lines()
@@ -297,6 +322,11 @@ impl Glab {
             [(host, _)] => Some(host.clone()).filter(|host| hosts.contains(&Some(host.clone()))),
             _ => None,
         }
+    }
+
+    /// The host of the account discovery reports, asked in `cwd`, the server's.
+    pub(crate) async fn account_host(&self, cwd: &Path) -> Option<String> {
+        discovery::gitlab_account_host(&self.env, Arc::clone(&self.clock), cwd).await
     }
 
     /// Whether the environment's token would reach another host than its own:
@@ -424,6 +454,23 @@ impl Glab {
         args: &[&str],
         stdin: Option<&str>,
     ) -> Result<String, GlabError> {
+        let output = self.output(cwd, host, named, args, stdin).await;
+        let output = output.map_err(GlabError::unrun)?;
+        if output.code != Some(0) {
+            return Err(GlabError::said(&output.stderr));
+        }
+        Ok(output.stdout.trim().to_owned())
+    }
+
+    /// One run of `glab`, however it ended.
+    async fn output(
+        &self,
+        cwd: &str,
+        host: Option<&str>,
+        named: Option<&str>,
+        args: &[&str],
+        stdin: Option<&str>,
+    ) -> Result<Output, Unrun> {
         let named: Vec<&str> = host.into_iter().chain(named).collect();
         let mut set: Vec<(&str, &str)> =
             host.map(|host| ("GITLAB_HOST", host)).into_iter().collect();
@@ -440,12 +487,7 @@ impl Glab {
             timeout: TIMEOUT,
             max_bytes: MAX_BYTES,
         };
-        let output = tool.run(self.clock.as_ref()).await;
-        let output = output.map_err(GlabError::unrun)?;
-        if output.code != Some(0) {
-            return Err(GlabError::said(&output.stderr));
-        }
-        Ok(output.stdout.trim().to_owned())
+        tool.run(self.clock.as_ref()).await
     }
 
     async fn json(&self, cwd: &str, args: &[&str]) -> Result<Value, GlabError> {
@@ -588,14 +630,14 @@ impl Glab {
         host: &str,
         path: &str,
         visibility: &str,
-    ) -> Result<(String, CloneUrls), GlabError> {
+    ) -> Result<(String, CloneUrls), Unmade> {
         let parts: Vec<&str> = path
             .split('/')
             .map(talia_prims::js::trim)
             .filter(|part| !part.is_empty())
             .collect();
         let Some((name, groups)) = parts.split_last() else {
-            return Err(GlabError::Failed);
+            return Err(Unmade::Refused);
         };
         // `glab` rejects ports and IPv6 in `--hostname` and takes them in
         // `GITLAB_HOST`.
@@ -615,19 +657,38 @@ impl Glab {
         ];
         let mut namespace = None;
         if !groups.is_empty() {
-            let group = format!("namespaces/{}", encoded(&groups.join("/")));
+            let asked = groups.join("/");
+            let group = format!("namespaces/{}", encoded(&asked));
             let args = [api, &[group.as_str()]].concat();
-            let printed = self.spawn(cwd, set, named, &args, None).await?;
-            let found: Value = serde_json::from_str(&printed).map_err(|_| GlabError::Unreadable)?;
-            let id = found["id"].as_i64().ok_or(GlabError::Unreadable)?;
+            let printed = self.spawn(cwd, set, named, &args, None).await;
+            let printed = printed.map_err(|_| Unmade::Refused)?;
+            let found: Value = serde_json::from_str(&printed).map_err(|_| Unmade::Refused)?;
+            // GitLab reads a name of digits as an id, which is another group's.
+            let path = found["full_path"].as_str();
+            if !path.is_some_and(|path| path.to_lowercase() == asked.to_lowercase()) {
+                return Err(Unmade::Refused);
+            }
+            let id = found["id"].as_i64().ok_or(Unmade::Refused)?;
             namespace = Some(format!("namespace_id={id}"));
         }
         let mut args = [api, &["--method", "POST", "projects"]].concat();
         for field in fields.iter().chain(&namespace) {
             args.extend(["--raw-field", field.as_str()]);
         }
-        let printed = self.spawn(cwd, set, named, &args, None).await?;
-        cloned_from(&serde_json::from_str(&printed).map_err(|_| GlabError::Unreadable)?)
+        let output = match self.output(cwd, set, named, &args, None).await {
+            Ok(output) => output,
+            Err(Unrun::Missing) => return Err(Unmade::Refused),
+            Err(_) => return Err(Unmade::Unsure),
+        };
+        if output.code != Some(0) {
+            return Err(match turned_down(&output.stderr) {
+                true => Unmade::Refused,
+                false => Unmade::Unsure,
+            });
+        }
+        let made = serde_json::from_str(output.stdout.trim()).ok();
+        let made = made.and_then(|made| cloned_from(&made).ok());
+        made.ok_or(Unmade::Unsure)
     }
 
     /// Opens a merge request (`createMergeRequest`). The description goes in
