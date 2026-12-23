@@ -100,7 +100,7 @@ something on the host. Upstream has no assignees, milestone or linked issues.
 | "Fix … in a thread" for all findings | in the menu | same |
 | Check out in a worktree, or in this repository | in the menu | same |
 | Tabs Summary, Guide, Timeline, Code, Artifacts; no counts | no Artifacts | missing (not mine) |
-| Refresh, open on the host, copy link, number, command | the first two on the header, all but Refresh in the menu | same |
+| Refresh, open on the host, copy link, number, command | Refresh and open on the header, open in the menu too; the copies stay in the row under the title | differs (place) |
 | A short header once the page is scrolled | | same |
 | "Allow edits from maintainers" (writes) | in the menu | same |
 

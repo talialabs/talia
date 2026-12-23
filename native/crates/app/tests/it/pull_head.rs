@@ -271,18 +271,3 @@ fn a_checkout_here_switches_the_repository_and_a_lost_answer_may_have_done_it() 
     assert!(says(&runtime, "No answer came; it may have been done"));
     assert!(main_of(&runtime).new_draft().is_some());
 }
-
-#[test]
-fn the_menu_copies_the_link_the_number_and_the_checkout_command() {
-    let mut runtime = scene("pull-head");
-    let board = clipboard::memory();
-    runtime.use_clipboard(&board);
-    for (key, copied) in [
-        ("pull-copy-link", detail()["url"].as_str().expect("an address").to_owned()),
-        ("pull-copy-number", "#44".to_owned()),
-        ("pull-copy-checkout", "gh pr checkout 44".to_owned()),
-    ] {
-        pick(&mut runtime, key);
-        assert_eq!(board.text().expect("a copy").to_string(), copied, "{key}");
-    }
-}

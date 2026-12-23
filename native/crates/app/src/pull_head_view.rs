@@ -5,7 +5,7 @@
 use rune::{El, Icon, ScrollPos, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Menu, MenuItem};
 use talia_native_client::commits::pulls::Detail;
-use talia_native_client::{issues, pull_ask, pull_branch, pull_head, pull_review};
+use talia_native_client::{issues, pull_ask, pull_head, pull_review};
 
 use crate::app::commits::pulls::Page;
 use crate::app::notices::Notice;
@@ -240,16 +240,6 @@ fn pick(change: impl Fn(&mut Main) + 'static) -> impl Fn(&mut App) + 'static {
     })
 }
 
-fn copies(words: String, said: &'static str) -> impl Fn(&mut App, &mut Tx) + 'static {
-    move |app: &mut App, tx: &mut Tx| {
-        tx.copy(words.clone());
-        act(app, |main| {
-            main.show_pull_more(false);
-            main.notify(Notice::success(said));
-        });
-    }
-}
-
 /// An item of the menu with a line under its words.
 fn item(key: &str, words: impl Into<String>, symbol: &'static Icon, line: &str) -> MenuItem {
     let item = MenuItem::new(words.into()).key(key.to_owned()).icon(symbol);
@@ -264,7 +254,6 @@ fn item(key: &str, words: impl Into<String>, symbol: &'static Icon, line: &str) 
 fn more(main: &Main) -> Option<Menu> {
     let page = main.pull_key()?;
     let detail = main.pull_page()?.detail.as_ref()?;
-    let number = main.shown_pull()?.number;
     let (short, term) = pull_ask::terms(&detail.url);
     let here = main.hands_off();
     let busy = main.pull_preparing();
@@ -366,32 +355,15 @@ fn more(main: &Main) -> Option<Menu> {
             .separator();
     }
     let host = issues::provider_name(&detail.provider);
-    let url = detail.url.clone();
     menu = menu.item(
         item("pull-open-host", format!("Open on {host}"), &icons::ARROW_UP_RIGHT, "")
-            .on_select_tx(open(url.clone())),
+            .on_select_tx(open(detail.url.clone())),
     );
     if let Some(repository) = pull_head::repository_url(&detail.url) {
         let words = format!("Open {}", detail.repository);
         menu = menu.item(
             item("pull-open-repository", words, &icons::FOLDER, "")
                 .on_select_tx(open(repository.to_owned())),
-        );
-    }
-    menu = menu
-        .item(
-            item("pull-copy-link", "Copy link", &icons::LINK, "")
-                .on_select_tx(copies(url, "Link copied")),
-        )
-        .item(
-            item("pull-copy-number", format!("Copy {short} number"), &icons::COPY, "")
-                .on_select_tx(copies(format!("#{number}"), "Number copied")),
-        );
-    if let Some(command) = pull_branch::checkout_command(detail, number) {
-        let words = "Copy checkout command";
-        menu = menu.item(
-            item("pull-copy-checkout", words, &icons::TERMINAL, "")
-                .on_select_tx(copies(command, "Checkout command copied")),
         );
     }
     Some(menu)
