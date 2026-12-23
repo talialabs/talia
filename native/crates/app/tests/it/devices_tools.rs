@@ -1,12 +1,15 @@
 //! The tools of a device: what is read, what each control sends, and what becomes of an answer.
 
-use rune::Runtime;
+use rune::{Env, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Server};
 use talia_native::devices_tools_scenes::{answers, detail};
-use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
+use talia_native::{SIZE, host_with};
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
+use talia_native_testing::{Home, Server as Talia};
 
-use crate::{scene, settle};
+use crate::server::{now, until};
+use crate::{FRAME, enter, scene, settle};
 
 fn calls(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
     let main = runtime.state.main().expect("the main screen");
@@ -185,4 +188,54 @@ fn a_refusal_is_said_and_a_lost_answer_is_not_called_a_failure() {
     assert!(named(&runtime, "No answer came; it may have been done."));
     // What the device says now is asked again.
     assert_eq!(calls(&runtime, "device.detail").len(), reads + 1);
+}
+
+#[test]
+fn an_emulator_is_read_and_darkened_through_the_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new().devices();
+    let (server, link) = tokio.block_on(async {
+        let server = Talia::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let host = host_with(Store::in_home(&home.path().join("home")), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.toggle_panel();
+    });
+    runtime.frame(FRAME);
+    runtime.click("open:device");
+    until(&mut runtime, "the emulator in the list", |runtime| {
+        runtime.find("device-name:emulator-5554").is_some()
+    });
+    runtime.click("device-name:emulator-5554");
+    until(&mut runtime, "what the emulator says", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| !main.device_tools_disabled())
+    });
+    // The button is lit with the next frame.
+    runtime.frame(FRAME);
+    runtime.click("device:appearance");
+    until(&mut runtime, "the dark", |runtime| {
+        named(runtime, "Switch device to light mode")
+    });
+    let log = home.hub_log();
+    assert!(
+        log.contains("adb -s emulator-5554 shell cmd uimode night yes"),
+        "{log}"
+    );
+    drop(runtime);
+    tokio.block_on(server.kill());
 }

@@ -247,8 +247,8 @@ impl Main {
         if self.device_tools_disabled() {
             return;
         }
-        self.devices_tools.latitude = TextEdit::new(&latitude.to_string());
-        self.devices_tools.longitude = TextEdit::new(&longitude.to_string());
+        self.devices_tools.latitude = TextEdit::new(latitude.to_string());
+        self.devices_tools.longitude = TextEdit::new(longitude.to_string());
         self.device_locate();
     }
 
