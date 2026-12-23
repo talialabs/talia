@@ -154,7 +154,7 @@ pub struct Instance {
 /// server's own run, then what the driver sets, then the instance's variables.
 pub fn agent_env(host: &Env, own: &[(&str, &str)], variables: &[Variable], home: &Path) -> Env {
     let mut env = host.clone();
-    for name in HOST_SESSION {
+    for name in HOST_SESSION.into_iter().chain([talia_agent_scope::SWITCH]) {
         env.remove(std::ffi::OsStr::new(name));
     }
     for (name, value) in own {
@@ -801,5 +801,17 @@ mod tests {
         let (_, variables) = parse_instance(&entry).unwrap();
         assert_eq!(variables[0].value, None);
         assert_eq!(variables[1].value.as_deref(), Some(""));
+    }
+
+    /// A talia that an agent starts, for example to test it, has scopes off.
+    #[test]
+    fn agents_do_not_get_the_switch_of_the_scopes() {
+        let mut host = Env::new();
+        set(&mut host, talia_agent_scope::SWITCH, "1");
+        set(&mut host, "KEPT", "1");
+        // Also Codex, OpenCode, Pi and Muse.
+        let env = agent_env(&host, &[], &[], Path::new("/home/someone"));
+        assert_eq!(var(&env, talia_agent_scope::SWITCH), None);
+        assert_eq!(var(&env, "KEPT"), Some("1"));
     }
 }

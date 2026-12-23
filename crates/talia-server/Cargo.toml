@@ -40,6 +40,7 @@ subtle.workspace = true
 sysinfo = { workspace = true, features = ["network"] }
 talia-acp-bridge = { path = "../talia-acp-bridge" }
 talia-acp-registry = { path = "../talia-acp-registry" }
+talia-agent-scope = { path = "../talia-agent-scope" }
 talia-antigravity = { path = "../talia-antigravity" }
 talia-app = { path = "../talia-app" }
 talia-auth = { path = "../talia-auth" }

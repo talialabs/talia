@@ -9,7 +9,7 @@ which posts usage events to its own service, is not ported.
 | Call | What it does |
 | --- | --- |
 | `server.reportClientActivity` | Keeps each tab's report for its time to live, at most until its socket closes. The scan for local servers runs only while somebody looks. |
-| `server.getProviderRuntimeModeLimits` | The permission modes a Claude account's settings files rule out for a folder. |
+| `server.getProviderRuntimeModeLimits` | The permission modes a Claude account's settings files rule out for a folder; for a thread's worktree that is gone, for its project's. |
 | `subscribeDiscoveredLocalServers` | Web servers that a terminal or an agent of this server started, and configured addresses. |
 | `preview.stopLocalServer` | Ends such a server's process group (`servers/stop.rs`). |
 | `subscribeResourceTelemetry`, `server.getResourceTelemetryHistory`, `server.getProcessResourceHistory`, `server.retryResourceTelemetry` | The monitor (`monitor/`). |

@@ -1,0 +1,1008 @@
+//! The usage page (`UsagePage.tsx`): a sheet over everything, with what the agents' sessions cost,
+//! or how many tokens they took, over a chosen span.
+
+use rune::tok::TextStyle;
+use rune::{Color, El, Icon, ScrollSpec, col, el, hex, icon, row, text};
+use talia_native_client::usage::{self, Model, PERIODS, Period, Provider, Segment, Usage};
+
+use crate::app::usage::{Breakdown, Metric, Shown};
+use crate::app::{App, Main};
+use crate::icons;
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::usage_chart::{chart, color, written};
+use crate::usage_limits_view;
+
+const FIGURE: TextStyle = TextStyle::new(36.0, 600.0);
+const BIG: TextStyle = TextStyle::new(16.0, 500.0);
+const ASKS: TextStyle = TextStyle::new(22.0, 600.0);
+/// A column of the table of models.
+const COLUMN: f32 = 120.0;
+/// The widest the page is read.
+const CONTENT: f32 = 1040.0;
+/// Narrower sheets stack what stands side by side.
+const WIDE: f32 = 860.0;
+
+/// Over everything, as the settings are.
+pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> El {
+    let look = app.look(dark);
+    let (x, y) = if window.0 < 900.0 {
+        (16.0, 16.0)
+    } else {
+        (80.0, 40.0)
+    };
+    let wide = window.0 - 2.0 * x >= WIDE;
+    let sheet = col()
+        .key("usage")
+        .role("dialog")
+        .label("Usage")
+        .w_full()
+        .h_full()
+        .clip_rounded(14.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .box_shadow(look.raised_shadow)
+        .modal(true, |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_page();
+            }
+        })
+        .child(header(look, main))
+        .child(
+            col()
+                .key("usage-content")
+                .grow(1.0)
+                .min_h(0.0)
+                .items_center()
+                .scroll(ScrollSpec {
+                    stick_bottom: false,
+                })
+                .child(
+                    col()
+                        .w_full()
+                        .max_w(CONTENT)
+                        .px(24.0)
+                        .pt(22.0)
+                        .pb(32.0)
+                        .gap(20.0)
+                        .children(body(look, main, wide)),
+                ),
+        );
+    col()
+        .key("usage-layer")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .px(x)
+        .py(y)
+        .fill(Color::BLACK.alpha(if dark { 0.55 } else { 0.3 }))
+        .hit()
+        .child(sheet)
+}
+
+fn button(look: &Look, key: &str, words: &str) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .focusable(true)
+        .label(words)
+        .h(28.0)
+        .px(10.0)
+        .center()
+        .radius(7.0)
+        .border(1.0, look.line)
+        .fill(look.raised)
+        .hover_fill(look.hover)
+        .child(text(words).font(SMALL_MEDIUM).color(look.text))
+}
+
+/// The answer the page leans to.
+fn primary(look: &Look, key: &str, words: &str) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .focusable(true)
+        .label(words)
+        .h(28.0)
+        .px(12.0)
+        .center()
+        .radius(7.0)
+        .fill(look.title)
+        .child(text(words).font(SMALL_MEDIUM).color(look.raised))
+}
+
+fn tool(look: &Look, key: &str, sign: &'static Icon, name: &str) -> El {
+    el().key(key)
+        .size(28.0, 28.0)
+        .radius(7.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label(name)
+        .help(name)
+        .hover_fill(look.hover)
+        .child(icon(sign, 14.0).color(look.muted))
+}
+
+/// A choice of a few, side by side.
+fn segments(look: &Look, name: &str, choices: Vec<El>) -> El {
+    row()
+        .key(name)
+        .role("group")
+        .label(name)
+        .padding(2.0)
+        .gap(2.0)
+        .radius(9.0)
+        .fill(look.hover)
+        .children(choices)
+}
+
+fn segment(look: &Look, key: String, words: &str, on: bool) -> El {
+    let one = row()
+        .key(key)
+        .role("button")
+        .focusable(true)
+        .label(words)
+        .checked(on)
+        .h(24.0)
+        .px(10.0)
+        .center()
+        .radius(7.0)
+        .child(
+            text(words)
+                .font(TINY_MEDIUM)
+                .color(if on { look.text } else { look.muted }),
+        );
+    if on {
+        one.fill(look.raised).box_shadow(look.raised_shadow)
+    } else {
+        one.hover_fill(look.hover)
+    }
+}
+
+fn header(look: &Look, main: &Main) -> El {
+    let periods = PERIODS
+        .iter()
+        .map(|&(days, words)| {
+            segment(
+                look,
+                format!("usage-days-{days}"),
+                words,
+                main.usage.days() == days,
+            )
+            .on_press(move |app: &mut App| {
+                let now = app.time();
+                if let Some(main) = app.main_mut() {
+                    main.show_usage_days(days, now);
+                }
+            })
+        })
+        .collect();
+    let limits = main.usage.metric == Metric::Limits;
+    let metrics = [
+        (Metric::Cost, "Cost"),
+        (Metric::Tokens, "Tokens"),
+        (Metric::Limits, "Limits"),
+    ]
+    .into_iter()
+    .map(|(metric, words)| {
+        segment(
+            look,
+            format!("usage-{}", words.to_lowercase()),
+            words,
+            main.usage.metric == metric,
+        )
+        .on_press(move |app: &mut App| {
+            let now = app.time();
+            if let Some(main) = app.main_mut() {
+                main.show_usage_metric(metric, now);
+            }
+        })
+    })
+    .collect();
+    let (again, busy) = if limits {
+        ("Refresh limits", main.usage.limits_refreshing())
+    } else {
+        ("Refresh usage", main.usage.loading())
+    };
+    let refresh = tool(look, "usage-refresh", &icons::RESET, again);
+    let refresh = if busy {
+        refresh.aria_disabled(true).opacity(0.4)
+    } else {
+        refresh.on_press(move |app: &mut App| {
+            let now = app.time();
+            if let Some(main) = app.main_mut() {
+                if limits {
+                    main.refresh_limits(now, false);
+                } else {
+                    main.refresh_usage(now);
+                }
+            }
+        })
+    };
+    let close = tool(look, "close-usage", &icons::CLOSE, "Close usage")
+        .autofocus()
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_page();
+            }
+        });
+    row()
+        .min_h(48.0)
+        .pl(20.0)
+        .pr(8.0)
+        .py(8.0)
+        .gap(8.0)
+        .items_center()
+        .child(text("Usage").role("heading").font(TITLE).color(look.text))
+        .child(text("/").font(SMALL).color(look.faint))
+        .child(
+            text(main.environment.as_str())
+                .font(SMALL)
+                .color(look.muted)
+                .truncate(),
+        )
+        .child(el().grow(1.0))
+        .child(
+            row()
+                .flex_wrap()
+                .justify_end()
+                .items_center()
+                .gap(8.0)
+                // Limits are those of now: they have no period.
+                .children((!limits).then(|| segments(look, "Usage period", periods)))
+                .child(segments(look, "Usage metric", metrics))
+                .child(refresh)
+                .child(close),
+        )
+}
+
+/// An empty page's or an error's words, in the middle.
+fn notice(look: &Look, title: &str, words: &str, button: Option<El>) -> El {
+    col()
+        .key("usage-notice")
+        .role("status")
+        .w_full()
+        .py(96.0)
+        .gap(8.0)
+        .items_center()
+        .child(text(title).font(TITLE).color(look.text))
+        .child(
+            text(words)
+                .font(SMALL)
+                .color(look.muted)
+                .wrap()
+                .max_w(380.0),
+        )
+        .children(button)
+}
+
+fn skeleton(look: &Look) -> El {
+    let block = |width: f32, height: f32| el().w(width).h(height).radius(6.0).fill(look.hover);
+    col()
+        .key("usage-loading")
+        .role("status")
+        .label("Loading usage")
+        .gap(20.0)
+        .child(
+            row()
+                .gap(24.0)
+                .child(
+                    col()
+                        .w(288.0)
+                        .gap(16.0)
+                        .child(block(160.0, 40.0))
+                        .child(block(288.0, 36.0))
+                        .child(block(288.0, 36.0)),
+                )
+                .child(el().grow(1.0).h(260.0).radius(8.0).fill(look.hover)),
+        )
+        .child(el().w_full().h(56.0).radius(8.0).fill(look.hover))
+        .child(el().w_full().h(160.0).radius(8.0).fill(look.hover))
+}
+
+fn body(look: &Look, main: &Main, wide: bool) -> Vec<El> {
+    let asks = main.usage_asks();
+    if !asks.is_empty() {
+        return vec![access(look, main, &asks)];
+    }
+    if main.usage.metric == Metric::Limits {
+        if !main.server_config().loaded() {
+            return vec![skeleton(look)];
+        }
+        return usage_limits_view::body(look, main, wide);
+    }
+    let Some(shown) = main.usage.shown() else {
+        if main.usage.problem().is_none() {
+            return vec![skeleton(look)];
+        }
+        let words = format!(
+            "{}: This environment could not report usage.",
+            main.environment
+        );
+        let retry = button(look, "usage-retry", "Retry").on_press(|app: &mut App| {
+            let now = app.time();
+            if let Some(main) = app.main_mut() {
+                main.load_usage(now);
+            }
+        });
+        return vec![notice(look, "Could not read usage", &words, Some(retry))];
+    };
+    if let Some(direction) = shown.usage.mismatch {
+        let words = if direction == "serverBehind" {
+            format!(
+                "{} runs an older server version and is excluded from totals.",
+                main.environment
+            )
+        } else {
+            format!(
+                "This client is older than the server on {}; its usage is excluded from totals.",
+                main.environment
+            )
+        };
+        return vec![notice(look, "Usage unavailable", &words, None)];
+    }
+    if shown.usage.sessions == 0.0 && shown.usage.messages.is_empty() {
+        // A kept empty answer says nothing about the newly asked period.
+        if shown.window.days != main.usage.days() {
+            return vec![skeleton(look)];
+        }
+        let title = match shown.window.days {
+            1 => "No usage in the past 24 hours".to_owned(),
+            days => format!("No usage in the past {days} days"),
+        };
+        let words = "Sessions from your providers show up here once they run. Pick a longer period to look further back.";
+        return vec![notice(look, &title, words, None)];
+    }
+    let faded = main.usage.loading();
+    overview(look, main, shown, wide)
+        .into_iter()
+        .map(|part| if faded { part.opacity(0.4) } else { part })
+        .collect()
+}
+
+/// The question whether the agents' files may be read (`UsageAccessQuestion`).
+fn access(look: &Look, main: &Main, asks: &[usage::Ask]) -> El {
+    let saving = main.usage.saving();
+    let rows = asks.iter().map(move |ask| {
+        let on = !main.usage.declined(&ask.instance);
+        let instance = ask.instance.clone();
+        let sign = if ask.driver == "claudeAgent" {
+            mark(look, Provider::Claude, 18.0)
+        } else {
+            icon(&icons::AGENT, 18.0).color(look.muted)
+        };
+        let switch = row()
+            .key(format!("usage-allow-{}", ask.instance))
+            .role("switch")
+            .focusable(true)
+            .label(ask.name.as_str())
+            .checked(on)
+            .w(34.0)
+            .h(20.0)
+            .padding(2.0)
+            .radius(10.0)
+            .fill(if on { look.title } else { look.line })
+            .children(on.then(|| el().grow(1.0)))
+            .child(el().size(16.0, 16.0).radius(8.0).fill(look.raised));
+        let switch = if saving {
+            switch.aria_disabled(true).opacity(0.5)
+        } else {
+            switch.on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.toggle_usage_ask(&instance);
+                }
+            })
+        };
+        row()
+            .px(16.0)
+            .py(14.0)
+            .gap(14.0)
+            .items_center()
+            .child(
+                el().size(32.0, 32.0)
+                    .radius(8.0)
+                    .border(1.0, look.line)
+                    .fill(look.raised)
+                    .center()
+                    .child(sign),
+            )
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(2.0)
+                    .child(text(ask.name.as_str()).font(SMALL_MEDIUM).color(look.text))
+                    .child(text(ask.reads()).font(TINY).color(look.muted)),
+            )
+            .child(switch)
+    });
+    let none = asks.iter().all(|ask| main.usage.declined(&ask.instance));
+    let answer = |one: El, allow: bool, off: bool| {
+        if off {
+            one.aria_disabled(true).opacity(0.5)
+        } else {
+            one.on_press(move |app: &mut App| {
+                let now = app.time();
+                if let Some(main) = app.main_mut() {
+                    main.answer_usage_asks(allow, now);
+                }
+            })
+        }
+    };
+    col()
+        .key("usage-question")
+        .w_full()
+        .py(48.0)
+        .items_center()
+        .child(
+            col()
+                .key("usage-access")
+                .w_full()
+                .max_w(384.0)
+                .gap(20.0)
+                .child(
+                    col()
+                        .gap(4.0)
+                        .child(
+                            text("Show agent usage?")
+                                .role("heading")
+                                .font(ASKS)
+                                .color(look.title),
+                        )
+                        .child(
+                            text("talia reads these from each agent, system-wide. Pick which agents to allow.")
+                                .font(SMALL)
+                                .color(look.muted)
+                                .wrap(),
+                        ),
+                )
+                .child(
+                    col()
+                        .radius(10.0)
+                        .border(1.0, look.line)
+                        .fill(look.raised)
+                        .children(rows),
+                )
+                .child(
+                    row()
+                        .gap(8.0)
+                        .justify_end()
+                        .child(answer(
+                            button(look, "usage-deny", "Don't allow"),
+                            false,
+                            saving,
+                        ))
+                        .child(answer(
+                            primary(look, "usage-grant", "Allow"),
+                            true,
+                            saving || none,
+                        )),
+                ),
+        )
+}
+
+/// The providers with something to show, in their fixed order.
+fn active(usage: &Usage) -> Vec<Provider> {
+    Provider::ALL
+        .into_iter()
+        .filter(|&provider| {
+            usage
+                .providers
+                .iter()
+                .any(|one| one.provider == provider && (one.tokens > 0.0 || one.cost > 0.0))
+        })
+        .collect()
+}
+
+fn mark(look: &Look, provider: Provider, size: f32) -> El {
+    if provider == Provider::Claude {
+        icon(&icons::CLAUDE, size).color(hex("#d97757").unwrap_or(look.claude))
+    } else {
+        icon(&icons::AGENT, size).color(look.muted)
+    }
+}
+
+fn sessions(count: f64) -> String {
+    let word = if (count - 1.0).abs() < 0.5 {
+        "session"
+    } else {
+        "sessions"
+    };
+    format!("{} {word}", usage::count(count))
+}
+
+fn overview(look: &Look, main: &Main, shown: &Shown, wide: bool) -> Vec<El> {
+    let data = &shown.usage;
+    let metric = main.usage.metric;
+    let providers = active(data);
+    let hourly = shown.window.hours.is_some();
+
+    let figure = written(
+        metric,
+        match metric {
+            Metric::Cost | Metric::Limits => data.cost,
+            Metric::Tokens => data.tokens.total(),
+        },
+    );
+    let unpriced = (metric == Metric::Cost && data.unpriced_share() > 0.0).then(|| {
+        let words = format!(
+            "API estimate excludes {} unpriced records.",
+            usage::percent(data.unpriced_share())
+        );
+        el().key("usage-unpriced")
+            .role("img")
+            .label(words.clone())
+            .help(words)
+            .child(icon(&icons::INFO, 12.0).color(look.muted))
+    });
+    let head = col()
+        .gap(4.0)
+        .child(
+            text(figure.clone())
+                .key("usage-figure")
+                .role("status")
+                .label(figure)
+                .font(FIGURE)
+                .color(look.title),
+        )
+        .child(
+            row()
+                .gap(4.0)
+                .items_center()
+                .child(text(sessions(data.sessions)).font(TINY).color(look.muted))
+                .children(unpriced),
+        );
+
+    let value = |provider: Provider| {
+        let one = data.providers.iter().find(|one| one.provider == provider);
+        one.map_or((0.0, 0.0, 0.0), |one| match metric {
+            Metric::Cost | Metric::Limits => (one.cost, one.cost_share, one.sessions),
+            Metric::Tokens => (one.tokens, one.token_share, one.sessions),
+        })
+    };
+    let mut ranked = providers.clone();
+    ranked.sort_by(|&a, &b| value(b).0.total_cmp(&value(a).0));
+    let of = match metric {
+        Metric::Cost | Metric::Limits => "of cost",
+        Metric::Tokens => "of tokens",
+    };
+    let by_provider = ranked.iter().map(|&provider| {
+        let (amount, share, count) = value(provider);
+        let share = format!("{} {of}", usage::percent(share));
+        col()
+            .key(format!("usage-provider-{}", provider.key()))
+            .role("group")
+            .label(format!(
+                "{}: {}, {share}, {}",
+                provider.label(),
+                written(metric, amount),
+                sessions(count)
+            ))
+            .gap(4.0)
+            .child(
+                row()
+                    .gap(8.0)
+                    .items_center()
+                    .child(el().size(8.0, 8.0).radius(4.0).fill(color(look, provider)))
+                    .child(mark(look, provider, 16.0))
+                    .child(text(provider.label()).font(SMALL).color(look.text))
+                    .child(text(sessions(count)).font(TINY).color(look.muted))
+                    .child(el().grow(1.0))
+                    .child(
+                        text(written(metric, amount))
+                            .font(SMALL_MEDIUM)
+                            .color(look.text),
+                    ),
+            )
+            .child(text(share).font(TINY).color(look.muted))
+    });
+    let left = col().gap(20.0).child(head).children(by_provider);
+    let heading = match (hourly, metric) {
+        (true, Metric::Tokens) => "Hourly processed tokens",
+        (true, Metric::Cost | Metric::Limits) => "Hourly cost",
+        (false, Metric::Tokens) => "Daily processed tokens",
+        (false, Metric::Cost | Metric::Limits) => "Daily cost",
+    };
+    let right = col()
+        .gap(12.0)
+        .child(
+            col()
+                .gap(4.0)
+                .child(text(heading).role("heading").font(TITLE).color(look.text))
+                .child(text(shown.window.label(true)).font(TITLE).color(look.text)),
+        )
+        .child(chart(look, shown, &providers, metric, main.usage.hovered));
+    let top = if wide {
+        row()
+            .gap(24.0)
+            .items_start()
+            .child(left.w(288.0))
+            .child(right.grow(1.0).min_w(0.0))
+    } else {
+        col().gap(24.0).child(left).child(right)
+    };
+
+    let messages = data.messages.iter().enumerate().map(|(at, words)| {
+        text(words.as_str())
+            .key(format!("usage-message-{at}"))
+            .font(SMALL)
+            .color(look.muted)
+            .wrap()
+    });
+    let mut parts: Vec<El> = messages.collect();
+    // Each is named: what comes after a part that is only sometimes there would else be made anew.
+    parts.push(top.key("usage-top"));
+    parts.push(totals(look, data, wide).key("usage-totals"));
+    if data.tokens.total() > 0.0 {
+        parts.push(shares(look, data, metric, wide).key("usage-shares"));
+    }
+    parts.push(breakdown(look, main, shown, &providers).key("usage-breakdown"));
+    parts
+}
+
+fn totals(look: &Look, data: &Usage, wide: bool) -> El {
+    let one = |label: &str, value: String| {
+        let column = col()
+            .role("group")
+            .label(format!("{label}: {value}"))
+            .grow(1.0)
+            .gap(2.0);
+        let column = if wide {
+            column.w(0.0).min_w(0.0)
+        } else {
+            column.min_w(140.0)
+        };
+        column
+            .child(text(label).font(TINY).color(look.muted))
+            .child(text(value).font(BIG).color(look.text))
+    };
+    col()
+        .gap(8.0)
+        .child(
+            text("Totals")
+                .role("heading")
+                .font(SMALL_MEDIUM)
+                .color(look.text),
+        )
+        .child(
+            row()
+                .flex_wrap()
+                .gap(24.0)
+                .child(one("Processed tokens", usage::tokens(data.tokens.total())))
+                .child(one("Cached input", usage::tokens(data.tokens.cached_input)))
+                .child(one(
+                    "Uncached input",
+                    usage::tokens(data.tokens.uncached_input),
+                ))
+                .child(one("Output", usage::tokens(data.tokens.output)))
+                .child(one("Cache savings", data.cache_savings_words())),
+        )
+}
+
+/// A bar cut into parts, and what each part is (`UsageShareBar`).
+#[expect(clippy::cast_possible_truncation, reason = "a share of a width")]
+fn share_bar(
+    look: &Look,
+    name: &str,
+    parts: &[Segment],
+    metric: Metric,
+    aside: Option<El>,
+) -> Option<El> {
+    let total: f64 = parts.iter().map(|part| part.value).sum();
+    if total <= 0.0 {
+        return None;
+    }
+    let ink = |part: &Segment| look.title.alpha(f32::from(part.ink) / 100.0);
+    let bar = row()
+        .w_full()
+        .h(8.0)
+        .gap(2.0)
+        .children(parts.iter().map(|part| {
+            el().grow((part.value / total) as f32)
+                .min_w(4.0)
+                .h_full()
+                .radius(2.0)
+                .fill(ink(part))
+        }));
+    let legend = row()
+        .flex_wrap()
+        .gap(16.0)
+        .children(parts.iter().map(|part| {
+            let value = written(metric, part.value);
+            row()
+                .role("listitem")
+                .label(format!(
+                    "{} {value}, {}",
+                    part.label,
+                    usage::percent(part.value / total)
+                ))
+                .gap(6.0)
+                .items_center()
+                .child(el().size(8.0, 8.0).radius(2.0).fill(ink(part)))
+                .child(text(part.label).font(TINY).color(look.muted))
+                .child(text(value).font(TINY).color(look.text))
+        }));
+    Some(
+        col()
+            .grow(1.0)
+            .min_w(280.0)
+            .gap(10.0)
+            .child(
+                row()
+                    .gap(12.0)
+                    .justify_between()
+                    .child(
+                        text(name)
+                            .role("heading")
+                            .font(TINY_MEDIUM)
+                            .color(look.text),
+                    )
+                    .children(aside),
+            )
+            .child(bar)
+            .child(legend),
+    )
+}
+
+fn shares(look: &Look, data: &Usage, metric: Metric, wide: bool) -> El {
+    let bars: Vec<El> = match metric {
+        Metric::Tokens => share_bar(look, "Tokens by type", &data.token_types(), metric, None)
+            .into_iter()
+            .collect(),
+        Metric::Cost | Metric::Limits => {
+            let premium = (data.speed_premium >= 0.005).then(|| {
+                text(format!("+{} for speed", usage::usd(data.speed_premium)))
+                    .font(TINY)
+                    .color(look.muted)
+            });
+            [
+                share_bar(look, "Cost by type", &data.cost_types(), metric, None),
+                share_bar(look, "Cost by speed", &data.speeds(), metric, premium),
+            ]
+            .into_iter()
+            .flatten()
+            .collect()
+        }
+    };
+    let alone = wide && bars.len() == 1;
+    let parts = if wide { row() } else { col() };
+    parts
+        .gap(48.0)
+        .items_start()
+        .children(bars)
+        .children(alone.then(|| el().grow(1.0).min_w(280.0)))
+}
+
+/// A cell at the right of its column.
+fn end(width: f32, cell: El) -> El {
+    row().w(width).justify_end().child(cell)
+}
+
+fn model_row(look: &Look, model: &Model, metric: Metric, peak: f64) -> El {
+    let value = match metric {
+        Metric::Cost | Metric::Limits => model.cost,
+        Metric::Tokens => model.tokens.total(),
+    };
+    let share = match metric {
+        Metric::Tokens => usage::percent(model.token_share),
+        Metric::Cost | Metric::Limits if model.cost_unknown() => "-".to_owned(),
+        Metric::Cost | Metric::Limits => usage::percent(model.cost_share),
+    };
+    let cost = if model.cost_unknown() {
+        "Unpriced".to_owned()
+    } else {
+        usage::usd(model.cost)
+    };
+    let tokens = usage::tokens(model.tokens.total());
+    #[expect(clippy::cast_possible_truncation, reason = "a width in points")]
+    let bar = (value > 0.0 && peak > 0.0).then(|| {
+        let width = ((value / peak) as f32 * 192.0).max(8.0);
+        el().w(width)
+            .h(2.0)
+            .radius(1.0)
+            .fill(color(look, model.provider))
+    });
+    row()
+        .role("row")
+        .label(format!("{}: {cost}, {share}, {tokens} tokens", model.name))
+        .min_h(34.0)
+        .items_center()
+        .border_sides([0.0, 0.0, 1.0, 0.0], look.line.alpha(0.6))
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(5.0)
+                .child(
+                    row()
+                        .gap(8.0)
+                        .items_center()
+                        .child(mark(look, model.provider, 14.0))
+                        .child(
+                            text(model.name.as_str())
+                                .font(SMALL)
+                                .color(look.text)
+                                .truncate(),
+                        ),
+                )
+                .children(bar),
+        )
+        .child(end(
+            COLUMN,
+            text(cost).font(SMALL).color(if model.cost_unknown() {
+                look.muted
+            } else {
+                look.text
+            }),
+        ))
+        .child(end(COLUMN, text(share).font(SMALL).color(look.muted)))
+        .child(end(COLUMN, text(tokens).font(SMALL).color(look.muted)))
+}
+
+fn head_row(look: &Look, cells: Vec<El>) -> El {
+    row()
+        .h(28.0)
+        .items_center()
+        .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+        .children(cells)
+}
+
+fn heading(look: &Look, words: &str) -> El {
+    text(words).font(TINY).color(look.muted)
+}
+
+fn empty(look: &Look) -> El {
+    row().py(24.0).center().child(
+        text("No activity in this window.")
+            .font(SMALL)
+            .color(look.muted),
+    )
+}
+
+fn by_model(look: &Look, data: &Usage, metric: Metric) -> El {
+    let mut models: Vec<&Model> = data.models.iter().collect();
+    let value = |model: &Model| match metric {
+        Metric::Cost | Metric::Limits => model.cost,
+        Metric::Tokens => model.tokens.total(),
+    };
+    if metric == Metric::Tokens {
+        models.sort_by(|a, b| {
+            { value(b).total_cmp(&value(a)) }.then_with(|| b.cost.total_cmp(&a.cost))
+        });
+    }
+    let peak = models.iter().map(|one| value(one)).fold(0.0, f64::max);
+    let head = head_row(
+        look,
+        vec![
+            row().grow(1.0).child(heading(look, "Model")),
+            end(COLUMN, heading(look, "Cost")),
+            end(COLUMN, heading(look, "Share")),
+            end(COLUMN, heading(look, "Tokens")),
+        ],
+    );
+    col()
+        .key("usage-models")
+        .role("table")
+        .label("Usage by model")
+        .child(head)
+        .children(models.is_empty().then(|| empty(look)))
+        .children(
+            models
+                .into_iter()
+                .map(|model| model_row(look, model, metric, peak)),
+        )
+}
+
+/// Days or hours, the newest first.
+fn by_time(look: &Look, shown: &Shown, providers: &[Provider]) -> El {
+    let hourly = shown.window.hours.is_some();
+    let zone = shown.window.zone();
+    let periods = shown.window.periods();
+    let hours: Vec<i64> = periods
+        .iter()
+        .filter_map(|period| match period {
+            Period::Hour(at) => Some(*at),
+            Period::Day(_) => None,
+        })
+        .collect();
+    // The window of a day that begins and ends at the same hour of the clock dates those two.
+    let collide = match (hours.first(), hours.last()) {
+        (Some(&first), Some(&last)) if first != last => {
+            let label = |at| usage::hour_short(at, &zone, true);
+            (label(first) == label(last)).then_some([first, last])
+        }
+        _ => None,
+    };
+    let name = |period: &Period| match period {
+        Period::Day(day) => usage::day_short(day),
+        Period::Hour(at) if collide.is_some_and(|ends| ends.contains(at)) => {
+            usage::date_time_short(*at, &zone, true)
+        }
+        Period::Hour(at) => usage::hour_short(*at, &zone, true),
+    };
+    let first = if hourly { "Hour" } else { "Day" };
+    let cell = |words: String, ink: Color| end(100.0, text(words).font(SMALL).color(ink));
+    let mut head = vec![row().grow(1.0).child(heading(look, first))];
+    head.extend(
+        providers
+            .iter()
+            .map(|one| end(100.0, heading(look, one.label()))),
+    );
+    head.push(end(100.0, heading(look, "Total")));
+    head.push(end(100.0, heading(look, "Tokens")));
+    let rows = shown.usage.periods.iter().rev().map(|totals| {
+        let words = name(&totals.period);
+        row()
+            .role("row")
+            .label(format!(
+                "{words}: {}, {} tokens",
+                usage::usd(totals.all.cost),
+                usage::tokens(totals.all.tokens)
+            ))
+            .h(34.0)
+            .items_center()
+            .border_sides([0.0, 0.0, 1.0, 0.0], look.line.alpha(0.6))
+            .child(
+                row()
+                    .grow(1.0)
+                    .child(text(words).font(SMALL).color(look.text)),
+            )
+            .children(providers.iter().map(|provider| {
+                let cost = totals.by_provider.get(provider).map_or(0.0, |one| one.cost);
+                cell(usage::usd(cost), look.muted)
+            }))
+            .child(cell(usage::usd(totals.all.cost), look.text))
+            .child(cell(usage::tokens(totals.all.tokens), look.muted))
+    });
+    col()
+        .key("usage-times")
+        .role("table")
+        .label("Usage breakdown by time")
+        .child(head_row(look, head))
+        .children(shown.usage.periods.is_empty().then(|| empty(look)))
+        .children(rows)
+}
+
+fn breakdown(look: &Look, main: &Main, shown: &Shown, providers: &[Provider]) -> El {
+    let time = if shown.window.hours.is_some() {
+        "Hour"
+    } else {
+        "Day"
+    };
+    let choices = [(Breakdown::Model, "Model"), (Breakdown::Time, time)]
+        .into_iter()
+        .map(|(which, words)| {
+            let key = match which {
+                Breakdown::Model => "usage-by-model",
+                Breakdown::Time => "usage-by-time",
+            };
+            segment(look, key.to_owned(), words, main.usage.breakdown == which).on_press(
+                move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.usage.breakdown = which;
+                    }
+                },
+            )
+        })
+        .collect();
+    let table = match main.usage.breakdown {
+        Breakdown::Model => by_model(look, &shown.usage, main.usage.metric),
+        Breakdown::Time => by_time(look, shown, providers),
+    };
+    col()
+        .gap(8.0)
+        .child(
+            row()
+                .min_h(28.0)
+                .items_center()
+                .justify_between()
+                .child(
+                    text("Breakdown")
+                        .role("heading")
+                        .font(SMALL_MEDIUM)
+                        .color(look.text),
+                )
+                .child(segments(look, "Usage breakdown", choices)),
+        )
+        .child(table)
+}

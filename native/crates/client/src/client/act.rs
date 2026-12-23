@@ -164,6 +164,13 @@ impl Worker {
                 self.put(number, path, mime, bytes);
                 Ok(())
             }
+            action @ (Action::Watch { .. }
+            | Action::Tell { .. }
+            | Action::Unwatch { .. }
+            | Action::Screen { .. }) => {
+                self.watching(action);
+                Ok(())
+            }
             Action::Call { number, call } => {
                 let call = call.ready();
                 let mut command = Command {

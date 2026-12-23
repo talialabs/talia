@@ -34,6 +34,19 @@ struct Remarks {
     comments: Vec<Value>,
     stats: HashMap<String, Value>,
     truncated: bool,
+    /// Where a next read would start, when the comments or reviews go on.
+    next: Option<[Value; 2]>,
+    /// The host's time of the first answer.
+    read_at: Option<i64>,
+}
+
+/// Where the reading of the comments and reviews begins.
+enum From {
+    Start {
+        commits: bool,
+    },
+    /// After these comments and reviews; a `null` one was read to its end.
+    Cursors([Value; 2]),
 }
 
 /// The review threads and what else the same read carries.
@@ -86,23 +99,84 @@ impl Listing {
         Ok(activity)
     }
 
-    /// The conversation as the host has it now, for the watch.
-    pub(crate) async fn fresh_activity(&self, input: &Value) -> Result<Value, ReadFailure> {
+    /// A pull request's `state` and `checks` read alone, for the watch of a
+    /// host that sends no change events: Forgejo is the one with checks.
+    pub(crate) async fn watch_checks(&self, input: &Value) -> Result<Value, ReadFailure> {
+        let Some((gt, repository)) = self.on_forgejo(input).await else {
+            return Err(ReadFailure {
+                reason: Reason::Failed,
+                detail: "This host's checks are not read alone.".to_owned(),
+                operation: "checks",
+            });
+        };
+        let number = input["number"].as_u64().unwrap_or_default();
+        let checks = self.forgejo_checks(gt, &repository, number).await;
+        checks.map_err(|error| ReadFailure::of_wire(&error))
+    }
+
+    /// The conversation as the host has it now, for the watch: from its start,
+    /// or from where an earlier read stopped (that read's `nextRemarks`). No
+    /// commits, which the watch does not look at.
+    pub(crate) async fn watch_conversation(
+        &self,
+        input: &Value,
+        after: Option<&Value>,
+    ) -> Result<Value, ReadFailure> {
         if let Some((glab, repository)) = self.on_gitlab(input).await {
             let activity = self.gitlab_activity(glab, &repository, input).await;
             return activity.map_err(|error| ReadFailure::of_wire(&error));
         }
+        if let Some((gt, repository)) = self.on_forgejo(input).await {
+            let activity = self.forgejo_activity(gt, &repository, input).await;
+            return activity.map_err(|error| ReadFailure::of_wire(&error));
+        }
         let repository = self.addressed(input).await;
         let repository = repository.map_err(|error| ReadFailure::of_wire(&error))?;
-        let number = input["number"].as_u64().unwrap_or_default();
-        self.read_activity(&repository, number).await
+        let target = Self::target(&repository, input["number"].as_u64().unwrap_or_default())?;
+        let from = match after {
+            None => From::Start { commits: false },
+            Some(after) => From::Cursors([
+                after["commentsAfter"].clone(),
+                after["reviewsAfter"].clone(),
+            ]),
+        };
+        let (remarks, threads) = match after {
+            None => {
+                let (remarks, threads) =
+                    join(self.remarks(&target, from), self.shown_threads(&target)).await;
+                (remarks.map_err(ReadFailure::from)?, threads?)
+            }
+            // The review threads and why reviews were dismissed are the first
+            // read's.
+            Some(after) => {
+                let dismissals = serde_json::from_value(after["dismissals"].clone());
+                let threads = Threads {
+                    dismissals: dismissals.unwrap_or_default(),
+                    ..Threads::default()
+                };
+                let remarks = self.remarks(&target, from).await;
+                (remarks.map_err(ReadFailure::from)?, threads)
+            }
+        };
+        let read_at = remarks.read_at;
+        let next = remarks.next.clone().map(|[comments, reviews]| {
+            json!({
+                "commentsAfter": comments,
+                "reviewsAfter": reviews,
+                "dismissals": threads.dismissals,
+            })
+        });
+        let mut page = combine(&repository.host, remarks, threads);
+        if let Some(at) = read_at {
+            page["remarksReadAt"] = json!(at);
+        }
+        if let Some(next) = next {
+            page["nextRemarks"] = next;
+        }
+        Ok(page)
     }
 
-    async fn read_activity(
-        &self,
-        repository: &Repository,
-        number: u64,
-    ) -> Result<Value, ReadFailure> {
+    fn target<'a>(repository: &'a Repository, number: u64) -> Result<Target<'a>, ReadFailure> {
         let Some((owner, name)) = repository.name.split_once('/') else {
             return Err(ReadFailure {
                 reason: Reason::Failed,
@@ -110,23 +184,38 @@ impl Listing {
                 operation: "activity",
             });
         };
-        let target = Target {
+        Ok(Target {
             repository,
             owner,
             name,
             number,
-        };
-        let (remarks, threads) = join(self.remarks(&target), self.threads(&target)).await;
-        let threads = match threads {
-            Ok(threads) => threads,
-            Err(error) if limited(&error) => return Err(ReadFailure::from(error)),
+        })
+    }
+
+    /// The review threads, or that they could not be read.
+    async fn shown_threads(&self, target: &Target<'_>) -> Result<Threads, ReadFailure> {
+        match self.threads(target).await {
+            Ok(threads) => Ok(threads),
+            Err(error) if limited(&error) => Err(ReadFailure::from(error)),
             // The conversation is still shown without its threads.
-            Err(_) => Threads {
+            Err(_) => Ok(Threads {
                 truncated: true,
                 more_threads: true,
                 ..Threads::default()
-            },
-        };
+            }),
+        }
+    }
+
+    async fn read_activity(
+        &self,
+        repository: &Repository,
+        number: u64,
+    ) -> Result<Value, ReadFailure> {
+        let target = Self::target(repository, number)?;
+        let from = From::Start { commits: true };
+        let (remarks, threads) =
+            join(self.remarks(&target, from), self.shown_threads(&target)).await;
+        let threads = threads?;
         Ok(combine(
             &repository.host,
             remarks.map_err(ReadFailure::from)?,
@@ -204,6 +293,18 @@ impl Listing {
         name: &str,
         variables: Value,
     ) -> Result<Value, GitHubError> {
+        let answer = self.dated_page(target, operation, name, variables).await;
+        answer.map(|(data, _)| data)
+    }
+
+    /// [`page`](Self::page) with the host's time of the answer.
+    async fn dated_page(
+        &self,
+        target: &Target<'_>,
+        operation: &str,
+        name: &str,
+        variables: Value,
+    ) -> Result<(Value, Option<i64>), GitHubError> {
         let query = DOCUMENTS.lines().find(|line| {
             let after = line.split_once(' ').map_or("", |(_, rest)| rest);
             after
@@ -218,7 +319,9 @@ impl Listing {
             timeout: None,
         };
         let context = Context::new(&target.repository.host, operation).interactive(true);
-        self.github.graphql(&context, request).await?.strict()
+        let answer = self.github.graphql(&context, request).await?;
+        let date = answer.date;
+        Ok((answer.strict()?, date))
     }
 
     /// The `pullRequest` of an answer, which has to be there.
@@ -241,11 +344,16 @@ impl Listing {
         Ok(found.clone())
     }
 
-    async fn remarks(&self, target: &Target<'_>) -> Result<Remarks, GitHubError> {
+    async fn remarks(&self, target: &Target<'_>, from: From) -> Result<Remarks, GitHubError> {
         const OPERATION: &str = "getPullRequestActivity";
         let mut remarks = Remarks::default();
-        let mut after = [Value::Null, Value::Null];
-        let mut wanted = [true, true];
+        let (mut after, mut wanted, commits) = match from {
+            From::Start { commits } => ([Value::Null, Value::Null], [true, true], commits),
+            From::Cursors(after) => {
+                let wanted = [!after[0].is_null(), !after[1].is_null()];
+                (after, wanted, false)
+            }
+        };
         let mut unstated = Vec::new();
         for page in 0..PAGES {
             if wanted == [false, false] {
@@ -255,17 +363,20 @@ impl Listing {
                 "owner": target.owner,
                 "name": target.name,
                 "number": target.number,
-                "head": page == 0,
+                "head": commits && page == 0,
                 "withComments": wanted[0],
                 "commentsAfter": after[0],
                 "withReviews": wanted[1],
                 "reviewsAfter": after[1],
             });
-            let data = self
-                .page(target, OPERATION, "PullRequestActivity", variables)
+            let (data, date) = self
+                .dated_page(target, OPERATION, "PullRequestActivity", variables)
                 .await?;
             let pr = Self::pull_request(target, OPERATION, &data)?;
             if page == 0 {
+                remarks.read_at = date;
+            }
+            if commits && page == 0 {
                 remarks.author = actor(&pr["author"]).unwrap_or_default();
                 for node in nodes(&pr["commits"]) {
                     let commit = &node["commit"];
@@ -295,6 +406,7 @@ impl Listing {
             }
         }
         remarks.truncated = after != [Value::Null, Value::Null];
+        remarks.next = remarks.truncated.then_some(after);
         if !unstated.is_empty() {
             // A commit without its counts is still a commit.
             let ids = json!({ "ids": unstated });

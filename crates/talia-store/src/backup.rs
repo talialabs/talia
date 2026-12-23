@@ -1,18 +1,23 @@
 //! A copy of the database from before it is migrated, so that an older talia,
-//! which refuses the migrated one, can be gone back to. Upstream keeps none.
+//! which refuses the migrated one, can be gone back to. Upstream's service
+//! makes one for an update and puts it back when that fails
+//! (`serviceLauncher.ts`); here the server makes it, so that it is also there
+//! without the service.
 
-use std::ffi::OsString;
 use std::fs::{self, File};
-use std::io::ErrorKind;
-use std::os::unix::fs::PermissionsExt as _;
+use std::io::{ErrorKind, Write as _};
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::time::SystemTime;
 
 use rusqlite::backup::{Backup, StepResult};
-use rusqlite::{Connection, ffi};
+use rusqlite::{Connection, ErrorCode, OpenFlags, ffi};
 
-use crate::error::{Error, Result};
-use crate::files;
+use crate::connection;
+use crate::error::{Error, Result, is_busy};
+use crate::files::{self, StateDir};
+use crate::ownership::OwnerLock;
 
 /// The newest copies that are kept.
 const KEPT: usize = 2;
@@ -23,6 +28,13 @@ const MARK: &str = ".before-";
 
 /// While a copy is made.
 const PARTIAL: &str = ".partial";
+
+/// After the database's name: which copies were made while it was migrated.
+const RUN: &str = ".update";
+
+/// After the database's name: the one that an update which failed had
+/// migrated, moved out of the way of the copy that was put back.
+const ASIDE: &str = ".failed-update";
 
 fn megabytes(bytes: u64) -> String {
     format!("{} MB", bytes.div_ceil(1024 * 1024))
@@ -50,13 +62,79 @@ fn check_space(database: u64, free: u64, directory: &Path) -> Result<()> {
     )))
 }
 
+/// What a migration may write beside a copy that shares the database's blocks.
+fn check_space_for_clone(database: u64, free: u64) -> bool {
+    free >= (database / 10).max(1024 * 1024 * 1024)
+}
+
+/// The file that a database is, which can be a link.
+fn resolved(database: &Path) -> PathBuf {
+    database
+        .canonicalize()
+        .unwrap_or_else(|_| database.to_owned())
+}
+
+fn free_space(directory: &Path) -> std::io::Result<u64> {
+    let space = rustix::fs::statvfs(directory)?;
+    // Their types differ between Linux and macOS.
+    #[allow(clippy::useless_conversion)]
+    let (blocks, size) = (u64::from(space.f_bavail), u64::from(space.f_frsize));
+    Ok(blocks.saturating_mul(size))
+}
+
+/// Copies by sharing the blocks, where the file system can. By `cp`, because
+/// closing a descriptor of the database in this process would drop SQLite's
+/// locks on it.
+fn cp(from: &Path, to: &Path) -> bool {
+    let mut command = Command::new("cp");
+    if cfg!(target_os = "macos") {
+        command.arg("-c");
+    } else {
+        command.arg("--reflink=always");
+    }
+    let status = command
+        .args([from, to])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    status.is_ok_and(|status| status.success())
+}
+
+/// Whether files of this folder can share blocks. On macOS `cp` copies in full
+/// without a word where they cannot, so there it is not counted on.
+fn can_clone(directory: &Path) -> bool {
+    if cfg!(target_os = "macos") {
+        return false;
+    }
+    let Ok(folder) = tempfile::Builder::new()
+        .prefix(".clone-probe-")
+        .tempdir_in(directory)
+    else {
+        return false;
+    };
+    let (from, to) = (folder.path().join("a"), folder.path().join("b"));
+    fs::write(&from, [1; 4096]).is_ok() && cp(&from, &to)
+}
+
+/// Refuses when the folder has no room for a copy of `database`.
+fn check_room(database: &Path, directory: &Path) -> Result<()> {
+    let bytes = bytes_of(database);
+    let free = free_space(directory).map_err(Error::io(format!(
+        "Could not see the free space of {}",
+        directory.display()
+    )))?;
+    if check_space_for_clone(bytes, free) && can_clone(directory) {
+        return Ok(());
+    }
+    check_space(bytes, free, directory)
+}
+
 /// Removes the files that SQLite takes for the log of `database`. Looking at a
 /// copy makes them.
 fn remove_log_of(database: &Path) -> std::io::Result<()> {
     for suffix in ["-wal", "-shm", "-journal"] {
-        let mut beside = database.as_os_str().to_owned();
-        beside.push(suffix);
-        match fs::remove_file(beside) {
+        match fs::remove_file(beside(database, suffix)) {
             Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
             _ => {}
         }
@@ -71,26 +149,84 @@ fn number_of(database: &str, name: &str) -> Option<u32> {
     plain.then(|| digits.parse().ok()).flatten()
 }
 
-/// Removes all copies but `made` and the newest of the others.
-fn prune(directory: &Path, database: &str, made: &Path) -> std::io::Result<()> {
-    let mut copies: Vec<(SystemTime, u32, PathBuf)> = Vec::new();
+fn beside(database: &Path, suffix: &str) -> PathBuf {
+    let mut path = database.as_os_str().to_owned();
+    path.push(suffix);
+    path.into()
+}
+
+/// The names of the copies made since the database was last fully migrated,
+/// the first of them first. A server that fails half way copies again when it
+/// is started again, and only the first is from before the update.
+fn copies_of_run(database: &Path) -> Vec<String> {
+    let text = fs::read_to_string(beside(database, RUN)).unwrap_or_default();
+    let names: Vec<String> = text.lines().map(str::to_owned).collect();
+    // Without its first one it says nothing: that was put back, or removed.
+    let is_there = names
+        .first()
+        .is_some_and(|first| database.with_file_name(first).is_file());
+    if is_there { names } else { Vec::new() }
+}
+
+fn note_run(database: &Path, directory: &Path, names: &[String]) -> std::io::Result<()> {
+    let mut file = tempfile::NamedTempFile::new_in(directory)?;
+    file.write_all(names.join("\n").as_bytes())?;
+    file.as_file().sync_all()?;
+    file.persist(beside(database, RUN))?;
+    File::open(directory)?.sync_all()
+}
+
+/// Once a database is migrated: removes all copies but the one from before that
+/// and the newest of the older ones. After more than one try the copy of the
+/// last one stays in the place of the older one: an update that ended half way
+/// may be long ago, and then the last is the one from before this update.
+pub(crate) fn finish(database: &Path) -> std::io::Result<()> {
+    let database = &resolved(database);
+    let run_file = beside(database, RUN);
+    if !run_file.exists() {
+        return Ok(());
+    }
+    let (Some(directory), Some(name)) = (database.parent(), database.file_name()) else {
+        return Ok(());
+    };
+    let run = copies_of_run(database);
+    // First, so that a copy which cannot be removed does not make the next
+    // update a part of this one.
+    fs::remove_file(run_file)?;
+    File::open(directory)?.sync_all()?;
+    let (Some(first), Some(last)) = (run.first(), run.last()) else {
+        return Ok(());
+    };
+    let name = name.to_string_lossy();
+    let mut others: Vec<(SystemTime, u32, PathBuf)> = Vec::new();
     for entry in fs::read_dir(directory)? {
         let entry = entry?;
-        let name = entry.file_name();
-        let number = name.to_str().and_then(|name| number_of(database, name));
-        if let Some(number) = number
-            && entry.path() != made
-        {
-            copies.push((entry.metadata()?.modified()?, number, entry.path()));
+        let file = entry.file_name();
+        let Some((file, number)) = file
+            .to_str()
+            .and_then(|file| Some((file, number_of(&name, file)?)))
+        else {
+            continue;
+        };
+        if file == first || file == last {
+            continue;
         }
+        // Those of the tries between go before any older one.
+        let made = match run.iter().any(|one| one == file) {
+            true => SystemTime::UNIX_EPOCH,
+            false => entry.metadata()?.modified()?,
+        };
+        others.push((made, number, entry.path()));
     }
-    copies.sort();
-    let extra = copies.len().saturating_sub(KEPT - 1);
-    for (.., path) in copies.into_iter().take(extra) {
-        remove_log_of(&path)?;
-        fs::remove_file(path)?;
+    others.sort();
+    let kept = if first == last { KEPT - 1 } else { KEPT - 2 };
+    others.truncate(others.len().saturating_sub(kept));
+    let mut failed = Ok(());
+    for (_, _, path) in others {
+        let removed = remove_log_of(&path).and_then(|()| fs::remove_file(path));
+        failed = failed.and(removed);
     }
-    Ok(())
+    failed
 }
 
 /// What a copy that was cut off left, and the journal beside it.
@@ -109,6 +245,23 @@ fn remove_partial(directory: &Path, database: &str) -> std::io::Result<()> {
     Ok(())
 }
 
+/// A copy that shares the blocks of the database, made while nobody can write.
+fn clone(conn: &Connection, database: &Path, target: &Path) -> bool {
+    let Ok(database) = database.canonicalize() else {
+        return false;
+    };
+    let checkpoint = "PRAGMA wal_checkpoint(TRUNCATE)";
+    let busy = conn.query_row(checkpoint, [], |row| row.get::<_, i64>(0));
+    if busy.ok() != Some(0) || conn.execute_batch("BEGIN IMMEDIATE").is_err() {
+        return false;
+    }
+    // Then all of it is in the one file, and stays there until the end of this.
+    let log = fs::metadata(files::wal_path(&database));
+    let made = log.map_or(true, |log| log.len() == 0) && cp(&database, target);
+    let ended = conn.execute_batch("ROLLBACK").is_ok();
+    made && ended
+}
+
 /// All pages in one step, as one state of the database.
 fn copy(from: &Connection, target: &Path) -> rusqlite::Result<()> {
     // Made here so that it is never readable by others, not even half made.
@@ -124,13 +277,16 @@ fn copy(from: &Connection, target: &Path) -> rusqlite::Result<()> {
 }
 
 /// Copies the database that `conn` has open to `<database>.before-<migration>`
-/// beside it, and keeps the newest two such copies.
+/// beside it. [`finish`] removes older ones when all is migrated.
 pub(crate) fn before_migration(
     conn: &Connection,
     database: &Path,
     migration: u32,
     tell: &mut dyn FnMut(&str),
 ) -> Result<()> {
+    // A link can lead to another disk, and only there the copy can take the place
+    // of the database.
+    let database = &resolved(database);
     let (Some(directory), Some(name)) = (database.parent(), database.file_name()) else {
         return Ok(());
     };
@@ -144,20 +300,13 @@ pub(crate) fn before_migration(
     let name = name.to_string_lossy().into_owned();
     remove_partial(directory, &name).map_err(|error| failed(&error))?;
 
+    check_room(database, directory)?;
     let bytes = bytes_of(database);
-    let space = rustix::fs::statvfs(directory).map_err(|error| failed(&error))?;
-    check_space(
-        bytes,
-        space.f_bavail.saturating_mul(space.f_frsize),
-        directory,
-    )?;
 
-    let mut target = OsString::from(database);
-    target.push(format!("{MARK}{migration}"));
-    let target = PathBuf::from(target);
-    let mut partial = target.clone().into_os_string();
-    partial.push(PARTIAL);
-    let partial = PathBuf::from(partial);
+    let mut run = copies_of_run(database);
+    let own = format!("{name}{MARK}{migration}");
+    let target = database.with_file_name(&own);
+    let partial = beside(&target, PARTIAL);
     tell(&format!(
         "Copying the database ({}) to {} before migrating it",
         megabytes(bytes),
@@ -165,22 +314,245 @@ pub(crate) fn before_migration(
     ));
     let made = (|| -> std::io::Result<()> {
         File::create(&partial)?.set_permissions(fs::Permissions::from_mode(0o600))?;
-        copy(conn, &partial).map_err(std::io::Error::other)?;
-        File::open(&partial)?.sync_all()?;
+        if !clone(conn, database, &partial) {
+            check_space(bytes, free_space(directory)?, directory).map_err(std::io::Error::other)?;
+            File::create(&partial)?.set_permissions(fs::Permissions::from_mode(0o600))?;
+            copy(conn, &partial).map_err(std::io::Error::other)?;
+        }
+        let file = File::options().write(true).open(&partial)?;
+        // A clone has the mode and, on macOS, the time of the database.
+        file.set_permissions(fs::Permissions::from_mode(0o600))?;
+        rustix::fs::futimens(&file, &NOW)?;
+        file.sync_all()?;
         // What is left of an older copy of this name is not this one's.
         remove_log_of(&target)?;
         fs::rename(&partial, &target)?;
-        File::open(directory)?.sync_all()
+        File::open(directory)?.sync_all()?;
+        // The last is always the newest, and the first stays the first.
+        if run.first() != Some(&own) {
+            run.retain(|one| *one != own);
+            run.push(own);
+        }
+        note_run(database, directory, &run)
     })();
     if let Err(error) = made {
         let _ = fs::remove_file(&partial);
         return Err(failed(&error));
     }
-    if let Err(error) = prune(directory, &name, &target) {
-        tracing::warn!(%error, "could not remove older copies of the database");
-    }
     tell("Copied. How to go back to an older talia with it: docs/running.md, Updating");
     Ok(())
+}
+
+const NOW: rustix::fs::Timestamps = rustix::fs::Timestamps {
+    last_access: rustix::fs::Timespec {
+        tv_sec: 0,
+        tv_nsec: rustix::fs::UTIME_NOW,
+    },
+    last_modification: rustix::fs::Timespec {
+        tv_sec: 0,
+        tv_nsec: rustix::fs::UTIME_NOW,
+    },
+};
+
+/// A database that is kept beside the one in use.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Kept {
+    pub path: PathBuf,
+    pub bytes: u64,
+    pub made: SystemTime,
+    /// The first migration that it does not have. None: it is the one that a
+    /// failed update had migrated.
+    pub before: Option<u32>,
+    /// A copy that is made again has the same name and is another file.
+    file: u64,
+}
+
+fn is_aside(database: &str, name: &str) -> bool {
+    let rest = name
+        .strip_prefix(database)
+        .and_then(|rest| rest.strip_prefix(ASIDE));
+    rest.is_some_and(|rest| {
+        rest.is_empty()
+            || rest.strip_prefix('-').is_some_and(|number| {
+                !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
+            })
+    })
+}
+
+/// The databases that are kept beside the one of `state`, the oldest first.
+pub fn kept(state: &StateDir) -> Result<Vec<Kept>> {
+    let database = resolved(&state.database());
+    let name = database.file_name().unwrap_or_default().to_string_lossy();
+    let directory = database.parent().unwrap_or(state.path());
+    let failed = || format!("Could not look into {}", directory.display());
+    let in_use = fs::metadata(&database).map(|found| found.ino()).ok();
+    let mut kept = Vec::new();
+    let entries = match fs::read_dir(directory) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(kept),
+        entries => entries.map_err(Error::io(failed()))?,
+    };
+    for entry in entries {
+        let entry = entry.map_err(Error::io(failed()))?;
+        let file = entry.file_name();
+        let Some(file) = file.to_str() else { continue };
+        let before = number_of(&name, file);
+        if before.is_none() && !is_aside(&name, file) {
+            continue;
+        }
+        let metadata = entry.metadata().map_err(Error::io(failed()))?;
+        // The second name of the one in use, after a power cut in `put_back`.
+        if in_use == Some(metadata.ino()) {
+            continue;
+        }
+        kept.push(Kept {
+            path: entry.path(),
+            bytes: metadata.len(),
+            made: metadata.modified().map_err(Error::io(failed()))?,
+            before,
+            file: metadata.ino(),
+        });
+    }
+    kept.sort_by_key(|one| (one.made, one.before));
+    Ok(kept)
+}
+
+fn last_migration_of(database: &Path) -> Result<u32> {
+    let conn = connection::open(database, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let last = "SELECT COALESCE(MAX(migration_id), 0) FROM effect_sql_migrations";
+    Ok(conn.query_row(last, [], |row| row.get(0))?)
+}
+
+/// The last migration that the database of `state` has, also one that this
+/// build does not know. None when there is no database.
+pub fn last_migration(state: &StateDir) -> Result<Option<u32>> {
+    let database = state.database();
+    if !database.exists() {
+        return Ok(None);
+    }
+    last_migration_of(&database).map(Some)
+}
+
+/// How large the database of `state` is, with its log.
+pub fn database_bytes(state: &StateDir) -> u64 {
+    bytes_of(&resolved(&state.database()))
+}
+
+/// Refuses when there is no room for the copy that a server makes before it
+/// migrates this database.
+pub fn check_room_for_copy(state: &StateDir) -> Result<()> {
+    let database = resolved(&state.database());
+    check_room(&database, database.parent().unwrap_or(state.path()))
+}
+
+/// Puts everything into the one file of the database, which fails while
+/// anybody has it open.
+fn fold(database: &Path) -> Result<()> {
+    let in_use = || Error::Backup(format!("Another program has {} open.", database.display()));
+    let conn = connection::open(database, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    let folded = (|| -> rusqlite::Result<bool> {
+        conn.execute_batch("PRAGMA locking_mode = EXCLUSIVE")?;
+        let mode: String = conn.query_row("PRAGMA journal_mode = DELETE", [], |row| row.get(0))?;
+        // A database that had no log is not locked until here.
+        conn.execute_batch("BEGIN EXCLUSIVE; COMMIT")?;
+        Ok(mode == "delete")
+    })();
+    match folded {
+        Ok(true) => {}
+        Ok(false) => return Err(in_use()),
+        Err(error) if is_busy(&error) => return Err(in_use()),
+        Err(error) if error.sqlite_error_code() == Some(ErrorCode::DiskFull) => {
+            return Err(Error::Backup(
+                "The disk is full, free some space.".to_owned(),
+            ));
+        }
+        Err(error) => return Err(error.into()),
+    }
+    conn.close().map_err(|(_, error)| error)?;
+    let log = fs::metadata(files::wal_path(database));
+    if log.is_ok_and(|log| log.len() > 0) {
+        return Err(in_use());
+    }
+    Ok(())
+}
+
+/// Puts the database back that a server copied before it migrated it, after
+/// that server failed to start. `last` is the migration it had before, and
+/// `made` are the copies since then. The migrated database is not removed, but
+/// kept beside it; gives where. None: the database is still at `last`. An error
+/// leaves it as it was.
+pub fn put_back(state: &StateDir, made: &[Kept], last: u32) -> Result<Option<PathBuf>> {
+    // While this is held no server starts.
+    let _lock = OwnerLock::acquire(state)?;
+    // SQLite has its log beside the file, not beside a link to it.
+    let database = resolved(&state.database());
+    if last_migration_of(&database)? == last {
+        return Ok(None);
+    }
+    let from_before = |copy: &&Kept| {
+        copy.before.is_some() && last_migration_of(&copy.path).is_ok_and(|has| has == last)
+    };
+    let Some(copy) = made.iter().find(from_before) else {
+        return Err(Error::Backup(
+            "There is no copy from before the update.".to_owned(),
+        ));
+    };
+    let failed = |what: &Path| format!("Could not put {} back", what.display());
+    fold(&database)?;
+
+    // One from an earlier update is never written over: it can have threads that
+    // are nowhere else.
+    let aside = |number: u32| {
+        let more = match number {
+            1 => String::new(),
+            number => format!("-{number}"),
+        };
+        beside(&database, &format!("{ASIDE}{more}"))
+    };
+    let moved = (|| -> std::io::Result<PathBuf> {
+        // At each moment the database is there, whole: first the migrated one
+        // under two names, then the copy takes the place of one of them.
+        let mut number = 1;
+        let aside = loop {
+            let aside = aside(number);
+            match fs::hard_link(&database, &aside) {
+                Err(error) if error.kind() == ErrorKind::AlreadyExists => number += 1,
+                made => break made.map(|()| aside)?,
+            }
+        };
+        let folder = database.parent().unwrap_or(Path::new("/"));
+        let sync = || File::open(folder)?.sync_all();
+        let replaced = (|| {
+            sync()?;
+            fs::set_permissions(&copy.path, fs::metadata(&database)?.permissions())?;
+            // Looking at them made these, and both are folded.
+            for log in ["-wal", "-journal"] {
+                if fs::metadata(beside(&database, log)).is_ok_and(|found| found.len() > 0) {
+                    return Err(std::io::Error::other(
+                        "another program writes to the database",
+                    ));
+                }
+            }
+            remove_log_of(&copy.path)?;
+            remove_log_of(&database)?;
+            fs::rename(&copy.path, &database)
+        })();
+        if replaced.is_err() {
+            let _ = fs::remove_file(&aside);
+        }
+        replaced?;
+        sync()?;
+        Ok(aside)
+    })();
+    let aside = moved.map_err(Error::io(failed(&copy.path)))?;
+    // Made by later tries of the same server, half migrated.
+    for later in made.iter().filter(|one| *one != copy) {
+        if later.before.is_some() {
+            let _ = remove_log_of(&later.path);
+            let _ = fs::remove_file(&later.path);
+        }
+    }
+    let _ = fs::remove_file(beside(&database, RUN));
+    Ok(Some(aside))
 }
 
 #[cfg(test)]
@@ -197,6 +569,14 @@ mod tests {
             "Not enough free space to copy the database before migrating it: 150 MB are needed \
              at /d, 149 MB are free. Free some space and start again; nothing was changed."
         );
+    }
+
+    #[test]
+    fn a_clone_needs_room_for_the_migration_alone() {
+        const GB: u64 = 1024 * 1024 * 1024;
+        assert!(check_space_for_clone(5 * GB, GB));
+        assert!(!check_space_for_clone(5 * GB, GB - 1));
+        assert!(!check_space_for_clone(20 * GB, 2 * GB - 1));
     }
 
     #[test]
