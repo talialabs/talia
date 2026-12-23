@@ -1,6 +1,7 @@
 //! The issues linked to a thread: their rows in the details card (`ThreadDetailsIssueRows`), the
 //! link button of an issue, and the picker of a thread (`IssueThreadLinks`, `ThreadLinkPicker`).
 
+use crate::app::notices::Notice;
 use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, icon, row, text};
 use rune_kit::{HoverCard, Placement, TextInput};
 use talia_native_client::issues::{Detail, Link, ago, provider_name};
@@ -242,7 +243,7 @@ fn open(app: &mut App, tx: &mut Tx, link: &Link) {
     if offered != Some(false) {
         main.open_linked_issue(link);
     } else if tx.open_url(&link.url).is_err() {
-        main.notice = Some(format!("This link cannot be opened here: {}", link.url));
+        main.notify(Notice::error("Unable to open link").text(link.url.clone()));
     }
 }
 

@@ -1,5 +1,6 @@
 //! Filtering the threads by project, and searching inside messages: the state, and what changes it.
 
+use crate::app::notices::Notice;
 use std::sync::Arc;
 
 use rune::{TextEdit, WakeKey};
@@ -186,7 +187,8 @@ impl Main {
         if let Some((store, environment_id)) = &self.find.store
             && let Err(error) = store.keep_project_scope(environment_id, &self.find.scope)
         {
-            self.notice = Some(format!("The project filter was not saved: {error}"));
+            let notice = Notice::error("The project filter was not saved");
+            self.notify(notice.text(error.to_string()));
         }
         self.find.list.again(now)
     }

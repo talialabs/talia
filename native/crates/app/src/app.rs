@@ -67,6 +67,7 @@ pub mod usage;
 pub mod window_frame;
 pub mod workflows;
 
+use notices::Notice;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -799,6 +800,7 @@ impl Main {
         self.reveal_thread();
         self.follow_diff();
         self.open_added_project();
+        self.open_scratch();
         self.load_linked_issues();
         self.open_fork();
         self.name_relatives();
@@ -828,7 +830,9 @@ impl Main {
                 self.give_files_back(&thread, message.files);
                 self.put_back(&thread, message.text);
             }
-            Event::Failed { reason } => self.notice = Some(reason),
+            Event::Failed { reason } => {
+                self.notify(Notice::error(reason));
+            }
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),

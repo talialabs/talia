@@ -1,5 +1,6 @@
 //! The dialog that makes or edits a scheduled task: what is typed, what is chosen, and the save.
 
+use crate::app::notices::Notice;
 use rune::TextEdit;
 use serde_json::json;
 use talia_native_client::schedule_form::{self, Form, Mode, Place, Typed};
@@ -313,7 +314,7 @@ impl Main {
                 // The dialog was closed meanwhile.
                 None => {
                     if let Some(said) = refused {
-                        main.notice = Some(format!("\"{title}\": {said}"));
+                        main.notify(Notice::error(format!("\"{title}\": {said}")));
                     }
                 }
             }
