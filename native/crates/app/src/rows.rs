@@ -200,8 +200,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         } => {
             let words = diff_comments::labelled(text);
             let attached = attached::attached(attachments);
-            user(look, &words, &attached, shown.pictures)
-                .children(diff_comments::sent(look, context))
+            user(look, &words, &attached, shown).children(diff_comments::sent(look, context))
         }
         // As deep as under an answer with its copy button, which it becomes when the turn ends.
         Kind::Assistant { text, streaming } => col()
@@ -263,7 +262,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
     }
 }
 
-fn user(look: &Look, words: &str, attached: &[Attached], pictures: &HashMap<String, Loaded>) -> El {
+fn user(look: &Look, words: &str, attached: &[Attached], shown: &Shown) -> El {
     // What was sent without words shows alone, without a bubble around it.
     let bubble = (!words.trim().is_empty()).then(|| {
         col()
@@ -287,7 +286,7 @@ fn user(look: &Look, words: &str, attached: &[Attached], pictures: &HashMap<Stri
         .pb(28.0)
         .gap(8.0)
         .items_end()
-        .children(media::above(look, attached, pictures))
+        .children(media::above(look, attached, shown.pictures, shown.seen))
         .children(bubble)
 }
 

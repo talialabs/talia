@@ -149,6 +149,11 @@ pub(crate) fn tool_key(origin: &Origin) -> String {
     }
 }
 
+/// The key an attached video or sound is kept under.
+pub(crate) fn attached_key(id: &str) -> String {
+    format!("\0attachment:{id}")
+}
+
 /// The name a source is known by: of a file, its last part.
 pub(crate) fn name_of(source: &str, alt: &str) -> String {
     if !alt.is_empty() {
@@ -603,27 +608,39 @@ impl Main {
                 self.viewer.version += 1;
             }
             Named::File { path, relative } => {
-                self.viewer.played.insert(source.clone(), None);
                 let call = pictures::file_address(&thread, &path, relative);
-                let origin = self.origin.clone();
-                self.call(call, move |main, answer| {
-                    let address = answer.ok();
-                    let address = address.as_ref().and_then(attached::address);
-                    match address {
-                        Some(path) => {
-                            let address = format!("{}{path}", origin.trim_end_matches('/'));
-                            main.viewer.played.insert(source, Some(address));
-                        }
-                        // Asked again when the answer is drawn anew.
-                        None => {
-                            main.viewer.played.remove(&source);
-                        }
-                    }
-                    main.viewer.version += 1;
-                });
+                self.play_from(source, call);
             }
             Named::Data(_) | Named::Blocked => {}
         }
+    }
+
+    /// The same for a video or a sound that was sent with a message.
+    pub fn want_attached_media(&mut self, id: &str) {
+        let key = attached_key(id);
+        if !self.viewer.played.contains_key(&key) {
+            self.play_from(key, attached::ask(id));
+        }
+    }
+
+    /// Asks where `key` is played from.
+    fn play_from(&mut self, key: String, call: Call) {
+        self.viewer.played.insert(key.clone(), None);
+        let origin = self.origin.clone();
+        self.call(call, move |main, answer| {
+            let address = answer.ok();
+            match address.as_ref().and_then(attached::address) {
+                Some(path) => {
+                    let address = format!("{}{path}", origin.trim_end_matches('/'));
+                    main.viewer.played.insert(key, Some(address));
+                }
+                // Asked again when its row is drawn anew.
+                None => {
+                    main.viewer.played.remove(&key);
+                }
+            }
+            main.viewer.version += 1;
+        });
     }
 
     /// True when a picture was decoded since this was last asked.

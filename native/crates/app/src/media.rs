@@ -8,10 +8,10 @@ use rune_kit::Markdown;
 use talia_native_client::attached::{Attached, bytes};
 use talia_native_client::pictures::{self, Media};
 
-use crate::app::App;
 use crate::app::conversation::Loaded;
 use crate::app::notices::Notice;
 use crate::app::viewer::{self, Origin};
+use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{BODY, Look, TINY};
 
@@ -22,7 +22,12 @@ const LONE_SIDE: f32 = 24.0;
 const RADIUS: f32 = 16.0;
 
 /// The pictures, then the cards of the files.
-pub fn above(look: &Look, attached: &[Attached], loaded: &HashMap<String, Loaded>) -> Vec<El> {
+pub fn above(
+    look: &Look,
+    attached: &[Attached],
+    loaded: &HashMap<String, Loaded>,
+    seen: &viewer::State,
+) -> Vec<El> {
     let (pictures, files): (Vec<_>, Vec<_>) = attached.iter().partition(|one| one.picture);
     let shown = match pictures.as_slice() {
         [] => None,
@@ -31,7 +36,7 @@ pub fn above(look: &Look, attached: &[Attached], loaded: &HashMap<String, Loaded
     };
     shown
         .into_iter()
-        .chain(files.iter().map(|file| card(look, file)))
+        .chain(files.iter().map(|file| sent(look, file, seen)))
         .collect()
 }
 
@@ -162,7 +167,7 @@ pub fn of_tool(look: &Look, item: &str, entries: Vec<viewer::Entry>, seen: &view
                 let (width, height) = (width.max(1) as f32, height.max(1) as f32);
                 let high = height.min(LOOKED.0).min(LOOKED.1 * height / width);
                 el().size(high * width / height, high)
-                    .image(image, SurfaceFit::Fit)
+                    .pixels_fit(image.pixels(), SurfaceFit::Fit)
             }
             None => {
                 let said = if seen.failed(&key) {
@@ -223,7 +228,10 @@ pub fn played(look: &Look, item: &str, words: &str, seen: &viewer::State) -> Vec
                     let address = seen.played(&source).map(str::to_owned);
                     let card = player(look, &name, format!("Open {said} {name}"))
                         .key(format!("media-{index}"));
-                    Some(opens(card, address, item.to_owned()))
+                    let item = item.to_owned();
+                    Some(opens(card, address, move |main| {
+                        main.want_answer_media(&item);
+                    }))
                 }
                 _ if seen.failed(&source) => Some(
                     text(format!("Image unavailable: {name}"))
@@ -264,7 +272,7 @@ fn player(look: &Look, name: &str, label: String) -> El {
 }
 
 /// Opens `address` in the program the system has for it; without one yet, it is asked for again.
-fn opens(card: El, address: Option<String>, item: String) -> El {
+fn opens(card: El, address: Option<String>, again: impl Fn(&mut Main) + 'static) -> El {
     card.on_press(move |app: &mut App, tx: &mut Tx| {
         let Some(main) = app.main_mut() else {
             return;
@@ -276,7 +284,7 @@ fn opens(card: El, address: Option<String>, item: String) -> El {
                 }
             }
             None => {
-                main.want_answer_media(&item);
+                again(main);
                 main.notify(Notice::info("Not ready yet. Press again in a moment."));
             }
         }
@@ -295,6 +303,32 @@ fn pressed(one: &Attached, box_: El) -> El {
                 main.open_picture(&Origin::Attachment(id.clone()));
             }
         })
+}
+
+/// A sent file: a video's or a sound's card opens it in the system's player.
+fn sent(look: &Look, file: &Attached, seen: &viewer::State) -> El {
+    let said = match pictures::media(&file.name) {
+        Some(Media::Video) => "video",
+        Some(Media::Audio) => "audio",
+        _ => return card(look, file),
+    };
+    let address = seen.played(&viewer::attached_key(&file.id));
+    let pressed = card(look, file)
+        .key(format!("file:{}", file.id))
+        .role("button")
+        .focusable(true)
+        .label(format!("Open {said} {}", file.name))
+        .hover_fill(look.hover);
+    let id = file.id.clone();
+    let laid = file.id.clone();
+    opens(pressed, address.map(str::to_owned), move |main| {
+        main.want_attached_media(&id);
+    })
+    .on_layout(move |app: &mut App, _| {
+        if let Some(main) = app.main_mut() {
+            main.want_attached_media(&laid);
+        }
+    })
 }
 
 fn card(look: &Look, file: &Attached) -> El {
