@@ -40,7 +40,14 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .on_key_preview(key)
         .on_input_selection(typed)
         // A quoted answer is a chip in the field.
-        .pill_icon(|_| Some(&icons::QUOTE))
+        .pill_icon(|link| {
+            let thread = link.contains("](t3-context:");
+            Some(if thread {
+                &icons::MESSAGES
+            } else {
+                &icons::QUOTE
+            })
+        })
         .pill_colors(look.link.alpha(0.0), Some(look.link))
         .pill_copy_text(|link| Some(link.to_owned()))
         .on_submit(|app: &mut App, tx: &mut Tx| {

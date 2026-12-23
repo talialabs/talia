@@ -75,6 +75,7 @@ impl Main {
         let (model, access) = self.take_changes(row.as_deref());
         let message = Outgoing {
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
+            context: self.thread_context(&text),
             text,
             queue,
             pictures: self.field.take(&thread),

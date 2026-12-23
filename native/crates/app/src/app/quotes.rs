@@ -6,6 +6,7 @@
 //! put back and sent is [`written`], what is shown is [`put`].
 
 use rune::{Mark, MarkRange, TextEdit, Tx};
+use talia_native_client::forks::aside;
 use talia_native_client::quotes::{self, Part, Quote};
 use talia_native_client::thread::{Item, Kind};
 
@@ -56,7 +57,10 @@ impl Editor {
 }
 
 fn chip(quote: &Quote) -> String {
-    let label = quote.label();
+    short(quote.label())
+}
+
+fn short(label: String) -> String {
     match label.char_indices().nth(CHIP) {
         Some((end, _)) => format!("{}…", label[..end].trim_end()),
         None => label,
@@ -130,13 +134,24 @@ pub fn put(edit: &mut TextEdit, words: &str) {
     let mut text = String::with_capacity(words.len());
     let mut chips = Vec::new();
     let mut at = 0;
-    for found in quotes::collect(words) {
-        text.push_str(&words[at..found.range.start]);
+    // Quotes, and threads such as a side chat.
+    let mut found: Vec<_> = { quotes::collect(words).into_iter() }
+        .map(|one| (one.range, chip(&one.quote)))
+        .chain(
+            { aside::links(words).into_iter() }.map(|one| (one.range, short(one.label.to_owned()))),
+        )
+        .collect();
+    found.sort_by_key(|(range, _)| range.start);
+    for (range, label) in found {
+        if range.start < at {
+            continue;
+        }
+        text.push_str(&words[at..range.start]);
         let from = text.len();
-        text.push_str(&chip(&found.quote));
-        let link = words[found.range.clone()].to_owned();
+        text.push_str(&label);
+        let link = words[range.clone()].to_owned();
         chips.push(MarkRange::new(from..text.len(), Mark::Pill(link)));
-        at = found.range.end;
+        at = range.end;
     }
     text.push_str(&words[at..]);
     edit.replace_text(text);
@@ -245,7 +260,7 @@ impl Main {
     }
 
     /// Whether the field takes words now.
-    fn takes_quote(&self) -> bool {
+    pub(super) fn takes_quote(&self) -> bool {
         let asked = self.question().zip(self.ask());
         let Some((asked, ask)) = asked else {
             return true;
@@ -369,8 +384,9 @@ impl Main {
 
     /// Links that were pasted into the field become chips, as in the web app's editor.
     pub(crate) fn chips_for_links(&mut self) {
-        let raw = |text: &str| !quotes::collect(text).is_empty();
-        if !self.draft.text.contains("](t3-citation:") || !raw(&self.draft.text) {
+        let text = &self.draft.text;
+        let quoted = text.contains("](t3-citation:") && !quotes::collect(text).is_empty();
+        if !quoted && aside::links(text).is_empty() {
             return;
         }
         let (caret, _) = self.draft.range();

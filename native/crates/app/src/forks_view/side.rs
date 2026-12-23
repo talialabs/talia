@@ -121,7 +121,53 @@ pub fn pane(app: &App, main: &Main, dark: bool, thread: &str) -> El {
     } else {
         conversation(main, dark, chat, thread)
     };
-    frame.child(read).child(field(look, main, chat, thread))
+    frame
+        .child(head(look, main, thread))
+        .child(read)
+        .child(field(look, main, chat, thread))
+}
+
+/// What can be done with the side chat as a whole.
+fn head(look: &Look, main: &Main, thread: &str) -> El {
+    let can = main.side_written(thread);
+    let added = row()
+        .key("add-to-chat")
+        .role("button")
+        .focusable(true)
+        .label("Add to chat")
+        .help(if can {
+            "Adds this side chat to the main thread's next message."
+        } else {
+            "Available after the first message."
+        })
+        .aria_disabled(!can)
+        .h(28.0)
+        .px(10.0)
+        .gap(6.0)
+        .radius(8.0)
+        .items_center()
+        .child(icon(&icons::PARENT, 13.0).color(look.muted))
+        .child(text("Add to chat").font(SMALL_MEDIUM).color(if can {
+            look.text
+        } else {
+            look.muted
+        }));
+    let thread = thread.to_owned();
+    let added = if can {
+        added.hover_fill(look.hover).on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.add_to_chat(&thread);
+            }
+        })
+    } else {
+        added.opacity(0.6)
+    };
+    row()
+        .key("side-head")
+        .px(12.0)
+        .pt(8.0)
+        .justify_end()
+        .child(added)
 }
 
 fn hint(look: &Look, words: &str) -> El {

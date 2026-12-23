@@ -70,6 +70,8 @@ pub struct Outgoing {
     pub access: Option<&'static str>,
     /// The thread is in plan mode, which the web app leaves with its next message.
     pub leave_plan: bool,
+    /// The records of the chips in the words (see [`crate::forks::aside`]).
+    pub context: Option<Value>,
 }
 
 /// A message on its way.
@@ -148,6 +150,9 @@ impl Sending {
         if let Some(model) = &self.message.model {
             payload["modelSelection"] = model.clone();
         }
+        if let Some(context) = &self.message.context {
+            payload["context"] = context.clone();
+        }
         (dispatch, payload)
     }
 
@@ -193,6 +198,7 @@ mod tests {
             model: Some(json!({"instanceId": "claudeAgent", "model": "claude-opus-5-5"})),
             access: Some("full-access"),
             leave_plan: true,
+            context: None,
         };
         let mut sending = Sending::new("t".into(), message, "command:1".into(), true);
 

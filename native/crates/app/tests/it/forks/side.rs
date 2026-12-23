@@ -1,6 +1,6 @@
 //! Side chats beside their thread.
 
-use rune::{Env, Runtime};
+use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::json;
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
@@ -123,6 +123,39 @@ fn a_side_chat_is_read_and_written_beside_its_thread_on_the_real_server() {
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).thread_id(), Some("one"));
     assert!(runtime.find(&field).is_some());
+
+    // Its result goes back with the thread's next message, and the agent is told where to look.
+    runtime.click("add-to-chat");
+    settle(&mut runtime);
+    let words = main_of(&runtime).draft_words();
+    assert!(words.contains("](t3-context://v1/thread/"), "{words}");
+    // A chip is there once, however often it is added.
+    runtime.click("add-to-chat");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).draft_words(), words);
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::Enter));
+    until(&mut runtime, "an answer to it", |runtime| {
+        thread_answers(runtime) == 2
+    });
+    let heard = (main_of(&runtime).thread().into_iter())
+        .flat_map(|thread| thread.items.iter())
+        .filter_map(|item| match &item.kind {
+            Kind::Assistant { text, .. } => Some(text.clone()),
+            _ => None,
+        })
+        .next_back()
+        .expect("an answer");
+    assert!(heard.contains(ASIDE), "{heard}");
+    assert_eq!(main_of(&runtime).notice, None);
+    settle(&mut runtime);
+    let elements = runtime.elements();
+    assert!(
+        elements.iter().all(|element| {
+            (element.accessible_name.as_deref()).is_none_or(|name| !name.contains("t3-context"))
+        }),
+        "the message shows the title, not the link"
+    );
 
     // Closing its tab puts it away.
     runtime.click(&format!("tab:side:{ASIDE}/close"));

@@ -9,6 +9,7 @@ use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::Markdown;
 use talia_native_client::attached::{self, Attached};
 use talia_native_client::background::Wake;
+use talia_native_client::forks::aside;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
 use talia_native_client::timeline::Row;
@@ -250,6 +251,8 @@ fn item_row(item: &Item, shown: &Shown) -> El {
 }
 
 fn user(look: &Look, words: &str, attached: &[Attached], pictures: &HashMap<String, Loaded>) -> El {
+    // A thread's chip is read as its title.
+    let words = &*aside::shown(words);
     // What was sent without words shows alone, without a bubble around it.
     let bubble = (!words.trim().is_empty()).then(|| {
         col()

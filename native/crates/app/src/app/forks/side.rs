@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use rune::TextEdit;
 use serde_json::{Value, json};
+use talia_native_client::forks::aside;
 use talia_native_client::send::Outgoing;
 use talia_native_client::thread::{Kind, ThreadFold, ThreadView};
 use talia_native_client::timeline::{Row, rows};
@@ -247,6 +248,7 @@ impl Main {
         let (model, access) = self.take_changes(row.as_deref());
         let message = Outgoing {
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
+            context: self.thread_context(&text),
             text,
             model,
             access,
@@ -254,6 +256,46 @@ impl Main {
         };
         let thread = thread.to_owned();
         self.act(Action::Send { thread, message });
+    }
+
+    /// It has been written to, so that there is something of it to bring back.
+    #[must_use]
+    pub fn side_written(&self, thread: &str) -> bool {
+        self.side_items(thread)
+            .any(|kind| matches!(kind, Kind::User { .. }))
+    }
+
+    /// "Add to chat": the side chat goes with the thread's next message, as a chip.
+    pub fn add_to_chat(&mut self, side: &str) {
+        let Some(row) = self.view.shell.thread(side) else {
+            return;
+        };
+        let link = aside::link(&row.title, side);
+        if !self.takes_quote() {
+            self.notice = Some(
+                "The composer is not ready. Try again after the connection or pending input is \
+                 resolved."
+                    .to_owned(),
+            );
+            return;
+        }
+        let words = self.draft_words();
+        // One chip for a thread, however often it is added.
+        if words.contains(&link) {
+            return;
+        }
+        let space = if words.is_empty() || words.ends_with(char::is_whitespace) {
+            ""
+        } else {
+            " "
+        };
+        self.set_draft_words(&format!("{words}{space}{link} "));
+    }
+
+    /// The records of the thread chips in `words`.
+    pub(crate) fn thread_context(&self, words: &str) -> Option<Value> {
+        let known = self.view.shell.threads.iter().map(|row| row.id.as_str());
+        aside::context(words, &self.quotes.environment, known)
     }
 
     pub fn stop_side(&mut self, thread: &str) {
