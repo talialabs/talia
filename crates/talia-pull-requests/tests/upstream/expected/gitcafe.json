@@ -70,7 +70,7 @@
        "deletions": 0,
        "createdAt": "2026-01-07T00:00:00.000Z",
        "updatedAt": "2026-01-17T00:00:00.000Z",
-       "observedAt": 1798031339880,
+       "observedAt": 1798031474526,
        "viewerReviewRequested": false,
        "labels": []
       },
@@ -98,7 +98,7 @@
        "deletions": 0,
        "createdAt": "2026-01-04T00:00:00.000Z",
        "updatedAt": "2026-01-14T00:00:00.000Z",
-       "observedAt": 1798031339880,
+       "observedAt": 1798031474526,
        "viewerReviewRequested": true,
        "labels": [
         {
@@ -131,7 +131,7 @@
        "deletions": 0,
        "createdAt": "2026-01-03T00:00:00.000Z",
        "updatedAt": "2026-01-13T00:00:00.000Z",
-       "observedAt": 1798031339880,
+       "observedAt": 1798031474526,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -221,7 +221,7 @@
        "deletions": 0,
        "createdAt": "2026-01-05T00:00:00.000Z",
        "updatedAt": "2026-01-15T00:00:00.000Z",
-       "observedAt": 1798031339908,
+       "observedAt": 1798031474543,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -297,7 +297,7 @@
        "deletions": 0,
        "createdAt": "2026-01-07T00:00:00.000Z",
        "updatedAt": "2026-01-17T00:00:00.000Z",
-       "observedAt": 1798031339918,
+       "observedAt": 1798031474547,
        "viewerReviewRequested": false,
        "labels": []
       },
@@ -325,7 +325,7 @@
        "deletions": 0,
        "createdAt": "2026-01-06T00:00:00.000Z",
        "updatedAt": "2026-01-16T00:00:00.000Z",
-       "observedAt": 1798031339918,
+       "observedAt": 1798031474547,
        "viewerReviewRequested": false,
        "labels": []
       },
@@ -349,7 +349,7 @@
        "deletions": 0,
        "createdAt": "2026-01-05T00:00:00.000Z",
        "updatedAt": "2026-01-15T00:00:00.000Z",
-       "observedAt": 1798031339918,
+       "observedAt": 1798031474547,
        "viewerReviewRequested": false,
        "labels": []
       },
@@ -377,7 +377,7 @@
        "deletions": 0,
        "createdAt": "2026-01-04T00:00:00.000Z",
        "updatedAt": "2026-01-14T00:00:00.000Z",
-       "observedAt": 1798031339918,
+       "observedAt": 1798031474547,
        "viewerReviewRequested": true,
        "labels": [
         {
@@ -410,7 +410,7 @@
        "deletions": 0,
        "createdAt": "2026-01-03T00:00:00.000Z",
        "updatedAt": "2026-01-13T00:00:00.000Z",
-       "observedAt": 1798031339918,
+       "observedAt": 1798031474547,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -487,7 +487,7 @@
        "deletions": 0,
        "createdAt": "2026-01-07T00:00:00.000Z",
        "updatedAt": "2026-01-17T00:00:00.000Z",
-       "observedAt": 1798031339929,
+       "observedAt": 1798031474551,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -570,7 +570,7 @@
        "deletions": 0,
        "createdAt": "2026-01-07T00:00:00.000Z",
        "updatedAt": "2026-01-17T00:00:00.000Z",
-       "observedAt": 1798031339948,
+       "observedAt": 1798031474554,
        "viewerReviewRequested": false,
        "labels": []
       },
@@ -598,7 +598,7 @@
        "deletions": 0,
        "createdAt": "2026-01-04T00:00:00.000Z",
        "updatedAt": "2026-01-14T00:00:00.000Z",
-       "observedAt": 1798031339948,
+       "observedAt": 1798031474554,
        "viewerReviewRequested": true,
        "labels": [
         {
@@ -698,7 +698,7 @@
        "deletions": 0,
        "createdAt": "2026-01-04T00:00:00.000Z",
        "updatedAt": "2026-01-14T00:00:00.000Z",
-       "observedAt": 1798031339956,
+       "observedAt": 1798031474558,
        "viewerReviewRequested": true,
        "labels": [
         {
@@ -850,7 +850,7 @@
        "deletions": 0,
        "createdAt": "2026-01-03T00:00:00.000Z",
        "updatedAt": "2026-01-13T00:00:00.000Z",
-       "observedAt": 1798031339976,
+       "observedAt": 1798031474568,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -936,7 +936,7 @@
        "deletions": 0,
        "createdAt": "2026-01-07T00:00:00.000Z",
        "updatedAt": "2026-01-17T00:00:00.000Z",
-       "observedAt": 1798031339981,
+       "observedAt": 1798031474572,
        "viewerReviewRequested": false,
        "labels": []
       },
@@ -964,7 +964,7 @@
        "deletions": 0,
        "createdAt": "2026-01-04T00:00:00.000Z",
        "updatedAt": "2026-01-14T00:00:00.000Z",
-       "observedAt": 1798031339981,
+       "observedAt": 1798031474572,
        "viewerReviewRequested": true,
        "labels": [
         {
@@ -997,7 +997,7 @@
        "deletions": 0,
        "createdAt": "2026-01-03T00:00:00.000Z",
        "updatedAt": "2026-01-13T00:00:00.000Z",
-       "observedAt": 1798031339981,
+       "observedAt": 1798031474572,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -1083,7 +1083,7 @@
        "deletions": 0,
        "createdAt": "2026-01-07T00:00:00.000Z",
        "updatedAt": "2026-01-17T00:00:00.000Z",
-       "observedAt": 1798031339986,
+       "observedAt": 1798031474575,
        "viewerReviewRequested": true,
        "labels": []
       },
@@ -1111,7 +1111,7 @@
        "deletions": 0,
        "createdAt": "2026-01-04T00:00:00.000Z",
        "updatedAt": "2026-01-14T00:00:00.000Z",
-       "observedAt": 1798031339986,
+       "observedAt": 1798031474575,
        "viewerReviewRequested": true,
        "labels": [
         {
@@ -1144,7 +1144,7 @@
        "deletions": 0,
        "createdAt": "2026-01-03T00:00:00.000Z",
        "updatedAt": "2026-01-13T00:00:00.000Z",
-       "observedAt": 1798031339986,
+       "observedAt": 1798031474575,
        "viewerReviewRequested": true,
        "labels": []
       }
@@ -1267,7 +1267,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-04T00:00:00.000Z",
      "updatedAt": "2026-01-14T00:00:00.000Z",
-     "observedAt": 1798031339991,
+     "observedAt": 1798031474580,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [
@@ -1525,7 +1525,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-03T00:00:00.000Z",
      "updatedAt": "2026-01-13T00:00:00.000Z",
-     "observedAt": 1798031340030,
+     "observedAt": 1798031474597,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [
@@ -1748,7 +1748,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-05T00:00:00.000Z",
      "updatedAt": "2026-01-15T00:00:00.000Z",
-     "observedAt": 1798031340042,
+     "observedAt": 1798031474628,
      "mergedAt": "2026-01-15T00:00:00.000Z",
      "mergeCommitSha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
      "closedAt": "2026-01-15T00:00:00.000Z",
@@ -1972,7 +1972,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-06T00:00:00.000Z",
      "updatedAt": "2026-01-16T00:00:00.000Z",
-     "observedAt": 1798031340052,
+     "observedAt": 1798031474635,
      "mergedAt": null,
      "closedAt": "2026-01-16T00:00:00.000Z",
      "reviewers": [
@@ -2144,7 +2144,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-07T00:00:00.000Z",
      "updatedAt": "2026-01-17T00:00:00.000Z",
-     "observedAt": 1798031340058,
+     "observedAt": 1798031474640,
      "mergedAt": "2026-01-17T00:00:00.000Z",
      "mergeCommitSha": "ffffffffffffffffffffffffffffffffffffffff",
      "closedAt": null,
@@ -2285,6 +2285,87 @@
      "reply": {
       "status": 200,
       "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[{\"path\":\"src/a.ts\",\"oldPath\":null,\"status\":\"modified\",\"binary\":false,\"tooLarge\":false,\"additions\":1,\"deletions\":1,\"hunks\":[{\"oldStart\":1,\"oldLines\":2,\"newStart\":1,\"newLines\":2,\"lines\":[{\"origin\":\" \",\"content\":\"same\\n\"},{\"origin\":\"-\",\"content\":\"one\\n\"},{\"origin\":\"+\",\"content\":\"two\"},{\"origin\":\"<\",\"content\":\"\"}]}],\"hunksOmitted\":false},{\"path\":\"new name.ts\",\"oldPath\":\"old name.ts\",\"status\":\"renamed\",\"binary\":false,\"tooLarge\":false,\"additions\":0,\"deletions\":0,\"hunks\":[],\"hunksOmitted\":false},{\"path\":\"added.ts\",\"oldPath\":null,\"status\":\"added\",\"binary\":false,\"tooLarge\":false,\"additions\":1,\"deletions\":0,\"hunks\":[{\"oldStart\":0,\"oldLines\":0,\"newStart\":1,\"newLines\":1,\"lines\":[{\"origin\":\"+\",\"content\":\"new\\n\"}]}],\"hunksOmitted\":false},{\"path\":\"gone.ts\",\"oldPath\":null,\"status\":\"deleted\",\"binary\":false,\"tooLarge\":false,\"additions\":0,\"deletions\":1,\"hunks\":[{\"oldStart\":1,\"oldLines\":1,\"newStart\":0,\"newLines\":0,\"lines\":[{\"origin\":\"-\",\"content\":\"gone\\n\"}]}],\"hunksOmitted\":false},{\"path\":\"vendor\",\"oldPath\":null,\"status\":\"modified\",\"binary\":false,\"tooLarge\":false,\"isSubmodule\":true,\"additions\":0,\"deletions\":0,\"hunks\":[{\"oldStart\":1,\"oldLines\":1,\"newStart\":1,\"newLines\":1,\"lines\":[{\"origin\":\"-\",\"content\":\"Subproject commit 1111111111111111111111111111111111111111\\n\"},{\"origin\":\"+\",\"content\":\"Subproject commit 2222222222222222222222222222222222222222\\n\"}]}],\"hunksOmitted\":false}]}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "its stack",
+   "method": "stack",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4
+   },
+   "answer": {
+    "ok": {
+     "id": "st1",
+     "number": 2,
+     "url": "https://git.cafe/acme/web/stacks/2",
+     "base": "main",
+     "layers": [
+      {
+       "number": 5,
+       "title": "Change 5",
+       "isDraft": false,
+       "headBranch": "feature/5",
+       "state": "merged"
+      },
+      {
+       "number": 4,
+       "title": "Change 4",
+       "isDraft": false,
+       "headSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+       "headBranch": "feature/4",
+       "state": "open"
+      }
+     ]
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/stack",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"stack\":{\"id\":\"st1\",\"number\":2,\"revision\":1,\"landingBase\":\"main\",\"members\":[{\"pullRequestNumber\":4,\"position\":2,\"title\":\"Change 4\",\"sourceBranch\":\"feature/4\",\"state\":\"open\",\"draft\":false},{\"pullRequestNumber\":5,\"position\":1,\"title\":\"Change 5\",\"sourceBranch\":\"feature/5\",\"state\":\"merged\",\"draft\":false}]}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one Person\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What change 4 does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "in no stack",
+   "method": "stack",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 3
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/3/stack",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"stack\":null}"
      }
     }
    ]
@@ -2945,7 +3026,7 @@
      "closedAt": null,
      "mergedAt": null,
      "updatedAt": "2026-01-13T00:00:00.000Z",
-     "observedAt": 1798031340152,
+     "observedAt": 1798031474703,
      "isDraft": true,
      "author": {
       "login": "gh-author",
@@ -2994,7 +3075,7 @@
      "closedAt": null,
      "mergedAt": null,
      "updatedAt": "2026-01-14T00:00:00.000Z",
-     "observedAt": 1798031340154,
+     "observedAt": 1798031474706,
      "isDraft": false,
      "author": {
       "login": "author-one",
@@ -3043,7 +3124,7 @@
      "closedAt": "2026-01-15T00:00:00.000Z",
      "mergedAt": "2026-01-15T00:00:00.000Z",
      "updatedAt": "2026-01-15T00:00:00.000Z",
-     "observedAt": 1798031340157,
+     "observedAt": 1798031474708,
      "isDraft": false,
      "author": null,
      "additions": 2,
@@ -3088,7 +3169,7 @@
      "closedAt": "2026-01-16T00:00:00.000Z",
      "mergedAt": null,
      "updatedAt": "2026-01-16T00:00:00.000Z",
-     "observedAt": 1798031340160,
+     "observedAt": 1798031474710,
      "isDraft": false,
      "author": {
       "login": "author-one",
@@ -3134,7 +3215,7 @@
      "closedAt": null,
      "mergedAt": "2026-01-17T00:00:00.000Z",
      "updatedAt": "2026-01-17T00:00:00.000Z",
-     "observedAt": 1798031340163,
+     "observedAt": 1798031474712,
      "isDraft": false,
      "author": {
       "login": "author-one",
@@ -3674,7 +3755,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-04T00:00:00.000Z",
      "updatedAt": "2026-01-14T00:00:00.000Z",
-     "observedAt": 1798031340245,
+     "observedAt": 1798031474781,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -4076,7 +4157,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-04T00:00:00.000Z",
      "updatedAt": "2026-01-14T00:00:00.000Z",
-     "observedAt": 1798031340296,
+     "observedAt": 1798031474825,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [
@@ -4313,7 +4394,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-04T00:00:00.000Z",
      "updatedAt": "2026-01-14T00:00:00.000Z",
-     "observedAt": 1798031340309,
+     "observedAt": 1798031474839,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [
@@ -4542,7 +4623,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-04T00:00:00.000Z",
      "updatedAt": "2026-01-14T00:00:00.000Z",
-     "observedAt": 1798031340325,
+     "observedAt": 1798031474857,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [
@@ -5903,7 +5984,7 @@
      "url": "https://git.cafe/api/orgs/acme/repos",
      "authorization": "Bearer test-token",
      "contentType": "application/json",
-     "sent": "{\"name\":\"new\",\"requestKey\":\"9670066f-677a-4b08-8700-ec2ecf5b9e60\",\"visibility\":\"private\",\"defaultBranch\":\"main\"}",
+     "sent": "{\"name\":\"new\",\"requestKey\":\"23b14900-5568-4150-8171-20ab1b25e2f3\",\"visibility\":\"private\",\"defaultBranch\":\"main\"}",
      "reply": {
       "status": 201,
       "body": "{\"repoId\":\"repo-new\",\"state\":\"complete\",\"owner\":\"acme\",\"name\":\"new\"}"
@@ -5942,7 +6023,7 @@
      "url": "https://git.cafe/api/orgs/acme/repos",
      "authorization": "Bearer test-token",
      "contentType": "application/json",
-     "sent": "{\"name\":\"new\",\"requestKey\":\"063aff5d-7d0b-4135-be0c-8cb1f8b8ed17\",\"visibility\":\"public\",\"defaultBranch\":\"main\"}",
+     "sent": "{\"name\":\"new\",\"requestKey\":\"0b7250f3-57ed-41b5-85a1-fe64a3b31483\",\"visibility\":\"public\",\"defaultBranch\":\"main\"}",
      "reply": {
       "status": 201,
       "body": "{\"repoId\":\"repo-new\",\"state\":\"blocked\",\"owner\":\"acme\",\"name\":\"new\"}"

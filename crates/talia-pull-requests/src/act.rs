@@ -211,6 +211,10 @@ impl Listing {
     /// Answers the project's folder.
     pub async fn act(&self, method: &str, input: &Value) -> Result<String, Value> {
         blank(method, input).map_err(|refused| refused.0)?;
+        if let Some((api, repository)) = self.on_gitcafe(input).await {
+            self.gitcafe_act(method, api, &repository, input).await?;
+            return Ok(repository.root);
+        }
         if let Some((api, repository)) = self.on_bitbucket(input).await {
             let root = repository.root.clone();
             waited_for(self.bitbucket_act(method, api, &repository, input)).await?;
@@ -264,6 +268,11 @@ impl Listing {
 
     /// `labelCandidates` or `reviewerCandidates`, which only read.
     pub async fn choices(&self, method: &str, input: &Value) -> Result<Value, Value> {
+        if let Some((api, repository)) = self.on_gitcafe(input).await {
+            // Nothing is chosen here yet: both are refused.
+            let refused = self.gitcafe_act(method, api, &repository, input).await;
+            return refused.map(|()| Value::Null);
+        }
         if let Some((gt, repository)) = self.on_forgejo(input).await {
             return if method == "labelCandidates" {
                 self.forgejo_label_choices(gt, &repository, input).await

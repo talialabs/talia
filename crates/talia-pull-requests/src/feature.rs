@@ -1,5 +1,6 @@
 //! What this crate adds to the server.
 
+use crate::hosted::{Api, LoginSettings, Logins, Network, Processes};
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -131,6 +132,7 @@ impl WatchHost for Shared {
             || listing.on_forgejo(reference).await.is_some()
             || listing.on_bitbucket(reference).await.is_some()
             || listing.on_azure(reference).await.is_some()
+            || listing.on_gitcafe(reference).await.is_some()
         {
             return;
         }
@@ -633,6 +635,16 @@ impl HostSettings for Hosts {
     }
 }
 
+impl LoginSettings for Hosts {
+    fn host(&self, kind: &str) -> (Value, Value) {
+        self.of(kind)
+    }
+
+    fn secrets(&self) -> Option<Arc<dyn SecretReader>> {
+        self.1.get().cloned()
+    }
+}
+
 struct Needs {
     environment: Vec<(OsString, OsString)>,
     endpoints: EndpointsFor,
@@ -655,8 +667,18 @@ impl Needs {
         let env = self.env.get();
         let options = self.options.get();
         let base = options.base_dir.clone();
-        let hosts = Hosts(Arc::clone(self.settings.get()), self.secrets);
-        let settings: Arc<dyn HostSettings> = Arc::new(hosts);
+        let hosts = Arc::new(Hosts(Arc::clone(self.settings.get()), self.secrets));
+        let settings: Arc<dyn HostSettings> = hosts.clone();
+        // One login of GitCafe serves the pages, the branches and publishing.
+        let api = Arc::new(Api {
+            http: Network::shared(),
+            logins: Logins::new(
+                Arc::new(Processes),
+                hosts,
+                Arc::clone(&env.clock),
+                options.cwd.to_string_lossy().into_owned(),
+            ),
+        });
         let mut github = GitHub::new(GitHubConfig {
             gh: GhProcess {
                 program: "gh".into(),
@@ -751,6 +773,7 @@ impl Needs {
         .with_forgejo(glab_env.clone())
         .with_bitbucket(glab_env.clone(), Arc::clone(&settings))
         .with_azure(glab_env.clone())
+        .with_gitcafe(Arc::clone(&api))
         .with_gitlab(glab_env)
         .with_sign_in(Arc::clone(&sign_in))
         .with_notices(Arc::clone(&notices))
@@ -1098,6 +1121,9 @@ impl PullRequestActions for Shared {
                 if let Some(read) = self.0.listing.asked_azure_summary(&input).await {
                     return read;
                 }
+                if let Some(read) = self.0.listing.gitcafe_asked_summary(&input).await {
+                    return read.map_err(|failure| failure.wire());
+                }
                 let reference: PullRequestRef = serde_json::from_value(input)
                     .map_err(|error| operation_failed(method, &error.to_string()))?;
                 let read = self.0.summaries.summary(&reference, true).await;
@@ -1277,6 +1303,14 @@ fn register_methods(app: &mut Registry, services: &Shared) {
             }
             if let Some(read) = shared.0.listing.asked_azure_summary(&request.payload).await {
                 return read.map_err(RpcError::Fail);
+            }
+            if let Some(read) = shared
+                .0
+                .listing
+                .gitcafe_asked_summary(&request.payload)
+                .await
+            {
+                return read.map_err(|failure| RpcError::Fail(failure.wire()));
             }
             let read = shared.0.summaries.summary(&reference, true).await;
             read.map_err(|failure| RpcError::Fail(failure.wire()))

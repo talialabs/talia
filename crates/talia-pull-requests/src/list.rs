@@ -22,10 +22,13 @@ use crate::bitbucket::Bitbucket;
 use crate::bitbucket_page::{BitbucketListed, unavailable};
 use crate::detail::Refusals;
 use crate::forgejo::ForgejoCli;
+use crate::gitcafe::GitCafe;
+use crate::gitcafe_page::GitCafeListed;
 use crate::github::rows::{self, ListRow, Slice};
 use crate::github::{Context, GitHub, GitHubError, GraphQlRequest, HostSettings, RestRequest};
 use crate::gitlab::Glab;
 use crate::gitlab_page::Listed;
+use crate::hosted::Api;
 use crate::kept::Kept;
 use crate::routing::Identity;
 use crate::sign_in::SignIn;
@@ -94,6 +97,8 @@ pub(crate) struct Cursor {
     pub(crate) updated_before: String,
     pub(crate) delivered: u64,
     pub(crate) seen_at: Vec<u64>,
+    /// Where a host's own list, sorted its own way, goes on (GitCafe).
+    pub(crate) resume_after: Option<String>,
 }
 
 struct Input {
@@ -154,6 +159,7 @@ pub struct Listing {
     bitbucket: Option<Bitbucket>,
     /// What reads those on Azure DevOps.
     azure: Option<AzurePages>,
+    gitcafe: Option<GitCafe>,
     /// Knows what the app's sign-in reaches.
     pub(crate) sign_in: Option<Arc<SignIn>>,
     pub(crate) notices: Arc<Notices>,
@@ -373,7 +379,14 @@ pub(crate) fn parse_cursor(raw: &str) -> Option<Cursor> {
             0..=18 => b.is_ascii_digit(),
             _ => b.is_ascii_digit() || matches!(b, b'.' | b'Z' | b'+' | b'-' | b':'),
         });
-    if !shaped || !digits(delivered) {
+    let resume_after = parts.next();
+    let resumes = resume_after.is_none_or(|text| {
+        (1..=128).contains(&text.len())
+            && text
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_.:~+-".contains(&b))
+    });
+    if !shaped || !digits(delivered) || !resumes {
         return None;
     }
     let seen_at = if seen.is_empty() {
@@ -387,6 +400,7 @@ pub(crate) fn parse_cursor(raw: &str) -> Option<Cursor> {
         updated_before: at.to_owned(),
         delivered: delivered.parse().ok()?,
         seen_at,
+        resume_after: resume_after.map(str::to_owned),
     })
 }
 
@@ -540,6 +554,7 @@ impl Listing {
             gt: None,
             bitbucket: None,
             azure: None,
+            gitcafe: None,
             sign_in: None,
             identities: Mutex::default(),
             flights: Mutex::default(),
@@ -605,6 +620,19 @@ impl Listing {
     ) -> Self {
         self.bitbucket = Some(Bitbucket::new(env, settings, Arc::clone(&self.clock)));
         self
+    }
+
+    /// Also lists and shows the projects on GitCafe, over `api`.
+    pub fn with_gitcafe(mut self, api: Arc<Api>) -> Self {
+        self.gitcafe = Some(GitCafe::new(api));
+        self
+    }
+
+    /// The same for GitCafe.
+    pub(crate) async fn on_gitcafe(&self, input: &Value) -> Option<(&GitCafe, Repository)> {
+        let api = self.gitcafe.as_ref()?;
+        let repository = self.of_kind("gitcafe", input).await?;
+        GitCafe::serves(&repository.host).then_some((api, repository))
     }
 
     /// Also lists and shows the projects on Azure DevOps, over an `az` run
@@ -859,10 +887,11 @@ impl Listing {
             let number = input["number"].as_u64().unwrap_or_default();
             return self.gitlab_fingerprint(glab, &repository, number).await;
         }
-        // Forgejo's, Bitbucket's and Azure DevOps' are not read.
+        // Forgejo's, Bitbucket's, Azure DevOps' and GitCafe's are not read.
         if self.on_forgejo(input).await.is_some()
             || self.on_bitbucket(input).await.is_some()
             || self.on_azure(input).await.is_some()
+            || self.on_gitcafe(input).await.is_some()
         {
             return Ok(None);
         }
@@ -929,12 +958,16 @@ impl Listing {
         let mut bucket = of("bitbucket");
         bucket.retain(|repository| served(&repository.host));
         let azures = of("azure-devops");
+        let mut cafes = of("gitcafe");
+        let cafe_served = |host: &str| self.gitcafe.is_some() && GitCafe::serves(host);
+        cafes.retain(|repository| cafe_served(&repository.host));
         let (supported, mut unimplemented) = partition(found);
         unimplemented.retain(|(host, kind, _)| match kind.as_str() {
             "gitlab" => self.glab.is_none(),
             "forgejo" => self.gt.is_none(),
             "bitbucket" => !served(host),
             "azure-devops" => self.azure.is_none(),
+            "gitcafe" => !cafe_served(host),
             _ => true,
         });
         let lab = match &self.glab {
@@ -967,6 +1000,14 @@ impl Listing {
             _ => AzureListed::default(),
         };
         let (azure, azure_failure) = (azure.listed, azure.failure);
+        let cafe = match &self.gitcafe {
+            Some(api) if !cafes.is_empty() => {
+                self.gitcafe_list(api, &cafes, raw, input.limit, cursors.as_ref())
+                    .await
+            }
+            _ => GitCafeListed::default(),
+        };
+        let (cafe, cafe_failure) = (cafe.listed, cafe.failure);
 
         let mut hosts: Vec<&str> = Vec::new();
         for repository in &supported {
@@ -1047,7 +1088,16 @@ impl Listing {
         known.extend(azure.viewers);
         providers.extend(azure.providers);
         errors.extend(azure.errors);
-        if readable.is_empty() && !lab.read && !forge.read && !bucket.read && !azure.read {
+        known.extend(cafe.viewers);
+        providers.extend(cafe.providers);
+        errors.extend(cafe.errors);
+        if readable.is_empty()
+            && !lab.read
+            && !forge.read
+            && !bucket.read
+            && !azure.read
+            && !cafe.read
+        {
             let answer = json!({
                 "viewers": known,
                 "providers": providers,
@@ -1063,7 +1113,8 @@ impl Listing {
             // user for something.
             let of_bucket = bucket_failure
                 .map(|failure| unavailable(&failure, "list"))
-                .or_else(|| azure_failure.map(|it| crate::azure_page::unavailable(it, "list")));
+                .or_else(|| azure_failure.map(|it| crate::azure_page::unavailable(it, "list")))
+                .or_else(|| cafe_failure.map(|it| crate::gitcafe_page::unavailable(&it, "list")));
             let asks = |wire: &Value| wire["_tag"] == "PullRequestUnavailableError";
             let mut error = match (unusable, of_bucket) {
                 (Some(failure), _) => failure.wire(),
@@ -1113,11 +1164,17 @@ impl Listing {
         next.extend(forge.next);
         next.extend(bucket.next);
         next.extend(azure.next);
+        next.extend(cafe.next);
         let mut entries = lab.entries;
         entries.extend(forge.entries);
         entries.extend(bucket.entries);
         entries.extend(azure.entries);
-        let mut truncated = lab.truncated || forge.truncated || bucket.truncated || azure.truncated;
+        entries.extend(cafe.entries);
+        let mut truncated = lab.truncated
+            || forge.truncated
+            || bucket.truncated
+            || azure.truncated
+            || cafe.truncated;
         for batch in batches {
             if let Some(cursor) = batch.next_cursor {
                 next.insert(batch.key, json!(cursor));

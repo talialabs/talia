@@ -384,6 +384,8 @@ const CASES = [
   { name: "a merged one", method: "detail", input: at(5) },
   { name: "a closed one without a head", method: "detail", input: at(6) },
   { name: "one merged on GitHub", method: "detail", input: at(7) },
+  { name: "its stack", method: "stack", input: reference },
+  { name: "in no stack", method: "stack", input: at(3) },
   { name: "its conversation", method: "activity", input: reference },
   { name: "its changes", method: "diff", input: reference },
   { name: "the changes of a commit", method: "diff", input: { ...reference, commit: sha("b") } },

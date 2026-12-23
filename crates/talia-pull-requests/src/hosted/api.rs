@@ -26,14 +26,17 @@ pub struct ApiError {
     pub detail: String,
     /// When a limited request may be tried again, in epoch milliseconds.
     pub retry_at: Option<i64>,
+    /// The HTTP status, when the host answered with a refusal.
+    pub status: Option<u16>,
 }
 
 impl ApiError {
-    fn failed(detail: impl Into<String>) -> Self {
+    pub(crate) fn failed(detail: impl Into<String>) -> Self {
         Self {
             reason: Reason::Failed,
             detail: detail.into(),
             retry_at: None,
+            status: None,
         }
     }
 }
@@ -118,6 +121,7 @@ impl Api {
             reason: error.reason,
             detail: error.message,
             retry_at: None,
+            status: None,
         })?;
         let (root, below) = match forge {
             Forge::GitCafe => ("/api", "/api/"),
@@ -175,6 +179,7 @@ impl Api {
             reason,
             detail,
             retry_at,
+            status: Some(answer.status),
         })
     }
 }

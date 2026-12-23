@@ -90,6 +90,7 @@ impl Listing {
             && self.on_forgejo(&input).await.is_none()
             && self.on_bitbucket(&input).await.is_none()
             && self.on_azure(&input).await.is_none()
+            && self.on_gitcafe(&input).await.is_none()
         {
             let wanted = wanted.to_lowercase();
             input["commit"] = json!(self.listed_commit(&input, "diff", &wanted).await?);
@@ -106,6 +107,8 @@ impl Listing {
         } else if let Some((_, repository)) = self.on_bitbucket(input).await {
             repository
         } else if let Some((_, repository)) = self.on_azure(input).await {
+            repository
+        } else if let Some((_, repository)) = self.on_gitcafe(input).await {
             repository
         } else {
             self.addressed(input).await?
@@ -141,6 +144,8 @@ impl Listing {
             self.bitbucket_diff(api, &repository, input).await?
         } else if let Some((pages, repository)) = self.on_azure(input).await {
             self.azure_diff(pages, &repository, input).await?
+        } else if let Some((api, repository)) = self.on_gitcafe(input).await {
+            self.gitcafe_diff(api, &repository, input).await?
         } else {
             let found = self.patch(&named.repository, input).await;
             found.map_err(|failed| match failed {
@@ -187,6 +192,12 @@ impl Listing {
             let paths = paths_key(&page, &named.repository.login);
             let slice = match self.held(&paths, TTL_MS, TTL_MS) {
                 Some(slice) => slice,
+                // GitCafe lists paths without their hunks, in larger pages.
+                None if let Some((api, repository)) = self.on_gitcafe(&page).await => {
+                    let found = self.gitcafe_paths(api, &repository, &page).await?;
+                    self.hold_about(paths, named.about.clone(), found.clone());
+                    found
+                }
                 None => changed_paths(&self.diff_read(&page, &named).await?),
             };
             let files = slice["files"].as_array();
