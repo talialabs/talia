@@ -1,7 +1,7 @@
 # talia-pull-requests
 
 Pull requests on GitHub: the login, the reads and writes, and which thread they belong to. On
-GitLab there are a checkout's merge requests and pages that only read; on Forgejo and Gitea a
+GitLab there are a checkout's merge requests and pages that read and act; on Forgejo and Gitea a
 checkout's pull requests and pages that read and change labels; on Bitbucket a checkout's pull
 requests and pages that read and write; on Azure DevOps the reads, opening one and acting on it.
 
@@ -55,10 +55,30 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
   is opened as a thread (its head is `refs/merge-requests/<n>/head`), a gitlab.com one from a
   checkout on another forge too. `GITLAB_TOKEN` is withheld when the checkout, the call or a
   pasted URL names another host or port.
-- The pull request pages of a GitLab project (`gitlab_page.rs`), to read only: the list, a
-  merge request, its conversation and its changes. Held against `record.sh gitlab`.
-  Another repository of a GitLab is read through any checkout on that host; with none on
-  gitlab.com the answer is that a project is missing.
+- The pull request pages of a GitLab project (`gitlab_page.rs`): the list (carried on past one
+  page), line counts, a merge request with what its reader may do, its conversation
+  (`gitlab_talk.rs`: threads, reactions, commits) and its changes. Held against
+  `record.sh gitlab` and `gitlab_act`. Another repository of a GitLab is read and acted on
+  through any checkout on that host; with none on gitlab.com the answer is that a project is
+  missing.
+- What is done on a GitLab merge request (`gitlab_act.rs`): comment, reply, resolve, react,
+  rewrite, review with line comments, merge and the other actions, labels and reviewers. Every
+  write reads the permissions afresh, sends its body over standard input and is sent once. An
+  id that goes into a path, and a repository `glab --repo` could read as an address, are
+  refused. A job's log and running it again are `gitlab_jobs.rs`: the job is the
+  `nativeId` of `gitlab_checks`, which a client is not sent, so a detail read keeps the checks
+  with it beside its answer. A status of another system has neither.
+  As upstream, a review that fails halfway keeps the lines already posted.
+  Upstream gives `glab mr --repo` the bare path; here it is `https://<host>/<path>`. In glab's
+  source (`internal/glrepo/repo.go`, `fromFullName` and `FromURL` on `main`, read 2026-12-23)
+  a bare path of three parts or more is taken for `host/group/project` where the first part
+  names a host glab knows, and a URL is read as its host and its whole path at any depth
+  (less a configured subfolder). Not run: no `glab` is on this machine.
+- Files ticked as viewed on GitLab and Forgejo (`viewed_kept.rs`): upstream's table
+  `pull_request_files_viewed`, under the host's login; a file is `dismissed` when the head's
+  blob (GitLab's GraphQL, Forgejo's `.diff`) is not the one that was ticked. Upstream holds
+  those blobs for a minute; they are asked again here. A read that began before a write is
+  not held (`filesViewedEpoch`).
 - The pull request pages of a Forgejo or Gitea project, over `gt` (`forgejo.rs`,
   `forgejo_page.rs`, `forgejo_checks.rs`): the list (carried on from page to page), a pull
   request with its statuses and the ones the branch requires, its conversation with reactions,
@@ -289,9 +309,8 @@ approves, ticks a file and merges. All of it against a server of our own, never 
   is fed by both), so it asks GitHub once more.
 - GitLab, Forgejo and Gitea have one login a host: their answers name none.
 - No Enterprise variant of the core query.
-- GitLab pages act on nothing (no comment, review, merge, label or reviewer; no job log and no
-  job run again), show no review threads or reactions, list one page of each project without line
-  counts, and read neither a file GitLab withholds nor instances too old for `/diffs`.
+- GitLab pages read neither a file GitLab withholds nor instances too old for `/diffs`.
+  Nothing done on one has run against a GitLab: a script plays `glab`.
 - Forgejo pages change nothing but labels. There is no hover preview or line counts, and `gt`
   is asked who is signed in before each read. A branch's pull request is looked for in ten pages
   of fifty; publishing to Forgejo is not built, nor is its pull request template read.
@@ -379,3 +398,9 @@ Not as upstream:
   project's own repository.
 - After a manual refresh of everything upstream forgets which project is on which repository and
   sends unscoped turn refreshes until the next listing; talia always knows and scopes them.
+
+## Next on these forges, not begun
+
+- Forgejo and Gitea writes, hover preview, line counts, a branch's pull request past ten pages and its template: upstream is `ForgejoPullRequestProvider.ts`, `ForgejoSourceControlProvider.ts` and `forgejoChangeRequestTemplate.ts`; record them as `record.sh forgejo` and `gitlab_act` do.
+- A thread from a Forgejo pull request is probably refused (not tried): `Checkouts::provider` in `talia-git-actions/src/prepare.rs` takes GitHub, GitLab and Bitbucket only.
+- Publishing: `publish.rs` needs Forgejo's `createRepository` (`ForgejoSourceControlProvider.ts`) and a `publishHost` that names the host (GitLab's reads the remotes and `glab`'s login), so that `expectedHost` can be confirmed and a self-hosted GitLab chosen.

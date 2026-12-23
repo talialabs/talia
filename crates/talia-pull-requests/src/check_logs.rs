@@ -19,7 +19,7 @@ use crate::list::Listing;
 /// context, and the rest stay a name away.
 pub(crate) const DEFAULT_CHECK_LOGS: usize = 5;
 pub(crate) const DEFAULT_TAIL_LINES: u64 = 200;
-const CHECK_LOG_MAX_BYTES: usize = 16 * 1024 * 1024;
+pub(crate) const CHECK_LOG_MAX_BYTES: usize = 16 * 1024 * 1024;
 /// Keeps one minified or progress-bar line from filling the agent's context.
 const LOG_TAIL_MAX_CHARS: usize = 32_000;
 const NOT_A_JOB: &str = "This check is not a GitHub Actions job, so GitHub cannot re-run it.";
@@ -116,6 +116,9 @@ fn of_the_job(error: GitHubError) -> Result<String, GitHubError> {
 impl Listing {
     /// The logs of the checks `input` asks about, from their ends.
     pub async fn check_logs(&self, input: &Value, checks: &[Value]) -> Result<Value, Value> {
+        if let Some((glab, repository)) = self.on_gitlab(input).await {
+            return self.gitlab_check_logs(glab, &repository, input).await;
+        }
         let repository = self.addressed(input).await?;
         let target = Target::new("checkLogs", repository, input).map_err(|no| no.0)?;
         let named = input["check"].as_str();
@@ -334,6 +337,9 @@ impl Listing {
     /// Runs the checks `input` asks about again, and says of each whether it
     /// does.
     pub async fn rerun_checks(&self, input: &Value, checks: &[Value]) -> Result<Value, Value> {
+        if let Some((glab, repository)) = self.on_gitlab(input).await {
+            return self.gitlab_rerun_checks(glab, &repository, input).await;
+        }
         let repository = self.addressed(input).await?;
         let target = Target::new("rerunChecks", repository, input).map_err(|no| no.0)?;
         let chosen = selected(checks, input["check"].as_str(), "rerunChecks").map_err(|no| no.0)?;
