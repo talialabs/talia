@@ -1032,11 +1032,15 @@ timeline and body previews are held against the web's code by
   the two texts are those of the patch (`client/src/pull_code/context.rs`, held
   against the web app's `reproducesPatch`). A line outside the hunks takes no
   comment, and a conversation on one stays above the diff.
-- Left out of this version: pictures in the diff.
-- Left out of this version: editing a held comment (remove it and write it again).
+- Pictures of the page (`client/src/pull_media.rs`, held against the web app's
+  media addresses by `tests/upstream/pull_media.mjs`; `app/src/app/pull_media.rs`,
+  `pull_media_view.rs`, scenes `pull-media*`): a changed picture of the diff as
+  it stands in the shown commit (GitHub only, and no "before", as in the web
+  app), and the pictures a text names, fetched by the server where the host asks
+  for a sign-in. Videos stay links, and a picture's authored width is not kept.
+  The web app has no upload into a comment, and no edit of a held one.
 - Left out of this version: completion of names in a comment's field.
 - Left out of this version: dictation in it.
-- Left out of this version: the diff settings changing a tab that is open.
 - Not built in Timeline: avatars, where it was scrolled to.
 
 ## Project actions
@@ -2307,6 +2311,10 @@ Only tried with scripted answers, not against a server with a fake GitHub: react
   ChatGPT accounts.
 - The rows carry the web app's setting ids (`preferences_view::marked`); the search finds them once
   `preferences::BUILT` has `color-scheme`, `default-model`, `fallback-model`, `default-permissions`, `new-threads`.
+- Every row this app draws of the web app's list is in `BUILT` (`every_row_drawn_here_is_found_and_gone_to`): a
+  new row takes its id there and `marked`, or `around` for a row with a key of its own. A found row of a project
+  opens the open thread's project, else the first; "Git fetch interval" is in a dialog, so the row that opens it
+  is marked.
 
 ## Browsing the project's files
 
@@ -2442,6 +2450,8 @@ runs their logic.
   server from an agent's config (the dialog, filled; nothing is added until saved).
 - A secret is in a masked field, goes in one `server.updateSettings` marked
   `Call::private` (its payload is not in `Debug`) and is emptied if that fails.
+  Unticking "Secret" shows what was typed and keeps it, as the web app does; a
+  saved secret is never here to be shown.
 - A change reaches agents that start afterwards; one that already runs keeps
   its servers, as the server has it, and the page says so.
 - A dialog can be older than the settings. A save of an edit is held against what
