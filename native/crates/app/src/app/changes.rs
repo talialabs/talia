@@ -165,6 +165,8 @@ struct Shown {
 
 #[derive(Default)]
 pub struct State {
+    /// A file to bring into view once the diff it is in has been read.
+    jump: Option<String>,
     /// By thread.
     scopes: HashMap<String, Scope>,
     /// What the tab is opened at: the last general choice (`defaultScope`).
@@ -591,6 +593,34 @@ impl Main {
             self.toggle_file(index);
         }
         self.changes.diff.scroll_to_file(index, tx);
+    }
+
+    /// Brings the file at `path` into view, as soon as the diff that was asked for is read.
+    pub(super) fn show_in_diff(&mut self, path: String, tx: &mut Tx) {
+        self.changes.jump = Some(path);
+        self.take_diff_jump(tx);
+    }
+
+    pub(crate) fn take_diff_jump(&mut self, tx: &mut Tx) {
+        if self.changes.jump.is_none() {
+            return;
+        }
+        let failed = match self.changes.shown.as_ref().map(|shown| &shown.phase) {
+            Some(Phase::Ready) if self.surface() == Some(&Surface::Diff) => false,
+            Some(Phase::Loading) if self.surface() == Some(&Surface::Diff) => return,
+            _ => true,
+        };
+        let path = self.changes.jump.take();
+        if failed {
+            return;
+        }
+        let files = self.diff_files().iter();
+        let index = { files.enumerate() }
+            .find(|(_, file)| Some(&file.entry.path) == path.as_ref())
+            .map(|(index, _)| index);
+        if let Some(index) = index {
+            self.pick_file(index, tx);
+        }
     }
 
     /// The panel's button is the setting "Diff layout".

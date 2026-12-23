@@ -174,6 +174,19 @@ pub struct Stroke<'a> {
     pub alt_graph: bool,
 }
 
+/// The keys to show beside `command`: of the rules that hold on this platform while nothing in
+/// particular has the keyboard, the last one's (`shortcutLabelForCommand`).
+#[must_use]
+pub fn shown<'a>(rules: &'a [Rule], command: &str, mac: bool) -> Option<&'a Shortcut> {
+    let context = Context {
+        mac,
+        ..Context::default()
+    };
+    let holds = |rule: &&Rule| rule.when.as_ref().is_none_or(|when| when.holds(context));
+    let mut of = { rules.iter().rev() }.filter(|rule| rule.command == command);
+    of.find(holds).map(|rule| &rule.shortcut)
+}
+
 /// The command of a press: of the rules that hold, the last one wins, but a key that was typed
 /// as a symbol goes to the rules of that symbol first.
 #[must_use]

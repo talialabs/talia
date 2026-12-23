@@ -22,6 +22,7 @@ pub mod actions_scenes;
 pub mod add_project;
 mod alerts_scenes;
 mod alerts_view;
+mod answer;
 pub mod app;
 mod appearance_scenes;
 mod appearance_view;
@@ -102,6 +103,7 @@ pub mod keyboard_view;
 pub mod keys;
 pub mod kit;
 pub mod limits;
+mod link_menu_view;
 mod linking_view;
 mod links_scenes;
 mod links_view;
@@ -141,8 +143,11 @@ mod project_setup_view;
 mod provider_models_view;
 mod providers_scenes;
 mod providers_view;
+mod publish_scenes;
+mod publish_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
+mod pull_talk_view;
 pub mod pulls_scenes;
 pub mod pulls_view;
 mod pullwork_scenes;
@@ -150,6 +155,8 @@ mod pullwork_view;
 mod queue_view;
 mod quotes_scenes;
 pub mod quotes_view;
+pub mod read_aloud_scenes;
+mod read_aloud_view;
 mod release_scenes;
 mod release_view;
 pub mod rest_scenes;
@@ -174,6 +181,8 @@ pub mod sidebar;
 pub mod sign_in_scenes;
 mod sign_in_view;
 mod snooze_dialog;
+pub mod speaker;
+mod speech_models_view;
 mod starts_scenes;
 mod starts_view;
 pub mod subagent;
@@ -206,6 +215,8 @@ mod upkeep_view;
 mod usage_chart;
 mod usage_limits_view;
 mod usage_model_view;
+pub mod usage_rest_scenes;
+mod usage_rest_view;
 pub mod usage_scenes;
 pub mod usage_view;
 pub mod viewer_scenes;
@@ -290,6 +301,7 @@ fn host_in(
         // Only the app itself, the one that also notifies, records: a picture or a test is
         // given no microphone.
         app.microphone = notify.then(|| Rc::new(microphone::open) as app::dictation::Microphone);
+        app.speaker = notify.then(speaker::machine);
         app.here.config = here;
         app
     })
@@ -513,6 +525,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     thread_pulls_view::menus(app, main, dark, &mut menus);
     code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
     links_view::card(app, main, dark, &mut menus);
+    link_menu_view::view(app, main, dark, &mut menus);
     browse_view::menu(app, main, dark, &mut menus);
     if details {
         issue_links_view::hover_card(app, main, dark, &mut menus);
@@ -567,6 +580,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(issue_links_view::picker(app, main, dark))
         .children(workflows_view::dialogs(look, main, cx.window_size()))
         .children(thread_pulls_view::dialog(app, main, dark))
+        .children(publish_view::dialog(app, main, dark))
         .children(handoff_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
