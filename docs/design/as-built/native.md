@@ -205,6 +205,21 @@ stays with its thread's tab until it is added or thrown away, and goes into
 the message of that thread's pane; a chip taken out of the
 words leaves the picture among the attachments.
 
+**Recording a page** (`client/src/browser_record.rs`, `video_writer.rs`,
+`app/src/app/browser_record.rs`). The address row's round button records the
+tab's pictures as they come from the server, at the device's frame rate (30 or
+60 at most), and shows the time run; the movie goes into Downloads and the
+message that says so offers "Add to chat" and "Copy path". A recording goes on
+while its page is off the screen (the socket stays). The file is H.264
+(Constrained Baseline) in MP4, written by `rusty_h264-encoder` 0.19.0
+(BSD-2-Clause, pinned, the family of the decoder), encoded on a thread of its
+own; what it cannot keep up with is left out. Ten seconds of 1280x800 at 30 are
+about 1.1 MB standing and 1.5 MB scrolling text. A `<video>` of
+chrome-headless-shell reads its size and length; no Mac has played one. Missing:
+key and mouse presses drawn into the movie; a movie that is open when the
+program ends is left unfinished; a movie above the attachment limit is not
+offered as a path; no floating-page button to start one.
+
 ## Devices
 
 A tab beside its thread: a new tab → Device, as the web app's `components/device`: the
@@ -234,8 +249,14 @@ input messages, the screen's sockets), `app/src/app/devices.rs`,
   keyboard (its own layout says what that types) with Control, Shift, Alt and,
   for R only, ⌘ around it; an emulator gets keycodes and text. Ctrl+V and
   Shift+Insert paste. Not done: a modifier held alone or a key held down (each
-  press goes down and up at once), and input methods, which the web app's screen
-  has none of either. No sound: the hub's proxy has no path for it.
+  press goes down and up at once).
+- An emulator takes what an input method composes (`App::on_ime`, on only while
+  its screen has the keyboard, with what is being composed shown under it). A
+  simulator takes key places only, so no input method runs for it; a dead key
+  is sent as its place (`input::dead_key`), and the simulator composes. The web
+  app's screen has no input method at all.
+- No sound: the server passes video only (the hub's proxy has no path for audio
+  and the web app's WebRTC offer is video only).
 - Panes that show the same device share one stream and one picture.
 - Only the tabs that are shown watch. A device that an agent opens gets a tab; a
   tab you closed stays closed.
@@ -248,17 +269,26 @@ input messages, the screen's sockets), `app/src/app/devices.rs`,
   element frames over the screen). The choices and the hub's words are held
   against the web app's code under Node. iOS was tried with made-up data only;
   element frames with the scripted emulator; two panes showing tools not at all.
-- Missing: fold controls of an Android foldable (`DeviceAndroidFoldControls.tsx`,
-  `deviceFold.ts`: GET and POST of the hub's `serve-emu/api/fold`), the host
-  setup and update boxes (`DeviceHostUpdates.tsx`; `supportsHostRetry` is not
-  read yet; check whether Settings needs `DeviceHostAvailability.tsx` and
-  `DeviceToolVersions.tsx`), the iPhone Duo and 3D views, the floating player,
-  renaming a tab, sound.
+- Folding (`app/src/app/devices_fold.rs`, `devices_fold_view.rs`,
+  `client/src/devices/fold.rs` and `duo.rs`). An Android emulator that says it
+  folds has Fold and Unfold in the rail; the hinge is read through the server's
+  proxy while its screen is shown and again when the screen's size changes. An
+  iPhone Duo has closed, half open, open, laptop and tent, sent one command at a
+  time as the web app's `createDuoControl`. The web app has the Duo's buttons
+  only in its 3D view; here they are in the flat one. Its picture is the screen
+  the device names as shown, which touches go to. The two panels' own feeds are
+  used only by the 3D model, so the halves are not drawn side by side. Both were
+  tried only with scripted stand-ins.
+- The floating player is the browser's (`client/src/browser_float.rs` takes the
+  shape of what it shows): "Float device over chat" in the rail's menu, and the
+  list's "Float over chat" switch for a device that is opened (kept until the
+  app quits; the web app keeps it on disk). A thread has one player, a page or a
+  device, and a device floats only while the panel shows none.
+- Missing: the host setup and update boxes (`DeviceHostUpdates.tsx`;
+  `supportsHostRetry` is not read yet; check whether Settings needs
+  `DeviceHostAvailability.tsx` and `DeviceToolVersions.tsx`), the 3D view,
+  renaming a tab.
 - Left of the video's row, none of it begun:
-  - The floating player: the web app's mini player over the chat takes a device
-    as its source (`previewMiniPlayerStore.ts`,
-    `components/preview/ThreadPreviewMiniPlayerHost.tsx`). Meant: draw the
-    pane's `Live` there, sharing its stream as two panes do.
   - Recording: no record button was found in the web app's device views, so
     check what it offers for a device before building (`browserRecording.ts`
     records preview tabs with the browser's `MediaRecorder`). If it is wanted,
@@ -266,8 +296,8 @@ input messages, the screen's sockets), `app/src/app/devices.rs`,
     already sends (a small muxer of our own or the `mp4` crate), with no second
     encoding; screenshots and MJPEG could not be recorded that way, so no button
     there.
-  - The 3D frame (`DevicePhoneViewport.tsx`, `models/*.glb`): not looked at.
-    Ask the lead before building.
+  - The 3D view (`DevicePhoneViewport.tsx`, `models/*.glb`): not wanted for now;
+    Rune draws no 3D.
   - Measure a real simulator and emulator; WebRTC is not spoken.
 
 ## The frame around it
@@ -2215,7 +2245,6 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   (`pictures::written_mark`, upstream's `deriveWorkspaceMutationId`), and got again only if the
   server says the file changed. One that failed is asked for again when its row is new, as the web
   app's are when mounted anew; neither has a button for it.
-- Not done: the thumbnails of pictures sent in a side chat are not got.
 
 ## A newer version of this app
 
@@ -2424,7 +2453,6 @@ chrome; the search of Open VSX and VS Code theme import.
   their marks. SVG is drawn by Rune, which fetches nothing a file names.
 - `:emoji:`: only where the web app turns them, in the words of a GitHub pull request (description,
   comments, timeline) and in the excerpt of a comment's link card (`client/src/emoji.rs`).
-- Not built: the pill of a thread link has the project's letters also where it has an icon.
 
 ## What is missing
 
@@ -2600,12 +2628,15 @@ The two link settings are there: "Open links in" (Settings, Browser) sends a web
 where the server has one, and "Open pull requests in talia" (Diff) off leaves a pull request to the same rule.
 A key held with the press still means the computer's browser.
 
-A thread chip with a known project has the sidebar's two letters on the project's colour as its picture
-(`project_mark.rs`; the letters are drawn from `assets/letters`, made by its `make.mjs`), else the chat sign.
+A thread chip with a known project has the project's icon as its picture, as the lists do
+(`project_setup_view/icon.rs`, `mark`): the chosen drawing in its colour, the chosen letters, the picture
+the server found, else the two letters of the name on its colour (`project_mark.rs`; the letters are
+drawn from `assets/letters`, made by its `make.mjs`). A pill takes only a picture, so a project whose
+icon is an emoji has its name's letters.
 
 Missing:
 
-  A name whose letters are not A to Z or digits keeps the chat sign on a chip.
+  Letters that are not A to Z or digits (of a name, or chosen) keep the chat sign on a chip.
 
 ## A page an agent showed, run
 
@@ -2661,17 +2692,18 @@ a token, and the "offer when adding a project" switch. A token goes only into a 
 call; a removal names what it was asked for. GitLab, Forgejo and Azure have CLI sign-ins
 only, in the web too, so there is nothing to store for them.
 
-What is left, with the web files (`apps/web/src/components/settings/`, commit `6deba9acf3`):
-
 Also built: how commits and pull requests are written (style, own instructions, templates,
 writer model), review guides with their model and instructions, agent credits and the default
-merge method (`trackers_writing_view.rs`, rows of `client/src/preferences.rs`).
+merge method (`trackers_writing_view.rs`, rows of `client/src/preferences.rs`); GitHub's
+account rules per host, owner and repository, and the tracker scopes a project reads
+(`client/src/trackers_rules.rs`, held against the web app's code, `app/trackers/rules.rs`,
+`trackers_view/rules.rs`).
 
-- GitHub's account selection rules: `SourceControlAccountSettings.tsx` and its `.logic.ts`.
-- Signing in with the GitHub app: `SourceControlAppSignInSettings.tsx`.
-- Projects bound to a tracker's scopes (`issueTrackers.bindProject`; the list's `bindings`
-  and `accountBindings`): `ProjectBindings` in `IssueTrackerSettings.tsx`, logic in
-  `packages/client-runtime/src/state/issueTrackers.ts`. The app only counts them.
+What is left, with the web files (`apps/web/src/components/settings/`, commit `6deba9acf3`):
+
+- Signing in with the GitHub app is not in this version, and the page has no button for it:
+  `SourceControlAppSignInSettings.tsx`.
+- A project's own account on its page of defaults (`ProjectSourceControlAccountRow`).
 Math: `$…$`, `$$…$$`, `\(…\)`, `\[…\]` and ```` ```math ```` are typeset when the web app's setting "Render
 math" is on (off by default, kept on the device; Appearance). `Look::typeset` must wrap every `Markdown`:
 Rune typesets on its own since its `math` feature is on. The rows' memo keys on `rune_kit::math::version`.
@@ -2776,3 +2808,24 @@ on the server, so they would be the server's devices); no reading of the clipboa
 after five minutes without input (the server's limit) and when its row is gone, and starts afresh; the app is not told locale or time zone; an approval is shown under the
 app, not as a dialog. Tried only with a scripted server and a made-up document: no real MCP
 server.
+
+## Settings: Browser
+
+The page has the web client's rows that this app can act on: the search engine
+and custom URL of the address bar, the link target, and a new tab's size, zoom,
+colors and recording frame rate, plus the browser's profiles (make, rename,
+default, clear data, remove). The values are kept on this device
+(`client/src/browser_settings.rs`); the server learns the profiles, the default
+and the frame rate by `preview.reportProfiles`.
+
+- Clear and remove ask every connected server with a browser. A profile leaves
+  the list only when all that were asked said yes; one that is not connected is
+  named in the question, and its data stays there.
+- A closed tab is reopened in its profile. An Incognito one is kept in memory
+  only, never in the file of the tabs.
+- Import from another browser is not offered: upstream does it in its desktop
+  shell, and no server has a call for it.
+- "Auto-show floating preview" off: a page floats only by its button, or when
+  an agent forces it up.
+- The recording of key and mouse presses stays hidden until `PRESSES_RECORDED`
+  is set.
