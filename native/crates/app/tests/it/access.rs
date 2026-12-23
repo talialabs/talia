@@ -42,10 +42,20 @@ fn answer(runtime: &mut Runtime<App>, answer: Result<Reply, Refusal>) {
     settle(runtime);
 }
 
+/// Presses it, turning the wheel over the page first where it stands outside the window.
 fn press(runtime: &mut Runtime<App>, key: &str) {
-    assert!(runtime.find(key).is_some(), "no {key}");
-    runtime.click(key);
-    settle(runtime);
+    for _ in 0..30 {
+        let Some((_, y)) = runtime.find(key) else {
+            panic!("no {key}");
+        };
+        if runtime.try_click(key).is_ok() {
+            settle(runtime);
+            return;
+        }
+        runtime.wheel(800.0, 450.0, if y > 450.0 { -120.0 } else { 120.0 });
+        settle(runtime);
+    }
+    panic!("{key} did not come into the window");
 }
 
 /// Everything a dump of the screen says.
