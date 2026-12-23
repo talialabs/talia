@@ -314,9 +314,8 @@ fn stops(look: &Look, main: &Main, guide: &Guide, at: usize) -> Vec<El> {
 
 /// "J" and "K" walk the tour, as in the web app.
 fn walked(what: El, at: usize, count: usize) -> El {
-    what.focusable(true)
-        .label("Review guide")
-        .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+    what.focusable(true).label("Review guide").on_key(
+        move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             let Key::Text(typed) = &event.key else {
                 return false;
             };
@@ -331,7 +330,8 @@ fn walked(what: El, at: usize, count: usize) -> El {
             }
             go(app, tx, pull_guide::step(at, forward, count));
             true
-        })
+        },
+    )
 }
 
 fn tour(
@@ -749,6 +749,8 @@ fn one_stop(app: &App, dark: bool, main: &Main, shown: &Shown) -> El {
         col()
             .key("pull-notes-beside")
             .w(320.0)
+            // In sight while the stop is scrolled (`sticky top-4`).
+            .sticky_top(16.0)
             .children(notes(look, stop, at, &words))
     });
     // The same with and without the column of notes, as above.

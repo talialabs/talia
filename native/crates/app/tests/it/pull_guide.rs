@@ -560,3 +560,19 @@ fn the_header_menu_offers_a_guide_and_waits_for_the_first_on_its_tab() {
     assert_eq!(main.pull_tab(), Tab::Guide);
     assert_eq!(main.pull_guide_menu(), Some(("Writing guide...", true)));
 }
+
+#[test]
+fn the_notes_beside_stay_while_the_stop_is_scrolled() {
+    let mut runtime = scene_in("pull-guide", (3600.0, 420.0), || talia_native::scenes::NOW);
+    let at = |runtime: &Runtime<App>, key: &str| runtime.find(key).expect("drawn");
+    let (title, notes) = (
+        at(&runtime, "pull-stop-title"),
+        at(&runtime, "pull-notes-beside"),
+    );
+    runtime.wheel(title.0, 300.0, -150.0);
+    settle(&mut runtime);
+    let moved = title.1 - at(&runtime, "pull-stop-title").1;
+    assert!(moved > 60.0, "the stop was scrolled by {moved}");
+    let followed = notes.1 - at(&runtime, "pull-notes-beside").1;
+    assert!(followed < 30.0, "the notes went {followed} with it");
+}
