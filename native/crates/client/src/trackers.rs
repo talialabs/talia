@@ -251,6 +251,10 @@ pub struct Tool {
     pub chip: (&'static str, State),
     pub summary: String,
     pub logins: Vec<Found>,
+    /// Who the tool says is signed in.
+    pub account: Option<String>,
+    /// The server can sign in here with its own app.
+    pub app_sign_in: bool,
 }
 
 impl Tool {
@@ -333,6 +337,8 @@ impl Tool {
             chip,
             summary,
             logins,
+            account: option(&auth["account"]),
+            app_sign_in: item["appSignIn"] == true,
         }
     }
 }

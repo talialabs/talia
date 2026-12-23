@@ -43,6 +43,7 @@ pub mod devices_tools;
 pub mod dictation;
 pub(crate) mod drag;
 pub mod drawing;
+mod families;
 pub mod favicons;
 pub mod file_tools;
 pub mod find;
@@ -142,6 +143,7 @@ pub mod strip;
 pub mod tabs;
 pub mod terminal;
 pub mod text_generators;
+pub(crate) mod theme_previews;
 mod thread_drop;
 pub(crate) mod thread_group_actions;
 pub mod thread_groups;
@@ -432,6 +434,7 @@ pub struct Main {
     pub links: links::State,
     pub thread_pulls: thread_pulls::State,
     pub handoff: handoff::State,
+    families: families::State,
     /// Moves that link a machine first.
     pub handoff_link: handoff_link::State,
     pub(crate) thread_drop: thread_drop::State,
@@ -1291,6 +1294,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut() {
         changed |= main.code_blocks.expire(now);
         changed |= main.browse.file.expire(now);
+        changed |= main.expire_app_code_copied(now);
         changed |= main.file_pictures_arrived();
         changed |= main.hear_pdf();
         let mut search_due = None;
@@ -1438,6 +1442,7 @@ impl Main {
             links: links::State::default(),
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),
+            families: families::State::default(),
             handoff_link: handoff_link::State::default(),
             thread_drop: thread_drop::State::default(),
             browser: browser::State::default(),
@@ -1691,6 +1696,7 @@ impl Main {
             main.open_panels_unasked();
         });
         self.every_pane(Self::follow_checkout);
+        self.read_families();
         self.close_gone_tabs(&before);
         self.sync_archive();
         self.watch_workspace();

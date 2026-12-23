@@ -16,6 +16,7 @@ use super::notices::Notice;
 use super::providers::{SourceAt, SourceDraft};
 use super::settings::Page;
 
+pub mod app_sign_in;
 mod rules;
 
 const UNREADABLE: &str = "The server's answer could not be read.";
@@ -152,6 +153,8 @@ pub struct State {
     unread: bool,
     /// The newest asking for them.
     reading: u64,
+    /// The GitHub App's sign-in card.
+    sign_in: app_sign_in::State,
 }
 
 impl Main {
@@ -168,6 +171,7 @@ impl Main {
         self.trackers.asked = None;
         self.trackers.may_write = None;
         self.trackers.checking = false;
+        self.trackers.sign_in.leave();
         if shown {
             self.check_may_write_trackers();
             self.scan_tools();
