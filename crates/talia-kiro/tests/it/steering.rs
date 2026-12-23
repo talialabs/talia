@@ -320,7 +320,7 @@ async fn a_stop_does_not_wait_for_a_steer_kiro_never_answers() {
 
 /// The call of a steer that did not end as sent.
 async fn failed(steered: JoinHandle<Result<(), AdapterError>>) {
-    let failed = soon("the steer", steered).await.unwrap();
+    let failed = soon("the steer", steered).await.expect("the call ends");
     assert!(
         matches!(failed, Err(AdapterError::Steer { .. })),
         "{failed:?}"
