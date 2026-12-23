@@ -53,6 +53,14 @@ impl Repositories {
         }
         let cwd = Path::new(text("cwd"));
         let private = text("visibility") == "private";
+        let preferred = Some(text("remoteName").trim()).filter(|name| !name.is_empty());
+        let preferred = preferred.unwrap_or("origin");
+        // The push would refuse this too, but only once the repository is there.
+        if !(provider == "tanstack-source" && private)
+            && let Some(why) = self.git.publish_refusal(cwd, preferred).await
+        {
+            return Err(failed(&format!("No repository was made. {why}")));
+        }
         let created = match provider {
             "github" => {
                 let made = self.create_repository(text("repository"), private).await;
@@ -79,15 +87,9 @@ impl Repositories {
             "https" => created.url.clone(),
             _ => created.ssh_url.clone(),
         };
-        let preferred = Some(text("remoteName").trim()).filter(|name| !name.is_empty());
         let remote_name = self
             .git
-            .ensure_remote(
-                cwd,
-                preferred.unwrap_or("origin"),
-                &remote_url,
-                &remote::normalize_url,
-            )
+            .ensure_remote(cwd, preferred, &remote_url, &remote::normalize_url)
             .await
             // Upstream says only that it could not finish, and publishing
             // again would find the name taken.

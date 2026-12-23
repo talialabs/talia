@@ -13,6 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
+use crate::change_requests::free_remote_name;
 use crate::core::Exec;
 use crate::driver::GitDriver;
 use crate::error::{Error, GitCommandError, Result};
@@ -20,6 +21,8 @@ use crate::error::{Error, GitCommandError, Result};
 use super::refusal;
 
 const OPERATION: &str = "GitVcsDriver.pushCurrentBranch.keepPrivate";
+/// Of a refusal, whose words are for a person; not of a command that failed.
+const REFUSAL: &str = "GitVcsDriver.pushCurrentBranch.refusePrivate";
 /// The host with private repositories beside public ones.
 const HOST: &str = "source.tanstack.com";
 /// More than this of refs or commits is an error, and so not pushed.
@@ -59,6 +62,8 @@ struct Remote {
     written_push: Vec<String>,
     fetch: Vec<String>,
     push: Vec<String>,
+    /// The refs that a fetch from it writes, as its settings name them.
+    into: Vec<String>,
 }
 
 impl Remote {
@@ -109,10 +114,28 @@ fn remotes(listing: &str) -> BTreeMap<&str, Remote> {
     remotes
 }
 
-/// The remote that a ref below `refs/remotes` is of. One remote's name can be
-/// the beginning of another's, so the longest counts.
-fn remote_of<'a>(remotes: &BTreeMap<&'a str, Remote>, below: &str) -> Option<&'a str> {
-    let mut rest = below;
+/// The remote that a ref of `refs/remotes` is of: the one whose fetches write
+/// it (the closest pattern, a private one first), or else the one it is named
+/// after. One remote's name can be the beginning of another's, so the longest
+/// counts.
+fn remote_of<'a>(remotes: &BTreeMap<&'a str, Remote>, full: &str) -> Option<&'a str> {
+    let written = remotes.iter().flat_map(|(name, remote)| {
+        let closest = remote
+            .into
+            .iter()
+            .filter_map(|into| match into.split_once('*') {
+                Some((before, after)) => {
+                    let rest = full.strip_prefix(before)?;
+                    rest.ends_with(after).then_some(before.len())
+                }
+                None => (into == full).then_some(full.len()),
+            });
+        closest.map(|length| (length, remote.private().is_some(), *name))
+    });
+    if let Some((_, _, name)) = written.max() {
+        return Some(name);
+    }
+    let mut rest = full.strip_prefix("refs/remotes/").unwrap_or(full);
     while let Some((name, _)) = rest.rsplit_once('/') {
         if let Some((known, _)) = remotes.get_key_value(name) {
             return Some(known);
@@ -133,7 +156,7 @@ struct Ways<'a> {
 
 impl<'a> Ways<'a> {
     const WANTED: &'static str =
-        r"^(branch\..*\.(remote|pushremote|talia-private)|remote\..*\.(url|pushurl))$";
+        r"^(branch\..*\.(remote|pushremote|talia-private)|remote\..*\.(url|pushurl|fetch))$";
 
     /// Reads what `git config -z --get-regexp` lists, the addresses into
     /// `remotes`.
@@ -141,6 +164,14 @@ impl<'a> Ways<'a> {
         let mut ways = Self::default();
         for (key, value) in listing.split('\0').filter_map(|it| it.split_once('\n')) {
             if let Some(key) = key.strip_prefix("remote.") {
+                if let Some(name) = key.strip_suffix(".fetch") {
+                    let into = value.split_once(':').map(|(_, into)| into.to_owned());
+                    // One without an address is no remote.
+                    if let Some(remote) = remotes.get_mut(name) {
+                        remote.into.extend(into);
+                    }
+                    continue;
+                }
                 let (name, push) = match key.strip_suffix(".pushurl") {
                     Some(name) => (name, true),
                     None => (key.strip_suffix(".url").unwrap_or(key), false),
@@ -183,14 +214,87 @@ const EMPTY: [&str; 4] = [
     "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321",
 ];
 
-/// Whether an entry of a branch's log names the remote: "branch: Created from
-/// acme/x", "merge refs/remotes/acme/x: Fast-forward".
-fn names_remote(entry: &str, remote: &str) -> bool {
-    let below = format!("{remote}/");
-    entry.match_indices(&below).any(|(at, _)| {
-        let before = entry.get(..at).and_then(|before| before.chars().last());
-        before.is_none_or(|before| !before.is_alphanumeric() && !"-_.".contains(before))
-    })
+/// An entry of a branch's log: what the branch was then, and why.
+struct Entry<'a> {
+    commit: &'a str,
+    parents: Vec<&'a str>,
+    said: &'a str,
+}
+
+impl<'a> Entry<'a> {
+    /// Reads a line of `%H%x00%P%x00%gs`.
+    fn read(line: &'a str) -> Option<Self> {
+        let mut parts = line.splitn(3, '\0');
+        Some(Self {
+            commit: parts.next()?,
+            parents: parts.next()?.split(' ').collect(),
+            said: parts.next()?,
+        })
+    }
+
+    /// Whether git says that the branch took something from the remote here:
+    /// "branch: Created from acme/x", "merge refs/remotes/acme/x: Fast-forward",
+    /// "pull acme x: Fast-forward". A commit's own words say nothing.
+    fn names(&self, remote: &str, repository: Option<&str>) -> bool {
+        let (did, what) = self.said.split_once(": ").unwrap_or((self.said, ""));
+        let verb = did.split(' ').next().unwrap_or(did);
+        let url =
+            |word: &str| repository.is_some() && private_repository(word).as_deref() == repository;
+        let place = match verb {
+            "branch" | "reset" => what,
+            "merge" => did,
+            // The options, then the remote, then what is asked of it.
+            "pull" | "fetch" => {
+                let mut words = did.split(' ').skip(1);
+                let from = words.find(|word| !word.starts_with('-'));
+                return from.is_some_and(|from| from == remote || url(from));
+            }
+            "commit" if did == "commit (merge)" && what.starts_with("Merge ") => what,
+            _ => return false,
+        };
+        place.split(' ').skip(1).any(|word| {
+            let word = word.trim_matches(['\'', '"', ',']);
+            let word = word.strip_prefix("refs/").unwrap_or(word);
+            let word = word.strip_prefix("remotes/").unwrap_or(word);
+            let below = word.strip_prefix(remote);
+            below.is_some_and(|below| below.starts_with('/')) || url(word)
+        })
+    }
+
+    /// What such an entry added to the branch.
+    fn brought(&self) -> Vec<&'a str> {
+        // "pull --rebase acme x (finish): refs/heads/mine onto <commit>"
+        if let Some((_, end)) = self.said.split_once(" (finish): ")
+            && let Some((_, onto)) = end.rsplit_once(" onto ")
+        {
+            return vec![onto];
+        }
+        let merges = ["merge ", "pull ", "commit (merge)"];
+        let merges = merges.iter().any(|verb| self.said.starts_with(verb));
+        if merges && self.parents.len() > 1 && !self.said.ends_with(": Fast-forward") {
+            return self.parents.get(1..).unwrap_or_default().to_vec();
+        }
+        vec![self.commit]
+    }
+}
+
+/// The entries, the newest first, of what is still in the branch, as far as the
+/// log tells. What a reset took away is left out, and nothing is read beyond a
+/// commit that is public.
+fn kept<'l, 'a>(log: &'l [Entry<'a>], private: &HashSet<&str>) -> Vec<&'l Entry<'a>> {
+    let mut kept = Vec::new();
+    let mut at = 0;
+    while let Some(entry) = log.get(at)
+        && private.contains(entry.commit)
+    {
+        kept.push(entry);
+        at += 1;
+        if entry.said.starts_with("reset: ") {
+            let back = { log.iter().skip(at) }.position(|older| older.commit == entry.commit);
+            at = back.map_or(log.len(), |back| at + back);
+        }
+    }
+    kept
 }
 
 impl GitDriver {
@@ -286,45 +390,58 @@ impl GitDriver {
         // What the branch is and was.
         let log = match branch.filter(|name| source == format!("refs/heads/{name}")) {
             Some(_) => {
-                let format = "--format=%H%x00%gs";
+                let format = "--format=%H%x00%P%x00%gs";
                 let args = ["log", "-g", format, "--end-of-options", source, "--"];
                 self.asked(cwd, &args).await?
             }
             None => String::new(),
         };
-        let log: Vec<(&str, &str)> = log.lines().filter_map(|it| it.split_once('\0')).collect();
+        let log: Vec<Entry> = log.lines().filter_map(Entry::read).collect();
         let mut was = tip.clone();
-        was.extend(log.iter().map(|(commit, _)| *commit));
+        was.extend(log.iter().map(|entry| entry.commit));
         let ever = self.beyond(cwd, &was, &public).await?;
         let ever = Commits::read(&ever);
-        // When it was at a public commit, as after a reset, nothing from before
-        // is in it.
-        let log: Vec<_> = { log.into_iter() }
-            .take_while(|(commit, _)| ever.ids.contains(commit))
-            .collect();
+        let kept = kept(&log, &ever.ids);
         let mut was = tip.clone();
-        was.extend(log.iter().map(|(commit, _)| *commit));
+        was.extend(kept.iter().map(|entry| entry.commit));
         let was = self.beyond(cwd, &was, &public).await?;
         let was = Commits::read(&was);
-        let files = self.objects(cwd, &tip, &public).await?;
-        let files: HashSet<&str> = files.lines().filter_map(object).collect();
+        // Slow where nothing is known to be public, so asked for last.
+        let mut files: Option<String> = None;
 
         for (repository, held) in private {
-            let named = held
-                .remote
-                .is_some_and(|remote| log.iter().any(|(_, entry)| names_remote(entry, remote)));
-            let is_private = named || {
+            // What the branch took from there, unless that is public.
+            let took = |entry: &Entry| {
+                let named = |remote| entry.names(remote, repository.as_deref());
+                held.remote.is_some_and(named)
+                    && entry
+                        .brought()
+                        .iter()
+                        .any(|commit| ever.ids.contains(commit))
+            };
+            let is_private = kept.iter().any(|entry| took(entry)) || {
                 let logged = self.logged(cwd, &held.refs).await?;
                 let mut commits = held.commits;
                 commits.extend(logged.lines());
                 let theirs = self.beyond(cwd, &commits, &public).await?;
                 let theirs = Commits::read(&theirs);
                 !theirs.ids.is_disjoint(&was.ids) || !theirs.written.is_disjoint(&was.written) || {
+                    // Before a reset the branch may have held what it holds no
+                    // more, or what was then committed again.
+                    let took = log.iter().filter(|entry| took(entry));
+                    commits.extend(
+                        took.flat_map(Entry::brought)
+                            .filter(|it| ever.ids.contains(it)),
+                    );
+                    if files.is_none() {
+                        files = Some(self.objects(cwd, &tip, &public).await?);
+                    }
+                    let files = files.as_deref().unwrap_or_default();
+                    let files: HashMap<_, _> = files.lines().filter_map(object).collect();
                     let theirs = self.objects(cwd, &commits, &public).await?;
-                    theirs
-                        .lines()
-                        .filter_map(object)
-                        .any(|id| files.contains(id))
+                    let same = theirs.lines().filter_map(object);
+                    let same = same.filter_map(|(id, _)| Some((id, *files.get(id)?)));
+                    self.holds_unshown(cwd, same.collect(), &public).await?
                 }
             };
             if is_private {
@@ -334,6 +451,22 @@ impl GitDriver {
             }
         }
         Ok(Some(commit))
+    }
+
+    /// Why what is checked out may not go to a repository that is yet to be
+    /// made and then added as `preferred`: said before it is made. The push
+    /// itself is judged again.
+    pub async fn publish_refusal(&self, cwd: &Path, preferred: &str) -> Option<String> {
+        // Without these the publish fails by itself.
+        let listing = self.asked(cwd, &["remote", "-v"]).await.ok()?;
+        let branch = self.head_ref_branch(cwd).await.ok()??;
+        let target = free_remote_name(&listing, preferred);
+        let source = format!("refs/heads/{branch}");
+        let looked = self.refuse_private_commits(cwd, &source, Some(&branch), Some(&target));
+        match looked.await {
+            Err(Error::Git(error)) if error.operation == REFUSAL => Some(error.detail),
+            _ => None,
+        }
     }
 
     async fn asked(&self, cwd: &Path, args: &[&str]) -> Result<String> {
@@ -385,6 +518,57 @@ impl GitDriver {
         self.walked(cwd, &args, from, public).await
     }
 
+    /// Whether one of these files and folders (with where they are) is nowhere in
+    /// the public history. [`Self::objects`] leaves out only what the newest
+    /// public commits have.
+    async fn holds_unshown(
+        &self,
+        cwd: &Path,
+        mut same: HashMap<&str, &str>,
+        public: &BTreeSet<&str>,
+    ) -> Result<bool> {
+        if same.is_empty() || public.is_empty() {
+            return Ok(!same.is_empty());
+        }
+        let public: String = public.iter().map(|commit| format!("{commit}\n")).collect();
+        let whole = same.values().any(|path| path.is_empty());
+        if whole {
+            let args = ["log", "--format=%T", "--stdin"];
+            let folders = Exec::new(OPERATION, cwd, args)
+                .stdin(public.as_bytes())
+                .max_output(MAX_OUTPUT);
+            for id in self.stdout(folders).await?.lines() {
+                same.remove(id);
+            }
+        }
+        let paths: BTreeSet<&str> = same.values().copied().collect();
+        if paths.is_empty() || paths.contains("") {
+            return Ok(!same.is_empty());
+        }
+        let paths: String = paths.iter().map(|path| format!("{path}\n")).collect();
+        let asked = format!("{public}--\n{paths}");
+        let args = [
+            "--literal-pathspecs",
+            "log",
+            "--format=",
+            "--raw",
+            "-t",
+            "--no-abbrev",
+            "--no-renames",
+            "--stdin",
+        ];
+        let changes = Exec::new(OPERATION, cwd, args)
+            .stdin(asked.as_bytes())
+            .max_output(MAX_OUTPUT);
+        // `:100644 100644 <old> <new> M<tab>path`
+        for line in self.stdout(changes).await?.lines() {
+            for id in line.split(' ').skip(2).take(2) {
+                same.remove(id);
+            }
+        }
+        Ok(!same.is_empty())
+    }
+
     /// Where `refs` pointed before, as far as git kept it.
     async fn logged(&self, cwd: &Path, refs: &[&str]) -> Result<String> {
         if refs.is_empty() {
@@ -398,10 +582,10 @@ impl GitDriver {
     }
 }
 
-/// The id in a line of `rev-list --objects`, unless it is of nothing.
-fn object(line: &str) -> Option<&str> {
-    let id = line.split(' ').next()?;
-    (!id.is_empty() && !EMPTY.contains(&id)).then_some(id)
+/// The id and the place in a line of `rev-list --objects`, unless it is a
+/// commit or empty. A commit's own folder has an empty place.
+fn object(line: &str) -> Option<(&str, &str)> {
+    line.split_once(' ').filter(|(id, _)| !EMPTY.contains(id))
 }
 
 /// Commits, and what stays of one that is written again.
@@ -491,8 +675,7 @@ fn sorted<'a>(
             }
             continue;
         }
-        let below = name.strip_prefix("refs/remotes/").unwrap_or(name);
-        match remote_of(remotes, below) {
+        match remote_of(remotes, name) {
             Some(remote) if shows_public(remote) => {
                 public.insert(commit);
             }
@@ -516,7 +699,7 @@ fn sorted<'a>(
 fn refuse(cwd: &Path, detail: String) -> Error {
     Error::from(GitCommandError {
         argument_count: Some(1),
-        ..refusal(OPERATION, "git", cwd, detail)
+        ..refusal(REFUSAL, "git", cwd, detail)
     })
 }
 
@@ -582,15 +765,37 @@ mod tests {
     }
 
     #[test]
-    fn a_log_names_a_remote_only_as_a_whole_word() {
-        for (entry, named) in [
+    fn a_log_names_a_remote_only_in_gits_own_words() {
+        for (said, named) in [
             ("branch: Created from acme/feature/8", true),
+            ("branch: Reset to refs/remotes/acme/x", true),
+            ("reset: moving to acme/x", true),
             ("merge refs/remotes/acme/x: Fast-forward", true),
+            ("pull -q acme x: Fast-forward", true),
+            ("fetch acme feature/8:mine: storing head", true),
+            (
+                "pull https://source.tanstack.com/acme/app.private x: Fast-forward",
+                true,
+            ),
+            (
+                "commit (merge): Merge remote-tracking branch 'acme/x' into mine",
+                true,
+            ),
             ("branch: Created from my-acme/x", false),
-            ("commit: the acme/ folder", true),
-            ("commit: acme", false),
+            ("branch: Created from acme", false),
+            ("pull origin acme: Fast-forward", false),
+            ("pull origin acme/x: Fast-forward", false),
+            ("commit: the acme/ folder", false),
+            ("commit: Bump @acme/ui, see acme/ui", false),
+            ("rebase (pick): Merge acme/x", false),
         ] {
-            assert_eq!(names_remote(entry, "acme"), named, "{entry}");
+            let line = format!("a\0b c\0{said}");
+            let entry = Entry::read(&line).unwrap();
+            assert_eq!(
+                entry.names("acme", Some("acme/app.private")),
+                named,
+                "{said}"
+            );
         }
     }
 
@@ -605,7 +810,8 @@ mod tests {
             ("acme/private/a/b", Some("acme/private")),
             ("gone/main", None),
         ] {
-            assert_eq!(remote_of(&remotes, below), remote, "{below}");
+            let full = format!("refs/remotes/{below}");
+            assert_eq!(remote_of(&remotes, &full), remote, "{below}");
         }
     }
 }
