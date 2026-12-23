@@ -75,8 +75,14 @@ fn all_said(runtime: &Runtime<App>) -> String {
     format!("{:?}", runtime.elements())
 }
 
+/// What the field shows.
 fn written(runtime: &Runtime<App>) -> String {
     main_of(runtime).draft.text.to_string()
+}
+
+/// What the message says: a saved key shows as a chip in the field.
+fn message(runtime: &Runtime<App>) -> String {
+    main_of(runtime).draft_words()
 }
 
 /// The calls that save a key: the number and what each carries.
@@ -189,7 +195,7 @@ fn a_saved_key_leaves_its_reference_in_the_message() {
     saved(&mut runtime, 1);
     saved(&mut runtime, 2);
 
-    let written = written(&runtime);
+    let written = message(&runtime);
     assert!(!written.contains("aQZ7"), "{written}");
     let second = format!("DEPLOY_TOKEN (saved in `{}`", file(2));
     assert!(written.starts_with("Use ") && written.contains(&second));
@@ -230,7 +236,7 @@ fn a_key_is_saved_into_the_thread_it_was_pasted_in() {
     assert_eq!(written(&runtime), "");
     main_mut(&mut runtime).open_thread("t1");
     settle(&mut runtime);
-    assert!(written(&runtime).contains(&file(1)));
+    assert!(message(&runtime).contains(&file(1)));
 }
 
 #[test]
@@ -281,8 +287,8 @@ fn a_key_pasted_in_the_second_pane_is_caught_there() {
     paste(&mut runtime, &invented());
 
     let words = |runtime: &Runtime<App>, pane: PaneId| {
-        let pane = main_of(runtime).pane_ref(pane).expect("a pane");
-        pane.draft.text.to_string()
+        let words = main_of(runtime).with_pane(pane, Main::draft_words);
+        words.expect("a pane")
     };
     assert_eq!(
         (words(&runtime, left), words(&runtime, right)),
@@ -313,8 +319,8 @@ fn a_secret_is_typed_into_a_window_of_its_own() {
     assert_eq!(stores(&runtime)[0].1["value"], invented());
     assert!(runtime.find("add-secret").is_none());
     saved(&mut runtime, 1);
-    let written = written(&runtime);
-    assert!(written.starts_with("GITHUB_TOKEN (saved in `"), "{written}");
+    let message = message(&runtime);
+    assert!(message.starts_with("GITHUB_TOKEN (saved in `"), "{message}");
 }
 
 #[test]
@@ -360,9 +366,9 @@ fn a_pasted_key_is_saved_by_the_server() {
     runtime.click("secure");
     until(&mut runtime, "the reference", |runtime| {
         let main = runtime.state.main();
-        main.is_some_and(|main| main.draft.text.contains("(saved in `"))
+        main.is_some_and(|main| main.draft_words().contains("(saved in `"))
     });
-    let words = runtime.state.main().expect("main").draft.text.to_string();
+    let words = runtime.state.main().expect("main").draft_words();
     assert!(!words.contains("aQZ7"), "{words}");
     let path = words.split('`').nth(1).expect("a path");
     let kept = std::fs::read_to_string(path).expect("the file");
