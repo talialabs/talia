@@ -55,7 +55,7 @@ pub fn list() -> Value {
     );
     deploy["nextRunAt"] = Value::Null;
     // Made up: no server has this address.
-    deploy["webhook"] = json!({"path": "/api/webhooks/tasks/deploy/made-up-token", "url": null,
+    deploy["webhook"] = json!({"path": "/api/hooks/deploy/made-up-token", "url": null,
         "hasSecret": true});
     json!({"timeZone": "Europe/Madrid", "tasks": [dependencies, triage, flaky, deploy]})
 }

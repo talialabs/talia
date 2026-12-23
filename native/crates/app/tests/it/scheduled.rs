@@ -350,7 +350,7 @@ fn the_address_is_copied_on_a_press_and_is_in_no_words_of_the_page() {
     let mut runtime = hooked();
     let board = rune::clipboard::memory();
     runtime.use_clipboard(&board);
-    let url = "http://127.0.0.1:3773/api/webhooks/tasks/deploy/made-up-token";
+    let url = "http://127.0.0.1:3773/api/hooks/deploy/made-up-token";
     runtime.state.main_mut().expect("main").origin = "http://127.0.0.1:3773".to_owned();
     settle(&mut runtime);
     assert!(said(&runtime).contains("Only this computer can call this address."));
