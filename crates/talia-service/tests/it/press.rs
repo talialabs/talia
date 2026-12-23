@@ -3,6 +3,7 @@
 //! The scripted `systemd-run` only notes what it should run: [`outside`] is that
 //! program.
 
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -97,6 +98,35 @@ fn held(machine: &Machine, wait: Duration) -> (Around, Arc<Notify>, Cancellation
         ..machine.around.clone()
     };
     (around, waits, go_on)
+}
+
+/// The same, and what this one program asks systemd. The machine's own list has
+/// what a server that still runs asks, too.
+fn noted(machine: &Machine, around: Around) -> (Around, impl Fn() -> Vec<String>) {
+    let own = machine.bin().join("own");
+    std::fs::create_dir_all(&own).unwrap();
+    let asked = own.join("asked");
+    for tool in ["systemctl", "systemd-run", "loginctl"] {
+        let script = own.join(tool);
+        let text = format!(
+            "#!/bin/sh\necho \"{tool} $*\" >> '{}'\nexec '{}' \"$@\"\n",
+            asked.display(),
+            machine.bin().join(tool).display()
+        );
+        std::fs::write(&script, text).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let rest = around.path.as_deref().map(std::env::split_paths);
+    let path = std::env::join_paths([own].into_iter().chain(rest.unwrap())).unwrap();
+    let around = Around {
+        path: Some(path),
+        ..around
+    };
+    let lines = move || {
+        let text = std::fs::read_to_string(&asked).unwrap_or_default();
+        text.lines().map(str::to_owned).collect()
+    };
+    (around, lines)
 }
 
 /// What the rest of a server has for the feature.
@@ -860,17 +890,21 @@ async fn a_second_program_outside_leaves_the_journal_of_the_first_alone() {
 
     // The first is done while the second waits for its turn.
     let (around, waits, go_on) = held(&machine, Duration::from_millis(500));
+    // The first server follows its update and asks systemd about it, when it
+    // pleases: only what the second program asks counts.
+    let (around, asked) = noted(&machine, around);
     let mut second = std::pin::pin!(finish_with(&around, &id));
     tokio::select! {
         done = &mut second => panic!("{done:?}"),
         () = waits.notified() => {}
     }
     leave(&machine, "committed", None);
-    let calls = machine.calls().len();
+    let calls = asked();
+    assert!(!calls.is_empty());
     drop(lock);
     go_on.cancel();
     assert_eq!(second.await.unwrap(), NOTHING);
-    assert_eq!(machine.calls().len(), calls);
+    assert_eq!(asked(), calls);
 }
 
 /// 0.1.0 runs, and somebody has installed 0.3.0 without a restart.
