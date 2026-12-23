@@ -607,6 +607,8 @@ is said of a refusal; held against the web's code by
   within 3 s.
 - A comment the host lets the viewer edit is rewritten in place, and saved as a
   description is.
+- A title, description or comment being rewritten and not saved is lost at a quit, as in the
+  web app.
 - Not built: comments on lines of the code from this page.
 
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
