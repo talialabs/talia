@@ -45,6 +45,7 @@ pub struct State {
 )]
 enum Job {
     Bind(Option<Shortcut>),
+    GiveUp,
     /// What the listener with this number said.
     Heard(u64, setup::Shortcut),
     Pressed,
@@ -151,6 +152,10 @@ mod worker {
             // The thread lives as long as the app.
             self.0.send(Job::Bind(chord)).ok();
         }
+
+        fn give_up(&self) {
+            self.0.send(Job::GiveUp).ok();
+        }
     }
 
     /// Rune's names of the symbol keys; the desktops' rules write the symbol.
@@ -186,7 +191,11 @@ mod worker {
         }
     }
 
+    /// [`shortcut::listen`], or a test's stand-in for it.
+    type Listen = Box<dyn Fn(&Env, &keys::Chord, shortcut::Events) -> Listener + Send>;
+
     struct Worker {
+        listen: Listen,
         env: Env,
         handle: AppHandle<App>,
         jobs: Sender<Job>,
@@ -197,6 +206,8 @@ mod worker {
         number: u64,
         /// The listener is there for "Shortcut permissions", and its keys do not work.
         refused: bool,
+        /// The listener is of the chord held before one that was just refused.
+        restored: bool,
         config: ShortcutConfig,
     }
 
@@ -214,6 +225,7 @@ mod worker {
         fn listen(&mut self, wanted: &Shortcut) {
             self.number += 1;
             self.refused = false;
+            self.restored = false;
             let (number, jobs) = (self.number, self.jobs.clone());
             let events: shortcut::Events = Arc::new(move |event| {
                 let job = match event {
@@ -222,7 +234,7 @@ mod worker {
                 };
                 jobs.send(job).ok();
             });
-            let listener = shortcut::listen(&self.env, &chord(wanted), events);
+            let listener = (self.listen)(&self.env, &chord(wanted), events);
             self.held = Some((wanted.clone(), listener));
         }
 
@@ -232,6 +244,7 @@ mod worker {
                 self.asked = None;
                 self.number += 1;
                 self.refused = false;
+                self.restored = false;
                 self.told(setup::Shortcut::default());
                 self.answer(None, Ok(()));
                 return;
@@ -271,6 +284,7 @@ mod worker {
                         Some(before) => {
                             self.held = None;
                             self.listen(&before);
+                            self.restored = true;
                         }
                         None => self.failed(kept),
                     }
@@ -280,6 +294,7 @@ mod worker {
                 let chord = chord.clone();
                 if failed && !self.refused {
                     // It worked and no longer does.
+                    self.restored = false;
                     self.failed(kept);
                     self.answer(Some(chord), Err(ShortcutError::Backend(why)));
                 } else if works && self.refused {
@@ -320,6 +335,10 @@ mod worker {
         fn work(&mut self, job: Job) {
             match job {
                 Job::Bind(wanted) => self.bind(wanted),
+                // A refused one stays, with what the desktop said of it. Only the one that was
+                // taken up again is let go of.
+                Job::GiveUp if self.restored => self.bind(None),
+                Job::GiveUp => {}
                 Job::Heard(number, said) if number == self.number => self.heard(said),
                 Job::Heard(..) => {}
                 Job::Pressed => {
@@ -366,6 +385,7 @@ mod worker {
     pub(super) fn start(app: &mut App, env: Env, handle: AppHandle<App>) -> Arc<dyn Hotkeys> {
         let (send, jobs) = mpsc::channel();
         let mut worker = Worker {
+            listen: Box::new(shortcut::listen),
             config: ShortcutConfig::new(env.clone()),
             env,
             handle,
@@ -374,6 +394,7 @@ mod worker {
             asked: None,
             number: 0,
             refused: false,
+            restored: false,
         };
         std::thread::spawn(move || {
             // The sender in the worker keeps the channel open until the app ends.
@@ -388,7 +409,164 @@ mod worker {
 
     #[cfg(test)]
     mod tests {
+        use std::sync::Mutex;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::mpsc::Receiver;
+
+        use rune::Runtime;
+        use talia_native_client::Store;
+
+        use super::super::super::snapshot_settings::{Bound, SHORTCUT};
         use super::*;
+
+        /// What the stood-in desktop was asked, and what it says through.
+        #[derive(Default)]
+        struct Desk {
+            events: Mutex<Vec<shortcut::Events>>,
+            stopped: Arc<AtomicUsize>,
+            permissions: Arc<AtomicUsize>,
+        }
+
+        /// The app with the real worker, run by hand: what it is sent is done between frames.
+        struct Rig {
+            runtime: Runtime<App>,
+            worker: Worker,
+            jobs: Receiver<Job>,
+            desk: Arc<Desk>,
+            _folder: tempfile::TempDir,
+        }
+
+        impl Rig {
+            fn new() -> Self {
+                let folder = tempfile::tempdir().expect("a folder");
+                let now = || crate::scenes::NOW;
+                let host = crate::host_with(Store::new(folder.path().to_owned()), now);
+                let handle = host.handle();
+                let mut runtime = host.headless_runtime(crate::SIZE, rune::Env::new(false, 1.0));
+                let (_, fill) = { crate::scenes::ALL.iter() }
+                    .find(|(scene, _)| *scene == "snapshot-settings-linux")
+                    .expect("the scene");
+                fill(&mut runtime.state);
+
+                let (send, jobs) = mpsc::channel();
+                let desk = Arc::new(Desk::default());
+                let of = Arc::clone(&desk);
+                let env = Env::default();
+                let worker = Worker {
+                    listen: Box::new(move |_, _, events| {
+                        of.events.lock().expect("lock").push(events);
+                        let stopped = Arc::clone(&of.stopped);
+                        let permissions = Arc::clone(&of.permissions);
+                        Listener::new(move || {
+                            stopped.fetch_add(1, Ordering::SeqCst);
+                        })
+                        .with_configure(move || {
+                            permissions.fetch_add(1, Ordering::SeqCst);
+                        })
+                    }),
+                    config: ShortcutConfig::new(env.clone()),
+                    env,
+                    handle,
+                    jobs: send.clone(),
+                    held: None,
+                    asked: None,
+                    number: 0,
+                    refused: false,
+                    restored: false,
+                };
+                runtime.state.snap.linux.worker = Some(send.clone());
+                runtime.state.hotkeys = Some(Arc::new(Jobs(send)));
+                Self {
+                    runtime,
+                    worker,
+                    jobs,
+                    desk,
+                    _folder: folder,
+                }
+            }
+
+            /// Until neither has anything left to tell the other.
+            fn settle(&mut self) {
+                for _ in 0..20 {
+                    self.runtime.frame(1.0 / 60.0);
+                    while let Ok(job) = self.jobs.try_recv() {
+                        self.worker.work(job);
+                    }
+                }
+            }
+
+            /// Another chord is in the preferences, and nobody recorded it.
+            fn kept(&mut self, chord: &str) {
+                let chord = chord.to_owned();
+                self.runtime.update(move |app, _| {
+                    let main = app.main_mut().expect("main");
+                    main.keep_preference(SHORTCUT, serde_json::json!(chord));
+                    app.sync_snapshot_shortcut();
+                });
+                self.settle();
+            }
+
+            /// The listener made last says this.
+            fn says(&mut self, said: setup::Shortcut) {
+                let events = self.desk.events.lock().expect("lock").last().cloned();
+                events.expect("a listener")(Event::State(said));
+                self.settle();
+            }
+        }
+
+        fn works() -> setup::Shortcut {
+            setup::Shortcut {
+                registered: true,
+                can_retry: Some(true),
+                ..setup::Shortcut::default()
+            }
+        }
+
+        fn lost() -> setup::Shortcut {
+            setup::Shortcut {
+                can_retry: Some(true),
+                message: Some("No shortcut is assigned.".to_owned()),
+                ..setup::Shortcut::default()
+            }
+        }
+
+        #[test]
+        fn a_shortcut_that_is_lost_can_still_have_its_permissions_opened() {
+            let mut rig = Rig::new();
+            rig.kept("ctrl+alt+s");
+            rig.says(works());
+            assert_eq!(rig.runtime.state.snap.bound, Bound::On);
+
+            // The person clears the keys in the desktop's own settings.
+            rig.says(lost());
+            assert!(matches!(rig.runtime.state.snap.bound, Bound::Failed(_)));
+            let desktop = rig.runtime.state.snap.linux.desktop.as_ref();
+            assert_eq!(
+                desktop.expect("a desktop").shortcut.message.as_deref(),
+                Some("No shortcut is assigned.")
+            );
+            rig.runtime
+                .update(|app, _| app.configure_snapshot_shortcut());
+            rig.settle();
+            assert_eq!(rig.desk.permissions.load(Ordering::SeqCst), 1);
+
+            // And gives them again there.
+            rig.says(works());
+            assert_eq!(rig.runtime.state.snap.bound, Bound::On);
+        }
+
+        #[test]
+        fn a_refusal_nobody_recorded_stops_listening_for_the_keys_before() {
+            let mut rig = Rig::new();
+            rig.kept("ctrl+alt+s");
+            rig.says(works());
+            rig.kept("ctrl+alt+d");
+            rig.says(lost());
+            assert!(matches!(rig.runtime.state.snap.bound, Bound::Failed(_)));
+            // The first, the refused one, and the first again: none is listening.
+            assert_eq!(rig.desk.events.lock().expect("lock").len(), 3);
+            assert_eq!(rig.desk.stopped.load(Ordering::SeqCst), 3);
+        }
 
         #[test]
         fn a_recorded_chord_is_spelled_as_the_desktops_spell_it() {

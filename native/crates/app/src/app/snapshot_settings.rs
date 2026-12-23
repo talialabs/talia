@@ -161,6 +161,12 @@ pub trait Hotkeys: Send + Sync {
     /// Takes `chord` and only then lets go of the one held; a refused one leaves that one. None
     /// lets go. In the order asked.
     fn bind(&self, chord: Option<Shortcut>);
+
+    /// The system refused the shortcut, or took it back, and the page says that none is set: none
+    /// is to be held. One who keeps a refused one so that its permissions can be opened keeps it.
+    fn give_up(&self) {
+        self.bind(None);
+    }
 }
 
 /// How the global shortcut stands.
@@ -318,7 +324,7 @@ impl App {
                     if self.snap.held.take().is_some()
                         && let Some(hotkeys) = &self.hotkeys
                     {
-                        hotkeys.bind(None);
+                        hotkeys.give_up();
                     }
                     // Recording the same chord again tries it again.
                     self.snap.recorder.mark_unregistered();
