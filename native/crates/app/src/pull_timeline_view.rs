@@ -409,10 +409,6 @@ fn one(
     }
 }
 
-fn markdown(look: &Look, key: &str, words: &str) -> El {
-    crate::git_actions::pull::markdown(look, key.to_owned(), words)
-}
-
 #[allow(clippy::too_many_arguments)]
 fn commit(
     look: &Look,

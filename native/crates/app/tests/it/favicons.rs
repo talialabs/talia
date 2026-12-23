@@ -119,17 +119,20 @@ fn a_projects_icon_is_asked_for_drawn_kept_and_renewed() {
         2
     );
 
+    // The scene's conversation has pictures of its own.
+    let before = fetches(&runtime).len();
     answer(
         &mut runtime,
         harbour,
         "/api/assets/a/project-favicon-missing",
     );
-    assert!(fetches(&runtime).is_empty(), "there is no file to get");
+    assert_eq!(fetches(&runtime).len(), before, "there is no file to get");
     answer(&mut runtime, lighthouse, "/api/assets/b/v1-favicon.svg");
-    assert_eq!(
-        fetches(&runtime).last().map(|one| one.1.clone()),
-        Some(Source::Path("/api/assets/b/v1-favicon.svg".to_owned()))
-    );
+    let last = fetches(&runtime).pop();
+    assert!(matches!(
+        last,
+        Some((_, Source::Path(path))) if path == "/api/assets/b/v1-favicon.svg"
+    ));
     deliver(&mut runtime, PICTURE);
     assert!(has(&runtime, "project-icon"));
 
@@ -197,7 +200,8 @@ fn a_file_is_chosen_from_the_projects_images_and_a_refusal_is_said() {
 fn a_public_sites_icon_is_asked_of_the_service_and_a_private_host_is_not() {
     let folder = tempfile::tempdir().expect("a folder");
     let mut runtime = open(folder.path().to_owned(), "light");
-    assert!(fetches(&runtime).is_empty());
+    // The scene's conversation has pictures of its own.
+    let before = fetches(&runtime).len();
     let look = |runtime: &mut Runtime<App>, address: &str| {
         let shown = runtime.state.site_icon(address).is_some();
         tick(runtime);
@@ -205,7 +209,7 @@ fn a_public_sites_icon_is_asked_of_the_service_and_a_private_host_is_not() {
     };
     // Without a service nothing is asked: scenes and tests stay off the internet.
     assert!(!look(&mut runtime, "https://docs.rs/serde"));
-    assert!(fetches(&runtime).is_empty());
+    assert_eq!(fetches(&runtime).len(), before);
 
     runtime.state.ask_site_icons_of("http://127.0.0.1:9/icons");
     for private in [
@@ -215,9 +219,9 @@ fn a_public_sites_icon_is_asked_of_the_service_and_a_private_host_is_not() {
     ] {
         assert!(!look(&mut runtime, private));
     }
-    assert!(fetches(&runtime).is_empty());
+    assert_eq!(fetches(&runtime).len(), before);
     assert!(!look(&mut runtime, "https://example.com:8443/a?b"));
-    let asked = fetches(&runtime);
+    let asked = fetches(&runtime).split_off(before);
     let [(_, Source::Web(address))] = asked.as_slice() else {
         panic!("one picture: {asked:?}");
     };
@@ -231,5 +235,5 @@ fn a_public_sites_icon_is_asked_of_the_service_and_a_private_host_is_not() {
     );
     deliver(&mut runtime, PICTURE);
     assert!(look(&mut runtime, "https://example.com/other"));
-    assert_eq!(fetches(&runtime).len(), 1);
+    assert_eq!(fetches(&runtime).len(), before + 1);
 }
