@@ -109,11 +109,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
             }
             opened
         })
-        .on_submit(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.send(tx);
-            }
-        })
+        .on_submit(|app: &mut App, tx: &mut Tx| sends(app, tx, Main::send))
         .build(&look.field)
         .key(FIELD);
     let notice = main.notice.as_ref().map(|notice| {
@@ -294,6 +290,16 @@ pub(crate) fn paste(app: &mut App, event: &KeyEvent, thread: &str) -> bool {
     true
 }
 
+/// The one way Return and the button send. A new thread's machine is looked at in the same press
+/// (`spread_tick`), not left to the next time something wakes the window (B3-19: after Return
+/// nothing was sent and nothing said until the next press).
+fn sends(app: &mut App, tx: &mut Tx, send: impl FnOnce(&mut Main, &mut Tx)) {
+    if let Some(main) = app.main_mut() {
+        send(main, tx);
+    }
+    app.spread_tick(tx);
+}
+
 /// Return, as the "Send shortcut" says: a new line, or the message sent. True when the field is not
 /// to do its own thing with it, which is to send on Return and break the line on Shift.
 fn enter(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
@@ -321,7 +327,7 @@ fn enter(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Return::Send { .. } if !command && !shift => false,
         Return::Send { queue } => {
-            main.send_as(tx, queue);
+            sends(app, tx, |main, tx| main.send_as(tx, queue));
             true
         }
     }
@@ -462,11 +468,7 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
         None => send,
     };
     if can {
-        send.on_press(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.send(tx);
-            }
-        })
+        send.on_press(|app: &mut App, tx: &mut Tx| sends(app, tx, Main::send))
     } else {
         send
     }

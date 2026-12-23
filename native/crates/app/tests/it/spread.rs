@@ -340,3 +340,58 @@ fn a_machine_is_pinned_from_run_on_by_its_pin_and_by_the_keys_of_the_row() {
     pin_keys(&mut runtime);
     assert!(!pinned(&runtime, "env-tower"));
 }
+
+/// The field's two ways of sending, as a person presses them.
+fn press_to_send(runtime: &mut Runtime<App>, by_return: bool) {
+    runtime.click("message");
+    settle(runtime);
+    if by_return {
+        runtime.key(KeyEvent::from(Key::Enter));
+    } else {
+        runtime.click("send");
+    }
+    settle(runtime);
+}
+
+#[test]
+fn return_and_the_button_say_at_once_that_no_machine_has_room() {
+    for by_return in [true, false] {
+        let mut runtime = scene("spread");
+        poll(&mut runtime);
+        loads(&mut runtime, 0.99, 0.99);
+        type_words(&mut runtime, "ring the bell");
+        press_to_send(&mut runtime, by_return);
+        assert!(
+            said(&runtime)
+                .iter()
+                .any(|one| one.starts_with("Choose a machine to continue")),
+            "by Return {by_return}: {:?}",
+            said(&runtime)
+        );
+        assert_eq!(words(&runtime), "ring the bell");
+    }
+}
+
+#[test]
+fn return_and_the_button_send_a_new_thread_alike() {
+    for by_return in [true, false] {
+        let mut runtime = scene("spread");
+        poll(&mut runtime);
+        loads(&mut runtime, 0.1, 0.9);
+        refs(&mut runtime, "env-desk");
+        type_words(&mut runtime, "light the lamp");
+        let before = asked(&mut runtime, "env-tower", RESOURCES).len();
+        press_to_send(&mut runtime, by_return);
+        let after = asked(&mut runtime, "env-tower", RESOURCES).len();
+        assert_eq!(after, before + 1, "by Return {by_return}");
+        loads(&mut runtime, 0.1, 0.9);
+        no_commands(&mut runtime, "env-desk");
+        let started = asked(&mut runtime, "env-desk", "orchestration.launchThread");
+        assert_eq!(
+            started.len(),
+            1,
+            "by Return {by_return}: {:?}",
+            said(&runtime)
+        );
+    }
+}
