@@ -88,6 +88,7 @@ impl Main {
         self.show_tab_of(id);
         self.act(Action::Open(self.streamed_thread(id)));
         self.watch_setup();
+        self.disarm_pulls();
         self.load_shown_pull();
     }
 }

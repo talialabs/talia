@@ -69,6 +69,12 @@ impl Call {
         Self::read(DISPATCH, payload)
     }
 
+    /// Whether it is sent again after a broken connection.
+    #[must_use]
+    pub fn asks_again(&self) -> bool {
+        self.again
+    }
+
     /// Waits this long for the answer instead of a minute.
     #[must_use]
     pub fn within(mut self, timeout: Duration) -> Self {

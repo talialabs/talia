@@ -112,7 +112,7 @@ fn what_is_written_stays_in_its_tab() {
     assert_eq!(&*main_of(&runtime).draft.text, "");
     // The message field has the keyboard at once.
     assert!(
-        focused(&runtime).ends_with("/message"),
+        focused(&runtime).contains("/message/"),
         "{}",
         focused(&runtime)
     );
@@ -261,10 +261,10 @@ fn the_tabs_are_there_after_a_restart() {
         for thread in ["one", "two", "three"] {
             main.open_in_tab(thread);
         }
-        main.open_thread("two");
-        let last = main.tab_pane().and_then(|pane| pane.tabs.last()).unwrap();
-        let last = last.id.clone();
-        main.close_tab(&last);
+        let pane = main.tab_pane().unwrap();
+        let first = { pane.tabs.iter() }.find(|tab| main.tab_name(tab).title == "First");
+        let first = first.unwrap().id.clone();
+        main.close_tab(&first);
         main.open_thread("two");
     });
     runtime.frame(FRAME);
@@ -278,6 +278,7 @@ fn the_tabs_are_there_after_a_restart() {
     // Also the one that was closed.
     press(&mut runtime, 't', true);
     assert_eq!(tabs(&runtime).len(), before.len() + 1);
+    assert_eq!(main_of(&runtime).thread_id(), Some("one"));
     drop(runtime);
     tokio.block_on(server.kill());
 }
