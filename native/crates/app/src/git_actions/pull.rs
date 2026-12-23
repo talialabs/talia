@@ -5,6 +5,7 @@ use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Markdown, Spinner};
 use talia_native_client::commits::pulls::{self, Check, Detail, PullRef};
 use talia_native_client::pull_branch;
+use talia_native_client::workflows::about;
 
 use crate::app::commits::pulls::{Page, Stack};
 use crate::app::{App, Main};
@@ -134,14 +135,14 @@ pub(crate) fn waiting(look: &Look, words: &str) -> El {
 }
 
 /// The page of the tab that is shown.
-pub fn view(look: &Look, main: &Main) -> El {
+pub fn view(app: &App, look: &Look, main: &Main) -> El {
     let body = match main.pull_page() {
         Some(
             page @ Page {
                 detail: Some(detail),
                 ..
             },
-        ) => loaded(look, main, page, detail),
+        ) => loaded(app, look, main, page, detail),
         Some(Page {
             error: Some(error), ..
         }) => col()
@@ -173,7 +174,7 @@ pub fn view(look: &Look, main: &Main) -> El {
         .child(col().w_full().px(20.0).py(16.0).child(body))
 }
 
-fn loaded(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
+fn loaded(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
     let author = detail
         .author
         .as_ref()
@@ -262,11 +263,31 @@ fn loaded(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
         .children(crate::pull_stack_view::card(look, main, page, detail))
         .child(checks(look, &detail.checks).key("pull-checks"))
         .children(crate::pull_edit_view::people(look, main, detail))
-        .child(description.key("pull-description"))
+        .child(
+            col()
+                .children(runs(app, look, main, detail))
+                .child(description.key("pull-description")),
+        )
         .child(crate::pull_talk_view::conversation(
             look, main, page, detail,
         ))
         .children(crate::pull_talk_view::composer(look, main, detail))
+}
+
+/// The workflow runs about it (`WorkflowRunsAbout`).
+fn runs(app: &App, look: &Look, main: &Main, detail: &Detail) -> Option<El> {
+    let shown = main.shown_pull()?;
+    let number = shown.number;
+    let of = |key: &str| shown.payload[key].as_str();
+    let item = about::pull(
+        of("projectId")?,
+        of("host"),
+        of("repository")?,
+        number,
+        &detail.url,
+    );
+    let runs = crate::workflows_view::about::section(app, main, look, item);
+    Some(col().pb(14.0).child(runs))
 }
 
 /// Says that there are commits a merge or a review does not apply to, and takes them.
