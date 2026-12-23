@@ -9,9 +9,6 @@ use crate::app::places::Suggestions;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 
-/// The field's card, which the list stands over.
-pub const ANCHOR: &str = "composer";
-
 fn sign(sign: Sign) -> &'static Icon {
     match sign {
         Sign::File => &icons::FILE,
@@ -65,7 +62,8 @@ fn state(state: State) -> (&'static str, bool) {
     }
 }
 
-pub fn view(look: &Look, shown: &Suggestions<'_>) -> El {
+/// The list, over the element with the key `over`: the card of the field it is for.
+pub fn view(look: &Look, shown: &Suggestions<'_>, over: String) -> El {
     let mut rows = Vec::new();
     let mut group = None;
     // `#` lists threads at once, but the forge can take seconds: the pull requests' place is held.
@@ -204,7 +202,7 @@ pub fn view(look: &Look, shown: &Suggestions<'_>) -> El {
         .key("suggestions")
         .role("listbox")
         .label(name(shown.kind))
-        .anchored_fit(ANCHOR, rune::Side::Top, rune::Align::Start, 8.0)
+        .anchored_fit(over, rune::Side::Top, rune::Align::Start, 8.0)
         .w(520.0)
         .radius(14.0)
         .fill(look.raised)

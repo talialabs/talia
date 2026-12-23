@@ -121,7 +121,11 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     });
     // The card has the branches' list while it is there.
     let elsewhere = details && main.menu() == Some(Menu::Branch);
+    // The list of `@` stands over this. By a key of the pane: the first of one key in the window is
+    // the left pane's.
+    let over = pane_view::way_back(main, "written");
     let written = col()
+        .key(over.clone())
         .radius(18.0)
         .fill(look.raised)
         .box_shadow(look.raised_shadow)
@@ -215,7 +219,10 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                     main.thread_id()
                         .and_then(|thread| pasted_view::view(look, main, &Place::message(thread))),
                 )
-                .children(main.suggestions().map(|shown| mentions::view(look, &shown)))
+                .children(
+                    main.suggestions()
+                        .map(|shown| mentions::view(look, &shown, over)),
+                )
                 .on_key(choose::key),
         ))
 }
