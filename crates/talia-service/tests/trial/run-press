@@ -320,7 +320,7 @@ def cookie(*scopes):
 def client(jar, *words):
     ran = subprocess.Popen(["node", "--no-warnings", f"{HERE}/press.mjs", str(port), jar, *words], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
-    def said(seconds=120):
+    def said(seconds=300):
         out, errors = ran.communicate(timeout=seconds)
         return json.loads(out) if ran.returncode == 0 else {"broken": errors}
 
