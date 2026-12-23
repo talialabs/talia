@@ -572,6 +572,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("background-stopping", background_scenes::stopping),
     ("code", |app| code_blocks_scenes::code(app, false)),
     ("code-dark", |app| code_blocks_scenes::code(app, true)),
+    ("long-words", |app| {
+        code_blocks_scenes::long_words(app, true)
+    }),
     ("code-unwrapped", |app| {
         code_blocks_scenes::unwrapped(app, true)
     }),

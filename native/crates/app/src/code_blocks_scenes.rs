@@ -38,6 +38,18 @@ pub(crate) fn unwrapped(app: &mut App, dark: bool) {
     }
 }
 
+/// Words with no place to break: a long name, a hash, in a paragraph, a list and code in a line.
+pub(crate) fn long_words(app: &mut App, dark: bool) {
+    let word = "lantern".repeat(60);
+    let hash = "0123456789abcdef".repeat(24);
+    let words = format!("{word}\n\n- {word}\n\nThe hash is `{hash}`.\n");
+    let items = vec![
+        user("ask", "r1", "What is it called?"),
+        answer("answer", "r1", &words),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+}
+
 const TABLE: &str = "The readings of the night:
 
 | Reading | Depth | Signal |
