@@ -3,17 +3,21 @@
 
 use std::collections::{HashMap, HashSet};
 
+use serde::Deserialize;
 use serde_json::Value;
 
 use crate::commits::Status;
 use crate::rewind::{Mark, Scope};
 use crate::shortcuts::page::collate;
+use crate::starts::repositories::inside;
 
 /// How many are listed before it is asked for more.
 pub const VISIBLE: usize = 4;
 
 /// The session may read the server's folders, which the list to add from comes from.
 pub const READ_FOLDERS: &str = "filesystem:read";
+/// The session may have a worktree added to a task folder.
+pub const ADD_WORKTREE: &str = "source-control:write";
 
 /// Why it is listed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -22,6 +26,35 @@ pub enum Origin {
     Pinned,
     #[default]
     Changed,
+    /// The thread's own worktree of it, in its task folder.
+    Worktree,
+}
+
+/// A tracked repository's own worktree inside a thread's task folder.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Worktree {
+    /// The tracked folder's path, as the project keeps it.
+    pub repository_path: String,
+    pub worktree_path: String,
+    pub name: String,
+}
+
+/// The folder a worktree thread of a project with several repositories works in.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskFolder {
+    pub root: String,
+    /// The project folder it was laid out from.
+    pub project_root: String,
+    pub project_is_worktree: bool,
+    pub repositories: Vec<Worktree>,
+}
+
+/// `answer` is that of `workspace.taskFolder`: none for a worktree that is a single checkout.
+#[must_use]
+pub fn task_folder(answer: &Value) -> Option<TaskFolder> {
+    TaskFolder::deserialize(&answer["taskFolder"]).ok()
 }
 
 /// One added by hand. Kept for as long as the app runs, as the web app keeps it for a session.
@@ -103,14 +136,20 @@ pub fn changed(scopes: &[Scope], marks: &[Mark], thread_cwd: Option<&str>) -> Ve
 
 /// What is listed, all of it: the pinned ones in the order they were added, then those the
 /// thread changed (`threadRepositorySections`). `changed` is [`changed`]'s. A thread that
-/// reaches no tracked repository lists no pin.
+/// reaches no tracked repository lists no pin. One with a task folder lists that folder's
+/// worktrees instead, changed or not, and never a pin or a repository outside the folder:
+/// those would be someone else's checkout.
 #[must_use]
 pub fn sections(
     changed: Vec<Repository>,
     pinned: &[Pinned],
     thread_cwd: Option<&str>,
+    task: Option<&TaskFolder>,
     reaches_tracked: bool,
 ) -> Vec<Repository> {
+    if let Some(task) = task {
+        return worktrees(task, changed);
+    }
     let pinned = pinned.iter().filter(|_| reaches_tracked);
     let pinned = pinned.map(|one| Repository {
         path: one.path.clone(),
@@ -121,6 +160,30 @@ pub fn sections(
     let mut seen: HashSet<String> = thread_cwd.into_iter().map(str::to_owned).collect();
     let both = pinned.chain(changed);
     both.filter(|one| seen.insert(one.path.clone())).collect()
+}
+
+/// The changed ones first, then the rest; then what was changed inside the folder that is none
+/// of them, such as a submodule (`taskFolderSections`).
+fn worktrees(task: &TaskFolder, changed: Vec<Repository>) -> Vec<Repository> {
+    let own = |path: &str| {
+        let mut all = task.repositories.iter();
+        all.find(|one| one.repository_path == path)
+    };
+    let first = changed.iter().filter_map(|one| own(&one.path));
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut listed: Vec<Repository> = { first.chain(&task.repositories) }
+        .filter(|one| seen.insert(&one.repository_path))
+        .map(|one| Repository {
+            path: one.repository_path.clone(),
+            name: one.name.clone(),
+            cwd: one.worktree_path.clone(),
+            origin: Origin::Worktree,
+        })
+        .collect();
+    let below = |cwd: &str| cwd == task.root || inside(&task.root, cwd).is_some();
+    listed
+        .extend({ changed.into_iter() }.filter(|one| own(&one.path).is_none() && below(&one.cwd)));
+    listed
 }
 
 /// `answer` is that of `workspace.listFolders`.
@@ -149,6 +212,23 @@ pub fn pinnable(
     { folders.iter() }
         .filter(|one| one.git && thread_cwd != Some(one.path.as_str()))
         .filter(|one| !listed.contains(one.path.as_str()))
+        .map(|one| Pinned {
+            path: one.path.clone(),
+            name: one.name.clone(),
+        })
+        .collect()
+}
+
+/// The tracked Git repositories a task folder has no worktree of yet
+/// (`addableTaskFolderRepositories`).
+#[must_use]
+pub fn addable(folders: &[Folder], task: &TaskFolder) -> Vec<Pinned> {
+    let there = |path: &str| {
+        let mut all = task.repositories.iter();
+        all.any(|one| one.repository_path == path)
+    };
+    { folders.iter() }
+        .filter(|one| one.git && one.path != task.project_root && !there(&one.path))
         .map(|one| Pinned {
             path: one.path.clone(),
             name: one.name.clone(),
@@ -209,6 +289,7 @@ mod tests {
                         cwd: text(one, "cwd"),
                         origin: match one["origin"].as_str() {
                             Some("pinned") => Origin::Pinned,
+                            Some("worktree") => Origin::Worktree,
                             _ => Origin::Changed,
                         },
                     })
@@ -224,10 +305,16 @@ mod tests {
                 })
                 .collect();
             let reaches = case["reachesTracked"].as_bool().expect("whether it does");
-            let made = sections(changed(&scopes, &marks, cwd), &pinned, cwd, reaches);
+            let task = task_folder(case);
+            let made = changed(&scopes, &marks, cwd);
+            let made = sections(made, &pinned, cwd, task.as_ref(), reaches);
             assert_eq!(made, wanted, "{name}");
-            let offered: Vec<Value> = pinnable(&folders(&case["folders"]), &made, cwd)
-                .into_iter()
+            let tracked = folders(&case["folders"]);
+            let offered = match &task {
+                Some(task) => addable(&tracked, task),
+                None => pinnable(&tracked, &made, cwd),
+            };
+            let offered: Vec<Value> = { offered.into_iter() }
                 .map(|one| json!({"repositoryPath": one.path, "name": one.name}))
                 .collect();
             assert_eq!(Value::from(offered), case["pinnable"], "{name}: to add");

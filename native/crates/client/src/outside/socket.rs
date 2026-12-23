@@ -77,6 +77,7 @@ impl Reply {
 }
 
 /// This process is the app that runs.
+#[derive(Debug)]
 pub struct Primary {
     /// Without a socket a second start finds the app running and cannot reach it.
     listener: io::Result<UnixListener>,

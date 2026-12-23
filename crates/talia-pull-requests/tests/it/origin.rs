@@ -26,10 +26,12 @@ use crate::summary::Folders;
 
 const TOKEN: &str = "test-token";
 
-/// Notes its arguments, a line each, and answers from the files beside it.
+/// Notes its arguments, a line each, and answers from the files beside it. They
+/// are written at once: two may run at the same time.
 const ORIGIN: &str = r#"#!/bin/sh
 here=$(dirname "$0")
-{ printf '%s\n' "$@"; echo ----; } >> "$here/ran"
+said=$(printf '%s\n' "$@" ----)
+printf '%s\n' "$said" >> "$here/ran"
 case "$*" in
   "auth token")
     [ -f "$here/signed-out" ] && { echo 'Error: not authenticated' >&2; exit 1; }
