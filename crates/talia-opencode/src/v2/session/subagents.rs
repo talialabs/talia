@@ -1,0 +1,593 @@
+//! The subagents of OpenCode's `subagent` tool. Each is a session of its own,
+//! shown as a thread below the one whose turn called it (`startCall`,
+//! `attachChild`, `settleCall`, `startChildTurn` and `emitSubagent` of
+//! `v2/adapter.ts`). One that runs in the background is not followed past the
+//! turn that launched it yet.
+
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+use talia_model::*;
+use talia_provider::AdapterEvent;
+use talia_rules::subagent_thread_title;
+
+use super::{End, Shared, State, Thread, Turn};
+use crate::session::{Out, child_thread, record};
+
+/// A call by the session it was made in and its id there.
+pub(super) type CallKey = (String, String);
+
+/// What a call keeps of the turn it was made in, which it can outlive.
+struct CallTurn {
+    thread: ThreadId,
+    run: Option<RunId>,
+    root: NodeId,
+    id: ProviderTurnId,
+    provider_thread: ProviderThreadId,
+    app_thread: Box<talia_model::Thread>,
+    model: String,
+    run_ordinal: i64,
+}
+
+/// One `subagent` call (`SubagentCall`).
+pub(super) struct Call {
+    turn: CallTurn,
+    native: String,
+    ordinal: i64,
+    started: Timestamp,
+    prompt: String,
+    title: Option<String>,
+    agent: Option<String>,
+    model: Option<String>,
+    pub background: bool,
+    /// The session that answers it, once OpenCode has said which.
+    child: Option<String>,
+    child_thread: Option<ThreadId>,
+    child_provider_thread: Option<ProviderThreadId>,
+    status: &'static str,
+    result: Option<String>,
+    completed: Option<Timestamp>,
+}
+
+/// What a thread on a subagent's session has besides.
+pub(super) struct Child {
+    /// The call that started or last prompted it.
+    pub call: CallKey,
+    /// The session of the thread at the top.
+    pub root: String,
+    app_thread: Box<talia_model::Thread>,
+    /// How many turns it has had here.
+    turns: i64,
+    /// What it was told, until a turn shows it.
+    pub prompt: Option<String>,
+}
+
+/// `subagentOutput`: what the report of a subagent holds.
+fn output_of(text: &str) -> &str {
+    let inside = || {
+        let rest = text.trim().strip_prefix("<subagent")?;
+        if rest.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_') {
+            return None;
+        }
+        let (_, rest) = rest.split_once('>')?;
+        let rest = rest.strip_suffix("</subagent>")?;
+        let rest = rest.strip_prefix('\n').unwrap_or(rest);
+        Some(rest.strip_suffix('\n').unwrap_or(rest))
+    };
+    inside().unwrap_or(text)
+}
+
+impl State {
+    /// The session of the thread a person answers for when `session` asks
+    /// (`rootOf`).
+    pub(super) fn root_of<'a>(&'a self, session: &'a str) -> &'a str {
+        match self.threads.get(session).and_then(|it| it.child.as_ref()) {
+            Some(child) => &child.root,
+            None => self.owners.get(session).map_or(session, String::as_str),
+        }
+    }
+
+    /// Whether a call above `session` runs in the background.
+    pub(super) fn below_background(&self, session: &str) -> bool {
+        let mut session = session;
+        // No way up is longer than there are calls.
+        for _ in 0..=self.calls.len() {
+            let Some(child) = self.threads.get(session).and_then(|it| it.child.as_ref()) else {
+                break;
+            };
+            if self.calls.get(&child.call).is_some_and(|it| it.background) {
+                return true;
+            }
+            session = &child.call.0;
+        }
+        false
+    }
+
+    /// OpenCode names a subagent's session before the call says it is one.
+    pub(super) fn session_created(&mut self, data: &Value) {
+        let (Some(id), Some(parent)) = (data["sessionID"].as_str(), data["parentID"].as_str())
+        else {
+            return;
+        };
+        if !self.threads.contains_key(parent) && !self.owners.contains_key(parent) {
+            return;
+        }
+        let root = self.root_of(parent).to_owned();
+        self.owners.insert(id.to_owned(), root);
+        self.announced.insert(id.to_owned(), data.clone());
+    }
+
+    /// What a tool event of `session`'s running turn says of a subagent. The
+    /// session returned has no rules of this thread yet.
+    pub(super) fn subagent_event(
+        &mut self,
+        out: &mut Out,
+        session: &str,
+        kind: &str,
+        data: &Value,
+    ) -> Option<String> {
+        let id = data["id"].as_str()?;
+        let key = (session.to_owned(), id.to_owned());
+        if kind == "session.tool.input.started" {
+            if data["name"] == "subagent" {
+                self.start_call(out, key);
+            }
+            return None;
+        }
+        let call = self
+            .calls
+            .get_mut(&key)
+            .filter(|it| it.status == "running")?;
+        let metadata = &data["metadata"];
+        let named = metadata["sessionID"].as_str().filter(|it| !it.is_empty());
+        match kind {
+            "session.tool.called" => {
+                let input = &data["input"];
+                let text = |key: &str| input[key].as_str().map(str::to_owned);
+                if let Some(prompt) = text("prompt") {
+                    call.prompt = prompt;
+                }
+                call.title = text("description").or_else(|| call.title.take());
+                call.agent = text("agent");
+                call.model = text("model").or_else(|| call.model.take());
+                call.background = input["background"] == true;
+                self.emit_call(out, &key);
+            }
+            "session.tool.progress" => return self.attach_child(out, &key, named?),
+            "session.tool.success" => {
+                let written = named.and_then(|child| self.attach_child(out, &key, child));
+                // A background call returns at its launch: a report ends it.
+                if metadata["status"] == "running" {
+                    if let Some(call) = self.calls.get_mut(&key)
+                        && !call.background
+                    {
+                        call.background = true;
+                        self.emit_call(out, &key);
+                    }
+                    return written;
+                }
+                let content = data["content"].as_array().into_iter().flatten();
+                let text = content
+                    .filter(|part| part["type"] == "text")
+                    .filter_map(|part| part["text"].as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                let result = output_of(&text).to_owned();
+                self.settle_call(out, &key, "completed", Some(result));
+                return written;
+            }
+            "session.tool.failed" => {
+                let error = &data["error"];
+                let status = match error["type"].as_str() {
+                    Some("aborted") => "interrupted",
+                    _ => "failed",
+                };
+                let message = error["message"].as_str().map(str::to_owned);
+                self.settle_call(out, &key, status, message);
+            }
+            _ => {}
+        }
+        None
+    }
+
+    fn start_call(&mut self, out: &mut Out, key: CallKey) {
+        let Some(turn) = self.threads.get_mut(&key.0).and_then(|it| it.turn.as_mut()) else {
+            return;
+        };
+        turn.used_subagents = true;
+        let native = format!("{}{}", turn.scope, key.1);
+        let call = Call {
+            ordinal: turn.ordinal(&native),
+            turn: CallTurn {
+                thread: turn.thread.clone(),
+                run: turn.run.clone(),
+                root: turn.root.clone(),
+                id: turn.id.clone(),
+                provider_thread: turn.provider_thread.clone(),
+                app_thread: turn.app_thread.clone(),
+                model: turn.model.clone(),
+                run_ordinal: turn.run_ordinal,
+            },
+            native,
+            started: out.now,
+            prompt: String::new(),
+            title: None,
+            agent: None,
+            model: None,
+            background: false,
+            child: None,
+            child_thread: None,
+            child_provider_thread: None,
+            status: "running",
+            result: None,
+            completed: None,
+        };
+        self.calls.insert(key.clone(), call);
+        self.emit_call(out, &key);
+    }
+
+    /// The thread of a subagent's session, made when a call first names it.
+    fn attach_child(&mut self, out: &mut Out, key: &CallKey, session: &str) -> Option<String> {
+        if self.calls.get(key)?.child.is_some() {
+            return None;
+        }
+        let info = self.announced.remove(session);
+        let driver = out.driver().clone();
+        let instance = self.session.provider_instance_id.clone();
+        let thread_id = derive::subagent_thread(&driver, Some(&instance), session, |_| false);
+        let provider_thread_id = derive::provider_thread(&driver, Some(&instance), session);
+        let root = self.root_of(&key.0).to_owned();
+        let (directory, policy, rules) = {
+            let top = self.threads.get(&root)?;
+            (
+                self.threads.get(&key.0)?.directory.clone(),
+                top.policy.clone(),
+                self.threads.get(session).and_then(|it| it.rules.clone()),
+            )
+        };
+        let call = self.calls.get_mut(key)?;
+        let info = info.as_ref();
+        let named = info.and_then(|info| info["model"].is_object().then(|| info["model"].clone()));
+        if let Some(model) = &named
+            && let (Some(provider), Some(id)) = (model["providerID"].as_str(), model["id"].as_str())
+        {
+            call.model = Some(format!("{provider}/{id}"));
+        }
+        if call.title.is_none() {
+            call.title = info.and_then(|info| info["title"].as_str().map(str::to_owned));
+        }
+        let node = derive::node_from_provider_item(&driver, &call.native);
+        let title = subagent_thread_title(
+            call.turn.app_thread.title.as_str(),
+            call.title.as_deref(),
+            &call.prompt,
+            u64::try_from(call.ordinal).unwrap_or(0),
+        );
+        let model = call
+            .model
+            .clone()
+            .unwrap_or_else(|| call.turn.model.clone());
+        let selection = json!({ "instanceId": instance, "model": model });
+        let app_thread = child_thread(
+            &call.turn.app_thread,
+            &thread_id,
+            &node,
+            &provider_thread_id,
+            &title,
+            selection,
+            out.now,
+        );
+        let provider_thread = record::<ProviderThread>(
+            &driver,
+            json!({
+                "id": provider_thread_id,
+                "driver": driver,
+                "providerInstanceId": instance,
+                "providerSessionId": self.session.id,
+                "appThreadId": thread_id,
+                "ownerNodeId": node,
+                "nativeThreadRef": out.native_ref(session, "strong"),
+                "nativeConversationHeadRef": null,
+                "status": "active",
+                "firstRunOrdinal": null,
+                "lastRunOrdinal": null,
+                "handoffIds": [],
+                "forkedFrom": null,
+                "createdAt": out.now,
+                "updatedAt": out.now,
+            }),
+        );
+        let (app_thread, provider_thread) = match (app_thread, provider_thread) {
+            (Ok(app_thread), Ok(provider_thread)) => (app_thread, provider_thread),
+            (Err(error), _) => {
+                tracing::error!(%error, "dropped a subagent of OpenCode");
+                return None;
+            }
+            (_, Err(error)) => {
+                tracing::error!(%error, "dropped a subagent of OpenCode");
+                return None;
+            }
+        };
+        call.child = Some(session.to_owned());
+        call.child_thread = Some(thread_id);
+        call.child_provider_thread = Some(provider_thread_id);
+        let prompt = Some(call.prompt.clone());
+        let agent = info.and_then(|info| info["agent"].as_str().map(str::to_owned));
+        let agent = agent.or_else(|| call.agent.clone());
+        let allowed = info.and_then(|info| info["permissions"].as_array().cloned());
+        let turns = self
+            .threads
+            .get(session)
+            .and_then(|it| Some(it.child.as_ref()?.turns))
+            .unwrap_or(0);
+        let child = Child {
+            call: key.clone(),
+            root: root.clone(),
+            app_thread: Box::new(app_thread.clone()),
+            turns,
+            prompt,
+        };
+        let thread = self.threads.entry(session.to_owned()).or_insert_with(|| {
+            Thread::new(provider_thread.clone(), directory.clone(), policy.clone())
+        });
+        thread.record = provider_thread;
+        thread.directory = directory;
+        thread.policy = policy;
+        thread.model = named.or_else(|| thread.model.take());
+        if let Some(agent) = agent {
+            thread.agent = agent;
+        }
+        thread.rules = allowed.or(rules);
+        thread.child = Some(child);
+        thread.session_scoped = false;
+        self.owners.insert(session.to_owned(), root);
+        out.push(AdapterEvent::AppThreadCreated {
+            thread: Box::new(app_thread),
+            create_only: false,
+        });
+        self.thread(out, session, json!({}));
+        self.emit_call(out, key);
+        info.is_none().then(|| session.to_owned())
+    }
+
+    /// `settleCall`
+    pub(super) fn settle_call(
+        &mut self,
+        out: &mut Out,
+        key: &CallKey,
+        status: &'static str,
+        result: Option<String>,
+    ) {
+        let Some(call) = self.calls.get_mut(key).filter(|it| it.status == "running") else {
+            return;
+        };
+        call.status = status;
+        call.completed = Some(out.now);
+        if result.is_some() {
+            call.result = result;
+        }
+        if let Some(child) = call.child.clone() {
+            let nested: Vec<CallKey> = self
+                .calls
+                .iter()
+                .filter(|(key, call)| {
+                    key.0 == child
+                        && call.status == "running"
+                        && (!call.background || status == "failed")
+                })
+                .map(|(key, _)| key.clone())
+                .collect();
+            for nested in nested {
+                let status = match status {
+                    "completed" => "interrupted",
+                    status => status,
+                };
+                self.settle_call(out, &nested, status, None);
+            }
+            if status != "completed" {
+                self.finish(out, &child, End::Interrupted);
+            }
+            let patch = json!({ "status": "idle", "updatedAt": out.now });
+            self.thread(out, &child, patch);
+        }
+        self.emit_call(out, key);
+    }
+
+    /// The calls a turn leaves running end with it, but for those that go on in
+    /// the background.
+    pub(super) fn settle_calls_of(
+        &mut self,
+        out: &mut Out,
+        session: &str,
+        turn: &ProviderTurnId,
+        status: &'static str,
+    ) {
+        let made: Vec<CallKey> = self
+            .calls
+            .iter()
+            .filter(|(key, call)| {
+                key.0 == session
+                    && call.turn.id == *turn
+                    && call.status == "running"
+                    && (!call.background || status == "failed")
+            })
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in made {
+            self.settle_call(out, &key, status, None);
+        }
+    }
+
+    /// A turn of a subagent's session ended: its calls own its settlement.
+    pub(super) fn child_turn_ended(&mut self, out: &mut Out, session: &str, end: &End) {
+        let Some(child) = self.threads.get(session).and_then(|it| it.child.as_ref()) else {
+            return;
+        };
+        let call = child.call.clone();
+        let foreground = self.calls.get(&call).is_some_and(|it| !it.background);
+        if foreground && !matches!(end, End::Completed) {
+            self.settle_call(out, &call, end.status(), None);
+        }
+        // A failed subagent sends no report.
+        if let End::Failed(failure) = end {
+            let attached: Vec<CallKey> = self
+                .calls
+                .iter()
+                .filter(|(_, call)| {
+                    call.child.as_deref() == Some(session) && call.status == "running"
+                })
+                .map(|(key, _)| key.clone())
+                .collect();
+            for key in attached {
+                self.settle_call(out, &key, "failed", Some(failure.message.to_string()));
+            }
+        }
+    }
+
+    /// `emitSubagent`: the call's node and row in the thread it was made in,
+    /// and the subagent itself.
+    fn emit_call(&self, out: &mut Out, key: &CallKey) {
+        let Some(call) = self.calls.get(key) else {
+            return;
+        };
+        let driver = out.driver().clone();
+        let node = derive::node_from_provider_item(&driver, &call.native);
+        let native = out.native_ref(&call.native, "strong");
+        let turn = &call.turn;
+        let completed = call.completed;
+        out.node(json!({
+            "id": node,
+            "threadId": turn.thread,
+            "runId": turn.run,
+            "parentNodeId": turn.root,
+            "rootNodeId": turn.root,
+            "kind": "subagent",
+            "status": call.status,
+            "countsForRun": false,
+            "providerThreadId": call.child_provider_thread.as_ref().unwrap_or(&turn.provider_thread),
+            "providerTurnId": turn.id,
+            "nativeItemRef": native,
+            "runtimeRequestId": null,
+            "checkpointScopeId": null,
+            "startedAt": call.started,
+            "completedAt": completed,
+        }));
+        let subagent = record::<talia_model::Subagent>(
+            &driver,
+            json!({
+                "id": node,
+                "threadId": turn.thread,
+                "runId": turn.run,
+                "parentNodeId": turn.root,
+                "origin": "provider_native",
+                "createdBy": "agent",
+                "driver": driver,
+                "providerInstanceId": self.session.provider_instance_id,
+                "providerThreadId": call.child_provider_thread,
+                "childThreadId": call.child_thread,
+                "nativeTaskRef": native,
+                "prompt": call.prompt,
+                "title": call.title,
+                "model": call.model,
+                "status": call.status,
+                "result": call.result,
+                "startedAt": call.started,
+                "completedAt": completed,
+                "updatedAt": out.now,
+            }),
+        );
+        match subagent {
+            Ok(subagent) => out.push(AdapterEvent::SubagentUpdated {
+                subagent: Box::new(subagent),
+                session_scoped: false,
+            }),
+            Err(error) => tracing::error!(%error, "dropped a subagent of OpenCode"),
+        }
+        out.item(json!({
+            "id": derive::turn_item_from_provider_item(&driver, &call.native),
+            "threadId": turn.thread,
+            "runId": turn.run,
+            "nodeId": node,
+            "providerThreadId": turn.provider_thread,
+            "providerTurnId": turn.id,
+            "nativeItemRef": native,
+            "parentItemId": null,
+            "ordinal": call.ordinal,
+            "status": call.status,
+            "title": call.title,
+            "startedAt": call.started,
+            "completedAt": completed,
+            "updatedAt": out.now,
+            "type": "subagent",
+            "subagentId": node,
+            "origin": "provider_native",
+            "driver": driver,
+            "providerInstanceId": self.session.provider_instance_id,
+            "childThreadId": call.child_thread,
+            "prompt": call.prompt,
+            "result": call.result,
+        }));
+    }
+}
+
+impl Shared {
+    /// A subagent's session began to run: its turn (`startChildTurn`).
+    pub(super) fn start_child_turn(&self, state: &mut State, out: &mut Out, session: &str) {
+        let Some(thread) = state.threads.get_mut(session) else {
+            return;
+        };
+        if thread.turn.is_some() {
+            return;
+        }
+        let Some(child) = thread.child.as_mut() else {
+            return;
+        };
+        let Some(call) = state.calls.get(&child.call) else {
+            return;
+        };
+        child.turns += 1;
+        let driver = out.driver().clone();
+        let native = format!("{session}:turn:{}", child.turns);
+        let root = derive::node_from_provider_item(&driver, &format!("{native}:root"));
+        let id = derive::provider_turn(&driver, &native);
+        let asked = out.native_ref(&native, "weak");
+        let record = json!({
+            "id": id,
+            "providerThreadId": thread.record.id,
+            "nodeId": root,
+            "runAttemptId": null,
+            "nativeTurnRef": asked,
+            "ordinal": child.turns,
+            "status": "running",
+            "startedAt": out.now,
+            "completedAt": null,
+        });
+        let Value::Object(record) = record else {
+            return;
+        };
+        let model = child.app_thread.model_selection.model.to_string();
+        let window = self.listed_window(&thread.directory, &model);
+        let mut turn = Turn::new(
+            child.app_thread.id.clone(),
+            None,
+            root.clone(),
+            call.turn.run_ordinal,
+            thread.record.id.clone(),
+            id.clone(),
+            record.clone(),
+            window,
+            child.turns,
+            Arc::clone(&self.instance.host.mcp),
+            child.app_thread.clone(),
+            model,
+        );
+        turn.scope = format!("{session}:");
+        out.node(turn.root_turn(&asked, "running", None));
+        turn.send(out, record);
+        thread.session_scoped = false;
+        if let Some(prompt) = child.prompt.take().filter(|it| !it.is_empty()) {
+            turn.prompt(out, &format!("{native}:prompt"), &prompt, &call.turn.thread);
+        }
+        thread.turn = Some(turn);
+    }
+}

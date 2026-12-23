@@ -5,7 +5,8 @@
 // `$PARITY_SANDBOX/opencode2.log`, and sessions outlast a restart. The words of
 // a prompt say what the turn does: RUN a command, ASK a question, HOLD until
 // stopped, FAIL; SCRIPT shows the user a message and a page from inside a Code
-// Mode script, over T3's own tools; anything else is answered.
+// Mode script, over T3's own tools; DELEGATE has a subagent do the work, which
+// asks before it runs a command; anything else is answered.
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
@@ -254,11 +255,65 @@ async function turn(sessionID, inboxID, words) {
     await end();
     return;
   }
+  if (words.includes("DELEGATE")) {
+    const id = `call_parity${messages}`;
+    const input = { description: "Look around", prompt: "Look around the project.", agent: "general" };
+    step("session.tool.input.started", { id, name: "subagent" });
+    step("session.tool.input.ended", { id, text: JSON.stringify(input) });
+    step("session.tool.called", { id, input, executed: false });
+    const childID = await delegate(sessionID, (metadata) => step("session.tool.progress", { id, metadata }));
+    const report = `<subagent sessionID="${childID}">\nA project with a README.\n</subagent>`;
+    step("session.tool.success", { id, content: [{ type: "text", text: report }], metadata: { sessionID: childID, status: "completed" }, executed: false }, 2);
+    await text(["Delegated."]);
+    await end();
+    return;
+  }
   step("session.reasoning.started", { ordinal: 0 });
   step("session.reasoning.delta", { ordinal: 0, delta: "Thinking about it." });
   step("session.reasoning.ended", { ordinal: 0, text: "Thinking about it." });
   await text(["Hello ", "from OpenCode 2."]);
   await end();
+}
+
+/** A subagent of `parent`: a session of its own, which asks before it lists. */
+async function delegate(parent, progress) {
+  const session = sessions[parent];
+  const childID = `ses_parity_child${messages}`;
+  const about = { title: "Look around (@general subagent)", agent: "general", model: session.model, location: session.location };
+  sessions[childID] = { id: childID, parentID: parent, ...about };
+  save();
+  tell(childID, "session.created", { projectID: "global", parentID: parent, slug: "child", version: VERSION, ...about });
+  await delay(30);
+  progress({ sessionID: childID });
+  await delay(30);
+  const assistantMessageID = `msg_parity_child${messages}`;
+  const say = (type, data, version) => tell(childID, type, { assistantMessageID, ...data }, version);
+  tell(childID, "session.execution.started", {});
+  say("session.step.started", { agent: "general", model: session.model, started: Date.now() });
+  const id = `call_parity_child${messages}`;
+  const input = { command: "ls" };
+  say("session.tool.input.started", { id, name: "shell" });
+  say("session.tool.input.ended", { id, text: JSON.stringify(input) });
+  say("session.tool.called", { id, input, executed: false });
+  const request = `per_parity_child${messages}`;
+  tell(childID, "permission.asked", {
+    id: request,
+    action: "shell",
+    resources: [input.command],
+    save: ["ls *"],
+    source: { type: "tool", messageID: assistantMessageID, id },
+  });
+  await asked(request);
+  await delay(30);
+  say("session.tool.success", { id, content: [{ type: "text", text: "README.md\n" }], metadata: { exit: 0 }, executed: false }, 2);
+  say("session.text.started", { ordinal: 0 });
+  say("session.text.delta", { ordinal: 0, delta: "A project with a README." });
+  say("session.text.ended", { ordinal: 0, text: "A project with a README." });
+  say("session.step.ended", { finish: "stop", cost: 0, tokens: { input: 300, output: 8, reasoning: 0, cache: { read: 0, write: 0 } } });
+  await delay(20);
+  tell(childID, "session.execution.succeeded", {});
+  await delay(30);
+  return childID;
 }
 
 /** T3's own server, as added for a folder: its name and how to reach it. */
