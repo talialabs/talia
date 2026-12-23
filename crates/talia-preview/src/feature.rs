@@ -192,6 +192,7 @@ impl Feature for PreviewFeature {
             }),
         );
         let live = LivePages::new(services.clone(), renderer.clone());
+        let running = live.clone();
         app.http(
             Method::GET,
             LIVE_PATH,
@@ -270,9 +271,11 @@ impl Feature for PreviewFeature {
         app.on_stop(move || {
             let services = stopped.clone();
             let renderer = Arc::clone(&renderer);
+            let running = running.clone();
             async move {
                 let services = services.get();
                 services.stopping.cancel();
+                running.ended().await;
                 renderer.ended().await;
                 services.browser.shutdown().await;
                 Ok(())

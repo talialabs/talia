@@ -38,6 +38,7 @@ use serde_json::{Value, json};
 use talia_auth::TicketUse;
 use talia_prims::timeout;
 use tokio::sync::Semaphore;
+use tokio_util::sync::CancellationToken;
 
 use super::page::{self, Page, PageError};
 use super::picture_route::{Unread, WIDTHS, Wanted, read, wanted};
@@ -77,11 +78,17 @@ const QUALITY: u32 = 80;
 /// How long the page has to take one thing a person did.
 const ANSWER: Duration = Duration::from_secs(5);
 const SENDING: Duration = Duration::from_secs(10);
+/// How long after a release or Enter the page may say that a link was pressed; once for each.
+const PRESSED: Duration = Duration::from_secs(1);
+/// What a viewer says before the page is there is kept, up to so many messages.
+const MOST_EARLY: usize = 16;
 /// What a page may make the viewer hold.
 const MOST_LINK: usize = 4096;
 const MOST_COPIED: u32 = 100_000;
 const GONE: u16 = 4404;
 const OVER: u16 = 4500;
+/// How long a stopping server waits for the pages to end.
+const ENDING: Duration = Duration::from_secs(10);
 
 /// The route's state.
 #[derive(Clone)]
@@ -134,14 +141,10 @@ impl LivePages {
         };
         upgrade.on_upgrade(move |socket| async move {
             let services = self.services.get();
-            let stopping = services.stopping.clone();
+            let quit = Quit(services.stopping.clone(), connection.ended.clone());
             let mut socket = socket;
-            let ran = self.run(services, &mut socket, asked);
-            let end = tokio::select! {
-                end = ran => end,
-                () = stopping.cancelled() => End::Closed,
-                () = connection.ended.cancelled() => End::Closed,
-            };
+            // Not dropped from outside: it ends its browser itself before it returns.
+            let end = self.run(services, &mut socket, asked, &quit).await;
             let (code, reason) = match end {
                 End::Closed => (1000, String::new()),
                 End::Gone => (GONE, String::new()),
@@ -165,13 +168,23 @@ impl LivePages {
         })
     }
 
-    /// The browser lives as long as this call: dropping it kills the browser.
+    /// Waits, but not for long, until the pages that run have ended, which they do once the
+    /// server is stopping.
+    pub async fn ended(&self) {
+        let places = u32::try_from(SESSIONS).unwrap_or(u32::MAX);
+        let all = self.sessions.acquire_many(places);
+        let _ = tokio::time::timeout(ENDING, all).await;
+    }
+
+    /// The browser lives as long as this call, which ends it before it returns.
     async fn run(
         &self,
         services: &Services,
         socket: &mut WebSocket,
         (wanted, height, app): (Wanted, u32, bool),
+        quit: &Quit,
     ) -> End {
+        let begun = services.clock.monotonic();
         let Ok(_place) = self.sessions.try_acquire() else {
             return End::Over("This server is busy with other pages somebody looks at.".to_owned());
         };
@@ -196,34 +209,50 @@ impl LivePages {
             html.push_str(hex);
             html.push_str("!important}</style>");
         }
-        let drawing = match self.renderer.start(&executable).await {
+        // Everything from here to the loop is waited for only as long as somebody listens.
+        let mut early = Vec::new();
+        let started = tokio::select! {
+            started = self.renderer.start(&executable) => started,
+            () = gone(socket, quit, &mut early) => return End::Closed,
+        };
+        let drawing = match started {
             Ok(drawing) => drawing,
             Err(failure) => return End::Over(failure.to_string()),
         };
         let size = (wanted.width, height, wanted.scale, wanted.light);
-        let opened = timeout(&*services.clock, super::CAPTURE_LIMIT, async {
-            open(&drawing, &html, size, secret.as_deref()).await
-        });
-        let end = match opened.await {
-            Some(Ok(page)) => {
+        let opened = tokio::select! {
+            opened = timeout(&*services.clock, super::CAPTURE_LIMIT, async {
+                let mut page = open(&drawing, &html, size, secret.as_deref()).await?;
+                let first = first_picture(&mut page).await?;
+                Ok::<_, PageError>((page, first))
+            }) => Some(opened),
+            () = gone(socket, quit, &mut early) => None,
+        };
+        let end = match opened {
+            None => End::Closed,
+            Some(Some(Ok((page, first)))) => {
                 drop(html);
                 let mut viewer = Viewer {
                     services,
                     socket,
+                    quit,
                     page,
                     size,
                     secret,
                     said: (Duration::ZERO, 0, 0),
-                    pending: None,
+                    pending: first,
                     unanswered: false,
                     last: Vec::new(),
                     to_ack: None,
                     select_press: None,
                     select_menu: None,
+                    pressed: None,
                 };
-                viewer.watch().await
+                let left = LONGEST.saturating_sub(services.clock.monotonic().saturating_sub(begun));
+                let watched = timeout(&*services.clock, left, viewer.watch(begun, early));
+                watched.await.unwrap_or_else(after_a_while)
             }
-            _ => End::Over("The page could not be opened.".to_owned()),
+            Some(_) => End::Over("The page could not be opened.".to_owned()),
         };
         drawing.finish().await;
         end
@@ -259,6 +288,54 @@ async fn open(
     Ok(shown)
 }
 
+/// The server is stopping, or whoever looks may not any more.
+struct Quit(CancellationToken, CancellationToken);
+
+impl Quit {
+    async fn asked(&self) {
+        tokio::select! {
+            () = self.0.cancelled() => {}
+            () = self.1.cancelled() => {}
+        }
+    }
+}
+
+/// Returns once nobody is there to run a page for. What the viewer says meanwhile is kept.
+async fn gone(socket: &mut WebSocket, quit: &Quit, early: &mut Vec<String>) {
+    loop {
+        tokio::select! {
+            message = socket.recv() => match message {
+                Some(Ok(Message::Text(text))) => {
+                    if early.len() < MOST_EARLY {
+                        early.push(text.as_str().to_owned());
+                    }
+                }
+                Some(Ok(Message::Close(_)) | Err(_)) | None => return,
+                Some(Ok(_)) => {}
+            },
+            () = quit.asked() => return,
+        }
+    }
+}
+
+/// The first picture, since an idle page paints none for a new screencast, and the screencast.
+async fn first_picture(page: &mut Page) -> Result<Option<Vec<u8>>, PageError> {
+    let shot = json!({ "format": "jpeg", "quality": QUALITY });
+    let shot = page.call("Page.captureScreenshot", shot).await?;
+    Ok(shot["data"]
+        .as_str()
+        .and_then(|data| STANDARD.decode(data).ok()))
+}
+
+/// Whether there was a press within [`PRESSED`] before `now`; it counts once.
+fn used_up(pressed: &mut Option<Duration>, now: Duration) -> bool {
+    (pressed.take()).is_some_and(|at| now.saturating_sub(at) <= PRESSED)
+}
+
+fn after_a_while() -> End {
+    End::Over("The page was closed after a while.".to_owned())
+}
+
 enum End {
     /// The viewer left, or the server is stopping.
     Closed,
@@ -279,6 +356,7 @@ async fn say(services: &Services, socket: &mut WebSocket, value: &Value) -> bool
 struct Viewer<'a> {
     services: &'a Services,
     socket: &'a mut WebSocket,
+    quit: &'a Quit,
     page: Page,
     size: Size,
     /// For an app: what its host's messages begin with.
@@ -294,35 +372,52 @@ struct Viewer<'a> {
     select_press: Option<String>,
     /// The id of the menu offered and the list it is of.
     select_menu: Option<(String, String)>,
+    /// When the last release or Enter was, until a link came of it.
+    pressed: Option<Duration>,
 }
 
 impl Viewer<'_> {
-    async fn watch(&mut self) -> End {
+    /// Sends while still hearing the page, so that what it says does not pile up behind a viewer
+    /// that listens slowly. False when the viewer cannot be told.
+    async fn send(&mut self, message: Message) -> bool {
+        let clock = Arc::clone(&self.services.clock);
+        let sending = self.socket.send(message);
+        let limit = clock.sleep(SENDING);
+        tokio::pin!(sending, limit);
+        let quit = self.quit.asked();
+        tokio::pin!(quit);
+        loop {
+            tokio::select! {
+                sent = &mut sending => return sent.is_ok(),
+                () = &mut limit => return false,
+                () = &mut quit => return false,
+                alive = self.page.attend() => if !alive {
+                    return false;
+                },
+            }
+        }
+    }
+
+    async fn say(&mut self, value: &Value) -> bool {
+        self.send(Message::text(talia_json::stringify(value))).await
+    }
+
+    async fn watch(&mut self, begun: Duration, early: Vec<String>) -> End {
         let (width, height, _, _) = self.size;
         let shown = json!({ "type": "viewport", "width": width, "height": height });
-        if !say(self.services, self.socket, &shown).await {
+        if !self.say(&shown).await {
             return End::Closed;
-        }
-        // An idle page does not paint for a new screencast.
-        let first = self
-            .page
-            .call(
-                "Page.captureScreenshot",
-                json!({ "format": "jpeg", "quality": QUALITY }),
-            )
-            .await;
-        if let Some(data) = first
-            .ok()
-            .and_then(|shot| STANDARD.decode(shot["data"].as_str()?).ok())
-        {
-            self.pending = Some(data);
         }
         if self.cast().await.is_err() {
             return End::Over("The page could not be shown.".to_owned());
         }
         let clock = Arc::clone(&self.services.clock);
-        let begun = clock.monotonic();
-        let mut touched = begun;
+        let mut touched = clock.monotonic();
+        for text in early {
+            if let Some(end) = self.take(&text).await {
+                return end;
+            }
+        }
         loop {
             if let Some(end) = self.heard().await {
                 return end;
@@ -332,7 +427,7 @@ impl Viewer<'_> {
             }
             let now = clock.monotonic();
             if now.saturating_sub(touched) >= IDLE || now.saturating_sub(begun) >= LONGEST {
-                return End::Over("The page was closed after a while.".to_owned());
+                return after_a_while();
             }
             let end = (touched + IDLE).min(begun + LONGEST);
             let due = self.to_ack.map_or(end, |(_, at)| at.min(end));
@@ -343,24 +438,14 @@ impl Viewer<'_> {
                         Some(Ok(Message::Close(_)) | Err(_)) | None => return End::Closed,
                         Some(Ok(_)) => continue,
                     };
-                    let Ok(message) = serde_json::from_str::<Value>(&text) else {
-                        continue;
-                    };
-                    if message["type"] == "ack" {
-                        self.unanswered = false;
-                        continue;
+                    if !text.contains("\"type\":\"ack\"") {
+                        touched = clock.monotonic();
                     }
-                    touched = clock.monotonic();
-                    let input = self.input(&message);
-                    match timeout(&*clock, ANSWER, input).await {
-                        Some(Ok(())) => {}
-                        Some(Err(PageError::Gone)) => {
-                            return End::Over("The browser stopped.".to_owned());
-                        }
-                        Some(Err(_)) => {}
-                        None => return End::Over("The page stopped answering.".to_owned()),
+                    if let Some(end) = self.take(&text).await {
+                        return end;
                     }
                 }
+                () = self.quit.asked() => return End::Closed,
                 alive = self.page.attend() => if !alive {
                     return End::Over("The browser stopped.".to_owned());
                 },
@@ -435,9 +520,18 @@ impl Viewer<'_> {
         Ok(data.map(|data| json!({ "type": "app", "data": data })))
     }
 
+    /// Whether a release or Enter was just now, which is then used up. What the page says of its
+    /// own presses is no proof of one: it can make a click that looks like a person's.
+    fn was_pressed(&mut self) -> bool {
+        used_up(&mut self.pressed, self.services.clock.monotonic())
+    }
+
     /// Takes what the page and the browser said. An end when that was too much, or the viewer
     /// cannot be told.
     async fn heard(&mut self) -> Option<End> {
+        if self.page.dropped().as_deref() == Some(APP_BINDING) {
+            return Some(End::Over("The app sends too much.".to_owned()));
+        }
         for Event { method, params } in self.page.said_to_viewer() {
             match method.as_str() {
                 "Page.screencastFrame" => {
@@ -456,7 +550,10 @@ impl Viewer<'_> {
                     let Some(said) = params["payload"].as_str().and_then(from_page) else {
                         continue;
                     };
-                    if !say(self.services, self.socket, &said).await {
+                    if said["type"] == "link" && !self.was_pressed() {
+                        continue;
+                    }
+                    if !self.say(&said).await {
                         return Some(End::Closed);
                     }
                 }
@@ -464,7 +561,7 @@ impl Viewer<'_> {
                     let payload = params["payload"].as_str().unwrap_or_default();
                     match self.posted(payload) {
                         Ok(Some(said)) => {
-                            if !say(self.services, self.socket, &said).await {
+                            if !self.say(&said).await {
                                 return Some(End::Closed);
                             }
                         }
@@ -478,6 +575,24 @@ impl Viewer<'_> {
         None
     }
 
+    /// One thing the viewer said.
+    async fn take(&mut self, text: &str) -> Option<End> {
+        let Ok(message) = serde_json::from_str::<Value>(text) else {
+            return None;
+        };
+        if message["type"] == "ack" {
+            self.unanswered = false;
+            return None;
+        }
+        let clock = Arc::clone(&self.services.clock);
+        let input = self.input(&message);
+        match timeout(&*clock, ANSWER, input).await {
+            Some(Err(PageError::Gone)) => Some(End::Over("The browser stopped.".to_owned())),
+            Some(_) => None,
+            None => Some(End::Over("The page stopped answering.".to_owned())),
+        }
+    }
+
     async fn flush(&mut self) -> bool {
         if self.unanswered {
             return true;
@@ -487,11 +602,7 @@ impl Viewer<'_> {
         };
         self.last.clone_from(&data);
         self.unanswered = true;
-        let sending = self.socket.send(Message::Binary(Bytes::from(data)));
-        matches!(
-            timeout(&*self.services.clock, SENDING, sending).await,
-            Some(Ok(()))
-        )
+        self.send(Message::Binary(Bytes::from(data))).await
     }
 
     async fn input(&mut self, message: &Value) -> Result<(), PageError> {
@@ -573,6 +684,9 @@ impl Viewer<'_> {
             "clickCount": number(&message["clickCount"], clicks),
             "modifiers": modifiers(message),
         });
+        if action == "up" && left {
+            self.pressed = Some(self.services.clock.monotonic());
+        }
         let sent = self.page.call("Input.dispatchMouseEvent", event).await;
         if let Some(object) = guarded {
             let stop = json!({
@@ -671,9 +785,14 @@ impl Viewer<'_> {
             let read = json!({ "expression": read, "returnByValue": true });
             let copied = self.page.call("Runtime.evaluate", read).await?;
             if let Some(text) = copied["result"]["value"].as_str().filter(|t| !t.is_empty()) {
+                // The page's script answered, so its own cut is not taken for one.
+                let text: String = text.chars().take(MOST_COPIED as usize).collect();
                 let said = json!({ "type": "clipboard", "text": text });
-                say(self.services, self.socket, &said).await;
+                self.say(&said).await;
             }
+        }
+        if message["key"] == "Enter" {
+            self.pressed = Some(self.services.clock.monotonic());
         }
         self.page.call("Input.dispatchKeyEvent", down).await?;
         Ok(())
@@ -707,6 +826,18 @@ mod tests {
     use super::*;
 
     const UUID: &str = "0f8fad5b-d9cb-469f-a165-70867728950e";
+
+    #[test]
+    fn a_link_is_passed_once_for_a_press_and_soon_after_it() {
+        let at = Duration::from_secs(100);
+        assert!(!used_up(&mut None, at));
+        let mut pressed = Some(at);
+        assert!(used_up(&mut pressed, at + PRESSED));
+        assert!(!used_up(&mut pressed, at + PRESSED), "a second one");
+        let mut pressed = Some(at);
+        let late = at + PRESSED + Duration::from_millis(1);
+        assert!(!used_up(&mut pressed, late), "minutes later");
+    }
 
     #[test]
     fn the_height_is_named_and_brought_into_the_limits() {

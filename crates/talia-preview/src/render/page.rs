@@ -216,6 +216,10 @@ impl Console {
     }
 }
 
+/// How many messages of a page's wait for a viewer, and how large together.
+const MOST_WAITING: usize = 64;
+const MOST_WAITING_BYTES: usize = 8 << 20;
+
 pub(super) struct Page {
     connection: Connection,
     target: String,
@@ -228,6 +232,7 @@ pub(super) struct Page {
     console: Console,
     /// Somebody looks at this page as it runs: what it says to them is kept here.
     live: Option<Vec<Event>>,
+    dropped: Option<String>,
 }
 
 impl Page {
@@ -257,6 +262,7 @@ impl Page {
             loaded: false,
             console: Console::default(),
             live: None,
+            dropped: None,
         };
         page.call("Page.enable", json!({})).await?;
         page.call("Runtime.enable", json!({})).await?;
@@ -362,17 +368,47 @@ impl Page {
                         .send(&self.session, "Page.handleJavaScriptDialog", no),
                 );
             }
-            "Page.screencastFrame" | "Runtime.bindingCalled" => {
-                if let Some(live) = &mut self.live {
-                    live.push(Event {
-                        method: event.method.clone(),
-                        params: event.params.clone(),
-                    });
-                }
-            }
+            "Page.screencastFrame" | "Runtime.bindingCalled" => self.keep_for_viewer(event),
             method if self.live.is_none() => self.console.hear(method, &event.params),
             _ => {}
         }
+    }
+
+    /// What waits for a viewer is little, however fast the page speaks and however slowly the
+    /// viewer listens: the newest picture, and so many words.
+    fn keep_for_viewer(&mut self, event: &Event) {
+        let Some(live) = &mut self.live else {
+            return;
+        };
+        if event.method == "Page.screencastFrame" {
+            if let Some(at) = live.iter().position(|one| one.method == event.method) {
+                // The browser waits for each picture to be answered, also one nobody sees.
+                let old = live.remove(at);
+                let answered = json!({ "sessionId": old.params["sessionId"] });
+                drop(
+                    self.connection
+                        .send(&self.session, "Page.screencastFrameAck", answered),
+                );
+            }
+        } else {
+            let size = |one: &Event| one.params["payload"].as_str().map_or(0, str::len);
+            let words = || live.iter().filter(|one| one.method == event.method);
+            if words().count() >= MOST_WAITING
+                || words().map(size).sum::<usize>() + size(event) > MOST_WAITING_BYTES
+            {
+                self.dropped = event.params["name"].as_str().map(str::to_owned);
+                return;
+            }
+        }
+        live.push(Event {
+            method: event.method.clone(),
+            params: event.params.clone(),
+        });
+    }
+
+    /// The function of a message that was let fall because too many waited.
+    pub fn dropped(&mut self) -> Option<String> {
+        self.dropped.take()
     }
 
     /// Before the page is loaded: somebody is going to look at it as it runs. `script` runs
@@ -380,6 +416,9 @@ impl Page {
     pub async fn watched(&mut self, script: &str, tell: &str) -> Result<(), PageError> {
         const WORLD: &str = "talia-live";
         self.live = Some(Vec::new());
+        // The console is read for agents; here a page that writes much to it would only fill
+        // memory. A function of the page's is heard without.
+        self.call("Log.disable", json!({})).await?;
         self.call(
             "Runtime.addBinding",
             json!({ "name": tell, "executionContextName": WORLD }),

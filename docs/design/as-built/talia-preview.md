@@ -253,6 +253,10 @@ throwaway browser and proxy. Needs `orchestration:read`. The protocol is the pre
 - 3 pages at once for everybody, a viewport of 4000 pixels at most, 5 minutes without input, 30
   minutes in all, 5 s for the page to take one input. The browser ends with the socket.
 - Nothing is kept on the server; the client keeps what it shows, within a budget.
+- Everything before the loop is raced against the socket closing, and the 30 minutes count from the
+  first moment. While it sends, the route goes on hearing the page; only the newest picture and 64
+  messages (8 MiB) wait. A `link` is passed once for a release or Enter, within 1 s of it.
+- A stopping server waits for the pages to end their browsers.
 - `&app=1` runs the document of an MCP app: the theme and cookie scripts of `talia-web`'s
   `mcp_app` (now public), the policy the server declared already in the document, and
   `data/live_app.js` as `window.parent`. What the app posts goes out as `app` messages (only with

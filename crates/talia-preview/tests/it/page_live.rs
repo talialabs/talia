@@ -257,3 +257,92 @@ async fn an_apps_messages_go_to_the_viewer_and_back() -> anyhow::Result<()> {
     assert_eq!(why["message"], "The app sends too much.");
     server.stop().await
 }
+
+/// Whether a new viewer gets the page, not "busy".
+async fn served(server: &Server) -> anyhow::Result<Option<Socket>> {
+    let mut socket = connect(server, "reader").await?;
+    loop {
+        if let Message::Text(text) = next(&mut socket).await? {
+            let value: Value = serde_json::from_str(&text)?;
+            match value["type"].as_str() {
+                Some("viewport") => return Ok(Some(socket)),
+                Some("unavailable") => return Ok(None),
+                _ => {}
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_page_that_hangs_while_it_is_opened_frees_its_place_when_the_viewer_leaves()
+-> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        return Ok(());
+    };
+    let server = Server::start(Some(&browser)).await?;
+    // The server asks a page for its height, and this one never says it.
+    keep(
+        &server,
+        "<!doctype html><script>Object.defineProperty(Element.prototype, 'scrollHeight', \
+         { get() { for (;;) {} } });</script>x",
+    )?;
+    let mut held = Vec::new();
+    for _ in 0..3 {
+        held.push(connect(&server, "reader").await?);
+    }
+    let mut fourth = connect(&server, "reader").await?;
+    said(&mut fourth, "unavailable").await?;
+    drop(held);
+    keep(&server, "<!doctype html>x")?;
+    tokio::time::timeout(PATIENCE, async {
+        loop {
+            if served(&server).await?.is_some() {
+                return anyhow::Ok(());
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    })
+    .await??;
+    until("the browsers to go", || drawing().is_empty()).await?;
+    server.stop().await
+}
+
+/// A page that makes clicks of its own, also through a label of a control inside a link.
+const FORGING: &str = r#"<!doctype html><style>html,body{margin:0}button,a{display:block;width:400px;height:100px}</style>
+<button id="go">go</button>
+<label id="label" for="box">t</label>
+<a href="https://example.org/forged"><input type="checkbox" id="box"></a>
+<div style="height:2000px"></div>
+<script>
+const label = document.getElementById('label');
+label.click();
+document.getElementById('go').onclick = () => { label.click(); label.click(); };
+</script>"#;
+
+#[tokio::test]
+async fn a_click_the_page_makes_itself_opens_nothing() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        return Ok(());
+    };
+    let server = Server::start(Some(&browser)).await?;
+    keep(&server, FORGING)?;
+    let mut socket = connect(&server, "reader").await?;
+    said(&mut socket, "viewport").await?;
+    click(&mut socket, 100, 50).await?;
+    // Scrolled past the end of the list of what came: the chain says the page has been heard.
+    let mut links = 0;
+    let wheel = json!({"type": "wheel", "x": 100, "y": 50, "deltaX": 0, "deltaY": -100});
+    socket.send(Message::text(wheel.to_string())).await?;
+    loop {
+        if let Message::Text(text) = next(&mut socket).await? {
+            let value: Value = serde_json::from_str(&text)?;
+            match value["type"].as_str() {
+                Some("link") => links += 1,
+                Some("chain") => break,
+                _ => {}
+            }
+        }
+    }
+    assert_eq!(links, 0);
+    server.stop().await
+}
