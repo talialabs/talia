@@ -490,12 +490,25 @@ fn black_chrome_is_the_light_appearance_with_a_dark_window() {
 #[test]
 fn black_chrome_is_in_the_cycle_between_light_and_dark() {
     let (_home, mut runtime) = alone();
-    runtime.state.set_black_chrome();
-    settle(&mut runtime);
-    assert!(runtime.state.black_chrome());
     runtime.state.set_appearance(Appearance::Light);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(
+            &json!({"keybindings": [{"command": "appearance.cycle", "shortcut": {
+            "key": "f9", "metaKey": false, "ctrlKey": false, "shiftKey": false,
+            "altKey": false, "modKey": false}}]}),
+        );
+    });
     settle(&mut runtime);
-    assert!(!runtime.state.black_chrome());
+    let mut next = |runtime: &mut Runtime<App>| {
+        runtime.key(KeyEvent::from(Key::Function(9)));
+        settle(runtime);
+        (runtime.state.appearance(), runtime.state.black_chrome())
+    };
+    assert_eq!(next(&mut runtime), (Appearance::Light, true));
+    assert_eq!(next(&mut runtime), (Appearance::Dark, false));
+    assert_eq!(next(&mut runtime), (Appearance::System, false));
+    assert_eq!(next(&mut runtime), (Appearance::Light, false));
 }
 
 #[test]
