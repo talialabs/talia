@@ -96,6 +96,7 @@ pub mod schedule_form;
 pub mod scheduled;
 pub mod second_machine;
 pub mod secrets;
+pub mod device_settings;
 pub mod secrets_page;
 pub mod settings;
 pub mod shortcuts;
@@ -421,6 +422,7 @@ pub struct Main {
     pub tools: tools::State,
     pub trackers: trackers::State,
     pub secrets_page: secrets_page::State,
+    pub device_settings: device_settings::State,
     pub upkeep: upkeep::State,
 }
 
@@ -1341,6 +1343,7 @@ impl Main {
             tools: tools::State::default(),
             trackers: trackers::State::default(),
             secrets_page: secrets_page::State::default(),
+            device_settings: device_settings::State::default(),
             upkeep: upkeep::State::default(),
         }
     }

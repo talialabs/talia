@@ -1,0 +1,738 @@
+//! Settings, Devices: the two switches, the sources of devices with how each stands, and the
+//! dialog that adds or edits a host reached over SSH.
+
+use rune::{El, TextEdit, Tx, col, row, text};
+use rune_kit::{ButtonVariant, TextInput};
+use serde_json::Value;
+use talia_native_client::device_settings::{
+    self as hosts, SshHost, Standing, Tested, Tone, outdated, shown_version,
+};
+use talia_native_client::devices::{Availability, LOCAL_HOST, Service, Status};
+use talia_native_client::preferences;
+
+use crate::app::device_settings::{Check, Editor, Tool, Working};
+use crate::app::{App, Main, Screen};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::preferences_view::marked;
+use crate::settings_page::{card, heading, switch};
+use crate::sign_in_view::{alert, button, over_window, words};
+use crate::tools_view::{about, managed};
+
+fn environment(main: &Main) -> String {
+    let label = &main.server_config().value()["environment"]["label"];
+    label.as_str().unwrap_or("this server").to_owned()
+}
+
+fn title_of(id: &str, or: &'static str) -> &'static str {
+    preferences::item(id).map_or(or, |item| item.title.as_str())
+}
+
+fn small(look: &Look, words_: impl Into<String>) -> El {
+    text(words_.into()).font(TINY).color(look.muted).wrap()
+}
+
+pub(crate) fn page(look: &Look, main: &Main) -> El {
+    let section = col().key("devices-page").gap(10.0);
+    if !main.server_config().loaded() {
+        return section.child(words(
+            look,
+            "Connect an environment to set up its simulators and emulators.",
+        ));
+    }
+    let service = main.devices.service.as_ref();
+    let rows = vec![
+        marked(look, main, "device-hub", switched(look, main, Tool::Hub)),
+        marked(
+            look,
+            main,
+            "agent-device-access",
+            switched(look, main, Tool::Agent),
+        ),
+    ];
+    let add = button(
+        look,
+        "device-add",
+        "Add machine over SSH",
+        ButtonVariant::Neutral,
+        !editable(main),
+        |main| main.edit_device_host(None),
+    );
+    let add = managed(add, main.device_lock(hosts::HOSTS).as_deref());
+    let head = row()
+        .h(28.0)
+        .gap(8.0)
+        .items_center()
+        .child(heading(look, title_of("device-sources", "Device sources")).grow(1.0))
+        .child(add);
+    let mut sources = vec![local_row(look, main)];
+    let listed = main.device_hosts();
+    sources.extend(listed.iter().map(|host| ssh_row(look, main, host)));
+    section
+        .child(heading(look, "Devices"))
+        .child(card(look, rows))
+        .children(service.and_then(|service| setting_up(look, main, service)))
+        .children(refusing(main).map(|words_| small(look, words_).key("devices-read-only")))
+        .child(marked(look, main, "device-sources", head))
+        .child(card(look, sources))
+}
+
+fn editable(main: &Main) -> bool {
+    main.changes_devices()
+        && main.device_lock(hosts::HOSTS).is_none()
+        && !main.device_settings.writing
+}
+
+/// Why the page offers no change.
+fn refusing(main: &Main) -> Option<String> {
+    let locks = ["enableDeviceSupport", "enableAgentDeviceAccess", hosts::HOSTS];
+    let locked = locks.iter().find_map(|key| main.device_lock(key));
+    let session = (!main.changes_devices() && main.device_settings_answered()).then(|| {
+        format!(
+            "This connection cannot change settings on {}.",
+            environment(main)
+        )
+    });
+    session.or(locked)
+}
+
+fn local_tools<'a>(main: &'a Main, tool: Tool) -> Option<&'a Value> {
+    let service = main.devices.service.as_ref()?;
+    let versions = &service.host(LOCAL_HOST)?.versions;
+    versions.get(tool.wire())
+}
+
+/// One of the two switches, with the versions of its tool.
+fn switched(look: &Look, main: &Main, tool: Tool) -> El {
+    let (id, key, fallback, said) = match tool {
+        Tool::Hub => (
+            "device-hub",
+            "enableDeviceSupport",
+            "Use devices",
+            "Open simulators and emulators in the Device panel.",
+        ),
+        Tool::Agent => (
+            "agent-device-access",
+            "enableAgentDeviceAccess",
+            "Agents can use devices",
+            "New agent sessions can open and drive these devices.",
+        ),
+    };
+    let name = title_of(id, fallback);
+    let on = match tool {
+        Tool::Hub => main.device_hub_on(),
+        Tool::Agent => main.agent_device_access(),
+    };
+    let service = main.devices.service.as_ref();
+    let busy = service.is_some_and(|service| service.readiness().1);
+    let waiting = main.device_settings.switching;
+    let off = !main.changes_devices()
+        || service.is_none()
+        || busy
+        || waiting.is_some()
+        || (tool == Tool::Agent && !main.device_hub_on());
+    let lock = main.device_lock(key);
+    let mut control = switch(look, on).key(format!("{id}-switch")).label(name);
+    if off || lock.is_some() {
+        control = control.aria_disabled(true).opacity(0.5);
+    } else {
+        control = control.on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.switch_devices(tool);
+            }
+        });
+    }
+    let control = managed(control, lock.as_deref());
+    let versions = local_tools(main, tool);
+    let version = match versions {
+        Some(of) => shown_version(of)
+            .map_or_else(|| "Not installed".to_owned(), |one| format!("v{one}")),
+        None => "Version unknown".to_owned(),
+    };
+    let prefix = match tool {
+        Tool::Hub => "Hub",
+        Tool::Agent => "agent-device",
+    };
+    let open = main.device_settings.details == Some(tool);
+    let toggle = row()
+        .key(format!("{id}-version"))
+        .role("button")
+        .focusable(true)
+        .label(format!("{}: {version}. Show details", tool.name()))
+        .checked(open)
+        .radius(5.0)
+        .hover_fill(look.hover)
+        .child(small(look, format!("{prefix}: {version}")))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.show_tool_versions(tool);
+            }
+        });
+    let naming = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(3.0)
+        .items_start()
+        .child(text(name).font(TITLE).color(look.text))
+        .child(about(look, said))
+        .child(toggle)
+        .children(open.then(|| details(look, main, tool, versions)));
+    let waiting = (waiting == Some(tool)).then(|| small(look, "Saving…"));
+    row()
+        .px(16.0)
+        .py(14.0)
+        .gap(16.0)
+        .items_center()
+        .child(naming)
+        .children(waiting)
+        .child(control)
+}
+
+fn details(look: &Look, main: &Main, tool: Tool, versions: Option<&Value>) -> El {
+    let line = |name: &str, value: String| small(look, format!("{name}: {value}"));
+    let mut all = col()
+        .key(format!("{}-versions", tool.wire()))
+        .gap(3.0)
+        .items_start();
+    match versions {
+        Some(of) => {
+            let text = |key: &str| of[key].as_str().map(str::to_owned);
+            let installed: Vec<&str> = (of["installedVersions"].as_array().into_iter().flatten())
+                .filter_map(Value::as_str)
+                .collect();
+            let installed = if installed.is_empty() {
+                "None".to_owned()
+            } else {
+                installed.join(", ")
+            };
+            all = all
+                .child(line(
+                    "Running",
+                    text("runningVersion").unwrap_or_else(|| "Not running".to_owned()),
+                ))
+                .child(line(
+                    "Required",
+                    text("requiredVersion").unwrap_or_default(),
+                ))
+                .child(line("Installed", installed));
+        }
+        None => all = all.child(small(look, "Versions have not been checked.")),
+    }
+    all = all.child(small(look, "Tools update automatically on this host when needed."));
+    let service = main.devices.service.as_ref();
+    let working = main.device_settings.working;
+    let busy = working.is_some() || service.is_some_and(|service| service.readiness().1);
+    let update = service
+        .is_some_and(|service| service.offers.tool_update)
+        && versions.is_some_and(outdated);
+    let update = update.then(|| {
+        let label = if working == Some(Working::Update(tool)) {
+            "Updating…"
+        } else {
+            "Update"
+        };
+        button(
+            look,
+            &format!("{}-update", tool.wire()),
+            label,
+            ButtonVariant::Neutral,
+            busy || !main.changes_devices(),
+            move |main| main.update_device_tool(tool),
+        )
+    });
+    let check = service.is_some_and(|service| service.offers.tool_inspection);
+    let check = check.then(|| {
+        let label = if working == Some(Working::Check) {
+            "Checking…"
+        } else {
+            "Check versions"
+        };
+        button(
+            look,
+            &format!("{}-check", tool.wire()),
+            label,
+            ButtonVariant::Contrast,
+            busy,
+            Main::check_device_versions,
+        )
+    });
+    let failed = main.device_settings.failed_update.as_ref();
+    let failed = failed.filter(|(of, _)| *of == tool);
+    all.child(row().gap(6.0).children(update).children(check))
+        .children(failed.map(|(_, why)| alert(look, why)))
+}
+
+/// The server's own machine while its tools are being set up, or after that failed.
+fn setting_up(look: &Look, main: &Main, service: &Service) -> Option<El> {
+    let state = service.host_states.get(LOCAL_HOST);
+    let status = state.map_or(service.status, |state| state.status);
+    if !main.device_hub_on() || status == Status::Disabled {
+        return None;
+    }
+    let installing = match status {
+        Status::Installing => "Installing device tools…",
+        Status::Starting => "Starting device tools…",
+        Status::Failed => "Device support could not start.",
+        _ => return None,
+    };
+    let label = service
+        .host(LOCAL_HOST)
+        .map_or("This machine", |host| host.label.as_str());
+    let detail = state.and_then(|state| state.detail.as_deref());
+    let failed = status == Status::Failed;
+    let retry = (failed && service.offers.host_retry).then(|| {
+        let waiting = main.device_settings.retrying.contains(LOCAL_HOST);
+        let label_ = label.to_owned();
+        button(
+            look,
+            "device-setup-retry",
+            if waiting { "Retrying…" } else { "Retry" },
+            ButtonVariant::Neutral,
+            waiting,
+            move |main| main.retry_device_host(LOCAL_HOST, &label_),
+        )
+    });
+    let advice = failed.then(|| {
+        about(
+            look,
+            "Check the host connection and network access, then retry. Your device settings are \
+             saved.",
+        )
+    });
+    Some(
+        col()
+            .key("device-setup")
+            .padding(14.0)
+            .gap(6.0)
+            .items_start()
+            .radius(12.0)
+            .border(1.0, look.line)
+            .fill(look.raised)
+            .child(text(label.to_owned()).font(TITLE).color(look.text))
+            .child(about(look, detail.unwrap_or(installing)))
+            .children(advice)
+            .children(retry),
+    )
+}
+
+/// Whether each platform can be shown from a host, with why not.
+fn platforms(look: &Look, all: &[Availability]) -> El {
+    let chips = all.iter().map(|one| {
+        let name = one.platform.name();
+        let (said, help) = if one.available {
+            (name.to_owned(), format!("{name} available"))
+        } else {
+            let why = one.reason.as_deref().unwrap_or("Not set up on this machine.");
+            (
+                format!("No {name}"),
+                format!("{name} not available. {why}"),
+            )
+        };
+        row()
+            .key(format!("platform-{}", one.platform.wire()))
+            .px(7.0)
+            .py(2.0)
+            .radius(6.0)
+            .border(1.0, look.line)
+            .role("note")
+            .label(help.clone())
+            .help(help)
+            .child(text(said).font(TINY).color(if one.available {
+                look.text
+            } else {
+                look.muted
+            }))
+    });
+    row().gap(5.0).children(chips)
+}
+
+fn standing_words(look: &Look, standing: &Standing) -> El {
+    let color = match standing.tone {
+        Tone::Pending => look.muted,
+        Tone::Warning | Tone::Error => look.failed,
+    };
+    let words_ = match &standing.detail {
+        Some(detail) if standing.tone != Tone::Pending => {
+            format!("{}. {detail}", standing.label)
+        }
+        _ => standing.label.to_owned(),
+    };
+    text(words_)
+        .key("standing")
+        .role("status")
+        .font(TINY)
+        .color(color)
+        .wrap()
+}
+
+struct Source<'a> {
+    key: String,
+    name: &'a str,
+    kind: Option<&'a str>,
+    under: &'a str,
+    platforms: Option<&'a [Availability]>,
+    standing: Option<Standing>,
+}
+
+fn source(look: &Look, one: &Source<'_>, controls: Vec<El>) -> El {
+    let badge = one.kind.map(|kind| {
+        row()
+            .px(6.0)
+            .radius(5.0)
+            .border(1.0, look.line)
+            .child(text(kind.to_owned()).font(TINY).color(look.muted))
+    });
+    let name = row()
+        .gap(6.0)
+        .items_center()
+        .child(text(one.name.to_owned()).font(TITLE).color(look.text).wrap())
+        .children(badge);
+    let naming = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(3.0)
+        .items_start()
+        .child(name)
+        .child(about(look, one.under))
+        .children(
+            one.standing
+                .as_ref()
+                .map(|standing| standing_words(look, standing)),
+        )
+        .children(one.platforms.map(|all| platforms(look, all)));
+    let controls = (!controls.is_empty()).then(|| {
+        row()
+            .key("controls")
+            .gap(6.0)
+            .items_center()
+            .children(controls)
+    });
+    row()
+        .key(one.key.clone())
+        .px(16.0)
+        .py(12.0)
+        .gap(12.0)
+        .items_center()
+        .child(naming)
+        .children(controls)
+}
+
+/// How a source stands and what it offers, while devices are on.
+fn seen<'a>(main: &'a Main, id: &str) -> (Option<Standing>, Option<&'a [Availability]>) {
+    if !main.device_hub_on() {
+        return (None, None);
+    }
+    let service = main.devices.service.as_ref();
+    let platforms = service
+        .and_then(|service| service.host(id))
+        .map(|host| host.platforms.as_slice())
+        .filter(|all| !all.is_empty());
+    (hosts::standing(service, id), platforms)
+}
+
+fn local_row(look: &Look, main: &Main) -> El {
+    let (standing, platforms) = seen(main, LOCAL_HOST);
+    let refresh = standing
+        .as_ref()
+        .is_some_and(|standing| standing.tone == Tone::Error);
+    let refresh = refresh.then(|| {
+        button(
+            look,
+            "device-refresh",
+            "Refresh",
+            ButtonVariant::Neutral,
+            false,
+            Main::look_for_devices,
+        )
+    });
+    let one = Source {
+        key: "device-source-local".to_owned(),
+        name: title_of("device-platform-support", "Local simulators"),
+        kind: None,
+        under: "Simulators and emulators installed on this environment's machine.",
+        platforms,
+        standing,
+    };
+    source(look, &one, refresh.into_iter().collect())
+}
+
+fn ssh_row(look: &Look, main: &Main, host: &SshHost) -> El {
+    let (mut standing, platforms) = seen(main, &host.id);
+    let testing = main.device_settings.testing.contains(&host.id);
+    let retrying = main.device_settings.retrying.contains(&host.id);
+    let offers_retry = main
+        .devices
+        .service
+        .as_ref()
+        .is_some_and(|service| service.offers.host_retry);
+    let failed = standing
+        .as_ref()
+        .is_some_and(|standing| standing.tone == Tone::Error);
+    let retry = (failed && offers_retry && !testing).then(|| {
+        if let Some(standing) = standing.as_mut() {
+            standing.label = "Can't connect";
+        }
+        let (id, label) = (host.id.clone(), host.label.clone());
+        button(
+            look,
+            &format!("device-retry-{}", host.id),
+            if retrying { "Retrying…" } else { "Retry" },
+            ButtonVariant::Neutral,
+            retrying,
+            move |main| main.retry_device_host(&id, &label),
+        )
+    });
+    if testing {
+        standing = Some(Standing {
+            tone: Tone::Pending,
+            label: "Testing connection",
+            detail: None,
+        });
+    }
+    let off = !editable(main);
+    let lock = main.device_lock(hosts::HOSTS);
+    let id = host.id.clone();
+    let edit = button(
+        look,
+        &format!("device-edit-{}", host.id),
+        "Edit",
+        ButtonVariant::Contrast,
+        off,
+        move |main| main.edit_device_host(Some(&id)),
+    );
+    let id = host.id.clone();
+    let test = button(
+        look,
+        &format!("device-test-{}", host.id),
+        "Test connection",
+        ButtonVariant::Contrast,
+        !main.changes_devices() || testing,
+        move |main| main.check_device_host(&id),
+    );
+    let id = host.id.clone();
+    let remove = button(
+        look,
+        &format!("device-remove-{}", host.id),
+        "Remove",
+        ButtonVariant::Contrast,
+        off,
+        move |main| main.remove_device_host(&id),
+    );
+    let mut controls: Vec<El> = retry.into_iter().collect();
+    controls.push(managed(edit, lock.as_deref()));
+    controls.push(test);
+    controls.push(managed(remove, lock.as_deref()));
+    let one = Source {
+        key: format!("device-source-{}", host.id),
+        name: &host.label,
+        kind: Some("SSH"),
+        under: &host.target,
+        platforms,
+        standing,
+    };
+    source(look, &one, controls)
+}
+
+/// Which field of the dialog an edit goes to.
+#[derive(Clone, Copy)]
+enum Of {
+    Name,
+    Target,
+    Identity,
+    Port,
+}
+
+fn edited(of: Of) -> impl Fn(&mut App) -> &mut TextEdit + 'static {
+    move |app: &mut App| match &mut app.screen {
+        Screen::Main(main) => match main.device_editor_mut() {
+            Some(editor) => match of {
+                Of::Name => &mut editor.name,
+                Of::Target => &mut editor.target,
+                Of::Identity => &mut editor.identity,
+                Of::Port => &mut editor.port,
+            },
+            None => &mut app.nowhere,
+        },
+        Screen::Pairing(_) => &mut app.nowhere,
+    }
+}
+
+fn field(look: &Look, editor: &Editor, of: Of) -> El {
+    let (edit, key, label, placeholder) = match of {
+        Of::Name => (&editor.name, "device-name", "Name", "Mac mini"),
+        Of::Target => (
+            &editor.target,
+            "device-target",
+            "SSH target",
+            "user@host or SSH alias",
+        ),
+        Of::Identity => (
+            &editor.identity,
+            "device-identity",
+            "Identity file",
+            "SSH config default",
+        ),
+        Of::Port => (&editor.port, "device-port", "Port", "Default"),
+    };
+    let input = TextInput::new(edit)
+        .label(label)
+        .placeholder(placeholder)
+        .width(None)
+        .disabled(editor.saving)
+        .on_submit(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.save_device_host();
+            }
+        })
+        .on_edit(edited(of))
+        .build(&look.kit)
+        .key(key);
+    let input = if matches!(of, Of::Name) {
+        input.autofocus()
+    } else {
+        input
+    };
+    col()
+        .key(format!("{key}-field"))
+        .gap(5.0)
+        .child(text(label).font(SMALL_MEDIUM).color(look.text))
+        .child(input)
+}
+
+fn checked(look: &Look, check: &Check) -> El {
+    let line = |words_: String| text(words_).font(SMALL.lh(18.0)).color(look.text).wrap();
+    let shown = col().key("device-check-result").gap(4.0);
+    match check {
+        Check::Pending => shown,
+        Check::Done(Tested::Local) => shown.child(line("Already available locally".to_owned())),
+        Check::Done(Tested::Connected(all)) => {
+            let each = all.iter().map(|one| {
+                let state = if one.available {
+                    "available"
+                } else {
+                    "unavailable"
+                };
+                let why = one.reason.as_ref().filter(|_| !one.available);
+                let why = why.map_or(String::new(), |why| format!(" ({why})"));
+                line(format!("{} {state}{why}", one.platform.name()))
+            });
+            shown.child(line("Connected".to_owned())).children(each)
+        }
+        Check::Failed(why) => shown.child(alert(look, &format!("Failed. {why}"))),
+    }
+}
+
+fn editor_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
+    let editor = main.device_editor()?;
+    let title = if editor.edited.is_some() {
+        "Edit device host"
+    } else {
+        "Add device host"
+    };
+    let check = editor.check();
+    let pending = check == Some(&Check::Pending);
+    let summary = match check {
+        None => "Check access before saving",
+        Some(Check::Pending) => "Checking environments…",
+        Some(Check::Done(_)) => "Connection checks passed",
+        Some(Check::Failed(_)) => "The connection check failed",
+    };
+    let test = button(
+        look,
+        "device-check",
+        "Test connection",
+        ButtonVariant::Neutral,
+        !main.changes_devices() || pending || editor.saving || editor.host().is_none(),
+        Main::check_device_form,
+    );
+    let options = row()
+        .key("device-options")
+        .role("button")
+        .focusable(true)
+        .checked(editor.options)
+        .radius(5.0)
+        .hover_fill(look.hover)
+        .child(text("SSH options").font(SMALL).color(look.muted))
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.show_ssh_options();
+            }
+        });
+    let more = editor.options.then(|| {
+        col()
+            .gap(8.0)
+            .child(
+                row()
+                    .gap(10.0)
+                    .child(field(look, editor, Of::Identity).grow(1.0).min_w(0.0))
+                    .child(field(look, editor, Of::Port).w(110.0)),
+            )
+            .child(small(
+                look,
+                "Optional. Resolved separately on each environment.",
+            ))
+    });
+    let gone = main
+        .device_editor_gone()
+        .then(|| alert(look, "This device host no longer exists."));
+    let save = button(
+        look,
+        "device-save",
+        if editor.saving {
+            "Saving…"
+        } else {
+            "Save host"
+        },
+        ButtonVariant::Contrast,
+        editor.saving || !main.can_save_device_host(),
+        Main::save_device_host,
+    );
+    let content = col()
+        .gap(12.0)
+        .child(text(title).role("heading").font(TITLE).color(look.title))
+        .child(words(
+            look,
+            format!(
+                "Connect from {}. Hosts on the same machine are skipped.",
+                environment(main)
+            ),
+        ))
+        .child(field(look, editor, Of::Name))
+        .child(field(look, editor, Of::Target))
+        .child(row().child(options))
+        .children(more)
+        .child(
+            row()
+                .gap(10.0)
+                .items_center()
+                .child(small(look, summary).grow(1.0))
+                .child(test),
+        )
+        .children(check.map(|check| checked(look, check)))
+        .children(gone)
+        .child(
+            row()
+                .key("buttons")
+                .gap(8.0)
+                .justify_end()
+                .child(button(
+                    look,
+                    "device-cancel",
+                    "Cancel",
+                    ButtonVariant::Neutral,
+                    editor.saving,
+                    Main::close_device_editor,
+                ))
+                .child(save),
+        );
+    Some(over_window(
+        look,
+        title,
+        460.0_f32.min(window.0 - 32.0),
+        Main::close_device_editor,
+        content,
+    ))
+}
+
+pub(crate) fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
+    editor_dialog(look, main, window).into_iter().collect()
+}

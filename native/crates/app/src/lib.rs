@@ -198,6 +198,8 @@ mod second_machine_view;
 mod secret_card;
 pub mod secret_scenes;
 mod secret_source_view;
+mod device_settings_scenes;
+mod device_settings_view;
 mod secrets_page_scenes;
 mod secrets_page_view;
 pub mod settings_page;

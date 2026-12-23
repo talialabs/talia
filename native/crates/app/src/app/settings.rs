@@ -26,6 +26,7 @@ pub enum Page {
     Keybindings,
     Tools,
     Browser,
+    Devices,
     Projects,
     SourceControl,
     Worktrees,
@@ -61,6 +62,7 @@ impl Page {
             Self::Keybindings => "keybindings",
             Self::Tools => "tools",
             Self::Browser => "browser",
+            Self::Devices => "devices",
             Self::Projects => "projects",
             Self::SourceControl => "source-control",
             Self::Worktrees => "worktrees",
@@ -89,6 +91,7 @@ impl Page {
             Self::Keybindings => "Keybindings",
             Self::Tools => "Tools",
             Self::Browser => "Browser",
+            Self::Devices => "Devices",
             Self::Projects => "Projects",
             Self::SourceControl => "Source control & issues",
             Self::Worktrees => "Worktrees",
@@ -235,6 +238,7 @@ impl Main {
         self.sync_tools();
         self.sync_upkeep();
         self.sync_secrets_page();
+        self.sync_device_settings();
         self.sync_archive();
         self.sync_trackers();
         self.sync_access();
@@ -256,6 +260,7 @@ impl Main {
         self.sync_tools();
         self.sync_upkeep();
         self.sync_secrets_page();
+        self.sync_device_settings();
         self.sync_archive();
         self.sync_trackers();
         self.sync_access();
