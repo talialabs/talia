@@ -1,3 +1,8 @@
-# The run on GitHub's Macs only: a test that hangs is ended after five minutes and named.
+# The run on GitHub's Macs only: a test that hangs is ended after five minutes and named. Those of
+# `names` and `walk` take long by themselves.
 [profile.default]
 slow-timeout = { period = "60s", terminate-after = 5 }
+
+[[profile.default.overrides]]
+filter = "test(/^names::/) | test(/^walk::/)"
+slow-timeout = { period = "60s", terminate-after = 25 }

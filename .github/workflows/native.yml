@@ -41,11 +41,20 @@ jobs:
       - name: The server's programs
         run: cargo build -p talia-server --bins --locked
       - name: The test programs
-        run: cargo nextest run --no-run --locked -p talia-native -p talia-native-client
+        run: |
+          cargo nextest run --no-run --locked -p talia-native
+          if [ ${{ matrix.part }} = 1 ]; then cargo test --locked --no-run -p talia-native-client; fi
         working-directory: native
-      - name: Every third test
-        timeout-minutes: 45
+      # As on Linux: its tests share a lock that holds nothing where each runs in a process of its own.
+      - name: The client's tests
+        if: ${{ matrix.part == 1 && !cancelled() }}
+        timeout-minutes: 30
+        run: cargo test --locked --no-fail-fast -p talia-native-client
+        working-directory: native
+      - name: Every third test of the app
+        if: ${{ !cancelled() }}
+        timeout-minutes: 60
         run: >-
-          cargo nextest run --locked -p talia-native -p talia-native-client
+          cargo nextest run --locked -p talia-native
           --partition count:${{ matrix.part }}/3 --no-fail-fast --failure-output immediate-final
         working-directory: native
