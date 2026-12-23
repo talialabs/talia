@@ -666,6 +666,7 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
         .width(None)
         .autofocus()
         .on_edit(name_field)
+        .on_change(|app: &mut App, _: &mut Tx| app.theme_name_typed())
         .on_submit(move |app: &mut App, _: &mut Tx| app.save_theme(mode))
         .build(&look.kit)
         .key("theme-name");
@@ -688,6 +689,13 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
         .checked(on)
     };
     let advanced = editor.advanced;
+    let locked = editor.locked().map(|words| {
+        row()
+            .key("theme-mode-why")
+            .role("status")
+            .label(words.clone())
+            .child(text(words).font(TINY).color(look.muted).wrap())
+    });
     let mut body = vec![
         name,
         row()
@@ -697,6 +705,9 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
             .gap(6.0)
             .child(appearance(Mode::Light, "Light"))
             .child(appearance(Mode::Dark, "Dark")),
+    ];
+    body.extend(locked);
+    body.push(
         row()
             .key("theme-advanced")
             .gap(8.0)
@@ -714,7 +725,7 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
                     .label("Use advanced theme colors")
                     .on_press(|app: &mut App| app.theme_editor_advanced()),
             ),
-    ];
+    );
     if advanced {
         let filter = TextInput::new(&editor.filter)
             .label("Filter colors")

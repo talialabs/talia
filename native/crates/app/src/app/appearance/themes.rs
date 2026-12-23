@@ -72,8 +72,11 @@ pub struct Editor {
     pub advanced: bool,
     /// Light and dark.
     pub colors: [Colors; 2],
-    /// The appearances the changed theme has.
+    /// The appearances the changed theme has, and the name it had.
     modes: Vec<Mode>,
+    label: String,
+    /// The installed themes other than the changed one.
+    others: Vec<Theme>,
     /// The fields of the colours, by appearance and role.
     fields: [BTreeMap<&'static str, TextEdit>; 2],
     pub problem: Option<String>,
@@ -89,7 +92,7 @@ fn shown(colors: &Colors, role: &str) -> String {
 }
 
 impl Editor {
-    fn new(source: Option<&Theme>, editing: Option<String>) -> Self {
+    fn new(source: Option<&Theme>, editing: Option<String>, mut others: Vec<Theme>) -> Self {
         let mut colors = Mode::BOTH.map(themes::stock);
         let mut modes = Vec::new();
         for one in Mode::BOTH {
@@ -98,9 +101,13 @@ impl Editor {
                 modes.push(one);
             }
         }
-        let label = source.filter(|_| editing.is_some());
+        let held = source.filter(|_| editing.is_some());
+        let label = held.map_or_else(String::new, |theme| theme.label.clone());
+        others.retain(|one| Some(one.id.as_str()) != editing.as_deref());
         let mut editor = Self {
-            name: TextEdit::new(label.map_or("", |theme| theme.label.as_str())),
+            name: TextEdit::new(label.as_str()),
+            label,
+            others,
             editing,
             filter: TextEdit::new(""),
             picked: None,
@@ -144,15 +151,47 @@ impl Editor {
         }
     }
 
-    /// Whether an appearance can be edited: a theme that is changed has the ones it has.
+    /// The installed theme, other than the changed one, whose name this theme has.
+    fn namesake(&self) -> Option<&Theme> {
+        same_name(&self.others, self.name.text.trim(), None)
+    }
+
+    /// Whether an appearance can be edited: a theme that is changed has the ones it has, and a
+    /// new one with a taken name those that theme lacks.
     pub fn has(&self, mode: Mode) -> bool {
-        self.editing.is_none() || self.modes.contains(&mode)
+        if self.editing.is_some() {
+            return self.modes.contains(&mode);
+        }
+        self.namesake()
+            .is_none_or(|held| held.colors(mode).is_none())
+    }
+
+    /// Why an appearance cannot be picked, if one cannot.
+    pub fn locked(&self) -> Option<String> {
+        let mode = Mode::BOTH.into_iter().find(|one| !self.has(*one))?;
+        let which = mode.name();
+        if self.editing.is_some() {
+            return Some(format!(
+                "“{}” has no {which} palette. Create a theme with the same name to add one.",
+                self.label
+            ));
+        }
+        let held = &self.namesake()?.label;
+        Some(if self.has(mode.other()) {
+            format!("“{held}” already has a {which} palette.")
+        } else {
+            format!("“{held}” already has light and dark palettes. Pick another name.")
+        })
     }
 
     /// The appearance whose colours are shown, where `screen` is the one on the screen.
     pub fn mode(&self, screen: Mode) -> Mode {
         let mode = self.picked.unwrap_or(screen);
-        if self.has(mode) { mode } else { mode.other() }
+        if !self.has(mode) && self.has(mode.other()) {
+            mode.other()
+        } else {
+            mode
+        }
     }
 
     pub fn field(&self, mode: Mode, role: &str) -> Option<&TextEdit> {
@@ -166,7 +205,8 @@ impl Editor {
     /// The draft for the light and the dark screen, and the appearance both show where one was
     /// picked or is all there is.
     pub fn preview(&self) -> (&[Colors; 2], Option<Mode>) {
-        let only = Mode::BOTH.into_iter().find(|one| !self.has(one.other()));
+        let mut modes = Mode::BOTH.into_iter();
+        let only = modes.find(|one| self.has(*one) && !self.has(one.other()));
         (&self.colors, only.or(self.picked))
     }
 
@@ -617,7 +657,8 @@ impl App {
             .as_ref()
             .filter(|theme| main.is_taken(&theme.id))
             .map(|theme| theme.id.clone());
-        self.theme_editor = Some(Editor::new(source.as_ref(), editing));
+        let others = themes::installed(main.device());
+        self.theme_editor = Some(Editor::new(source.as_ref(), editing, others));
         self.wear();
     }
 
@@ -683,6 +724,14 @@ impl App {
         }
     }
 
+    /// The name was typed in: a taken one decides which appearance is shown.
+    pub fn theme_name_typed(&mut self) {
+        if let Some(editor) = self.theme_editor.as_mut() {
+            editor.problem = None;
+            self.wear();
+        }
+    }
+
     /// The field that filters the editor's colours.
     pub fn theme_filter(&mut self) -> &mut TextEdit {
         match self.theme_editor.as_mut() {
@@ -716,40 +765,41 @@ impl App {
         let (editing, advanced) = (editor.editing.clone(), editor.advanced);
         let colors = editor.colors.clone();
         let modes = editor.modes.clone();
-        let saved = self
-            .main_mut()
-            .map(|main| main.save_theme(&name, editing.as_deref(), mode, &modes, &colors));
-        match saved {
-            Some(Ok(mut theme)) => {
-                theme.managed = !advanced;
-                let Some(main) = self.main_mut() else {
-                    return;
-                };
-                if let Err(words) = main.put_theme(&theme) {
-                    self.theme_problem(words);
-                    return;
-                }
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        let saved = main.save_theme(&name, editing.as_deref(), mode, &modes, &colors, advanced);
+        let kept = saved.and_then(|saved| main.put_theme(&saved.theme).map(|()| saved));
+        match kept {
+            Ok(Saved { theme, retired }) => {
                 self.theme_editor = None;
-                self.choose_theme(&theme.id);
+                let changed = editing.is_some() && retired.is_none();
+                if let Some(retired) = retired {
+                    self.remove_theme(&retired);
+                }
+                // Changing a theme does not put it on: one that is worn is drawn anew.
+                if changed {
+                    self.wear();
+                } else {
+                    self.choose_theme(&theme.id);
+                }
             }
-            Some(Err(words)) => self.theme_problem(words),
-            None => {}
+            Err(words) => self.theme_problem(words),
         }
     }
 
-    /// What the editor's button says: it makes a theme, changes one, or gives the theme of the
-    /// same name the appearance it lacks.
+    /// What the editor's button says: it makes a theme, changes one, gives the theme of the same
+    /// name the appearance it lacks, or moves the changed one into it.
     #[must_use]
-    pub fn theme_save_words(&self, mode: Mode) -> &'static str {
+    pub fn theme_save_words(&self, mode: Mode) -> String {
         let editor = self.theme_editor.as_ref();
+        let held = editor.and_then(Editor::namesake);
         if editor.is_some_and(|editor| editor.editing.is_some()) {
-            return "Save changes";
+            return held.map_or_else(
+                || "Save changes".to_owned(),
+                |held| format!("Merge into “{}”", held.label),
+            );
         }
-        let name = editor.map_or("", |editor| editor.name.text.trim());
-        let held = self.main().and_then(|main| {
-            let installed = themes::installed(main.device());
-            same_name(&installed, name, None).cloned()
-        });
         match held {
             Some(held) if held.colors(mode).is_none() => match mode {
                 Mode::Light => "Add light palette",
@@ -757,6 +807,7 @@ impl App {
             },
             _ => "Create theme",
         }
+        .to_owned()
     }
 
     fn theme_problem(&mut self, words: String) {
@@ -790,11 +841,41 @@ pub(crate) fn own_look() -> Theme {
 
 /// The installed theme, other than `editing`, that a theme of this name would be one with.
 fn same_name<'a>(installed: &'a [Theme], name: &str, editing: Option<&str>) -> Option<&'a Theme> {
+    if name.is_empty() {
+        return None;
+    }
     let id = themes::id_from_name(name);
     installed.iter().find(|one| {
         Some(one.id.as_str()) != editing
             && (one.id == id || one.label.to_lowercase() == name.to_lowercase())
     })
+}
+
+/// What saving the editor comes to: the theme to keep, and one that went into it.
+struct Saved {
+    theme: Theme,
+    retired: Option<String>,
+}
+
+impl Saved {
+    fn new(theme: Theme) -> Self {
+        Self {
+            theme,
+            retired: None,
+        }
+    }
+}
+
+/// The colours of code of `target`, with those of `moved` for the appearances it brings.
+fn joined_syntax(target: &Theme, moved: &Theme, modes: &[Mode]) -> Option<Value> {
+    let held = target.syntax.as_ref().and_then(Value::as_object);
+    let mut syntax = held.cloned().unwrap_or_default();
+    for mode in modes {
+        if let Some(one) = moved.syntax.as_ref().and_then(|all| all.get(mode.name())) {
+            syntax.insert(mode.name().to_owned(), one.clone());
+        }
+    }
+    (!syntax.is_empty()).then_some(Value::Object(syntax))
 }
 
 impl Main {
@@ -806,7 +887,8 @@ impl Main {
         mode: Mode,
         modes: &[Mode],
         colors: &[Colors; 2],
-    ) -> Result<Theme, String> {
+        advanced: bool,
+    ) -> Result<Saved, String> {
         if !themes::is_label(name) {
             return Err("Themes need a name (48 characters or fewer).".to_owned());
         }
@@ -814,14 +896,39 @@ impl Main {
         let id = themes::id_from_name(name);
         let same = same_name(&installed, name, editing);
         if let Some(editing) = editing {
-            if same.is_some() {
-                return Err(format!("A theme named \"{name}\" is already installed."));
-            }
             let held = installed.iter().find(|one| one.id == editing);
             let Some(held) = held else {
                 return Err(format!("The theme \"{name}\" is not installed."));
             };
-            return Ok(Theme {
+            // Renamed to another theme's name, it goes into that theme.
+            if let Some(target) = same {
+                let taken = modes.iter().find(|one| target.colors(**one).is_some());
+                if let Some(taken) = taken {
+                    let which = taken.name();
+                    return Err(format!(
+                        "“{}” already has a {which} palette. Pick another name.",
+                        target.label
+                    ));
+                }
+                if held.css.is_some() && target.css.is_some() && held.css != target.css {
+                    return Err(format!(
+                        "“{}” has different custom CSS. Use the same CSS or pick another name.",
+                        target.label
+                    ));
+                }
+                let brought = target.appearance.other();
+                return Ok(Saved {
+                    theme: Theme {
+                        variant: Some(colors[at(brought)].clone()),
+                        managed: target.managed && !advanced,
+                        css: held.css.clone().or_else(|| target.css.clone()),
+                        syntax: joined_syntax(target, held, modes),
+                        ..target.clone()
+                    },
+                    retired: Some(held.id.clone()),
+                });
+            }
+            return Ok(Saved::new(Theme {
                 id: held.id.clone(),
                 label: name.to_owned(),
                 appearance: held.appearance,
@@ -829,39 +936,39 @@ impl Main {
                 variant: modes
                     .contains(&held.appearance.other())
                     .then(|| colors[at(held.appearance.other())].clone()),
-                managed: false,
+                managed: !advanced,
                 collection: held.collection.clone(),
                 css: held.css.clone(),
                 syntax: held.syntax.clone(),
-            });
+            }));
         }
         // A theme of the same name gets the appearance it lacks.
         if let Some(held) = same {
             if held.colors(mode).is_some() {
-                let which = mode.name();
                 return Err(format!(
-                    "\"{}\" already has a {which} palette. Pick another name.",
+                    "“{}” already has light and dark palettes. Pick another name.",
                     held.label
                 ));
             }
-            return Ok(Theme {
+            return Ok(Saved::new(Theme {
                 variant: Some(colors[at(mode)].clone()),
+                managed: held.managed && !advanced,
                 ..held.clone()
-            });
+            }));
         }
         if themes::is_reserved(&id) {
             return Err(format!("The theme id \"{id}\" is reserved."));
         }
-        Ok(Theme {
+        Ok(Saved::new(Theme {
             id,
             label: name.to_owned(),
             appearance: mode,
             colors: colors[at(mode)].clone(),
             variant: None,
-            managed: false,
+            managed: !advanced,
             collection: None,
             css: None,
             syntax: None,
-        })
+        }))
     }
 }

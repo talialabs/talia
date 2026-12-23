@@ -402,6 +402,90 @@ fn a_theme_is_made_in_the_editor_from_two_colours() {
     );
 }
 
+fn named(runtime: &Runtime<App>, key: &str) -> Option<String> {
+    let found = { runtime.elements().into_iter() }.find(|one| one.key.as_deref() == Some(key));
+    found.and_then(|one| one.accessible_name)
+}
+
+/// Makes a theme of one appearance in the editor.
+fn make(runtime: &mut Runtime<App>, name: &str, appearance: &str) {
+    click(runtime, "theme-new");
+    click(runtime, &format!("theme-mode-{appearance}"));
+    write(runtime, "theme-name", name);
+    click(runtime, "theme-save");
+}
+
+fn installed(runtime: &Runtime<App>, id: &str) -> Option<themes::Theme> {
+    themes::find(main_of(runtime).device(), id)
+}
+
+#[test]
+fn a_theme_renamed_to_a_taken_name_goes_into_that_theme() {
+    let mut runtime = scene("appearance");
+    make(&mut runtime, "Plum", "light");
+    make(&mut runtime, "Ash", "dark");
+    make(&mut runtime, "Fig", "light");
+    // Two light palettes do not go into one theme.
+    click(&mut runtime, "theme-edit-fig");
+    write(&mut runtime, "theme-name", "plum");
+    assert_eq!(
+        named(&runtime, "theme-save").as_deref(),
+        Some("Merge into “Plum”")
+    );
+    click(&mut runtime, "theme-save");
+    assert_eq!(
+        named(&runtime, "theme-problem").as_deref(),
+        Some("“Plum” already has a light palette. Pick another name.")
+    );
+    assert!(installed(&runtime, "fig").is_some());
+    click(&mut runtime, "theme-editor-close");
+    // A theme that is not worn is changed without being put on.
+    let before = worn(&runtime, Mode::Light);
+    click(&mut runtime, "theme-edit-plum");
+    assert_eq!(
+        named(&runtime, "theme-mode-why").as_deref(),
+        Some("“Plum” has no dark palette. Create a theme with the same name to add one.")
+    );
+    write(&mut runtime, "theme-color-light-canvas", "#f0e0f0");
+    click(&mut runtime, "theme-save");
+    assert_eq!(worn(&runtime, Mode::Light), before);
+    // Ash has only a dark palette, which Plum lacks.
+    click(&mut runtime, "theme-edit-ash");
+    write(&mut runtime, "theme-name", "Plum");
+    click(&mut runtime, "theme-save");
+    assert!(runtime.find("theme-editor").is_none());
+    assert!(installed(&runtime, "ash").is_none());
+    let joined = installed(&runtime, "plum").expect("Plum");
+    assert!(joined.colors(Mode::Dark).is_some());
+    assert_eq!(worn(&runtime, Mode::Light), "plum");
+    assert_eq!(worn(&runtime, Mode::Dark), "plum");
+}
+
+#[test]
+fn a_new_theme_of_a_taken_name_shows_the_appearance_that_is_free() {
+    let mut runtime = scene("appearance");
+    make(&mut runtime, "Plum", "light");
+    click(&mut runtime, "theme-new");
+    assert!(runtime.find("theme-mode-why").is_none());
+    write(&mut runtime, "theme-name", "plum");
+    assert_eq!(
+        named(&runtime, "theme-mode-why").as_deref(),
+        Some("“Plum” already has a light palette.")
+    );
+    assert_eq!(
+        named(&runtime, "theme-save").as_deref(),
+        Some("Add dark palette")
+    );
+    assert!(runtime.find("theme-color-dark-canvas").is_some());
+    click(&mut runtime, "theme-save");
+    click(&mut runtime, "theme-new");
+    write(&mut runtime, "theme-name", "plum");
+    assert_eq!(
+        named(&runtime, "theme-mode-why").as_deref(),
+        Some("“Plum” already has light and dark palettes. Pick another name.")
+    );
+}
+
 #[test]
 fn the_advanced_colours_are_filtered_by_name() {
     let mut runtime = scene("appearance");
