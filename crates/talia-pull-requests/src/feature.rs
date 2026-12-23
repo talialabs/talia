@@ -1774,12 +1774,12 @@ impl Feature for PullRequestsFeature {
         app.provides::<dyn ForgeEnvironment>(Arc::new(services.clone()));
         register_methods(app, &services);
         // What a client that sees each name asks or sends is built here.
-        // `threadPullRequestLinking` is the one link of older clients, sent with
-        // `thread.metadata.update`, which `talia-cmd-thread` refuses.
         app.slot::<EnvironmentCapabilities>().announce(&[
             "pullRequests",
             "pullRequestChecks",
             "linkedThreadRefreshes",
+            // The one link of a thread, sent with `thread.metadata.update`.
+            "threadPullRequestLinking",
             "threadPullRequestWatch",
             "threadPullRequests",
             "pullRequestStackActions",

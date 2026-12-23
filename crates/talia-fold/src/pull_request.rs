@@ -4,9 +4,11 @@
 //! request needs.
 
 use talia_contracts::strings::js_trim;
-use talia_contracts::{ThreadPullRequestLinkSource, TrimmedNonEmptyString};
+use talia_contracts::{
+    ThreadLinkedPullRequest, ThreadPullRequestLinkSource, TrimmedNonEmptyString,
+};
 use talia_json::utf16;
-use talia_model::{PullRequestLink, Thread};
+use talia_model::{PullRequestLink, Thread, Timestamp};
 use url::Url;
 
 const GITCAFE_HOSTS: [&str; 2] = ["git.cafe", "staging.git.cafe"];
@@ -115,6 +117,86 @@ pub fn legacy_pull_request_key(repository: &str, number: u64, url: &str) -> Pull
         repository,
         number,
     }
+}
+
+/// The links of a thread once its one linked pull request is `linked`: the link
+/// that stood for the one before goes, and `linked` gets one of its own. Both
+/// `thread.metadata.update` and `thread.pull-request.sync` write this.
+pub fn relinked(
+    thread: &Thread,
+    linked: Option<&ThreadLinkedPullRequest>,
+    now: Timestamp,
+) -> Vec<PullRequestLink> {
+    let before = thread.linked_pull_request.as_ref().and_then(Option::as_ref);
+    let replaced: Vec<PullRequestKey> = before.into_iter().chain(linked).map(written_key).collect();
+    let mut links: Vec<PullRequestLink> = pull_request_links(thread)
+        .into_iter()
+        .filter(|link| !replaced.contains(&key_of(link)))
+        .collect();
+    links.extend(linked.and_then(|linked| legacy_link(thread, linked, now)));
+    links
+}
+
+/// The key a `linkedPullRequest` names, in the spelling keys are compared in.
+fn written_key(linked: &ThreadLinkedPullRequest) -> PullRequestKey {
+    let key = legacy_pull_request_key(&linked.repository, linked.number, &linked.url);
+    pull_request_key(&key.host, &key.repository, key.number, None)
+}
+
+/// `legacyPullRequestLink`: what the host said about the pull request is read
+/// again, and a watch on it stays.
+fn legacy_link(
+    thread: &Thread,
+    linked: &ThreadLinkedPullRequest,
+    now: Timestamp,
+) -> Option<PullRequestLink> {
+    let key = legacy_pull_request_key(&linked.repository, linked.number, &linked.url);
+    let wanted = written_key(linked);
+    let existing = pull_request_links(thread)
+        .into_iter()
+        .find(|link| key_of(link) == wanted);
+    let url = gitcafe_url(&linked.url)
+        .and_then(|url| TrimmedNonEmptyString::new(url).ok())
+        .unwrap_or_else(|| linked.url.clone());
+    let mut link = PullRequestLink {
+        host: TrimmedNonEmptyString::new(key.host).ok()?,
+        repository: TrimmedNonEmptyString::new(key.repository).ok()?,
+        number: linked.number,
+        url,
+        repository_web_url: None,
+        source: ThreadPullRequestLinkSource::Manual,
+        review_target: None,
+        linked_at: now.to_string(),
+        snapshot: None,
+        stack: None,
+        watch: None,
+        ended_watch: None,
+    };
+    if let Some(existing) = existing {
+        link.repository_web_url = existing.repository_web_url;
+        match existing.watch {
+            Some(watch) => link.watch = Some(watch),
+            None => link.ended_watch = existing.ended_watch.filter(Option::is_some),
+        }
+    }
+    Some(link)
+}
+
+/// `canonicalizeGitCafePullRequestUrl`: the one spelling of a GitCafe pull
+/// request URL, or `None` for another URL.
+fn gitcafe_url(url: &str) -> Option<String> {
+    let url = Url::parse(url).ok()?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return None;
+    }
+    let host = url.host_str()?.to_lowercase();
+    if !GITCAFE_HOSTS.contains(&host.as_str()) {
+        return None;
+    }
+    let segments: Vec<&str> = url.path().split('/').skip(1).collect();
+    let (repository, number) = two_segments(&segments, &["pull", "pulls"])?;
+    let repository = canonical_path(&repository);
+    Some(format!("https://{host}/{repository}/pulls/{number}"))
 }
 
 /// Older payloads stored one link.
