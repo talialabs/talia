@@ -4,7 +4,7 @@
 //! shown meanwhile.
 
 use crate::app::notices::Notice;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 use rune::{Key, KeyEvent};
@@ -74,6 +74,8 @@ pub struct State {
     pub closing: Option<Closing>,
     /// The tabs that were split, by the thread and the tab's id.
     groups: HashMap<Id, split::Group>,
+    /// Parts of split tabs of the last time, until the server's list has come.
+    unconfirmed: HashSet<Id>,
     /// How wide a letter is, once the view has measured it.
     cell: Option<f32>,
     /// The room a drawn terminal has for its letters, and how high a line is.
@@ -237,6 +239,9 @@ impl Main {
     pub fn hear_terminals(&mut self, event: &serde_json::Value) {
         wire::list(&mut self.terminal.listed, event);
         self.terminal.known = true;
+        if event["type"] == "snapshot" {
+            self.confirm_splits();
+        }
     }
 
     /// Follows the server's list of terminals, once.
@@ -365,12 +370,18 @@ impl Main {
         )
     }
 
-    /// The view has measured a letter.
-    pub fn terminal_cell(&mut self, terminal: &str, wide: f32) {
+    /// The view has measured a letter; `line` is how high its font's lines are.
+    pub fn terminal_cell(&mut self, terminal: &str, wide: f32, line: f32) {
         if wide <= 0.0 {
             return;
         }
         self.terminal.cell = Some(wide);
+        // The font can change while the room stays as it is.
+        if let Some(id) = self.term_id(terminal)
+            && let Some(area) = self.terminal.areas.get_mut(&id)
+        {
+            area.2 = line;
+        }
         self.fit_terminal(terminal);
     }
 
@@ -430,6 +441,10 @@ impl Main {
             return;
         };
         self.follow_terminals();
+        // The view measures again when the list has come.
+        if self.terminal.unconfirmed.contains(&id) {
+            return;
+        }
         self.terminal.terms.insert(id.clone(), Term::new(size));
         // Opened first: only that brings back a terminal of an id that was closed before.
         let payload = wire::open(&id.0, &id.1, &place, size);
@@ -930,7 +945,7 @@ impl Main {
             .find(|one| Some(one.thread_id.as_str()) == thread)
             .map(|one| one.terminal_id.clone());
         match listed {
-            Some(id) => self.open_terminal_tab(&id),
+            Some(id) => self.open_surface(Surface::Terminal(id)),
             None => self.new_terminal(),
         }
         true
@@ -955,6 +970,10 @@ impl Main {
         let terminals = self.parts_in(thread, &tab);
         if !terminals.iter().any(|one| self.ends_a_shell(thread, one)) {
             return false;
+        }
+        // Without the question the tab goes, and its shells with it.
+        if !self.device().on("confirmTerminalClose") {
+            return self.refuses_close();
         }
         self.ask_to_close(thread, terminals, Some(tab));
         true
@@ -982,9 +1001,10 @@ impl Main {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
-        if self.ends_a_shell(&thread, terminal) {
+        let ends = self.ends_a_shell(&thread, terminal);
+        if ends && self.device().on("confirmTerminalClose") {
             self.ask_to_close(&thread, vec![terminal.to_owned()], None);
-        } else {
+        } else if !ends || !self.refuses_close() {
             self.drop_terminal(&thread, terminal);
         }
     }

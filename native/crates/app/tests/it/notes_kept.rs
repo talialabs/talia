@@ -217,12 +217,24 @@ fn terminal_output_added_while_a_queued_message_is_edited_goes_to_the_message() 
             editable: true,
         }]
         .into();
-        main.edit_queued("queued");
+    });
+    // Edited at the conversation, then added from the terminal below it, which has the keyboard.
+    runtime.click("edit-queued");
+    settle(&mut runtime);
+    let talk = main_of(&runtime).pane();
+    assert_eq!(draft(&runtime), "Later.");
+    runtime.click("screen:term-1");
+    settle(&mut runtime);
+    assert_ne!(main_of(&runtime).pane(), talk);
+    main_do(&mut runtime, |main| {
         main.terminal_select_all("term-1");
         assert!(main.terminal_add_to_chat("term-1"));
     });
-    assert_eq!(draft(&runtime), "Later.");
     assert!(says(&runtime, "Added to your message"));
+    runtime.click("message");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).pane(), talk);
+    assert_eq!(draft(&runtime), "Later.");
     main_do(&mut runtime, |main| main.cancel_queued_edit());
     let main = main_of(&runtime);
     let words = main.draft_words();
@@ -276,10 +288,9 @@ fn with_split_panes_what_is_added_goes_to_the_thread_that_was_meant() {
     });
     assert_eq!(draft(&runtime), "beside");
 
+    // The pane still has its diff open.
     main_do(&mut runtime, |main| main.open_thread("t1"));
     assert_ne!(main_of(&runtime).pane(), beside);
-    runtime.update(|app, _| diff_scenes::opened(app));
-    settle(&mut runtime);
     comment(&mut runtime, "Why 900?");
     assert_kept(&runtime, "");
     let words = answered(&mut runtime);

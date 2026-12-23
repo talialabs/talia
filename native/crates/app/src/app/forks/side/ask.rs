@@ -120,7 +120,9 @@ impl Main {
     #[must_use]
     pub fn side_has_keyboard(&self) -> Option<&str> {
         let thread = self.forks.side.keyboard.as_deref()?;
-        let shown = matches!(self.surface(), Some(Surface::Side(shown)) if shown == thread);
+        let is_it =
+            |main: &Self| matches!(main.surface(), Some(Surface::Side(one)) if one == thread);
+        let shown = self.of_all_panes(is_it).contains(&true);
         shown.then_some(thread)
     }
 

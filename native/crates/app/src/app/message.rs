@@ -179,7 +179,7 @@ impl Main {
                 tx.wake_at_unix_key(super::spread::WAKE, 0);
                 return true;
             }
-            self.launch(tx);
+            self.launch(tx, then);
             // It said why, if it was not started.
             let writing = |draft: &Draft| draft.stage == Stage::Writing;
             if self.new_draft().is_none_or(writing) {

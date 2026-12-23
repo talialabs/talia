@@ -115,7 +115,9 @@ impl GitDriver {
         // Waiting here would hold up the thread's agent, and refreshing in
         // place later would hold the index lock while its setup script and
         // agent run git. So a copy is refreshed and swapped in.
-        let driver = self.clone();
+        // Not the creator's cancel: a move's call ends once the thread is moved,
+        // and every later status would read every file.
+        let driver = self.with_cancel(self.lifetime.clone());
         let folder = worktree.to_owned();
         let task = tokio::spawn(async move {
             let later = async {

@@ -41,7 +41,7 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-fn digest(text: &str) -> String {
+pub(crate) fn digest(text: &str) -> String {
     let digest = ring::digest::digest(&ring::digest::SHA256, text.as_bytes());
     hex(&digest.as_ref()[..16])
 }
@@ -69,7 +69,7 @@ fn servers(store: &Store) -> PathBuf {
 impl Place {
     pub(super) fn new(store: Store, session: &Session) -> Self {
         let server = servers(&store).join(server_name(&session.environment_id));
-        let copy = server.join(format!("{COPY}{}", digest(&session.token)));
+        let copy = server.join(format!("{COPY}{}", session.token.digest()));
         Self {
             server_id: session.environment_id.clone(),
             store,

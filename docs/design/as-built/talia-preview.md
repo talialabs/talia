@@ -237,3 +237,19 @@ a frame or a web view. The native app has neither and shows this PNG.
   wait, with the reason in words.
 - Nothing is kept on the server; the client keeps what it shows, within a budget.
 - A fork's inherited page is named by the thread its item is of.
+
+## Talia only: a person's tab out of sight
+
+A person's `preview.open` with `reveal: false` is how the native app draws the page of a file.
+Upstream has no such call: only its agents open tabs unrevealed. Such a tab:
+
+- is none of an agent's: not listed by `preview_status`, not the one a call without a tab acts
+  on, and not reached by its id;
+- opens no tab: a window of its page is closed;
+- is closed after 5 minutes with nobody watching, also when its client lost the answer that
+  named it or quit without closing it;
+- has an address under `/api/assets/` asked of this server itself, at the address it listens on:
+  the client's own address for it may not be reachable from here.
+
+Not tested: that a watched one is kept (the tests have no way to watch a tab of the sweep's
+server).

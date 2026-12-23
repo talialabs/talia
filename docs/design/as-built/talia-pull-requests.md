@@ -325,8 +325,15 @@ approves, ticks a file and merges. All of it against a server of our own, never 
   not offered to choose from (as upstream). After an action the answer carries no summary; the
   client reads again. A watch on one of its pull requests is not tested, nor is a thread in its
   own worktree. Never run against Azure DevOps or the Azure CLI itself.
-- `publishHost` names no host, so GitLab's publish goes to `glab`'s default one and a client
-  that names another is refused.
+- Publishing to GitLab pins every `glab` call to one host: the one the dialog named
+  (`publishHost`, `Glab::publish_host`). New project, on the web and on mobile, names none; then
+  it is that host only if it is also the host of the account discovery reports, which was shown
+  as the owner, and nothing is made otherwise. Upstream lets `glab` pick then. Also unlike
+  upstream: a configured host that is a URL is read as its host (upstream names none), a group
+  whose `full_path` is not the one asked is refused (a name of digits is read as an id), and a
+  request to make the project that got no clear answer says it may be there. The address pushed
+  to is the one GitLab answers with, as upstream. `tests/upstream/publish_gitlab.mjs` records
+  upstream's host and calls. Not seen against a GitLab or a real `glab`.
 - A read that reuses an `etag` under the app's sign-in is not asked again with the user's own
   credential when refused.
 
@@ -408,4 +415,4 @@ When the lookup of a branch's pull request fails, storage clean-up shows why in 
 
 - Forgejo and Gitea writes, hover preview, line counts, a branch's pull request past ten pages and its template: upstream is `ForgejoPullRequestProvider.ts`, `ForgejoSourceControlProvider.ts` and `forgejoChangeRequestTemplate.ts`; record them as `record.sh forgejo` and `gitlab_act` do.
 - A thread from a Forgejo pull request is probably refused (not tried): `Checkouts::provider` in `talia-git-actions/src/prepare.rs` takes GitHub, GitLab and Bitbucket only.
-- Publishing: `publish.rs` needs Forgejo's `createRepository` (`ForgejoSourceControlProvider.ts`) and a `publishHost` that names the host (GitLab's reads the remotes and `glab`'s login), so that `expectedHost` can be confirmed and a self-hosted GitLab chosen.
+- Publishing: `publish.rs` needs Forgejo's `createRepository` (`ForgejoSourceControlProvider.ts`).

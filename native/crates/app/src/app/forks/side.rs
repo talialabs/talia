@@ -1,5 +1,5 @@
-//! A side chat or a subagent beside its thread: a tab of the right panel, with a stream of its
-//! own that is followed while it is shown (`SideThreadPane`).
+//! A side chat or a subagent beside its thread: a tab of its own there, with a stream of its own
+//! that is followed while it is shown (`SideThreadPane`).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -38,8 +38,8 @@ use command::First;
 pub struct State {
     /// By thread. Kept when its tab goes, for what is typed in it.
     chats: HashMap<String, Chat>,
-    /// The stream that is followed: its number and the side chat.
-    following: Option<(u64, String)>,
+    /// The streams that are followed, one for each side chat on the screen: their numbers.
+    following: HashMap<String, u64>,
     /// How often rows were made, for what keeps them.
     revision: u64,
     /// The side chat that is being made, until the list has it.
@@ -59,6 +59,8 @@ struct Making {
     words: String,
     /// What it is sent once it is there.
     first: Option<First>,
+    /// The new tab it was chosen in.
+    launcher: Option<String>,
     /// The server has said yes.
     answered: bool,
     /// The connection went after that: another can be made, while this one may still come.
@@ -287,6 +289,7 @@ impl Main {
             child: child.clone(),
             words,
             first,
+            launcher: self.right.launcher.clone(),
             answered: false,
             lost: false,
         });
@@ -333,7 +336,7 @@ impl Main {
         self.new_side_chat(words)
     }
 
-    /// The side chat that was made opens in its thread's panel, once the list has it.
+    /// The side chat that was made opens beside its thread, once the list has it.
     fn open_made(&mut self) {
         let connected = matches!(self.view.connection, Connection::Connected { .. });
         let mut unreached = None;
@@ -365,13 +368,8 @@ impl Main {
         if let Some(first) = made.first {
             self.side_send_first(&made.parent, &made.child, first);
         }
-        let surface = Surface::Side(made.child);
-        if self.thread_id() == Some(made.parent.as_str()) {
-            self.open_surface(surface);
-        } else {
-            // As the web app: it waits in the panel of the thread it was asked for in.
-            self.put_surface(&made.parent, surface.clone(), &surface);
-        }
+        let launcher = made.launcher.as_deref();
+        self.surface_made(&made.parent, &Surface::Side(made.child), launcher);
     }
 
     /// The thread a side chat hangs on, if it is one and that thread is there.
@@ -488,15 +486,23 @@ impl Main {
             .any(|kind| matches!(kind, Kind::User { .. }))
     }
 
-    /// "Add to chat": the side chat goes with the thread's next message, as a chip.
+    /// "Add to chat": the side chat goes with the next message of the thread it is beside, as a
+    /// chip.
     pub fn add_to_chat(&mut self, side: &str) {
         let Some(row) = self.view.shell.thread(side) else {
             return;
         };
         let link = aside::link(&row.title, side);
+        let Some(parent) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        self.in_message_of(&parent, |main| main.add_side_link(&link));
+    }
+
+    fn add_side_link(&mut self, link: &str) {
         let words = self.own_draft_words();
         // One chip for a thread, however often it is added.
-        if words.contains(&link) {
+        if words.contains(link) {
             return;
         }
         let space = if words.is_empty() || words.ends_with(char::is_whitespace) {
@@ -559,17 +565,15 @@ impl Main {
         }
     }
 
-    /// The items whose cards this pane can answer: its thread's, and those of the side chat that
-    /// is beside it. `None` while the thread is not there, which says nothing about a card.
+    /// The items whose cards this pane can answer: its conversation's, or the side chat's. `None`
+    /// while that is not there, which says nothing about a card.
     pub(crate) fn card_items(&self) -> Option<impl Iterator<Item = &Arc<Item>>> {
-        let thread = self.thread()?;
-        let side = match self.surface() {
-            Some(Surface::Side(side)) if self.has_panel() => self.side_chat(side),
-            _ => None,
+        let items = match self.surface() {
+            Some(Surface::Side(side)) => &self.side_chat(side)?.view.as_ref()?.items[..],
+            Some(_) => &[],
+            None => &self.thread()?.items[..],
         };
-        let side = side.and_then(|chat| chat.view.as_ref());
-        let side = side.into_iter().flat_map(|view| view.items.iter());
-        Some(thread.items.iter().chain(side))
+        Some(items.iter())
     }
 
     fn side_items(&self, thread: &str) -> impl Iterator<Item = &Kind> {
@@ -614,47 +618,64 @@ impl Main {
         true
     }
 
-    /// Follows the side chat that is shown, and makes its rows.
+    /// Follows the side chats that are shown, and makes their rows.
     pub(crate) fn refold_side(&mut self) {
         self.open_made();
-        // A thread beside a workflow's run is read as a side chat is, and no panel is in sight.
-        let beside = self.workflow_beside_thread().map(str::to_owned);
-        let shown = beside.or_else(|| match self.surface() {
-            Some(Surface::Side(thread)) => Some(thread.clone()),
+        let shown = self.of_all_panes(|main| match main.surface() {
+            Some(Surface::Side(thread)) => Some((main.pane(), thread.clone())),
             _ => None,
         });
-        let followed = { self.forks.side.following.as_ref() }.map(|(_, thread)| thread.clone());
-        if followed != shown {
+        let mut shown: Vec<_> = shown.into_iter().flatten().collect();
+        // A thread beside a workflow's run is read as a side chat is, on a page over the panes.
+        let beside = self.workflow_beside_thread().map(str::to_owned);
+        shown.extend(beside.map(|thread| (self.pane(), thread)));
+        let following = &mut self.forks.side.following;
+        let is_shown = |thread: &String| shown.iter().any(|(_, one)| one == thread);
+        let left: Vec<u64> = following
+            .extract_if(|thread, _| !is_shown(thread))
+            .map(|(_, number)| number)
+            .collect();
+        if !left.is_empty() {
             // Out of sight, a key is not left in the clear.
             self.hide_keys();
-            if let Some((number, _)) = self.forks.side.following.take() {
-                self.unfollow(number);
-            }
-            if let Some(thread) = &shown {
+        }
+        for number in left {
+            self.unfollow(number);
+        }
+        for (pane, thread) in shown {
+            if !self.forks.side.following.contains_key(&thread) {
                 self.follow_side(thread.clone());
             }
+            self.in_pane(pane, |main| main.side_rows(&thread));
         }
         // A side chat's cards are answered where it is shown; one that went takes what was typed.
-        self.keep_cards();
-        let Some(thread) = shown else { return };
-        self.settle_side_ask(&thread);
-        let asks = { self.view.shell.thread(&thread) }
+        self.every_pane(|main| {
+            if main.held().is_some() {
+                main.keep_cards();
+            }
+        });
+    }
+
+    /// The rows of a side chat, with what is open in its pane.
+    fn side_rows(&mut self, thread: &str) {
+        self.settle_side_ask(thread);
+        let asks = { self.view.shell.thread(thread) }
             .is_some_and(|row| row.state == talia_native_client::shell::ThreadState::NeedsInput);
-        let agent = self.side_is_agent(&thread);
-        if let Some(chat) = self.forks.side.chats.get_mut(&thread) {
+        let agent = self.side_is_agent(thread);
+        if let Some(chat) = self.forks.side.chats.get_mut(thread) {
             chat.agent = agent;
         }
-        let Some(chat) = self.forks.side.chats.get(&thread) else {
+        let Some(chat) = self.forks.side.chats.get(thread) else {
             return;
         };
         let view = chat.view.as_ref();
         let rows = view.map_or_else(Vec::new, |view| rows(view, &self.open, asks));
         let state = &mut self.forks.side;
-        if let Some(chat) = state.chats.get_mut(&thread) {
+        if let Some(chat) = state.chats.get_mut(thread) {
             chat.rows = rows;
             state.revision += 1;
         }
-        self.ask_side_steps(&thread);
+        self.ask_side_steps(thread);
     }
 
     fn follow_side(&mut self, thread: String) {
@@ -674,7 +695,7 @@ impl Main {
         let follow = Follow::retrying("orchestration.subscribeThread", payload);
         let heard = thread.clone();
         let number = self.follow(follow, move |main, news| main.side_news(&heard, news));
-        self.forks.side.following = Some((number, thread));
+        self.forks.side.following.insert(thread, number);
     }
 
     fn side_news(&mut self, thread: &str, news: News) {
@@ -686,7 +707,7 @@ impl Main {
             News::Values(values) => {
                 if !apply(&mut chat.fold, values) {
                     // Something is missing: ask again from the start.
-                    if let Some((number, _)) = self.forks.side.following.take() {
+                    if let Some(number) = self.forks.side.following.remove(thread) {
                         self.unfollow(number);
                     }
                     self.refold_side();

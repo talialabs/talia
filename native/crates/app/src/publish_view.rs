@@ -86,6 +86,7 @@ fn input(look: &Look, key: &str, label: &str, edit: &TextEdit, field: Field) -> 
 
 fn tiles(look: &Look, main: &Main) -> El {
     let chosen = main.publish_host();
+    let running = main.publishing().is_some();
     let tiles = main.publish_offered().into_iter().map(|host| {
         let why = main.publish_not_ready(host.kind);
         let on = host == chosen && why.is_none();
@@ -95,6 +96,7 @@ fn tiles(look: &Look, main: &Main) -> El {
             .role("radio")
             .label(host.label)
             .checked(on)
+            .disabled(running)
             .h(34.0)
             .px(12.0)
             .radius(8.0)
@@ -137,14 +139,16 @@ fn form(look: &Look, main: &Main, dialog: &Dialog) -> Vec<El> {
                 act(app, |main| main.publish_private(picked == 0));
             })
             .build(&look.kit)
-            .key("publish-visibility");
+            .key("publish-visibility")
+            .disabled(pending.is_some());
     let protocol = SegmentedControl::new(&["HTTPS", "SSH"], Some(usize::from(dialog.ssh)))
         .label("Remote protocol")
         .on_pick(|app: &mut App, picked, _: &mut Tx| {
             act(app, |main| main.publish_ssh(picked == 1));
         })
         .build(&look.kit)
-        .key("publish-protocol");
+        .key("publish-protocol")
+        .disabled(pending.is_some());
     let who = if dialog.private {
         "Only invited people can see it."
     } else {
@@ -202,7 +206,8 @@ fn form(look: &Look, main: &Main, dialog: &Dialog) -> Vec<El> {
                         host.owner,
                         &dialog.owner,
                         Field::Owner,
-                    ),
+                    )
+                    .disabled(pending.is_some()),
                 )
                 .grow(1.0),
             )
@@ -217,7 +222,8 @@ fn form(look: &Look, main: &Main, dialog: &Dialog) -> Vec<El> {
                         "Repository",
                         &dialog.name,
                         Field::Name,
-                    ),
+                    )
+                    .disabled(pending.is_some()),
                 )
                 .grow(1.0),
             ),
@@ -252,7 +258,8 @@ fn form(look: &Look, main: &Main, dialog: &Dialog) -> Vec<El> {
                 "Remote name",
                 &dialog.remote,
                 Field::Remote,
-            ),
+            )
+            .disabled(pending.is_some()),
         ));
     }
     parts.push(
