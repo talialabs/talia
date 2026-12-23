@@ -19,10 +19,21 @@ const MAX_BYTES: u64 = 10 * 1024 * 1024;
 /// The page's fields and room to name the files.
 const MAX_PARTS: usize = MAX_FILES + 4;
 const MAX_FIELD_BYTES: u64 = 1024 * 1024;
+/// What a form has besides the files.
+const FORM_BYTES: u64 = 64 * 1024;
 const MAX_TEXT: usize = 4_000;
 const MAX_NAME: usize = 40;
 /// A name or one message. Anybody on the internet can send one.
 const MAX_JSON_BYTES: usize = 64 * 1024;
+
+/// How much of files a message has at least, as its length says before it is
+/// read: what is left when the other parts are as long as they may be.
+pub(crate) fn declared_files(headers: &HeaderMap) -> Option<u64> {
+    let declared = headers.get(CONTENT_LENGTH)?.to_str().ok()?;
+    let files = declared.parse::<u64>().ok()?.saturating_sub(FORM_BYTES);
+    // More than a message takes is refused as that.
+    (1..=MAX_BYTES).contains(&files).then_some(files)
+}
 
 /// A file as it came.
 pub(crate) struct Upload {
@@ -124,7 +135,7 @@ pub(crate) async fn read_submission(
     };
     let boundary = multer::parse_boundary(form).map_err(|_| Refusal::Rejected)?;
     let limits = SizeLimit::new()
-        .whole_stream(MAX_BYTES + 64 * 1024)
+        .whole_stream(MAX_BYTES + FORM_BYTES)
         .per_field(MAX_BYTES);
     let limits = Constraints::new().size_limit(limits);
     let mut parts = Multipart::with_constraints(body.into_data_stream(), boundary, limits);

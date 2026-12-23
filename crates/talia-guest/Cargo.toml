@@ -39,3 +39,4 @@ url.workspace = true
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
+tower-service.workspace = true

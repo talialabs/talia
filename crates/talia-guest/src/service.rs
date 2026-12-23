@@ -24,17 +24,23 @@ use talia_model::{
     TurnItemId,
 };
 use talia_prims::{DateTimeUtc, Random};
-use talia_rules::{chat_attachment_id, guest_message_files, guest_share, is_guest_share_expired};
+use talia_rules::{
+    chat_attachment_id, guest_message_files, guest_message_fits, guest_share,
+    is_guest_share_expired,
+};
 use talia_store::Store;
 use talia_store::rusqlite::OptionalExtension as _;
-use talia_thread_stream::shared::{SharedOptions, SharedThread, SharedThreads, strip_file_text};
+use talia_thread_stream::shared::{
+    SharedLive, SharedOptions, SharedThread, SharedThreads, strip_file_text,
+};
 use talia_web::{claims, guests};
 use tokio::sync::mpsc;
 
 use crate::credentials::Credentials;
 use crate::images::{SentReplies, host_image_type, matches_signature};
+use crate::limits::{Kind, Limits, Place};
 use crate::refusal::Refusal;
-use crate::uploads::{Redeem, Submission, Upload, classify};
+use crate::uploads::{Draft, Redeem, Submission, Upload, classify};
 
 /// `GUEST_SHARE_TTL_MS`
 pub(crate) const SHARE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
@@ -69,6 +75,7 @@ pub(crate) struct Shares {
     pub(crate) random: Arc<dyn Random>,
     pub(crate) credentials: Credentials,
     pub(crate) sent: SentReplies,
+    pub(crate) limits: Limits,
 }
 
 /// A thread and its share, for somebody who may see them now.
@@ -328,6 +335,10 @@ impl Shares {
     pub(crate) async fn redeem(&self, asked: Redeem) -> Result<(GuestShareId, String), Refusal> {
         let Admitted { thread, share } = self.authorize(&asked.credential, Holder::Invite).await?;
         let name = asked.name.try_into().map_err(|_| Refusal::BadRequest)?;
+        // The decision says so too, but keeps a row of every refusal.
+        if share.guest_name.is_some() {
+            return Err(Refusal::Used);
+        }
         self.dispatch_for_guest(InternalCommand::ThreadGuestShareRedeem {
             command_id: self.command_id("redeem").map_err(|_| Refusal::Rejected)?,
             thread_id: thread.id.clone(),
@@ -357,9 +368,9 @@ impl Shares {
     async fn store_uploads(
         &self,
         thread_id: &ThreadId,
+        drafts: Vec<Draft>,
         uploads: Vec<Upload>,
     ) -> Result<Vec<ChatAttachment>, Refusal> {
-        let drafts = classify(&uploads)?;
         let directory = self.attachments();
         let mut stored = Vec::new();
         for (draft, upload) in drafts.into_iter().zip(uploads) {
@@ -393,13 +404,27 @@ impl Shares {
                 }
             }
         }
-        if !stored.is_empty() {
-            self.texts.get().prepare(&stored).await;
-        }
         Ok(stored)
     }
 
-    /// Records a guest's message, which waits for the owner.
+    /// Lets in a message with so many bytes of files, before it is read: the
+    /// share has room for it and none other on its way.
+    pub(crate) async fn admit_message(
+        &self,
+        session: &str,
+        files: Option<u64>,
+    ) -> Result<Place, Refusal> {
+        let Admitted { share, .. } = self.authorize(session, Holder::Session).await?;
+        // First, so that nothing is added between the look and the message.
+        let place = self.limits.take(&share.id, Kind::Message);
+        let place = place.ok_or(Refusal::Busy)?;
+        let Admitted { share, .. } = self.authorize(session, Holder::Session).await?;
+        guest_message_fits(&share, files).map_err(|why| Refusal::of_command(Some(why)))?;
+        Ok(place)
+    }
+
+    /// Records a guest's message, which waits for the owner. For one that
+    /// [`admit_message`](Self::admit_message) let in.
     pub(crate) async fn submit(&self, session: &str, sent: Submission) -> Result<(), Refusal> {
         let Admitted { thread, share } = self.authorize(session, Holder::Session).await?;
         if sent.share_id != share.id.as_str() {
@@ -408,7 +433,16 @@ impl Shares {
         if sent.text.is_empty() && sent.uploads.is_empty() {
             return Err(Refusal::Empty);
         }
-        let attachments = self.store_uploads(&thread.id, sent.uploads).await?;
+        // Before anything of it is on the disk.
+        let drafts = classify(&sent.uploads)?;
+        let bytes = sent
+            .uploads
+            .iter()
+            .map(|file| file.bytes.len() as u64)
+            .sum();
+        let files = (!drafts.is_empty()).then_some(bytes);
+        guest_message_fits(&share, files).map_err(|why| Refusal::of_command(Some(why)))?;
+        let attachments = self.store_uploads(&thread.id, drafts, sent.uploads).await?;
         let submit = async {
             let id = GuestMessageId::new(self.env.get().uuids.v4());
             let command = InternalCommand::ThreadGuestMessageSubmit {
@@ -424,15 +458,31 @@ impl Shares {
         let submitted = submit.await;
         if submitted.is_err() {
             self.remove_stored(&attachments).await;
+        } else if !attachments.is_empty() {
+            self.texts.get().prepare(&attachments).await;
         }
         submitted
     }
 
     /// Ends once the link is served no more, as far as the thread cannot say.
     async fn until_not_served(&self, share: &ThreadGuestShare) {
+        let mut changes = self.settings.get().changes();
         while self.is_served(share) {
-            self.env.get().clock.sleep(RECHECK).await;
+            self.next_look(&mut changes).await;
         }
+    }
+
+    /// Ends when the settings change, and after [`RECHECK`] anyway.
+    async fn next_look(&self, changes: &mut BoxStream<'static, ()>) {
+        tokio::select! {
+            Some(()) = changes.next() => {}
+            () = self.env.get().clock.sleep(RECHECK) => {}
+        }
+    }
+
+    fn stream_place(&self, share: &ThreadGuestShare) -> Result<Place, Refusal> {
+        let place = self.limits.take(&share.id, Kind::Stream);
+        place.ok_or(Refusal::TooManyStreams)
     }
 
     async fn until_expired(&self, share: &ThreadGuestShare) {
@@ -457,6 +507,7 @@ impl Shares {
         options: SharedOptions,
     ) -> Result<Events, Refusal> {
         let Admitted { thread, share } = self.authorize(session, Holder::Session).await?;
+        let place = self.stream_place(&share)?;
         let opened = self.threads.get().open(&thread.id, options).await;
         let opened = opened.map_err(|error| {
             tracing::warn!(%error, "a guest's thread could not be read");
@@ -472,11 +523,21 @@ impl Shares {
         let view = view_event(now, &providers).filter(|_| is_same);
         let view = view.ok_or(Refusal::Inactive)?;
         Ok(when_read(move |out| async move {
+            let _place = place;
             let _open = self.sent.open(&share.id);
-            for item in &opened.shown {
-                self.note(&share.id, item);
+            // The whole thread, twice: it goes before the stream stays open.
+            let SharedThread {
+                thread,
+                shown,
+                snapshot,
+                live,
+            } = opened;
+            drop(thread);
+            for item in shown {
+                self.note(&share.id, &item);
             }
-            let events = self.follow(&share, view, opened, &providers, &out);
+            let first = vec![view, thread_event(snapshot)];
+            let events = self.follow(&share, first, live, &providers, &out);
             tokio::select! {
                 () = events => {}
                 // A tunnel that is gone, or guest links switched off, closes it
@@ -492,13 +553,11 @@ impl Shares {
     async fn follow(
         &self,
         share: &ThreadGuestShare,
-        view: Value,
-        opened: SharedThread,
+        mut ready: Vec<Value>,
+        mut live: SharedLive,
         providers: &[ProviderSnapshot],
         out: &mpsc::Sender<Value>,
     ) {
-        let mut live = opened.live;
-        let mut ready = vec![view, thread_event(opened.snapshot)];
         loop {
             for event in ready.drain(..) {
                 if out.send(event).await.is_err() {
@@ -621,8 +680,9 @@ impl Shares {
 
     /// Ends with the share, however it ends.
     async fn until_revoked(&self, session: &str) {
+        let mut changes = self.settings.get().changes();
         while self.check(session).await.is_ok() {
-            self.env.get().clock.sleep(RECHECK).await;
+            self.next_look(&mut changes).await;
         }
     }
 
@@ -653,12 +713,14 @@ impl Shares {
         let TurnItem::CommandExecution(command) = item else {
             return Err(Refusal::Unavailable);
         };
+        let place = self.stream_place(&share)?;
         let sequence = self.sink.get().latest_sequence(Some(&thread.id)).await;
         let sequence = sequence.map_err(|_| Refusal::Unavailable)?;
         // A share that ended before that is refused here, one that ends after
         // it ends the output.
         self.check(&session).await?;
         Ok(when_read(move |out| async move {
+            let _place = place;
             let mut frames = Frames(out);
             let threads = self.threads.get();
             tokio::select! {

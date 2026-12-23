@@ -18,7 +18,7 @@ use axum::routing::{MethodRouter, get, post};
 use futures_util::StreamExt as _;
 use futures_util::stream::{self, Stream};
 use serde_json::Value;
-use talia_app::Registry;
+use talia_app::{BodyDeadline, Registry};
 use talia_contracts::ChatAttachment;
 use talia_prims::Clock;
 use talia_prims::js::{slice, trim};
@@ -27,7 +27,7 @@ use talia_web::guests;
 
 use crate::refusal::Refusal;
 use crate::service::{Events, SHARE_TTL, Shares};
-use crate::uploads::{read_redeem, read_submission};
+use crate::uploads::{declared_files, read_redeem, read_submission};
 
 const PREFIX: &str = "/api/guest";
 /// Cloudflare closes a stream that is silent for about 100 seconds.
@@ -89,8 +89,10 @@ fn json(value: Value) -> Response {
 
 async fn redeem(shares: Arc<Shares>, request: Request) -> Answer {
     let (parts, body) = request.into_parts();
+    // Whoever sends it is a stranger until the invite in it was good.
     let asked = read_redeem(&parts.headers, body).await?;
     let (share_id, token) = shares.redeem(asked).await?;
+    BodyDeadline::vouch_for(&parts.extensions);
     let cookie = format!(
         "{}={token}; Max-Age={}; Path={PREFIX}; HttpOnly; Secure; SameSite=Strict",
         cookie_name(share_id.as_str()),
@@ -112,12 +114,20 @@ async fn submit(shares: Arc<Shares>, request: Request) -> Answer {
     let (parts, body) = request.into_parts();
     // Before the body is read, so only a guest can make this server take 10 MB.
     let session = session(&parts);
-    shares.check(&session).await?;
+    let files = declared_files(&parts.headers);
+    let place = shares.admit_message(&session, files).await?;
+    BodyDeadline::vouch_for(&parts.extensions);
     let submission = read_submission(&parts.headers, body).await?;
     if param(&parts, "share").as_deref() != Some(&submission.share_id) {
         return Err(Refusal::BadRequest);
     }
-    shares.submit(&session, submission).await?;
+    // On its own: a guest who hangs up now would leave files behind that no
+    // message names.
+    let submitted = tokio::spawn(async move {
+        let _place = place;
+        shares.submit(&session, submission).await
+    });
+    submitted.await.map_err(|_| Refusal::Rejected)??;
     Ok(no_content())
 }
 
@@ -290,12 +300,23 @@ async fn media(shares: Arc<Shares>, parts: Parts) -> Answer {
     Ok(send_file(path, &[(header::CONTENT_TYPE, kind)], &parts.method).await)
 }
 
+/// Every route that reads takes the cookie, so an answer vouches for who asked:
+/// a stream, too, is on a connection the server keeps for people it knows.
 fn reads<F>(shares: &Arc<Shares>, answer: fn(Arc<Shares>, Parts) -> F) -> MethodRouter
 where
     F: Future<Output = Answer> + Send + 'static,
 {
     let shares = Arc::clone(shares);
-    get(move |request: Request| answer(Arc::clone(&shares), request.into_parts().0))
+    get(move |request: Request| {
+        let parts = request.into_parts().0;
+        let extensions = parts.extensions.clone();
+        let answer = answer(Arc::clone(&shares), parts);
+        async move {
+            let answer = answer.await?;
+            BodyDeadline::vouch_for(&extensions);
+            Ok::<_, Refusal>(answer)
+        }
+    })
 }
 
 fn takes<F>(shares: &Arc<Shares>, answer: fn(Arc<Shares>, Request) -> F) -> MethodRouter
@@ -328,29 +349,4 @@ pub(crate) fn register(app: &mut Registry, shares: &Arc<Shares>) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_page_is_saved_under_a_plain_name() {
-        assert_eq!(page_name(" Plan: a/b\n\u{7}c "), "Plan a b c.html");
-        assert_eq!(page_name("  "), "Page.html");
-        assert_eq!(page_name(&"x".repeat(200)).len(), 125);
-    }
-
-    #[test]
-    fn the_session_is_that_of_the_share_the_page_names() {
-        let request = Request::builder()
-            .uri("/api/guest/session?share=two")
-            .header(header::COOKIE, "t3_guest_one=a.b; t3_guest_two=c.d")
-            .body(Body::empty())
-            .expect("a request");
-        assert_eq!(session(&request.into_parts().0), "c.d");
-        let request = Request::builder()
-            .uri("/api/guest/session")
-            .header(header::COOKIE, "t3_guest_=a.b")
-            .body(Body::empty())
-            .expect("a request");
-        assert_eq!(session(&request.into_parts().0), "");
-    }
-}
+mod tests;

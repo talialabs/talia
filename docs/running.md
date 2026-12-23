@@ -228,6 +228,8 @@ is enough to report a problem**; the times in the log are UTC.
   <file>` (Account > Cloudflare Tunnel > Edit, Zone > DNS > Edit).
 - **Guest links** show one thread to somebody without an account for 24 hours, over that tunnel:
   switch them on in Settings > Labs, then "Share with guest" in a thread. What a guest writes waits for you.
+  A guest sees the thread as you do, only not the text of file changes: also what every tool was given
+  and what every command printed, with any password or key in it, and the full paths on this machine.
 
 ## After an import
 

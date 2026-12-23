@@ -3297,6 +3297,7 @@ dependencies = [
  "talia-web",
  "tempfile",
  "tokio",
+ "tower-service",
  "tracing",
  "url",
 ]

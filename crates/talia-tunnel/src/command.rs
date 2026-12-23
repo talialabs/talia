@@ -166,17 +166,36 @@ fn open(path: &Path) -> Result<std::fs::File, Refused> {
     })
 }
 
-/// The API with the token, which is dropped with it and written nowhere.
-fn api(around: &Around, token: ApiToken) -> Result<Cloudflare, Refused> {
+/// The mode of a file others can read, too.
+fn open_mode(about: &std::fs::Metadata) -> Option<u32> {
+    let mode = about.mode() & 0o777;
+    (about.is_file() && mode & 0o077 != 0).then_some(mode)
+}
+
+/// The API with the token, which is dropped with it and written nowhere, and
+/// what to say of the token's file.
+fn api(around: &Around, token: ApiToken) -> Result<(Cloudflare, String), Refused> {
+    let mut warning = String::new();
     let token = match token {
         ApiToken::Stdin => read_text(Path::new("standard input"), std::io::stdin())?,
-        ApiToken::File(path) => read_text(&path, open(&path)?)?,
+        ApiToken::File(path) => {
+            let file = open(&path)?;
+            if let Some(mode) = file.metadata().ok().as_ref().and_then(open_mode) {
+                warning = format!(
+                    "Others on this machine can read {} (mode {mode:o}), and whoever has the API \
+                     token can change your tunnels and DNS records. Delete the file, or \
+                     `chmod 600` it.\n",
+                    path.display()
+                );
+            }
+            read_text(&path, file)?
+        }
     };
     if token.is_empty() {
         return Err(MakeError::from(ApiError::TokenShape).into());
     }
     let api = Cloudflare::at(&around.cloudflare, &token, Arc::clone(&around.env.clock));
-    Ok(api.map_err(MakeError::from)?)
+    Ok((api.map_err(MakeError::from)?, warning))
 }
 
 /// The run token, and the mode of its file if others can read it.
@@ -191,9 +210,7 @@ fn read_token(path: &Path) -> Result<(String, Option<u32>), Refused> {
     }
     let token = read_text(path, file)?;
     check_token(&token).ok_or_else(|| Refused::NotAToken(path.to_owned()))?;
-    let mode = about.mode() & 0o777;
-    let open = about.is_file() && mode & 0o077 != 0;
-    Ok((token, open.then_some(mode)))
+    Ok((token, open_mode(&about)))
 }
 
 /// The choice of `host`, if no tunnel is set up and none is left over.
@@ -221,11 +238,11 @@ async fn make(
 ) -> Result<String, Refused> {
     let host = made::host_of(name, domain)?;
     let chosen = free(files, around, &host)?;
-    let api = api(around, api_token)?;
+    let (api, warning) = api(around, api_token)?;
     let made = made::make(&api, &*around.random, files, domain, &chosen).await?;
     let kept = format!(
         "At Cloudflare talia made the tunnel {host} ({}) and the DNS record {host} that leads to \
-         it. It kept the tunnel's run token, not your API token.\n",
+         it. It kept the tunnel's run token, not your API token.\n{warning}",
         made.tunnel_id
     );
     opened(files, around, &chosen, &kept).await
@@ -379,7 +396,9 @@ async fn remove(
     };
     let closed = format!("{address} no longer leads to talia, and the run token is forgotten.\n");
     let rest = match (made, api) {
-        (Some(made), Some(api)) => take_away(files, around, &api, made).await?,
+        (Some(made), Some((api, warning))) => {
+            take_away(files, around, &api, made).await? + &warning
+        }
         (Some(made), None) => format!(
             "The tunnel {} and its DNS record, which talia made, are still at Cloudflare. `talia \
              tunnel remove --api-token-file <file>` takes them away.\n",

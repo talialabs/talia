@@ -60,6 +60,13 @@ pub enum MakeError {
          again in a minute."
     )]
     InUse,
+    /// The tunnel may be there, though no answer says so, and no id is known
+    /// by which it could be taken away.
+    #[error(
+        "{why}\nCloudflare may have made the tunnel {name} all the same. If its dashboard \
+         lists that tunnel, delete it there before you try again."
+    )]
+    PerhapsMade { why: ApiError, name: String },
     /// The tunnel could not be taken away again after a failure.
     #[error(
         "{first}\nThe tunnel {tunnel} was made before that and is still there ({undoing}). \
@@ -91,8 +98,8 @@ pub fn host_of(name: &str, domain: &HostName) -> Result<HostName> {
 /// Makes the tunnel and its DNS record and takes the tunnel up as `chosen`.
 ///
 /// # Errors
-/// What stood in the way. Unless it is [`MakeError::HalfMade`], nothing is
-/// left of the attempt.
+/// What stood in the way. Unless it is [`MakeError::HalfMade`] or
+/// [`MakeError::PerhapsMade`], nothing is left of the attempt.
 pub async fn make(
     api: &Cloudflare,
     random: &dyn Random,
@@ -118,9 +125,16 @@ pub async fn make(
     let secret = base64::engine::general_purpose::STANDARD.encode(secret);
     let account_id = zone.account.id;
     let tunnel = api.create_tunnel(&account_id, host.as_str(), &secret);
+    let tunnel = tunnel.await.map_err(|why| match why.leaves_open() {
+        true => MakeError::PerhapsMade {
+            why,
+            name: host.to_string(),
+        },
+        false => why.into(),
+    })?;
     let mut made = Made {
         host: host.to_string(),
-        tunnel_id: tunnel.await?.id,
+        tunnel_id: tunnel.id,
         account_id,
         zone_id: zone.id,
         record_id: None,
