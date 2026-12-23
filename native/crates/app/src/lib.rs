@@ -271,6 +271,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             if let Some(main) = app.main_mut() {
                 main.set_viewing(focused);
                 main.visit(now);
+                main.notices_focus(focused, now);
             }
         })
         .w_full()
@@ -299,4 +300,5 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))
         .children(questions)
+        .children(notices_view::view(app, main, dark, width))
 }
