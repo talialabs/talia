@@ -1140,7 +1140,7 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - Own model prices and mappings (`app/src/app/usage_rest.rs`,
   `usage_rest_view.rs`): what a field takes, what the table says and what a
   save sends are in `client/src/usage/prices.rs`, held against the web's code
-  by `tests/upstream/usage-prices.mjs`. One write at a time; after a broken
+  by `tests/upstream/usage-prices.mjs`. One save at a time; after a broken
   connection the edits stay and nothing is sent again by itself.
 - Period, metric and left-out providers are kept in this device's preferences
   (`client/src/usage/kept.rs`).
@@ -1150,12 +1150,15 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   from the web's code). A machine that did not answer is named above the sums and
   never counted as zero; while a newly chosen period is read, the old sums stay,
   marked stale. The web's pinning of machines in that menu is not built.
+- "Apply to" of the price dialog chooses the machines written to, starting from
+  the page's choice. Each is written over its own connection, answers for itself
+  and only a failed one is written again ("Retry failed saves"); after a lost
+  answer it says so, never "failed". A machine that is not connected is named as
+  offline. While such a machine is chosen its prices are unknown and the cells
+  say "Unavailable", as the web app's do.
 - The price fields offer the model names seen in the sessions of the chosen
   machines, behind a button beside the field (the web uses `datalist`s).
 - Not built yet (web files under `apps/web/src/components/usage/` unless said):
-  - One price for several machines, with a result and a retry for each:
-    `UsagePriceOverrides.tsx`, `usagePriceTargets.ts`. `prices.rs` already
-    decides over several targets; `app/src/app/usage_rest.rs` gives it one.
   - Redeeming a reset credit (they are only counted; it spends a credit, so ask
     first and send once): `UsageLimits.tsx` (`useResetCredit`, `OUTCOME_TEXT`),
     `UsageLimitsPooled.tsx`, and `consumeResetCredit` in

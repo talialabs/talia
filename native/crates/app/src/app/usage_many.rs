@@ -672,7 +672,15 @@ impl App {
                     }
                 });
                 let outcome = match there {
-                    None => Outcome::Failed("Not saved: Environment removed".to_owned()),
+                    // Listed and never reached, or gone from the list.
+                    None => Outcome::Failed(format!(
+                        "Not saved: {}",
+                        if ids.iter().any(|(id, _)| *id == one.id) {
+                            "Offline"
+                        } else {
+                            "Environment removed"
+                        }
+                    )),
                     Some(there) => { there.usage.price_writes.get(origin) }
                         .filter(|write| write.0 == number)
                         .map_or(Outcome::Unknown, |write| write.1.clone()),

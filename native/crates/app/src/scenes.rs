@@ -323,6 +323,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("usage-access", |app| usage_scenes::access(app, false)),
     ("usage-model", |app| usage_scenes::model(app, false)),
     ("usage-model-dark", |app| usage_scenes::model(app, true)),
+    ("usage-many-prices", |app| {
+        usage_many_scenes::prices(app, false)
+    }),
     ("usage-many", |app| usage_many_scenes::answered(app, false)),
     ("usage-many-dark", |app| {
         usage_many_scenes::answered(app, true)

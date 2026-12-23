@@ -188,16 +188,17 @@ fn offering(
 fn said(look: &Look, editor: &Editor) -> Option<El> {
     let all = editor.destinations();
     let line = |label: &str, outcome: &Outcome| {
-        if outcome.failed() {
-            alert(look, &format!("{label}: {}", outcome.words()))
-        } else if all.len() > 1 {
-            el().child(
-                text(format!("{label}: {}", outcome.words()))
-                    .font(TINY)
-                    .color(look.muted),
-            )
+        let words = if all.len() > 1 || outcome.failed() {
+            format!("{label}: {}", outcome.words())
         } else {
-            el().child(text(outcome.words()).font(TINY).color(look.muted))
+            outcome.words().to_owned()
+        };
+        if outcome.failed() {
+            alert(look, &words)
+        } else {
+            el().role("status")
+                .label(words.clone())
+                .child(text(words).font(TINY).color(look.muted))
         }
     };
     match all {
