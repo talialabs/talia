@@ -5,6 +5,7 @@
 #   version        what `--version` prints
 #   version-exit   its exit code
 #   version-hang   `--version` never answers
+#   version-slow   `--version` answers after a second
 #   init.json      the body of the `initialize` answer, on one line
 #   settings.json  the body of the `get_settings` answer, on one line
 #   usage.json     the body of the `get_usage` answer, on one line
@@ -15,6 +16,7 @@ here=${0%/*}
 printf '%s\n' "$1" >>"$here/runs"
 if [ "$1" = "--version" ]; then
   [ -f "$here/version-hang" ] && exec sleep 600
+  [ -f "$here/version-slow" ] && sleep 1
   cat "$here/version"
   [ -f "$here/version-exit" ] && exit "$(cat "$here/version-exit")"
   exit 0

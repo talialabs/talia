@@ -22,6 +22,7 @@ use talia_native_client::vcs::Changes;
 use talia_native_client::wire::ContextUsage;
 use talia_native_client::{Action, Event, RunView, View, wire};
 
+use crate::actions_scenes;
 use crate::alerts_scenes;
 use crate::app::places::Step;
 use crate::app::right::Surface;
@@ -37,12 +38,15 @@ use crate::environments;
 use crate::field::Menu;
 use crate::find_scenes;
 use crate::forks_scenes;
+use crate::handoff_scenes;
 use crate::html_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
 use crate::palette_scenes;
 use crate::pulls_scenes;
+use crate::pullwork_scenes;
 use crate::quotes_scenes;
+use crate::rewind_scenes;
 use crate::scheduled_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
@@ -53,6 +57,7 @@ use crate::threads_scenes;
 use crate::turns_scenes;
 use crate::usage_scenes;
 use crate::waits_scenes;
+use crate::workflows_scenes;
 
 /// 2026-12-21 12:00 UTC.
 pub const NOW: Millis = 1_797_854_400_000;
@@ -153,8 +158,43 @@ const FIRST: &[(&str, Scene)] = &[
     ("limits", |app| settings_scenes::limits(app, false, 46)),
     ("signed-out", |app| sign_in_scenes::signed_out(app, false)),
     ("account", |app| sign_in_scenes::account(app, false, true)),
+    ("account-chatgpt", |app| {
+        sign_in_scenes::chatgpt(app, false, true)
+    }),
+    ("account-chatgpt-out", |app| {
+        sign_in_scenes::chatgpt(app, true, false)
+    }),
+    ("accounts", |app| sign_in_scenes::accounts(app, false)),
+    ("accounts-dark", |app| sign_in_scenes::accounts(app, true)),
     ("sign-in", |app| sign_in_scenes::dialog(app, false)),
     ("sign-in-dark", |app| sign_in_scenes::dialog(app, true)),
+    ("workflows", |app| {
+        workflows_scenes::page(app, false, Some(("r-ship", workflows_scenes::ship())));
+    }),
+    ("workflows-dark", |app| {
+        workflows_scenes::page(app, true, Some(("r-ship", workflows_scenes::ship())));
+    }),
+    ("workflows-paused", |app| {
+        workflows_scenes::page(app, false, Some(("r-nightly", workflows_scenes::nightly())));
+    }),
+    ("workflows-question", |app| {
+        workflows_scenes::question(app, false)
+    }),
+    ("workflows-question-dark", |app| {
+        workflows_scenes::question(app, true)
+    }),
+    ("workflows-thread", |app| {
+        workflows_scenes::in_thread(app, false)
+    }),
+    ("workflows-definitions", |app| {
+        workflows_scenes::definitions(app, false, None);
+    }),
+    ("workflows-definition", |app| {
+        workflows_scenes::definitions(app, false, Some("ship.ts"));
+    }),
+    ("workflows-definition-dark", |app| {
+        workflows_scenes::definitions(app, true, Some("tides.ts"));
+    }),
     ("scheduled", |app| {
         scheduled_scenes::page(app, false, &scheduled_scenes::list())
     }),
@@ -210,6 +250,7 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("issues-views", |app| issues_scenes::views(app, false)),
     ("issue-reactions", |app| issues_scenes::react(app, false)),
+    ("issue-rewrite", |app| issues_scenes::rewrite(app, false)),
     ("issue-labels", |app| issues_scenes::pick_labels(app, false)),
     ("issue-labels-dark", |app| {
         issues_scenes::pick_labels(app, true)
@@ -238,6 +279,18 @@ const FIRST: &[(&str, Scene)] = &[
     ("pulls-filter-labels", |app| {
         pulls_scenes::filter_labels(app, false)
     }),
+    ("handoff", |app| handoff_scenes::question(app, false)),
+    ("handoff-dark", |app| handoff_scenes::question(app, true)),
+    ("handoff-moved", |app| {
+        handoff_scenes::moved(app, false, "departed")
+    }),
+    ("handoff-failed", |app| {
+        handoff_scenes::moved(app, true, "failed")
+    }),
+    ("linked-machines", |app| handoff_scenes::linked(app, false)),
+    ("linked-machines-dark", |app| {
+        handoff_scenes::linked(app, true)
+    }),
     ("linked-pulls", |app| thread_pulls_scenes::panel(app, false)),
     ("linked-pulls-dark", |app| {
         thread_pulls_scenes::panel(app, true)
@@ -245,6 +298,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("linked-pulls-card", |app| {
         thread_pulls_scenes::card(app, false)
     }),
+    ("pull-fix", |app| pullwork_scenes::fix(app, false)),
+    ("pull-ready", |app| pullwork_scenes::ready(app, false)),
+    ("pull-resolve", |app| pullwork_scenes::resolve(app, false)),
+    ("pull-watch", |app| pullwork_scenes::watch(app, false)),
     ("link-pull", |app| thread_pulls_scenes::dialog(app, false)),
     ("link-pull-dark", |app| {
         thread_pulls_scenes::dialog(app, true)
@@ -260,7 +317,6 @@ const FIRST: &[(&str, Scene)] = &[
         background_scenes::open(app, true)
     }),
     ("background-stopping", background_scenes::stopping),
-    ("background-unanswered", background_scenes::unanswered),
     ("code", |app| code_blocks_scenes::code(app, false)),
     ("code-dark", |app| code_blocks_scenes::code(app, true)),
     ("code-unwrapped", |app| {
@@ -294,9 +350,18 @@ const FIRST: &[(&str, Scene)] = &[
     ("plan-dark", |app| turns_scenes::plan(app, true)),
     ("plan-menu", turns_scenes::plan_menu),
     ("plan-save", turns_scenes::plan_save),
+    ("rewind", |app| rewind_scenes::shown(app, false, true)),
+    ("rewind-confirm", |app| rewind_scenes::confirm(app, false)),
+    ("rewind-confirm-dark", |app| {
+        rewind_scenes::confirm(app, true)
+    }),
     ("queue", |app| turns_scenes::queue(app, false)),
     ("queue-dark", |app| turns_scenes::queue(app, true)),
     ("queue-edit", turns_scenes::queue_edit),
+    ("banners", |app| turns_scenes::banners(app, false)),
+    ("banners-dark", |app| turns_scenes::banners(app, true)),
+    ("limited", |app| turns_scenes::limited(app, false)),
+    ("limited-dark", |app| turns_scenes::limited(app, true)),
     ("compact", |app| turns_scenes::compact(app, false)),
     ("compact-dark", |app| turns_scenes::compact(app, true)),
     ("forked", |app| forks_scenes::forked(app, false)),
@@ -330,6 +395,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
     ("diff-split", |app| diff(app, false, diff_scenes::split)),
+    ("diff-comment", |app| {
+        diff(app, false, diff_scenes::commented)
+    }),
+    ("diff-comment-dark", |app| {
+        diff(app, true, diff_scenes::commented)
+    }),
     ("diff-tree", |app| diff(app, false, diff_scenes::tree)),
     ("diff-base", |app| diff(app, false, diff_scenes::base)),
     ("diff-base-dark", |app| diff(app, true, diff_scenes::base)),
@@ -386,8 +457,18 @@ const FIRST: &[(&str, Scene)] = &[
     ("new-thread-dark", |app| new_thread(app, true)),
     ("row-menu", |app| threads_scenes::row_menu(app, false)),
     ("row-menu-dark", |app| threads_scenes::row_menu(app, true)),
+    ("row-buttons", |app| threads_scenes::row_buttons(app, false)),
+    ("row-buttons-dark", |app| {
+        threads_scenes::row_buttons(app, true)
+    }),
     ("snooze", |app| threads_scenes::snooze(app, false)),
     ("snooze-dark", |app| threads_scenes::snooze(app, true)),
+    ("snoozed-shelf", |app| {
+        threads_scenes::snoozed_shelf(app, false);
+    }),
+    ("snoozed-shelf-dark", |app| {
+        threads_scenes::snoozed_shelf(app, true);
+    }),
     ("custom-snooze", |app| {
         threads_scenes::custom_snooze(app, false)
     }),
@@ -429,6 +510,20 @@ const FIRST: &[(&str, Scene)] = &[
     ("remove-project-dark", |app| a_project(app, true, true)),
     ("models", two_accounts),
     ("actions", |app| actions(app, false)),
+    ("actions-menu", |app| actions_scenes::menu(app, false)),
+    ("actions-menu-dark", |app| actions_scenes::menu(app, true)),
+    ("actions-edit", |app| actions_scenes::edit(app, false)),
+    ("actions-edit-dark", |app| actions_scenes::edit(app, true)),
+    ("actions-delete", |app| actions_scenes::delete(app, false)),
+    ("actions-delete-dark", |app| {
+        actions_scenes::delete(app, true)
+    }),
+    ("actions-running", |app| actions_scenes::running(app, false)),
+    ("actions-running-dark", |app| {
+        actions_scenes::running(app, true)
+    }),
+    ("actions-icons", |app| actions_scenes::icons(app, false)),
+    ("actions-icons-dark", |app| actions_scenes::icons(app, true)),
     ("streaming", |app| streaming(app, false)),
     ("streaming-dark", |app| streaming(app, true)),
     ("stopped", stopped),
@@ -519,10 +614,12 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
         branches: Arc::new(("/work/lighthouse".into(), branches())),
         run: None,
         changes: Some(Changes {
+            cwd: "/work/lighthouse".into(),
             branch: Some("feat/fog-signal".into()),
             base: Some("main".into()),
             insertions: 42,
             deletions: 7,
+            dirty: true,
             revision: String::new(),
         }),
         details: Arc::default(),
@@ -701,6 +798,7 @@ fn shell(first: ThreadState) -> ShellView {
 
 pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
     ThreadView {
+        workflows: Arc::default(),
         context: Some(ContextUsage {
             used_tokens: 61_000,
             max_tokens: Some(200_000),
@@ -721,8 +819,10 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         problem: None,
         queued: Arc::default(),
         turns: Arc::default(),
+        rewind: Default::default(),
         work: Arc::default(),
         origins: Arc::default(),
+        stop: None,
     }
 }
 
@@ -1076,16 +1176,16 @@ fn gradient(hue: u8) -> Vec<u8> {
 }
 
 /// The card with the project's actions, one of them run.
-fn actions(app: &mut App, dark: bool) {
+pub(crate) fn actions(app: &mut App, dark: bool) {
     tools(app, dark);
     let Some(main) = app.main_mut() else {
         return;
     };
     let test = ProjectAction::new("Test", "cargo test", &[]);
-    let lint = ProjectAction::new("Lint", "cargo clippy", std::slice::from_ref(&test));
+    let lint = ProjectAction::new("Lint", "cargo clippy", std::slice::from_ref(&test.raw));
     let shell = Arc::make_mut(&mut main.view.shell);
     if let Some(row) = shell.threads.first_mut() {
-        Arc::make_mut(row).actions = Arc::new(vec![test, lint]);
+        Arc::make_mut(row).actions = Arc::new(vec![test.raw, lint.raw]);
     }
     main.view.run = Some(Arc::new(RunView {
         thread: "t1".into(),
@@ -1098,6 +1198,7 @@ fn actions(app: &mut App, dark: bool) {
             },
             ..Detail::default()
         }),
+        typed: None,
     }));
 }
 

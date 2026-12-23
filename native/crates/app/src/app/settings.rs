@@ -33,6 +33,8 @@ pub enum Page {
     Diagnostics,
     About,
     Archived,
+    /// The machines the server is linked with.
+    Links,
 }
 
 /// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
@@ -72,6 +74,7 @@ impl Page {
             Self::Diagnostics => "diagnostics",
             Self::About => "about",
             Self::Archived => "archived",
+            Self::Links => "links",
         }
     }
 
@@ -96,6 +99,7 @@ impl Page {
             Self::Diagnostics => "Diagnostics",
             Self::About => "About",
             Self::Archived => "Archive",
+            Self::Links => "Linked machines",
         }
     }
 
@@ -204,6 +208,7 @@ impl Main {
         self.settings.choosing = None;
         self.settings.problem = None;
         self.usage_settings_opened();
+        self.links_opened();
         self.close_menu();
         self.sync_sign_in();
         self.sync_scheduled();
@@ -268,17 +273,21 @@ impl Main {
             .map(|one| one.instance.clone())
     }
 
+    /// Takes the settings a change answered with.
+    pub(crate) fn settings_saved(&mut self, settings: Value) {
+        if self.settings.config.saved(settings) {
+            self.settings.reread();
+            self.aim_drafts();
+            self.follow_action_form();
+        }
+    }
+
     /// Changes settings of the server; the web app hears of it from the server.
     pub fn change_settings(&mut self, payload: Value) {
         self.settings.problem = None;
         let call = Call::change(settings::UPDATE, payload);
         self.call(call, |main, answer| match answer {
-            Ok(settings) => {
-                if main.settings.config.saved(settings) {
-                    main.settings.reread();
-                    main.aim_drafts();
-                }
-            }
+            Ok(settings) => main.settings_saved(settings),
             Err(refusal) => main.settings.problem = Some(refusal.text),
         });
     }
@@ -312,8 +321,14 @@ impl Main {
             // looked at them has no model until then.
             self.aim_drafts();
             self.sync_sign_in();
+            // What a provider can do decides which messages have the button to edit them.
+            self.refold();
             self.sync_browser();
             self.usage_settings_arrived();
+            if event["type"] == "snapshot" {
+                self.check_move_session();
+            }
+            self.follow_action_form();
         }
     }
 

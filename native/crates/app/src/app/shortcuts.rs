@@ -24,7 +24,7 @@ use crate::app::pages::Page;
 use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::field::Menu;
-use crate::{composer, palette_view, quotes_view, right_panel, terminal_view};
+use crate::{browse_view, composer, palette_view, quotes_view, right_panel, terminal_view};
 
 #[derive(Default)]
 pub struct State {
@@ -48,6 +48,8 @@ type Run = fn(&mut Main, &mut Tx) -> bool;
 
 /// The commands this app has. `thread.jump.1` to `9` stand together as `thread.jump`.
 const DONE: &[(&str, Reach, Run)] = &[
+    // Over the file that is shown; there is no search in the conversation yet.
+    ("chat.find", Reach::Thread, browse_view::find_in_file),
     // Bound while a part of an answer is selected.
     ("chat.citeSelection", Reach::Thread, |main, tx| {
         quotes_view::cite(main, tx);
@@ -87,6 +89,14 @@ const DONE: &[(&str, Reach, Run)] = &[
             main.go(false);
         }
         there
+    }),
+    ("filePicker.toggle", Reach::Thread, |main, tx| {
+        browse_view::toggle_picker(main, tx);
+        true
+    }),
+    ("projectSearch.toggle", Reach::Thread, |main, tx| {
+        browse_view::toggle_search(main, tx);
+        true
     }),
     ("rightPanel.toggle", Reach::Thread, |main, tx| {
         right_panel::toggle(main, tx);
@@ -139,7 +149,6 @@ const DONE: &[(&str, Reach, Run)] = &[
 /// The default commands whose function the app does not have. Their keys do nothing here.
 pub const WAITING: &[&str] = &[
     "appearance.cycle",
-    "chat.find",
     "chat.newLocal",
     "chat.newWithoutProject",
     "composer.branch",
@@ -156,7 +165,6 @@ pub const WAITING: &[&str] = &[
     "composer.sendBackground",
     "composer.stash",
     "composer.workspace",
-    "filePicker.toggle",
     "layout.centerColumn",
     "layout.cycleColumnWidth",
     "layout.fill",
@@ -193,7 +201,6 @@ pub const WAITING: &[&str] = &[
     "preview.toggle",
     "preview.zoomIn",
     "preview.zoomOut",
-    "projectSearch.toggle",
     "pullRequest.copyNumber",
     "pullRequests.toggle",
     "rightPanel.toggleMaximized",
@@ -269,7 +276,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
 
 impl Main {
     /// The command of a key press.
-    fn shortcut(&mut self, event: &KeyEvent, tx: &Tx) -> Option<String> {
+    pub(crate) fn shortcut(&mut self, event: &KeyEvent, tx: &Tx) -> Option<String> {
         let name = name(&event.key)?;
         let code = tx.physical_key().map(|code| format!("{code:?}"));
         let mods = event.mods;
@@ -351,6 +358,13 @@ impl Main {
             return true;
         }
         if palette {
+            // One of these windows at a time.
+            if self.picker().is_some() {
+                self.close_picker();
+            }
+            if self.content_search().is_some() {
+                self.close_content_search();
+            }
             palette_view::toggle(self, now, tx);
             return true;
         }

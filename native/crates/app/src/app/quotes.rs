@@ -56,7 +56,8 @@ impl Editor {
     }
 }
 
-fn chip(label: &str) -> String {
+/// What a chip says: the start of a long label.
+pub(super) fn chip(label: &str) -> String {
     match label.char_indices().nth(CHIP) {
         Some((end, _)) => format!("{}…", label[..end].trim_end()),
         None => label.to_owned(),
@@ -247,7 +248,7 @@ impl Main {
     }
 
     /// Whether the field takes words now.
-    fn takes_quote(&self) -> bool {
+    pub(super) fn takes_quote(&self) -> bool {
         let asked = self.question().zip(self.ask());
         let Some((asked, ask)) = asked else {
             return true;

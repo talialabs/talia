@@ -150,6 +150,8 @@ impl Spawner for ProcessSpawner {
             .map_err(|error| io_error(io::Error::other(error)))?;
 
         let mut child = shell.spawn().map_err(io_error)?;
+        // Before the gate opens, so before the CLI runs.
+        talia_prims::descriptors::give_back(child.id());
         // Closes our copies of the read ends.
         drop(shell);
 

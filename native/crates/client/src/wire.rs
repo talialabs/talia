@@ -113,6 +113,11 @@ pub struct Thread {
     pub activity_run_status: Option<Option<String>>,
     pub blocked_on_thread_wait: bool,
     pub last_error_class: Option<String>,
+    pub last_error_code: Option<String>,
+    /// When a usage limit that ended the latest run resets.
+    pub usage_limit_reset_at: Option<String>,
+    pub limit_recovery: Option<crate::turns::banners::Recovery>,
+    pub goal: Option<crate::turns::banners::Goal>,
     pub pending_guest_message_count: u64,
     /// What still runs after its runs; left out while a run is live.
     pub pending_background_tasks: Vec<BackgroundTask>,
@@ -144,23 +149,16 @@ pub struct Thread {
     pub title_regeneration: Option<serde_json::Value>,
     pub pull_requests: Vec<crate::thread_pulls::Link>,
     pub linked_pull_request: Option<crate::commits::pulls::Linked>,
+    pub handoff: Option<crate::handoff::Handoff>,
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
     // What a row of the list says (`glance.rs`).
-    pub goal: Option<Goal>,
     pub has_actionable_proposed_plan: bool,
     pub running_subagent_count: Option<u64>,
     /// When the work that goes on began; absent from a server that does not say.
     #[serde(deserialize_with = "said")]
     pub activity_run_started_at: Option<Option<String>>,
-}
-
-/// The goal a thread's agent works on.
-#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
-#[serde(default)]
-pub struct Goal {
-    pub status: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -267,6 +265,8 @@ pub struct VcsEvent {
 #[serde(rename_all = "camelCase")]
 pub struct VcsLocal {
     pub is_repo: bool,
+    #[serde(default)]
+    pub has_working_tree_changes: bool,
     /// The branch that is checked out, none for a detached head.
     #[serde(default)]
     pub ref_name: Option<String>,
@@ -296,7 +296,9 @@ pub struct Lines {
 #[serde(rename_all = "camelCase")]
 pub struct Projection {
     #[serde(default)]
-    pub thread: AppThread,
+    pub thread: crate::rewind::ThreadRecord,
+    #[serde(default)]
+    pub checkpoint_scopes: Vec<crate::rewind::Scope>,
     pub runs: Vec<Run>,
     #[serde(default)]
     pub messages: Vec<Sent>,
@@ -304,6 +306,10 @@ pub struct Projection {
     pub attempts: Vec<Attempt>,
     pub turn_items: Vec<TurnItem>,
     pub visible_turn_items: Vec<VisibleItem>,
+    /// Read where each kind is shown: rows by [`crate::thread::agent`], workflows by
+    /// [`crate::workflows::tool`].
+    #[serde(default)]
+    pub subagents: Vec<Value>,
     #[serde(default)]
     pub provider_threads: Vec<ProviderThread>,
     #[serde(default)]
@@ -316,15 +322,6 @@ pub struct Projection {
     pub checkpoints: Vec<crate::changes::Checkpoint>,
     #[serde(default)]
     pub runtime_requests: Vec<RuntimeRequest>,
-    #[serde(default)]
-    pub subagents: Vec<crate::thread::agent::Record>,
-}
-
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct AppThread {
-    /// The agent whose background work is the thread's.
-    pub active_provider_thread_id: Option<String>,
 }
 
 /// A message of the conversation, as far as the queue needs it.
@@ -345,15 +342,21 @@ pub struct Sent {
 }
 
 /// One turn of that agent, of which only what it says about the context is read.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderTurn {
     pub id: String,
     #[serde(default)]
+    pub provider_thread_id: Option<String>,
+    #[serde(default)]
+    pub run_attempt_id: Option<String>,
+    #[serde(default)]
+    pub ordinal: i64,
+    #[serde(default)]
     pub token_usage: Option<TokenUsage>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TokenUsage {
     pub updated_at: String,
@@ -362,7 +365,7 @@ pub struct TokenUsage {
 }
 
 /// The agent's own thread behind a thread, of which only its filled context is read.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderThread {
     pub id: String,
@@ -376,10 +379,22 @@ pub struct ProviderThread {
     #[serde(default)]
     pub context_usage: Option<ContextUsage>,
     #[serde(default)]
+    pub provider_instance_id: Option<String>,
+    #[serde(default)]
+    pub first_run_ordinal: Option<u32>,
+    #[serde(default)]
+    pub last_run_ordinal: Option<u32>,
+    #[serde(default)]
+    pub owner_node_id: Option<String>,
+    #[serde(default)]
+    pub native_thread_ref: Option<serde::de::IgnoredAny>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
     pub pending_background_tasks: Vec<BackgroundTask>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ContextUsage {
     pub used_tokens: u64,
@@ -471,6 +486,7 @@ pub struct Run {
     pub ordinal: i64,
     pub provider_thread_id: Option<String>,
     pub status: String,
+    pub active_attempt_id: Option<String>,
     pub user_message_id: Option<String>,
     pub requested_at: Option<String>,
     pub started_at: Option<String>,
@@ -485,6 +501,7 @@ pub struct Run {
 #[serde(rename_all = "camelCase", default)]
 pub struct Attempt {
     pub id: String,
+    pub provider_turn_id: Option<String>,
     pub run_id: String,
     pub root_node_id: String,
     pub status: String,
@@ -496,6 +513,9 @@ pub struct Attempt {
 #[serde(rename_all = "camelCase", default)]
 pub struct TurnItem {
     pub id: String,
+    pub updated_at: Option<String>,
+    /// Of a Stop that the provider did not confirm in time.
+    pub unresponsive_at: Option<String>,
     #[serde(rename = "type")]
     pub kind: String,
     pub run_id: Option<String>,
@@ -567,10 +587,6 @@ pub struct TurnItem {
     // use the names too.
     pub outcome: Value,
     pub detail: Value,
-
-    // A Stop of a turn (`run_interrupt_request`).
-    pub unresponsive_at: Option<String>,
-    pub updated_at: Option<String>,
 
     // A compaction of the context.
     pub before_token_count: Option<u64>,

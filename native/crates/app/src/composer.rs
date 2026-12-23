@@ -9,6 +9,7 @@ use talia_native_client::preferences::Return;
 
 use talia_native_client::requests::Reply;
 
+use crate::app::threads::Stage;
 use crate::app::{App, Main, Screen};
 use crate::field::Menu;
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY};
@@ -73,8 +74,10 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .children(crate::offline_view::banner(look, main))
         .children(crate::failed::strip(look, main))
         .children(crate::clone_banner::view(look, main))
+        .children(crate::handoff_view::banner(app, look, main))
         .children(crate::sign_in_view::notice(look, main))
         .children(limits::notice(look, main, app.now))
+        .children(crate::banners_view::lines(look, main, app.now))
         .children(crate::background_view::lines(look, main, app.now))
         .children(queue_view::view(look, main))
         .children(attachments::view(look, main).filter(|_| main.editing_queued().is_none()))
@@ -99,7 +102,9 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         )
         .children(choose::menu(look, main).filter(|_| !elsewhere));
     // The web app's field stands 4 points left of the conversation's words.
+    // By key: a subagent's question can appear between the conversation and this.
     col()
+        .key("under")
         .items_center()
         .pl(COLUMN_PAD)
         .pr(COLUMN_PAD + 8.0)
@@ -259,9 +264,15 @@ fn action(look: &Look, main: &Main) -> El {
             }
         });
     }
-    // A message waits until the server has its files, and the project its repository.
+    // A message waits until the server has its files, and the project its repository, and none
+    // goes into a thread that is being rewound.
     let held = main.open_clone().and_then(ProjectClone::holds_back);
-    let can = has_text && connected && main.files_ready() && held.is_none();
+    // Nor before it is known whether the thread was started.
+    let asked = main.new_draft().map(|draft| &draft.stage);
+    let asked = matches!(asked, Some(Stage::Asked(_)));
+    let moved = main.handoff_closes_composer();
+    let ready = main.files_ready() && held.is_none() && !asked && !main.rewinding();
+    let can = has_text && connected && ready && !moved;
     // Into the turn that runs, or behind it: the "Follow-up behavior".
     let queues = main.follow_up_queues(false);
     let (name, sign) = if editing {
@@ -276,6 +287,7 @@ fn action(look: &Look, main: &Main) -> El {
     let send = round(look, "send", name, sign, can);
     let send = match held {
         Some(why) => send.help(why),
+        None if moved => send.help("This thread moves to another machine, or has moved there."),
         None if !connected => {
             send.help("Reconnecting to the environment. Try again once it is connected.")
         }
