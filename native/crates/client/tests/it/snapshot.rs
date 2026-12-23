@@ -260,6 +260,37 @@ fn a_file_an_ended_run_left_is_swept() {
     assert!(!folder.join("talia-snapshot-window-1.png").exists());
 }
 
+#[cfg(all(unix, not(target_os = "macos")))]
+#[test]
+fn a_capture_folder_an_ended_run_left_is_swept() {
+    let home = tempfile::tempdir().expect("folder");
+    let folder = home.path();
+    let picture_in = |name: &str| {
+        let made = folder.join(name);
+        std::fs::create_dir(&made).expect("folder");
+        std::fs::write(made.join("capture.png"), "x").expect("write");
+        made.join("capture.png")
+    };
+    let niri = picture_in("talia-niri-1");
+    let hyprland = picture_in("talia-hyprland-2");
+    let other = picture_in("someone-else");
+    // A link under one of the names leads nowhere.
+    std::os::unix::fs::symlink(folder.join("someone-else"), folder.join("talia-niri-3"))
+        .expect("link");
+    // One with more in it than the picture is left standing.
+    let fuller = picture_in("talia-hyprland-4");
+    std::fs::write(fuller.with_file_name("notes"), "x").expect("write");
+
+    snapshot::sweep(folder, SystemTime::now());
+    assert!(niri.exists() && hyprland.exists() && fuller.exists());
+    snapshot::sweep(folder, SystemTime::now() + Duration::from_secs(3600));
+    assert!(!folder.join("talia-niri-1").exists());
+    assert!(!folder.join("talia-hyprland-2").exists());
+    assert!(other.exists());
+    assert!(folder.join("talia-niri-3").is_symlink());
+    assert!(!fuller.exists() && fuller.with_file_name("notes").exists());
+}
+
 #[test]
 fn what_a_snapshot_says_goes_along_with_what_the_server_stored() {
     let mut picture = Picture::new("window.png", png(1, 1)).expect("picture");

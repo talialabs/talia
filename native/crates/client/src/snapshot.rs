@@ -107,6 +107,22 @@ const FILE: &str = "talia-snapshot-";
 /// Older than this, a capture's file belongs to no capture that still runs.
 const LEFT: Duration = Duration::from_secs(120);
 
+/// What the folders are called in which Niri's and Hyprland's captures write their picture.
+#[cfg(all(unix, not(target_os = "macos")))]
+const FOLDERS: [&str; 2] = ["talia-niri-", "talia-hyprland-"];
+
+/// One of those folders, left behind: its picture, and then the folder if nothing else is in it.
+/// The temporary folder is everybody's, so only a real folder of this user's is looked into, and
+/// no link is followed.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn sweep_capture(folder: &Path, data: &std::fs::Metadata) {
+    use std::os::unix::fs::MetadataExt as _;
+    if data.is_dir() && data.uid() == rustix::process::getuid().as_raw() {
+        std::fs::remove_file(folder.join("capture.png")).ok();
+        std::fs::remove_dir(folder).ok();
+    }
+}
+
 /// Removes the pictures that an earlier run of the app left in `folder` by ending in the middle
 /// of a capture.
 pub fn sweep(folder: &Path, now: SystemTime) {
@@ -118,10 +134,24 @@ pub fn sweep(folder: &Path, now: SystemTime) {
         let ours = name.to_str().is_some_and(|name| {
             name.starts_with(FILE) && Path::new(name).extension().is_some_and(|e| e == "png")
         });
-        let written = entry.metadata().and_then(|data| data.modified()).ok();
+        // Of a link itself, not of what it points to.
+        let Ok(data) = entry.metadata() else {
+            continue;
+        };
+        let written = data.modified().ok();
         let old = written.and_then(|at| now.duration_since(at).ok());
-        if ours && old.is_some_and(|old| old > LEFT) {
+        if old.is_none_or(|old| old <= LEFT) {
+            continue;
+        }
+        if ours {
             std::fs::remove_file(entry.path()).ok();
+        }
+        #[cfg(all(unix, not(target_os = "macos")))]
+        if FOLDERS.iter().any(|prefix| {
+            let name = name.to_str();
+            name.is_some_and(|name| name.starts_with(prefix))
+        }) {
+            sweep_capture(&entry.path(), &data);
         }
     }
 }
