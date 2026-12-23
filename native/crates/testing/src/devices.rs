@@ -20,12 +20,11 @@ fn program(path: &Path, text: &str) {
     std::fs::set_permissions(path, run).expect("a program");
 }
 
-/// Where the scripts are, for a server of this home, if it has devices.
-pub(crate) fn scripts(home: &Home) -> Option<(PathBuf, PathBuf)> {
-    let folder = home.path().join("devices");
-    folder
-        .is_dir()
-        .then(|| (folder.join("bin"), folder.join("sdk")))
+/// What a server of this home needs to find the machine, if it has one. Its `node` is in the
+/// home's `bin`, which is on the server's `PATH`.
+pub(crate) fn environment(home: &Home) -> Option<(&'static str, PathBuf)> {
+    let sdk = home.path().join("devices/sdk");
+    sdk.is_dir().then_some(("ANDROID_HOME", sdk))
 }
 
 impl Home {
@@ -34,7 +33,7 @@ impl Home {
     #[must_use]
     pub fn devices(self) -> Self {
         let folder = self.path().join("devices");
-        let (bin, sdk) = (folder.join("bin"), folder.join("sdk"));
+        let (bin, sdk) = (self.path().join("bin"), folder.join("sdk"));
         for made in [&bin, &sdk.join("platform-tools"), &sdk.join("emulator")] {
             std::fs::create_dir_all(made).expect("a folder");
         }

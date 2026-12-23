@@ -484,21 +484,25 @@ async fn pairing_code(service: Arc<Service>, parts: Parts, body: axum::body::Bod
     }
     service.require(&session, Scope::AccessWrite)?;
     if let Some(access) = request.access {
-        // Codes that approve an agent's sign-in are not built: nothing here
-        // could spend one.
-        if request.purpose.is_none() {
-            return Err(service.refuse(&AuthError::Unsupported, FAILED));
-        }
         for scope in links::scopes_of(access) {
             service.require(&session, scope)?;
+        }
+        // Without a purpose it approves one agent's sign-in.
+        let purpose = request.purpose.is_some().then_some("peer-link");
+        if purpose.is_none() && request.bind_to_session_key.is_some() {
+            let random = service.random.as_ref();
+            return Err(answer::invalid_request(random, "session_key_required"));
         }
         let label = request.label.map(String::from);
         let code = service
             .opened(FAILED)?
-            .write(move |core, tx| core.create_link_code(tx, &session.id, access, label))
+            .write(move |core, tx| match purpose {
+                Some(_) => core.create_link_code(tx, &session.id, access, label),
+                None => core.create_approval_code(tx, &session.id, access, label),
+            })
             .await
             .map_err(|error| service.refuse(&error, FAILED))?;
-        return Ok(links::code_answer(code, access));
+        return Ok(links::code_answer(code, access, purpose));
     }
     let scopes = request.scopes.unwrap_or_else(scopes::standard);
     let repeated = (1..scopes.len()).any(|index| scopes[..index].contains(&scopes[index]));

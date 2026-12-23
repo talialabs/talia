@@ -20,7 +20,14 @@ pub enum Surface {
     /// A file, by its path in the thread's folder.
     File(String),
     /// A pull request of the thread's project.
-    PullRequest { repository: String, number: u64 },
+    PullRequest {
+        /// Where it is, where that is known: one project may have repositories on several hosts.
+        host: Option<String>,
+        repository: String,
+        number: u64,
+    },
+    /// An issue the thread is linked to: what it is known by here, and how the tracker writes it.
+    Issue { id: String, key: String },
     /// A tab of the thread's preview browser, by its id.
     Browser(String),
     /// A phone, simulator or emulator. None: the list of them.
@@ -35,14 +42,21 @@ impl Surface {
             Self::Diff => "diff".to_owned(),
             Self::Terminal(terminal) => format!("terminal:{terminal}"),
             Self::File(path) => format!("file:{path}"),
-            Self::PullRequest { repository, number } => {
-                format!("pull-request:{repository}#{number}")
+            Self::PullRequest {
+                host,
+                repository,
+                number,
+            } => {
+                let host = host.as_deref().map(|host| format!("{host}/"));
+                let host = host.unwrap_or_default();
+                format!("pull-request:{host}{repository}#{number}")
             }
             Self::Browser(tab) => format!("browser:{tab}"),
             Self::Device(None) => "device".to_owned(),
             Self::Device(Some(tab)) => {
                 format!("device:{}:{}", tab.target.host, tab.target.device)
             }
+            Self::Issue { id, .. } => format!("issue:{id}"),
         }
     }
 
@@ -57,6 +71,7 @@ impl Surface {
             Self::Browser(_) => "Browser".to_owned(),
             Self::Device(None) => "Device".to_owned(),
             Self::Device(Some(tab)) => tab.name.clone(),
+            Self::Issue { key, .. } => key.clone(),
         }
     }
 }
@@ -139,7 +154,7 @@ impl Main {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
-        if !self.asks_before_closing(&thread, id) {
+        if !self.keeps_tab(&thread, id) {
             self.drop_surface(&thread, id);
         }
     }
@@ -222,6 +237,7 @@ impl Main {
         self.load_shown_file();
         self.sync_browser();
         self.sync_devices();
+        self.load_shown_pull();
     }
 
     /// A tab has gone.

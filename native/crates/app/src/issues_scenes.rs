@@ -1,0 +1,185 @@
+//! Made-up issues, for pictures and tests.
+
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+use talia_native_client::issues::Link;
+use talia_native_client::{Action, Event, Refusal};
+
+use crate::app::pages::Page;
+use crate::app::{App, Main, Server};
+use crate::scenes;
+
+/// Answers the newest request of this method.
+pub fn answer(main: &mut Main, method: &str, value: Result<Value, Refusal>) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let number = actions.iter().rev().find_map(|action| match action {
+        Action::Call { number, call } if call.method == method => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = number {
+        main.heard(Event::Answered {
+            number,
+            answer: value,
+        });
+    }
+}
+
+fn entry(number: u64, title: &str, author: &str, day: u8, comments: u64) -> Value {
+    json!({
+        "projectId": "p1", "projectTitle": "Lighthouse", "tracker": "github",
+        "host": "github.com", "scope": "Harbour/Lighthouse", "key": number.to_string(),
+        "displayKey": format!("#{number}"), "title": title,
+        "url": format!("https://github.com/Harbour/Lighthouse/issues/{number}"),
+        "author": {"login": author},
+        "state": {"category": "open", "name": "open"},
+        "createdAt": format!("2026-12-{day:02}T08:00:00.000Z"),
+        "updatedAt": format!("2026-12-{day:02}T09:30:00.000Z"),
+        "assignees": [], "labels": [], "commentCount": comments
+    })
+}
+
+fn entries() -> Vec<Value> {
+    let mut first = entry(41, "The lamp stays dark after a power cut", "mira", 21, 2);
+    first["labels"] =
+        json!([{"name": "bug", "color": "d73a4a"}, {"name": "lamp", "color": "0e8a16"}]);
+    first["assignees"] = json!([{"login": "juno"}]);
+    let mut second = entry(
+        38,
+        "Tide tables are one day off in leap years",
+        "oskar",
+        19,
+        5,
+    );
+    second["labels"] = json!([{"name": "good first issue", "color": "7057ff"}]);
+    let third = entry(33, "Say which buoy stopped answering", "juno", 12, 0);
+    vec![first, second, third]
+}
+
+/// The list as the server answers it.
+#[must_use]
+pub fn listing(entries: Vec<Value>) -> Value {
+    json!({
+        "trackers": [{"tracker": "github", "host": "github.com", "projectCount": 1,
+            "capabilities": {"comment": true, "search": true, "labels": true, "assignees": true},
+            "configured": true}],
+        "entries": entries,
+        "errors": [],
+        "nextCursors": {"github.com Harbour/Lighthouse": "next"},
+        "scopes": [{"projectId": "p1", "host": "github.com"}]
+    })
+}
+
+/// The first issue of the list, read.
+#[must_use]
+pub fn detail() -> Value {
+    let mut detail = entries().remove(0);
+    let more = json!({
+        "writable": true,
+        "capabilities": {"comment": true, "search": true, "labels": true, "assignees": true},
+        "viewerPermissions": {"setState": true, "comment": true},
+        "states": [{"category": "open", "name": "Reopen"},
+            {"category": "done", "name": "Close as completed", "closeReason": "completed"},
+            {"category": "dropped", "name": "Close as not planned", "closeReason": "not_planned"}],
+        "body": "After the harbour lost power on Monday the lamp did not come back on.\n\n\
+                 1. Cut the power\n2. Restore it\n3. `lampd status` says **off**\n\n\
+                 It should remember that it was on.",
+        "comments": [
+            {"id": "c1", "author": {"login": "juno"}, "createdAt": "2026-12-21T10:05:00.000Z",
+             "body": "The state is only held in memory. Writing it to disk on every change fixes it."},
+            {"id": "c2", "author": {"login": "mira"}, "createdAt": "2026-12-21T11:40:00.000Z",
+             "body": "Seen again tonight."}
+        ],
+        "events": [{"id": "e1", "kind": "labeled", "actor": {"login": "oskar"},
+            "createdAt": "2026-12-21T09:00:00.000Z", "detail": "bug"}],
+        "linkedPullRequests": [{"repository": "Harbour/Lighthouse", "number": 44,
+            "title": "Keep the lamp's state on disk",
+            "url": "https://github.com/Harbour/Lighthouse/pull/44", "state": "open",
+            "isDraft": false, "closesIssue": true}]
+    });
+    if let (Some(into), Some(from)) = (detail.as_object_mut(), more.as_object()) {
+        into.extend(from.clone());
+    }
+    detail
+}
+
+/// The issues page, its list answered.
+pub fn page(app: &mut App, dark: bool) {
+    scenes::tools(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_page(Page::Issues);
+        answer(main, "issues.list", Ok(listing(entries())));
+    }
+}
+
+/// The page with the first issue beside the list.
+pub fn open(app: &mut App, dark: bool) {
+    page(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let read = main
+        .issues
+        .listing()
+        .and_then(|listing| listing.entries.first().cloned());
+    let Some(first) = read else { return };
+    main.select_issue(&first);
+    answer(
+        main,
+        "issues.linkedThreads",
+        Ok(json!({"threads": [
+        {"id": "t1", "title": "Keep the lamp's state", "archivedAt": null}]})),
+    );
+    answer(main, "issues.detail", Ok(detail()));
+}
+
+/// The machine has no `gh`: what the server says of the tracker.
+pub fn no_tool(app: &mut App, dark: bool) {
+    scenes::tools(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_page(Page::Issues);
+        let told = json!({
+            "trackers": [{"tracker": "github", "host": "github.com", "projectCount": 1,
+                "capabilities": {"comment": true, "search": true}, "configured": false,
+                "detail": "The GitHub CLI (gh) is not installed on this server."}],
+            "entries": [], "errors": [], "nextCursors": {},
+            "scopes": [{"projectId": "p1", "host": "github.com"}]
+        });
+        answer(main, "issues.list", Ok(told));
+    }
+}
+
+/// The open thread with an issue linked to it: its row in the details card.
+pub fn linked(app: &mut App, dark: bool) {
+    scenes::tools(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let link = json!({
+        "tracker": "github", "host": "github.com", "scope": "Harbour/Lighthouse", "key": "41",
+        "projectId": "p1", "url": "https://github.com/Harbour/Lighthouse/issues/41",
+        "displayKey": "#41", "title": "The lamp stays dark after a power cut",
+        "linkedAt": "2026-12-21T09:00:00.000Z"
+    });
+    let Ok(link) = serde_json::from_value::<Link>(link) else {
+        return;
+    };
+    let id = main.thread_id().map(str::to_owned);
+    let mut shell = (*main.view.shell).clone();
+    for row in &mut shell.threads {
+        if Some(&row.id) == id.as_ref() {
+            Arc::make_mut(row).issues = Arc::new(vec![link.clone()]);
+        }
+    }
+    main.view.shell = Arc::new(shell);
+}
+
+/// The linked issue beside the thread.
+pub fn beside(app: &mut App, dark: bool) {
+    linked(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let Some(link) = main.linked_issues().first().cloned() else {
+        return;
+    };
+    main.open_linked_issue(&link);
+    answer(main, "issues.linkedThreads", Ok(json!({"threads": []})));
+    answer(main, "issues.detail", Ok(detail()));
+}

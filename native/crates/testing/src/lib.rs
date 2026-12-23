@@ -142,6 +142,13 @@ fn program(name: &str) -> PathBuf {
     program
 }
 
+/// The machine's `PATH` with a test's own programs before it: a scripted `gh` in `<home>/bin`.
+fn path_with(programs: &Path) -> std::ffi::OsString {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let folders = std::iter::once(programs.to_owned()).chain(std::env::split_paths(&path));
+    std::env::join_paths(folders).unwrap_or(path)
+}
+
 pub struct Server {
     child: Child,
     pub origin: String,
@@ -158,17 +165,11 @@ impl Server {
             .append(true)
             .open(&errors)
             .expect("a log");
-        let mut path = std::env::var_os("PATH").unwrap_or_default();
-        let mut command = Command::new(program("talia"));
-        // Nothing of the shell: it may belong to an agent of a live server.
-        command.env_clear();
-        if let Some((bin, sdk)) = devices::scripts(home) {
-            let found = std::iter::once(bin).chain(std::env::split_paths(&path));
-            path = std::env::join_paths(found).expect("a PATH");
-            command.env("ANDROID_HOME", sdk);
-        }
-        let mut child = command
-            .env("PATH", path)
+        let mut child = Command::new(program("talia"))
+            // Nothing of the shell: it may belong to an agent of a live server.
+            .env_clear()
+            .env("PATH", path_with(&home.path().join("bin")))
+            .envs(devices::environment(home))
             .env("HOME", home.path().join("home"))
             // Test machines forbid the browser's sandbox.
             .env("T3CODE_SERVER_BROWSER_SANDBOX", "0")

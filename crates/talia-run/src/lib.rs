@@ -10,10 +10,12 @@
 mod bounds;
 mod executor;
 mod finish;
+mod hub;
 mod ingest;
 mod items;
 mod job;
 mod launches;
+mod pictures;
 mod rewind;
 mod routing;
 mod streaming;
@@ -24,8 +26,9 @@ use std::sync::Arc;
 
 use talia_app::{Feature, Registry};
 use talia_kernel::{
-    CheckpointScopes, DelegateLaunches, Dispatcher, Env, EventSink, ProviderSnapshots, Reads,
-    RunExecutor, SessionEventStore, Sessions, SettingsReader, VcsStatusRefresh,
+    CheckpointScopes, DelegateLaunches, Dispatcher, Env, EventSink, HubResets, MediaSizes,
+    ProviderSnapshots, Reads, RunExecutor, SessionEventStore, Sessions, SettingsReader,
+    VcsStatusRefresh,
 };
 use talia_provider::AppContextNotes;
 use tokio_util::sync::CancellationToken;
@@ -52,6 +55,7 @@ impl Feature for RunFeature {
             dispatcher: app.needs::<dyn Dispatcher>(),
             env: app.needs::<Env>(),
             snapshots: app.wants::<dyn ProviderSnapshots>(),
+            hub_resets: app.wants::<dyn HubResets>(),
             vcs: app.wants::<dyn VcsStatusRefresh>(),
         });
         app.provides::<dyn SessionEventStore>(Arc::clone(&ingestor) as Arc<dyn SessionEventStore>);
@@ -62,6 +66,7 @@ impl Feature for RunFeature {
             checkpoints: app.wants::<dyn CheckpointScopes>(),
             app_notes: app.wants::<dyn AppContextNotes>(),
             launches: app.wants::<dyn DelegateLaunches>(),
+            media_sizes: app.wants::<dyn MediaSizes>(),
             tasks: TaskTracker::new(),
             stopping: CancellationToken::new(),
         });

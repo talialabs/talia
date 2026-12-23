@@ -975,7 +975,7 @@ fn stage(look: &Look, main: &Main, device: &Device, host: &str, live: Option<&Li
                 .h_full()
                 .pixels_fit(&live.picture, SurfaceFit::Fit),
         );
-    let lost = (!live.input).then(|| live.lost.as_ref()).flatten();
+    let lost = live.lost.as_ref().filter(|_| !live.input);
     let lost = lost.map(|detail| format!("Input disconnected ({detail}), reconnecting…"));
     let over = |words: String, extra: Option<El>| {
         row()

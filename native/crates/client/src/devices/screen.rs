@@ -298,10 +298,7 @@ impl Parts {
     fn push(&mut self, bytes: &[u8]) -> Result<Option<Bytes>, ()> {
         self.0.extend_from_slice(bytes);
         let mut last = None;
-        loop {
-            let Some(end) = self.0.windows(4).position(|four| four == b"\r\n\r\n") else {
-                break;
-            };
+        while let Some(end) = self.0.windows(4).position(|four| four == b"\r\n\r\n") {
             let head = String::from_utf8_lossy(&self.0[..end]).to_ascii_lowercase();
             let length = head
                 .lines()

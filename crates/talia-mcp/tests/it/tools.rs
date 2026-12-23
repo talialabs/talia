@@ -237,6 +237,21 @@ impl Server {
         }
     }
 
+    /// [`Self::new`] without tasks, with another feature of the server.
+    pub async fn beside(more: &dyn Feature) -> Self {
+        let directory = tempfile::tempdir().unwrap();
+        std::fs::write(directory.path().join("environment-id"), "here\n").unwrap();
+        let around = Around {
+            store: Arc::new(filled(&directory).await),
+            tasks: None,
+        };
+        Self {
+            world: World::with_more(directory.path(), &around, more),
+            tasks: None,
+            directory,
+        }
+    }
+
     async fn with_projects() -> (Self, Arc<Cloner>) {
         let directory = tempfile::tempdir().unwrap();
         std::fs::write(directory.path().join("environment-id"), "here\n").unwrap();
@@ -324,7 +339,12 @@ async fn the_session_says_which_tools_are_not_offered() {
     }
     let world = World::new();
     let (session, _lease) = world.sign_in("thread-claude").await;
-    assert!(session.missing_tools.is_empty());
+    // Everything but what a flag turns on.
+    let missing: Vec<&str> = session.missing_tools.iter().copied().collect();
+    assert_eq!(
+        missing,
+        ["t3_widget_delete", "t3_widget_list", "t3_widget_set"]
+    );
 }
 
 #[tokio::test]
