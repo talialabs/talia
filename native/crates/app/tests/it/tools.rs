@@ -1107,3 +1107,40 @@ fn a_remembered_approval_is_taken_back_alone_or_all_at_once() {
     answer(&mut runtime, Ok(settings));
     assert!(!there(&runtime, "approvals-head"));
 }
+
+fn manage(runtime: &mut Runtime<App>, locked: &[&str]) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut config = main.server_config().value().clone();
+    config["managedPolicy"] = json!({"organization": "Example Corp", "lockedSettings": locked});
+    main.set_config(&config);
+    settle(runtime);
+}
+
+#[test]
+fn what_a_policy_locks_is_shown_with_its_reason_and_changes_nothing() {
+    let mut runtime = scene("settings-tools");
+    manage(&mut runtime, &["mcpServers.files"]);
+    let why = "Managed by Example Corp.";
+    assert!(said(&runtime).contains(why));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.switch_mcp_server("files", false);
+    main.edit_mcp_server("files");
+    main.ask_remove_mcp_server("files");
+    assert!(main.mcp_editor().is_none() && main.mcp_removal().is_none());
+    assert!(sent(&runtime).is_empty());
+    // Only that one: another is edited as before, and a new one is added.
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.edit_mcp_server("tracker");
+    assert!(main.mcp_editor().is_some());
+    main.close_mcp_editor();
+    assert!(main.mcp_add_managed().is_none());
+
+    manage(&mut runtime, &["mcpServers", "disabledAgentMcpServers"]);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.add_mcp_server();
+    main.take_agent_server(0);
+    main.switch_agent_server_on("plugin-search");
+    main.ask_remove_mcp_server("tracker");
+    assert!(main.mcp_editor().is_none() && main.mcp_removal().is_none());
+    assert!(sent(&runtime).is_empty());
+}

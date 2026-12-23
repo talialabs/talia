@@ -102,7 +102,7 @@ pub fn serve_at(main: &mut Main, revision: &str) {
                     let bytes: Arc<[u8]> = match source {
                         Source::File(bytes) => bytes,
                         Source::Path(path) => named(&path).into(),
-                        Source::Own(_) => continue,
+                        Source::Own(_) | Source::Reach => continue,
                         Source::Web(_) => named("/harbour.png").into(),
                     };
                     let decoded = decode(&bytes);

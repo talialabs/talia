@@ -136,6 +136,10 @@ A tab below its thread: Ctrl/⌘ J, or a new tab → Terminal. `alacritty_termin
   Acks for it (`client/src/rpc.rs`).
 - `terminal.open` comes before the attach with `resume`: a server that was away
   starts the shell again, but a closed terminal stays closed.
+- A tab splits right or down into up to four parts (`app/terminal/split.rs`), each
+  with its own shell and keyboard focus. The split tabs are kept on the device for
+  each server and thread (`client/src/terminal/kept.rs`); a part whose shell the
+  server no longer has is left out when the app starts again.
 - Not tried: a Mac, an input method, a screen reader over the grid.
 
 ## The preview browser
@@ -732,8 +736,11 @@ is said of a refusal; held against the web's code by
   the rewriting began with; else it shows the new text and waits for a second
   press. "Close with comment" takes a second press, not sooner than 400 ms and
   within 3 s.
-- Not built: comments on lines of the code from this page, editing a comment,
-  the web's two drafts (comment and review summary), "Close with comment".
+- A comment the host lets the viewer edit is rewritten in place, and saved as a
+  description is.
+- A title, description or comment being rewritten and not saved is lost at a quit, as in the
+  web app.
+- Not built: comments on lines of the code from this page.
 
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
 `client/src/pull_timeline.rs` (order of files, test files, folds, rows of the
@@ -1624,7 +1631,7 @@ and browser.
 - In a headless test a typed letter is in the field only after the next frame
   (`settle`). `tests/it/file_tools.rs` has the editing on a real server.
 
-## Opening from outside (row 69, slice 1)
+## Opening from outside (row 69)
 
 - One app runs: who holds `running.lock` in the app's folder takes requests from
   `running.sock` beside it (0700 folder, 0600 socket, one line of JSON each way, 64 KiB
@@ -1632,27 +1639,66 @@ and browser.
   behind, and it is kept where no socket can be. `client/src/outside/socket.rs`.
 - `ok` means the window's thread took the request. After 10 s without, the second start
   fails with words and the request is dropped. Beside an app that quits, it starts.
-- `talia-native <folder | file.html | link>`: the folder's project (added if new, never
+- `talia-native <folders | files.html | links>`: the folder's project (added if new, never
   made on disk), the page in the thread's browser (else a new thread without a project,
   with the page beside it), or the thread. Links: the web app's forms only
-  (`client/tests/upstream/thread-links.mjs`); a paired server's link switches to it.
+  (`client/tests/upstream/thread-links.mjs`); a paired server's link named here switches
+  to it. Any other link is read as one from the system.
   Anything that begins with `scheme:` is a link; a file so named is written `./a:b`.
 - Options: only those for pictures and scripts, which run alone; any other is refused.
   Eight targets wait at most, one opened after the other, and no time counts while there
-  is no server.
+  is no server, except for `talia app`, whose command is waiting.
 - A folder or a page goes only to a server whose data is on this machine: beside the
   keybindings its configuration names lies its `environment-id` (`data_is_here`). If the
   one shown is not, a paired server at a loopback or own address is switched to. One
   paired by a name of this machine is not found that way while another is shown.
-- talia's server program has no `app` command, so nothing else speaks to this socket.
-  Upstream's `t3 app` sends `open-workspace` and expects the new thread's id in the
-  answer: a `talia app` would need both added here.
-- Missing: prompt links, pairing links, web links; taking `talia://` from the system
-  (`scripts/mac-app` would need `CFBundleURLTypes` and `CFBundleDocumentTypes`, the app
-  would need the system's open events, which a second start does not get on a Mac; Rune
-  has `on_open_url` and `on_open_files`; on Linux a `.desktop` file with
-  `MimeType=x-scheme-handler/talia;text/html`); unarchiving the project of an opened
-  folder; more than the first argument.
+- A link from the system has its own way in (`--link <link>`, `App::open_link`; on a Mac
+  Rune's `on_open_url`) and never reaches the code that reads paths. It is read by
+  `client/src/outside/link.rs` (`client/tests/upstream/outside-links.mjs`): `talia://pair`,
+  `talia://new`, `talia://threads/…`, the web app's forms, and web addresses.
+- Such a link shows a thread or starts a new one unasked (an empty new thread, else another
+  one, as "New thread" does, so a new thread's words stay). It asks before it switches to
+  another server, loads a web address, makes the folder for threads without a project,
+  writes over a draft (the question names the thread; "Replace draft" takes its pictures
+  and files too), or leaves Settings with something being written there. It sends nothing.
+  One question stands at a time.
+- A link's prompt never answers an agent's question: while one has the field, it goes to
+  the message beside it.
+- Beyond upstream, which gives the field the keyboard when a thread opens: after a link no
+  field has it, plain keys typed at that moment are swallowed, Return neither sends nor
+  approves until the message was clicked or changed, a dictation does not send them
+  either, a line under the field says the text came from a link, the words are not kept
+  for the next start until touched, and the buttons of a question about a link take no
+  press in its first half second.
+- A pairing link fills the pairing screen, says where it leads (also after the field is
+  changed) and takes no press on Connect for half a second, counted from the filling, not
+  from when the screen is drawn. It does not write over a link typed there. One that
+  starts the app waits for the screen of that start.
+- Registration: `scripts/mac-app` (`talia`, `http`, `https`, `.html`);
+  `scripts/release/talia-desktop.desktop` (`.html`) and `talia-desktop-url.desktop` (`talia`).
+- `talia app [folder]` (`client/src/outside/control.rs`, `control/unix.rs`, upstream's
+  `DesktopAppActivation.ts`): the app that runs listens at `<tmp>/talia-<uid>/<hash>.sock`,
+  hashed from `~/.talia/userdata`, one line each way, upstream's codes and sentences
+  (`client/tests/upstream/app-control.mjs`), 15 s. The folder goes through the function a
+  second start's folder goes through, and the answer names the project and the new thread.
+  It answers `platform-mismatch`, and `environment-unavailable` after 12 s without a server
+  of this computer, on the pairing screen too. A request the command stopped waiting for is
+  not begun.
+- That socket gives access and asks nobody: whoever can connect adds a project for any
+  folder. Only this user can: the folder is this user's, 0700 and no link, or the app does
+  not listen (another user who takes the name first only stops the command). What lies at
+  the address at start is replaced, a link as itself; later only an empty place is taken
+  again (looked at every second), and on quit only the own inode is removed. Another app
+  that starts takes the address over, as upstream's does. A caller has 5 s and 64 KiB,
+  eight are heard at once.
+- The command is not built here yet, so the two have not been tried against each other.
+  The real program was seen to bind the socket; answering it in a real window was not tried
+  (the build machine has no `libxkbcommon-x11`).
+- Missing: a `pr=` link; a web address of a pull request is loaded as a page, where
+  upstream first tries to open it as the pull request in the app
+  (`DesktopWebLinkCoordinator.tsx`); offering to clone the repository a link names; Linux as the
+  web browser; folders as a document type; unarchiving the project of an opened folder;
+  a Mac link that starts a program which is not the bundle. Not tried on a real desktop.
 
 ## Settings, and names in the tree
 
@@ -1852,9 +1898,16 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   A picked provider applies once a 1Password path is committed; "Value" takes the reference away
   at once. The check beside a saved path asks `server.checkSecretSource`. The server reads the
   secret; the app holds only the provider's id and the path.
-- Not built: the source select beside the other fields that can read from a provider (forge
-  tokens, voice keys). The check has no "You cannot check secrets on this environment": a refusal
-  is said as "Could not reach the server".
+- The same select and path, from one component (`secret_source_view.rs`), stand beside a
+  provider's server password and API key (the add-provider dialog and the card) and the GitHub
+  host token on Source Control. A session that lacks a right for `server.checkSecretSource` sees
+  the check disabled with "You cannot check secrets on this environment".
+- Managed policy on Tools: a locked server, adding one, and the agents' servers that are off are
+  inert with "Managed by <organization>.". talia's server sends no `managedPolicy`, so this shows
+  only against upstream's.
+- Not built: the select on text generators' API key. The native app has no dialog for a
+  usage-limit source and no editor for an Expo or Simlock device host, so there is nothing to add
+  it to. Voice keys are not here (the web app has no source select on them).
 
 ## Looking closely at pictures
 
@@ -2288,8 +2341,39 @@ numbers count the list as it is drawn. The switch is on the Labs page
 (`labs_view.rs`), with the other two Labs switches this app obeys (Workflows, MCP
 gateway), behind the web app's warning, shown once per device.
 
-Missing: the group's icon, colour and tint, and dragging in a block with
-headings. "Custom…" snooze is offered only when a group's threads are all on one
-server. A failed action on a group says so on each thread, not once with a count.
-The Labs warning is not drawn over the blurred rows. "Background compaction" is
-left off: the server obeys it, this app does not read it.
+A group has the web app's icon, colour and tint: chosen in the create and rename
+dialog, shown on its heading and in the sidebar, the tint behind the Labs "Group
+color background" switch (kept per device). The picker's data and rules are
+recorded from the web app (`thread_groups/group_icon` in the client,
+`tests/upstream/group_icons.mjs`).
+
+In a list with headings, a thread is dragged within its group, into it and out of
+it, and a heading takes its group along, by the web app's rules
+(`thread_groups/drag.rs`, compared with the web app's own functions on 300 made-up
+lists by `tests/upstream/group_drag.mjs`). As for cards, only with the "Working"
+shelf on. The web app also drags to and from Settled and Snoozed, and this app
+does not. An empty Pinned block with no pinned row has no drop target.
+
+Missing: "Custom…" snooze is offered only when a group's threads are all on one
+server, and its refusals are said thread by thread (a preset's are said once, with
+a count). The Labs warning is not drawn over the blurred rows. "Background
+compaction" is left off: the server obeys it, this app does not read it. No group
+command has been tried against a real server.
+
+## Where the session's token goes
+
+- `client/src/store/keys.rs` opens a connection, asks on it who the server is and
+  sends the signed request or upgrade on that same connection. Nothing else can
+  read the token (`store::Token`).
+- A proxy that closes the connection after every answer can no longer be used:
+  the request would need a second connection, on which nothing says who answers,
+  so it fails with "The server closed the connection before anything was sent."
+- Left open: a server that copies the public id still gets the token, and plain
+  http is open to anybody on the way. https is the answer to both.
+- A video or a sound is played by the system's program from a signed address. The
+  server is checked just before; the program's own connections are not.
+- TCP keepalive ends a request on a dead connection in about a minute while it
+  waits for the answer. One that is still sending ends when the system gives up
+  retransmitting, or when its own time is over.
+- Cancelling a dictation still forgets the recording, also while it is being
+  written down. Keeping it needs a place and a button for it: not built.

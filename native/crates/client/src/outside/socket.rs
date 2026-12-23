@@ -7,7 +7,7 @@
 //! Neither a web page nor another user of this machine reaches the socket.
 //!
 //! One line of JSON each way:
-//! `{"version":1,"target":…|null,"activation":…|null}` and `{"version":1,"ok":true}` or
+//! `{"version":1,"targets":[…],"link":…|null,"activation":…|null}` and `{"version":1,"ok":true}` or
 //! `{"version":1,"ok":false,"message":…}`. `ok` means the window's thread took it, not that it was
 //! queued. With `"leaving":true` the app is quitting, and the caller starts one of its own.
 
@@ -23,11 +23,11 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use super::{LONGEST, Request};
+use super::{LONGEST_LINK, MOST_TARGETS, Request};
 use crate::Store;
 
-/// No line is longer (`MAX_REQUEST_BYTES`).
-const MOST: usize = 64 * 1024;
+/// No line is longer: room for the longest link and what stands around it.
+const MOST: usize = 192 * 1024;
 /// How long the running app waits for a request.
 const REQUEST: Duration = Duration::from_secs(5);
 /// How long the window's thread has to take what was asked.
@@ -43,7 +43,8 @@ const AGAIN: Duration = Duration::from_millis(50);
 #[serde(deny_unknown_fields)]
 struct Wire {
     version: u8,
-    target: Option<String>,
+    targets: Vec<String>,
+    link: Option<String>,
     activation: Option<String>,
 }
 
@@ -185,7 +186,8 @@ fn send(mut stream: UnixStream, request: &Request) -> Sent {
     };
     let wire = Wire {
         version: 1,
-        target: request.target.clone(),
+        targets: request.targets.clone(),
+        link: request.link.clone(),
         activation: request.activation.clone(),
     };
     let line = stream
@@ -245,11 +247,16 @@ fn read_line(stream: &mut UnixStream, patience: Duration) -> io::Result<Vec<u8>>
 
 fn request_of(line: &[u8]) -> Option<Request> {
     let wire: Wire = serde_json::from_slice(line).ok()?;
-    let fits =
-        |text: &Option<String>, most: usize| text.as_ref().is_none_or(|text| text.len() <= most);
-    let known = wire.version == 1 && fits(&wire.target, LONGEST) && fits(&wire.activation, 512);
+    let length = |text: &Option<String>| text.as_ref().map_or(0, String::len);
+    let targets: usize = wire.targets.iter().map(String::len).sum();
+    let known = wire.version == 1
+        && wire.targets.len() <= MOST_TARGETS
+        && targets <= LONGEST_LINK
+        && length(&wire.link) <= LONGEST_LINK
+        && length(&wire.activation) <= 512;
     known.then_some(Request {
-        target: wire.target,
+        targets: wire.targets,
+        link: wire.link,
         activation: wire.activation,
     })
 }
@@ -353,8 +360,8 @@ mod tests {
 
     fn asking(target: &str) -> Request {
         Request {
-            target: Some(target.to_owned()),
-            activation: None,
+            targets: vec![target.to_owned()],
+            ..Request::default()
         }
     }
 
@@ -439,7 +446,7 @@ mod tests {
         });
         let answer = said(
             &socket,
-            b"{\"version\":1,\"target\":null,\"activation\":null}\n",
+            b"{\"version\":1,\"targets\":[],\"link\":null,\"activation\":null}\n",
         );
         assert!(answer.contains("\"leaving\":true"), "{answer}");
     }
@@ -477,6 +484,17 @@ mod tests {
         let second = claim(&store, &asking("/srv/tower")).expect("a claim");
         assert!(matches!(second, Claim::Handed(Ok(()))));
         assert_eq!(taken.recv().expect("a request"), asking("/srv/tower"));
+        // The longest link arrives whole, and as a link.
+        let long = Request {
+            link: Some(format!(
+                "talia://new?prompt={}",
+                "a".repeat(LONGEST_LINK - 19)
+            )),
+            ..Request::default()
+        };
+        let again = claim(&store, &long).expect("a claim");
+        assert!(matches!(again, Claim::Handed(Ok(()))));
+        assert_eq!(taken.recv().expect("a request"), long);
 
         // With the lock's file gone, whoever answers is still the app that runs.
         std::fs::remove_file(store.folder().join("running.lock")).expect("removed");
@@ -486,8 +504,11 @@ mod tests {
 
         for bad in [
             "open /srv\n".to_owned(),
-            r#"{"version":2,"target":null,"activation":null}"#.to_owned() + "\n",
-            r#"{"version":1,"target":null,"activation":null,"run":"sh"}"#.to_owned() + "\n",
+            r#"{"version":2,"targets":[],"link":null,"activation":null}"#.to_owned() + "\n",
+            r#"{"version":1,"targets":[],"link":null,"activation":null,"run":1}"#.to_owned() + "\n",
+            r#"{"version":1,"targets":["","","","","","","","",""],"link":null,"activation":null}"#
+                .to_owned()
+                + "\n",
             format!("{}\n", "a".repeat(MOST + 1)),
         ] {
             let answer = said(&socket, bad.as_bytes());

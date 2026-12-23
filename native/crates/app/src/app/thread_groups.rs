@@ -4,18 +4,22 @@
 
 use std::borrow::Cow;
 use std::cell::{OnceCell, RefCell};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::TextEdit;
+use serde_json::Value;
 use talia_native_client::Call;
 use talia_native_client::commits::refusal_words;
+use talia_native_client::group_icon;
+use talia_native_client::project_setup::icon as project_icon;
 use talia_native_client::shell::across::{Placed, merged};
 use talia_native_client::shell::{self, Section, ThreadRow};
 use talia_native_client::thread_groups::{self, Group, Line, Part};
 use talia_native_client::threads::snooze::{self, Preset};
 
+use super::group_icon::IconEdit;
 use super::one_list::Listed;
 use super::{App, Main};
 use crate::app::notices::Notice;
@@ -48,6 +52,8 @@ struct Sent {
 pub struct Dialog {
     pub asks: Asks,
     pub name: TextEdit,
+    /// The picker of "Edit group".
+    pub icon: Option<IconEdit>,
     /// Another for each window, so that each takes the keyboard anew.
     pub number: u64,
     sent: Rc<RefCell<Sent>>,
@@ -66,7 +72,7 @@ type Grouped = (Arc<str>, Arc<ThreadRow>, Option<Arc<str>>, bool);
 
 #[derive(Default)]
 pub struct Groups {
-    dialog: Option<Dialog>,
+    pub(super) dialog: Option<Dialog>,
     asked: u64,
     /// The headings the user turned from how they start, read from this device when first needed.
     toggled: OnceCell<Vec<String>>,
@@ -134,8 +140,17 @@ impl App {
             Asks::Add { .. } | Asks::Dissolve(_) => "",
             Asks::Rename(group) => &group.name,
         };
+        let icon = match &asks {
+            Asks::Rename(group) => Some(IconEdit::new(
+                group.icon.as_ref(),
+                group_icon::color_index(project_icon::color(&group.name)),
+                project_icon::monogram(&group.name),
+            )),
+            Asks::Add { .. } | Asks::Dissolve(_) => None,
+        };
         self.groups.asked += 1;
         self.groups.dialog = Some(Dialog {
+            icon,
             name: TextEdit::new(name),
             number: self.groups.asked,
             sent: Rc::default(),
@@ -150,7 +165,7 @@ impl App {
     }
 
     /// The threads of the servers that have groups on, each with its server.
-    pub(super) fn grouping_rows<'a>(
+    pub(crate) fn grouping_rows<'a>(
         &'a self,
         main: &'a Main,
     ) -> impl Iterator<Item = (&'a str, &'a ThreadRow)> {
@@ -200,10 +215,17 @@ impl App {
         let group = match (&dialog.asks, typed) {
             (Asks::Dissolve(_), _) => None,
             (_, None) => return,
-            (Asks::Rename(group), Some(name)) => Some(Group {
-                name,
-                ..group.clone()
-            }),
+            (Asks::Rename(group), Some(name)) => {
+                let edit = dialog.icon.as_ref();
+                let Some(icon) = edit.and_then(IconEdit::chosen) else {
+                    return;
+                };
+                Some(Group {
+                    id: group.id.clone(),
+                    name,
+                    icon,
+                })
+            }
             (Asks::Add { server, .. }, Some(name)) => {
                 if named.is_none() {
                     new_on = Some(Arc::clone(server));
@@ -358,10 +380,27 @@ impl App {
         main.is_some_and(|main| thread_groups::enabled(main.server_config().value()))
     }
 
-    fn toggled_groups(&self) -> &[String] {
+    pub(super) fn toggled_groups(&self) -> &[String] {
         self.groups
             .toggled
             .get_or_init(|| self.store.toggled_groups())
+    }
+
+    /// Each group's icon, by the first of its threads that has one (`threadGroupIcons`).
+    pub(crate) fn group_icons(&self, main: &Main) -> HashMap<String, Value> {
+        let mut icons = HashMap::new();
+        for (_, row) in self.grouping_rows(main) {
+            let group = row.group.as_deref().filter(|_| row.listed);
+            let Some(group) = group.map(|member| &member.group) else {
+                continue;
+            };
+            if let Some(icon) = &group.icon {
+                icons
+                    .entry(group.id.clone())
+                    .or_insert_with(|| icon.clone());
+            }
+        }
+        icons
     }
 
     /// The lines of one block of the list. None where none of its threads is in a group, and on
@@ -385,7 +424,7 @@ impl App {
             Section::Settled => vec![(Part::Settled, 0..threads.len())],
             Section::Working | Section::Unlisted => return None,
         };
-        let named = thread_groups::listed(self.grouping_rows(main).map(|(_, row)| row));
+        let icons = self.group_icons(main);
         let mut lines = Vec::new();
         for (part, range) in parts {
             let of = &threads[range.clone()];
@@ -398,13 +437,19 @@ impl App {
                 lines.push(match line {
                     Line::Row(at) => Entry::Row(range.start + at),
                     Line::Heading(heading) => {
-                        let group = named.iter().find(|group| group.id == heading.group);
-                        let Some(group) = group else {
+                        // By its own threads: a group that is all settled keeps its heading.
+                        let first = heading.rows.first().and_then(|&at| of.get(at));
+                        let member = first.and_then(|it| it.row.group.as_deref());
+                        let Some(member) = member else {
                             continue;
                         };
+                        let mut group = member.group.clone();
+                        if let Some(icon) = icons.get(&group.id) {
+                            group.icon = Some(icon.clone());
+                        }
                         Entry::Head(Arc::new(Head {
                             part,
-                            group: group.clone(),
+                            group,
                             rows: { heading.rows.iter() }.map(|at| range.start + at).collect(),
                             closed: heading.closed,
                             open_here: heading.open_here,

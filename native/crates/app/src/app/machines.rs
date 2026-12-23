@@ -756,6 +756,7 @@ impl Main {
                 old.drafts.insert(open, words);
             }
         });
+        let side = old.side_leftovers();
         let unanswered = old.handoffs_unanswered();
         // A pane that shows something else has its edits beside it.
         for pane in old.panes() {
@@ -808,6 +809,7 @@ impl Main {
         self.return_launches();
         self.publish_lost(old.publish.lost());
         self.return_rounds();
+        self.side_take_over(side);
         self.asks = old.asks;
         for ask in self.asks.values_mut() {
             ask.responding = false;

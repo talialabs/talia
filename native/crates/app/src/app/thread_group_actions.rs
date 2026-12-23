@@ -1,6 +1,7 @@
 //! What the menu of a group's heading does to the threads under it (`SidebarThreadGroup.tsx` and
 //! its handlers in `Sidebar.tsx`), and where "New thread in group" can start one.
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use talia_native_client::connection::State as Connection;
@@ -69,7 +70,10 @@ impl App {
         let threads = self.heading_threads(part, group);
         let now = self.now;
         self.set_group_menu(None);
-        self.on_each(&threads, |main, id| main.snooze(id, preset, now));
+        let tally = Rc::default();
+        self.on_each(&threads, |main, id| {
+            main.snooze_counted(id, preset, now, Some(&tally));
+        });
     }
 
     /// "Custom…", where all of them are on one server.
