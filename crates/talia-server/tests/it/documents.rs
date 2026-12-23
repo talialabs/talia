@@ -2,6 +2,7 @@
 
 use serde_json::json;
 use talia_contracts_rpc::AttachmentsCreateUploadUrlRpc;
+use talia_documents::extracted;
 
 use crate::client::Client;
 use crate::first_turn::upload;
@@ -31,11 +32,11 @@ async fn an_uploaded_document_gets_its_text_and_a_broken_one_ends_nothing() {
         upload(&server, path, bytes.as_bytes()).await;
         let id = ticket["attachmentId"].as_str().expect("an id");
         let extension = name.rsplit('.').next().expect("an extension");
-        let sidecar = home
+        let file = home
             .state_dir()
             .join("attachments")
-            .join(format!("{id}.{extension}-v33.txt"));
-        let found = std::fs::read_to_string(sidecar).ok();
+            .join(format!("{id}.{extension}"));
+        let found = extracted(&file).and_then(|text| std::fs::read_to_string(text).ok());
         assert_eq!(found.as_deref(), text, "{name}");
     }
 }

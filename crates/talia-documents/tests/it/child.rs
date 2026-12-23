@@ -6,15 +6,13 @@ use std::ffi::OsString;
 use std::hint::black_box;
 use std::io::{Read as _, Write as _};
 use std::os::fd::AsRawFd as _;
-use std::path::{Path, PathBuf};
-use std::pin::pin;
+use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
 use talia_documents::{DocumentText, Reader, child};
 use talia_prims::ManualClock;
 
-use crate::service::{BODY, archive, file, files};
+use crate::service::file;
 
 /// What a made-up hostile "document" begins with; the rest says what it does.
 const HOSTILE: &[u8] = b"hostile: ";
@@ -119,96 +117,6 @@ fn recurse(depth: u64) -> u64 {
     recurse(depth + 1) + page[7]
 }
 
-async fn refused(documents: &DocumentText, directory: &Path, name: &str, what: &str) -> PathBuf {
-    let hostile = [HOSTILE, what.as_bytes()].concat();
-    let path = file(directory, name, &hostile);
-    assert_eq!(documents.ensure(&path).await, None, "{what}");
-    path
-}
-
-/// The file at `path`, repaired, and whether it is read again a second later.
-async fn read_again(documents: &DocumentText, clock: &ManualClock, path: &Path) -> bool {
-    std::fs::write(path, archive("word/document.xml", BODY)).unwrap();
-    assert_eq!(documents.ensure(path).await, None, "not at once");
-    clock.advance(Duration::from_secs(2)).await;
-    documents.ensure(path).await.is_some()
-}
-
-async fn the_next_is_read(documents: &DocumentText, directory: &Path) {
-    let next = file(directory, "next.docx", &archive("word/document.xml", BODY));
-    let text = documents.ensure(&next).await.unwrap();
-    assert_eq!(std::fs::read_to_string(&text).unwrap(), "Hello");
-    std::fs::remove_file(text).unwrap();
-}
-
-/// The system's own limit on memory is what these need.
-#[cfg(target_os = "linux")]
-#[tokio::test]
-async fn what_a_hostile_file_does_ends_its_reader_and_no_more() {
-    let home = tempfile::tempdir().unwrap();
-    let clock = Arc::new(ManualClock::default());
-    let documents = documents(clock.clone());
-    // What the machine may be the cause of is tried again, later.
-    for (name, what) in [
-        ("memory.docx", "allocate"),
-        ("stack.docx", "recurse"),
-        ("flood.docx", "flood"),
-    ] {
-        let path = refused(&documents, home.path(), name, what).await;
-        the_next_is_read(&documents, home.path()).await;
-        assert!(read_again(&documents, &clock, &path).await, "{what}");
-    }
-    // A parser's own mistake is the document's.
-    let path = refused(&documents, home.path(), "mistake.docx", "panic").await;
-    the_next_is_read(&documents, home.path()).await;
-    assert!(!read_again(&documents, &clock, &path).await);
-    let left = files(home.path());
-    assert!(!left.iter().any(|name| name.ends_with(".part")), "{left:?}");
-}
-
-/// Waits, without sleeping, until `done` says so.
-async fn until(mut done: impl FnMut() -> bool) {
-    while !done() {
-        tokio::task::yield_now().await;
-    }
-}
-
-/// Gone, or dead and not yet collected.
-fn has_ended(process: &str) -> bool {
-    std::fs::read_to_string(format!("/proc/{process}/stat"))
-        .map_or(true, |stat| stat.contains(") Z ") || stat.contains(") X "))
-}
-
-#[cfg(target_os = "linux")]
-#[tokio::test]
-async fn a_reader_that_does_not_end_is_killed_at_the_limit_and_with_its_request() {
-    let home = tempfile::tempdir().unwrap();
-    let clock = Arc::new(ManualClock::default());
-    let documents = documents(clock.clone());
-    for (name, give_up) in [("slow.docx", false), ("left.docx", true)] {
-        let mark = home.path().join(format!("{name}.pid"));
-        let hostile = format!("hostile: loop {}", mark.display());
-        let path = file(home.path(), name, hostile.as_bytes());
-        let reader = {
-            let mut waiting = pin!(documents.ensure(&path));
-            tokio::select! {
-                biased;
-                _ = &mut waiting => panic!("it ended"),
-                () = until(|| mark.exists()) => {}
-            }
-            let reader = std::fs::read_to_string(&mark).unwrap();
-            assert!(!has_ended(&reader));
-            if !give_up {
-                let (text, ()) = tokio::join!(waiting, clock.advance(Duration::from_secs(16)));
-                assert_eq!(text, None);
-            }
-            reader
-        };
-        until(|| has_ended(&reader)).await;
-        the_next_is_read(&documents, home.path()).await;
-    }
-}
-
 #[tokio::test]
 async fn the_reader_has_nothing_of_the_servers() {
     let home = tempfile::tempdir().unwrap();
@@ -226,4 +134,107 @@ async fn the_reader_has_nothing_of_the_servers() {
         ),
         "{text}"
     );
+}
+
+/// The system's own limit on memory, and its `/proc`, are what these need.
+#[cfg(target_os = "linux")]
+mod hostile {
+    use std::path::PathBuf;
+    use std::pin::pin;
+    use std::time::Duration;
+
+    use super::*;
+    use crate::service::{BODY, archive, files};
+
+    async fn the_next_is_read(documents: &DocumentText, directory: &Path) {
+        let next = file(directory, "next.docx", &archive("word/document.xml", BODY));
+        let text = documents.ensure(&next).await.unwrap();
+        assert_eq!(std::fs::read_to_string(&text).unwrap(), "Hello");
+        std::fs::remove_file(text).unwrap();
+    }
+
+    async fn refused(
+        documents: &DocumentText,
+        directory: &Path,
+        name: &str,
+        what: &str,
+    ) -> PathBuf {
+        let hostile = [HOSTILE, what.as_bytes()].concat();
+        let path = file(directory, name, &hostile);
+        assert_eq!(documents.ensure(&path).await, None, "{what}");
+        path
+    }
+
+    /// The file at `path`, repaired, and whether it is read again a second later.
+    async fn read_again(documents: &DocumentText, clock: &ManualClock, path: &Path) -> bool {
+        std::fs::write(path, archive("word/document.xml", BODY)).unwrap();
+        assert_eq!(documents.ensure(path).await, None, "not at once");
+        clock.advance(Duration::from_secs(2)).await;
+        documents.ensure(path).await.is_some()
+    }
+
+    #[tokio::test]
+    async fn what_a_hostile_file_does_ends_its_reader_and_no_more() {
+        let home = tempfile::tempdir().unwrap();
+        let clock = Arc::new(ManualClock::default());
+        let documents = documents(clock.clone());
+        // What the machine may be the cause of is tried again, later.
+        for (name, what) in [
+            ("memory.docx", "allocate"),
+            ("stack.docx", "recurse"),
+            ("flood.docx", "flood"),
+        ] {
+            let path = refused(&documents, home.path(), name, what).await;
+            the_next_is_read(&documents, home.path()).await;
+            assert!(read_again(&documents, &clock, &path).await, "{what}");
+        }
+        // A parser's own mistake is the document's.
+        let path = refused(&documents, home.path(), "mistake.docx", "panic").await;
+        the_next_is_read(&documents, home.path()).await;
+        assert!(!read_again(&documents, &clock, &path).await);
+        let left = files(home.path());
+        assert!(!left.iter().any(|name| name.ends_with(".part")), "{left:?}");
+    }
+
+    /// Waits, without sleeping, until `done` says so.
+    async fn until(mut done: impl FnMut() -> bool) {
+        while !done() {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    /// Gone, or dead and not yet collected.
+    fn has_ended(process: &str) -> bool {
+        std::fs::read_to_string(format!("/proc/{process}/stat"))
+            .map_or(true, |stat| stat.contains(") Z ") || stat.contains(") X "))
+    }
+
+    #[tokio::test]
+    async fn a_reader_that_does_not_end_is_killed_at_the_limit_and_with_its_request() {
+        let home = tempfile::tempdir().unwrap();
+        let clock = Arc::new(ManualClock::default());
+        let documents = documents(clock.clone());
+        for (name, give_up) in [("slow.docx", false), ("left.docx", true)] {
+            let mark = home.path().join(format!("{name}.pid"));
+            let hostile = format!("hostile: loop {}", mark.display());
+            let path = file(home.path(), name, hostile.as_bytes());
+            let reader = {
+                let mut waiting = pin!(documents.ensure(&path));
+                tokio::select! {
+                    biased;
+                    _ = &mut waiting => panic!("it ended"),
+                    () = until(|| mark.exists()) => {}
+                }
+                let reader = std::fs::read_to_string(&mark).unwrap();
+                assert!(!has_ended(&reader));
+                if !give_up {
+                    let (text, ()) = tokio::join!(waiting, clock.advance(Duration::from_secs(16)));
+                    assert_eq!(text, None);
+                }
+                reader
+            };
+            until(|| has_ended(&reader)).await;
+            the_next_is_read(&documents, home.path()).await;
+        }
+    }
 }

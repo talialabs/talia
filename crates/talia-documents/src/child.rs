@@ -26,6 +26,7 @@ const FAILED: u8 = 1;
 /// at the node and attribute limits 241 MiB: this is two and a half times
 /// that, and what two hostile files can take of the machine at once stays
 /// under 2 GiB.
+#[cfg(target_os = "linux")]
 const MEMORY: u64 = 768 * 1024 * 1024;
 /// Processor time in seconds, for a child whose server is gone.
 const PROCESSOR_SECONDS: u64 = 30;
