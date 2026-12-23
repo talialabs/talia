@@ -459,6 +459,34 @@ async function title({ page, sandbox, shoot }) {
   await shoot("title");
 }
 
+/** A thread that starts with a link is titled with what the linked pull request says. */
+async function titleOfALink(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const github = join(sandbox.dir, "github-title");
+  mkdirSync(github);
+  const socket = join(github, "api.sock");
+  writeGh(sandbox.bin, github, socket);
+  const body = { title: "The gate drops its token", body: "After an hour." };
+  const refuse = { "GET /repos/acme/walk/issues/7": { status: 200, body } };
+  writeFileSync(join(github, "github.json"), JSON.stringify({ refuse }));
+  const close = await serveGitHub(socket, github);
+  try {
+    // The server asks `gh` for its socket once, as it starts.
+    await walk.restart();
+    await page.reload();
+    await composer(page).waitFor();
+    await newThread(walk);
+    await send(page, "Take over https://github.com/acme/walk/pull/7");
+    await said(page, HELLO).waitFor();
+    // The fake agent names the thread after what it was told of the link.
+    await page.getByText(`About ${body.title}`, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("title-of-a-link");
+  } finally {
+    close();
+  }
+}
+
 /** The agent uses a tool of the server's own: what it sends stands in the thread. */
 async function sendToUser({ page, settle, shoot }) {
   const sentence = "The walk sends its regards.";
@@ -6526,6 +6554,7 @@ const STEPS = [
   { name: "a worktree location of one's own", run: worktreeLocation, needs: ["add a project"] },
   { name: "the machine stays awake while an agent works", run: staysAwake, needs: ["add a project"] },
   { name: "a drive path in a message", run: drivePath, needs: ["add a project"] },
+  { name: "a title from a linked pull request", run: titleOfALink, needs: ["add a project"] },
   { name: "an agent's own server turned on again", run: agentServerBack, needs: ["add a project"] },
   { name: "a branch made in a worktree", run: renamedBranch, needs: ["add a project"] },
   { name: "the totals of a branch", run: branchTotals, needs: ["add a project"] },

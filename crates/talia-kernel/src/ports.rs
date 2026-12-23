@@ -3201,6 +3201,25 @@ pub struct CloneUrls {
     pub ssh: String,
 }
 
+/// What a linked pull request or issue says (`SourceControlLinkSubject`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinkSubject {
+    pub title: String,
+    pub body: Option<String>,
+}
+
+/// Reads the pull request or issue a link in a message names (`resolveLink`).
+/// Implemented by `talia-pull-requests`.
+#[async_trait]
+pub trait LinkSubjects: Send + Sync {
+    /// Whether `url`, an `https:` address without query and fragment, is one
+    /// that [`subject`](Self::subject) reads.
+    fn reads(&self, url: &str) -> bool;
+
+    /// Read with the checkout `cwd`'s tools. `None` when it could not be.
+    async fn subject(&self, cwd: &str, url: &str) -> Option<LinkSubject>;
+}
+
 /// What opening an existing pull request as a thread needs of GitHub.
 /// Implemented by `talia-pull-requests`.
 #[async_trait]
