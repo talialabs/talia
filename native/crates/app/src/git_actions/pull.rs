@@ -75,12 +75,8 @@ fn button(look: &Look, key: &str, words: &str, variant: ButtonVariant, run: fn(&
         .key(key.to_owned())
 }
 
-/// The words of this pull request as they are drawn: on GitHub its `:emoji:` names are pictures.
-pub(crate) fn pulled(look: &Look, key: String, words: &str, provider: &str) -> El {
-    built(look, pulled_markdown(look, key, words, provider))
-}
-
-/// The same before it is built, so that a text can be given its pictures.
+/// The words of this pull request as they are drawn, not yet built, so that a text can be given
+/// its pictures: on GitHub its `:emoji:` names are pictures.
 pub(crate) fn pulled_markdown(look: &Look, key: String, words: &str, provider: &str) -> Markdown {
     if provider == "github" {
         linked(look, key, &talia_native_client::emoji::markdown(words))

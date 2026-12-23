@@ -107,7 +107,7 @@ fn missed(look: &Look, main: &Main, keys: &[Key]) -> Vec<El> {
     lines
 }
 
-/// A text of the page, as `git_actions::pull::pulled` draws it, with its pictures.
+/// A text of the page, with its pictures.
 pub(crate) fn pulled(look: &Look, main: &Main, detail: &Detail, key: String, words: &str) -> El {
     pulled_tuned(look, main, detail, key, words, |markdown, _| markdown)
 }

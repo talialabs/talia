@@ -192,7 +192,7 @@ fn helped(
 pub(crate) fn overlay(look: &Look, main: &Main) -> Option<El> {
     let field = main.help_focused_field()?;
     let list = main.help_list(field)?;
-    Some(suggestions(look, main, field, &list, main.help_hung_on()))
+    Some(suggestions(look, field, &list, main.help_hung_on()))
 }
 
 /// What an empty list says.
@@ -224,7 +224,7 @@ fn sign(look: &Look, completion: &Completion) -> (El, Option<&'static str>) {
     }
 }
 
-fn suggestions(look: &Look, main: &Main, field: Field, list: &List, over: &str) -> El {
+fn suggestions(look: &Look, field: Field, list: &List, over: &str) -> El {
     let name = if list.trigger.mention() {
         "Mention a user"
     } else {

@@ -1,6 +1,6 @@
 //! The conversation of a pull request's page and the composer under it.
 
-use rune::{Color, El, Tx, col, el, icon, row, text};
+use rune::{Color, El, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, TextArea};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_talk::{self, Item, Remark};
@@ -186,14 +186,6 @@ pub(crate) fn reactions(
         close: Main::close_pull_reactions,
     };
     Some(reaction_bar(look, &how, subject, &shown, can))
-}
-
-fn small_button(look: &Look, key: String, words: &str, busy: bool) -> El {
-    Button::new(words)
-        .variant(ButtonVariant::Ghost)
-        .disabled(busy)
-        .build(&look.kit)
-        .key(key)
 }
 
 pub(crate) fn conversation(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
