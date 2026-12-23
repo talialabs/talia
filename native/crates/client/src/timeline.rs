@@ -464,9 +464,10 @@ fn segment_rows(
             Kind::Unshown => segment[index].status == Status::Running,
             _ => false,
         };
+        // What started the turn is its first line, folded or not.
         let stays = matches!(
             segment[index].kind,
-            Kind::Error(_) | Kind::Plan { .. } | Kind::Compaction { .. }
+            Kind::Error(_) | Kind::Plan { .. } | Kind::Compaction { .. } | Kind::Wake(_)
         );
         let work = !waits && !stays;
         let kept = in_sight.contains(segment[index].id.as_str());
@@ -478,13 +479,15 @@ fn segment_rows(
     let key = format!("fold:{}", segment[0].id);
     let is_open = open.contains(&key);
     let label = fold_label(segment, run, continued);
+    let woke = usize::from(matches!(segment[0].kind, Kind::Wake(_)));
+    rows.extend(segment[..woke].iter().cloned().map(Row::Item));
     rows.push(Row::Fold {
         key,
         label,
         open: is_open,
         diff,
     });
-    for (index, item) in segment.iter().enumerate() {
+    for (index, item) in segment.iter().enumerate().skip(woke) {
         if is_open || !hides(index) {
             rows.push(Row::Item(Arc::clone(item)));
         }
@@ -570,6 +573,7 @@ mod tests {
         ThreadView {
             context: None,
             turns: Arc::default(),
+            work: Arc::default(),
             origins: Arc::default(),
             id: "t".into(),
             items: items.into(),

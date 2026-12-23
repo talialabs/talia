@@ -387,10 +387,6 @@ fn a_card_and_a_kind_of_tomorrow_have_a_row_and_a_failed_card_keeps_the_thread_r
         ("feedback_request", json!({"preview": {}})),
         ("something_of_tomorrow", json!({"status": "waiting"})),
         ("checkpoint", json!({"files": []})),
-        (
-            "notification",
-            json!({"source": {"kind": "background_task"}, "summary": "Done"}),
-        ),
     ];
     let items: Vec<Value> = { kinds.iter().zip(1..) }
         .map(|((kind, more), ordinal)| turn_item(kind, ordinal, kind, more.clone()))
