@@ -97,13 +97,23 @@ pub struct Thread {
     pub branch: Option<String>,
     pub worktree_path: Option<String>,
     pub lineage: Lineage,
-    /// `provider` for what an agent's own program started.
-    pub creation_source: String,
-    /// The run that works now; `null` for none, and left out by older servers.
+    pub active_run_id: Option<String>,
+    // What being told of a thread needs (`alerts.rs`).
+    pub latest_run_id: Option<String>,
+    pub latest_run_stop_requested: bool,
+    pub latest_run_quiet: bool,
+    pub latest_run_background_wake: bool,
+    /// Absent from a server that does not say, null while nothing is at work.
     #[serde(deserialize_with = "said")]
     pub activity_run_status: Option<Option<String>>,
-    pub pending_background_tasks: Option<Vec<BackgroundTask>>,
-    pub active_run_id: Option<String>,
+    pub blocked_on_thread_wait: bool,
+    pub last_error_class: Option<String>,
+    pub pending_guest_message_count: u64,
+    pub pending_background_tasks: Vec<BackgroundTask>,
+    pub snoozed_until: Option<String>,
+    pub snoozed_at: Option<String>,
+    /// `provider` for what an agent's own program started.
+    pub creation_source: Option<String>,
     pub last_error: Option<String>,
     pub pending_runtime_request: Option<PendingRequest>,
     pub latest_user_message_at: Option<String>,
@@ -122,11 +132,8 @@ pub struct Thread {
     pub archived_at: Option<String>,
     pub deleted_at: Option<String>,
     pub pinned_at: Option<String>,
-    pub snoozed_until: Option<String>,
-    pub snoozed_at: Option<String>,
     /// Set while the server is writing a new title.
     pub title_regeneration: Option<serde_json::Value>,
-    pub pending_guest_message_count: u64,
     pub pull_requests: Vec<crate::commits::pulls::Link>,
     pub linked_pull_request: Option<crate::commits::pulls::Linked>,
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
@@ -170,24 +177,28 @@ impl Lineage {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
-#[serde(default)]
+#[serde(rename_all = "camelCase", default)]
 pub struct PendingRequest {
+    pub id: String,
     pub kind: String,
-    #[serde(rename = "userOnly")]
-    pub user_only: Option<bool>,
-    #[serde(rename = "createdAt")]
     pub created_at: Option<String>,
+    pub user_only: bool,
 }
 
+/// A field that is there, null or not.
+fn said<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Option<String>>, D::Error> {
+    Option::deserialize(from).map(Some)
+}
+
+/// One entry of `pendingBackgroundTasks`, what alerts read of it.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BackgroundTask {
-    pub needs_user_action: Option<bool>,
-}
-
-/// A field that says `null` is not one that is left out.
-fn said<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<Option<String>>, D::Error> {
-    Option::deserialize(value).map(Some)
+    pub task_id: String,
+    pub kind: String,
+    pub awaited: bool,
+    pub needs_user_action: bool,
+    pub needs_user_action_at: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

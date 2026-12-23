@@ -5,6 +5,7 @@ use jiff::tz::TimeZone;
 use jiff::{Span, Timestamp, ZonedDateTime};
 use serde_json::{Value, json};
 
+use crate::alerts::Facts;
 use crate::time::{Millis, millis, optional};
 use crate::wire::Thread;
 
@@ -17,36 +18,13 @@ const QUEUED_GRACE: Millis = 2 * 60_000;
 const MINUTE: Millis = 60_000;
 
 /// Until when the thread is snoozed, as the server writes it, unless it has asked for the user since
-/// (`effectiveSnoozed` without the clock: whether that time has come is the caller's to see).
+/// (`effectiveSnoozed` without the clock: whether that time has come is the caller's to see). The
+/// rule of that asking is the alerts'.
 #[must_use]
-pub fn holds(thread: &Thread) -> Option<(Millis, &str)> {
+pub fn holds<'a>(thread: &'a Thread, facts: &Facts) -> Option<(Millis, &'a str)> {
     let written = thread.snoozed_until.as_deref()?;
     let until = millis(written)?;
-    (!raised_hand(thread)).then_some((until, written))
-}
-
-/// Only a request for the user or a fresh failure ends a snooze early.
-fn raised_hand(thread: &Thread) -> bool {
-    let snoozed = optional(thread.snoozed_at.as_ref());
-    if let Some(request) = &thread.pending_runtime_request {
-        if request.kind != "user_input" {
-            return true;
-        }
-        // Snoozing a question means "later": only a new one ends it.
-        let asked = optional(request.created_at.as_ref());
-        if !matches!((asked, snoozed), (Some(asked), Some(snoozed)) if asked <= snoozed) {
-            return true;
-        }
-    }
-    if thread.pending_guest_message_count > 0 {
-        return true;
-    }
-    if thread.status != "failed" {
-        return false;
-    }
-    let failed =
-        optional(thread.latest_run_completed_at.as_ref()).or_else(|| millis(&thread.updated_at));
-    snoozed.is_none_or(|snoozed| failed.is_some_and(|failed| failed > snoozed))
+    (!facts.raised_hand()).then_some((until, written))
 }
 
 /// Whether something of the thread waits on the user or is about to run (`canSnooze`), apart from
@@ -547,7 +525,10 @@ mod tests {
 
     #[test]
     fn only_a_request_or_a_fresh_failure_ends_a_snooze_early() {
-        let held = |fields: Value| holds(&thread(fields)).is_some();
+        let held = |fields: Value| {
+            let thread = thread(fields);
+            holds(&thread, &Facts::of(&thread)).is_some()
+        };
         let asked = |kind: &str, at: &str| json!({"pendingRuntimeRequest": {"kind": kind, "createdAt": at}});
         assert!(held(json!({})));
         assert!(held(json!({"status": "running"})));
@@ -558,9 +539,14 @@ mod tests {
         );
         assert!(!held(asked("user_input", "2026-12-22T11:00:00.000Z")));
         assert!(!held(json!({"pendingGuestMessageCount": 1})));
-        let failed = |at: &str| json!({"status": "failed", "latestRunCompletedAt": at});
+        let failed =
+            |at: &str| json!({"status": "failed", "latestRunId": "r", "latestRunCompletedAt": at});
         assert!(held(failed("2026-12-22T09:00:00.000Z")));
         assert!(!held(failed("2026-12-22T11:00:00.000Z")));
+        // As a question of its own: work in the background that waits for the user.
+        let waits = |at: &str| json!({"pendingBackgroundTasks": [{"needsUserAction": true, "needsUserActionAt": at}]});
+        assert!(held(waits("2026-12-22T09:00:00.000Z")));
+        assert!(!held(waits("2026-12-22T11:00:00.000Z")));
         assert!(!held(json!({"snoozedUntil": null})));
     }
 
