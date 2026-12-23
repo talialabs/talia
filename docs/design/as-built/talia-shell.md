@@ -63,6 +63,9 @@ events with and without deltas and compact form.
 ## What is missing
 
 - Awareness and pull request snapshots.
+- Project changes come from their own feed, which reads the log after a commit.
+  One that is read only after a newer thread change went out is skipped by the
+  client, which ignores older sequences. Upstream has one feed.
 - `getWorktreeThreadIds` is in `talia-vcs`, beside the removal of worktrees.
 - The keys of the snapshot's objects are not in upstream's order (`projects`
   comes before `threads`, and a compact row's keys are moved about). Nothing reads

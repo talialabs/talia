@@ -80,7 +80,10 @@ async fn large_tool_outputs_count_as_they_are_sent() -> anyhow::Result<()> {
     // The first is on its way while the others are stored: over 8 MiB of them.
     store_one(&log, command(0, 100)?).await?;
     let (first, held_back) = chunks.recv().await.expect("an event");
-    assert_eq!(first[0]["event"]["payload"]["id"], "item:slow:0", "{first:?}");
+    assert_eq!(
+        first[0]["event"]["payload"]["id"], "item:slow:0",
+        "{first:?}"
+    );
     for number in 1..=6 {
         store_one(&log, command(number, 3 * 1024 * 1024)?).await?;
     }
