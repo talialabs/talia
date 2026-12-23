@@ -1819,6 +1819,8 @@ The web app's other toasts with a button, and why each is not here:
   browser takes no screenshots or recordings), "Copy command" (no triage),
   "Voice settings" (no raw audio option), "Open app" (no "use in another app"),
   the app's own update (it has none).
+- Missing too: the warning before sending an attached thread of another machine
+  (such a mention goes without its record; no way to attach one was found).
 - Not needed: "Copy message" (a refused message is put back into its field),
   "Open thread" after a retried first send (the thread keeps its id and "Open
   draft" is offered), "Copy" and "Save" in the browser (the desktop writes the
@@ -1854,7 +1856,21 @@ grapheme. No real screen reader has heard any of it: the tests read Rune's queue
 of announcements.
 
 A keybindings file the server cannot read is warned of once, with "Open
-keybindings.json".
+keybindings.json". Also said, as in the web app: a queued message cannot take
+`/side` with it, a long paste became a file (and which key keeps it in the
+words), a switch of the checkout that failed.
+
+Over the message field, the chosen provider that cannot be used as it stands is
+said with the way on (`client/src/sign_in.rs`, recorded from the web app's
+`ProviderStatusBanner.tsx`): not installed or signed out ("Set up …"), a version
+known to be broken or unsupported, no models, unavailable, limited ("Provider
+setup" or "Open terminal", and "Refresh").
+
+`tests/it/names.rs` goes over every scene: whatever can be pressed has a name, a
+field a name or a placeholder, a list its rows (a line alone that says there is
+nothing is no row), and a dialog holds the keyboard.
+The hover card and what stands within one pane are no such dialogs: the window
+beside them stays in use. A backdrop is hidden from a reader.
 
 #### A try with VoiceOver (for a person with a Mac)
 

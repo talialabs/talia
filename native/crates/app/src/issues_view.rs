@@ -194,6 +194,7 @@ fn dropdown(look: &Look, main: &Main, key: &str, label: &str, rows: Vec<El>) -> 
     let anchor = pane_view::way_back(main, key);
     let scrim = el()
         .key("issue-scrim")
+        .a11y_hidden()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
@@ -1997,6 +1998,7 @@ fn react_button(look: &Look, how: &Reacting, subject: &str, shown: &[Reaction]) 
     let menu = open.then(|| {
         let scrim = el()
             .key("issue-scrim")
+            .a11y_hidden()
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()
