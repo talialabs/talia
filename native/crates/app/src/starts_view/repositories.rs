@@ -9,7 +9,7 @@ use super::{dim, frame, heading, line, query, words};
 use crate::app::threads::Draft;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL};
-use crate::{composer, icons};
+use crate::{composer, icons, pane_view};
 
 fn base(app: &mut App) -> &mut TextEdit {
     match &mut app.screen {
@@ -28,6 +28,35 @@ fn field(look: &Look, input: TextInput, key: &str) -> El {
     input.build(&look.kit).key(key.to_owned()).radius(7.0)
 }
 
+/// The filter of a long list, else its first repository.
+pub(super) fn first_line(main: &Main) -> Option<String> {
+    let (choices, _) = main.repository_choices()?;
+    if choices.len() > DEFAULT_MAX {
+        return Some("repository-filter".to_owned());
+    }
+    let first = choices.first()?;
+    Some(format!("repository:{}", first.path))
+}
+
+/// Down from the filter goes into the list it narrows.
+fn into_list(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(main) = app.main_mut().filter(|_| event.key == Key::Down) else {
+        return false;
+    };
+    let typed = main.starts.search.text.trim().to_lowercase();
+    let first = main.repository_choices().and_then(|(choices, _)| {
+        let mut found = choices.iter().filter(|one| {
+            let place = one.inside.as_deref().unwrap_or(&one.path);
+            one.name.to_lowercase().contains(&typed) || place.to_lowercase().contains(&typed)
+        });
+        found.next().map(|one| format!("repository:{}", one.path))
+    });
+    if let Some(first) = first {
+        pane_view::focus_now(main, tx, &first, true);
+    }
+    true
+}
+
 pub(super) fn menu(look: &Look, main: &Main, draft: &Draft) -> El {
     let shown = main.repository_choices();
     let mut menu = frame(look, "Repositories in the new worktree").on_key_preview(
@@ -40,6 +69,7 @@ pub(super) fn menu(look: &Look, main: &Main, draft: &Draft) -> El {
             escape
         },
     );
+    menu = menu.focus_group();
     let Some((choices, selection)) = shown else {
         return menu.child(dim(look, "Reading the folders…"));
     };
@@ -52,7 +82,7 @@ pub(super) fn menu(look: &Look, main: &Main, draft: &Draft) -> El {
             .height(28.0)
             .text_style(SMALL)
             .on_edit(query);
-        menu = menu.child(field(look, input, "repository-filter"));
+        menu = menu.child(field(look, input, "repository-filter").on_key_preview(into_list));
     }
     let typed = main.starts.search.text.trim().to_lowercase();
     let typed = if filtered { typed } else { String::new() };

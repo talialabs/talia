@@ -735,7 +735,7 @@ impl Feature for Landing {
 
 /// The `runAction` sent when the agent of a thread merges PR #4 of `acme/app`
 /// with `stack`, in a project cloned from `remote`.
-async fn stacked_merge(provider: &str, host: &str, remote: &str, lands: Lands) -> Value {
+async fn stacked_merge(provider: &str, host: &str, remote: &str, lands: Lands) -> (Value, Value) {
     let project = serde_json::from_value(json!({
         "id": "project:one",
         "title": "app",
@@ -806,14 +806,14 @@ async fn stacked_merge(provider: &str, host: &str, remote: &str, lands: Lands) -
     let merge = asked.iter().find(|(method, _)| method == "runAction");
     let (_, merge) = merge.unwrap_or_else(|| panic!("no merge: {}", said(&answer)));
     assert_eq!(merge["action"], "merge");
-    merge.clone()
+    (merge.clone(), said(&answer))
 }
 
 #[tokio::test]
 async fn a_merge_that_lands_the_layers_below_is_sent_without_a_stack() {
     let remote = "https://source.tanstack.com/@acme/app.git";
     let host = "source.tanstack.com";
-    let merge = stacked_merge("tanstack-source", host, remote, Lands::default()).await;
+    let (merge, _) = stacked_merge("tanstack-source", host, remote, Lands::default()).await;
     assert!(merge["stackNumber"].is_null(), "{merge}");
     assert!(merge["expectedStackHeads"].is_null(), "{merge}");
 }
@@ -831,9 +831,16 @@ async fn a_gitcafe_stack_with_a_draft_below_is_sent() {
         ..Lands::default()
     };
     let remote = "https://git.cafe/acme/app.git";
-    let merge = stacked_merge("gitcafe", "git.cafe", remote, lands).await;
+    let (merge, answer) = stacked_merge("gitcafe", "git.cafe", remote, lands).await;
     assert_eq!(merge["stackNumber"], 3, "{merge}");
     let head = |number: u64, head: &str| json!({ "number": number, "headSha": head.repeat(40) });
     let heads = json!([head(3, "a"), head(4, "b")]);
     assert_eq!(merge["expectedStackHeads"], heads, "{merge}");
+    let note = answer["text"]["note"].as_str().unwrap();
+    let layers = format!(
+        "#3 (draft) at {}, #4 at {}.",
+        "a".repeat(40),
+        "b".repeat(40)
+    );
+    assert!(note.contains(&layers), "{note}");
 }

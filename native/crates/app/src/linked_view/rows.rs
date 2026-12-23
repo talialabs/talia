@@ -14,6 +14,7 @@ use talia_native_client::{attached, linked};
 use crate::app::linked::Read;
 use crate::app::notices::Notice;
 use crate::app::{App, Aside, Main};
+use crate::events_view;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
 use crate::{approval, ask, code_blocks_view, icons};
@@ -39,6 +40,7 @@ pub(super) fn view(
         aside,
         root: None,
         tight,
+        joined: false,
         pictures: &pictures,
         seen: main.seen(),
         code: &main.code_blocks,
@@ -113,8 +115,8 @@ fn own(shown: &Shown, read: &Read, item: &Item) -> Option<El> {
             plain(look, &icons::AGENT, words)
         }
         Kind::Approval(approval) if approval.waiting.pending => {
-            let what = approval.prompt.split_whitespace().collect::<Vec<_>>();
-            let words = format!("Waiting for approval: {}", what.join(" "));
+            let what = talia_native_client::approval_text::line(&approval.prompt, 300);
+            let words = format!("Waiting for approval: {what}");
             plain(look, &icons::QUESTION, words)
         }
         Kind::Approval(one) => approval::answered(one, item.status == Status::Done, look),
@@ -404,6 +406,7 @@ fn user(shown: &Shown, item: &Item) -> El {
         .gap(8.0)
         .items_end()
         .children(from.map(|from| text(from).font(TINY).color(look.muted)))
+        .children(events_view::steer_mark(look, item))
         .children(files)
         .children(bubble)
         .child(meta)

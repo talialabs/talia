@@ -9,12 +9,13 @@ use talia_native_client::pull_review::term;
 
 use crate::app::commits::pulls::Page;
 use crate::app::pull_code::{COMMITS, Code, File, Tab, Withheld};
-use crate::app::{App, Main};
+use crate::app::{App, Main, PaneId};
 use crate::diff_stat::grouped;
 use crate::diff_tree::{self, Of};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pane_view;
+use crate::small_menu_view::pull_number;
 
 const ROW: f32 = 32.0;
 const NAMES_ONLY: f32 = 512.0;
@@ -34,18 +35,16 @@ const TREE: Of = Of {
     set_width: |main, wide| main.pull_code.tree_width = Some(wide),
 };
 
-/// The diff of the pull request `key`, whichever pane is worked for.
-fn state<'a>(app: &'a App, key: &str) -> &'a DiffState {
-    let code = app.main().and_then(|main| main.pull_code.code.get(key));
+/// The diff of the pull request `key` that a pane shows.
+fn state<'a>(app: &'a App, pane: PaneId, key: &str) -> &'a DiffState {
+    let code = { app.main_with(pane) }.and_then(|main| main.pull_code.code.get(key));
     code.map_or(&app.no_diff, |code| &code.diff)
 }
 
-fn state_mut<'a>(app: &'a mut App, key: &str) -> &'a mut DiffState {
-    let code = match &mut app.screen {
-        crate::app::Screen::Main(main) => main.pull_code.code.get_mut(key),
-        crate::app::Screen::Pairing(_) => None,
-    };
-    code.map_or(&mut app.no_diff, |code| &mut code.diff)
+fn state_mut<'a>(app: &'a mut App, pane: PaneId, key: &str) -> &'a mut DiffState {
+    app.diff_of(pane, |main| {
+        Some(&mut main.pull_code.code.get_mut(key)?.diff)
+    })
 }
 
 fn act(app: &mut App, run: impl FnOnce(&mut Main)) {
@@ -72,7 +71,7 @@ pub fn page(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     };
     let body = match tab {
         Tab::Summary => crate::git_actions::pull::view(app, look, main),
-        Tab::Guide => crate::pull_guide_view::tab(app, main, dark, detail),
+        Tab::Guide => crate::pull_guide_view::tab(app, main, dark, wide, detail),
         Tab::Timeline => crate::pull_timeline_view::tab(app, main, dark, detail),
         Tab::Code => code_tab(app, main, dark, wide, detail),
     };
@@ -176,8 +175,17 @@ fn title(look: &Look, detail: &Detail, number: u64) -> El {
         .py(6.0)
         .gap(8.0)
         .items_center()
+        .child(pull_number(
+            text(format!("#{number}"))
+                .key("pull-code-number")
+                .font(TITLE)
+                .color(look.muted),
+            number,
+            &detail.url,
+            &detail.provider,
+        ))
         .child(
-            text(format!("#{number} {}", detail.title))
+            text(detail.title.clone())
                 .font(TITLE)
                 .color(look.title)
                 .truncate()
@@ -803,12 +811,13 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
     // "+" beside a line, where one can be commented on and none is being written.
     let free = main.pull_takes_lines() && main.pull_writing().is_none();
     let list = DiffView::new(
-        move |app: &App| state(app, &of),
-        move |app: &mut App| state_mut(app, &key),
+        move |app: &App| state(app, pane, &of),
+        move |app: &mut App| state_mut(app, pane, &key),
     )
     .key("pull-diff")
     .focusable(true)
     .header_height(ROW)
+    .syntax_theme(look.syntax_theme())
     .on_fetch_text(move |app: &mut App, file, _| {
         pane_view::act_in(app, pane, |app| {
             act(app, |main| main.read_pull_context(file));
@@ -827,7 +836,7 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
         let card = pane_view::later(app, pane, |main| {
             crate::pull_lines_view::card(app, main, mark, dark)
         });
-        DiffView::<App>::sticky_annotation(state(app, &under), card)
+        DiffView::<App>::sticky_annotation(state(app, pane, &under), card)
     })
     .file_header(move |app: &App, index, _| {
         pane_view::later(app, pane, |main| {
