@@ -1354,3 +1354,141 @@ fn a_message_stays_with_the_server_that_said_it() {
     assert!(!shown.contains(": Not possible."), "{shown}");
     two.end();
 }
+
+impl Two {
+    /// A new thread on this server, in which an agent answers without anybody looking.
+    fn turn_elsewhere(&self, at: usize, id: &str) {
+        let server = self.servers[at].as_ref().expect("it runs");
+        let session = &self.sessions[at];
+        let message = serde_json::json!({
+            "type": "message.dispatch", "createdBy": "user", "creationSource": "web",
+            "commandId": format!("say-{id}"), "threadId": id, "messageId": format!("said-{id}"),
+            "text": "hello", "attachments": [], "deliveryIntent": "auto",
+            "dispatchMode": {"type": "start_immediately"},
+        });
+        self.tokio.block_on(async {
+            server.create_thread(session, id, id).await;
+            talia_native_testing::call(session, "orchestration.dispatchCommand", &message).await;
+        });
+    }
+
+    /// The button of the message on the window, whichever server says it.
+    fn action(&self) -> Option<String> {
+        let elements = self.runtime.elements();
+        let mut paths = elements
+            .iter()
+            .filter(|one| !one.exiting)
+            .map(|one| &one.path);
+        let found = paths.find(|path| path.ends_with("/content/words/actions/action"));
+        found.map(ToString::to_string)
+    }
+
+    fn press_action(&mut self) {
+        wait_out_a_double_click(&mut self.runtime);
+        let button = self.action().expect("a message with a button");
+        self.runtime.click(&button);
+        self.runtime.frame(FRAME);
+    }
+
+    fn open(&self, at: usize) -> Option<&str> {
+        let thread = self.of(at).and_then(|main| main.thread());
+        thread.map(|thread| thread.id.as_str())
+    }
+}
+
+/// "Open thread" of a message opens it at once, also when the keyboard went to the other server
+/// since it was said, and the message goes once its thread is in sight.
+#[test]
+fn a_message_of_the_other_server_opens_its_thread_and_goes_when_that_is_seen() {
+    let mut two = Two::side_by_side();
+    two.change(A, |main| {
+        main.choose_alerts(talia_native_client::alerts::Preferences {
+            mode: talia_native_client::alerts::Mode::Off,
+            only_when_needed: false,
+            in_app: true,
+        });
+    });
+    two.runtime.update(|_, _| ());
+    two.turn_elsewhere(B, "third");
+    two.until("the message", |two| two.action().is_some());
+    two.click(B, "message");
+    assert_eq!(two.front(), B);
+    two.press_action();
+    two.until("its thread", |two| two.open(B) == Some("third"));
+    two.until("no message", |two| two.action().is_none());
+
+    // Said by the first again, and its thread is opened from the list.
+    two.click(A, "message");
+    two.turn_elsewhere(B, "fourth");
+    two.until("the next message", |two| two.action().is_some());
+    two.click(B, "message");
+    two.until("the thread in the list", |two| {
+        two.runtime.find("fourth/card").is_some()
+    });
+    wait_out_a_double_click(&mut two.runtime);
+    two.runtime.click("fourth/card");
+    two.until("it is open", |two| two.open(B) == Some("fourth"));
+    two.until("the message is gone", |two| two.action().is_none());
+    two.end();
+}
+
+/// A thread link of the other server asks first; the answer counts wherever the keyboard is by
+/// then.
+#[test]
+fn a_link_asked_about_by_one_server_opens_after_the_keyboard_went_to_the_other() {
+    let mut two = Two::side_by_side();
+    {
+        let server = two.servers[B].as_ref().expect("it runs");
+        let made = server.create_thread(&two.sessions[B], "third", "third");
+        two.tokio.block_on(made);
+    }
+    two.until("the thread in the list", |two| {
+        two.runtime.find("third/card").is_some()
+    });
+    let link = format!("talia://threads/{}/third", two.ids[B]);
+    two.runtime.update(|app, tx| {
+        app.open_link(link, tx).expect("taken");
+    });
+    two.until("the question", |two| two.action().is_some());
+    let asked = std::time::Instant::now();
+    two.click(B, "message");
+    // A question takes no press in its first half second, which the app counts on the real clock
+    // here.
+    two.until("the question takes a press", |_| {
+        asked.elapsed() > std::time::Duration::from_millis(700)
+    });
+    two.press_action();
+    two.until("the linked thread", |two| two.open(B) == Some("third"));
+    two.end();
+}
+
+/// A folder from the command line becomes a project of the server that had the keyboard then,
+/// and its new thread comes up although the keyboard went on before the server answered.
+#[test]
+fn a_folder_opened_on_one_server_comes_up_after_the_keyboard_went_to_the_other() {
+    let mut two = Two::side_by_side();
+    let folder = two.homes[A].path().join("boathouse");
+    std::fs::create_dir_all(&folder).expect("the folder");
+    let added = |two: &Two| {
+        let main = two.of(A)?;
+        let mut projects = main.view.shell.projects.iter();
+        let project = projects.find(|one| one.title == "boathouse")?;
+        let draft = main.new_draft()?;
+        (draft.row.project_id == project.id).then_some(())
+    };
+    two.servers[A].as_ref().expect("it runs").freeze();
+    let target = folder.to_string_lossy().into_owned();
+    two.runtime.update(|app, tx| {
+        app.open_from_outside(target, tx).expect("taken");
+    });
+    two.until("the folder is on its way", |two| {
+        two.runtime.state.outside_waiting() == 0
+    });
+    two.click(B, "message");
+    assert_eq!(two.front(), B);
+    two.servers[A].as_ref().expect("it runs").go_on();
+    two.until("the new thread of the folder", |two| {
+        two.front() == A && added(two).is_some()
+    });
+    two.end();
+}
