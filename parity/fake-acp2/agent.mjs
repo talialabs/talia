@@ -207,8 +207,11 @@ async function prompt(sessionId, content) {
     idle();
     await later(3000);
     update({ sessionUpdate: "state_update", state: "running" });
-    say("Looked: ", `w${turn}`);
-    await later(1500);
+    // A paragraph of its own, which upstream writes at once: a half line is
+    // written only if nothing follows for 800 ms, which a loaded server makes
+    // chance. The pause keeps both halves from reaching it together.
+    say("I looked.\n\n", `w${turn}`);
+    await later(6000);
     say("all is well.", `w${turn}`);
     idle();
   } else {
