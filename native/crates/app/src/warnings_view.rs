@@ -1,0 +1,135 @@
+//! What a running turn warns of: a chip at the end of its "Working" line, and the list it opens
+//! (`WorkingBarWarnings`).
+
+use rune::{Align, El, ScrollSpec, Side, col, el, icon, row, text};
+use talia_native_client::timeline::Warning;
+
+use crate::app::App;
+use crate::icons;
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::rows;
+
+/// The key of the "Working" row, by which the list is open or not.
+const ROW: &str = "working";
+const CHIP: &str = "turn-warnings";
+
+fn count(one: &Warning) -> Option<String> {
+    (one.count > 1).then(|| format!("\u{d7}{}", one.count))
+}
+
+pub fn chip(look: &Look, warnings: &[Warning], open: bool) -> Option<El> {
+    let (words, label) = match warnings {
+        [] => return None,
+        [one] => {
+            let fallback = match count(one) {
+                Some(count) => format!("Warning {count}"),
+                None => "Warning".to_owned(),
+            };
+            let said = one.title.as_ref().unwrap_or(&one.words);
+            let words = one.title.clone().unwrap_or(fallback);
+            (words, format!("Show warning: {said}"))
+        }
+        many => {
+            let words = format!("{} warnings", many.len());
+            let label = format!("Show {words}");
+            (words, label)
+        }
+    };
+    let chip = row()
+        .key(CHIP)
+        .role("button")
+        .focusable(true)
+        .label(label)
+        .expanded(open)
+        .h(24.0)
+        .px(8.0)
+        .gap(6.0)
+        .radius(8.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .on_press(|app: &mut App, tx: &mut rune::Tx| rows::toggle(app, tx, ROW))
+        .child(icon(&icons::ERROR, 14.0).color(look.waiting))
+        .child(
+            text(words)
+                .font(SMALL_MEDIUM)
+                .color(look.waiting)
+                .max_w(176.0)
+                .truncate(),
+        );
+    Some(chip)
+}
+
+/// The list, under the chip, and behind it what a press beside it closes.
+pub fn list(look: &Look, warnings: &[Warning]) -> Vec<El> {
+    if warnings.is_empty() {
+        return Vec::new();
+    }
+    let close = |app: &mut App, tx: &mut rune::Tx| rows::toggle(app, tx, ROW);
+    let scrim = el()
+        .key("turn-warnings-scrim")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .anchored_backdrop(CHIP)
+        .on_press(close);
+    let entries = warnings.iter().enumerate().map(|(index, one)| {
+        let title = one.title.as_ref().map(|title| {
+            text(title.clone())
+                .font(SMALL_MEDIUM)
+                .color(look.waiting)
+                .wrap()
+        });
+        let words = text(one.words.clone())
+            .font(SMALL.lh(18.0))
+            .color(look.text)
+            .wrap_anywhere()
+            .selectable(true);
+        let entry = row()
+            .key(one.id.clone())
+            .role("article")
+            .label("Warning")
+            .py(8.0)
+            .px(8.0)
+            .gap(8.0)
+            .child(
+                el().pt(2.0)
+                    .child(icon(&icons::ERROR, 14.0).color(look.waiting)),
+            )
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(2.0)
+                    .children(title)
+                    .child(words),
+            )
+            .children(count(one).map(|count| text(count).font(TINY).color(look.faint)));
+        match index {
+            0 => entry,
+            _ => entry.border_sides([1.0, 0.0, 0.0, 0.0], look.line),
+        }
+    });
+    let heading = if warnings.len() == 1 {
+        "Warning"
+    } else {
+        "Warnings"
+    };
+    let list = col()
+        .key("turn-warnings-list")
+        .role("dialog")
+        .label(heading)
+        .anchored(CHIP, Side::Bottom, Align::End, 4.0)
+        .w(320.0)
+        .max_h(240.0)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        .padding(4.0)
+        .radius(10.0)
+        .fill(look.raised)
+        .border(1.0, look.edge)
+        .box_shadow(look.raised_shadow)
+        .on_escape(move |app: &mut App, tx: &mut rune::Tx| close(app, tx))
+        .children(entries.collect::<Vec<_>>());
+    vec![scrim, list]
+}
