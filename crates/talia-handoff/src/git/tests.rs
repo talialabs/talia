@@ -538,3 +538,62 @@ async fn a_worktree_git_did_not_finish_is_not_moved() {
         "{message}"
     );
 }
+
+/// A server killed while git checks an arriving worktree out leaves it there,
+/// holding the branch. The move sent again takes another folder; where it has
+/// to take this one, the refusal says how to get past it.
+#[tokio::test]
+async fn what_a_killed_arrival_leaves_is_named_with_the_way_out() {
+    let world = World::new();
+    world.work();
+    let package = world.pack(Vec::new()).await.unwrap();
+    let (program, reached) = stuck_git(world.dir.path(), "checkout");
+    let mut settings = GitSettings::new(environment(world.dir.path()));
+    settings.program = program;
+    let ids = Arc::new(CountingUuids::default());
+    let stuck = Repo::new(GitDriver::new(settings, ids).without_hooks());
+    let file = world.dir.path().join("sent.bundle");
+    fs::write(&file, &package.bytes).unwrap();
+    let sent = Bundle {
+        attachment_id: "pending-bundle".to_owned(),
+        branch: package.branch.clone(),
+        tip: package.tip.clone(),
+        snapshot: package.snapshot.clone(),
+    };
+    let stop = CancellationToken::new();
+    let request = ApplyRequest {
+        repo_root: world.there.to_str().unwrap(),
+        handoff_id: HANDOFF,
+        bundle_path: &file,
+        bundle: &sent,
+        extras: &[],
+        submodules: None,
+        fenced: false,
+        stop: &stop,
+    };
+    let folder = world.worktree();
+    let locks = KeyedLocks::default();
+    let there = tokio::task::spawn_blocking(move || fs::read(reached).unwrap());
+    // Dropped there, as by a kill: nothing is taken back.
+    tokio::select! {
+        _ = apply_in(&stuck, &locks, &request, |_| Ok(folder)) => panic!("it ended"),
+        read = there => { read.unwrap(); }
+    }
+
+    let why = world.apply(&package).await.err().unwrap().message;
+    let start = "A checkout already sits where this one would go. git did not finish";
+    assert!(why.starts_with(start), "{why}");
+    assert!(why.ends_with("Then hand off again."), "{why}");
+    let command: Vec<&str> = why.split('`').nth(1).unwrap().split('\'').collect();
+    let [_, repository, _, folder, _] = command[..] else {
+        panic!("{why}");
+    };
+    world.git(
+        Path::new(repository),
+        &["worktree", "remove", "-f", "-f", folder],
+    );
+    let applied = world.apply(&package).await.unwrap();
+    assert_eq!(applied.branch.as_deref(), Some("feature/move"));
+    let listed = world.git(&world.there, &["worktree", "list", "--porcelain"]);
+    assert!(!listed.contains("locked"), "{listed}");
+}

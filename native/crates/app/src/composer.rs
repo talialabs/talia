@@ -31,6 +31,10 @@ pub const FIELD: &str = "message";
 /// Gives the message field the keyboard, as the web app does when a thread is opened
 /// (`useFocusComposerOnThreadOpen`), or what the pane shows instead of a conversation.
 pub fn focus(main: &Main, tx: &mut Tx) {
+    // Another server on the window has it, and keeps it until a person goes here.
+    if main.beside.behind {
+        return;
+    }
     if main.with_pane(main.keyboard_pane(), |main| main.tab_page().is_some()) == Some(true) {
         // A page has no field that waits for words: its own keys work.
         tx.blur();
@@ -215,7 +219,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                     }
                 })
                 .on_payload_drop_as(move |app: &mut App, row: &ThreadDrag, _, _: &mut Tx| {
-                    app.drop_on_message(row, pane);
+                    crate::pane_view::act_in(app, pane, |app| app.drop_on_message(row, pane));
                 })
                 .child(written)
                 .child(
@@ -274,6 +278,10 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             .filter(|main| main.editing_queued().is_some())
     {
         main.cancel_queued_edit();
+        return true;
+    }
+    // The field would only lose the keyboard: with nothing in it Escape stops the turn.
+    if event.key == Key::Escape && keys::key(app, event, tx) {
         return true;
     }
     if event.key == Key::Enter {

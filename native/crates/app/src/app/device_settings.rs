@@ -7,7 +7,7 @@
 
 use std::collections::HashSet;
 
-use rune::{TextEdit, Tx, WakeKey};
+use rune::{TextEdit, WakeKey};
 use serde_json::Value;
 use talia_native_client::client::NOT_REACHED;
 use talia_native_client::connection::State as Connection;
@@ -26,13 +26,7 @@ pub const MAYBE_DONE: &str = "No answer came; it may have been done.";
 
 /// How long after a question without an answer it is asked again.
 const ASK_AGAIN: Millis = 3000;
-const WAKE: WakeKey = WakeKey::new(177);
-
-pub(super) fn tick(app: &mut super::App, now: Millis, tx: &mut Tx) {
-    if let Some(due) = app.main_mut().and_then(|main| main.ask_rights_again(now)) {
-        tx.wake_at_unix_key(WAKE, due);
-    }
-}
+pub(super) const WAKE: WakeKey = WakeKey::new(177);
 
 /// A tool of the server's machine that has versions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -219,7 +213,7 @@ impl Main {
     }
 
     /// Asks again when the moment has come. Says when to be woken for it.
-    fn ask_rights_again(&mut self, now: Millis) -> Option<Millis> {
+    pub(super) fn ask_rights_again(&mut self, now: Millis) -> Option<Millis> {
         let at = *self.device_settings.in_vain?.get_or_insert(now + ASK_AGAIN);
         self.device_settings.in_vain = Some(Some(at));
         if now < at {

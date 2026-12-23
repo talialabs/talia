@@ -135,7 +135,14 @@ pub(crate) fn panel(app: &mut App, dark: bool) {
             "result": over.then_some(said), "progress": (!over).then_some(said)});
             serde_json::from_value::<Record>(record).ok().map(Arc::new)
         });
-    let records: Arc<[Arc<Record>]> = records.collect();
+    // A task that a linked server does.
+    let far = json!({"id": "tide", "threadId": "t1", "origin": "app_owned", "driver": "codex",
+        "runId": "r1", "status": "completed", "title": "Read the tide tables",
+        "startedAt": at(50), "updatedAt": at(40), "completedAt": at(40),
+        "result": "High water is at four.",
+        "remoteChild": {"environmentId": "e2", "threadId": "far", "label": "harbour-box"}});
+    let far = serde_json::from_value::<Record>(far).ok().map(Arc::new);
+    let records: Arc<[Arc<Record>]> = records.chain(far).collect();
     if let Some(open) = main.view.thread.as_mut() {
         Arc::make_mut(open).subagents = records;
     }
