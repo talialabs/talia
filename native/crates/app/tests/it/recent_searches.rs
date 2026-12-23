@@ -270,3 +270,75 @@ fn return_on_the_cross_is_a_press_on_it() {
     assert_eq!(offered(&runtime), ["lamp"]);
     assert!(in_field(&mut runtime));
 }
+
+/// Every line, the list and the button that forgets them lie whole inside the sidebar, none cut by
+/// its box or by the list's, with the words on their own line.
+fn all_of_it_is_in_the_sidebar(runtime: &Runtime<App>, lines: usize) {
+    let all = runtime.elements();
+    let found = |end: &str| {
+        let one = all
+            .iter()
+            .find(|one| !one.exiting && one.path.ends_with(end));
+        one.unwrap_or_else(|| panic!("no {end}"))
+    };
+    let holds = |[x, y, w, h]: [f32; 4], [a, b, c, d]: [f32; 4]| {
+        a >= x - 0.5 && b >= y - 0.5 && a + c <= x + w + 0.5 && b + d <= y + h + 0.5
+    };
+    let sidebar = found("/sidebar").rect;
+    let list = found("/thread-list").rect;
+    assert!(holds(sidebar, list), "{list:?} leaves {sidebar:?}");
+    let mut parts: Vec<String> = (0..lines).map(|at| format!("/recent:{at}")).collect();
+    parts.push("/clear-searches".to_owned());
+    for end in &parts {
+        let part = found(end);
+        assert!(part.rect[2] > 0.0 && part.rect[3] > 0.0, "{end}");
+        assert!(
+            holds(list, part.rect),
+            "{end} {:?} leaves {list:?}",
+            part.rect
+        );
+        let inside = format!("{}/", part.path);
+        for one in all.iter().filter(|one| one.path.starts_with(&inside)) {
+            assert!(
+                holds(part.rect, one.rect),
+                "{} {:?} leaves {:?}",
+                one.path,
+                one.rect,
+                part.rect
+            );
+        }
+    }
+    assert!(holds(list, found("/recent-searches").rect));
+}
+
+/// Ten searches, one of them far longer than the sidebar is wide.
+fn ten_lines(size: (f32, f32), interface: Option<u8>) -> Runtime<App> {
+    let folder = scene_folder();
+    let store = Store::new(folder.clone());
+    let long = "the fog signal starts with the first reading below and goes on until noon";
+    let mut words = vec![long];
+    words.extend(["b", "c", "d", "e", "f", "g", "h", "i", "j"]);
+    keep(&store, &words);
+    let mut runtime = scene_with(folder, "tools", size, || NOW);
+    if let Some(interface) = interface {
+        runtime
+            .state
+            .set_look("fontSizeInterface", serde_json::json!(interface));
+        settle(&mut runtime);
+    }
+    click(&mut runtime, "search");
+    assert_eq!(offered(&runtime).len(), 10);
+    runtime
+}
+
+#[test]
+fn the_recent_searches_are_whole_in_a_narrow_window() {
+    all_of_it_is_in_the_sidebar(&ten_lines((512.0, 700.0), None), 10);
+}
+
+#[test]
+fn the_recent_searches_are_whole_with_large_interface_text() {
+    let runtime = ten_lines((640.0, 800.0), Some(20));
+    assert!((runtime.zoom() - 1.25).abs() < 1e-3);
+    all_of_it_is_in_the_sidebar(&runtime, 10);
+}
