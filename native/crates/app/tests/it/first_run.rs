@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use rune::{Env, Runtime};
 use talia_native::app::App;
-use talia_native::{SIZE, host_with};
+use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::first_run::{Local, record, welcome};
 use talia_native_client::{Store, http};
@@ -276,4 +276,23 @@ fn review_this_computer_does_not_come_back_after_it_was_removed() {
         runtime.state.main().is_none(),
         "it signed in again by itself"
     );
+}
+
+/// The pictures of the welcome show it: a scene that did not would pass the walk unseen.
+#[test]
+fn the_welcomes_scenes_show_it() {
+    for (name, words) in [
+        ("welcome", "1 agent ready"),
+        ("welcome-projects", "harbour-review"),
+    ] {
+        let store = Store::new(std::env::temp_dir().join("talia-native-no-session-here"));
+        let host = host_with(store, now);
+        let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+        let (_, fill) = { scenes::ALL.iter() }
+            .find(|(scene, _)| *scene == name)
+            .expect("a scene");
+        fill(&mut runtime.state);
+        runtime.frame(FRAME);
+        assert!(says(&runtime, words), "{name}");
+    }
 }

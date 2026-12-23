@@ -376,21 +376,22 @@ fn found(app: &App, look: &Look, main: &Main, welcome: &Welcome, scan: &Scan, so
             .key("review"),
         );
     let list = welcome.all.then(|| {
-        let pick = |words: &'static str, which: Pick| {
-            small(
-                look,
-                words,
-                ButtonVariant::Ghost,
-                on_main(move |main| main.welcome_pick_all(which, now)),
-            )
+        let pick = |words: &'static str, which: Pick, done: bool| {
+            Button::new(words)
+                .variant(ButtonVariant::Ghost)
+                .control_size(ControlSize::Small)
+                .disabled(done)
+                .on_press(on_main(move |main| main.welcome_pick_all(which, now)))
+                .build(&look.kit)
+                .key(words)
         };
         let bar = row()
             .items_center()
             .gap(8.0)
             .child(muted(look, format!("{count} of {total} selected")))
             .child(el().grow(1.0))
-            .child(pick("Select all", Pick::All))
-            .child(pick("Select none", Pick::None));
+            .child(pick("Select all", Pick::All, busy || count == total))
+            .child(pick("Select none", Pick::None, busy || count == 0));
         let groups = welcome::groups(scan)
             .into_iter()
             .enumerate()
