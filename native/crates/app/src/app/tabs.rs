@@ -10,7 +10,6 @@ use std::collections::HashSet;
 
 use rune::PointerPress;
 use serde_json::json;
-use talia_native_client::commits::editors;
 use talia_native_client::shell::ShellView;
 use talia_native_client::tabs::{
     Closed, ClosedTabs, Content, Destination, Direction, Ids, Layout, NewTabAt, NoRoom, Open, Pane,
@@ -510,37 +509,6 @@ impl Main {
             self.act(Action::Open(None));
         }
         self.tell_followed();
-    }
-
-    /// "Open in main view": the tab of a side chat or a subagent becomes the thread's own
-    /// (`showSideThreadTabAsChat`). Where the thread has a tab, that one is gone to.
-    pub fn tab_to_main_view(&mut self, tab: &str, thread: &str) {
-        self.close_tab_menu();
-        let chat = self.chat(thread);
-        if self
-            .tabs
-            .layout
-            .as_ref()
-            .is_some_and(|one| one.find_content(&chat).is_none())
-        {
-            self.arrange_with(|companions, layout, ids| {
-                let before = layout.clone();
-                layout.replace(tab, chat, false, ids);
-                layout.focus_tab(tab, ids);
-                companions.follow(&before, layout, ids);
-            });
-        }
-        self.open_thread(thread);
-    }
-
-    /// A file of a thread's folder by its whole path, as "Copy path" gives it.
-    #[must_use]
-    pub fn path_of(&self, thread: Option<&str>, path: &str) -> Option<String> {
-        let row = thread.and_then(|thread| self.listed(thread));
-        match row.filter(|row| !row.cwd.is_empty()) {
-            Some(row) => Some(editors::join(&row.cwd, path)),
-            None => self.absolute(path),
-        }
     }
 
     pub(super) fn chat(&self, thread: &str) -> Content {
