@@ -323,7 +323,7 @@ pub struct DetachedPrompt {
 }
 
 /// History hides rolled-back runs and queued input that never ran.
-fn visible_row(row: &str, run: &str) -> String {
+pub(crate) fn visible_row(row: &str, run: &str) -> String {
     format!(
         "({run}.status IS NULL OR {run}.status <> 'rolled_back')
         AND NOT (
