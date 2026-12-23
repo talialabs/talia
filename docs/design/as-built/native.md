@@ -83,7 +83,19 @@ on the right (where the thread runs, its changed lines, the filled context).
 - A new thread is launched with its first message
   (`orchestration.launchThread`), in the project's folder or a new worktree,
   whose setup is shown above the answer.
-- Right-click on a row: pin, settle, mark unread, rename, archive, delete.
+- Right-click on a row, or the Menu key on one: pin, snooze or wake, settle,
+  mark unread, rename, regenerate title, copy link, copy other (thread id,
+  branch, path), archive, delete. On the pointer's arrival a row has buttons:
+  "Snooze thread" and "Settle" on a card, "Un-settle thread" and "Wake thread
+  now" on a shelf.
+- Snoozed threads have a shelf; the window wakes them when their time comes,
+  which the server does not tell. "Custom…" takes a length, or a day and a time
+  typed as `YYYY-MM-DD` and `HH:MM` (the web app has a calendar).
+- "Copy link" copies `{server}/threads/{environment}/{thread}`, the form the web
+  app takes back as a link to the thread; the web app copies the same path under
+  its hosted address.
+- A parent's snooze does not end when a subagent of it asks: the child has a
+  row of its own then.
 - Side chats, subagents and workflow steps are in no list
   (`Section::Unlisted`), except while one waits for an approval or an answer:
   the parent's row does not say it yet, as it does in the web app. A deletion
@@ -95,8 +107,9 @@ on the right (where the thread runs, its changed lines, the filled context).
   until a double click would be over.
 - On the desktop, Return on a focused button does not press it unless it has
   `press_on_return`; the dialog's buttons do.
-- Not built: snooze, the hover button to settle, "Copy link" and the other
-  entries, the menu key.
+- Not built: the toast for a new title that fails later (only a refused command
+  is said), dismissing "Woke" from the clock button, the link to the settings of
+  the listed times, the menu's entries for groups, moving a thread and guests.
 
 ## Git, editors and pull requests
 

@@ -183,6 +183,12 @@ pub const ALL: &[(&str, Scene)] = &[
     ("row-menu-dark", |app| threads_scenes::row_menu(app, true)),
     ("snooze", |app| threads_scenes::snooze(app, false)),
     ("snooze-dark", |app| threads_scenes::snooze(app, true)),
+    ("custom-snooze", |app| {
+        threads_scenes::custom_snooze(app, false)
+    }),
+    ("custom-snooze-dark", |app| {
+        threads_scenes::custom_snooze(app, true);
+    }),
     ("delete-thread", |app| threads_scenes::delete(app, false)),
     ("delete-thread-dark", |app| {
         threads_scenes::delete(app, true)

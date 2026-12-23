@@ -118,6 +118,8 @@ pub struct Thread {
     pub pinned_at: Option<String>,
     pub snoozed_until: Option<String>,
     pub snoozed_at: Option<String>,
+    /// Set while the server is writing a new title.
+    pub title_regeneration: Option<serde_json::Value>,
     pub pending_guest_message_count: u64,
     pub pull_requests: Vec<crate::commits::pulls::Link>,
     pub linked_pull_request: Option<crate::commits::pulls::Linked>,

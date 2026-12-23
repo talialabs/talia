@@ -99,6 +99,16 @@ enum Wake {
 }
 
 impl Preset {
+    /// A moment of the user's own choosing.
+    #[must_use]
+    pub fn at(at: Millis) -> Self {
+        Self {
+            label: "Custom…".to_owned(),
+            when: String::new(),
+            wake: Wake::At(at),
+        }
+    }
+
     /// What to send if it is picked at `now`; none if its time has passed since the menu opened.
     #[must_use]
     pub fn until(&self, now: Millis) -> Option<String> {
@@ -107,6 +117,90 @@ impl Preset {
             Wake::After { length, .. } => Some(written(now + length)),
             Wake::Never => Some(INDEFINITE.to_owned()),
         }
+    }
+}
+
+/// The length typed in the three fields of "Custom snooze"; none for nothing, or for what is no
+/// number. A field left empty counts as none of it.
+#[must_use]
+pub fn typed_length(days: &str, hours: &str, minutes: &str) -> Option<Millis> {
+    let count = |typed: &str| -> Option<i64> {
+        let typed = typed.trim();
+        if typed.is_empty() {
+            return Some(0);
+        }
+        // A part of one is dropped, and less than none is none.
+        let typed: f64 = typed.replace(',', ".").parse().ok()?;
+        #[expect(clippy::cast_possible_truncation, reason = "cut to a range that fits")]
+        let whole = typed.is_finite().then(|| typed.clamp(0.0, 1e9) as i64);
+        whole
+    };
+    let total = count(days)? * 24 * 60 + count(hours)? * 60 + count(minutes)?;
+    (total > 0).then(|| total * MINUTE)
+}
+
+/// The moment a day and a time typed in "Custom snooze" say, in the user's zone; none for one that
+/// is not ahead of `now`, or that the clocks skip (`resolveCustomSnooze`).
+#[must_use]
+pub fn typed_moment(date: &str, time: &str, now: Millis) -> Option<Millis> {
+    typed_moment_in(date, time, now, &TimeZone::system())
+}
+
+fn typed_moment_in(date: &str, time: &str, now: Millis, zone: &TimeZone) -> Option<Millis> {
+    let date: jiff::civil::Date = date.trim().parse().ok()?;
+    let (hour, minute) = time.trim().split_once(':')?;
+    let time = jiff::civil::Time::new(hour.parse().ok()?, minute.parse().ok()?, 0, 0).ok()?;
+    let asked = date.to_datetime(time);
+    let ambiguous = zone.to_ambiguous_zoned_datetime(asked);
+    let first = ambiguous.clone().compatible().ok()?;
+    if first.datetime() != asked {
+        return None;
+    }
+    let mut at = first.timestamp().as_millisecond();
+    // An hour that comes twice: once the first has passed, the second.
+    if at <= now {
+        at = ambiguous.later().ok()?.timestamp().as_millisecond();
+    }
+    (at > now).then_some(at)
+}
+
+/// What the day and time fields of "Custom snooze" hold when it opens: an hour from `now`.
+#[must_use]
+pub fn typed_start(now: Millis) -> (String, String) {
+    let Ok(at) = Timestamp::from_millisecond(now.saturating_add(60 * MINUTE)) else {
+        return Default::default();
+    };
+    let at = at.to_zoned_datetime(TimeZone::system());
+    (
+        at.strftime("%Y-%m-%d").to_string(),
+        at.strftime("%H:%M").to_string(),
+    )
+}
+
+/// "Returns today at 6:12 PM", "… tomorrow at 9:00 AM", or "… on Mon, Sep 29 at 9:00 AM".
+#[must_use]
+pub fn returns(at: Millis, now: Millis) -> String {
+    returns_in(at, now, &TimeZone::system())
+}
+
+fn returns_in(at: Millis, now: Millis, zone: &TimeZone) -> String {
+    let (Ok(at), Ok(now)) = (
+        Timestamp::from_millisecond(at),
+        Timestamp::from_millisecond(now),
+    ) else {
+        return String::new();
+    };
+    let wake = at.to_zoned_datetime(zone.clone());
+    let today = now.to_zoned_datetime(zone.clone()).date();
+    let time = wake.strftime("%-I:%M %p");
+    if wake.date() == today {
+        format!("Returns today at {time}")
+    } else if today.tomorrow().is_ok_and(|next| wake.date() == next) {
+        format!("Returns tomorrow at {time}")
+    } else if wake.year() == today.year() {
+        format!("Returns on {} at {time}", wake.strftime("%a, %b %-d"))
+    } else {
+        format!("Returns on {} at {time}", wake.strftime("%a, %b %-d, %Y"))
     }
 }
 
@@ -315,6 +409,57 @@ mod tests {
 
     fn row(label: &str, when: &str, until: &str) -> (String, String, Option<String>) {
         (label.into(), when.into(), Some(until.into()))
+    }
+
+    #[test]
+    fn a_typed_length_is_the_sum_of_its_fields() {
+        assert_eq!(typed_length("", "2", ""), Some(120 * MINUTE));
+        assert_eq!(typed_length("1", "1", "1"), Some((24 * 60 + 61) * MINUTE));
+        assert_eq!(typed_length("0", "1,9", "-5"), Some(60 * MINUTE));
+        for (days, hours, minutes) in [("", "", ""), ("0", "0", "0"), ("two", "1", "")] {
+            assert_eq!(typed_length(days, hours, minutes), None);
+        }
+    }
+
+    #[test]
+    fn a_typed_moment_is_ahead_and_on_the_clock() {
+        let zone = TimeZone::get("Europe/Madrid").expect("the zone");
+        let now = at("2027-03-27T10:00:00.000Z");
+        let typed = |date, time| typed_moment_in(date, time, now, &zone).map(written);
+        assert_eq!(
+            typed("2027-03-27", "12:00").as_deref(),
+            Some("2027-03-27T11:00:00.000Z")
+        );
+        // Passed, and no such time: the clocks go from 2:00 to 3:00.
+        assert_eq!(typed("2027-03-27", "11:00"), None);
+        assert_eq!(typed("2027-03-28", "02:30"), None);
+        assert_eq!(typed("2027-02-30", "12:00"), None);
+        assert_eq!(typed("", "12:00"), None);
+        // 2:30 comes twice on the last Sunday of October.
+        let between = at("2027-10-31T00:45:00.000Z");
+        assert_eq!(
+            typed_moment_in("2027-10-31", "02:30", between, &zone).map(written),
+            Some("2027-10-31T01:30:00.000Z".to_owned())
+        );
+    }
+
+    #[test]
+    fn the_return_of_a_thread_is_said_by_how_far_off_it_is() {
+        let now = at("2026-12-23T10:00:00.000Z");
+        let said = |when| returns_in(at(when), now, &TimeZone::UTC);
+        assert_eq!(said("2026-12-23T18:12:00.000Z"), "Returns today at 6:12 PM");
+        assert_eq!(
+            said("2026-12-24T09:00:00.000Z"),
+            "Returns tomorrow at 9:00 AM"
+        );
+        assert_eq!(
+            said("2026-12-28T09:00:00.000Z"),
+            "Returns on Mon, Dec 28 at 9:00 AM"
+        );
+        assert_eq!(
+            said("2027-01-04T09:00:00.000Z"),
+            "Returns on Mon, Jan 4, 2027 at 9:00 AM"
+        );
     }
 
     #[test]

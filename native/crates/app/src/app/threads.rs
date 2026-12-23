@@ -7,6 +7,7 @@
 pub mod delete;
 pub mod menu;
 mod setup;
+pub mod snooze_form;
 
 use std::collections::HashSet;
 
@@ -37,6 +38,8 @@ pub struct State {
     setup: Option<setup::Watch>,
     row_menu: Option<menu::RowMenu>,
     rename: Option<menu::Rename>,
+    /// "Custom snooze" while it is open.
+    snooze_form: Option<snooze_form::Form>,
     /// What a deletion is asking.
     asking: Option<delete::Asking>,
     /// The threads whose deletion is under way.

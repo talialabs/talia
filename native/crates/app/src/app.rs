@@ -144,6 +144,8 @@ pub struct Main {
     pub notice: Option<String>,
     /// What the server calls its machine.
     pub environment: String,
+    /// Where the server is and what it calls itself: what a link to a thread is made of.
+    pub address: Option<(String, String)>,
     /// The user has put the details card away.
     pub details_hidden: bool,
     /// The list of the project's other actions is open.
@@ -338,6 +340,7 @@ impl App {
         let waker = self.waker.clone();
         let environment = session.label.clone();
         let origin = session.origin.clone();
+        let address = (origin.clone(), session.environment_id.clone());
         let client = Client::start(session, move || {
             if let Some(waker) = &waker {
                 waker();
@@ -347,6 +350,7 @@ impl App {
             Ok(client) => {
                 let mut main = Main::new(Server::Live(client));
                 main.environment = environment;
+                main.address = Some(address);
                 main.sign_in = sign_in::State::at(&origin);
                 main.load_scope(self.store.clone());
                 main.watch_config();
@@ -514,6 +518,7 @@ impl Main {
             drafts: HashMap::new(),
             notice: None,
             environment: String::new(),
+            address: None,
             details_hidden: false,
             actions_open: false,
             action_form: None,

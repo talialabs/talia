@@ -17,6 +17,9 @@ macro_rules! icons {
 }
 
 icons! {
+    ALARM_OFF r#"<circle cx="8" cy="9" r="4.75"/><path d="M2.25 4.5l2.25-2.25M13.75 4.5L11.5 2.25M2.5 2.5l11 11"/>"#
+    CLOCK r#"<circle cx="8" cy="8" r="5.75"/><path d="M8 4.75V8l2.25 1.5"/>"#
+    UNDO r#"<path d="M5.75 3.25L2.75 6.25l3 3M2.75 6.25h6.5a4 4 0 0 1 0 8H7"/>"#
     ALARM r#"<circle cx="8" cy="9" r="4.75"/><path d="M8 6.5V9l1.75 1.25M2.25 4.5l2.25-2.25M13.75 4.5L11.5 2.25"/>"#
     PIN r#"<path d="M6 2.5h4l-.5 4 2 2.25v1.25h-7V8.75L6.5 6.5zM8 10v3.5"/>"#
     FILE_ADDED r#"<path d="M9.5 2H4.75A1.25 1.25 0 0 0 3.5 3.25v9.5A1.25 1.25 0 0 0 4.75 14h6.5a1.25 1.25 0 0 0 1.25-1.25V5zM8 6.5v4M6 8.5h4"/>"#

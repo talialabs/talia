@@ -283,6 +283,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                 } else {
                     when(thread, app.now)
                 };
+                let snoozable = thread.can_snooze(app.now);
                 let version = (
                     (
                         &thread.title,
@@ -295,6 +296,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         thread.state as u8,
                         thread.section as u8,
                         thread.pinned,
+                        (thread.settled, thread.retitling, snoozable),
                         one_line,
                         chosen,
                         dark,
@@ -320,6 +322,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                             &when,
                             chosen,
                             title,
+                            snoozable,
                         ))
                     }
                 };
@@ -438,6 +441,7 @@ fn surface(look: &Look, row: El, thread: &ThreadRow, chosen: bool) -> El {
         .role("listitem")
         .label(format!("{}, {}", thread.title, spoken(thread.state)))
         .focus_selected(chosen)
+        .hover_group()
         .radius(8.0)
         .fill(fill)
         .hover_fill(hover)
@@ -513,6 +517,7 @@ fn card(
     when: &str,
     chosen: bool,
     field: Option<El>,
+    snoozable: bool,
 ) -> El {
     // A title the user need not look at now is lighter (`shouldRecedeThreadListRow`).
     let receded = !chosen
@@ -523,6 +528,8 @@ fn card(
     } else {
         (TITLE, look.title)
     };
+    // While the server writes it another.
+    let ink = if thread.retitling { look.muted } else { ink };
     let top = row()
         .h(20.0)
         .gap(6.0)
@@ -537,15 +544,31 @@ fn card(
         )
         .children(thread.pinned.then(|| unpin(look, &thread.id)))
         // Over how the thread is doing: it is on its way out.
-        .child(corner(
-            look,
-            if when == DELETING {
-                ThreadState::Idle
-            } else {
-                thread.state
-            },
-            when,
-        ));
+        .child(
+            corner(
+                look,
+                if when == DELETING {
+                    ThreadState::Idle
+                } else {
+                    thread.state
+                },
+                when,
+            )
+            .group_opacity(1.0, 0.0),
+        );
+    // Over the corner, and as much of the line as they need, on the pointer's arrival.
+    let top = el()
+        .h(20.0)
+        .child(top.w_full())
+        .children((when != DELETING).then(|| {
+            row()
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h(20.0)
+                .justify_end()
+                .group_opacity(0.0, 1.0)
+                .child(actions(look, thread, snoozable))
+        }));
     let agent = if thread.provider == "claudeAgent" {
         icon(&icons::CLAUDE, 12.0).color(look.claude.alpha(0.6))
     } else {
@@ -585,6 +608,76 @@ fn card(
     surface(look, body, thread, chosen)
 }
 
+/// "Snooze thread" and "Settle" on a card (`SidebarThreadRow`).
+fn actions(look: &Look, thread: &ThreadRow, snoozable: bool) -> El {
+    let id = thread.id.clone();
+    let snooze = snoozable.then(|| {
+        small(look, "row-snooze", "Snooze thread")
+            .w(20.0)
+            .child(icon(&icons::CLOCK, 12.0).color(look.muted))
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                // From the keyboard there is no point to open at: beside the list's head.
+                let at = tx
+                    .press_point()
+                    .map_or((24.0, 120.0), |point| (point.window_x, point.window_y));
+                let now = app.now;
+                if let Some(main) = app.main_mut() {
+                    main.open_snooze_menu(&id, at, now);
+                }
+            })
+    });
+    let settle = (!thread.settled).then(|| {
+        small(look, "row-settle", "Settle thread")
+            .gap(4.0)
+            .px(6.0)
+            .child(icon(&icons::CHECK, 12.0).color(look.muted))
+            .child(text("Settle").font(TINY).color(look.muted))
+            .on_press(row_entry(&thread.id, RowAction::Settle))
+    });
+    row()
+        .gap(2.0)
+        .radius(6.0)
+        .fill(look.raised)
+        .children(snooze)
+        .children(settle)
+}
+
+/// "Un-settle thread" or "Wake thread now", where a line says how old or how long asleep.
+fn slim_action(look: &Look, thread: &ThreadRow) -> Option<El> {
+    let (words, sign, action) = match thread.section {
+        Section::Snoozed => ("Wake thread now", &icons::ALARM_OFF, RowAction::Wake),
+        Section::Settled => ("Un-settle thread", &icons::UNDO, RowAction::Unsettle),
+        _ => return None,
+    };
+    let button = small(look, "row-back", words)
+        .w(20.0)
+        .fill(look.raised)
+        .child(icon(sign, 14.0).color(look.muted))
+        .on_press(row_entry(&thread.id, action));
+    Some(button)
+}
+
+fn small(look: &Look, key: &str, words: &str) -> El {
+    row()
+        .key(key.to_owned())
+        .role("button")
+        .focusable(true)
+        .label(words)
+        .center()
+        .h(20.0)
+        .radius(4.0)
+        .hover_fill(look.hover)
+}
+
+fn row_entry(thread: &str, action: RowAction) -> impl Fn(&mut App) + 'static {
+    let id = thread.to_owned();
+    move |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.row_action(&id, action);
+        }
+    }
+}
+
 /// The mark of a pinned thread, which takes it off again (`SidebarThreadRow`).
 fn unpin(look: &Look, thread: &str) -> El {
     let id = thread.to_owned();
@@ -622,11 +715,33 @@ fn slim(look: &Look, thread: &ThreadRow, when: &str, chosen: bool, field: Option
             Some(field) => field,
             None => text(thread.title.as_str())
                 .font(font)
-                .color(ink)
+                .color(if thread.retitling { look.faint } else { ink })
                 .grow(1.0)
                 .truncate(),
         })
-        .child(text(when).font(TINY).color(look.faint));
+        .child(
+            match slim_action(look, thread).filter(|_| when != DELETING) {
+                Some(button) => el()
+                    .min_w(20.0)
+                    .child(
+                        row()
+                            .h(20.0)
+                            .items_center()
+                            .justify_end()
+                            .group_opacity(1.0, 0.0)
+                            .child(text(when).font(TINY).color(look.faint)),
+                    )
+                    .child(
+                        row()
+                            .absolute(0.0, 0.0)
+                            .w_full()
+                            .justify_end()
+                            .group_opacity(0.0, 1.0)
+                            .child(button),
+                    ),
+                None => text(when).font(TINY).color(look.faint),
+            },
+        );
     surface(look, line, thread, chosen)
 }
 

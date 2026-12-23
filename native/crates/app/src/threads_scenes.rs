@@ -9,6 +9,7 @@ use talia_native_client::thread::Kind;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::{Action, Event, News};
 
+use crate::app::threads::menu::Submenu;
 use crate::app::{App, Main, Server};
 use crate::scenes::tools;
 
@@ -38,7 +39,15 @@ pub(crate) fn snooze(app: &mut App, dark: bool) {
     }
     main.view.shell = Arc::new(shell);
     main.snoozed_open = Some(true);
-    main.show_snooze_times(true);
+    main.show_submenu(Submenu::Snooze, true);
+}
+
+/// "Custom…" of those times.
+pub(crate) fn custom_snooze(app: &mut App, dark: bool) {
+    tools(app, dark);
+    let now = app.now;
+    let Some(main) = app.main_mut() else { return };
+    main.open_snooze_form("t3", now);
 }
 
 /// The question before a thread is deleted.

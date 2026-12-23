@@ -597,6 +597,127 @@ fn a_thread_is_snoozed_from_its_menu_and_woken_from_its_shelf() {
     assert!(said(&runtime, "Woke"));
 }
 
+/// Presses the button of `thread`'s row that is called `words`.
+fn press_on_row(runtime: &mut Runtime<App>, thread: &str, words: &str) {
+    let card = format!("{thread}/card");
+    let found = runtime.elements().iter().find_map(|one| {
+        let named = one.accessible_name.as_deref() == Some(words);
+        (named && one.path.contains(&card)).then(|| one.path.clone())
+    });
+    runtime.click(&found.unwrap_or_else(|| panic!("no {words} on {thread}")));
+    settle(runtime);
+}
+
+#[test]
+fn the_buttons_of_a_row_do_what_its_menu_does() {
+    let mut runtime = scene("tools");
+    press_on_row(&mut runtime, "t3", "Settle thread");
+    assert_eq!(
+        commands(&runtime),
+        [json!({"type": "thread.settle", "threadId": "t3"})]
+    );
+    press_on_row(&mut runtime, "t3", "Snooze thread");
+    choose(&mut runtime, "In 1 hour");
+    let sent = commands(&runtime);
+    assert_eq!(sent.last().expect("a command")["type"], "thread.snooze");
+
+    t3_is(&mut runtime, ThreadRow::settled);
+    press_on_row(&mut runtime, "t3", "Un-settle thread");
+    assert_eq!(
+        commands(&runtime).last(),
+        Some(&json!({"type": "thread.unsettle", "threadId": "t3", "reason": "user"}))
+    );
+    t3_is(&mut runtime, |row| row.snoozed(scenes::NOW + 3_600_000));
+    press_on_row(&mut runtime, "t3", "Wake thread now");
+    assert_eq!(
+        commands(&runtime).last(),
+        Some(&json!({"type": "thread.unsnooze", "threadId": "t3", "reason": "user"}))
+    );
+
+    // The Menu key opens the menu of the row that has the keyboard.
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| one.path.ends_with("t3/card"));
+    let card = found.expect("the row").path.clone();
+    runtime.update(move |_, tx| tx.focus(card.clone(), true));
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::ContextMenu));
+    settle(&mut runtime);
+    choose(&mut runtime, "Rename…");
+    assert!(runtime.find("rename").is_some());
+}
+
+#[test]
+fn what_of_a_thread_is_copied_is_chosen_from_its_menu() {
+    let mut runtime = scene("tools");
+    let copy = |runtime: &mut Runtime<App>, words: &str| {
+        right_click(runtime, "t3");
+        if words != "Copy link" {
+            choose(runtime, "Copy other");
+        }
+        choose(runtime, words);
+        runtime.take_copy_request().map(|write| write.to_string())
+    };
+    assert_eq!(copy(&mut runtime, "Thread ID").as_deref(), Some("t3"));
+    assert_eq!(copy(&mut runtime, "Branch").as_deref(), Some("main"));
+    t3_is(&mut runtime, |mut row| {
+        row.cwd = "/work/lamp".into();
+        row
+    });
+    assert_eq!(copy(&mut runtime, "Path").as_deref(), Some("/work/lamp"));
+    // No server, no address to make a link of.
+    right_click(&mut runtime, "t3");
+    assert!(!said(&runtime, "Copy link"));
+    runtime.key(KeyEvent::from(Key::Escape));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.address = Some(("http://127.0.0.1:3773".into(), "env-1".into()));
+    });
+    settle(&mut runtime);
+    assert_eq!(
+        copy(&mut runtime, "Copy link").as_deref(),
+        Some("http://127.0.0.1:3773/threads/env-1/t3")
+    );
+}
+
+#[test]
+fn a_time_of_ones_own_is_typed_in_the_dialog() {
+    let mut runtime = scene("tools");
+    let open = |runtime: &mut Runtime<App>| {
+        right_click(runtime, "t3");
+        choose(runtime, "Snooze");
+        choose(runtime, "Custom…");
+    };
+    open(&mut runtime);
+    assert!(said(
+        &runtime,
+        "Choose when snoozed threads return to your inbox."
+    ));
+    assert!(said(&runtime, "Returns "), "when two hours are over");
+    runtime.click("snooze-confirm");
+    settle(&mut runtime);
+    let sent = commands(&runtime);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["type"], "thread.snooze");
+    let until = sent[0]["snoozedUntil"].as_str().expect("a time");
+    assert_eq!(millis(until), Some(scenes::NOW + 2 * 3_600_000));
+    assert!(runtime.find("snooze-dialog").is_none());
+
+    open(&mut runtime);
+    runtime.click("snooze-hours");
+    runtime.key(KeyEvent::from(Key::End));
+    runtime.key(KeyEvent::from(Key::Backspace));
+    settle(&mut runtime);
+    assert!(said(&runtime, "Set a duration longer than zero."));
+    runtime.click("snooze-confirm");
+    settle(&mut runtime);
+    assert!(said(&runtime, "Enter a positive duration."));
+    assert_eq!(commands(&runtime).len(), 1);
+    runtime.click("snooze-cancel");
+    settle(&mut runtime);
+    assert!(runtime.find("snooze-dialog").is_none());
+    assert_eq!(commands(&runtime).len(), 1);
+}
+
 #[test]
 fn the_menu_of_a_row_works_on_the_real_server() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
@@ -626,6 +747,15 @@ fn the_menu_of_a_row_works_on_the_real_server() {
     until(&mut runtime, "a pinned row", |runtime| {
         row(runtime).is_some_and(|row| row.pinned)
     });
+
+    // The window knows the server's address, and the server says that it writes titles.
+    right_click(&mut runtime, &id);
+    assert!(said(&runtime, "Regenerate title"));
+    choose(&mut runtime, "Copy link");
+    let link = runtime.take_copy_request().map(|write| write.to_string());
+    let link = link.expect("a link");
+    assert!(link.starts_with("http://127.0.0.1:"), "{link}");
+    assert!(link.contains("/threads/"), "{link}");
 
     right_click(&mut runtime, &id);
     choose(&mut runtime, "Rename…");

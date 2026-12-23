@@ -18,6 +18,10 @@ pub enum RowAction {
     Unsettle,
     MarkUnread,
     Rename,
+    RegenerateTitle,
+    CopyLink,
+    /// Its entry opens what else of the thread can be copied.
+    CopyOther,
     Archive,
     /// Asked first; what it does is in [`delete`].
     Delete,
@@ -36,6 +40,9 @@ impl RowAction {
             Self::Unsettle => "Un-settle",
             Self::MarkUnread => "Mark unread",
             Self::Rename => "Rename…",
+            Self::RegenerateTitle => "Regenerate title",
+            Self::CopyLink => "Copy link",
+            Self::CopyOther => "Copy other",
             Self::Archive => "Archive",
             Self::Delete => "Delete…",
         }
@@ -53,13 +60,15 @@ impl RowAction {
             Self::Unsettle => "Failed to un-settle thread",
             Self::MarkUnread => "Failed to mark thread unread",
             Self::Rename => "Failed to rename thread",
+            Self::RegenerateTitle => "Failed to regenerate thread title",
+            Self::CopyLink | Self::CopyOther => "Failed to copy thread",
             Self::Archive => "Failed to archive thread",
             Self::Delete => "Failed to delete thread",
         }
     }
 
     /// The command that does it; a rename needs its title first, a deletion its question and a
-    /// snooze its time.
+    /// snooze its time. Copying is done here, without the server.
     #[must_use]
     pub fn command(self, command: &str, thread: &str) -> Option<Value> {
         Some(match self {
@@ -69,8 +78,11 @@ impl RowAction {
             Self::Settle => settle(command, thread),
             Self::Unsettle => unsettle(command, thread),
             Self::MarkUnread => mark_unread(command, thread),
+            Self::RegenerateTitle => regenerate_title(command, thread),
             Self::Archive => archive(command, thread),
-            Self::Snooze | Self::Rename | Self::Delete => return None,
+            Self::Snooze | Self::Rename | Self::CopyLink | Self::CopyOther | Self::Delete => {
+                return None;
+            }
         })
     }
 }
@@ -84,9 +96,18 @@ pub struct Entry {
     pub separated: bool,
 }
 
+/// What the menu of a row can do besides what every server and every build of it can.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Offers {
+    /// The server writes titles (`threadTitleRegeneration`).
+    pub titles: bool,
+    /// The server's address is known, to make a link with.
+    pub links: bool,
+}
+
 /// The menu of a row, in the web app's order. What this app has not built is not listed.
 #[must_use]
-pub fn entries(row: &ThreadRow, now: Millis) -> Vec<Entry> {
+pub fn entries(row: &ThreadRow, now: Millis, offers: Offers) -> Vec<Entry> {
     let entry = |action, enabled, separated| Entry {
         action,
         enabled,
@@ -112,9 +133,38 @@ pub fn entries(row: &ThreadRow, now: Millis) -> Vec<Entry> {
         all.push(entry(RowAction::MarkUnread, true, false));
     }
     all.push(entry(RowAction::Rename, true, true));
+    if offers.titles {
+        all.push(entry(RowAction::RegenerateTitle, !row.retitling, false));
+    }
+    if offers.links {
+        all.push(entry(RowAction::CopyLink, true, true));
+    }
+    all.push(entry(RowAction::CopyOther, true, !offers.links));
     all.push(entry(RowAction::Archive, row.can_archive, true));
     all.push(entry(RowAction::Delete, true, false));
     all
+}
+
+/// The address that opens a thread in the server's own web app, which it takes back as a link to
+/// the thread when pasted into a message (`hostedThreadLink`).
+#[must_use]
+pub fn thread_link(origin: &str, environment: &str, thread: &str) -> String {
+    format!(
+        "{}/threads/{}/{}",
+        origin.trim_end_matches('/'),
+        segment(environment),
+        segment(thread)
+    )
+}
+
+/// `encodeURIComponent`, and the marks it leaves as they are (`hostedSegment`).
+fn segment(id: &str) -> String {
+    id.bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' => char::from(byte).to_string(),
+            _ => format!("%{byte:02X}"),
+        })
+        .collect()
 }
 
 fn simple(kind: &str, command: &str, thread: &str) -> Value {
@@ -209,7 +259,11 @@ mod tests {
         use crate::shell::ThreadState;
 
         let words = |row: &ThreadRow| {
-            let entries = entries(row, 0).into_iter();
+            let offers = Offers {
+                titles: true,
+                links: true,
+            };
+            let entries = entries(row, 0, offers).into_iter();
             entries
                 .map(|entry| (entry.action.words(), entry.enabled))
                 .collect::<Vec<_>>()
@@ -223,6 +277,9 @@ mod tests {
                 ("Settle", true),
                 ("Mark unread", true),
                 ("Rename…", true),
+                ("Regenerate title", true),
+                ("Copy link", true),
+                ("Copy other", true),
                 ("Archive", true),
                 ("Delete…", true)
             ]
@@ -237,6 +294,9 @@ mod tests {
                 ("Snooze", true),
                 ("Un-settle", true),
                 ("Rename…", true),
+                ("Regenerate title", true),
+                ("Copy link", true),
+                ("Copy other", true),
                 ("Archive", false),
                 ("Delete…", true)
             ]
@@ -246,6 +306,39 @@ mod tests {
         assert_eq!(words(&asleep)[1], ("Wake", true));
         let waiting = ThreadRow::sample("t", "Lamp", "Lighthouse", ThreadState::NeedsApproval, 0);
         assert_eq!(words(&waiting)[1], ("Snooze", false));
+
+        // What the server or this window cannot do is left out, and the groups stay apart.
+        let mut renaming = ThreadRow::sample("t", "Lamp", "Lighthouse", ThreadState::Idle, 0);
+        renaming.retitling = true;
+        let retitled = entries(
+            &renaming,
+            0,
+            Offers {
+                titles: true,
+                links: false,
+            },
+        );
+        let title = retitled
+            .iter()
+            .find(|entry| entry.action == RowAction::RegenerateTitle);
+        assert!(title.is_some_and(|entry| !entry.enabled));
+        let copy = retitled
+            .iter()
+            .find(|entry| entry.action == RowAction::CopyOther);
+        assert!(copy.is_some_and(|entry| entry.separated));
+    }
+
+    #[test]
+    fn a_link_to_a_thread_is_written_as_the_web_app_reads_it() {
+        // What `hostedThreadLink` writes for the same two ids.
+        assert_eq!(
+            thread_link(
+                "http://127.0.0.1:3773",
+                "env-1",
+                "thread:delegated-task:command%3Amcp.(a b)"
+            ),
+            "http://127.0.0.1:3773/threads/env-1/thread%3Adelegated-task%3Acommand%253Amcp%2E%28a%20b%29"
+        );
     }
 
     #[test]

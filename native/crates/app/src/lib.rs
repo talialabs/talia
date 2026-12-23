@@ -69,6 +69,7 @@ mod setup_card;
 pub mod sidebar;
 pub mod sign_in_scenes;
 mod sign_in_view;
+mod snooze_dialog;
 mod tables;
 pub mod terminal_scenes;
 pub mod terminal_view;
@@ -195,6 +196,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     row_menu::view(app, main, dark, &mut menus);
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
+    snooze_dialog::view(app, main, dark, &mut questions);
     row()
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| {
             let now = app.time();
