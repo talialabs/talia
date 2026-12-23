@@ -33,7 +33,7 @@ hyper = { workspace = true, features = ["server"] }
 hyper-util = { workspace = true, features = ["service"] }
 nix.workspace = true
 regex.workspace = true
-rustix = { workspace = true, features = ["event", "process", "system", "time"] }
+rustix = { workspace = true, features = ["event", "process", "system", "termios", "time"] }
 serde.workspace = true
 serde_json.workspace = true
 socket2 = { workspace = true, features = ["all"] }
@@ -70,6 +70,7 @@ talia-feedback = { path = "../talia-feedback" }
 talia-files = { path = "../talia-files" }
 talia-fold = { path = "../talia-fold" }
 talia-fx = { path = "../talia-fx" }
+talia-git = { path = "../talia-git" }
 talia-git-actions = { path = "../talia-git-actions" }
 talia-guest = { path = "../talia-guest" }
 talia-handoff = { path = "../talia-handoff" }
@@ -85,6 +86,7 @@ talia-limit-sources = { path = "../talia-limit-sources" }
 talia-log = { path = "../talia-log" }
 talia-mcp = { path = "../talia-mcp" }
 talia-memory = { path = "../talia-memory" }
+talia-milestones = { path = "../talia-milestones" }
 talia-peers = { path = "../talia-peers" }
 talia-placeholders = { path = "../talia-placeholders" }
 talia-preview = { path = "../talia-preview" }
@@ -92,6 +94,7 @@ talia-prims = { path = "../talia-prims" }
 talia-projects = { path = "../talia-projects" }
 talia-issues = { path = "../talia-issues" }
 talia-pull-requests = { path = "../talia-pull-requests" }
+talia-provider-logs = { path = "../talia-provider-logs" }
 talia-providers = { path = "../talia-providers" }
 talia-reads = { path = "../talia-reads" }
 talia-recovery = { path = "../talia-recovery" }

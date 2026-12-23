@@ -65,6 +65,7 @@ mod diff_panel;
 pub mod diff_scenes;
 mod diff_stat;
 mod diff_tree;
+mod drafts_view;
 pub mod draw;
 mod draw_view;
 pub mod environments;
@@ -137,8 +138,11 @@ mod project_setup_view;
 mod provider_models_view;
 mod providers_scenes;
 mod providers_view;
+mod publish_scenes;
+mod publish_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
+mod pull_talk_view;
 pub mod pulls_scenes;
 pub mod pulls_view;
 mod pullwork_scenes;
@@ -146,6 +150,8 @@ mod pullwork_view;
 mod queue_view;
 mod quotes_scenes;
 pub mod quotes_view;
+pub mod read_aloud_scenes;
+mod read_aloud_view;
 mod release_scenes;
 mod release_view;
 pub mod rest_scenes;
@@ -170,9 +176,11 @@ pub mod sidebar;
 pub mod sign_in_scenes;
 mod sign_in_view;
 mod snooze_dialog;
-mod starts_scenes;
+pub mod speaker;
+mod speech_models_view;
 mod spread_scenes;
 mod spread_view;
+mod starts_scenes;
 mod starts_view;
 pub mod subagent;
 mod subagent_scenes;
@@ -186,6 +194,7 @@ mod thread_menu_scenes;
 mod thread_menu_view;
 mod thread_pulls_scenes;
 pub mod thread_pulls_view;
+mod threads_page;
 mod threads_scenes;
 mod tidy_scenes;
 mod tidy_view;
@@ -194,7 +203,7 @@ mod tools_view;
 pub mod trackers_scenes;
 pub mod trackers_view;
 pub mod turns_scenes;
-mod updates_scenes;
+pub mod updates_scenes;
 mod updates_view;
 mod upkeep_scenes;
 mod upkeep_view;
@@ -287,6 +296,7 @@ fn host_in(
         // Only the app itself, the one that also notifies, records: a picture or a test is
         // given no microphone.
         app.microphone = notify.then(|| Rc::new(microphone::open) as app::dictation::Microphone);
+        app.speaker = notify.then(speaker::machine);
         app.here.config = here;
         app
     })
@@ -311,7 +321,7 @@ fn host_in(
     // Only a Mac has a menu bar of its own here.
     let host = if cfg!(target_os = "macos") {
         let standard = host.standard_menus();
-        menu::items(false)
+        menu::items(false, talia_native_client::shortcuts::defaults())
             .into_iter()
             .fold(standard, Host::menu_item)
     } else {
@@ -333,9 +343,9 @@ fn host_in(
             tx.instant();
             app.notices.system = system;
             if cfg!(target_os = "macos") {
-                app.menu_bar = Some(Box::new(move |paired| {
+                app.menu_bar = Some(Box::new(move |paired, rules| {
                     // Where the menu bar cannot be changed it stays as it is.
-                    let _ = menus.set_menu(menu::items(paired));
+                    let _ = menus.set_menu(menu::items(paired, rules));
                 }));
             }
             app.resume();
@@ -498,6 +508,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     browser_extras_more::menus(app, main, dark, &mut browser);
     let pane = main.pane();
     menus.extend(browser.into_iter().map(|menu| pane_view::own(pane, menu)));
+    drafts_view::menu(app, main, dark, &mut menus);
     tabs_view::menu(app, main, dark, &mut menus);
     thread_pulls_view::menus(app, main, dark, &mut menus);
     code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
@@ -511,6 +522,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     delete_dialog::view(app, main, dark, &mut questions);
     actions::question(app, main, dark, &mut questions);
     snooze_dialog::view(app, main, dark, &mut questions);
+    updates_view::dialog(app, main, dark, &mut questions);
     many_view::question(app, main, dark, &mut questions);
     starts_view::dialog(app, main, dark, &mut questions);
     questions.extend(file_tools_view::quit_dialog(app, dark));
@@ -555,6 +567,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(issue_links_view::picker(app, main, dark))
         .children(workflows_view::dialogs(look, main, cx.window_size()))
         .children(thread_pulls_view::dialog(app, main, dark))
+        .children(publish_view::dialog(app, main, dark))
         .children(handoff_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))

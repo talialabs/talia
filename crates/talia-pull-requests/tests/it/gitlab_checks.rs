@@ -250,7 +250,7 @@ async fn a_pipeline_reads_as_upstream_reads_it() -> anyhow::Result<()> {
 }
 
 /// The server's host for a watch, over the listing alone.
-struct Read(Arc<Listing>);
+pub(crate) struct Read(pub(crate) Arc<Listing>);
 
 #[async_trait]
 impl WatchHost for Read {

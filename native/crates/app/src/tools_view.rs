@@ -664,7 +664,7 @@ fn removal_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
         .child(words(look, said).key("mcp-remove-said"))
         .child(
             row()
-                .key("mcp-remove-ways")
+                .key("mcp-remove-buttons")
                 .gap(8.0)
                 .justify_end()
                 .child(

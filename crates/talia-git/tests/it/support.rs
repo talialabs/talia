@@ -5,12 +5,15 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use talia_git::{Env, GitDriver, GitSettings};
 use talia_prims::UuidSource;
 
+/// Ids that differ between all drivers of one process: scratch folders are
+/// named by one, and tests run side by side under `cargo test`.
 #[derive(Debug, Default)]
-pub struct Counter(AtomicU64);
+pub struct Counter(());
 
 impl UuidSource for Counter {
     fn v4(&self) -> String {
-        format!("test-{}", self.0.fetch_add(1, Ordering::Relaxed))
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        format!("test-{}", NEXT.fetch_add(1, Ordering::Relaxed))
     }
 
     fn v7(&self) -> String {

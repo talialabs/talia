@@ -67,10 +67,7 @@ pub struct Candidate<'a> {
 /// `chooseLoadBalancedEnvironment`: the most free CPU and memory by weight; a machine that stays
 /// on goes before any that does not.
 #[must_use]
-#[allow(
-    clippy::cast_precision_loss,
-    reason = "as the web app's doubles do it"
-)]
+#[allow(clippy::cast_precision_loss, reason = "as the web app's doubles do it")]
 pub fn choose<'a>(candidates: &[Candidate<'a>], now: Millis) -> Option<&'a str> {
     let mut selected = None;
     let mut best = 0.0;
@@ -134,9 +131,8 @@ fn config_flag(instance: &Value) -> Option<bool> {
 pub fn enabled(settings: &Value, project: &str, provider: &Value) -> bool {
     let id = provider["instanceId"].as_str().unwrap_or_default();
     let instance = settings["providerInstances"].get(id);
-    let configured = settings["projectSettingsOverrides"][project]["providerInstances"][id]
-        ["enabled"]
-        .as_bool();
+    let configured =
+        settings["projectSettingsOverrides"][project]["providerInstances"][id]["enabled"].as_bool();
     // A signed-in Grok of an older server is still taken.
     let grok = provider["driver"] == "grok"
         && provider["enabled"] == true

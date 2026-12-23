@@ -5,7 +5,7 @@ use rune::{El, Key, KeyEvent, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, SegmentedControl};
 use talia_native_client::spread::PREFERENCES;
 
-use crate::app::spread::{Facts, Choice};
+use crate::app::spread::{Choice, Facts};
 use crate::app::threads::Menu;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
@@ -107,8 +107,17 @@ fn automatic(look: &Look, facts: &Facts) -> El {
         Some(facts.auto),
     )
     .child(text(label).font(TINY_MEDIUM).color(look.text))
-    .child(row().grow(1.0).min_w(0.0).child(dim(look, "Least busy machine")))
-    .children(facts.auto.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
+    .child(
+        row()
+            .grow(1.0)
+            .min_w(0.0)
+            .child(dim(look, "Least busy machine")),
+    )
+    .children(
+        facts
+            .auto
+            .then(|| icon(&icons::CHECK, 14.0).color(look.text)),
+    )
     .on_press(|app: &mut App, tx: &mut Tx| app.choose_auto_machine(tx))
 }
 
@@ -172,8 +181,8 @@ pub(crate) fn settings(app: &App, look: &Look) -> Option<El> {
             .pt(12.0)
             .child(head)
             .child(text(NOTE).font(TINY).color(look.muted).wrap())
-            .children(on.then(|| {
-                crate::settings_page::card(look, rows.collect()).key("balancing-list")
-            })),
+            .children(
+                on.then(|| crate::settings_page::card(look, rows.collect()).key("balancing-list")),
+            ),
     )
 }

@@ -7,12 +7,12 @@ use std::collections::HashMap;
 
 use rune::{Tx, WakeKey};
 use serde_json::json;
+use talia_native_client::Call;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::places::files::Upload;
 use talia_native_client::shell::groups::groups;
 use talia_native_client::spread::{self, Balancing, Candidate, Resources};
 use talia_native_client::time::Millis;
-use talia_native_client::Call;
 
 use super::notices::Notice;
 use super::threads::{Menu, Stage};
@@ -225,8 +225,8 @@ impl App {
         };
         let mut machines: Vec<Choice> = Vec::new();
         // The open project stands for its own machine.
-        let own = (group.members.iter())
-            .filter(|one| one.server == shown && one.project.id == project);
+        let own =
+            (group.members.iter()).filter(|one| one.server == shown && one.project.id == project);
         for member in own.chain(group.members.iter()) {
             if machines.iter().any(|one| one.environment == member.server) {
                 continue;
@@ -423,7 +423,10 @@ impl App {
         let Some(main) = self.main_mut() else {
             return false;
         };
-        if let Some(wanted) = main.open_draft_mut().and_then(|one| one.route.wanted.as_mut()) {
+        if let Some(wanted) = main
+            .open_draft_mut()
+            .and_then(|one| one.route.wanted.as_mut())
+        {
             wanted.at.get_or_insert(now);
         }
         let Some(draft) = main.new_draft().filter(|one| one.stage == Stage::Writing) else {
@@ -512,9 +515,7 @@ impl App {
                 return changed;
             };
             if wanted.words != main.draft_words() {
-                main.notify(Notice::warning(
-                    "Your message changed, so it wasn't sent.",
-                ));
+                main.notify(Notice::warning("Your message changed, so it wasn't sent."));
                 return true;
             }
             if let Some(draft) = main.open_draft_mut() {
@@ -538,12 +539,10 @@ impl App {
             main.threads.menu = None;
             composer::focus(main, tx);
             if facts.held {
-                main.notify(
-                    Notice::warning("Keep attachments on this machine").text(
-                        "Remove attachments before choosing automatic routing, then attach them \
+                main.notify(Notice::warning("Keep attachments on this machine").text(
+                    "Remove attachments before choosing automatic routing, then attach them \
                          on the selected machine.",
-                    ),
-                );
+                ));
                 return;
             }
         }

@@ -17,6 +17,7 @@ pub mod browser_extras;
 mod calls;
 pub mod changes;
 mod children;
+mod chimes;
 pub mod code_blocks;
 pub mod commits;
 pub mod companions;
@@ -63,7 +64,9 @@ pub mod project;
 pub mod project_setup;
 pub mod provider_models;
 pub mod providers;
+pub mod publish;
 pub mod pull_review;
+pub mod pull_talk;
 pub mod pulls;
 pub mod pullwork;
 pub mod quotes;
@@ -78,9 +81,10 @@ pub mod scheduled;
 pub mod secrets_page;
 pub mod settings;
 pub mod shortcuts;
+pub use shortcuts::MenuBar;
 pub mod sign_in;
-pub mod starts;
 pub mod spread;
+pub mod starts;
 pub mod tabs;
 pub mod terminal;
 pub mod thread_menu;
@@ -108,6 +112,7 @@ use pane::Panes;
 pub use pane::{Pane, PaneId};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -130,6 +135,7 @@ use crate::events_view;
 use crate::field::Field;
 use crate::look::Look;
 use crate::printed::WHOLE;
+use crate::speaker::Speaker;
 use crate::subagent;
 
 /// The one timer of the window.
@@ -163,9 +169,11 @@ pub struct App {
     /// Where a file that is downloaded goes. Without one there is nothing to download with.
     pub downloads: Option<PathBuf>,
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
-    pub menu_bar: Option<Box<dyn Fn(bool)>>,
+    pub menu_bar: Option<MenuBar>,
     /// What dictation records with. Tests give their own, or none.
     pub microphone: Option<dictation::Microphone>,
+    /// What reading aloud is heard with. Tests give their own, or none.
+    pub speaker: Option<Rc<dyn Speaker>>,
     store: Store,
     /// Where the store is called when it may wait for the user. None until it first is.
     keeper: Option<keeping::Keeper>,
@@ -300,6 +308,7 @@ pub struct Main {
     pub issues: issues::State,
     pub pulls: pulls::State,
     pub pull_review: pull_review::State,
+    pub pull_talk: pull_talk::State,
     pub issue_links: issue_links::State,
     pub links: links::State,
     pub thread_pulls: thread_pulls::State,
@@ -339,6 +348,7 @@ pub struct Main {
     pub browse: browse::State,
     pub file_tools: file_tools::State,
     pub details_card: details_card::State,
+    pub publish: publish::State,
     pub pullwork: pullwork::State,
     pub preferences: preferences::State,
     pub providers: providers::State,
@@ -417,6 +427,8 @@ pub struct Aside {
     pub agent: Option<subagent::Told>,
     /// Under an answer that can be forked from: whether its fork is under way.
     pub fork: Option<bool>,
+    /// Under an answer that can be read aloud: how far its reading is.
+    pub reading: Option<Option<read_aloud::Status>>,
     /// Of an open tool's row: the thread the call is one of, which its diff is asked of.
     pub call: Option<String>,
     /// Of a message, a made thread or what woke the agent.
@@ -440,6 +452,7 @@ impl PartialEq for Aside {
             && self.rewind == other.rewind
             && self.agent == other.agent
             && self.fork == other.fork
+            && self.reading == other.reading
             && self.call == other.call
             && self.events == other.events
             && self.child == other.child
@@ -472,6 +485,7 @@ impl App {
             downloads: None,
             menu_bar: None,
             microphone: None,
+            speaker: None,
             looks: Look::both(&store.device()),
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
@@ -638,9 +652,12 @@ impl App {
         main.apply_word_wrap(self.store.word_wrap());
         main.load_issue_views(self.store.clone());
         main.load_pull_views(self.store.clone());
+        main.load_pull_drafts(self.store.clone(), environment_id.clone());
         let chosen = self.store.voice_choice(&session_of.environment_id);
         let microphone = self.microphone.clone();
         main.dictation = dictation::State::of(&session_of, microphone, self.waker.clone(), chosen);
+        let reading = self.store.read_aloud();
+        main.read_aloud = read_aloud::State::of(self.speaker.clone(), self.waker.clone(), reading);
         main.keep_unsent_of(&self.store, &environment_id, restore);
         main.watch_config();
         main.watch_clones();
@@ -661,12 +678,6 @@ impl App {
             }
             main.window_is(focused, now);
             main.visit(now);
-        }
-    }
-
-    pub(crate) fn tell_menu_bar(&self) {
-        if let Some(menu_bar) = &self.menu_bar {
-            menu_bar(self.main().is_some());
         }
     }
 
@@ -778,7 +789,8 @@ pub enum Parting {
 /// A quit waits for the person's word while a definition file is not saved, and for the files of
 /// the panel, which are written by themselves.
 pub fn quit_requested(app: &mut App, tx: &mut Tx) -> QuitResponse {
-    if app.ask_before(Parting::Quit) {
+    // While the files are waited for or asked about, the drafts have been answered.
+    if app.leaving().is_none() && app.ask_before(Parting::Quit) {
         // The question is in the window, which may be hidden or minimised.
         tx.unhide_app();
         tx.focus_window("main");
@@ -789,11 +801,13 @@ pub fn quit_requested(app: &mut App, tx: &mut Tx) -> QuitResponse {
 }
 
 /// So does closing the window.
-pub fn close_requested(app: &mut App, _tx: &mut Tx) -> CloseResponse {
-    if app.ask_before(Parting::Close) {
+pub fn close_requested(app: &mut App, tx: &mut Tx) -> CloseResponse {
+    if app.leaving().is_none() && app.ask_before(Parting::Close) {
         CloseResponse::Defer
-    } else {
+    } else if app.files_allow(Parting::Close, tx) {
         CloseResponse::Close
+    } else {
+        CloseResponse::Defer
     }
 }
 
@@ -841,7 +855,11 @@ impl App {
                     tx.quit();
                 }
             }
-            Some(Parting::Close) if yes => tx.close_window(),
+            Some(Parting::Close) if yes => {
+                if self.files_allow(Parting::Close, tx) {
+                    tx.close_window();
+                }
+            }
             Some(Parting::Quit) => tx.cancel_quit(),
             Some(Parting::Close) | None => {}
         }
@@ -854,7 +872,9 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     window_frame::quitting(app, tx);
     app.outside.leaving();
     if let Some(main) = app.main_mut() {
+        main.commit_typed();
         main.flush_unsent();
+        main.keep_pull_talk();
     }
     app.flush_parked();
     app.keep_before_quit();
@@ -893,6 +913,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.send_held(tx);
         main.each_pane(|main| changed |= main.follow_suggestion());
     }
+    app.follow_menu_keys();
     changed |= crate::sign_in_view::open_waiting(app, tx);
     changed |= app.spread_tick(tx);
     let now = (app.clock)();
@@ -992,16 +1013,19 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.files_tick_all(now, tx);
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
+    changed |= updates::tick(app, now, tx);
     changed |= outside::tick(app, now, tx);
     changed |= window_frame::tick(app, now, tx);
     activity::tick(app, now, tx);
     if let Some(main) = app.main_mut() {
         changed |= main.tick_dictation(now, tx);
+        changed |= main.tick_read_aloud();
     }
     changed |= app.next_change().is_some_and(|due| due <= now);
     // After whatever changed: it looks for itself whether there is something to write.
     if let Some(main) = app.main_mut() {
         changed |= main.keep_unsent();
+        changed |= main.keep_pull_talk();
     }
     if changed {
         app.now = now;
@@ -1071,6 +1095,7 @@ impl Main {
             issues: issues::State::default(),
             pulls: pulls::State::default(),
             pull_review: pull_review::State::default(),
+            pull_talk: pull_talk::State::default(),
             issue_links: issue_links::State::default(),
             links: links::State::default(),
             thread_pulls: thread_pulls::State::default(),
@@ -1110,6 +1135,7 @@ impl Main {
             browse: browse::State::default(),
             file_tools: file_tools::State::default(),
             details_card: details_card::State::default(),
+            publish: publish::State::default(),
             pullwork: pullwork::State::default(),
             preferences: preferences::State::default(),
             providers: providers::State::default(),
@@ -1156,7 +1182,7 @@ impl Main {
             tx.copy(copied);
         }
         // Once a thread is open: opening the first one clears what was said.
-        let back = self.selected.is_some() && self.hear_closing();
+        let back = self.selected.is_some() && self.hear_closing() | self.hear_behind();
         if let Some(line) = self.take_jump() {
             tx.scroll_center(crate::file_view::line_key(line));
         }
@@ -1300,6 +1326,7 @@ impl Main {
                 self.notify(Notice::error(reason));
             }
             Event::Voice { number, heard } => self.voice_heard(number, heard),
+            Event::ReadAloud { number, heard } => self.read_aloud_heard(number, heard),
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Access { number, answer } => self.access_answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),

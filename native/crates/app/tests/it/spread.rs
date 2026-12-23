@@ -3,8 +3,8 @@
 use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::{App, Server};
-use talia_native_client::client::Event;
 use talia_native_client::Action;
+use talia_native_client::client::Event;
 use talia_native_client::send::Picture;
 
 use crate::{scene, settle};
@@ -160,8 +160,11 @@ fn a_machine_chosen_by_hand_keeps_the_thread_and_takes_its_attachments() {
     refs(&mut runtime, "env-tower");
     send(&mut runtime);
     assert_eq!(shown(&runtime), "Tower");
-    assert_eq!(asked(&mut runtime, "env-tower", "orchestration.launchThread").len()
-        + asked(&mut runtime, "env-tower", "assets.persistChatAttachments").len(), 1);
+    assert_eq!(
+        asked(&mut runtime, "env-tower", "orchestration.launchThread").len()
+            + asked(&mut runtime, "env-tower", "assets.persistChatAttachments").len(),
+        1
+    );
 }
 
 #[test]
@@ -173,7 +176,10 @@ fn a_send_asks_the_loads_again_and_starts_where_there_is_room() {
     type_words(&mut runtime, "light the lamp");
     let before = asked(&mut runtime, "env-tower", RESOURCES).len();
     send(&mut runtime);
-    assert_eq!(asked(&mut runtime, "env-tower", RESOURCES).len(), before + 1);
+    assert_eq!(
+        asked(&mut runtime, "env-tower", RESOURCES).len(),
+        before + 1
+    );
     assert!(asked(&mut runtime, "env-desk", "orchestration.launchThread").is_empty());
     // By now Desk is the busy one.
     loads(&mut runtime, 0.9, 0.1);
@@ -182,7 +188,12 @@ fn a_send_asks_the_loads_again_and_starts_where_there_is_room() {
     refs(&mut runtime, "env-tower");
     let started = asked(&mut runtime, "env-tower", "orchestration.launchThread");
     assert_eq!(started.len(), 1, "{:?}", said(&runtime));
-    assert!(started[0].1["projectId"].as_str().expect("a project").starts_with("tower-"));
+    assert!(
+        started[0].1["projectId"]
+            .as_str()
+            .expect("a project")
+            .starts_with("tower-")
+    );
     assert!(asked(&mut runtime, "env-desk", "orchestration.launchThread").is_empty());
 }
 
