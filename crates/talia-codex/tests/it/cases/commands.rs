@@ -116,7 +116,7 @@ async fn a_command_can_be_stopped_after_its_turn() {
         let mut play = Play::new().await;
         let turn = left(&mut play, &[("command", "4242")]).await;
         if how == "still running" {
-            let stop = play.stops(&turn);
+            let stop = play.stops_rest(&turn);
             let served = play.codex.serves(|method, _| match method {
                 LIST => Ok(listed(&["4242"])),
                 TERMINATE => Ok(json!({ "terminated": false })),
@@ -126,7 +126,7 @@ async fn a_command_can_be_stopped_after_its_turn() {
             soon(stop).await.unwrap().unwrap_err();
             assert!(play.runtime.has_background_work(None).await);
         }
-        let stop = play.stops(&turn);
+        let stop = play.stops_rest(&turn);
         let served = play.codex.serves(|method, _| match (method, how) {
             (LIST, _) => Ok(listed(&["4242"])),
             (TERMINATE, "unloaded") => {

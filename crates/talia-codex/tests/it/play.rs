@@ -228,11 +228,20 @@ impl Play {
     }
 
     pub fn stops(&self, turn: &ProviderTurnId) -> Done {
+        self.stops_with(turn, false)
+    }
+
+    /// The same for a turn that is over, which stops what it left.
+    pub fn stops_rest(&self, turn: &ProviderTurnId) -> Done {
+        self.stops_with(turn, true)
+    }
+
+    fn stops_with(&self, turn: &ProviderTurnId, request_runtime_restart: bool) -> Done {
         let runtime = Arc::clone(&self.runtime);
         let input = InterruptTurn {
             provider_thread: self.thread.clone(),
             provider_turn_id: turn.clone(),
-            request_runtime_restart: false,
+            request_runtime_restart,
         };
         tokio::spawn(async move { runtime.interrupt_turn(input).await })
     }
