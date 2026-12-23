@@ -393,6 +393,6 @@ fn the_lists_of_an_issue_open_in_the_pane_where_they_were_asked_for() {
     assert_eq!(panes.len(), 2);
     for pane in panes.into_iter().rev() {
         hangs(&mut runtime, pane, "issue-actions", "issue-menu");
-        hangs(&mut runtime, pane, "react-add:c1", "issue-menu");
+        hangs(&mut runtime, pane, "issue-labels", "issue-menu");
     }
 }
