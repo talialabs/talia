@@ -22,6 +22,7 @@ pub mod browser_draw;
 pub mod browser_extras;
 pub mod browser_files;
 pub mod browser_float;
+pub mod browser_record;
 pub mod catalog;
 pub mod changes;
 pub mod client;

@@ -107,11 +107,11 @@ impl<W: Write + Seek> Movie<W> {
         let (mut sample, mut key) = (Vec::with_capacity(coded.len()), false);
         let (mut sequence, mut picture) = (None, None);
         for unit in units(&coded) {
-            match NalUnitType::from_u8(unit.first().map_or(0, |first| first & 0x1f)) {
+            match NalUnitType::from_id(unit.first().map_or(0, |first| first & 0x1f)) {
                 NalUnitType::Sps => sequence = Some(unit.to_vec()),
                 NalUnitType::Pps => picture = Some(unit.to_vec()),
                 kind => {
-                    key |= kind == NalUnitType::SliceIdr;
+                    key |= kind == NalUnitType::IdrSlice;
                     sample.extend_from_slice(&u32_of(unit.len() as u64).to_be_bytes());
                     sample.extend_from_slice(unit);
                 }
