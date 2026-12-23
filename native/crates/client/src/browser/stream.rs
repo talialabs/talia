@@ -62,8 +62,9 @@ const SET_UP_THE_HOST: u16 = 4501;
 /// A device pool took the device back.
 pub const LEASE_ENDED: u16 = 4001;
 const POLICY: u16 = 1008;
-/// The server has no socket at this address: it is one from before what was asked of it.
-pub const NOT_SERVED: u16 = 4503;
+/// The server has no socket at this address: it is one from before what was asked of it. Our own
+/// number, which no server sends.
+pub const NOT_SERVED: u16 = 4999;
 /// As the web app waits.
 const FIRST_WAIT: Duration = Duration::from_millis(500);
 const LONGEST_WAIT: Duration = Duration::from_secs(10);
