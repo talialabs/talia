@@ -22,7 +22,7 @@ mod unreadable;
 use std::ffi::OsString;
 use std::fs;
 use std::io::ErrorKind;
-use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Component, Path, PathBuf};
 
 use talia_kernel::Env;
@@ -215,6 +215,25 @@ impl Drop for MadeState {
     }
 }
 
+/// Whether something is mounted on `folder`, which lies in `parent`.
+fn is_mount(folder: &Path, parent: &Path) -> bool {
+    // Also sees a bind mount of the same disk, and does not take a Btrfs
+    // subvolume, which can be renamed, for a mount.
+    #[cfg(target_os = "linux")]
+    {
+        use rustix::fs::{AtFlags, CWD, StatxAttributes, StatxFlags, statx};
+        if let Ok(found) = statx(CWD, folder, AtFlags::SYMLINK_NOFOLLOW, StatxFlags::empty())
+            && found
+                .stx_attributes_mask
+                .contains(StatxAttributes::MOUNT_ROOT)
+        {
+            return found.stx_attributes.contains(StatxAttributes::MOUNT_ROOT);
+        }
+    }
+    let device = |path: &Path| fs::symlink_metadata(path).map(|found| found.dev());
+    matches!((device(folder), device(parent)), (Ok(a), Ok(b)) if a != b)
+}
+
 /// Whether `state` is a folder with no data in it: nothing but the owner lock
 /// that a killed import left, and what a server that was turned away by it
 /// makes before it asks for the lock.
@@ -385,6 +404,10 @@ impl Plan {
         }
         if !import.replace && !found.is_empty() {
             return Err(Error::NotEmpty(target));
+        }
+        // The last step renames it, which the system refuses for a mount.
+        if is_mount(&state, &target) {
+            return Err(Error::Mounted(state));
         }
         let files = files::bytes_in(&source.state().join("attachments"))
             + antigravity::bytes(source.state())?;
@@ -575,5 +598,18 @@ impl Plan {
             removed.map_err(file("remove", &path))?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_mounted_folder_is_told_from_one_that_is_not() {
+        assert!(is_mount(Path::new("/proc"), Path::new("/")));
+        let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+        assert!(!is_mount(&here.join("src"), here));
     }
 }
