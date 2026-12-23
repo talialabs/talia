@@ -472,10 +472,7 @@ fn the_menu_of_a_files_tab_copies_its_path() {
     let entries = entries(&runtime);
     assert_eq!(entries.first().map(String::as_str), Some("Copy path"));
     for words in ["Split right", "Split down", "Close", "Close others"] {
-        assert!(
-            entries.iter().any(|one| one == words),
-            "{words} in {entries:?}"
-        );
+        assert!(entries.iter().any(|one| one == words), "{words} in {entries:?}");
     }
     crate::appearance::click(&mut runtime, "tab-copy-path");
     let copied = runtime.take_copy_request().expect("a copy").to_string();
