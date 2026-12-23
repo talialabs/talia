@@ -660,6 +660,8 @@ fn a_thread_is_snoozed_from_its_menu_and_woken_from_its_shelf() {
     let mut runtime = scene("tools");
     row_is(&mut runtime, "t1", |mut row| {
         row.state = ThreadState::Idle;
+        // Later than the snooze's end: what is told as seen.
+        row.marks.updated = "2099-01-01T00:00:00.000Z".into();
         row.snoozed(scenes::NOW)
     });
     assert!(runtime.find("Snoozed").is_none());
@@ -680,8 +682,7 @@ fn a_thread_is_snoozed_from_its_menu_and_woken_from_its_shelf() {
         });
     let visit = visit.expect("the thread is told as seen");
     assert_eq!(visit["threadId"], "t1");
-    let at = visit["visitedAt"].as_str().and_then(millis);
-    assert!(at >= Some(scenes::NOW), "{visit}");
+    assert_eq!(visit["visitedAt"], "2099-01-01T00:00:00.000Z");
 }
 
 /// Presses the button of `thread`'s row that is called `words`.
