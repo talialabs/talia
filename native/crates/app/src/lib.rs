@@ -157,6 +157,7 @@ mod sign_in_view;
 mod snooze_dialog;
 mod starts_scenes;
 mod starts_view;
+mod sounds;
 pub mod subagent;
 mod subagent_scenes;
 mod tables;
