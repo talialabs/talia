@@ -25,6 +25,7 @@ const MAKES: &str = "echo \"$T3_WORKTREE_BRANCH\" >> log.txt; git -C api worktre
     git -C api worktree add -q \"$T3_WORKTREE_PROJECT_PATH/api\" \"$T3_WORKTREE_BRANCH\"";
 
 /// A task folder of a plain project with the repository `api`, and its thread.
+/// All repositories are in the project, so the folder is the whole of it.
 struct Task {
     folder: PathBuf,
     thread: Thread,
@@ -53,8 +54,7 @@ impl Task {
 
     /// Everything of it is gone.
     fn lose(&self) -> Result<()> {
-        let root = self.folder.parent().context("a folder")?;
-        Ok(std::fs::remove_dir_all(root)?)
+        Ok(std::fs::remove_dir_all(&self.folder)?)
     }
 }
 
@@ -236,7 +236,7 @@ async fn the_command_does_not_run_beside_unsaved_work() -> Result<()> {
     let ways = [
         ("true", true),
         ("echo mine > \"$LIB/mine.txt\"", false),
-        ("echo mine > \"$LIB/../../mine.txt\"", false),
+        ("echo mine > \"$LIB/../mine.txt\"", false),
         // In doubt too.
         ("rm \"$LIB/.git\"", false),
     ];
@@ -255,7 +255,7 @@ async fn the_command_does_not_run_beside_unsaved_work() -> Result<()> {
         assert_eq!(log.exists(), runs, "{line}");
         assert!(task.api().join("z.txt").is_file(), "{line}");
         if line.contains("mine") {
-            let mine = [lib.join("mine.txt"), task.folder.with_file_name("mine.txt")];
+            let mine = [lib.join("mine.txt"), task.folder.join("mine.txt")];
             assert!(mine.iter().any(|it| it.is_file()), "{line}");
         }
     }
@@ -285,8 +285,7 @@ async fn a_command_that_changed_during_the_wait_does_not_run() -> Result<()> {
     };
     let change = async {
         // It is made once the command was looked at, before the wait.
-        let root = second.folder.parent().context("a folder")?;
-        while !root.exists() {
+        while !second.folder.exists() {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         lay_out_by(&server, "echo other >> log.txt").await?;
