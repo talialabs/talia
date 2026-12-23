@@ -76,10 +76,11 @@ export function withoutRaces(side, racing) {
 // Keys that talia writes and the pinned upstream does not have, on purpose. A
 // scenario names them with the reason, as it does with `racing`, and everything
 // else is compared as ever. Only a test in the crate says that the key is there.
+// `file_change.additions` is the key only of a value whose `type` is `file_change`.
 const stripped = (value, keys) => {
   if (Array.isArray(value)) return value.map((item) => stripped(item, keys));
   if (value === null || typeof value !== "object") return value;
-  const kept = Object.entries(value).filter(([key]) => !keys.has(key));
+  const kept = Object.entries(value).filter(([key]) => !keys.has(key) && !keys.has(`${value.type}.${key}`));
   return Object.fromEntries(kept.map(([key, item]) => [key, stripped(item, keys)]));
 };
 
