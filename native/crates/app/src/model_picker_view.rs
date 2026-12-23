@@ -8,6 +8,7 @@ use talia_native_client::model_list::{Entry, Line, Listed};
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::look::{BADGE, Look, SMALL, TINY, TINY_MEDIUM};
+use crate::palette_view::{keycap, keys_in_model_list};
 use crate::{agent_sign, composer, icons, pane_view};
 
 /// The key of the search field.
@@ -131,6 +132,7 @@ fn tab(
         .key(key)
         .role("tab")
         .focusable(true)
+        .preserve_focus_on_press(true)
         .label(words.to_owned())
         .checked(on)
         .w(32.0)
@@ -228,6 +230,7 @@ fn star(look: &Look, entry: &Entry, model: &Listed, favourite: bool) -> El {
         .key(format!("star:{instance}:{slug}"))
         .role("button")
         .focusable(true)
+        .preserve_focus_on_press(true)
         .label(words)
         .checked(favourite)
         .w(22.0)
@@ -252,6 +255,7 @@ fn model(
     model: &Listed,
     favourite: bool,
     second: bool,
+    jump: Option<String>,
 ) -> El {
     let several = main.several_has(&entry.instance, &model.slug);
     let on = several.unwrap_or_else(|| {
@@ -302,6 +306,7 @@ fn model(
             "menuitemradio"
         })
         .focusable(true)
+        .preserve_focus_on_press(true)
         .label(label)
         .checked(on)
         .min_h(28.0)
@@ -312,6 +317,11 @@ fn model(
         .radius(7.0)
         .items_center()
         .child(col().grow(1.0).min_w(0.0).child(name).children(provider))
+        // The keys that take it.
+        .children(jump.map(|keys| {
+            let slug = &model.slug;
+            keycap(look, &keys).key(format!("model-jump:{slug}"))
+        }))
         .child(star(look, entry, model, favourite))
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
@@ -369,6 +379,7 @@ fn group(look: &Look, key: &str, words: &str, more: Option<&str>, open: Option<b
     let key = key.to_owned();
     line.role("button")
         .focusable(true)
+        .preserve_focus_on_press(true)
         .expanded(open)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -399,6 +410,8 @@ fn lines(look: &Look, main: &Main) -> El {
     let mixed = searching || main.model_tab().is_none();
     let at = key_at(main);
     let mut rows = Vec::new();
+    // The models are numbered from the top, as `jump_model` counts them.
+    let mut number = 0;
     for line in main.model_lines() {
         let (key, el) = match line {
             Line::Model {
@@ -408,7 +421,14 @@ fn lines(look: &Look, main: &Main) -> El {
             } => {
                 let key = row_key(main, &entry.instance, &found.slug);
                 let second = mixed || found.backend.is_some();
-                (key, model(look, main, entry, &found, favourite, second))
+                number += 1;
+                let jump = (number <= 9)
+                    .then(|| keys_in_model_list(main, &format!("modelPicker.jump.{number}")))
+                    .flatten();
+                (
+                    key,
+                    model(look, main, entry, &found, favourite, second, jump),
+                )
             }
             Line::Older { key, open } => {
                 let words = if open { "Show less" } else { "Show more" };
@@ -572,6 +592,8 @@ pub fn view(look: &Look, main: &Main) -> El {
         .key("menu")
         .role("menu")
         .label("Model")
+        // A press on a row leaves the caret in the search field.
+        .preserve_focus_on_press(true)
         .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
         .child(search(look, main))
         .child(

@@ -117,9 +117,11 @@ pub mod pull_guide_lines;
 pub mod pull_head;
 pub mod pull_lines;
 pub mod pull_media;
+pub mod pull_more;
 pub mod pull_review;
 pub(crate) mod pull_sharing;
 pub mod pull_stack;
+pub mod pull_stack_list;
 pub mod pull_talk;
 pub mod pull_talk_list;
 pub mod pull_timeline;
@@ -129,6 +131,7 @@ pub mod quotes;
 pub mod read_aloud;
 pub mod recent;
 pub mod releases;
+pub mod rename;
 pub mod restore;
 pub mod restoring;
 pub mod resume;
@@ -251,6 +254,8 @@ pub struct App {
     pub looks: [Look; 2],
     /// The dark look while "Black chrome" has its place in [`Self::looks`].
     black: bool,
+    /// How often the looks were made anew.
+    restyles: u64,
     /// How glyphs are to be drawn, until the next poll tells the window: only a Mac has the choice.
     smoothing: Option<FontSmoothing>,
     /// The theme that is being made or changed; the app wears it meanwhile.
@@ -307,6 +312,7 @@ pub struct App {
     waker: Option<Waker>,
     /// The paired servers. Here and not in [`Main`]: it stays when another one is shown.
     pub machines: machines::State,
+    renaming: Option<rename::Renaming>,
     /// The servers side by side on the window.
     pub(crate) window: beside::Window,
     profile_deletions: Vec<browser_settings_profiles::Deletion>,
@@ -326,6 +332,8 @@ pub struct App {
     pub(crate) groups: thread_groups::Groups,
     /// The window does not have the user's eyes.
     pub(crate) away: bool,
+    /// The system asks for less motion, as the last frame was told.
+    pub(crate) still: std::cell::Cell<bool>,
     /// What the system last said of the network.
     network: Option<rune::NetworkStatus>,
     /// Whether there is a newer release of this program.
@@ -485,6 +493,7 @@ pub struct Main {
     pub pull_stack: pull_stack::State,
     pub pull_guide: pull_guide::State,
     pub pull_artifacts: pull_artifacts::State,
+    pub pull_more: pull_more::State,
     pub pull_edit: pull_edit::State,
     pub comment_help: comment_help::State,
     pub issue_links: issue_links::State,
@@ -711,6 +720,7 @@ impl App {
             speaker: None,
             looks: Look::both(&store.device()).map(|look| look.with_icons(&icons)),
             black: false,
+            restyles: 0,
             smoothing: None,
             icons,
             theme_editor: None,
@@ -738,6 +748,7 @@ impl App {
             keeper: None,
             waker: None,
             machines: machines::State::default(),
+            renaming: None,
             window: beside::Window::default(),
             profile_deletions: Vec::new(),
             notices: alerts::Device::default(),
@@ -746,6 +757,7 @@ impl App {
             outside: outside::Waiting::default(),
             tidy: tidy::Shared::default(),
             away: false,
+            still: std::cell::Cell::new(false),
             network: None,
             dragging: drag::State::default(),
             second: second_machine::State::default(),
@@ -779,6 +791,10 @@ impl App {
         if self.black {
             looks[1] = Look::chrome(device).with_icons(&self.icons);
         }
+        self.restyles += 1;
+        for look in &mut looks {
+            look.stamp = self.restyles;
+        }
         self.looks = looks;
         self.smoothing = smoothing(device);
     }
@@ -801,6 +817,12 @@ impl App {
     }
 
     #[must_use]
+    /// A switch of this device, also while no server is connected.
+    pub(crate) fn device_on(&self, key: &str) -> bool {
+        self.main()
+            .map_or_else(|| self.store.device().on(key), |main| main.device().on(key))
+    }
+
     pub fn main(&self) -> Option<&Main> {
         let drawn = { self.window.drawing() }.and_then(|at| self.machines.at(at));
         drawn.map_or_else(|| self.front_main(), |(_, main)| Some(main))
@@ -1276,6 +1298,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         asked
     });
     changed |= app.take_pairing();
+    changed |= app.tend_linked(tx);
     let (again, told) = app.releases_tick(app.time());
     changed |= told;
     changed |= app.updater_tick(tx);
@@ -1295,6 +1318,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tend_server_themes();
     changed |= app.relay_handoff_links();
     changed |= app.relay_adoptions();
+    changed |= app.relay_sought(tx);
     changed |= app.settle_profile_deletions();
     changed |= app.relay_thread_files();
     changed |= app.tend_welcome();
@@ -1328,8 +1352,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(due) = app.follow_list(now) {
         tx.wake_at_unix_key(find::WAKE, due);
     }
+    let still = app.still.get() || app.away;
     changed |= app.each_on_window(|app| {
-        { app.main_mut() }.is_some_and(|main| main.tick(now, &mut wakes, tx))
+        { app.main_mut() }.is_some_and(|main| main.tick(now, still, &mut wakes, tx))
     });
     changed |= app.about_tick();
     changed |= app.files_tick_all(now, tx);
@@ -1445,7 +1470,7 @@ impl Main {
     }
 
     /// And after it.
-    fn tick(&mut self, now: Millis, wakes: &mut Wakes, tx: &mut Tx) -> bool {
+    fn tick(&mut self, now: Millis, still: bool, wakes: &mut Wakes, tx: &mut Tx) -> bool {
         self.each_pane(|main| {
             wakes.at(navigate::WAKE, main.find_tick(now));
             crate::navigate_view::show(main, tx);
@@ -1494,6 +1519,11 @@ impl Main {
         changed |= self.access_tick(now);
         wakes.at(browse::WAKE, self.browse_tick(now));
         wakes.at(device_settings::WAKE, self.ask_rights_again(now));
+        self.every_pane(|main| {
+            let (drawn, due) = main.terminal_tick(now, still);
+            changed |= drawn;
+            wakes.at(crate::terminal_view::WAKE, due);
+        });
         self.close_loose_file_pages();
         let (ran, due) = self.rest_tick(now);
         wakes.at(live_html::REST_WAKE, due);
@@ -1584,6 +1614,7 @@ impl Main {
             pull_stack: pull_stack::State::default(),
             pull_guide: pull_guide::State::default(),
             pull_artifacts: pull_artifacts::State::default(),
+            pull_more: pull_more::State::default(),
             pull_edit: pull_edit::State::default(),
             comment_help: comment_help::State::default(),
             issue_links: issue_links::State::default(),

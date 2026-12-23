@@ -38,6 +38,8 @@ pub enum Dropdown {
     Filters,
     Views,
     Host,
+    /// Under one row's "2/3".
+    Stack,
 }
 
 /// A list beside one line of the menu "Filters".
@@ -142,6 +144,7 @@ pub struct State {
     pub views: SavedViews<Filter>,
     chosen: Option<Chosen>,
     row_menu: Option<RowMenu>,
+    pub(crate) stacks: crate::app::pull_stack_list::State,
     /// Where the filter of the last time is kept.
     store: Option<Store>,
 }
@@ -462,6 +465,7 @@ impl Main {
     pub fn select_pull(&mut self, entry: &Entry) {
         // A merge that waits to be confirmed was asked about another one.
         self.disarm_pulls();
+        self.unfold_stack_of(entry);
         self.pulls.chosen = Some(Chosen {
             project: entry.project_id.clone(),
             host: entry.host.clone(),

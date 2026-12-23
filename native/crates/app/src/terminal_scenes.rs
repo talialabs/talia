@@ -45,7 +45,7 @@ pub fn open(app: &mut App, dark: bool, history: &str) {
 }
 
 /// The server answers for a shell and tells what it has printed.
-fn shell(main: &mut Main, terminal: &str, history: &str) {
+pub(crate) fn shell(main: &mut Main, terminal: &str, history: &str) {
     main.terminal_measured(terminal, 60, 30);
     if let Some(number) = last(main, false) {
         let answer = Ok(json!({}));

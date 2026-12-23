@@ -33,17 +33,18 @@ fn under_the_header(element: &ElementInfo) -> bool {
     element.path.contains("/timeline/rows/") && y + height / 2.0 < 44.0
 }
 
-/// The surfaces of the cards that come up while the pointer rests on a link or an issue.
-const HOVER_CARDS: [&str; 2] = ["link-card-card", "issue-card-card"];
+/// What comes up over a page: the cards of a link or an issue while the pointer rests on it, and a
+/// pull request's list of labels or people.
+const OVER_THE_PAGE: [&str; 3] = ["link-card-card", "issue-card-card", "pick-menu"];
 
-/// Whether such a card lies over it. A press there hits the card, and a pointer that goes round
-/// it has left the row the card belongs to, which closes the card.
-fn under_a_hover_card(all: &[ElementInfo], element: &ElementInfo) -> bool {
+/// Whether one of them lies over it. A press there hits what lies on top, and a pointer that goes
+/// round a card has left the row the card belongs to, which closes the card.
+fn under_what_came_up(all: &[ElementInfo], element: &ElementInfo) -> bool {
     let [x, y, width, height] = element.rect;
     let (x, y) = (x + width / 2.0, y + height / 2.0);
     { all.iter() }
         .filter(|one| !one.exiting && !element.path.starts_with(&one.path))
-        .filter(|one| { one.key.as_deref() }.is_some_and(|key| HOVER_CARDS.contains(&key)))
+        .filter(|one| { one.key.as_deref() }.is_some_and(|key| OVER_THE_PAGE.contains(&key)))
         .any(|card| {
             let [left, top, width, height] = card.rect;
             x >= left && x < left + width && y >= top && y < top + height
@@ -60,7 +61,7 @@ pub(crate) fn controls(runtime: &Runtime<App>) -> Vec<ElementInfo> {
                 && element.rect[2] > 0.0
                 && element.rect[3] > 0.0
                 && !under_the_header(element)
-                && !under_a_hover_card(&all, element)
+                && !under_what_came_up(&all, element)
         })
         .cloned()
         .collect()
@@ -391,6 +392,8 @@ const EXPECTED: &[(&str, &str)] = &[
         "it shows the zoom, and a page that stands at 100 % already has nothing to reset, as in the \
          web app",
     ),
+    ("button \"Play Whoosh\"", "it is heard, not seen"),
+    ("button \"Play Click\"", "it is heard, not seen"),
     (
         "button \"SnapShot shortcut\"",
         "it waits for the keys already in the scene of it",

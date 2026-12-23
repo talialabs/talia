@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use rune::{Color, El, ImageMenu, SurfaceFit, Tx, col, el, icon, row, text};
+use rune::{Color, El, ImageMenu, Pixels, SurfaceFit, Transition, Tx, col, el, icon, row, text};
 use serde_json::Value;
 use talia_native_client::attached::bytes;
 use talia_native_client::places::files::{File, Upload};
@@ -106,7 +106,11 @@ fn tile(look: &Look, main: &Main, thread: &str, index: usize, picture: &Picture)
                 main.detach(&in_thread, index);
             }
         });
-    el().key(format!("picture-{index}"))
+    // A snapshot just taken comes into its place (`starting:scale-95 starting:opacity-0`).
+    let source = picture.source.as_deref();
+    let arrives = source.is_some_and(|source| main.snapshot_arrives(source));
+    let tile = el()
+        .key(format!("picture-{index}"))
         .on_hover_change(move |app: &mut App, on: bool, _: &mut Tx| {
             if on && let Some(main) = app.main_mut() {
                 main.arm_attached(&of);
@@ -116,31 +120,77 @@ fn tile(look: &Look, main: &Main, thread: &str, index: usize, picture: &Picture)
         .label(picture.name.as_str())
         .size(width, height)
         .child(image.clip_rounded(8.0))
-        .children(picture.source.as_deref().map(details))
-        .child(remove)
+        .children(source.map(|source| {
+            let icon = main.snapshot_icon(source);
+            details(source, icon, opens_data(source, thread, index))
+        }))
+        .child(remove);
+    if arrives {
+        let from = Transition::scale(0.95);
+        tile.transition(Transition::asymmetric(from, Transition::none()))
+    } else {
+        tile
+    }
+}
+
+/// The mark that says whether the window's words go along, seen on the tile
+/// (`SnapShotContentsButton`). A press opens them above the picture.
+fn opens_data(source: &Value, thread: &str, index: usize) -> El {
+    let (glyph, said) = if accessibility_data(source).is_some() {
+        (&icons::TEXT_LINES, "View accessibility data")
+    } else {
+        (&icons::PICTURE, "No accessibility data")
+    };
+    let thread = thread.to_owned();
+    el().key("snap-shot-mark")
+        .role("button")
+        .focusable(true)
+        .label(said)
+        .size(16.0, 16.0)
+        .radius(4.0)
+        .center()
+        .fill(Color::WHITE.alpha(0.2))
+        .hover_fill(Color::WHITE.alpha(0.35))
+        .child(icon(glyph, 11.0).color(Color::WHITE))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_draft_picture(&thread, index);
+            }
+        })
 }
 
 /// What a snapshot says about itself, which goes to the agent with it: the program's name and
 /// the window's title (`SnapShotAttachmentDetails`).
-fn details(source: &Value) -> El {
+fn details(source: &Value, icon: Option<Pixels>, opens: El) -> El {
     let (app, title) = named(source);
     let letter: String = app.chars().take(1).flat_map(char::to_uppercase).collect();
-    let letter = el()
-        .size(28.0, 28.0)
-        .radius(6.0)
-        .center()
-        .fill(Color::WHITE.alpha(0.2))
-        .child(text(letter).font(TINY).color(Color::WHITE));
-    let words = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .child(text(app).font(TINY).color(Color::WHITE).truncate())
+    let mark = el().size(28.0, 28.0).radius(6.0).center();
+    let mark = match icon {
+        Some(pixels) => mark
+            .key("snap-shot-icon")
+            .pixels_fit(&pixels, SurfaceFit::Fill),
+        None => mark
+            .fill(Color::WHITE.alpha(0.2))
+            .child(text(letter).font(TINY).color(Color::WHITE)),
+    };
+    let named = row()
+        .gap(6.0)
+        .items_center()
         .child(
-            text(title)
+            text(app)
                 .font(TINY)
-                .color(Color::WHITE.alpha(0.7))
-                .truncate(),
-        );
+                .color(Color::WHITE)
+                .truncate()
+                .shrink()
+                .min_w(0.0),
+        )
+        .child(opens);
+    let words = col().grow(1.0).min_w(0.0).child(named).child(
+        text(title)
+            .font(TINY)
+            .color(Color::WHITE.alpha(0.7))
+            .truncate(),
+    );
     row()
         .key("snap-shot-details")
         .absolute(0.0, SHOT.1 - DETAILS)
@@ -149,8 +199,21 @@ fn details(source: &Value) -> El {
         .gap(6.0)
         .items_center()
         .fill(Color::BLACK.alpha(0.7))
-        .child(letter)
+        .child(mark)
         .child(words)
+}
+
+/// The window's text as a person reads what is sent: the elements as JSON, else the plain text
+/// (`snapShotAccessibilityDetails`).
+pub(crate) fn accessibility_data(source: &Value) -> Option<String> {
+    if source["accessibility"]["format"] == "element-tree" {
+        return serde_json::to_string_pretty(&source["accessibility"]).ok();
+    }
+    let flat = source["accessibility"]["text"]
+        .as_str()
+        .or_else(|| source["accessibleText"].as_str())?
+        .trim();
+    (!flat.is_empty()).then(|| flat.to_owned())
 }
 
 /// The program's name and the window's title of a snapshot.

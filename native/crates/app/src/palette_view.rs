@@ -364,6 +364,21 @@ fn label_of(shortcut: &Shortcut, mac: bool) -> String {
     }
 }
 
+/// The keys bound to `command` while the list of models is open.
+pub(crate) fn keys_in_model_list(main: &Main, command: &str) -> Option<String> {
+    let all = rules(&main.server_config().value()["keybindings"]);
+    let mac = cfg!(target_os = "macos");
+    let context = shortcuts::Context {
+        mac,
+        model_picker_open: true,
+        ..shortcuts::Context::default()
+    };
+    Some(label_of(
+        shortcuts::shown_while(&all, command, context)?,
+        mac,
+    ))
+}
+
 /// The keys bound to `command`, the last rule winning.
 pub(crate) fn keys_of(main: &Main, command: &str) -> Option<String> {
     let all = rules(&main.server_config().value()["keybindings"]);

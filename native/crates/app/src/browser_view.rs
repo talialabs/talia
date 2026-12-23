@@ -393,7 +393,11 @@ pub(crate) fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can
             }
         });
     if blank {
-        return room.child(empty(look, main));
+        // A browser that cannot start says so over the empty page: nothing there would answer.
+        let over = live.filter(|live| live.over.is_some());
+        return room
+            .child(empty(look, main))
+            .children(over.and_then(|live| notice(look, tab, Some(live))));
     }
     // Under the download cards, which say where the file went.
     let mut file = browser_extras_more::not_shown(look, tab, can_save);

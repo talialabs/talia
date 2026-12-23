@@ -183,6 +183,12 @@ pub fn shown<'a>(rules: &'a [Rule], command: &str, mac: bool) -> Option<&'a Shor
         mac,
         ..Context::default()
     };
+    shown_while(rules, command, context)
+}
+
+/// The same where `context` holds.
+#[must_use]
+pub fn shown_while<'a>(rules: &'a [Rule], command: &str, context: Context) -> Option<&'a Shortcut> {
     let holds = |rule: &&Rule| rule.when.as_ref().is_none_or(|when| when.holds(context));
     let mut of = { rules.iter().rev() }.filter(|rule| rule.command == command);
     of.find(holds).map(|rule| &rule.shortcut)

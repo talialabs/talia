@@ -1,0 +1,122 @@
+[
+ {
+  "text": "Fix the\n\n lamp ",
+  "pictures": 0,
+  "title": "Fix the lamp"
+ },
+ {
+  "text": "",
+  "pictures": 0,
+  "title": "New thread"
+ },
+ {
+  "text": "",
+  "pictures": 1,
+  "title": "Attached image"
+ },
+ {
+  "text": "  \n",
+  "pictures": 2,
+  "title": "Attached images"
+ },
+ {
+  "text": "Look at [#7](t3-context://v1/pull-request/a1) please",
+  "pictures": 0,
+  "title": "Look at #7 please"
+ },
+ {
+  "text": "[#7](t3-context://v1/pull-request/a1)",
+  "pictures": 0,
+  "title": "#7"
+ },
+ {
+  "text": "[Terminal 1](t3-context://v1/terminal/a1)",
+  "pictures": 0,
+  "title": "Terminal 1"
+ },
+ {
+  "text": "[shot.png](t3-context://v1/image/a1) why is it dark?",
+  "pictures": 0,
+  "title": "why is it dark?"
+ },
+ {
+  "text": "[shot.png](t3-context://v1/image/a1)",
+  "pictures": 0,
+  "title": "Attached image"
+ },
+ {
+  "text": "[shot.png](t3-context://v1/image/a1)",
+  "pictures": 1,
+  "title": "Attached image"
+ },
+ {
+  "text": "[one.png](t3-context://v1/image/a) [two.png](t3-context://v1/image/b)",
+  "pictures": 0,
+  "title": "Attached images"
+ },
+ {
+  "text": "[one.png](t3-context://v1/image/a) [one.png](t3-context://v1/image/a)",
+  "pictures": 0,
+  "title": "Attached image"
+ },
+ {
+  "text": "See [tide  table](t3-context://v1/file/a1), then [lamp.rs](src/lamp.rs)",
+  "pictures": 0,
+  "title": "See tide table, then lamp.rs"
+ },
+ {
+  "text": "Mend [lamp.rs](src/lamp.rs) and [a site](https://example.com/lamp)",
+  "pictures": 0,
+  "title": "Mend lamp.rs and [a site](https://example.com/lamp..."
+ },
+ {
+  "text": "Mend [lamp.rs](src/lamp.rs)",
+  "pictures": 0,
+  "title": "Mend lamp.rs"
+ },
+ {
+  "text": "Read @src/lamp.rs",
+  "pictures": 0,
+  "title": "Read @src/lamp.rs"
+ },
+ {
+  "text": "[Assistant quote](t3-citation://v1/env/thread/message?text=the+lamp+is+lit&start=0&end=15&prefix=&suffix=) is that so?",
+  "pictures": 0,
+  "title": "the lamp is lit is that so?"
+ },
+ {
+  "text": "[Assistant quote](t3-citation://v1/env/thread/message?text=the+lamp+is+lit&start=0&end=15&prefix=&suffix=)",
+  "pictures": 0,
+  "title": "the lamp is lit"
+ },
+ {
+  "text": "Ask model:codex/gpt-6 and (model:claude/opus[1m]).",
+  "pictures": 0,
+  "title": "Ask gpt-6 and (opus[1m])."
+ },
+ {
+  "text": "supermodel:codex/gpt model:9/x model:codex/... model:codex/a,b",
+  "pictures": 0,
+  "title": "supermodel:codex/gpt model:9/x model:codex/... a,b"
+ },
+ {
+  "text": "model:open/anthropic/opus! then model:codex/x(y)z) end",
+  "pictures": 0,
+  "title": "anthropic/opus! then x(y)z) end"
+ },
+ {
+  "text": "Use [review](t3-context://v1/skill/a1) on [the whole of the harbour](t3-context://v1/diff/a1) now, please",
+  "pictures": 0,
+  "title": "Use review on the whole of the harbour now, please"
+ },
+ {
+  "text": "```\n[#7](t3-context://v1/pull-request/a1)\n```",
+  "pictures": 0,
+  "title": "``` [#7](t3-context://v1/pull-request/a1) ```"
+ },
+ {
+  "text": "Make the harbour map zoom to the keeper's cottage when asked",
+  "pictures": 0,
+  "title": "Make the harbour map zoom to the keeper's cottage..."
+ }
+]

@@ -10,6 +10,7 @@ use talia_native_client::pull_review::term;
 use crate::app::commits::pulls::Page;
 use crate::app::pull_code::{COMMITS, Code, File, Tab, Withheld};
 use crate::app::{App, Main, PaneId};
+use crate::broadcast_view;
 use crate::diff_stat::grouped;
 use crate::diff_tree::{self, Of};
 use crate::icons;
@@ -82,7 +83,11 @@ pub fn page(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         .key("pull-tabbed")
         .grow(1.0)
         .min_h(0.0)
-        .child(tabs(look, tab, (guides, detail.capabilities.diff, artifacts)))
+        .child(tabs(
+            look,
+            tab,
+            (guides, detail.capabilities.diff, artifacts),
+        ))
         .child(body)
 }
 
@@ -703,6 +708,22 @@ fn header(look: &Look, index: usize, tab: &Code, file: &File, marks: bool, narro
             .child(count(format!("-{}", grouped(file.deletions)), look.removed))
     });
     let stale = marks && tab.viewed.is_stale(&file.path);
+    let notes = Some(tab.notes(index)).filter(|notes| *notes > 0);
+    let notes = notes.map(|notes| {
+        let words = if notes == 1 {
+            "1 comment on this file".to_owned()
+        } else {
+            format!("{notes} comments on this file")
+        };
+        row()
+            .key("notes")
+            .role("img")
+            .label(words)
+            .gap(3.0)
+            .items_center()
+            .child(icon(&icons::COMMENT, 12.0).color(look.muted))
+            .child(text(notes.to_string()).font(TINY).color(look.muted))
+    });
     let viewed = marks.then(|| {
         let path = file.path.clone();
         let words = if stale {
@@ -755,8 +776,10 @@ fn header(look: &Look, index: usize, tab: &Code, file: &File, marks: bool, narro
                         .truncate_head()
                         .min_w(0.0),
                 )
+                .children(notes)
                 .children((stale && !narrow).then(|| {
                     el().key("stale")
+                        .help("This file has been pushed to since you marked it viewed.")
                         .child(text("Changed since viewed").font(TINY).color(look.waiting))
                 }))
                 .child(el().grow(1.0))
@@ -814,6 +837,7 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
     let pane = main.pane();
     // "+" beside a line, where one can be commented on and none is being written.
     let free = main.pull_takes_lines() && main.pull_writing().is_none();
+    let hidden = of.clone();
     let list = DiffView::new(
         move |app: &App| state(app, pane, &of),
         move |app: &mut App| state_mut(app, pane, &key),
@@ -822,6 +846,9 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
     .focusable(true)
     .header_height(ROW)
     .syntax_theme(look.syntax_theme())
+    .text_highlights(move |app: &App, file, at| {
+        broadcast_view::line(app, state(app, pane, &hidden).line_text(file, at))
+    })
     .on_fetch_text(move |app: &mut App, file, _| {
         pane_view::act_in(app, pane, |app| {
             act(app, |main| main.read_pull_context(file));
@@ -840,10 +867,11 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
         let card = pane_view::later(app, pane, |main| {
             crate::pull_lines_view::card(app, main, mark, dark)
         });
+        let card = broadcast_view::shown(app, card);
         DiffView::<App>::sticky_annotation(state(app, pane, &under), card)
     })
     .file_header(move |app: &App, index, _| {
-        pane_view::later(app, pane, |main| {
+        let drawn = pane_view::later(app, pane, |main| {
             let tab = main.pull_code();
             let file = tab.and_then(|tab| Some((tab, tab.files().get(index)?)));
             file.map_or_else(el, |(tab, file)| {
@@ -851,10 +879,11 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
                 let header = header(look, index, tab, file, marks, narrow);
                 crate::diff_panel::on_ground(look, header)
             })
-        })
+        });
+        broadcast_view::shown(app, drawn)
     })
     .file_note(move |app: &App, index| {
-        pane_view::later(app, pane, |main| {
+        let drawn = pane_view::later(app, pane, |main| {
             let tab = main.pull_code();
             let file = tab.and_then(|tab| Some((tab, tab.files().get(index)?)));
             file.map_or_else(el, |(tab, file)| {
@@ -862,7 +891,8 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
                 crate::pull_media_view::file(look, main, tab, file)
                     .unwrap_or_else(|| note(look, tab, file))
             })
-        })
+        });
+        broadcast_view::shown(app, drawn)
     })
     .build(app, &look.kit)
     // The keyboard stands on it as a whole.

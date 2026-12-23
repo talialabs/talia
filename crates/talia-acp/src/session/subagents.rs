@@ -43,6 +43,8 @@ pub(crate) struct Subagent {
     pub own: Own,
     /// The subagent as it was last written.
     record: Records,
+    /// An end that was told of while nothing read the turns.
+    told_over: Option<(SubagentStatus, Option<String>)>,
 }
 
 /// What stands of a subagent: its record, its nodes on both sides and its row.
@@ -184,6 +186,22 @@ impl Subagent {
         own.flush(emit, &place);
     }
 
+    /// Keeps an end that is told while nothing reads the turns
+    /// (`mutateCarryoverSubagentStatus`). The first one counts.
+    pub fn over_later(&mut self, status: SubagentStatus, result: Option<String>) {
+        self.told_over.get_or_insert((status, result));
+    }
+
+    /// Writes an end that was kept (`projectDeferredCarryoverTerminals`).
+    /// Returns whether there was one.
+    pub fn show_end(&mut self, emit: &mut Emit<'_>) -> bool {
+        let Some((status, result)) = self.told_over.take() else {
+            return false;
+        };
+        self.over(emit, status, result);
+        true
+    }
+
     /// Ends a subagent from its records, when the turn that started it is over
     /// (`projectCarryoverSubagentStatus`).
     pub fn over(&mut self, emit: &mut Emit<'_>, status: SubagentStatus, result: Option<String>) {
@@ -295,6 +313,7 @@ impl Turn {
                     said: None,
                     own: Own::default(),
                     record: Records::default(),
+                    told_over: None,
                 };
                 (subagent, true)
             }
