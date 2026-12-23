@@ -48,10 +48,11 @@ impl Refusals {
 /// The key of what is held about one pull request, however it was named.
 pub(crate) fn ref_key(kind: &str, repository: &Repository, number: u64) -> String {
     format!(
-        "{kind} {} {} {} {number}",
+        "{kind} {} {} {} {number} {}",
         repository.project_id,
         repository.host,
-        repository.name.to_lowercase()
+        repository.name.to_lowercase(),
+        repository.login
     )
 }
 
@@ -525,11 +526,18 @@ impl Listing {
     /// (`requireProject`).
     /// The host of the repository `input` names among the project's.
     pub(crate) async fn host_of(&self, input: &Value) -> Option<String> {
-        let found = self.addressed(input).await.ok()?;
+        let found = self.unread(input).await.ok()?;
         Some(found.host)
     }
 
+    /// The repository to read for `input`, with the login it is read with.
     pub(crate) async fn addressed(&self, input: &Value) -> Result<Repository, Value> {
+        let mut repository = self.unread(input).await?;
+        repository.login = self.read_as(&repository).await;
+        Ok(repository)
+    }
+
+    async fn unread(&self, input: &Value) -> Result<Repository, Value> {
         let of_project = json!({ "projectId": input["projectId"] });
         let (supported, unimplemented) = self.repositories(&of_project).await?;
         let wanted = talia_prims::js::trim(input["repository"].as_str().unwrap_or_default());

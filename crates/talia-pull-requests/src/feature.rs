@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use axum::http::Method;
+use futures_util::StreamExt as _;
 use futures_util::stream::BoxStream;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -1622,6 +1623,42 @@ fn register_talk(app: &mut Registry, services: &Shared) {
     register_choices::<PullRequestReviewerCandidatesInput>(app, services, "reviewerCandidates");
 }
 
+/// Account choices decide who reads which repository, so a change to them
+/// drops everything read as the previous account at once and tells readers to
+/// ask again.
+fn follow_account_choices(app: &mut Registry, services: &Shared) {
+    let settings = app.needs::<dyn SettingsReader>();
+    let services = services.clone();
+    app.on_start(Phase::Background, move |stopping| {
+        let (settings, services) = (settings.clone(), services.clone());
+        async move {
+            let settings = Arc::clone(settings.get());
+            let hosts = move |settings: &dyn SettingsReader| {
+                let current = settings.current();
+                serde_json::to_value(&current.source_control_hosts).unwrap_or_default()
+            };
+            // Subscribed before the first look, so that no change is missed.
+            let mut changes = settings.changes();
+            let mut held = hosts(settings.as_ref());
+            tokio::spawn(async move {
+                let follow = async {
+                    while changes.next().await.is_some() {
+                        let next = hosts(settings.as_ref());
+                        if next != held {
+                            held = next;
+                            services.0.summaries.invalidate(None);
+                            services.0.listing.invalidate();
+                            services.refresh(None, "invalidate");
+                        }
+                    }
+                };
+                stopping.run_until_cancelled(follow).await;
+            });
+            Ok(())
+        }
+    });
+}
+
 /// A stopping server ends the guides being written and waits until their
 /// checkouts are gone.
 fn stop_guides(app: &mut Registry, stopping: CancellationToken, writes: TaskTracker) {
@@ -1695,5 +1732,6 @@ impl Feature for PullRequestsFeature {
         }
         watch_pull_requests(app, &services);
         sync_pull_requests(app, &services);
+        follow_account_choices(app, &services);
     }
 }

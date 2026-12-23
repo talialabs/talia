@@ -3,6 +3,7 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::detail::ref_key;
 use crate::detail::trimmed;
 use crate::github::{Context, GitHub, GitHubError, RestRequest, RestResponse};
 use crate::list::{Listing, Repository};
@@ -49,11 +50,11 @@ impl Listing {
     /// The pull request's native stack, or nothing: it is in none, or the
     /// repository has no stacks.
     pub async fn stack(&self, input: &Value) -> Result<Value, Value> {
-        let key = format!("stack {input}");
+        let repository = self.addressed(input).await?;
+        let key = format!("stack {} {input}", repository.login);
         if let Some(held) = self.held(&key, HELD_MS, HELD_MS) {
             return Ok(held);
         }
-        let repository = self.addressed(input).await?;
         let stack = self.read_stack(&repository, &input["number"]).await?;
         self.hold(key, stack.clone());
         Ok(stack)
@@ -100,9 +101,11 @@ impl Listing {
     pub async fn artifacts(&self, input: &Value) -> Result<Value, Value> {
         let page = input["page"].as_u64().unwrap_or(1);
         let head = input["headSha"].as_str().unwrap_or_default();
+        let repository = self.addressed(input).await?;
+        let number = input["number"].as_u64().unwrap_or_default();
         let key = format!(
-            "artifacts {} {} {} {} {page} {head}",
-            input["projectId"], input["host"], input["repository"], input["number"]
+            "{} {page} {head}",
+            ref_key("artifacts", &repository, number)
         );
         let held = match self.held(&key, HELD_MS, HELD_MS) {
             Some(held) => held,

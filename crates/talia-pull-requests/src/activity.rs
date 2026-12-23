@@ -71,21 +71,29 @@ struct Threads {
 impl Listing {
     /// Upstream's `pullRequests.activity`, or its error.
     pub async fn activity(&self, input: &Value) -> Result<Value, Value> {
-        let key = format!("activity {input}");
-        if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
-            return Ok(held);
-        }
         if let Some((glab, repository)) = self.on_gitlab(input).await {
+            let key = format!("activity {input}");
+            if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
+                return Ok(held);
+            }
             let activity = self.gitlab_activity(glab, &repository, input).await?;
             self.hold(key, activity.clone());
             return Ok(activity);
         }
         if let Some((gt, repository)) = self.on_forgejo(input).await {
+            let key = format!("activity {input}");
+            if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
+                return Ok(held);
+            }
             let activity = self.forgejo_activity(gt, &repository, input).await?;
             self.hold(key, activity.clone());
             return Ok(activity);
         }
         let repository = self.addressed(input).await?;
+        let key = format!("activity {} {input}", repository.login);
+        if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
+            return Ok(held);
+        }
         let number = input["number"].as_u64().unwrap_or_default();
         let activity = self.read_activity(&repository, number).await;
         let activity = activity.map_err(|failure| {

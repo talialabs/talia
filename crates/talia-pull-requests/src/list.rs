@@ -1,7 +1,7 @@
 //! `pullRequests.list` over the GitHub repositories of the projects
 //! (`PullRequestService.list`, `GitHubPullRequestApi` for the two listings).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -63,6 +63,9 @@ pub(crate) struct Repository {
     pub root: String,
     pub host: String,
     pub name: String,
+    /// The login it is read with, as keys name it (upstream's
+    /// `credentialScope`); empty for a forge with one login a host.
+    pub login: String,
 }
 
 impl Repository {
@@ -559,8 +562,30 @@ impl Listing {
 
     /// Forgets what has been answered.
     pub fn invalidate(&self) {
+        lock(&self.seen).clear();
         lock(&self.cache).clear();
         lock(&self.counts).clear();
+        lock(&self.coverage).clear();
+    }
+
+    /// The login `repository` is read with (upstream's `credentialScope`):
+    /// the token's fingerprint, empty where there is none, which the read then
+    /// reports.
+    pub(crate) async fn read_as(&self, repository: &Repository) -> String {
+        let (host, name) = (&repository.host, &repository.name);
+        self.github.credential_scope(host, name).await
+    }
+
+    /// The logins that the repositories of a listing are read with.
+    async fn list_logins(&self, input: &Value) -> String {
+        let supported = self.repositories(input).await.map(|(found, _)| found);
+        let mut logins = BTreeSet::new();
+        for repository in supported.unwrap_or_default() {
+            logins.insert(self.read_as(&repository).await);
+            let host = self.github.credential(&repository.host, None).await;
+            logins.extend(host.map(|credential| credential.fingerprint));
+        }
+        logins.into_iter().collect::<Vec<_>>().join(" ")
     }
 
     /// An answer given less than `ttl` ago, or `merged_ttl` for a merged pull
@@ -641,7 +666,7 @@ impl Listing {
 
     /// Upstream's `pullRequests.list`, or its error.
     pub async fn list(&self, input: &Value) -> Result<Value, Value> {
-        let key = format!("list {input}");
+        let key = format!("list {} {input}", self.list_logins(input).await);
         if let Some(held) = self.held(&key, LIST_TTL_MS, LIST_TTL_MS) {
             return Ok(held);
         }
@@ -908,6 +933,7 @@ impl Listing {
                 root: text(&shell, "workspaceRoot").unwrap_or_default().to_owned(),
                 host,
                 name,
+                login: String::new(),
             };
             if seen.insert(repository.key()) {
                 found.push((kind, repository));
@@ -971,6 +997,7 @@ impl Listing {
                 root: text(&shell, "workspaceRoot").unwrap_or_default().to_owned(),
                 host,
                 name,
+                login: String::new(),
             });
         }
         found
@@ -990,7 +1017,11 @@ impl Listing {
 
     pub(crate) async fn viewer(&self, host: &str) -> Result<String, ReadFailure> {
         let now = self.clock.now_millis();
-        if let Some((at, login)) = lock(&self.viewers).get(host)
+        // Whose answer it is goes by the token asked with.
+        let credential = self.github.credential(host, None).await;
+        let token = credential.map(|c| c.fingerprint).unwrap_or_default();
+        let held = format!("{host}\n{token}");
+        if let Some((at, login)) = lock(&self.viewers).get(&held)
             && now - at < VIEWER_TTL_MS
         {
             return Ok(login.clone());
@@ -1005,7 +1036,7 @@ impl Listing {
                 detail: "GitHub returned an invalid user.".to_owned(),
                 operation: "list",
             })?;
-        lock(&self.viewers).insert(host.to_owned(), (now, login.clone()));
+        lock(&self.viewers).insert(held, (now, login.clone()));
         Ok(login)
     }
 
@@ -1361,7 +1392,7 @@ impl Listing {
 
     /// Whether search knows the repository at all.
     async fn covered(&self, repository: &Repository, viewer: &str) -> bool {
-        let key = repository.key();
+        let key = format!("{} {}", repository.key(), self.read_as(repository).await);
         let now = self.clock.now_millis();
         if let Some((at, covered)) = lock(&self.coverage).get(&key)
             && now - at < COVERAGE_TTL_MS
@@ -1546,7 +1577,9 @@ impl Listing {
             for (repository, _) in chunk {
                 if answered.contains(&repository.name.to_lowercase()) {
                     let now = self.clock.now_millis();
-                    lock(&self.coverage).insert(repository.key(), (now, true));
+                    let login = self.read_as(repository).await;
+                    let key = format!("{} {login}", repository.key());
+                    lock(&self.coverage).insert(key, (now, true));
                 }
             }
             let mut unresolved = HashSet::new();

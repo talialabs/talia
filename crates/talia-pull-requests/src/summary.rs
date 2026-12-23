@@ -148,6 +148,9 @@ struct Key {
 struct Held {
     value: Value,
     at: i64,
+    /// Where it was read and with which login: another one does not see it.
+    repository: Locator,
+    login: String,
 }
 
 type Slot = Arc<tokio::sync::Mutex<Option<Held>>>;
@@ -211,7 +214,12 @@ impl Summaries {
     ) -> Result<Value, ReadFailure> {
         let slot = self.slot(reference);
         let mut held = slot.lock().await;
-        if let Some(held) = held.as_ref() {
+        // An answer of another login is as if there were none.
+        let mine = match held.as_ref() {
+            Some(held) if held.login == self.read_as(&held.repository).await => Some(held),
+            _ => None,
+        };
+        if let Some(held) = mine {
             let allow_stale = value(&reference.allow_stale) != Some(&false);
             let merged = held.value["state"] == "merged";
             let fresh = self.clock.now_millis().saturating_sub(held.at) < FRESH_FOR;
@@ -219,14 +227,24 @@ impl Summaries {
                 return Ok(held.value.clone());
             }
         }
-        let read = self.read(reference, sweep).await?;
-        if supersedes(held.as_ref().map(|held| &held.value), &read) {
+        let previous = mine.map(|held| held.value.clone());
+        let repository = self.locate(reference, sweep).await?;
+        let login = self.read_as(&repository).await;
+        let read = self.read(reference, &repository, sweep).await?;
+        if supersedes(previous.as_ref(), &read) {
             *held = Some(Held {
                 value: read.clone(),
                 at: self.clock.now_millis(),
+                repository,
+                login,
             });
         }
         Ok(read)
+    }
+
+    async fn read_as(&self, repository: &Locator) -> String {
+        let name = repository.name_with_owner();
+        self.github.credential_scope(&repository.host, &name).await
     }
 
     /// The next read of this pull request, or of every one, asks the host.
@@ -259,13 +277,17 @@ impl Summaries {
         Arc::clone(held.entry(key(reference)).or_default())
     }
 
-    async fn read(&self, reference: &PullRequestRef, sweep: bool) -> Result<Value, ReadFailure> {
-        let repository = self.locate(reference, sweep).await?;
+    async fn read(
+        &self,
+        reference: &PullRequestRef,
+        repository: &Locator,
+        sweep: bool,
+    ) -> Result<Value, ReadFailure> {
         let (github, number) = (&self.github, reference.number);
         let found = match sweep {
-            true => github.batched_summary(&repository, number).await?,
+            true => github.batched_summary(repository, number).await?,
             false => {
-                let read = github.pull_request_summary(&repository, number, false);
+                let read = github.pull_request_summary(repository, number, false);
                 read.await?
             }
         };

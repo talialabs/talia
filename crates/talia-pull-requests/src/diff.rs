@@ -59,7 +59,8 @@ impl Listing {
             let wanted = wanted.to_lowercase();
             input["commit"] = json!(self.listed_commit(&input, "diff", &wanted).await?);
         }
-        let key = format!("diff {input}");
+        let repository = self.addressed(&input).await?;
+        let key = format!("diff {} {input}", repository.login);
         let ttl = if input["commit"].is_string() {
             COMMIT_TTL_MS
         } else {
@@ -68,7 +69,6 @@ impl Listing {
         if let Some(held) = self.held(&key, ttl, ttl) {
             return Ok(held);
         }
-        let repository = self.addressed(&input).await?;
         let found = self.patch(&repository, &input).await;
         let found = found.map_err(|failed| match failed {
             Failed::Told(detail) => told(detail),
@@ -86,7 +86,8 @@ impl Listing {
         // Which files it names is kept also where the patch is not; one
         // withheld file is not the page's file list.
         if input["path"].is_null() {
-            self.hold(paths_key(&input), changed_paths(&found));
+            let key = paths_key(&input, &repository.login);
+            self.hold(key, changed_paths(&found));
         }
         Ok(found)
     }
@@ -103,7 +104,8 @@ impl Listing {
         }
         let mut page = Value::Object(page);
         loop {
-            let slice = match self.held(&paths_key(&page), TTL_MS, TTL_MS) {
+            let login = self.addressed(&page).await?.login;
+            let slice = match self.held(&paths_key(&page, &login), TTL_MS, TTL_MS) {
                 Some(slice) => slice,
                 None => changed_paths(&self.diff(&page).await?),
             };
@@ -451,9 +453,9 @@ fn header_paths(rest: &str) -> [Option<String>; 2] {
 }
 
 /// Where the paths of one page of a diff are kept.
-fn paths_key(input: &Value) -> String {
+fn paths_key(input: &Value, login: &str) -> String {
     format!(
-        "paths {} {} {} {} {} {}",
+        "paths {login} {} {} {} {} {} {}",
         input["projectId"],
         input["host"],
         input["repository"]

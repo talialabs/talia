@@ -40,16 +40,40 @@ impl Listing {
         let refs = input["refs"].as_array().map_or(&[][..], Vec::as_slice);
         let now = self.clock.now_millis();
         let mut stats = Vec::new();
+        let mut projects: BTreeMap<&str, Vec<Repository>> = BTreeMap::new();
+        for reference in refs {
+            let project = text(reference, "projectId");
+            if !projects.contains_key(project) {
+                let of_project = json!({ "projectId": project });
+                let (mut supported, _) = self.repositories(&of_project).await?;
+                // Counts are held for the account that read them.
+                for repository in &mut supported {
+                    repository.login = self.read_as(repository).await;
+                }
+                projects.insert(project, supported);
+            }
+        }
+        let own = |reference: &Value| {
+            let repository = text(reference, "repository");
+            let host = text(reference, "host").to_lowercase();
+            let supported = projects.get(text(reference, "projectId"))?;
+            supported.iter().find(|own| {
+                own.name.eq_ignore_ascii_case(repository) && (host.is_empty() || own.host == host)
+            })
+        };
         // Upstream asks in the order of the references' names.
         let mut missing = BTreeMap::new();
         {
             let held = lock(&self.counts);
             for reference in refs {
-                let key = key(reference);
+                let Some(own) = own(reference) else {
+                    continue;
+                };
+                let key = format!("{} {}", key(reference), own.login);
                 match held.get(&key) {
                     Some((at, stat)) if now - at < HELD_MS => stats.push(stat.clone()),
                     _ => {
-                        missing.insert(key, reference);
+                        missing.insert(key, (reference, own));
                     }
                 }
             }
@@ -58,32 +82,10 @@ impl Listing {
             return Ok(json!({ "stats": stats }));
         }
 
-        let mut projects: BTreeMap<&str, Vec<Repository>> = BTreeMap::new();
-        for reference in missing.values() {
-            let project = text(reference, "projectId");
-            if !projects.contains_key(project) {
-                let of_project = json!({ "projectId": project });
-                let (supported, _) = self.repositories(&of_project).await?;
-                projects.insert(project, supported);
-            }
-        }
         // By host, which has the login that asks.
         let mut hosts: Vec<(String, Vec<Wanted>)> = Vec::new();
-        for reference in missing.values() {
-            let repository = text(reference, "repository");
-            let host = text(reference, "host").to_lowercase();
+        for &(reference, own) in missing.values() {
             let number = reference["number"].as_u64().unwrap_or_default();
-            let found = projects
-                .get(text(reference, "projectId"))
-                .and_then(|supported| {
-                    supported.iter().find(|own| {
-                        own.name.eq_ignore_ascii_case(repository)
-                            && (host.is_empty() || own.host == host)
-                    })
-                });
-            let Some(own) = found else {
-                continue;
-            };
             let at = match hosts.iter().position(|(held, _)| *held == own.host) {
                 Some(at) => at,
                 None => {
@@ -113,7 +115,7 @@ impl Listing {
         }
         {
             let mut held = lock(&self.counts);
-            for (key, reference) in &missing {
+            for (key, (reference, _)) in &missing {
                 let of_reference = |stat: &&Value| {
                     stat["projectId"] == reference["projectId"]
                         && stat["number"] == reference["number"]
