@@ -5,15 +5,15 @@ use std::net::{TcpListener, TcpStream};
 use std::os::unix::process::CommandExt as _;
 use std::process::{Child, Command, Stdio};
 
-use rune::{Env, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::details_card::WATCHES;
 use talia_native::app::{App, Server};
+use talia_native::scenes::NOW;
 use talia_native::{SIZE, host_with};
 use talia_native_client::browser::stream::Seen;
 use talia_native_client::connection::State;
 use talia_native_client::details_card::forward::Forward;
-use talia_native_client::settings::Appearance;
 use talia_native_client::{Action, Event, News, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server as Talia};
 
@@ -313,18 +313,37 @@ fn an_agents_server_is_opened_and_stopped_from_the_card() {
     tokio.block_on(server.kill());
 }
 
-/// The row of the palette named so.
+/// Runs the row of the palette named so, by the keys: it may stand below what is shown.
 fn pick(runtime: &mut Runtime<App>, title: &str) {
     let app = &runtime.state;
     let main = app.main().expect("the main screen");
-    let listed = main.palette_listed(Appearance::Light, app.now);
+    let listed = main.palette_listed(app.appearance(), NOW);
     let entries = listed.groups.iter().flat_map(|group| &group.entries);
     let names: Vec<String> = entries
         .map(talia_native::app::palette::Entry::name)
         .collect();
     let index = names.iter().position(|name| name == title);
     let index = index.unwrap_or_else(|| panic!("no {title}: {names:?}"));
-    press(runtime, &format!("palette-{index}"));
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .palette_point(index);
+    });
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(runtime);
+}
+
+/// `commandPalette.toggle`, by its keys.
+fn open_palette(runtime: &mut Runtime<App>) {
+    let mods = Mods {
+        cmd: true,
+        ctrl: !cfg!(target_os = "macos"),
+        logo: cfg!(target_os = "macos"),
+        ..Mods::default()
+    };
+    let key = Key::Command('k');
+    runtime.key(KeyEvent { key, mods });
+    settle(runtime);
 }
 
 #[test]
@@ -351,11 +370,7 @@ fn a_forward_whose_server_has_ended_is_stopped_from_the_palette() {
     );
     assert!(!has(&runtime, "localhost:3000 Forwarded to :3001"));
 
-    runtime.update(|app, _| {
-        let now = app.now;
-        app.main_mut().expect("the main screen").open_palette(now);
-    });
-    settle(&mut runtime);
+    open_palette(&mut runtime);
     pick(&mut runtime, "Forwarded ports");
     pick(&mut runtime, "localhost:3001");
     pick(&mut runtime, "Stop forwarding");
