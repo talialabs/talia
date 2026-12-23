@@ -633,7 +633,7 @@ impl Main {
         let notice = Notice::error("Could not start thread").text(why);
         self.notify(notice.action("Open draft", move |main| {
             main.close_settings();
-            main.open_thread(&draft);
+            main.open_draft(&draft);
         }));
     }
 

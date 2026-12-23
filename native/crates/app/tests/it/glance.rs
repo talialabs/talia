@@ -6,7 +6,7 @@ use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, Server};
 use talia_native_client::send::Picture;
 use talia_native_client::time::Millis;
-use talia_native_client::{Action, Event};
+use talia_native_client::{Action, Event, Refusal};
 
 use crate::threads::choose;
 use crate::{scene, settle};
@@ -352,4 +352,49 @@ fn a_queued_message_that_is_edited_is_not_the_draft() {
     assert_eq!(main(&runtime).pictures().len(), 1);
     change(&mut runtime, Main::cancel_queued_edit);
     assert_eq!(main(&runtime).draft_words(), "My own");
+}
+
+fn reply(runtime: &mut Runtime<App>, method: &str, answer: Result<Value, Refusal>) {
+    let (number, _) = crate::threads::asked(runtime, method).expect("asked");
+    change(runtime, |main| {
+        main.heard(Event::Answered { number, answer })
+    });
+}
+
+/// "Open draft" of a message that outlives the draft: words written there would have no thread.
+#[test]
+fn open_draft_of_a_discarded_draft_opens_nothing() {
+    let mut runtime = scene("tools");
+    press(&mut runtime, "new-thread");
+    let id = main(&runtime).thread_id().expect("a new one").to_owned();
+    enter(&mut runtime, "Light the lamp");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    change(&mut runtime, |main| main.open_thread("t1"));
+    let full = Refusal {
+        tag: String::new(),
+        text: "The server is full.".into(),
+    };
+    reply(&mut runtime, "orchestration.launchThread", Err(full));
+    discard(&mut runtime, "Light the lamp");
+    press(&mut runtime, "notice-1/content/words/actions/action");
+    assert_ne!(main(&runtime).thread_id(), Some(id.as_str()));
+}
+
+/// Behind a new tab the discarded thread is not kept as the open one.
+#[test]
+fn a_draft_behind_a_new_tab_is_left_when_discarded() {
+    let mut runtime = scene("drafts");
+    open(&mut runtime, PAINT);
+    let id = main(&runtime).thread_id().expect("a draft").to_owned();
+    change(&mut runtime, |main| main.open_in_tab(&id));
+    change(&mut runtime, Main::new_tab);
+    let of = main(&runtime).thread_id().map(str::to_owned);
+    change(&mut runtime, |main| main.discard_draft(&id));
+    assert_ne!(main(&runtime).thread_id(), Some(id.as_str()), "was {of:?}");
+    change(&mut runtime, |main| {
+        assert!(main.undo_last_thread_action());
+    });
+    change(&mut runtime, |main| main.open_thread(&id));
+    assert_eq!(main(&runtime).draft_words(), PAINT);
 }
