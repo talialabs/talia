@@ -409,11 +409,11 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         .max_w(ROWS)
         .gap(2.0)
         .py(24.0)
-        .on_key_preview(move |_: &mut App, event: &KeyEvent, tx: &mut Tx| {
+        .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             let next = surfaces::neighbour(&keys, tx.focused(), event).map(str::to_owned);
             let there = next.is_some();
-            if let Some(next) = next {
-                tx.focus(next, false);
+            if let (Some(next), Some(main)) = (next, app.main()) {
+                pane_view::focus_now(main, tx, &next, false);
             }
             there
         })

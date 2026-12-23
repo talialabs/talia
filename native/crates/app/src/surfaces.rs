@@ -294,7 +294,9 @@ pub fn launcher(look: &Look, main: &Main, room: f32) -> Option<(El, Vec<Vec<Stri
         while line.len() < columns {
             line.push(el().px(10.0).grow(1.0).flex_basis(0.0));
         }
-        rows.push(row().gap(28.0).children(line));
+        // By key: the profiles come and go between two lines.
+        let name: String = letters.iter().collect();
+        rows.push(row().key(format!("line:{name}")).gap(28.0).children(line));
         keys.push(letters.iter().map(|one| format!("open:{one}")).collect());
         // Under the line of "Browser", over the whole width.
         if letters.contains(&'b') {

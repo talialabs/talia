@@ -704,7 +704,7 @@ fn secondary(two: &mut Two, at: usize, path: &str) {
 
 fn key(two: &mut Two, key: Key) {
     two.runtime.key(KeyEvent::from(key));
-    two.runtime.frame(FRAME);
+    settle(&mut two.runtime);
 }
 
 /// The one on the right is worked in, then the one on the left: whichever a mistake would take,
@@ -789,7 +789,7 @@ fn a_shell_gets_the_keyboard_back_from_its_search_and_its_menu_and_a_late_paste(
                 ..Mods::default()
             },
         });
-        two.runtime.frame(FRAME);
+        settle(&mut two.runtime);
         assert!(two.find(at, "terminal-find:term-1").is_some());
         two.types("sig");
         key(&mut two, Key::Escape);
