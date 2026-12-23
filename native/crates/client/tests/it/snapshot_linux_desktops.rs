@@ -293,7 +293,7 @@ impl Interface for Screenshot {
         let handle = self
             .0
             .respond(ctx, &text(&options, "handle_token"), results, self.0.status);
-        reply(&handle)
+        reply(&(handle,))
     }
 
     fn get_all_properties(&self, out: &mut VarDict) {
@@ -316,6 +316,7 @@ impl Interface for Registry {
         args: &mut Decoder<'_>,
     ) -> Result<EncodedBody, MethodError> {
         let app: String = decode(args)?;
+        let _: VarDict = decode(args)?;
         note(&self.0, format!("register {app}"));
         reply(&())
     }
@@ -358,7 +359,7 @@ impl Interface for Shortcuts {
                 let handle = self
                     .portal
                     .respond(ctx, &text(&options, "handle_token"), results, 0);
-                reply(&handle)
+                reply(&(handle,))
             }
             "BindShortcuts" => {
                 let session: ObjectPath = decode(args)?;
@@ -389,7 +390,7 @@ impl Interface for Shortcuts {
                     results,
                     self.portal.status,
                 );
-                reply(&handle)
+                reply(&(handle,))
             }
             "ConfigureShortcuts" => {
                 note(&self.portal.asked, "configure");
@@ -645,7 +646,7 @@ impl Interface for Kwin {
                     ("stride".to_owned(), Value::U32(8)),
                     ("format".to_owned(), Value::U32(17)),
                 ]);
-                reply(&metadata)
+                reply(&(metadata,))
             }
             other => Err(MethodError::unknown_method(other)),
         }
@@ -792,9 +793,9 @@ impl Interface for Extensions {
                     info.insert("state".to_owned(), Value::F64(f64::from(*state)));
                     info.insert("version".to_owned(), Value::F64(*version));
                 }
-                reply(&info)
+                reply(&(info,))
             }
-            "EnableExtension" | "DisableExtension" => reply(&true),
+            "EnableExtension" | "DisableExtension" => reply(&(true,)),
             other => Err(MethodError::unknown_method(other)),
         }
     }

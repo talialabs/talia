@@ -24,6 +24,13 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
         );
         return page.child(section(look, "Capture", vec![words]));
     };
+    if desktop.linux().is_some() {
+        return match &app.snap.linux.desktop {
+            Some(desktop) => crate::snapshot_linux_view::page(look, app, main, desktop),
+            // The thread that asks the desktop has not answered yet.
+            None => page.child(said(look, "Checking this desktop…").key("snap-shot-looking")),
+        };
+    }
     if let Some(step) = app.snap.step {
         return page.child(setup(look, app, step));
     }
@@ -80,7 +87,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
     page.child(section(look, "Feedback", feedback))
 }
 
-fn section(look: &Look, name: &str, rows: Vec<El>) -> El {
+pub(crate) fn section(look: &Look, name: &str, rows: Vec<El>) -> El {
     col()
         .key(format!("section-{name}"))
         .gap(10.0)
@@ -88,7 +95,7 @@ fn section(look: &Look, name: &str, rows: Vec<El>) -> El {
         .child(card(look, rows))
 }
 
-fn said(look: &Look, words: impl Into<String>) -> El {
+pub(crate) fn said(look: &Look, words: impl Into<String>) -> El {
     text(words.into())
         .role("status")
         .font(SMALL.lh(18.0))
@@ -167,7 +174,7 @@ fn why(error: &ShortcutError) -> String {
     }
 }
 
-fn recorder(look: &Look, app: &App) -> El {
+pub(crate) fn recorder(look: &Look, app: &App) -> El {
     let state = &app.snap.recorder;
     let field = ShortcutRecorder::new("snap-shot-shortcut", state, |app: &mut App| {
         &mut app.snap.recorder
@@ -218,7 +225,7 @@ fn shortcut(look: &Look, app: &App) -> El {
     setting(look, "Shortcut", about, None, vec![recorder(look, app)])
 }
 
-fn sound(look: &Look, choices: &Choices) -> El {
+pub(crate) fn sound(look: &Look, choices: &Choices) -> El {
     let one = |key: &'static str, label: &'static str, sound: Option<Sound>| {
         let chosen = choices.sound == sound;
         let variant = if chosen {

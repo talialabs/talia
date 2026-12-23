@@ -1,0 +1,90 @@
+//! The SnapShots page of a Linux desktop, with the desktop stood in by what the page is told of
+//! it. Nothing of the machine is asked.
+
+use rune::Runtime;
+use talia_native::app::App;
+
+use crate::{scene, settle};
+
+/// Everything said by the elements under `key`.
+fn said(runtime: &Runtime<App>, key: &str) -> String {
+    let all = runtime.elements().into_iter();
+    let under = all.filter(|one| one.path.contains(key));
+    let words: Vec<String> = under.filter_map(|one| one.accessible_name).collect();
+    words.join(" | ")
+}
+
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    runtime.click(key);
+    settle(runtime);
+}
+
+fn there(runtime: &Runtime<App>, key: &str) -> bool {
+    runtime.elements().iter().any(|one| one.path.contains(key))
+}
+
+#[test]
+fn kde_is_told_to_install_its_helper_from_the_page_and_the_set_up() {
+    let mut runtime = scene("snapshot-settings-linux");
+    settle(&mut runtime);
+    let status = said(&runtime, "snap-shot-status");
+    assert!(
+        status.contains("Install the capture helper to continue"),
+        "{status}"
+    );
+    let button = said(&runtime, "snap-shot-set-up");
+    assert!(button.contains("Set up KDE Plasma capture"), "{button}");
+    // KDE draws nothing over another app's window.
+    assert!(!there(&runtime, "snap-shot-flash"));
+    press(&mut runtime, "snap-shot-set-up");
+    let dialog = said(&runtime, "snap-shot-setup");
+    for words in [
+        "Set up snapshots for KDE Plasma",
+        "Allow snapshots",
+        "Install helper",
+    ] {
+        assert!(dialog.contains(words), "{words}: {dialog}");
+    }
+    assert!(!there(&runtime, "snap-shot-done"));
+}
+
+#[test]
+fn gnome_s_first_step_installs_the_extension_and_a_first_set_up_given_up_turns_it_off() {
+    let mut runtime = scene("snapshot-settings-linux-gnome");
+    settle(&mut runtime);
+    let dialog = said(&runtime, "snap-shot-setup");
+    for words in [
+        "Install the extension",
+        "Install extension",
+        "Finish later",
+    ] {
+        assert!(dialog.contains(words), "{words}: {dialog}");
+    }
+    press(&mut runtime, "snap-shot-later");
+    assert!(!there(&runtime, "snap-shot-setup"));
+    let status = said(&runtime, "snap-shot-status");
+    assert!(status.contains("Turn this on"), "{status}");
+}
+
+#[test]
+fn niri_s_change_is_shown_line_by_line_before_it_is_saved() {
+    let mut runtime = scene("snapshot-settings-linux-niri");
+    settle(&mut runtime);
+    let dialog = said(&runtime, "snap-shot-setup");
+    for words in [
+        "Review the change below, then save your shortcut.",
+        "talia-native",
+        "Save shortcut",
+        "/home/ada/.config/niri/config.kdl",
+    ] {
+        assert!(dialog.contains(words), "{words}: {dialog}");
+    }
+    press(&mut runtime, "snap-shot-cancel");
+    assert!(!there(&runtime, "snap-shot-diff"));
+    assert!(there(&runtime, "snap-shot-review-changes"));
+    // The line by hand is under "Advanced".
+    assert!(!there(&runtime, "snap-shot-binding"));
+    press(&mut runtime, "snap-shot-advanced");
+    assert!(there(&runtime, "snap-shot-binding"));
+    assert!(there(&runtime, "snap-shot-copy"));
+}

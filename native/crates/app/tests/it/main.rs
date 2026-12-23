@@ -122,6 +122,7 @@ mod settings_chat;
 mod shortcuts;
 mod sign_in;
 mod snapshot;
+mod snapshot_desktops;
 mod split;
 mod spread;
 mod ssh;
