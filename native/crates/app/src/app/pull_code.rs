@@ -376,6 +376,14 @@ impl Main {
 
     /// Reads what the Code tab shows, unless it has been read for what the page shows. To be
     /// called whenever the view, the tab or an answer changes.
+    /// A setting of diffs changed: the Code tabs that are open are drawn by it.
+    pub(super) fn follow_pull_settings(&mut self) {
+        for code in self.pull_code.code.values_mut() {
+            code.version += 1;
+        }
+        self.follow_pull_code();
+    }
+
     pub(crate) fn follow_pull_code(&mut self) {
         let Some(shown) = self.shown_pull() else {
             // The lists are of the pane with the keyboard.

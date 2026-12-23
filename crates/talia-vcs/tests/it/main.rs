@@ -6,6 +6,7 @@ mod cleanup_folders;
 mod cleanup_tasks;
 mod fixture;
 mod guard;
+mod half;
 mod handoff;
 mod layouts;
 mod leftovers;

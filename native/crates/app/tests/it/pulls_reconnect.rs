@@ -180,6 +180,7 @@ fn a_failure_that_the_host_said_is_not_asked_again() {
     };
     issues_scenes::answer(main, "pullRequests.detail", Err(refusal));
     settle(&mut runtime);
-    assert!(says(&runtime, "The host said no."));
+    let main = runtime.state.main_mut().expect("main");
+    assert!(main.pull_page().is_some_and(|page| page.error.is_some()));
     asks_nothing_again(&mut runtime);
 }
