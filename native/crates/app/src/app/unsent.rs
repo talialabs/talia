@@ -357,6 +357,7 @@ impl Main {
 
     /// Throws away what was written for a thread that is gone.
     pub(super) fn forget_unsent(&mut self, thread: &str) {
+        self.each_pane(|main| main.forget_queued_edit(thread));
         if let Some(pane) = self.pane_of(thread) {
             self.in_pane(pane, |main| {
                 main.park();
@@ -377,6 +378,7 @@ impl Main {
     /// Writes what there is and keeps no longer: another screen takes this one's place.
     pub(crate) fn stop_keeping(&mut self) {
         self.flush_unsent();
+        self.keep_pull_talk();
         self.unsent.keeper = None;
     }
 

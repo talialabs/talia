@@ -5,14 +5,20 @@ use super::*;
 impl Main {
     pub fn open_thread(&mut self, id: &str) {
         self.chose_thread();
+        self.clear_picks();
         // A side chat is shown beside its thread, as a tab of its panel.
         if let Some(parent) = self.side_parent(id) {
             self.open_thread(&parent);
             self.open_side_chat(id);
             return;
         }
+        self.open_alone(id);
+    }
+
+    /// Opens `id` in the main view, whatever it is.
+    pub(crate) fn open_alone(&mut self, id: &str) {
         if let Some(pane) = self.other_talk() {
-            self.in_pane(pane, |main| main.open_thread(id));
+            self.in_pane(pane, |main| main.open_alone(id));
             return;
         }
         self.close_page();

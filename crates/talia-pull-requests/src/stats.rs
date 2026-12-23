@@ -1,21 +1,26 @@
 //! `pullRequests.listStats`: the line counts of rows already listed, asked of
-//! GitHub apart from the listing because they cost the most of all on it.
+//! GitHub or GitLab apart from the listing because they cost the most of all
+//! on it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use serde_json::{Map, Value, json};
 
 use crate::answers::About;
 use crate::github::{Context, GraphQlRequest, Problem};
+use crate::gitlab::Glab;
+use crate::gitlab_page::STATS_QUERY;
 use crate::list::{Listing, Repository, lock};
 
 const HELD_MS: i64 = 60_000;
 const HELD: usize = 2_048;
 /// How many pull requests one query names.
 const PER_REQUEST: usize = 25;
+/// And how many merge requests one query to a GitLab names.
+const PER_GITLAB_REQUEST: usize = 100;
 
-/// One pull request to ask GitHub about, and the projects that show it.
+/// One pull request to ask its host about, and the projects that show it.
 struct Wanted {
     name: String,
     number: u64,
@@ -42,6 +47,7 @@ impl Listing {
         let now = self.clock.now_millis();
         let mut stats = Vec::new();
         let mut projects: BTreeMap<&str, Vec<Repository>> = BTreeMap::new();
+        let mut gitlabs: BTreeSet<String> = BTreeSet::new();
         for reference in refs {
             let project = text(reference, "projectId");
             if !projects.contains_key(project) {
@@ -50,6 +56,17 @@ impl Listing {
                 // Counts are held for the account that read them.
                 for repository in &mut supported {
                     repository.login = self.read_as(repository).await;
+                }
+                if let Some(glab) = &self.glab {
+                    for (kind, mut repository) in self.found(&of_project).await? {
+                        if kind != "gitlab" {
+                            continue;
+                        }
+                        let login = self.gitlab_viewer(glab, &repository).await;
+                        repository.login = login.unwrap_or_default();
+                        gitlabs.insert(repository.host.clone());
+                        supported.push(repository);
+                    }
                 }
                 projects.insert(project, supported);
             }
@@ -112,7 +129,11 @@ impl Listing {
         let mut found = Vec::new();
         for (host, wanted) in &hosts {
             // A host that cannot be read leaves its rows without counts.
-            found.extend(self.counted(host, wanted).await.unwrap_or_default());
+            let counted = match &self.glab {
+                Some(glab) if gitlabs.contains(host) => self.gitlab_counted(glab, wanted).await,
+                _ => self.counted(host, wanted).await,
+            };
+            found.extend(counted.unwrap_or_default());
         }
         {
             let mut held = lock(&self.counts);
@@ -138,6 +159,55 @@ impl Listing {
         }
         stats.extend(found);
         Ok(json!({ "stats": stats }))
+    }
+
+    /// The counts of one GitLab's rows, asked a project at a time
+    /// (`listMergeRequestStats`). One that cannot be read leaves them all out.
+    async fn gitlab_counted(&self, glab: &Glab, wanted: &[Wanted]) -> Option<Vec<Value>> {
+        let mut named: Vec<&str> = Vec::new();
+        for row in wanted {
+            if !named.contains(&row.name.as_str()) {
+                named.push(&row.name);
+            }
+        }
+        let mut stats = Vec::new();
+        for name in named {
+            let of: Vec<&Wanted> = wanted.iter().filter(|row| row.name == name).collect();
+            for some in of.chunks(PER_GITLAB_REQUEST) {
+                let first = some.first()?.projects.first()?;
+                let iids: Vec<String> = some.iter().map(|row| row.number.to_string()).collect();
+                let variables = json!({ "fullPath": name, "iids": iids });
+                let answer = glab
+                    .graphql(&first.root, &first.host, STATS_QUERY, variables)
+                    .await
+                    .ok()?;
+                let project = answer.get("data")?.get("project")?;
+                let nodes = project["mergeRequests"]["nodes"].as_array();
+                let nodes = nodes.map_or(&[][..], Vec::as_slice);
+                // In the order they were asked for, not the host's.
+                for row in some {
+                    let number = row.number.to_string();
+                    let node = nodes.iter().find(|node| node["iid"] == number.as_str());
+                    let Some(lines) = node
+                        .map(|node| &node["diffStatsSummary"])
+                        .filter(|lines| !lines.is_null())
+                    else {
+                        continue;
+                    };
+                    stats.extend(row.projects.iter().map(|project| {
+                        json!({
+                            "projectId": project.project_id,
+                            "host": project.host,
+                            "repository": project.name,
+                            "number": row.number,
+                            "additions": lines["additions"],
+                            "deletions": lines["deletions"],
+                        })
+                    }));
+                }
+            }
+        }
+        Some(stats)
     }
 
     /// The counts of one host's rows, or nothing when it could not be asked.

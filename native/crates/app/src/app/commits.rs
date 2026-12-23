@@ -217,7 +217,7 @@ impl Main {
         self.checkout.as_ref()?.error.as_deref()
     }
 
-    fn git_cwd(&self) -> Option<&str> {
+    pub(super) fn git_cwd(&self) -> Option<&str> {
         Some(self.checkout.as_ref()?.cwd.as_str())
     }
 
@@ -244,13 +244,15 @@ impl Main {
     /// Something that changes `cwd` is under way.
     #[must_use]
     pub fn git_busy_in(&self, cwd: &str) -> bool {
-        self.running_in(cwd).is_some() || self.commits.plain.contains(cwd)
+        let publishing = self.git_cwd() == Some(cwd) && self.publish_busy();
+        self.running_in(cwd).is_some() || self.commits.plain.contains(cwd) || publishing
     }
 
     /// Something that changes the open folder is under way.
     #[must_use]
     pub fn git_busy(&self) -> bool {
-        self.git_cwd().is_some_and(|cwd| self.git_busy_in(cwd))
+        let open = self.git_cwd().is_some_and(|cwd| self.git_busy_in(cwd));
+        open || self.publish_busy()
     }
 
     /// How the action in `cwd` goes on.

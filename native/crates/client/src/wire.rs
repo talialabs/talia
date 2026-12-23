@@ -154,6 +154,8 @@ pub struct Thread {
     pub last_error: Option<String>,
     pub pending_runtime_request: Option<PendingRequest>,
     pub latest_user_message_at: Option<String>,
+    /// Who handed this work to the thread, for one that another delegated.
+    pub delegated_from: Value,
     pub latest_user_authored_message_at: Option<String>,
     pub latest_run_requested_at: Option<String>,
     pub latest_run_started_at: Option<String>,
@@ -181,6 +183,8 @@ pub struct Thread {
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
+    /// The group of threads it is in.
+    pub group: Option<crate::thread_groups::Group>,
     /// Where the user put it among the active ones, and when.
     pub active_order_key: Option<String>,
     pub active_order_at: Option<String>,

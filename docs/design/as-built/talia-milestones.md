@@ -21,16 +21,16 @@ Upstream's rule (lines of `apps/server/src` at the pin), and talia's:
 
 - `Hub` (`MilestoneHub.ts`): publish once per id, `read` after a cursor, `follow`; a follower more
   than 256 behind is told of the gap.
-- `ThreadMilestones` (`OrchestrationMilestones.ts`, turns and requests): a reactor over the
-  committed events. A run that failed before it started is not told of, as upstream.
+- `ThreadMilestones` (`OrchestrationMilestones.ts`: turns, requests, a guest's request and a
+  watched pull request's news): a reactor over the committed events. A run that failed before it
+  started is not told of, as upstream. A guest's waiting requests are remembered in memory, so
+  after a restart an old one's answer is not told, as upstream.
 - Workflow runs are told by `talia-workflows` (`runs::announce`), as `WorkflowStore.ts` tells them.
 - `talia-mcp/src/events.rs`: `events/list`, `events/poll`, `events/stream`, with upstream's
   refusals, heartbeats and `terminated`.
 
 ## Missing
 
-- Guests' requests (`thread.guest_request`, `thread.guest_request_resolved`) and watched pull
-  requests (`pr.watch_wake`): not listed until something publishes them.
 - Webhooks: `events/subscribe` and `events/unsubscribe` answer "Delivery mode 'webhook' is not
   supported", and no type lists that delivery. Upstream sends them.
 - `hub.recent` and `hub.subscribe`, which upstream uses in tests only.

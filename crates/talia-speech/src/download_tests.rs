@@ -29,6 +29,9 @@ enum Answer {
     /// The first bytes only, then the connection breaks, this many times.
     Cut(Vec<u8>, usize, u32),
     Redirect(&'static str),
+    /// The bytes, after the folders that are being unpacked in this one are
+    /// deleted.
+    Sweeping(Vec<u8>, PathBuf),
 }
 
 #[derive(Default)]
@@ -61,6 +64,15 @@ async fn answer(State(served): State<Shared>, request: Request) -> Response {
         None => StatusCode::NOT_FOUND.into_response(),
         Some(Answer::Redirect(to)) => (StatusCode::FOUND, [(header::LOCATION, to)]).into_response(),
         Some(Answer::File(bytes)) => whole(bytes, offset),
+        Some(Answer::Sweeping(bytes, folder)) => {
+            for name in names(&folder).iter().filter(|name| {
+                Path::new(name).extension().is_some_and(|end| end == "part")
+                    && folder.join(name).is_dir()
+            }) {
+                std::fs::remove_dir_all(folder.join(name)).expect("removed");
+            }
+            whole(bytes, offset)
+        }
         Some(Answer::Cut(bytes, at, times)) => {
             if times == 0 {
                 return whole(bytes, offset);
@@ -455,6 +467,92 @@ async fn an_engine_is_unpacked_into_its_own_folder() -> anyhow::Result<()> {
         names(&home.path().join("state/speech/engine")),
         ["test-1-here"]
     );
+    Ok(())
+}
+
+/// Node.js would look for a package that is not whole in the folders above the
+/// engine's.
+#[tokio::test]
+async fn an_engine_that_lost_a_file_is_fetched_again() -> anyhow::Result<()> {
+    let home = tempfile::tempdir()?;
+    let one = package(&[
+        ("package/package.json", Entry::File(b"{}")),
+        ("package/dist/binding.node", Entry::File(b"code")),
+    ]);
+    let (_, fetcher) = server(&[("registry.example/one.tgz", Answer::File(one.clone()))]).await;
+    let engine = engine(
+        home.path(),
+        vec![listed("node_modules/one", ONE, Layout::Package, &one)],
+    );
+    let installer = Installer::default();
+    installer
+        .install(&engine, &fetcher, &Progress::default())
+        .await?;
+    let lost = engine.root().join("node_modules/one/dist/binding.node");
+    std::fs::remove_file(&lost)?;
+    assert!(!engine.installed());
+    assert_eq!(engine.missing(), one.len() as u64);
+    installer
+        .install(&engine, &fetcher, &Progress::default())
+        .await?;
+    assert!(engine.installed());
+    assert_eq!(std::fs::read(&lost)?, b"code");
+    Ok(())
+}
+
+/// The tagger, the formulas and the models are installed beside each other.
+#[tokio::test]
+async fn an_install_leaves_what_another_unpacks() -> anyhow::Result<()> {
+    let home = tempfile::tempdir()?;
+    let engines = home.path().join("state/speech/engine");
+    std::fs::create_dir_all(engines.join("other-1-here.a.part/node_modules"))?;
+    std::fs::create_dir_all(engines.join("test-1-here.a.part"))?;
+    std::fs::write(engines.join("test-1-here-1.tgz.part"), "begun")?;
+    let one = package(&[("package/a.js", Entry::File(b"one"))]);
+    let (engine, installed) = install_one(home.path(), &one, &one, Layout::Package).await;
+    installed?;
+    assert!(engine.installed());
+    assert_eq!(
+        names(&engines),
+        [
+            "other-1-here.a.part",
+            "test-1-here",
+            "test-1-here-1.tgz.part"
+        ]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_engine_that_lost_a_package_while_it_was_unpacked_does_not_count() -> anyhow::Result<()>
+{
+    let home = tempfile::tempdir()?;
+    let engines = home.path().join("state/speech/engine");
+    let one = package(&[("package/a.js", Entry::File(b"one"))]);
+    let two = package(&[("package/b.js", Entry::File(b"two"))]);
+    let (_, fetcher) = server(&[
+        ("registry.example/one.tgz", Answer::File(one.clone())),
+        (
+            "registry.example/two.tgz",
+            Answer::Sweeping(two.clone(), engines.clone()),
+        ),
+    ])
+    .await;
+    let second = "https://registry.example/two.tgz";
+    let archives = vec![
+        listed("one", ONE, Layout::Package, &one),
+        listed("two", second, Layout::Package, &two),
+    ];
+    let engine = engine(home.path(), archives);
+    let installed = Installer::default()
+        .install(&engine, &fetcher, &Progress::default())
+        .await;
+    assert!(
+        matches!(installed, Err(FetchError::Disk(_))),
+        "{installed:?}"
+    );
+    assert!(!engine.installed());
+    assert_eq!(names(&engines), [""; 0]);
     Ok(())
 }
 

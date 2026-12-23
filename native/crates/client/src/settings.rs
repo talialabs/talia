@@ -95,6 +95,49 @@ pub fn subscribe() -> Value {
     json!({ "usageLimitSources": true, "hostPressure": true })
 }
 
+/// The kind of machine a server runs on, which clients draw an icon for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Machine {
+    #[default]
+    Server,
+    Cloud,
+    Linux,
+    Desktop,
+    Laptop,
+    MacMini,
+    MacStudio,
+}
+
+impl Machine {
+    pub const ALL: [Self; 7] = [
+        Self::Server,
+        Self::Cloud,
+        Self::Linux,
+        Self::Desktop,
+        Self::Laptop,
+        Self::MacMini,
+        Self::MacStudio,
+    ];
+
+    /// The word of the wire.
+    #[must_use]
+    pub const fn wire(self) -> &'static str {
+        match self {
+            Self::Server => "server",
+            Self::Cloud => "cloud",
+            Self::Linux => "linux",
+            Self::Desktop => "desktop",
+            Self::Laptop => "laptop",
+            Self::MacMini => "mac-mini",
+            Self::MacStudio => "mac-studio",
+        }
+    }
+
+    fn read(value: &Value) -> Option<Self> {
+        Self::ALL.into_iter().find(|one| value == one.wire())
+    }
+}
+
 /// The server's configuration as last heard.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Config {
@@ -150,6 +193,15 @@ impl Config {
     #[must_use]
     pub fn settings(&self) -> &Value {
         &self.value["settings"]
+    }
+
+    /// What the user chose for this machine, else what the server found, else a server
+    /// (`resolveEnvironmentMachineKind`).
+    #[must_use]
+    pub fn machine(&self) -> Machine {
+        Machine::read(&self.value["settings"]["environmentIcon"])
+            .or_else(|| Machine::read(&self.value["environment"]["platform"]["machine"]))
+            .unwrap_or_default()
     }
 
     #[must_use]
@@ -451,6 +503,29 @@ mod tests {
                 "defaultRuntimeMode": "auto"}
         }}));
         config
+    }
+
+    #[test]
+    fn the_chosen_icon_wins_over_what_the_server_found() {
+        let of = |settings: Value, platform: Value| {
+            let mut config = Config::default();
+            config.apply(&json!({"type": "snapshot",
+                "config": {"settings": settings, "environment": {"platform": platform}}}));
+            config.machine()
+        };
+        assert_eq!(Config::default().machine(), Machine::Server);
+        assert_eq!(of(json!({}), json!({})), Machine::Server);
+        assert_eq!(of(json!({}), json!({"machine": "cloud"})), Machine::Cloud);
+        assert_eq!(
+            of(
+                json!({"environmentIcon": "mac-mini"}),
+                json!({"machine": "cloud"})
+            ),
+            Machine::MacMini
+        );
+        for one in Machine::ALL {
+            assert_eq!(of(json!({"environmentIcon": one.wire()}), json!({})), one);
+        }
     }
 
     #[test]

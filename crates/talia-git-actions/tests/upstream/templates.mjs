@@ -27,6 +27,7 @@ const ServerConfig = await importFile("apps/server/src/config.ts");
 const detectors = {
   github: await importFile("packages/source-control-github/src/server/gitHubChangeRequestTemplate.ts"),
   gitlab: await importFile("packages/source-control-gitlab/src/server/gitLabChangeRequestTemplate.ts"),
+  "azure-devops": await importFile("packages/source-control-azure-devops/src/server/azureDevOpsChangeRequestTemplate.ts"),
 };
 
 const GITLAB = ".gitlab/merge_request_templates/default.md";
@@ -41,6 +42,12 @@ const cases = [
   { name: "empty", files: { [GITLAB]: " \n\n" } },
   { name: "a link", files: { "other.md": "No" }, links: { [GITLAB]: "../../other.md" } },
   { name: "too long", files: { [GITLAB]: { long: 9000 } } },
+  { name: "azure's places", files: { ".azuredevops/pull_request_template.md": "## Azure's", ".vsts/pull_request_template.md": "No", "docs/pull_request_template.md": "No" } },
+  { name: "azure's in other letters", files: { ".AzureDevOps/Pull_Request_Template.TXT": "Mine" } },
+  { name: "an empty one passed over", files: { ".vsts/pull_request_template.md": " \n", "pull_request_template.md": "Root" } },
+  { name: "docs before the root", files: { "docs/pull_request_template.txt": "Docs", "pull_request_template.txt": "No" } },
+  { name: "one of another name", files: { ".azuredevops/pull_request_template/bug.md": "No", ".azuredevops/other.md": "No" } },
+  { name: "azure's too long", files: { "pull_request_template.md": { long: 9000 } } },
 ];
 
 const git = (cwd, ...args) =>

@@ -41,8 +41,9 @@ build attestation.
 notarytool (the head of `native/scripts/sign-mac` says how).
 
 1. A dry run on `main` for the version and commit, and its run id.
-2. `native/scripts/sign-mac <run id> "Developer ID Application: …"`: it fetches the zip and its sum
-   from that run, compares them, signs, notarizes and writes `signed/talia-mac-app-arm64.zip`.
+2. `native/scripts/sign-mac <run id> "Developer ID Application: …"`: it takes only a run of this
+   workflow that was started by hand on this repository's `main`, fetches the zip and its sum from it,
+   compares them, signs (with the microphone as the only entitlement, `mac-app.entitlements`), notarizes and writes `signed/talia-mac-app-arm64.zip`.
 3. Attach that file to a draft release `v<version>` (`sign-mac` prints the command).
 4. Run the workflow on `main` with `publish=true` for the same version and commit. It checks that the
    zip is of that version and commit, has talia's bundle id, is signed by that team with the hardened
@@ -56,7 +57,12 @@ The native app is built with `TALIA_RELEASE_VERSION` set to the release's versio
 GitHub, so `releases/latest` does not name it: whoever looks for a newer one lists
 `api.github.com/repos/talialabs/talia/releases` and leaves out drafts.
 
-talia never replaces itself: `server.updateServer` refuses as a server started by hand does
+`talia update` (talia-service, `fetch.rs`) depends on this: the tag `v<version>`, the files
+`talia-<platform>.tar.gz` with the one folder `talia-<platform>`, `SHA256SUMS`, and the line
+`release <version>` in `VERSION`. A new file beside them in a server's folder has to be added to `PARTS`
+in talia-service's `command.rs`, or `talia uninstall` leaves that version.
+
+Otherwise talia never replaces itself: `server.updateServer` refuses as a server started by hand does
 (talia-host), and the web app offers no button. talia-maintenance's updates are of the agents' CLIs.
 A person downloads the newer one and puts it in the old one's place; the README says so. The native app says that there is one and opens its page
 (native.md, "A newer version of this app"). `talia

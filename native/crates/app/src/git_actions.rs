@@ -175,6 +175,16 @@ pub fn beside(look: &Look, main: &Main, branch: El) -> El {
         })
     });
     let push = match why {
+        _ if main.can_publish() && !busy => square("git-push-button", "Publish repository")
+            .focusable(true)
+            .hover_fill(look.hover)
+            .help("Publish repository")
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_publish_dialog();
+                }
+            })
+            .child(icon(&icons::PUSH_CLOUD, 14.0).color(look.muted)),
         Some(why) => push.aria_disabled(true).help(why),
         None => push
             .focusable(true)
@@ -449,6 +459,10 @@ fn menu(look: &Look, main: &Main, status: &Status, cwd: &str) -> El {
             let act = on(Main::sync_in);
             choice(look, "git-sync", &icons::SYNC, item, None, act)
         }))
+        .children(
+            (main.status_folder() == Some(cwd) && main.can_publish())
+                .then(|| publish_row(look, main.git_busy())),
+        )
         .children(detached.map(|words| warning(words, look.waiting)))
         .children(behind.map(|words| warning(words, look.waiting)))
         .children(
@@ -461,6 +475,36 @@ fn menu(look: &Look, main: &Main, status: &Status, cwd: &str) -> El {
             };
             main.close_git_menus();
             true
+        })
+}
+
+/// The list's last row for a repository with no place to push to.
+fn publish_row(look: &Look, busy: bool) -> El {
+    let line = row()
+        .key("git-publish")
+        .role("menuitem")
+        .label("Publish repository...")
+        .h(28.0)
+        .px(8.0)
+        .gap(8.0)
+        .radius(7.0)
+        .items_center()
+        .child(icon(&icons::PUSH_CLOUD, 14.0).color(look.muted))
+        .child(
+            text("Publish repository...")
+                .font(TINY_MEDIUM)
+                .color(if busy { look.faint } else { look.text })
+                .grow(1.0),
+        );
+    if busy {
+        return line.aria_disabled(true);
+    }
+    line.focusable(true)
+        .hover_fill(look.hover)
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_publish_dialog();
+            }
         })
 }
 

@@ -100,7 +100,8 @@ pub fn session(main: &mut Main) {
     });
     if let Some(number) = asked {
         let session = json!({"authenticated": true, "auth": {},
-            "scopes": ["providers:manage"], "permissions": ["providers:manage"]});
+            "scopes": ["providers:manage", "settings:write"],
+            "permissions": ["providers:manage", "settings:write"]});
         let file = Ok(File {
             bytes: session.to_string().into_bytes().into(),
             decoded: None,
