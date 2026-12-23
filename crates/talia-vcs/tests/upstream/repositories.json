@@ -1,0 +1,44 @@
+{
+  "setup": [
+    "repository() { git init -q \"$1\" && git -C \"$1\" commit -q --allow-empty -m first; }",
+    "submodule() { git -C \"$1\" -c protocol.file.allow=always submodule --quiet add \"$2\" \"$3\" && git -C \"$1\" commit -q -m \"$3\"; }",
+    "worktree() { git -C \"$1\" worktree add -q \"$2\"; }",
+    "mkdir away && repository away/deep && repository away/inner && submodule away/inner \"$PWD/away/deep\" deep && repository away/other",
+    "repository plain",
+    "repository shop && submodule shop \"$PWD/away/inner\" lib/inner && submodule shop \"$PWD/away/other\" other",
+    "git -C shop -c protocol.file.allow=always submodule --quiet update --init --recursive",
+    "repository shop/tools && repository beside && submodule beside \"$PWD/away/other\" sub && mkdir notes",
+    "mkdir many && repository many/api && repository many/web && submodule many/web \"$PWD/away/other\" ui",
+    "ln -s \"$PWD/away/deep\" shop/link && ln -s .. shop/up",
+    "printf '[submodule \"link\"]\\n\\tpath = link\\n[submodule \"up\"]\\n\\tpath = up/plain\\n[submodule \"out\"]\\n\\tpath = ../plain\\n[submodule \"self\"]\\n\\tpath = .\\n[submodule \"again\"]\\n\\tpath = other/\\n[submodule \"empty\"]\\n\\tpath = none\\n' >> shop/.gitmodules",
+    "worktree shop \"$PWD/trees/one\" && git -C trees/one -c protocol.file.allow=always submodule --quiet update --init --recursive",
+    "worktree shop \"$PWD/trees/bare\"",
+    "mkdir task && worktree many/api \"$PWD/task/api\" && worktree many/web \"$PWD/task/web\"",
+    "git -C task/web -c protocol.file.allow=always submodule --quiet update --init",
+    "worktree beside \"$PWD/task/beside\"",
+    "repository many/late && worktree many/late \"$PWD/task/late\" && repository many/cloned && git clone -q many/cloned task/cloned && repository many/apart",
+    "repository crowded && for n in $(seq 40); do git init -q crowded/s$n && printf '[submodule \"s%s\"]\\n\\tpath = s%s\\n' $n $n; done > crowded/.gitmodules"
+  ],
+  "projects": {
+    "plain": { "root": "plain", "tracked": [] },
+    "shop": { "root": "shop", "tracked": ["beside", "notes", "gone"] },
+    "many": { "root": "many", "tracked": ["beside"] },
+    "crowded": { "root": "crowded", "tracked": [] }
+  },
+  "taskFolder": {
+    "root": "task",
+    "project": "many",
+    "repositories": { "api": "many/api", "web": "many/web", "beside": "beside" }
+  },
+  "asked": {
+    "a repository alone": ["plain", null],
+    "submodules, a clone inside, folders beside": ["shop", null],
+    "a worktree with its submodules": ["shop", "trees/one"],
+    "a worktree without them": ["shop", "trees/bare"],
+    "a plain folder of repositories": ["many", null],
+    "its task folder": ["many", "task"],
+    "below its task folder": ["many", "task/web"],
+    "a worktree of a project that is gone": ["nowhere", "trees/one"],
+    "more submodules than a thread takes": ["crowded", null]
+  }
+}

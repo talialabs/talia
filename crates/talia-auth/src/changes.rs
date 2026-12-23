@@ -32,7 +32,10 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Changes {
     pub(crate) fn subscribe(&self) -> UnboundedReceiver<Change> {
         let (sender, receiver) = unbounded_channel();
-        locked(&self.listeners).push(sender);
+        let mut listeners = locked(&self.listeners);
+        // Watches come and go without a change: the gone ones leave here too.
+        listeners.retain(|one| !one.is_closed());
+        listeners.push(sender);
         receiver
     }
 
@@ -71,5 +74,22 @@ impl Changes {
     /// A session that is over has no sockets, whether or not they closed yet.
     pub(crate) fn forget(&self, session: &str) {
         locked(&self.sockets).remove(session);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_listener_that_is_gone_is_not_kept() {
+        let changes = Changes::default();
+        let kept = changes.subscribe();
+        for _ in 0..100 {
+            drop(changes.subscribe());
+        }
+        let last = changes.subscribe();
+        assert_eq!(locked(&changes.listeners).len(), 2);
+        drop((kept, last));
     }
 }

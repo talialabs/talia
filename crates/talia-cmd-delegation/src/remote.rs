@@ -423,6 +423,7 @@ async fn is_told_by_another(
             environment_id: there.environment_id.to_string(),
             thread_id: there.thread_id.clone(),
             run_id: run_id.clone(),
+            shared: false,
         }),
         ..RecordFilter::default()
     };

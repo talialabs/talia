@@ -10,11 +10,12 @@ use std::sync::{Mutex, PoisonError};
 
 use crate::core::Exec;
 use crate::driver::GitDriver;
+use crate::process::Env;
 
 const CAPACITY: usize = 2_048;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Stamp {
+pub(super) struct Stamp {
     device: u64,
     inode: u64,
     size: u64,
@@ -22,7 +23,7 @@ struct Stamp {
     changed: (i64, i64),
 }
 
-fn stamp(path: &Path) -> io::Result<Stamp> {
+pub(super) fn stamp(path: &Path) -> io::Result<Stamp> {
     let meta = std::fs::metadata(path)?;
     Ok(Stamp {
         device: meta.dev(),
@@ -108,6 +109,7 @@ impl GitDriver {
         &self,
         cwd: &Path,
         index: &Path,
+        env: &Env,
         may_reuse: bool,
     ) -> Saved {
         let state = &self.status.index;
@@ -127,7 +129,7 @@ impl GitDriver {
             let _ = std::fs::remove_file(&copy);
             return Saved::Refreshed;
         }
-        if let Err(error) = self.refresh_copy(cwd, index, &copy, original).await {
+        if let Err(error) = self.refresh_copy(cwd, env, index, &copy, original).await {
             tracing::debug!(%error, "failed to save the refreshed index");
         }
         let _ = std::fs::remove_file(&copy);
@@ -137,6 +139,7 @@ impl GitDriver {
     async fn refresh_copy(
         &self,
         cwd: &Path,
+        env: &Env,
         index: &Path,
         copy: &Path,
         original: Stamp,
@@ -161,6 +164,7 @@ impl GitDriver {
                 "--refresh",
             ],
         )
+        .env(env)
         .var("GIT_INDEX_FILE", copy)
         .allow_failure();
         let ran = self.run_git(exec).await?;

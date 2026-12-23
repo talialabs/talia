@@ -212,3 +212,66 @@ async fn the_old_tables_stay_as_they_were() {
         assert_eq!(after["tables"][table], old.before["tables"][table]);
     }
 }
+
+#[tokio::test]
+async fn a_thread_that_does_not_read_is_left_out_and_the_others_are_taken() {
+    let old = old().await;
+    // Each a copy of a good thread with one thing wrong.
+    let bad = [
+        ("blank-project", "project_id", "'   '"),
+        ("bytes-for-a-title", "title", "x'00ff'"),
+        ("bad-pull-request", "title", "title"),
+        ("bad-message", "title", "title"),
+    ];
+    for (id, column, value) in bad {
+        execute(
+            &old.store,
+            format!(
+                "CREATE TEMP TABLE copy AS SELECT * FROM projection_threads
+                   WHERE thread_id = 'thread:long';
+                 UPDATE copy SET thread_id = '{id}', {column} = {value};
+                 INSERT INTO projection_threads SELECT * FROM copy;
+                 DROP TABLE copy;"
+            ),
+        )
+        .await;
+    }
+    execute(
+        &old.store,
+        "INSERT INTO projection_thread_pull_requests (
+           thread_id, host, repository, number, url, source, linked_at, snapshot_json
+         ) VALUES ('bad-pull-request', 'github.com', 'o/r', 1, 'u', 'manual', '', '{');
+         INSERT INTO projection_thread_messages (
+           message_id, thread_id, role, text, is_streaming, created_at, updated_at
+         ) VALUES ('  ', 'bad-message', 'user', 'a', 0, '2026-01-01', '2026-01-01');"
+            .to_owned(),
+    )
+    .await;
+
+    let shells = converted(&fixture()["cases"]["shells"]["summary"]);
+    assert_eq!(old.importer.reconcile_shells().await.unwrap(), shells);
+    old.importer.pending_transcripts().await;
+    // The four stay to be done, and have left nothing behind.
+    assert_eq!(old.importer.pending().await.unwrap(), 4);
+    let after = dump(&old.store).await;
+    let written = after["tables"].as_object().unwrap().iter();
+    for (table, rows) in written.filter(|(table, _)| table.starts_with("orchestration")) {
+        let rows = talia_json::stringify(rows);
+        for (id, ..) in bad {
+            assert!(!rows.contains(id), "{id} in {table}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_database_that_cannot_be_written_stops_the_start() {
+    let old = old().await;
+    execute(
+        &old.store,
+        "CREATE TRIGGER stop_here BEFORE INSERT ON orchestration_v2_legacy_imports
+         BEGIN SELECT RAISE(ABORT, 'stopped'); END"
+            .to_owned(),
+    )
+    .await;
+    old.importer.reconcile_shells().await.unwrap_err();
+}

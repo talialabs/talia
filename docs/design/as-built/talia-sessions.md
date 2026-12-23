@@ -16,7 +16,12 @@ session (interrupt, steer, respond, detach) and `PolicyResolver` are in `talia-s
   unload) keeps its MCP credential while the process lives; the routes that credential holds through the
   gateway end (`McpLease::end_routes`), unless another lease holds it too.
 - `holds.rs`: while a provider's update holds an instance (`Sessions::hold_instances`) no session of it
-  opens; one that was already opening counts as work. `release_idle` ends those no turn runs on.
+  opens; one that was already opening counts as work, and so does a title or a commit message that is
+  being written (`Sessions::enter_instance`, which waits for the hold too). `release_idle` ends only
+  Codex's idle processes (upstream's `requiresInstallationWhileRunning`), and none with work in the
+  background, a server its agent started or a task's result still to be delivered: those count as
+  work, so the update waits and then gives up. Delivered tasks are archived before their process ends.
+  Sessions of the other drivers are left alone.
 - `exposed.rs`: the session its users get. It attaches the thread, skips loading a native thread that is
   already loaded with the same settings, counts running turns, and limits a Stop to 15 s.
 - `pump.rs`: reads the adapter's events. Events of a turn go to every `turn_events` stream; the run picks
@@ -31,6 +36,12 @@ session (interrupt, steer, respond, detach) and `PolicyResolver` are in `talia-s
   the thread leaves the session. The thread of a finished delegated task is archived instead, once the
   parent has the result. A server that the agent started and that listens on a port (`AgentServers`,
   talia-telemetry) keeps the process and its thread without a limit, because closing would kill it.
+- `retired.rs`: a change of a provider instance's settings (`AdapterCatalog::instance_settings`, secrets
+  filled in). A change of the program, variables, home, switch or the like ends the instance's processes
+  at once, also with a turn that runs: its run fails with "Provider instance … was reconfigured.", and
+  its turn stays `running` until the next one stops it. New custom models alone let the turn finish; the
+  process ends when idle and takes no new turn. A name or a colour changes nothing. Proof:
+  `parity/scenarios/60-instance-changes.mjs`.
 - `suggestions.rs`: `orchestration.subscribePromptSuggestion`. The last suggested message of each
   thread is kept in memory, past the session that said it, for the 256 threads updated last; it is
   sent to a new subscriber and again when it changes. An empty one from the adapter takes it back.
@@ -57,12 +68,13 @@ failing store.
 
 ## Missing
 
-- What else keeps an idle process upstream: a compaction in the background, and for Codex a user who looks
-  at the thread (`viewedIdlePolicy`). An update of the agent that waits for the process to become idle.
-- Agent scopes. MCP credentials are prepared by `talia-session-effects`; here they are kept valid while a
+- Upstream's test cases are in `talia-sessions-cases.md`.
+- A thread somebody looks at stays loaded for 8 minutes in a Codex process (`viewedIdlePolicy`, the count is
+  `talia-thread-stream`'s). Upstream also gives that up when Codex's `auth.json` changes; nothing watches
+  that file here.
+- MCP credentials are prepared by `talia-session-effects`; here they are kept valid while a
   turn runs, and end with the session.
 - Live command output: these events are dropped.
-- Closing the sessions of an instance that was changed, retired or updated.
 - `failure_message` knows the general error categories, not the texts single adapters mark as safe to
   show. `talia-provider` is getting that list; then this function should go.
 
@@ -77,6 +89,9 @@ failing store.
 
 - A turn that is held and running counts twice, so the end of the hold does not make the process idle.
   Upstream has one entry for both.
+- A thread whose instance id now belongs to another agent is refused with upstream's words. Upstream
+  compares the driver of the provider thread, talia the one in the record of its session
+  (`OpenSession::resume_from`), so a conversation that never had a session is not caught.
 
 ## What surprised me
 

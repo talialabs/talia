@@ -70,7 +70,14 @@ async fn step(
     match text("do").expect("a step") {
         "open" => {
             let thread = text("thread").expect("a thread");
-            let runtime = world.manager.open(opening(thread, session)).await?;
+            let mut input = opening(thread, session);
+            // Upstream is told the thread's agent; talia reads it off the record of its session.
+            if let Some(driver) = text("driver") {
+                let mut earlier = crate::support::session(&input.provider_session_id, false);
+                earlier.driver = id(driver);
+                input.resume_from = Some(earlier);
+            }
+            let runtime = world.manager.open(input).await?;
             *opened = Some(runtime);
         }
         "release" => {
@@ -191,6 +198,14 @@ async fn step(
             };
             agent(world).emit(says).await;
         }
+        "view" => {
+            let thread = id(text("thread").expect("a thread"));
+            world.behave(|behaviour| behaviour.viewed.push(thread));
+        }
+        "unview" => {
+            let thread = id::<talia_model::ThreadId>(text("thread").expect("a thread"));
+            world.behave(|behaviour| behaviour.viewed.retain(|one| *one != thread));
+        }
         "wait" => {
             let ms = step["ms"].as_u64().expect("a time");
             world.clock.advance(Duration::from_millis(ms)).await;
@@ -250,6 +265,13 @@ async fn replay(case: &Value, sink: Arc<dyn EventSink>, reads: Arc<dyn Reads>) -
         }
         let done = step(&world, &mut opened, &case["stored"], one).await;
         errors += usize::from(done.is_err());
+        if let (Some(_), Err(error)) = (one.get("driver"), &done) {
+            let why = error.source().expect("a reason").to_string();
+            assert!(
+                why.starts_with("This thread belongs to a different"),
+                "{why}"
+            );
+        }
         busy.done(&clock).await;
         let mut calls = Vec::new();
         world.behave(|behaviour| calls.append(&mut behaviour.calls));
@@ -317,7 +339,10 @@ async fn stores_the_same_in_the_database() {
             "the last thread is idle",
             "the server of the last idle thread stops",
         ];
-        names.iter().any(|name| case["name"] == *name)
+        let looked_at = case["name"]
+            .as_str()
+            .is_some_and(|name| name.starts_with("idle, somebody looks"));
+        looked_at || names.iter().any(|name| case["name"] == *name)
     };
     for case in cases().into_iter().filter(|case| !is_race(case)) {
         let folder = tempfile::tempdir().expect("a folder");

@@ -19,21 +19,29 @@
 //                 when released again, that reply ends
 //   anything else answer in two paragraphs
 //
+// A question for a short text is answered with a title.
+//
+// A sign-in with a code leaves a login file in the profile, which `agy usage
+// --json` answers for and a sign-out removes.
+//
 // Real `agy` keeps files about its subagents beside its conversations, which the
-// server reads. PARITY DETACH writes those of one at work; the prompt that
-// carries on after a restart finds it done and has it report.
+// server reads. PARITY AGENTS writes the transcript of the swarm worker. PARITY
+// DETACH writes the records of one at work; the prompt that carries on after a
+// restart finds it done and has it report.
 //
 // A session is a file in the profile, so that it can be resumed after a restart.
 //
 // `agy acp --login` prints Google's link and reads the code: `4/good` signs in,
 // any other fails. It is signed in until somebody signs out, unless
 // `.parity-agy-signed-out` in the home says that nobody ever was.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+// `agy usage --json` answers for a login file, which a sign-in with a code
+// leaves in the profile and a sign-out removes.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 
-const VERSION = "1.6.1";
+const VERSION = process.env.FAKE_AGY_VERSION ?? "1.6.1";
 const args = process.argv.slice(2);
 const logFile = process.env.PARITY_CLAUDE_LOG;
 const log = (entry) => {
@@ -48,6 +56,17 @@ if (args[0] === "acp" && args.includes("--help")) {
   process.exit(0);
 }
 const flag = (name) => args[args.indexOf(name) + 1];
+if (args.includes("usage")) {
+  const token = join(process.env.HOME, ".gemini", "antigravity-cli", "antigravity-oauth-token");
+  if (!existsSync(token)) {
+    console.error("Please sign in.");
+    process.exit(1);
+  }
+  const bucket = (id, window, fraction) => ({ id, window, remaining_fraction: fraction, reset_time: "2040-01-01T00:00:00Z" });
+  const groups = [{ name: "Gemini Models", buckets: [bucket("gemini-5h", "5h", 0.75), bucket("gemini-weekly", "weekly", 0.4)] }];
+  console.log(JSON.stringify({ status: "SUCCESS", command: { name: "usage", data: { groups } } }));
+  process.exit(0);
+}
 if (args[0] !== "acp" || !args.includes("--gemini-dir")) {
   console.error(`fake agy: unsupported arguments: ${args.join(" ")}`);
   process.exit(1);
@@ -82,6 +101,9 @@ if (args.includes("--login")) {
     const pasted = URL.canParse(code) ? new URL(code).searchParams.get("code") : code;
     if (pasted !== "4/good") process.exit(1);
     writeFileSync(login, "in");
+    const profile = join(flag("--gemini-dir"), flag("--app-data-dir"));
+    mkdirSync(profile, { recursive: true });
+    writeFileSync(join(profile, "antigravity-oauth-token"), JSON.stringify({ id_token_email: "person@parity.invalid" }));
     process.exit(0);
   }
   process.exit(1);
@@ -116,6 +138,12 @@ function detach(parent, prompt) {
   });
 }
 const detached = () => existsSync(join(brain, CHILD, ".system_generated", "messages", "launch.json"));
+/** What a worker with a session of its own has thought, done and answered. */
+function record(conversation, ...steps) {
+  const directory = join(brain, conversation, ".system_generated", "logs");
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, "transcript.jsonl"), steps.map((step, step_index) => `${JSON.stringify({ step_index, ...step })}\n`).join(""));
+}
 const reportBack = (parent) =>
   note(parent, "messages", "report.json", { id: "report", sender: CHILD, timestamp: new Date().toISOString(), content: "Watched." });
 
@@ -193,6 +221,11 @@ async function permitted(call, question) {
 }
 
 async function turn(text) {
+  // A question for a short text holds the user's words, so it comes first.
+  if (text.startsWith("Use only the input below.")) {
+    say(JSON.stringify({ title: "A title by Antigravity", needsRefinement: false }));
+    return ended();
+  }
   const has = (word) => text.includes(`PARITY ${word}`);
   if (has("WAIT")) while (!existsSync(`${logFile}.go`)) await delay(10);
   if (text.includes("Continue where you left off") && detached()) reportBack(session);
@@ -331,6 +364,13 @@ async function turn(text) {
     const Prompt = "Read the change and say what you see.";
     await started("Running invoke_subagent", { Subagents: [{ Role: "Reviewer", Prompt }] }, "Started.");
     const worker = { action: "add", name: "scout", brief: "Look around." };
+    record(
+      "parity-child",
+      { type: "SYSTEM_MESSAGE", content: "Look around." },
+      { type: "PLANNER_RESPONSE", thinking: "Where to look?", tool_calls: [{ name: "run_command", args: { CommandLine: '"ls"' } }] },
+      { type: "GENERIC", status: "DONE", content: "parity.txt" },
+      { type: "PLANNER_RESPONSE", content: "There is one file." },
+    );
     await started("Run swarm", worker, { conversation_id: "parity-child", model: "gemini-parity-flash" });
     say("They are at work.");
     // The usage update ends the reply, and with it the subagents' work. The
@@ -376,10 +416,14 @@ const methods = {
   },
   logout: () => {
     writeFileSync(login, "out");
+    rmSync(join(flag("--gemini-dir"), flag("--app-data-dir"), "antigravity-oauth-token"), { force: true });
     return {};
   },
   "session/new": ({ cwd }) => {
-    const [group, what] = cwd?.endsWith("/talia-probe") ? ["9000", "probes"] : ["8000", "sessions"];
+    // Sessions nobody sees are numbered apart.
+    const [group, what] = cwd?.endsWith("/talia-probe")
+      ? ["9000", "probes"]
+      : cwd?.includes("t3-antigravity-text-") ? ["a000", "texts"] : ["8000", "sessions"];
     session = `00000000-0000-4000-${group}-${String(next(what)).padStart(12, "0")}`;
     writeFileSync(file(session), JSON.stringify({ prompts: 0 }));
     return { sessionId: session, ...setup() };

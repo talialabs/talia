@@ -1,16 +1,20 @@
 //! The snapshots of every configured instance and the checks that renew them
 //! (upstream's `ProviderRegistry.ts`).
 
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+mod periodic;
+
+use std::collections::{BTreeSet, HashMap};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
-use std::time::Duration;
 
 use futures_util::StreamExt;
 use futures_util::future::join_all;
 use serde_json::Value;
+use talia_app::LimitSources;
+use talia_claude::compatibility;
 use talia_contracts::ServerProvidersItem;
-use talia_kernel::{ProviderStatus, SettingsReader};
+use talia_kernel::{ProviderStatus, SettingsReader, WorktreeRestore};
 use talia_maintenance::{Maintenance, Program, installed_version};
 use talia_prims::{Clock, collate};
 use tokio::sync::watch;
@@ -18,6 +22,7 @@ use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
 use crate::adapters::{Drivers, Settings};
+use crate::cache;
 use crate::claude;
 use crate::config::{self, CLAUDE, Instance};
 use crate::folders::Folders;
@@ -35,6 +40,10 @@ const DRIVER_ORDER: [&str; 7] = [
     "fx",
     "kiro",
 ];
+
+/// The drivers whose agent looks into the checkout by itself. The app takes an
+/// entry without `investigatesCheckout` for one of them, so every entry says.
+const INVESTIGATES_CHECKOUT: [&str; 2] = ["codex", CLAUDE];
 
 /// Who answers for an instance.
 enum Answers {
@@ -57,18 +66,41 @@ struct Slot {
     /// Held while a check runs, so that requests made meanwhile share it.
     checking: tokio::sync::Mutex<()>,
     checks: AtomicU64,
+    /// Whether a timer runs its periodic check.
+    timed: AtomicBool,
+    /// A failed periodic check was not shown; the next one comes soon.
+    recheck: AtomicBool,
     folders: Mutex<Folders>,
     /// The scans by folder. Each is held while it runs and counts how often it
     /// has, so that requests made meanwhile share it.
     scans: Mutex<HashMap<String, Arc<tokio::sync::Mutex<u64>>>>,
+    /// When a folder that was read again last offered something else
+    /// (`workspaceRescannedAt`).
+    rescanned: Mutex<Option<String>>,
+}
+
+/// Why a folder is read.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Why {
+    /// Somebody wants to know what it offers.
+    Asked,
+    /// They want the machine asked again too.
+    Fresh,
+    /// Something was written into it.
+    Rescan,
 }
 
 impl Slot {
     fn shown(&self) -> Value {
         let mut snapshot = lock(&self.snapshot).clone();
-        let added = snapshot
-            .as_object_mut()
-            .is_some_and(|snapshot| lock(&self.folders).add_to(snapshot));
+        let added = snapshot.as_object_mut().is_some_and(|snapshot| {
+            let folders = lock(&self.folders).add_to(snapshot);
+            let rescanned = lock(&self.rescanned).clone();
+            if let Some(at) = &rescanned {
+                snapshot.insert("workspaceRescannedAt".to_owned(), at.clone().into());
+            }
+            folders || rescanned.is_some()
+        });
         if added { encoded(snapshot) } else { snapshot }
     }
 }
@@ -155,6 +187,15 @@ fn with_limits(mut snapshot: Value, limits: Option<&Limits>) -> Value {
     encoded(snapshot)
 }
 
+/// An instance with where its limits come from.
+pub struct Usage {
+    pub snapshot: Value,
+    /// [`Published::readings`]
+    pub readings: Vec<(Limits, bool)>,
+    /// `isAwaitingFirstCheck`
+    pub awaiting_first_check: bool,
+}
+
 pub struct Providers {
     host: Host,
     settings: Settings,
@@ -166,10 +207,19 @@ pub struct Providers {
     me: Weak<Self>,
     /// Asks about newer releases, once set.
     maintenance: OnceLock<Arc<Maintenance>>,
+    /// The usage limit sources of the settings, once set.
+    limit_sources: OnceLock<Arc<dyn LimitSources>>,
     /// Each instance's `updateState`.
     updates: Mutex<HashMap<String, Value>>,
     /// When the manifest of the last check of everything was written.
     probed: Mutex<Option<String>>,
+    /// When the manifest was written that rated the list clients were last
+    /// told of. Only [`Self::changed`] sets it: a reader tells nobody.
+    rated: Mutex<Option<String>>,
+    /// Where each instance's last entry is kept, once set.
+    kept: OnceLock<PathBuf>,
+    /// Knows the worktrees that are gone.
+    worktrees: OnceLock<Arc<dyn WorktreeRestore>>,
 }
 
 impl Providers {
@@ -183,6 +233,7 @@ impl Providers {
     ) -> Arc<Self> {
         let probed = host.models.manifest().updated_at.clone();
         Arc::new_cyclic(|me| Self {
+            rated: Mutex::new(probed.clone()),
             probed: Mutex::new(probed),
             host,
             settings,
@@ -192,14 +243,85 @@ impl Providers {
             changes: watch::Sender::new(0),
             me: me.clone(),
             maintenance: OnceLock::new(),
+            limit_sources: OnceLock::new(),
             updates: Mutex::default(),
+            kept: OnceLock::new(),
+            worktrees: OnceLock::new(),
         })
+    }
+
+    /// Scans the project's folder for a worktree that is gone.
+    pub fn know_worktrees(&self, worktrees: Arc<dyn WorktreeRestore>) {
+        let _ = self.worktrees.set(worktrees);
+    }
+
+    /// Keeps each instance's entry in `folder`, and starts from what is there.
+    /// Set before anybody reads the list.
+    pub fn keep_in(&self, folder: PathBuf) {
+        let _ = self.kept.set(folder);
+    }
+
+    /// Writes what the instance shows. The caller holds `slot.checking` or
+    /// `slot.reading`.
+    async fn keep(&self, slot: &Slot) {
+        let Some(folder) = self.kept.get().cloned() else {
+            return;
+        };
+        if !matches!(slot.answers, Answers::Status(_)) {
+            return;
+        }
+        let instance = slot.instance.id.clone();
+        let entry = lock(&slot.snapshot).clone();
+        let write = move || cache::write(&folder, instance.as_str(), &entry);
+        let _ = tokio::task::spawn_blocking(write).await;
+    }
+
+    /// What an instance shows at the start of the server: what it showed last,
+    /// until it has been checked.
+    fn at_start(&self, instance: &Instance, answers: &Answers) -> Value {
+        let fresh = self.unchecked(instance, answers);
+        let cached = self
+            .kept
+            .get()
+            .filter(|_| matches!(answers, Answers::Status(_)));
+        match cached.and_then(|folder| cache::read(folder, instance.id.as_str())) {
+            Some(cached) => encoded(cache::hydrated(&cached, fresh)),
+            None => fresh,
+        }
     }
 
     /// Has checked snapshots say whether a newer release is out, and offer the
     /// update.
     pub fn look_for_releases(&self, maintenance: Arc<Maintenance>) {
         let _ = self.maintenance.set(maintenance);
+    }
+
+    /// Has `server.refreshProviders` read the usage limit sources too, and the
+    /// usage limits command offered for what they read.
+    pub fn use_limit_sources(&self, sources: Arc<dyn LimitSources>) {
+        let _ = self.limit_sources.set(sources);
+    }
+
+    pub(crate) fn limit_sources(&self) -> Option<&Arc<dyn LimitSources>> {
+        self.limit_sources.get()
+    }
+
+    /// Changes to the drivers the sources read limits of. Without sources
+    /// there are none, and no change.
+    pub(crate) fn source_drivers(&self) -> watch::Receiver<BTreeSet<String>> {
+        self.limit_sources().map_or_else(
+            || watch::Sender::default().subscribe(),
+            |sources| sources.drivers(),
+        )
+    }
+
+    /// The instance's program as `talia-maintenance` takes it.
+    fn updatable(&self, slot: &Slot, version: Option<String>) -> Option<Program> {
+        let running = match &slot.answers {
+            Answers::Status(status) => status.program(),
+            _ => None,
+        };
+        crate::maintain::program(&self.host, &slot.instance, version, running)
     }
 
     pub(crate) fn maintenance(&self) -> Option<Arc<Maintenance>> {
@@ -216,10 +338,16 @@ impl Providers {
             .find(|slot| slot.instance.id.as_str() == instance)
     }
 
+    /// The server's temporary folder, where the servers of a machine tell each
+    /// other about updates.
+    pub(crate) fn temporary(&self) -> std::path::PathBuf {
+        talia_maintenance::temporary(&self.host.env)
+    }
+
     pub(crate) fn program(&self, instance: &str) -> Option<Program> {
         let slot = self.slot(instance)?;
         let version = installed_version(&lock(&slot.snapshot)).map(str::to_owned);
-        crate::maintain::program(&self.host, &slot.instance, version)
+        self.updatable(&slot, version)
     }
 
     pub(crate) fn configured(&self) -> Vec<String> {
@@ -250,6 +378,24 @@ impl Providers {
         self.changed();
     }
 
+    /// What a failed or fruitless update said is old news once the program is
+    /// the latest after all.
+    fn retire_update(&self, instance: &str, advisory: &Value) {
+        if advisory["status"] != "current" {
+            return;
+        }
+        let over = |state: &Value| state["status"] == "unchanged" || state["status"] == "failed";
+        let mut updates = lock(&self.updates);
+        if updates.get(instance).is_some_and(over) {
+            updates.remove(instance);
+        }
+    }
+
+    /// How the model manifest rates `version`.
+    pub(crate) fn compatibility(&self, driver: &str, version: Option<&str>) -> Option<Value> {
+        self.host.models.compatibility(driver, version)
+    }
+
     /// Writes the advisory of the instance's snapshot, without keeping a check
     /// waiting for a registry.
     fn advise(&self, slot: &Arc<Slot>) {
@@ -263,7 +409,7 @@ impl Providers {
                 return;
             }
             let version = installed_version(&snapshot).map(str::to_owned);
-            let program = crate::maintain::program(&self.host, &slot.instance, version);
+            let program = self.updatable(slot, version);
             let installed = snapshot["installed"] == true;
             (
                 program,
@@ -284,9 +430,10 @@ impl Providers {
                     return;
                 }
                 let mut next = snapshot.clone();
-                next["versionAdvisory"] = advisory;
+                next["versionAdvisory"] = advisory.clone();
                 *snapshot = encoded(next);
             }
+            me.retire_update(slot.instance.id.as_str(), &advisory);
             me.changed();
         });
     }
@@ -342,6 +489,9 @@ impl Providers {
         snapshot["instanceId"] = instance.id.as_str().into();
         snapshot["driver"] = instance.driver().into();
         snapshot["checkedAt"] = crate::iso(now).into();
+        // Here for all, whatever a driver's status says (`withLivePresentation`).
+        let investigates = INVESTIGATES_CHECKOUT.contains(&instance.driver());
+        snapshot["investigatesCheckout"] = investigates.into();
         if let Some(name) = instance.display_name() {
             snapshot["displayName"] = name.into();
         }
@@ -355,6 +505,8 @@ impl Providers {
     fn slots(&self) -> Vec<Arc<Slot>> {
         let instances = config::instances(&(self.settings)());
         let mut slots = lock(&self.slots);
+        // Only the start of the server reads what was kept.
+        let starting = slots.is_empty();
         let mut next: Vec<Arc<Slot>> = instances
             .into_iter()
             .map(|instance| {
@@ -362,17 +514,24 @@ impl Providers {
                     return Arc::clone(kept);
                 }
                 let answers = self.answers(&instance);
+                let snapshot = match starting {
+                    true => self.at_start(&instance, &answers),
+                    false => self.unchecked(&instance, &answers),
+                };
                 Arc::new(Slot {
-                    snapshot: Mutex::new(self.unchecked(&instance, &answers)),
+                    snapshot: Mutex::new(snapshot),
                     instance,
                     answers,
                     checking: tokio::sync::Mutex::new(()),
                     checks: AtomicU64::new(0),
+                    timed: AtomicBool::new(false),
+                    recheck: AtomicBool::new(false),
                     usage: Mutex::default(),
                     reading: tokio::sync::Mutex::new(()),
                     readings: AtomicU64::new(0),
                     folders: Mutex::default(),
                     scans: Mutex::default(),
+                    rescanned: Mutex::default(),
                 })
             })
             .collect();
@@ -381,21 +540,68 @@ impl Providers {
         next
     }
 
-    /// The list as it is now.
+    /// The list as it is now, each version rated by the manifest of the moment
+    /// (`classifyCompatibility`).
     pub fn current(&self) -> Vec<Value> {
         let slots = self.slots();
         let updates = lock(&self.updates).clone();
         let shown = |slot: &Arc<Slot>| {
             let mut snapshot = slot.shown();
-            match updates.get(slot.instance.id.as_str()) {
-                Some(state) => {
-                    snapshot["updateState"] = state.clone();
-                    encoded(snapshot)
-                }
-                None => snapshot,
+            if let Some(state) = updates.get(slot.instance.id.as_str()) {
+                snapshot["updateState"] = state.clone();
             }
+            self.host.models.rate(&mut snapshot);
+            encoded(snapshot)
         };
         slots.iter().map(shown).collect()
+    }
+
+    /// `refreshCompatibility`: downloads the manifest beside a check, and
+    /// rates the list again when it is another one.
+    fn rate_again(&self) {
+        let Some(me) = self.me.upgrade() else { return };
+        tokio::spawn(async move {
+            let written = me.host.models.refresh().await.updated_at.clone();
+            if *lock(&me.rated) != written {
+                me.changed();
+            }
+        });
+    }
+
+    /// Why no session of `instance` is opened: the manifest rates its program
+    /// broken (`refuseBroken`).
+    pub async fn refusal(&self, instance: &str) -> Option<String> {
+        self.broken(instance)?;
+        // The last check may predate an update, so look again before refusing.
+        self.refresh(Some(instance)).await;
+        self.broken(instance)
+    }
+
+    fn broken(&self, instance: &str) -> Option<String> {
+        let list = self.current();
+        let snapshot = list.iter().find(|it| it["instanceId"] == instance)?;
+        let name = snapshot["displayName"].as_str();
+        compatibility::broken_detail(
+            name.or_else(|| snapshot["driver"].as_str())?,
+            snapshot["version"].as_str()?,
+            &snapshot["compatibilityAdvisory"],
+        )
+    }
+
+    /// The same list with where its limits come from.
+    pub fn usage(&self) -> Vec<Usage> {
+        let of = |slot: &Arc<Slot>| {
+            // Held over both, so that the readings are of the limits shown.
+            let usage = lock(&slot.usage);
+            let awaits = matches!(slot.answers, Answers::Status(_))
+                && slot.checks.load(Ordering::Acquire) == 0;
+            Usage {
+                snapshot: slot.shown(),
+                readings: usage.readings(slot.instance.driver()),
+                awaiting_first_check: awaits,
+            }
+        };
+        self.slots().iter().map(of).collect()
     }
 
     /// Tells the revision of the list each time it changes.
@@ -404,26 +610,46 @@ impl Providers {
     }
 
     fn changed(&self) {
+        *lock(&self.rated) = self.host.models.manifest().updated_at.clone();
         self.changes.send_modify(|revision| *revision += 1);
     }
 
-    async fn check(&self, slot: &Arc<Slot>) {
+    /// `defer`: see [`check_now`](Self::check_now).
+    async fn check(&self, slot: &Arc<Slot>, defer: bool) {
         let seen = slot.checks.load(Ordering::Acquire);
         let _checking = slot.checking.lock().await;
         // A check ran while this one waited: its answer serves both.
         if slot.checks.load(Ordering::Acquire) != seen {
             return;
         }
-        self.check_now(slot).await;
+        self.check_now(slot, defer).await;
     }
 
-    /// Asks the agent. The caller holds `slot.checking`.
-    async fn check_now(&self, slot: &Arc<Slot>) {
+    /// Asks the agent. The caller holds `slot.checking`. With `defer`, a
+    /// failure over a ready entry is not shown: it may well pass, and the
+    /// timer looks again soon.
+    async fn check_now(&self, slot: &Arc<Slot>, defer: bool) {
         let instance = &slot.instance;
         if let Answers::Status(status) = &slot.answers {
             let now = self.now();
             let reports = lock(&slot.usage).reports();
-            let checked = status.check(now).await;
+            let over_ready = defer && {
+                let shown = lock(&slot.snapshot);
+                shown["enabled"] == true && shown["status"] == "ready"
+            };
+            let checked = if over_ready {
+                status.check_deferring(now).await
+            } else {
+                status.check(now).await
+            };
+            if over_ready
+                && checked["status"] == "error"
+                && checked["auth"]["status"] != "unauthenticated"
+            {
+                // Not counted: who waits for a check gets one of their own.
+                slot.recheck.store(true, Ordering::Release);
+                return;
+            }
             let probed = limits_of(&checked);
             let checked = encoded(self.complete(instance, checked, now));
             let next = merge::snapshots(&lock(&slot.snapshot), checked);
@@ -464,9 +690,11 @@ impl Providers {
         } else {
             *lock(&slot.snapshot) = self.unchecked(instance, &slot.answers);
         }
+        self.keep(slot).await;
         slot.checks.fetch_add(1, Ordering::Release);
         self.changed();
         if matches!(slot.answers, Answers::Status(_)) {
+            self.rate_again();
             self.advise(slot);
         }
     }
@@ -496,7 +724,7 @@ impl Providers {
         let wanted = slots
             .iter()
             .filter(|slot| instance.is_none_or(|id| slot.instance.id.as_str() == id));
-        join_all(wanted.map(|slot| self.check(slot))).await;
+        join_all(wanted.map(|slot| self.check(slot, false))).await;
         if instance.is_none() {
             *lock(&self.probed) = written;
         }
@@ -514,6 +742,40 @@ impl Providers {
         self.host.models.force_refresh().await;
     }
 
+    /// `refreshModels`: an instance that learns its models in a session of its
+    /// own is asked again, then checked. `Ok(true)` when any was asked; `Err`
+    /// names the instance that could not and says why.
+    pub async fn refresh_models(&self, instance: Option<&str>) -> Result<bool, (String, String)> {
+        let mut asked = false;
+        for slot in self.slots() {
+            if instance.is_some_and(|instance| instance != slot.instance.id.as_str()) {
+                continue;
+            }
+            let usable = {
+                let shown = lock(&slot.snapshot);
+                shown["enabled"] == true && shown["installed"] == true
+            };
+            let Answers::Status(status) = &slot.answers else {
+                continue;
+            };
+            if !usable {
+                continue;
+            }
+            let Some(answer) = status.refresh_models().await else {
+                continue;
+            };
+            asked = true;
+            // What a failure found out is shown too. Not a check that runs
+            // already: it may have read what was known before.
+            {
+                let _checking = slot.checking.lock().await;
+                self.check_now(&slot, false).await;
+            }
+            answer.map_err(|why| (slot.instance.id.as_str().to_owned(), why))?;
+        }
+        Ok(asked)
+    }
+
     /// For somebody who looks at the model list (`refreshModelCatalog`): the
     /// manifest is downloaded if it is five minutes old, and when the models on
     /// show are of another one, everything is checked again.
@@ -527,7 +789,7 @@ impl Providers {
         // Not a check that runs already: it may have read the older one.
         join_all(slots.iter().map(|slot| async {
             let _checking = slot.checking.lock().await;
-            self.check_now(slot).await;
+            self.check_now(slot, false).await;
         }))
         .await;
         *lock(&self.probed) = written;
@@ -542,7 +804,7 @@ impl Providers {
             .find(|slot| slot.instance.id.as_str() == instance);
         if let Some(slot) = slot {
             let _checking = slot.checking.lock().await;
-            self.check_now(slot).await;
+            self.check_now(slot, false).await;
         }
     }
 
@@ -565,16 +827,37 @@ impl Providers {
         if let Some(slot) = slot
             && slot.instance.enabled()
         {
-            self.scan(slot, cwd, fresh).await;
+            let why = if fresh { Why::Fresh } else { Why::Asked };
+            self.scan(slot, cwd, why).await;
         }
         self.current()
     }
 
-    async fn scan(&self, slot: &Arc<Slot>, cwd: &str, fresh: bool) {
+    /// Reads `cwd` again for every instance that has read it or is reading it
+    /// (`rescanWorkspace`). Where that changes what one offers, its entry says
+    /// when, so that a client that kept the old answer asks again.
+    pub async fn rescan_workspace(&self, cwd: &str) {
+        for slot in self.slots() {
+            let read = lock(&slot.folders).offers(cwd).is_some();
+            let reading = lock(&slot.scans).contains_key(cwd);
+            if slot.instance.enabled() && (read || reading) {
+                self.scan(&slot, cwd, Why::Rescan).await;
+            }
+        }
+    }
+
+    async fn scan(&self, slot: &Arc<Slot>, cwd: &str, why: Why) {
         let Answers::Status(status) = &slot.answers else {
             return;
         };
+        let directory = match self.worktrees.get() {
+            Some(known) => known.scan_directory(cwd).await,
+            None => cwd.to_owned(),
+        };
+        let fallback = Some(directory.as_str()).filter(|directory| *directory != cwd);
         let scan = Arc::clone(lock(&slot.scans).entry(cwd.to_owned()).or_default());
+        // What clients saw before a running read, which may publish the change.
+        let held = lock(&slot.folders).offers(cwd);
         {
             let mut scans = match scan.try_lock() {
                 Ok(scans) => scans,
@@ -582,22 +865,27 @@ impl Providers {
                     let scans = scan.lock().await;
                     // The one that ran meanwhile serves this request too, if
                     // it came to an end.
-                    if !fresh && *scans > 0 {
+                    if why == Why::Asked && *scans > 0 {
                         return;
                     }
                     scans
                 }
             };
             let now = self.now();
-            if !fresh && lock(&slot.folders).is_current(cwd, now) {
+            if why == Why::Asked && lock(&slot.folders).is_current(cwd, fallback, now) {
                 return;
             }
-            if fresh {
-                self.check(slot).await;
+            if why == Why::Fresh {
+                self.check(slot, false).await;
             }
+            let held = held.or_else(|| lock(&slot.folders).offers(cwd));
             let machine = lock(&slot.snapshot).clone();
-            if let Some(found) = status.folder(cwd, &machine).await {
-                lock(&slot.folders).insert(cwd, found, now);
+            if let Some(found) = status.folder(&directory, &machine).await {
+                let mut folders = lock(&slot.folders);
+                folders.insert(cwd, fallback, found, now);
+                if why == Why::Rescan && folders.offers(cwd) != held {
+                    *lock(&slot.rescanned) = Some(crate::iso(now));
+                }
             }
             *scans += 1;
         }
@@ -606,7 +894,7 @@ impl Providers {
         self.changed();
     }
 
-    async fn read_limits(&self, slot: &Slot) {
+    async fn read_limits(&self, slot: &Slot, fresh: bool) {
         let readable = {
             let snapshot = lock(&slot.snapshot);
             snapshot["enabled"] == true
@@ -624,7 +912,11 @@ impl Providers {
         if slot.readings.load(Ordering::Acquire) != seen {
             return;
         }
-        let Some(mut limits) = status.limits(self.now()).await else {
+        let limits = match fresh {
+            true => status.limits(self.now()).await,
+            false => status.recent_limits(self.now()).await,
+        };
+        let Some(mut limits) = limits else {
             return;
         };
         let account = limits
@@ -643,17 +935,19 @@ impl Providers {
             }
             *snapshot = next;
         }
+        self.keep(slot).await;
         slot.readings.fetch_add(1, Ordering::Release);
         self.changed();
     }
 
     /// Reads the limits again (`refreshUsageLimits`), of one instance or of all.
-    pub async fn refresh_limits(&self, instance: Option<&str>) {
+    /// `fresh`: a person asked.
+    pub async fn refresh_limits(&self, instance: Option<&str>, fresh: bool) {
         let slots = self.slots();
         let wanted = slots
             .iter()
             .filter(|slot| instance.is_none_or(|id| slot.instance.id.as_str() == id));
-        join_all(wanted.map(|slot| self.read_limits(slot))).await;
+        join_all(wanted.map(|slot| self.read_limits(slot, fresh))).await;
     }
 
     /// Lays what a turn of `instance` reported over its limits.
@@ -688,8 +982,8 @@ impl Providers {
         self.changed();
     }
 
-    /// Checks every instance, then the ones the settings alter, and all of
-    /// them again from time to time while a client watches the list.
+    /// Checks every instance, then the ones the settings alter, and each again
+    /// from time to time while a client watches the list.
     pub async fn run(
         self: Arc<Self>,
         reader: Option<Arc<dyn SettingsReader>>,
@@ -705,24 +999,20 @@ impl Providers {
         checks.spawn(async move {
             providers.refresh(None).await;
         });
+        let every = watch::Sender::new(periodic::interval(&(self.settings)()));
+        let mut timers = JoinSet::new();
         loop {
-            let every = (self.settings)().provider_health_refresh_interval;
-            let every = Duration::from_millis(every.get().max(0.0) as u64);
+            self.time(&mut timers, &every);
             tokio::select! {
                 () = stop.cancelled() => break,
                 Some(()) = settings.next() => {
+                    let next = periodic::interval(&(self.settings)());
+                    every.send_if_modified(|every| std::mem::replace(every, next) != next);
                     let providers = Arc::clone(&self);
                     checks.spawn(async move { providers.settings_changed().await });
                 }
-                () = tokio::time::sleep(every), if !every.is_zero() => {
-                    if self.changes.receiver_count() > 0 {
-                        let providers = Arc::clone(&self);
-                        checks.spawn(async move {
-                            providers.refresh(None).await;
-                        });
-                    }
-                }
                 Some(_) = checks.join_next() => {}
+                Some(_) = timers.join_next() => {}
             }
         }
     }
@@ -736,7 +1026,7 @@ impl Providers {
         let fresh = slots
             .iter()
             .filter(|slot| slot.checks.load(Ordering::Acquire) == 0);
-        join_all(fresh.map(|slot| self.check(slot))).await;
+        join_all(fresh.map(|slot| self.check(slot, false))).await;
     }
 }
 
@@ -769,4 +1059,39 @@ fn order(
         })
         .then_with(|| collate::locale_compare(&name(a_snapshot), &name(b_snapshot)))
         .then_with(|| collate::locale_compare(a.id.as_str(), b.id.as_str()))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// `ProviderRegistry.test.ts`: "a $status update result is retired".
+    #[test]
+    fn an_update_that_failed_is_forgotten_once_the_program_is_current() {
+        let providers = Providers::new(
+            crate::Host::current("/nowhere".into()),
+            Arc::new(|| Arc::new(crate::config::default_settings())),
+            Arc::new(|| talia_kernel::DriverList(Vec::new())),
+            || Arc::new(talia_prims::ManualClock::at(0)) as Arc<dyn Clock>,
+        );
+        let shown = || {
+            let list = providers.current();
+            let claude = list.iter().find(|one| one["instanceId"] == "claudeAgent");
+            claude.expect("listed")["updateState"]["status"].clone()
+        };
+        for (status, advisory, kept) in [
+            ("unchanged", "current", false),
+            ("failed", "current", false),
+            ("unchanged", "behind_latest", true),
+            ("running", "current", true),
+        ] {
+            let state = json!({"status": status, "startedAt": null, "finishedAt": null,
+                "message": null, "output": null});
+            providers.show_update(&["claudeAgent".to_owned()], Some(&state));
+            providers.retire_update("claudeAgent", &json!({"status": advisory}));
+            assert_eq!(shown() == status, kept, "{status} {advisory}");
+        }
+    }
 }

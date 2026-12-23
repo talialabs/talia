@@ -171,7 +171,8 @@ impl Reads for Stored {
                 && asked.is_some_and(|asked| {
                     asked.len() == names.len() && names.iter().all(|n| asked.contains(&json!(n)))
                 })
-                && read["args"].get(2).unwrap_or(&json!({})) == &filter
+                // A read without a filter is recorded with none, or with `null`.
+                && read["args"].get(2).filter(|a| !a.is_null()).unwrap_or(&json!({})) == &filter
         });
         let mut found = match recorded {
             Some(read) => read["result"].clone(),

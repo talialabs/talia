@@ -3,12 +3,13 @@
 use std::convert::Infallible;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_claude_cli::Query;
 use talia_claude_cli::transcripts::TranscriptState;
-use talia_claude_events::{TurnError, Unmatched};
+use talia_claude_events::{SubagentEnd, TurnError, Unmatched};
 use talia_kernel::cause;
 use talia_model::*;
 use talia_prims::js;
@@ -18,6 +19,9 @@ use tokio_util::sync::CancellationToken;
 use super::open::turn_error;
 use super::{Shared, native_id, record};
 use crate::adapter::{DRIVER, driver, protocol};
+
+/// How long the CLI has to say how a subagent it was told to stop ended.
+const STOP_CONFIRMED: Duration = Duration::from_secs(2);
 
 pub(super) struct ClaudeSession(Arc<Shared>);
 
@@ -64,17 +68,19 @@ impl Shared {
     async fn resume(&self, input: &ResumeThread) -> Result<ProviderThread, AdapterError> {
         let mut thread = input.provider_thread.clone();
         if let Some(native) = native_id(&thread) {
-            let (live, missing) = {
-                let state = self.lock();
-                let live = state
-                    .live
-                    .as_ref()
-                    .is_some_and(|live| live.native == native);
-                (live, state.missing.contains(native))
-            };
+            let live = self
+                .lock()
+                .live
+                .as_ref()
+                .is_some_and(|it| it.native == native);
             // A live CLI has the conversation even before it is written down.
             if !live {
-                if missing {
+                let lost = &self.adapter.missing;
+                if lost
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .contains(native)
+                {
                     return Err(protocol(format!(
                         "Claude Code has no conversation {native} to resume."
                     )));
@@ -108,6 +114,8 @@ impl Shared {
     /// `interruptTurn`.
     async fn interrupt(self: &Arc<Self>, input: &InterruptTurn) -> Result<bool, AdapterError> {
         let native = native_id(&input.provider_thread);
+        // The CLI that a Stop between turns closes.
+        let mut idle_process = None;
         let (process, native) = {
             let mut state = self.lock();
             let native = native.map(|native| state.events.native_thread_id(native).to_owned());
@@ -122,6 +130,7 @@ impl Shared {
                     self.update(|state, now| state.events.abandon_background(&native, now));
                     return Ok(true);
                 }
+                idle_process = live.map(|live| live.process);
                 (None, Some(native))
             } else if let Some(live) = &state.live {
                 let process = live.process;
@@ -151,8 +160,16 @@ impl Shared {
             // Nothing runs; the next turn gets a new CLI.
             None => {
                 self.close_live().await;
+                // A turn that started meanwhile runs on another CLI, whose
+                // background work goes on.
                 if let Some(native) = native {
-                    self.update(|state, now| state.events.abandon_background(&native, now));
+                    self.update(|state, now| {
+                        let live = state.live.as_ref();
+                        match live.is_none_or(|live| Some(live.process) == idle_process) {
+                            true => state.events.abandon_background(&native, now),
+                            false => Default::default(),
+                        }
+                    });
                 }
                 Ok(true)
             }
@@ -227,6 +244,10 @@ impl SessionRuntime for ClaudeSession {
         session
     }
 
+    fn model_context_window(&self, selection: &ModelSelection) -> Option<u64> {
+        self.0.lock().events.context_window(selection)
+    }
+
     fn features(&self) -> SessionFeatures {
         SessionFeatures {
             resume_turn: true,
@@ -237,6 +258,7 @@ impl SessionRuntime for ClaudeSession {
             await_background_tasks: true,
             background_tasks_end_with_process: true,
             stop_task: true,
+            stop_subagent: true,
             ..SessionFeatures::default()
         }
     }
@@ -265,6 +287,62 @@ impl SessionRuntime for ClaudeSession {
             .events
             .workflow_stop_answered(&task, stopped.is_ok());
         stopped.map_err(|error| protocol(error.to_string()))
+    }
+
+    /// Tells the CLI to stop one subagent and waits for its word on how that
+    /// ended (`stopSubagent`). `None` when it was taken up again meanwhile.
+    async fn stop_subagent(
+        &self,
+        input: StopSubagent,
+    ) -> Result<Option<SubagentOutcome>, AdapterError> {
+        let task = input.native_task_id;
+        let unknown =
+            || protocol("Claude subagent has no known owning task to confirm its outcome.");
+        let app_thread = input.provider_thread.app_thread_id.ok_or_else(unknown)?;
+        let outcome = |end: SubagentEnd| SubagentOutcome {
+            status: end.status,
+            completed_at: end.completed_at,
+            result: end.result,
+        };
+        let mut moved = self.0.moved.subscribe();
+        let (started_at, query) = {
+            let state = self.0.lock();
+            let found = state.events.subagent_to_stop(&app_thread, &task);
+            let found = found.ok_or_else(unknown)?;
+            // A Stop that was asked before the subagent was taken up again is
+            // not for what it does now.
+            if input
+                .requested_at
+                .is_some_and(|asked| found.started_at > Some(asked))
+            {
+                return Ok(None);
+            }
+            if let Some(end) = found.end {
+                return Ok(Some(outcome(end)));
+            }
+            let query = found.process.and_then(|process| state.query_of(process));
+            (found.started_at, query)
+        };
+        let query = query.ok_or_else(|| {
+            protocol("Claude subagent has no live owning query with task stopping support.")
+        })?;
+        let confirmed = async {
+            query.stop_task(&task).await.ok()?;
+            loop {
+                let found = self.0.lock().events.subagent_to_stop(&app_thread, &task)?;
+                if let Some(end) = found.end {
+                    return Some((found.started_at, end));
+                }
+                moved.changed().await.ok()?;
+            }
+        };
+        let clock = &self.0.adapter.host.env.clock;
+        let confirmed = talia_prims::clock::timeout(&**clock, STOP_CONFIRMED, confirmed).await;
+        let Some((started, end)) = confirmed.flatten() else {
+            let why = "Claude subagent Stop was not confirmed by a native outcome.";
+            return Err(protocol(why));
+        };
+        Ok((started == started_at).then(|| outcome(end)))
     }
 
     async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {
@@ -422,6 +500,39 @@ impl SessionRuntime for ClaudeSession {
             Some(Unmatched::NeverListed) => UnmatchedTasks::NeverListed,
             None => UnmatchedTasks::Unknown,
         }))
+    }
+
+    fn prepares_compaction(&self) -> bool {
+        true
+    }
+
+    fn compaction_requires_unpinned_head(&self) -> bool {
+        true
+    }
+
+    async fn compaction_threshold(&self, native_thread_id: &str) -> Option<u64> {
+        self.0.compaction_threshold(native_thread_id)
+    }
+
+    async fn prepare_compaction(
+        &self,
+        thread: &ProviderThread,
+        selection: &ModelSelection,
+    ) -> Result<Option<PreparedCompaction>, AdapterError> {
+        self.0.prepare_compaction(thread, selection).await
+    }
+
+    async fn apply_prepared_compaction(
+        &self,
+        thread: &ProviderThread,
+        prepared: &PreparedCompaction,
+        _selection: &ModelSelection,
+    ) -> Result<Option<ProviderThread>, AdapterError> {
+        self.0.apply_prepared_compaction(thread, prepared).await
+    }
+
+    async fn discard_prepared_compaction(&self, prepared: &PreparedCompaction) {
+        self.0.discard_prepared_compaction(prepared).await;
     }
 
     async fn compact_thread(&self, mut input: StartTurn) -> Result<(), AdapterError> {

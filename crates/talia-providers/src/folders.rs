@@ -19,9 +19,21 @@ impl Folders {
         self.0.iter().find(|folder| folder["cwd"] == cwd)
     }
 
-    /// Whether the folder was scanned to the end and not long ago.
-    pub fn is_current(&self, cwd: &str, now: i64) -> bool {
-        self.find(cwd).is_some_and(|folder| {
+    /// What the last read of a folder found that it offers.
+    pub fn offers(&self, cwd: &str) -> Option<Value> {
+        let folder = self.find(cwd)?;
+        let of = |key: &str| folder[key].clone();
+        Some(json!([of("skills"), of("models"), of("slashCommands")]))
+    }
+
+    /// Whether the folder was scanned to the end and not long ago. `fallback`
+    /// is what is scanned in its place while it is gone.
+    pub fn is_current(&self, cwd: &str, fallback: Option<&str>, now: i64) -> bool {
+        // A folder that is back is scanned at once.
+        let scanned = self.find(cwd).filter(|folder| {
+            folder["fallbackCwd"].is_null() || folder["fallbackCwd"].as_str() == fallback
+        });
+        scanned.is_some_and(|folder| {
             let checked = folder["checkedAt"]
                 .as_str()
                 .and_then(|at| DateTimeUtc::parse(at).ok());
@@ -43,13 +55,16 @@ impl Folders {
     }
 
     /// `upsertProviderWorkspaceSnapshot`. `started` is when the scan began.
-    pub fn insert(&mut self, cwd: &str, scan: FolderCatalog, started: i64) {
-        let known = self
+    pub fn insert(&mut self, cwd: &str, fallback: Option<&str>, scan: FolderCatalog, started: i64) {
+        // A scan of another directory has nothing a pending one may keep.
+        let previous = self
             .find(cwd)
+            .filter(|folder| folder["fallbackCwd"].as_str() == fallback);
+        let known = previous
             .filter(|_| scan.pending)
             .map(|folder| folder["slashCommands"].clone());
         let models = if scan.models_pending {
-            let known = self.find(cwd).map(|folder| folder["models"].clone());
+            let known = previous.map(|folder| folder["models"].clone());
             known.filter(|models| !models.is_null())
         } else {
             scan.models
@@ -60,6 +75,9 @@ impl Folders {
             "slashCommands": known.unwrap_or(scan.slash_commands),
             "skills": scan.skills,
         });
+        if let Some(fallback) = fallback {
+            folder["fallbackCwd"] = fallback.into();
+        }
         if scan.pending {
             folder["slashCommandsPending"] = true.into();
         }

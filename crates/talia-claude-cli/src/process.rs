@@ -6,9 +6,11 @@
 //! process goes away it terminates the group. Tools the CLI started in the
 //! background therefore never outlive the query.
 
+use std::future::Future;
 use std::io;
 use std::os::fd::OwnedFd;
 use std::os::unix::process::ExitStatusExt;
+use std::pin::Pin;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -259,8 +261,9 @@ async fn read_stderr(
     let _ = done.send(true);
 }
 
-/// Kills every process whose environment carries the marker.
-fn kill_marked(marker: &str) {
+/// Kills every process whose environment carries the marker. It reads `/proc`,
+/// so it blocks.
+pub fn kill_marked(marker: &str) {
     let wanted = format!("{PROCESS_MARKER}={marker}").into_bytes();
     let Ok(entries) = std::fs::read_dir("/proc") else {
         return;
@@ -326,6 +329,14 @@ impl ProcessControl for Running {
                 code: None,
                 signal: None,
             })
+    }
+
+    fn gone(&self) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        let mut exit = self.exit.clone();
+        Box::pin(async move {
+            // An error means that whoever waits for the CLI is gone too.
+            let _ = exit.wait_for(Option::is_some).await;
+        })
     }
 
     async fn stderr_tail(&self) -> String {

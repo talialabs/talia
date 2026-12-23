@@ -109,6 +109,7 @@ impl Server {
             discovery: format!("{}/discovery", self.origin),
             resource: "https://api.test/v1".to_owned(),
             strict: false,
+            stand_in: false,
         }
     }
 

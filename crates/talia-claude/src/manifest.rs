@@ -1,6 +1,6 @@
 //! Upstream's model manifest (`provider/ModelManifest.ts`,
-//! `providerCompatibility.ts`, `ClaudeModelManifest.ts`): the shape it takes,
-//! and the Claude models it lists. One that does not read in every part is
+//! `ClaudeModelManifest.ts`): the shape it takes, the Claude models it lists,
+//! what it says of the other drivers' models and how it rates versions. One that does not read in every part is
 //! refused whole, so that a strange answer changes nothing.
 
 use std::cmp::Ordering;
@@ -8,16 +8,15 @@ use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use indexmap::IndexMap;
-use regex::Regex;
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 use talia_claude_cli::executable::compare_versions;
-use talia_contracts::{
-    ModelCapabilities, ServerProviderCompatibilityStatus, TrimmedNonEmptyString,
-};
+use talia_contracts::{ModelCapabilities, TrimmedNonEmptyString};
 use talia_prims::DateTimeUtc;
 
 use crate::catalog::{Listed, Runtime};
+use crate::compatibility::Policy;
+use crate::provider_catalog::{DriverModels, Entry};
 
 /// The manifest this build ships, a copy of upstream's.
 pub(crate) const BUNDLED: &str = include_str!("../data/model-manifest.json");
@@ -31,10 +30,13 @@ pub struct Manifest {
     /// Claude's models. `None` when it says nothing about them, and the
     /// bundled ones stand.
     pub claude: Option<Vec<Listed>>,
+    pub(crate) policies: Vec<Policy>,
+    /// The other drivers' models.
+    pub(crate) drivers: HashMap<String, DriverModels>,
 }
 
 /// Upstream's `Schema.optional` takes a missing key, but no `null`.
-fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+pub(crate) fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     deserializer: D,
 ) -> Result<Option<T>, D::Error> {
     T::deserialize(deserializer).map(Some)
@@ -102,55 +104,6 @@ struct Model {
 enum Status {
     Current,
     Legacy,
-}
-
-/// `ProviderCompatibilityPolicy`, as far as its shape goes.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Policy {
-    #[allow(dead_code)]
-    driver: TrimmedNonEmptyString,
-    t3_code_range: TrimmedNonEmptyString,
-    #[serde(default, deserialize_with = "present")]
-    #[allow(dead_code)]
-    version_pattern: Option<TrimmedNonEmptyString>,
-    #[serde(default, deserialize_with = "present")]
-    recommended_range: Option<TrimmedNonEmptyString>,
-    #[serde(default, deserialize_with = "present")]
-    recommended_version: Option<TrimmedNonEmptyString>,
-    ranges: Vec<PolicyRange>,
-}
-
-#[derive(Deserialize)]
-struct PolicyRange {
-    range: TrimmedNonEmptyString,
-    #[allow(dead_code)]
-    status: ServerProviderCompatibilityStatus,
-}
-
-impl Policy {
-    fn reads(&self) -> bool {
-        static BOUND: LazyLock<Option<Regex>> =
-            LazyLock::new(|| Regex::new(r"^(?:\^|>=|>|<=|<|=)?v?[0-9]+(?:\.[0-9]+){0,2}$").ok());
-        static STABLE: LazyLock<Option<Regex>> =
-            LazyLock::new(|| Regex::new(r"^[0-9]+\.[0-9]+\.[0-9]+$").ok());
-        let range = |range: &TrimmedNonEmptyString| {
-            BOUND.as_ref().is_some_and(|bound| {
-                range.as_str().split("||").all(|group| {
-                    let mut bounds = group.split_whitespace().peekable();
-                    bounds.peek().is_some() && bounds.all(|one| bound.is_match(one))
-                })
-            })
-        };
-        range(&self.t3_code_range)
-            && self.recommended_range.as_ref().is_none_or(range)
-            && self.ranges.iter().all(|entry| range(&entry.range))
-            && self.recommended_version.as_ref().is_none_or(|version| {
-                STABLE
-                    .as_ref()
-                    .is_some_and(|stable| stable.is_match(version.as_str()))
-            })
-    }
 }
 
 #[derive(Default, Deserialize)]
@@ -409,16 +362,32 @@ fn claude(provider: &Provider) -> Option<Vec<Listed>> {
         .collect()
 }
 
+fn models_of(provider: &Provider) -> DriverModels {
+    let text = |value: &TrimmedNonEmptyString| value.as_str().to_owned();
+    let models = provider.models.iter().map(|model| Entry {
+        slug: text(&model.slug),
+        name: text(&model.name),
+        legacy: model.status == Status::Legacy,
+        released_at: model.released_at.clone(),
+        adapter: model.adapter.clone().unwrap_or(Value::Null),
+    });
+    let chat = provider.defaults.as_ref().and_then(|d| d.chat.as_ref());
+    DriverModels {
+        models: models.collect(),
+        default_chat: chat.map(text),
+    }
+}
+
 /// Reads a manifest, or nothing of it.
 #[must_use]
 pub fn decode(value: &Value) -> Option<Manifest> {
     let envelope = value
         .is_object()
         .then(|| Envelope::deserialize(value).ok())??;
-    let policies = envelope.compatibility.iter().flatten();
+    let policies = envelope.compatibility.unwrap_or_default();
     let providers = envelope.providers.unwrap_or_default();
     if envelope.version != 1.0
-        || !policies.into_iter().all(Policy::reads)
+        || !policies.iter().all(Policy::reads)
         || !providers.values().all(refers_to_what_it_has)
     {
         return None;
@@ -427,6 +396,11 @@ pub fn decode(value: &Value) -> Option<Manifest> {
         Some(provider) => Some(claude(provider)?),
         None => None,
     };
+    let drivers = providers
+        .iter()
+        .filter(|(driver, _)| *driver != "claudeAgent")
+        .map(|(driver, provider)| (driver.clone(), models_of(provider)))
+        .collect();
     let updated_at_ms = envelope
         .updated_at
         .as_deref()
@@ -436,6 +410,8 @@ pub fn decode(value: &Value) -> Option<Manifest> {
         updated_at_ms,
         updated_at: envelope.updated_at,
         claude,
+        policies,
+        drivers,
     })
 }
 

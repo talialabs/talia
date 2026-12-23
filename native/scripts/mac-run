@@ -1,0 +1,202 @@
+#!/usr/bin/env bash
+# GitHub's Mac shows the app (.github/workflows/native.yml): the packaged talia.app with a talia server
+# that holds the invented data of native/looks. Fails when the app does not start, ends by itself or
+# never connects. Into <folder> go pictures of its window and of the screen (light and dark, a thread
+# open and the new-thread page), every scene drawn without a window, and the logs.
+#   native/scripts/mac-run <talia.app> <talia server program> <folder>
+#
+# It changes the machine's appearance setting: not for a Mac somebody works on (that is mac-trial).
+set -uo pipefail
+[ "$(uname)" = Darwin ] || { echo "this is for a Mac"; exit 2; }
+[ "${CI:-}" = true ] || { echo "only on a build machine: it changes the appearance of the whole system"; exit 2; }
+app=$(cd "$1" && pwd) || exit 2
+server=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
+mkdir -p "$3" && out=$(cd "$3" && pwd) || exit 2
+here=$(cd "$(dirname "$0")/.." && pwd)
+program=$app/Contents/MacOS/talia-native
+dir=$(cd "$(mktemp -d)" && pwd -P) || exit 2
+world=
+failed=0
+
+error() { echo "::error::$*"; echo "FAILED  $*" >> "$out/summary.txt"; failed=1; }
+warn() { echo "::warning::$*"; echo "warning $*" >> "$out/summary.txt"; }
+note() { echo "$*" | tee -a "$out/summary.txt"; }
+
+stop() {
+  pkill -f "$program" 2>/dev/null
+  exec 9>&-
+  # Its input may never end: any process started here can still hold the pipe open. So it is told to
+  # stop, and nothing waits for it without an end.
+  if [ -n "$world" ]; then
+    kill "$world" 2>/dev/null
+    for _ in $(seq 60); do kill -0 "$world" 2>/dev/null || break; sleep 0.5; done
+    kill -9 "$world" 2>/dev/null
+  fi
+  rm -rf "$dir"
+}
+trap stop EXIT
+
+{
+  sw_vers; sysctl -n hw.model hw.memsize machdep.cpu.brand_string
+  system_profiler SPDisplaysDataType | grep -E 'Resolution|UI Looks|Retina|Depth|Main Display|Chipset'
+} > "$out/machine.txt" 2>&1
+cat "$out/machine.txt"
+
+# Every scene, without a window and without a server.
+mkdir -p "$out/scenes" "$dir/scenes"
+for scene in $(HOME=$dir/scenes "$program" --list-scenes | awk '{print $1}'); do
+  [ "$scene" = live ] && continue
+  HOME=$dir/scenes "$program" --snap "$out/scenes/$scene.png" --scene "$scene" --settle --size 1360x860 --scale 2 \
+    > /dev/null 2>> "$out/scenes.log" || error "the scene $scene was not drawn"
+done
+note "$(find "$out/scenes" -name '*.png' | wc -l | tr -d ' ') scenes drawn"
+
+# The server. It runs until its input ends; its HOME is a temporary folder of its own.
+mkdir -p "$dir/web"
+echo '<!doctype html><title>talia</title>' > "$dir/web/index.html"
+mkfifo "$dir/hold"
+node "$here/looks/serve.mjs" "$server" "$dir/web" "$dir/session.json" < "$dir/hold" > "$dir/world" 2> "$out/server.log" &
+world=$!
+exec 9> "$dir/hold"
+for _ in $(seq 300); do [ -s "$dir/world" ] && break; kill -0 "$world" 2>/dev/null || break; sleep 1; done
+if [ ! -s "$dir/world" ]; then
+  cat "$out/server.log"
+  error "the server with the invented data did not start"
+  exit 1
+fi
+
+# The windows of a process. A name of a window would need a permission, its number does not.
+cat > "$dir/windows.swift" <<'SWIFT'
+import CoreGraphics
+let pid = Int(CommandLine.arguments[1])!
+let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+for window in windows ?? [] where window["kCGWindowOwnerPID"] as? Int == pid && window["kCGWindowLayer"] as? Int == 0 {
+  let bounds = window["kCGWindowBounds"] as? [String: Any] ?? [:]
+  print(window["kCGWindowNumber"] as? Int ?? 0, bounds["X"] ?? "?", bounds["Y"] ?? "?", bounds["Width"] ?? "?", bounds["Height"] ?? "?")
+}
+SWIFT
+swiftc -o "$dir/windows" "$dir/windows.swift" 2> "$out/capture.log" || warn "the window list was not built: $(head -3 "$out/capture.log")"
+
+# Waits until the app has said `$2`, or has ended. Its output is in $1.
+said() {
+  for _ in $(seq 120); do
+    grep -qF "$2" "$1" 2>/dev/null && return 0
+    kill -0 "$pid" 2>/dev/null || return 1
+    sleep 0.5
+  done
+  return 1
+}
+
+picture() { # picture <name>
+  local window
+  window=$("$dir/windows" "$pid" 2>> "$out/capture.log" | head -1)
+  echo "$1: window (number x y width height) ${window:-none}" >> "$out/capture.log"
+  if [ -z "$window" ]; then
+    error "$1: the app has no window on the screen"
+  elif ! screencapture -x -o -l "${window%% *}" "$out/$1-window.png" 2>> "$out/capture.log"; then
+    warn "$1: the window could not be captured: $(tail -1 "$out/capture.log")"
+  fi
+  screencapture -x "$out/$1-screen.png" 2>> "$out/capture.log" || warn "$1: the screen could not be captured: $(tail -1 "$out/capture.log")"
+}
+
+# The mean brightness of a picture, 0 (black) to 255.
+brightness() {
+  sips -s format bmp "$1" --out "$dir/brightness.bmp" > /dev/null 2>&1 || return 1
+  python3 - "$dir/brightness.bmp" <<'PY'
+import sys
+
+data = open(sys.argv[1], "rb").read()
+start = int.from_bytes(data[10:14], "little")
+size = int.from_bytes(data[28:30], "little") // 8
+# Every 101st point is enough.
+values = [sum(data[at : at + 3]) // 3 for at in range(start, len(data) - 3, size * 101)]
+print(sum(values) // len(values))
+PY
+}
+
+# Switches the whole system, and says nothing when it could not: the pictures are what is checked.
+appearance() { # appearance <Light|Dark>
+  local dark=false
+  if [ "$1" = Dark ]; then
+    dark=true
+    defaults write -g AppleInterfaceStyle Dark
+  else
+    defaults delete -g AppleInterfaceStyle 2>/dev/null
+  fi
+  # The setting alone does not reach a session that is running.
+  # A question about permission that nobody can answer must not hold up the run.
+  osascript -e "with timeout of 20 seconds" \
+    -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $dark" \
+    -e "end timeout" 2>> "$out/capture.log"
+  sleep 2
+}
+
+# Whether the window's picture has the look that was asked for.
+looks() { # looks <name> <Light|Dark>
+  local light
+  [ -s "$out/$1-window.png" ] || return 0
+  if ! light=$(brightness "$out/$1-window.png"); then
+    error "$1: the picture's brightness could not be read"
+  elif [ "$2" = Dark ] && [ "$light" -ge 100 ]; then
+    error "$1: the dark picture is not dark (brightness $light of 255)"
+  elif [ "$2" = Light ] && [ "$light" -le 155 ]; then
+    error "$1: the light picture is not light (brightness $light of 255)"
+  else
+    note "        $1: brightness $light of 255"
+  fi
+}
+
+# look <name> <Light|Dark> <thread|new-thread>: starts the packaged app as a double click does.
+look() {
+  local name=$1 home=$dir/$1 log=$out/$1.log want before after
+  mkdir -p "$home/Library/Application Support/talia desktop"
+  cp "$dir/session.json" "$home/Library/Application Support/talia desktop/session.json"
+  appearance "$2"
+  : > "$log"
+  if ! open -n "$app" --env "HOME=$home" --env "TALIA_APP_TRIAL=$3" --env TALIA_MEASURE=1 --stdout "$dir/$name.out" --stderr "$log"; then
+    error "$name: the app could not be opened"
+    return
+  fi
+  pid=
+  for _ in $(seq 40); do pid=$(pgrep -n -f "$program") && break; sleep 0.25; done
+  if [ -z "$pid" ]; then
+    cat "$log"
+    error "$name: the app did not start, or ended at once"
+    return
+  fi
+  want="a thread is open"
+  [ "$3" = new-thread ] && want="on the new-thread page"
+  if ! said "$log" "talia: connected" || ! said "$log" "talia: $want"; then
+    picture "$name"
+    if kill -0 "$pid" 2>/dev/null; then error "$name: the app never connected (waited for: $want)"
+    else error "$name: the app ended by itself before: $want"; fi
+    cat "$log"
+  else
+    note "ok      $name: connected"
+    sleep 6
+    picture "$name"
+    looks "$name" "$2"
+    # At rest it must go on running, and draw nothing.
+    before=$(ps -o time= -p "$pid" 2>/dev/null); sleep 20; after=$(ps -o time= -p "$pid" 2>/dev/null)
+    if kill -0 "$pid" 2>/dev/null; then
+      note "        $name: resident $(ps -o rss= -p "$pid" | awk '{print int($1 / 1024)}') MB, processor time $before, 20 s later $after"
+    else
+      cat "$log"
+      error "$name: the app ended by itself"
+    fi
+  fi
+  kill "$pid" 2>/dev/null
+  for _ in $(seq 40); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
+  kill -9 "$pid" 2>/dev/null
+}
+
+look thread-light Light thread
+look thread-dark Dark thread
+look new-thread-light Light new-thread
+look new-thread-dark Dark new-thread
+appearance Light
+
+# What macOS wrote down if the app crashed.
+find "$HOME/Library/Logs/DiagnosticReports" -name 'talia-native*' -exec cp {} "$out/" \; 2>/dev/null
+cat "$out/summary.txt"
+exit $failed

@@ -45,18 +45,12 @@ fn mode(access: Access) -> &'static str {
 }
 
 impl Field {
-    /// What to send along: only what differs from what the thread has.
-    pub(crate) fn changes(
-        &mut self,
-        row: Option<&ThreadRow>,
-    ) -> (Option<serde_json::Value>, Option<&'static str>) {
-        let Some(row) = row else {
-            return (None, None);
-        };
+    /// The model to send along, when another one than the thread's was chosen.
+    fn changes(&mut self, row: Option<&ThreadRow>) -> Option<serde_json::Value> {
+        let row = row?;
         let chosen = self.chosen.remove(&row.id).unwrap_or_default();
         let model = chosen.model.filter(|model| *model != row.selection);
-        let access = chosen.access.filter(|access| *access != mode(row.access));
-        (model.as_ref().map(catalog::selection), access)
+        model.as_ref().map(catalog::selection)
     }
 
     /// Drops what was chosen for a thread that has it by now.
@@ -185,9 +179,35 @@ impl Main {
     /// The access mode of the next message.
     #[must_use]
     pub fn access(&self) -> Option<&'static str> {
-        let row = self.thread_row()?;
-        let chosen = self.field.chosen.get(&row.id).and_then(|one| one.access);
-        Some(chosen.unwrap_or(mode(row.access)))
+        self.thread_row().map(|row| self.access_of(row))
+    }
+
+    /// The chosen mode, or the thread's; the nearest the chosen model's provider takes when it
+    /// does not take that one (`resolveCompatibleRuntimeMode`).
+    fn access_of(&self, row: &ThreadRow) -> &'static str {
+        let chosen = self.field.chosen.get(&row.id);
+        let wanted = chosen.and_then(|one| one.access);
+        let wanted = wanted.unwrap_or(mode(row.access));
+        let model = chosen.and_then(|one| one.model.as_ref());
+        let instance = &model.unwrap_or(&row.selection).instance_id;
+        match self.catalog().provider(instance) {
+            Some(provider) if !provider.modes.contains(&wanted) => {
+                provider.modes.first().copied().unwrap_or(wanted)
+            }
+            _ => wanted,
+        }
+    }
+
+    /// What goes along with a message: the model and the mode, where they differ from what the
+    /// thread has. What was chosen is taken with it.
+    pub(crate) fn take_changes(
+        &mut self,
+        row: Option<&ThreadRow>,
+    ) -> (Option<serde_json::Value>, Option<&'static str>) {
+        let access = row.map(|row| (self.access_of(row), mode(row.access)));
+        let model = self.field.changes(row);
+        let access = access.and_then(|(next, now)| (next != now).then_some(next));
+        (model, access)
     }
 
     pub(crate) fn change_model(&mut self, change: impl FnOnce(&mut ModelSelection)) {
@@ -201,11 +221,14 @@ impl Main {
         self.close_menu();
     }
 
-    pub fn choose_model(&mut self, slug: &str) {
+    /// Takes a model, of this thread's provider or of another: the server then hands the thread
+    /// over with the next message.
+    pub fn choose_model(&mut self, instance: &str, slug: &str) {
         self.change_model(|model| {
-            if model.model != slug {
+            if model.instance_id != instance || model.model != slug {
                 // Another model has other options.
                 model.options.clear();
+                model.instance_id = instance.to_owned();
                 model.model = slug.to_owned();
             }
         });

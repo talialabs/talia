@@ -63,7 +63,7 @@ pub fn limits(app: &mut App, dark: bool, session: u8) {
     if let Some(main) = app.main_mut() {
         main.set_config(&config(session));
         // The thread's model is one the configuration has.
-        main.choose_model("claude-opus-5-5");
+        main.choose_model("claudeAgent", "claude-opus-5-5");
     }
 }
 

@@ -541,10 +541,15 @@ impl Read<'_> {
             .bind(&result.environment_id)
             .push("AND json_extract(payload_json, '$.remoteChild.threadId') =")
             .bind(result.thread_id.as_str())
-            .push(
-                "AND json_extract(payload_json, '$.completionDelivery.sharedRemoteResult') IS NULL
-                AND completion_delivery_state IS NOT 'disposed'",
-            );
+            .push(match result.shared {
+                true => {
+                    "AND json_extract(payload_json, '$.completionDelivery.sharedRemoteResult') = 1"
+                }
+                false => {
+                    "AND json_extract(payload_json, '$.completionDelivery.sharedRemoteResult') IS NULL
+                    AND completion_delivery_state IS NOT 'disposed'"
+                }
+            });
         }
         if let Some(run_ids) = &filter.subagent_run_ids {
             sql.push("AND run_id IN").each(run_ids)?;
@@ -701,7 +706,15 @@ impl Read<'_> {
                 sql.push("AND provider_thread_id IN").each(threads)?;
             }
         }
-        sql.push(if filter.latest_provider_turn_only {
+        sql.push(if filter.latest_provider_turn_usage_only {
+            // The expression of the usage index, to the letter.
+            "AND json_extract(payload_json, '$.tokenUsage') IS NOT NULL
+            ORDER BY (CASE
+              WHEN lower(json_extract(payload_json, '$.tokenUsage.updatedAt')) = 'now' THEN NULL
+              ELSE julianday(json_extract(payload_json, '$.tokenUsage.updatedAt'))
+            END) DESC, provider_thread_id ASC, ordinal ASC
+            LIMIT 1"
+        } else if filter.latest_provider_turn_only {
             "ORDER BY ordinal DESC LIMIT 1"
         } else {
             "ORDER BY provider_thread_id ASC, ordinal ASC"
@@ -753,8 +766,16 @@ impl Read<'_> {
         if let Some(run_ids) = &filter.message_run_ids {
             sql.push("AND run_id IN").each(run_ids)?;
         }
-        sql.push("ORDER BY created_at ASC, message_id ASC");
-        sql.payloads(self.conn)
+        let Some(limit) = filter.recent_message_limit else {
+            sql.push("ORDER BY created_at ASC, message_id ASC");
+            return sql.payloads(self.conn);
+        };
+        sql.push(&format!(
+            "ORDER BY created_at DESC, message_id DESC LIMIT {limit}"
+        ));
+        let mut newest: Vec<Message> = sql.payloads(self.conn)?;
+        newest.reverse();
+        Ok(newest)
     }
 
     fn checkpoints(&self) -> Result<Vec<Checkpoint>, Failure> {

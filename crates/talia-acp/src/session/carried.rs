@@ -1,0 +1,115 @@
+//! Subagents that work on after the turn that started them
+//! (`carryoverSubagents`), and the ends an agent tells of by itself
+//! (`finishSubagent`).
+
+use talia_model::*;
+use talia_provider::AdapterEvent;
+
+use super::State;
+use super::emit::Emit;
+use super::turn::{Ending, Turn};
+use crate::flavor::{SubagentEnd, SubagentStatus};
+use crate::update::Update;
+
+impl State {
+    /// What a finished turn does with the subagents that still work. Where the
+    /// agent's subagents outlive the turns, a completed one leaves them running
+    /// and keeps them; any other end is theirs too.
+    pub(super) fn finish_subagents(
+        &mut self,
+        emit: &mut Emit<'_>,
+        turn: &mut Turn,
+        ending: Ending,
+    ) {
+        if ending == Ending::Completed && turn.subagents_outlive {
+            self.carried.extend(turn.working_subagents(emit));
+            return;
+        }
+        turn.settle_subagents(emit, ending);
+        if ending != Ending::Completed {
+            let status = match ending {
+                Ending::Interrupted => SubagentStatus::Interrupted,
+                Ending::Cancelled => SubagentStatus::Cancelled,
+                Ending::Completed | Ending::Failed => SubagentStatus::Failed,
+            };
+            self.close_carried(emit, status);
+        }
+    }
+
+    fn close_carried(&mut self, emit: &mut Emit<'_>, status: SubagentStatus) {
+        for mut subagent in std::mem::take(&mut self.carried) {
+            subagent.over(emit, status, None);
+        }
+    }
+
+    /// The process is gone, and what it ran with it.
+    pub(super) fn end_carried(&mut self, out: &mut Vec<AdapterEvent>, now: Timestamp) {
+        let names = self.names.clone();
+        let mut emit = Emit {
+            names: &names,
+            now,
+            out,
+        };
+        self.close_carried(&mut emit, SubagentStatus::Interrupted);
+    }
+
+    /// The agent says that a subagent is over.
+    pub(super) fn subagent_over(
+        &mut self,
+        end: SubagentEnd,
+        out: &mut Vec<AdapterEvent>,
+        now: Timestamp,
+    ) {
+        let names = self.names.clone();
+        let mut emit = Emit {
+            names: &names,
+            now,
+            out,
+        };
+        let child = end.session.as_str();
+        if let Some(turn) = self.turn.as_mut()
+            && turn.has_subagent_session(child)
+        {
+            turn.end_subagent(&mut emit, child, end.status, end.result);
+            return;
+        }
+        let known = self
+            .carried
+            .iter()
+            .position(|it| it.session() == Some(child));
+        if let Some(at) = known {
+            self.carried
+                .remove(at)
+                .over(&mut emit, end.status, end.result);
+        }
+    }
+
+    /// Updates of the session of a kept subagent. They are read while a turn
+    /// runs, as upstream does.
+    pub(super) fn carried_update(
+        &mut self,
+        session: &str,
+        updates: Vec<Update>,
+        out: &mut Vec<AdapterEvent>,
+        now: Timestamp,
+    ) {
+        let names = self.names.clone();
+        let mut emit = Emit {
+            names: &names,
+            now,
+            out,
+        };
+        let known = self
+            .carried
+            .iter_mut()
+            .find(|it| it.session() == Some(session));
+        let (Some(subagent), Some(turn)) = (known, self.turn.as_mut()) else {
+            return;
+        };
+        for update in updates {
+            subagent.hear(&mut emit, turn, update);
+        }
+        // Nothing wakes a turn for words held of a subagent that is not its own.
+        subagent.flush(&mut emit);
+    }
+}

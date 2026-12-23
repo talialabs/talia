@@ -37,6 +37,24 @@ pub(crate) fn open(path: &Path, flags: OpenFlags) -> rusqlite::Result<Connection
     Ok(conn)
 }
 
+/// Opens a database that exists and is current, to add to it beside its owner.
+pub(crate) fn open_existing(path: &Path) -> Result<Connection> {
+    check_database_file(path)?;
+    let conn = open(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    let latest = migrations::check(&conn)?.latest;
+    if latest != migrations::HEAD {
+        return Err(Error::Migration(format!(
+            "The database at {} is at migration {latest}, and this talia build at {}. Use the \
+             talia that runs the server, or restart the server with this one.",
+            path.display(),
+            migrations::HEAD
+        )));
+    }
+    conn.pragma_update(None, "foreign_keys", "ON")?;
+    conn.execute_batch("PRAGMA synchronous = NORMAL; PRAGMA checkpoint_fullfsync = ON;")?;
+    Ok(conn)
+}
+
 /// Reads a database's migration history without writing to it: closing a
 /// writer could checkpoint the log a crashed server left, even without a
 /// single write.
@@ -109,6 +127,7 @@ fn set_up(
     // Refuse a history this build cannot continue before changing anything.
     let latest = migrations::check(&conn)?.latest;
     // A new database has nothing to go back to.
+    let copies = backup.is_some();
     if let Some(tell) = backup
         && latest > 0
         && latest < migrate_through
@@ -137,6 +156,10 @@ fn set_up(
         // Index builds sort the whole history; let SQLite spill to disk.
         conn.execute_batch("PRAGMA temp_store = FILE")?;
         applied = migrations::run(&mut conn, migrate_through, progress)?;
+    }
+    // Also when nothing was left to do: the one before may have ended here.
+    if copies && let Err(error) = backup::finish(path) {
+        tracing::warn!(%error, "could not remove older copies of the database");
     }
     conn.execute_batch("PRAGMA temp_store = MEMORY")?;
     // Stale statistics of once small tables cause scans after they grow.

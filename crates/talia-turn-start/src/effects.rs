@@ -10,7 +10,7 @@ use talia_contracts::{
     OrchestrationV2RunAttemptStatus as AttemptStatus,
 };
 use talia_kernel::{
-    Cause, EffectError, EffectHandler, EffectRequest, PendingEffect, RecordFilter,
+    Cause, EffectError, EffectHandler, EffectRequest, LaunchSlot, PendingEffect, RecordFilter,
     SessionTransition, Subscription, TurnStarter, cause,
 };
 use talia_model::*;
@@ -31,6 +31,24 @@ impl StartTurnEffect {
     pub fn new(starter: Arc<Starter>) -> Self {
         Self { starter }
     }
+
+    async fn run(
+        &self,
+        effect: &PendingEffect,
+        will_retry: bool,
+        cancelled: CancellationToken,
+        slot: Option<LaunchSlot>,
+    ) -> Result<(), EffectError> {
+        let EffectRequest::TurnStart { run_id } = &effect.request else {
+            return Err(unexpected(effect));
+        };
+        let started = start(&self.starter, &effect.thread_id, run_id, will_retry, slot);
+        // Once the run is shown as running it goes on without this effect.
+        cancelled
+            .run_until_cancelled(started)
+            .await
+            .unwrap_or(Ok(()))
+    }
 }
 
 #[async_trait]
@@ -41,15 +59,30 @@ impl EffectHandler for StartTurnEffect {
         will_retry: bool,
         cancelled: CancellationToken,
     ) -> Result<(), EffectError> {
-        let EffectRequest::TurnStart { run_id } = &effect.request else {
-            return Err(unexpected(effect));
-        };
-        let started = self.starter.start(&effect.thread_id, run_id, will_retry);
-        // Once the run is shown as running it goes on without this effect.
-        cancelled
-            .run_until_cancelled(started)
-            .await
-            .unwrap_or(Ok(()))
+        self.run(effect, will_retry, cancelled, None).await
+    }
+
+    async fn execute_in_slot(
+        &self,
+        effect: &PendingEffect,
+        will_retry: bool,
+        cancelled: CancellationToken,
+        slot: LaunchSlot,
+    ) -> Result<(), EffectError> {
+        self.run(effect, will_retry, cancelled, Some(slot)).await
+    }
+}
+
+async fn start(
+    starter: &Starter,
+    thread: &ThreadId,
+    run: &RunId,
+    will_retry: bool,
+    slot: Option<LaunchSlot>,
+) -> Result<(), EffectError> {
+    match slot {
+        Some(slot) => starter.start_in_slot(thread, run, will_retry, slot).await,
+        None => starter.start(thread, run, will_retry).await,
     }
 }
 
@@ -65,7 +98,12 @@ impl RestartTurn {
         Self { services, starter }
     }
 
-    async fn restart(&self, effect: &PendingEffect, will_retry: bool) -> Result<(), EffectError> {
+    async fn restart(
+        &self,
+        effect: &PendingEffect,
+        will_retry: bool,
+        slot: Option<LaunchSlot>,
+    ) -> Result<(), EffectError> {
         let EffectRequest::TurnRestart {
             provider_session_id,
             provider_thread_id,
@@ -117,9 +155,7 @@ impl RestartTurn {
             retry: true,
             cause: Some(error),
         })?;
-        self.starter
-            .start(&effect.thread_id, run_id, will_retry)
-            .await
+        start(&self.starter, &effect.thread_id, run_id, will_retry, slot).await
     }
 
     /// `interruptAndAwaitTerminal`, `ProviderTurnControlService.ts:354-395`
@@ -239,7 +275,20 @@ impl EffectHandler for RestartTurn {
         cancelled: CancellationToken,
     ) -> Result<(), EffectError> {
         cancelled
-            .run_until_cancelled(self.restart(effect, will_retry))
+            .run_until_cancelled(self.restart(effect, will_retry, None))
+            .await
+            .unwrap_or(Ok(()))
+    }
+
+    async fn execute_in_slot(
+        &self,
+        effect: &PendingEffect,
+        will_retry: bool,
+        cancelled: CancellationToken,
+        slot: LaunchSlot,
+    ) -> Result<(), EffectError> {
+        cancelled
+            .run_until_cancelled(self.restart(effect, will_retry, Some(slot)))
             .await
             .unwrap_or(Ok(()))
     }

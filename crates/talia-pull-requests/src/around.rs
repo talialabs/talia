@@ -13,7 +13,7 @@ const MARKDOWN_CHARS: usize = 65_536;
 const HTML_BYTES: usize = 2 * 1024 * 1024;
 const PAGE_BYTES: usize = 64 * 1024 * 1024;
 
-fn failure(operation: &str, error: GitHubError) -> Value {
+pub(crate) fn failure(operation: &str, error: GitHubError) -> Value {
     let mut wire = ReadFailure::from(error).wire();
     if wire["_tag"] == "PullRequestOperationError" {
         wire["operation"] = json!(operation);
@@ -58,7 +58,11 @@ impl Listing {
         Ok(stack)
     }
 
-    async fn read_stack(&self, repository: &Repository, number: &Value) -> Result<Value, Value> {
+    pub(crate) async fn read_stack(
+        &self,
+        repository: &Repository,
+        number: &Value,
+    ) -> Result<Value, Value> {
         const READ: &str = "getPullRequestStack";
         let stacks = format!("repos/{}/stacks", repository.name);
         let path = format!("{stacks}?pull_request={number}");
@@ -141,7 +145,7 @@ impl Listing {
 }
 
 /// `decodePullRequestStacksJson` of one stack, as `toStack` has it.
-fn stack_of(raw: &Value) -> Option<Value> {
+pub(crate) fn stack_of(raw: &Value) -> Option<Value> {
     let number = raw["number"].as_u64()?;
     let id = match &raw["id"] {
         Value::String(id) => id.clone(),

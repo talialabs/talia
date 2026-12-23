@@ -1,11 +1,13 @@
-//! `prepared-run.progress`, `prepared-run.release` and `prepared-run.fail`
-//! (`Orchestrator.ts:14843-15115`): what a run that waits for its folder shows,
-//! and its two ends.
+//! `prepared-run.progress`, `prepared-run.release`, `prepared-run.fail` and
+//! `prepared-run.retry` (`Orchestrator.ts:14843-15245`): what a run that waits
+//! for its folder shows, its two ends, and waiting again after one failed or
+//! was stopped. Whoever sends the retry starts the preparation itself.
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde_json::json;
+use talia_contracts::OrchestrationV2ThreadHandoff as Handoff;
 use talia_kernel::{
     CommandHandler, Decide, DispatchError, EffectRequest, RecordFilter, RootScopeInput, cause,
 };
@@ -24,9 +26,8 @@ impl PreparedRuns {
     }
 }
 
-/// The records of a run that is waiting.
+/// The records of a run that waits, or waited, for its folder.
 struct Waiting {
-    records: ThreadRecords,
     run: Run,
     attempt: RunAttempt,
     root: Node,
@@ -34,13 +35,17 @@ struct Waiting {
     item: Box<talia_contracts::OrchestrationV2TurnItemCommandExecution>,
 }
 
-async fn waiting(
+/// `preparedRunState`: `None` when a record of the run is missing or `takes`
+/// says no to its status.
+async fn prepared(
     cx: &mut Decide<'_>,
     command: &Command,
     run_id: &RunId,
-) -> Result<Waiting, DispatchError> {
+    types: Vec<&'static str>,
+    takes: fn(&RunStatus) -> bool,
+) -> Result<(ThreadRecords, Option<Waiting>), DispatchError> {
     let filter = RecordFilter {
-        turn_item_types: Some(vec!["command_execution"]),
+        turn_item_types: Some(types),
         turn_item_run_id: Some(run_id.clone()),
         ..RecordFilter::default()
     };
@@ -54,7 +59,7 @@ async fn waiting(
     let records = cx.records(command.thread_id(), &fields, filter).await?;
     let found = || {
         let run = records.runs.iter().find(|run| run.id == *run_id)?.clone();
-        if json!(run.status) != "preparing" {
+        if !takes(&run.status) {
             return None;
         }
         let attempt = records
@@ -80,24 +85,32 @@ async fn waiting(
             }
             _ => None,
         })?;
-        Some((run, attempt, root, provider_thread, item))
+        Some(Waiting {
+            run,
+            attempt,
+            root,
+            provider_thread,
+            item,
+        })
     };
-    let Some((run, attempt, root, provider_thread, item)) = found() else {
-        return Err(cx.fail(
-            command,
-            cause(format!(
-                "Run {run_id} is not awaiting workspace preparation."
-            )),
-        ));
-    };
-    Ok(Waiting {
-        records,
-        run,
-        attempt,
-        root,
-        provider_thread,
-        item,
-    })
+    let found = found();
+    Ok((records, found))
+}
+
+async fn waiting(
+    cx: &mut Decide<'_>,
+    command: &Command,
+    run_id: &RunId,
+) -> Result<(ThreadRecords, Waiting), DispatchError> {
+    let preparing = |status: &RunStatus| *status == RunStatus::Preparing;
+    let types = vec!["command_execution"];
+    match prepared(cx, command, run_id, types, preparing).await? {
+        (records, Some(waiting)) => Ok((records, waiting)),
+        _ => {
+            let why = format!("Run {run_id} is not awaiting workspace preparation.");
+            Err(cx.fail(command, cause(why)))
+        }
+    }
 }
 
 /// A record from its JSON; a failure is a bug here, reported as the command's.
@@ -149,6 +162,9 @@ impl CommandHandler for PreparedRuns {
             Some(ClientCommand::PreparedRunFail(fail)) => {
                 fail_run(cx, command, &fail.run_id, &fail.failure).await
             }
+            Some(ClientCommand::PreparedRunRetry(retry)) => {
+                retry_run(cx, command, &retry.run_id).await
+            }
             _ => Err(cx.reject(
                 command,
                 format!("{} is not available on this server yet", command.kind()),
@@ -164,14 +180,16 @@ impl PreparedRuns {
         command: &Command,
         run_id: &RunId,
     ) -> Result<(), DispatchError> {
-        let Waiting {
+        let (
             records,
-            mut run,
-            mut root,
-            provider_thread,
-            mut item,
-            ..
-        } = waiting(cx, command, run_id).await?;
+            Waiting {
+                mut run,
+                mut root,
+                provider_thread,
+                mut item,
+                ..
+            },
+        ) = waiting(cx, command, run_id).await?;
         let now = cx.now();
         let thread = &records.thread;
         let cwd = self
@@ -269,12 +287,15 @@ async fn show_progress(
     run_id: &RunId,
     title: &str,
 ) -> Result<(), DispatchError> {
-    let Waiting {
-        run,
-        root,
-        mut item,
-        ..
-    } = waiting(cx, command, run_id).await?;
+    let (
+        _,
+        Waiting {
+            run,
+            root,
+            mut item,
+            ..
+        },
+    ) = waiting(cx, command, run_id).await?;
     item.title = Some(title.to_owned());
     item.updated_at = cx.now();
     let item = TurnItem::CommandExecution(item);
@@ -289,14 +310,16 @@ async fn fail_run(
     run_id: &RunId,
     failure: &ProviderFailure,
 ) -> Result<(), DispatchError> {
-    let Waiting {
+    let (
         records,
-        mut run,
-        mut attempt,
-        mut root,
-        provider_thread,
-        mut item,
-    } = waiting(cx, command, run_id).await?;
+        Waiting {
+            mut run,
+            mut attempt,
+            mut root,
+            provider_thread,
+            mut item,
+        },
+    ) = waiting(cx, command, run_id).await?;
     let now = cx.now();
     let thread_id = command.thread_id();
     let next = cx
@@ -367,5 +390,143 @@ async fn fail_run(
             EventBody::RunUpdated(Box::new(run.clone())),
         ],
     );
+    Ok(())
+}
+
+/// `dispatchPreparedRunRetry`: the run is used again, so what told of its end
+/// is set aside and the messages it held follow it again.
+async fn retry_run(
+    cx: &mut Decide<'_>,
+    command: &Command,
+    run_id: &RunId,
+) -> Result<(), DispatchError> {
+    let types = vec![
+        "command_execution",
+        "error",
+        "run_interrupt_request",
+        "run_interrupt_result",
+    ];
+    let ended = |status: &RunStatus| matches!(status, RunStatus::Failed | RunStatus::Interrupted);
+    let (records, found) = prepared(cx, command, run_id, types, ended).await?;
+    let thread = &records.thread;
+    let moved = |label: &str, departed| DispatchError::ThreadMoved {
+        command_id: command.command_id().clone(),
+        thread_id: command.thread_id().clone(),
+        label: label.to_owned(),
+        departed,
+    };
+    match thread.handoff.as_ref().and_then(Option::as_ref) {
+        Some(Handoff::Variant1(departing)) => return Err(moved(&departing.label, false)),
+        Some(Handoff::Variant2(departed)) => return Err(moved(&departed.label, true)),
+        _ => {}
+    }
+    let items: Vec<serde_json::Value> = records.turn_items.iter().map(|i| json!(i)).collect();
+    let failure = items.iter().position(|item| {
+        item["type"] == "error"
+            && item["status"] == "failed"
+            && item["failure"]["code"] == "workspace_preparation_failed"
+    });
+    let none = || {
+        cause(format!(
+            "Run {run_id} has no workspace preparation to retry."
+        ))
+    };
+    let can_retry = |state: &Waiting| {
+        let Some(strategy) = state
+            .run
+            .workspace_preparation
+            .as_ref()
+            .and_then(Option::as_ref)
+        else {
+            return false;
+        };
+        let was = match state.run.status {
+            RunStatus::Interrupted => {
+                json!(strategy)["type"] == "worktree"
+                    && state.run.started_at.is_none()
+                    && json!(state.item.status) == "interrupted"
+            }
+            _ => failure.is_some(),
+        };
+        was && thread.archived_at.is_none() && thread.deleted_at.is_none()
+    };
+    let Some(state) = found.filter(can_retry) else {
+        return Err(cx.fail(command, none()));
+    };
+    let other_active = records
+        .runs
+        .iter()
+        .any(|run| run.id != state.run.id && talia_rules::is_active_run(run));
+    if other_active {
+        return Err(cx.fail(command, cause("Another run is active on this thread.")));
+    }
+    let now = cx.now();
+    let Waiting {
+        mut run,
+        mut attempt,
+        mut root,
+        mut item,
+        ..
+    } = state;
+    let stopped = run.status == RunStatus::Interrupted;
+    let mut bodies = Vec::new();
+    // An earlier Stop must not apply to the run any more.
+    for (index, value) in items.into_iter().enumerate() {
+        let interrupt =
+            value["type"] == "run_interrupt_request" || value["type"] == "run_interrupt_result";
+        if Some(index) != failure && !(stopped && interrupt) {
+            continue;
+        }
+        let mut value = value;
+        value["status"] = json!("cancelled");
+        value["updatedAt"] = json!(now);
+        let set_aside: TurnItem = record(cx, command, value)?;
+        bodies.push(EventBody::TurnItemUpdated(Box::new(set_aside)));
+    }
+    item.output = None;
+    item.exit_code = None;
+    item.output_indicates_failure = None;
+    item.status = record(cx, command, json!("running"))?;
+    item.title = Some(PREPARATION_INPUT.to_owned());
+    item.completed_at = None;
+    item.updated_at = now;
+    attempt.status = record(cx, command, json!("pending"))?;
+    attempt.completed_at = None;
+    root.status = record(cx, command, json!("pending"))?;
+    root.completed_at = None;
+    let latest = talia_rules::latest_executed_run(&records.runs).map(|run| run.id.clone());
+    run.status = record(cx, command, json!("preparing"))?;
+    run.completed_at = None;
+    bodies.extend([
+        EventBody::TurnItemUpdated(Box::new(TurnItem::CommandExecution(item))),
+        EventBody::RunAttemptUpdated(Box::new(attempt)),
+        EventBody::NodeUpdated(Box::new(root.clone())),
+        EventBody::RunUpdated(Box::new(run.clone())),
+    ]);
+    for body in bodies {
+        cx.emit(
+            EventDraft::new(command.thread_id().clone(), now, body)
+                .run(run.id.clone())
+                .node(root.id.clone())
+                .instance(run.provider_instance_id.clone()),
+        );
+    }
+    // A later run's hold stays in place.
+    if latest.as_ref() != Some(&run.id) {
+        return Ok(());
+    }
+    for queued in &records.runs {
+        if queued.status != RunStatus::Queued || queued.queue_held != Some(Some(true)) {
+            continue;
+        }
+        let mut released = queued.clone();
+        released.queue_held = Some(Some(false));
+        let body = EventBody::RunUpdated(Box::new(released));
+        cx.emit(
+            EventDraft::new(command.thread_id().clone(), now, body)
+                .run(queued.id.clone())
+                .instance(queued.provider_instance_id.clone()),
+        );
+    }
     Ok(())
 }

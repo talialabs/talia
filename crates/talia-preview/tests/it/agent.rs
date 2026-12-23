@@ -7,16 +7,17 @@ use axum::response::Html;
 use axum::routing::get;
 use serde_json::{Value, json};
 use talia_preview::browser::{Config, ServerBrowser};
-use talia_preview::sessions::Sessions;
+use talia_preview::model::{Runtime, Viewport};
+use talia_preview::sessions::{Open, Sessions};
 use talia_preview::tools::broker::{Ask, Broker, Failure, Host, Operation, Scope};
 use talia_prims::{Clock as _, SeededRandom, SystemClock, Uuids};
 use tokio::sync::Notify;
 
-use crate::support::{environment, install, installed_browser, processes_under, site};
+use crate::support::{PATIENCE, environment, install, installed_browser, processes_under, site};
 
 pub struct Agents {
     broker: Broker,
-    sessions: Arc<Sessions>,
+    pub sessions: Arc<Sessions>,
 }
 
 impl Agents {
@@ -136,6 +137,64 @@ async fn an_agent_has_a_limit_of_tabs_and_names_the_one_it_means() -> anyhow::Re
     assert_eq!(agents.sessions.list("thread").sessions.len(), 9);
     world.server.close_idle(now + 31 * 60_000).await;
     assert_eq!(agents.sessions.list("thread").sessions.len(), 0);
+    world.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn tabs_opened_together_get_their_pages_in_turn_and_miss_nothing() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    let world = World::start(&browser).await?;
+    let agents = &world.agents;
+    // As a client does that brings its tabs back.
+    let mut asked = Vec::new();
+    for _ in 0..6 {
+        let tab = Open {
+            thread_id: "thread".to_owned(),
+            runtime: Some(Runtime::Server),
+            ..Open::default()
+        };
+        asked.push(agents.sessions.open(tab)?.tab_id);
+    }
+    // Changed before it has a page.
+    let last = asked.last().map_or("", String::as_str);
+    let narrow = Viewport::Freeform {
+        width: 390,
+        height: 844,
+    };
+    agents.sessions.resize("thread", last, narrow)?;
+
+    // A call that names a tab makes its page at once, so the pages are
+    // waited for before any call.
+    let input = json!({ "expression": "innerWidth" });
+    tokio::time::timeout(PATIENCE, async {
+        let made = |tab: &String| world.server.existing("thread", tab).is_some();
+        while !asked.iter().all(made) {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        loop {
+            let width = agents.call("one", Operation::Evaluate, input.clone(), Some(last));
+            if width.await.is_ok_and(|width| width == 390) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await?;
+    let status = agents
+        .call("one", Operation::Status, json!({}), Some(last))
+        .await
+        .map_err(|failure| anyhow::anyhow!(failure.message))?;
+    let listed: Vec<&str> = status["tabs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|tab| tab["tabId"].as_str())
+        .collect();
+    assert_eq!(listed, asked);
     world.server.shutdown().await;
     Ok(())
 }

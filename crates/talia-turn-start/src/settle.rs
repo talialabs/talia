@@ -7,7 +7,8 @@ use talia_contracts::{
     OrchestrationV2ExecutionNodeStatus as NodeStatus, OrchestrationV2ProviderThreadStatus,
     OrchestrationV2RunAttemptStatus as AttemptStatus,
     OrchestrationV2TurnItemCommandExecution as CommandItem,
-    OrchestrationV2TurnItemError as ErrorItem, OrchestrationV2TurnItemStatus,
+    OrchestrationV2TurnItemCompaction as CompactionItem, OrchestrationV2TurnItemError as ErrorItem,
+    OrchestrationV2TurnItemStatus,
 };
 use talia_kernel::{Env, EventSink, Guard, Write};
 use talia_model::*;
@@ -26,6 +27,12 @@ pub(crate) struct Starting {
 /// How it ends.
 pub(crate) enum Outcome {
     Failed(ProviderFailure),
+    /// The native session holds none of the conversation yet, so compacting it
+    /// would summarise nothing.
+    NothingToCompact {
+        driver: ProviderDriverKind,
+        summary: &'static str,
+    },
     /// The message, trimmed, was a command that the server has carried out.
     Done {
         input: String,
@@ -108,7 +115,7 @@ pub(crate) async fn settle(
     let id = derive::run_signal_turn_item(&run.id, ending.signal);
     let ordinal = last_ordinal(items, &run.id) + 1;
     let title = Some(ending.title.to_owned());
-    // The two items have the same first fields.
+    // The items have the same first fields.
     macro_rules! item {
         ($kind:ident, $status:ident, $($field:ident: $value:expr),*) => {
             $kind {
@@ -141,6 +148,18 @@ pub(crate) async fn settle(
             TurnItem::Error(Box::new(
                 item!(ErrorItem, Failed, failure: failure, retry: None),
             )),
+            RunStatus::Failed,
+            AttemptStatus::Failed,
+            NodeStatus::Failed,
+        ),
+        Outcome::NothingToCompact { driver, summary } => (
+            TurnItem::Compaction(Box::new(item!(
+                CompactionItem, Failed,
+                driver: Some(driver),
+                summary: Some(Some(summary.to_owned())),
+                before_token_count: None,
+                after_token_count: None
+            ))),
             RunStatus::Failed,
             AttemptStatus::Failed,
             NodeStatus::Failed,

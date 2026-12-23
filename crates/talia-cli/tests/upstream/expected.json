@@ -1,0 +1,155 @@
+{
+ "urls": [
+  {
+   "address": "http://127.0.0.1:3773",
+   "code": "K7QM2XFDHJ3P",
+   "url": "http://127.0.0.1:3773/pair#token=K7QM2XFDHJ3P"
+  },
+  {
+   "address": "http://192.168.1.20:3773",
+   "code": "K7QM2XFDHJ3P",
+   "url": "http://192.168.1.20:3773/pair#token=K7QM2XFDHJ3P"
+  },
+  {
+   "address": "http://[fd00::1]:80",
+   "code": "K7QM2XFDHJ3P",
+   "url": "http://[fd00::1]/pair#token=K7QM2XFDHJ3P"
+  },
+  {
+   "address": "https://host.example/base/path?x=1#y",
+   "code": "K7QM2XFDHJ3P",
+   "url": "https://host.example/pair?x=1#token=K7QM2XFDHJ3P"
+  }
+ ],
+ "links": [
+  {
+   "url": "http://127.0.0.1:3773/pair#token=K7QM2XFDHJ3P",
+   "link": "t3code://pair?pairingUrl=http%3A%2F%2F127.0.0.1%3A3773%2Fpair%23token%3DK7QM2XFDHJ3P"
+  },
+  {
+   "url": "http://192.168.1.20:3773/pair#token=K7QM2XFDHJ3P",
+   "link": "t3code://pair?pairingUrl=http%3A%2F%2F192.168.1.20%3A3773%2Fpair%23token%3DK7QM2XFDHJ3P"
+  },
+  {
+   "url": "http://[fd00::1]/pair#token=K7QM2XFDHJ3P",
+   "link": "t3code://pair?pairingUrl=http%3A%2F%2F%5Bfd00%3A%3A1%5D%2Fpair%23token%3DK7QM2XFDHJ3P"
+  },
+  {
+   "url": "https://host.example/pair?x=1#token=K7QM2XFDHJ3P",
+   "link": "t3code://pair?pairingUrl=https%3A%2F%2Fhost.example%2Fpair%3Fx%3D1%23token%3DK7QM2XFDHJ3P"
+  }
+ ],
+ "codes": [
+  {
+   "text": "a",
+   "code": "                         \n  █▀▀▀▀▀█  ▀▄▄▀ █▀▀▀▀▀█  \n  █ ███ █ █▄ ▀▀ █ ███ █  \n  █ ▀▀▀ █  ▀██▄ █ ▀▀▀ █  \n  ▀▀▀▀▀▀▀ ▀▄█▄█ ▀▀▀▀▀▀▀  \n  ▄▄ ▀█▄▀▀▄▀▄█▄ ▄▄▄█▀ ▄  \n   █▀▀▄█▀▄▀ ▀  ▄▄█▄▀ ▄▀  \n  ▀  ▀▀▀▀▀█▄▄█ ██▀▀▀██▀  \n  █▀▀▀▀▀█ ▀▀▀ ▄    ▀█▄▄  \n  █ ███ █ █▄▀▀  █▄█ ▀ ▀  \n  █ ▀▀▀ █  ██▄ ▄ █▀█ ██  \n  ▀▀▀▀▀▀▀  ▀  ▀  ▀▀ ▀    \n                         "
+  },
+  {
+   "text": "http://127.0.0.1:3773/pair#token=K7QM2XFDHJ3P",
+   "code": "                                     \n  █▀▀▀▀▀█ ▄▄▄█▀▀ ▄▄▀█▄▀ ▄ █ █▀▀▀▀▀█  \n  █ ███ █ ▄    ▀  ▄ █  █▄█▄ █ ███ █  \n  █ ▀▀▀ █ ▀ ▀▀▀▄▀█  ▀ ▄▀██  █ ▀▀▀ █  \n  ▀▀▀▀▀▀▀ █▄█ ▀▄▀▄▀ ▀ █ ▀ █ ▀▀▀▀▀▀▀  \n   ▀▄██▀▀ ▀   ▀▄▄▄ █ ██ █▄██▀ ██▄█   \n  ▀▀ ▀▀█▀▄▀ ▀▄▀▀ ▀▄ ▄▄▄ ▄███▀▄▀▀██▀  \n  ██▄█ ▀▀█▄▄█▀  ██ █▄▀▄█▄▀ ▄▀█  ▄▀   \n  ▀▀ ▀▄▄▀█  █ ▄▀▄██ ██▄ ▄▄ █▄   ▄ ▄  \n  ▄▄█  ▀▀▄▀█▄█▄ ▄ ▀ ▄█ ▄ ▀▄▄█▀█▀▄ ▄  \n  █▀▀ ▀▀▀ ▀█▄▄ ▄▄▀██▄▀ ▀▀█▀▄ ▄▄██ █  \n  ▄█▀ ▄█▀▄█▄▀▄██▀▀ ▄█▀ ▀▄█▄█ █▄▀▄▀   \n  █ ▀ ▀█▀▄▄▀▄▄██▄▄▀█▀ ▀▀ ▀▄ █▄▀ ▄█▀  \n  ▀▀▀▀▀ ▀▀█ █▀▀▄▀▀ ▄▄ ▄ █ █▀▀▀█ ▄▄   \n  █▀▀▀▀▀█ ▄█ ▄▄▄▄▄ █▄██ ▄▀█ ▀ █ █ ▄  \n  █ ███ █ █ ▄▄▀█▄█▄█  ███▀▀▀▀▀▀ ▄ █  \n  █ ▀▀▀ █ ▄ ▄▀▄██ ▀▄ █▀ ▀ █  ▀█████  \n  ▀▀▀▀▀▀▀        ▀▀▀▀▀▀ ▀▀▀  ▀       \n                                     "
+  },
+  {
+   "text": "http://[fd00::1234:5678:9abc:def0]:3773/pair#token=K7QM2XFDHJ3PK7QM2XFDHJ3PK7QM2XFDHJ3P",
+   "code": "                                             \n  █▀▀▀▀▀█  ▀█▄▀▄▀▀▀█  ██  ▄██▄▄ ▄ █ █▀▀▀▀▀█  \n  █ ███ █ █ ▀▀▄█▄█ ▀▀▀██▀▄▀▀▄▀█ ▄▀▄ █ ███ █  \n  █ ▀▀▀ █ █▀█▄█ ▀  ██▀  ▀▀ █ ▄█▄ ▀  █ ▀▀▀ █  \n  ▀▀▀▀▀▀▀ █▄▀▄█▄▀ █ █▄█▄▀▄█ ▀ █ █▄▀ ▀▀▀▀▀▀▀  \n  ▀▄▀▀▀█▀  ▀ ▀██ ▀ █▀█▀▄▄▄▄▀▄ ▀▀▄█▄▄▀██▀█▄   \n  █▄▄▄▀▄▀ █ ▀  ▀███    █▀ ▀  ▀ ▀▀▄▀██▄▄▄ ▄   \n  ██▄▀▀▀▀█▀██▄▀▄ █  ▄▀▀ ▀ ▀▀▀▄▀▀▀▀▄▀▄▄▄▀▀█▀  \n  ▀▄▄ ▄█▀  ▀▀▄█▄██▀ ▀ ▀▄ █▀▀ █▀ ██▄████▀▀    \n  ▄ █▄▀ ▀▄▄██ ██▄▀▀ ▄▄▀ ▄▀▀ ██▄▄▄█▀█▄▀▄███▄  \n  ▄▀▄▀  ▀▄▄▄█▀█ ▄▀█ ▀▄▀ ▀ ▀ ▄█▀█▄▄ ▄▄ █▀ ▄▄  \n  ▄▄█ █▄▀▀  ▄ ▀██▄▄▄▀█▄█▀▄█ ▄▀  ▄█▀▀▄▄██▀█▄  \n  ▀▄█   ▀██▀ ▄███▀  ▀ ███▄█ ▄▀▀ ▄ █▄  ▀▄▀ ▄  \n  ▄█▀ ▀█▀█▀█▄ ▄█▄▄ █▄▄▀ ▄▄▄▀▄▀▀▀▀▀█▄ ▄█▄     \n   █ ▀▄▄▀ ▄▀██▀█▄ ▀▀▀▄█▄█▄▄ ▄█ ▀ ▄█▀▄ ▀▄ ▄▄  \n  ▄▄▄ ▀█▀▀ ▀██▄ ▄▀▀█▀ ▄▄▀ ▄█▀█▄█▀▀   ▄▄▀█▀   \n  █ ▀█▄ ▀▄▄▀ █▀▄█ ▄  █▄▄▄ ▄   ▄▀▀   █▄█▄▀ ▄  \n  ▀ ▀▀ ▀▀ ▄ ██▄▄██ █▀▀▄██ ▀▄▀▄█▀▀ █▀▀▀█ ▀▄▄  \n  █▀▀▀▀▀█ ▄   ▀█▀█▄█▄  █▄▄▀█▀▀█ ▀▄█ ▀ █▄▀    \n  █ ███ █ █▀█▄▄ ▄▄▀▄▄▄▄█▄▄  ▀▀▀ ▀ ▀█▀█▀█ ▀   \n  █ ▀▀▀ █ ▀██▀▄▄▄▄▄▄ ▄▀▄▀ ▄▀ ▀█ █▄▀█▀▀█▄ ▄   \n  ▀▀▀▀▀▀▀ ▀▀▀▀  ▀▀   ▀▀  ▀ ▀ ▀▀▀▀▀ ▀ ▀▀      \n                                             "
+  }
+ ],
+ "durations": [
+  {
+   "text": "5m",
+   "millis": 300000
+  },
+  {
+   "text": " 30d ",
+   "millis": 2592000000
+  },
+  {
+   "text": "2W",
+   "millis": 1209600000
+  },
+  {
+   "text": "250ms",
+   "millis": 250
+  },
+  {
+   "text": "90s",
+   "millis": 90000
+  },
+  {
+   "text": "1h",
+   "millis": 3600000
+  },
+  {
+   "text": "15 minutes",
+   "millis": 900000
+  },
+  {
+   "text": "1 minute",
+   "millis": 60000
+  },
+  {
+   "text": "1.5 hours",
+   "millis": 5400000
+  },
+  {
+   "text": "-1 days",
+   "millis": -86400000
+  },
+  {
+   "text": "0s",
+   "millis": 0
+  },
+  {
+   "text": "",
+   "millis": null
+  },
+  {
+   "text": "5",
+   "millis": null
+  },
+  {
+   "text": "m",
+   "millis": null
+  },
+  {
+   "text": "5 m",
+   "millis": null
+  },
+  {
+   "text": "5min",
+   "millis": null
+  },
+  {
+   "text": "1.5h",
+   "millis": null
+  },
+  {
+   "text": "15 Minutes",
+   "millis": null
+  },
+  {
+   "text": "Infinity",
+   "millis": null
+  },
+  {
+   "text": "soon",
+   "millis": null
+  }
+ ],
+ "printed": {
+  "pairing create, text": "Issued client pairing token link-1.\nToken: K7QM2XFDHJ3P\nExpires at: 2026-01-02T03:04:05.678Z\n",
+  "pairing create with a label and a base URL, text": "Issued client pairing token link-1.\nToken: K7QM2XFDHJ3P\nPair URL: https://host.example/pair#token=K7QM2XFDHJ3P\nExpires at: 2026-01-02T03:04:05.678Z\n",
+  "pairing list 0, text": "No active pairing credentials.\n",
+  "pairing list 1, text": "link-1\n  scopes: orchestration:read access:write\n  created: 2026-01-01T03:04:05.678Z\n  expires: 2026-01-02T03:04:05.678Z\n\nlink-2 (a phone)\n  scopes: orchestration:read access:write\n  created: 2026-01-01T03:04:05.678Z\n  expires: 2026-01-02T03:04:05.678Z\n",
+  "session issue, text": "Issued bearer access token session-1.\nScopes: orchestration:read access:write\nToken: body.signature\nSubject: cli-issued-session\nClient: ci | bot\nExpires at: 2026-01-03T03:04:05.678Z\n",
+  "session list 0, text": "No active sessions.\n",
+  "session list 1, text": "session-1\n  scopes: orchestration:read access:write\n  method: bearer-access-token\n  subject: cli-issued-session\n  client: unlabeled client\n  issued: 2026-01-01T03:04:05.678Z\n  last connected: never\n  expires: 2026-01-03T03:04:05.678Z\n\nsession-2 connected\n  scopes: orchestration:read access:write\n  method: browser-session-cookie\n  subject: cli-issued-session\n  client: a phone | mobile | iOS | Safari | 10.0.0.2\n  issued: 2026-01-01T03:04:05.678Z\n  last connected: 2026-01-02T03:04:05.678Z\n  expires: 2026-01-03T03:04:05.678Z\n",
+  "pairing create, json": "{\n  \"id\": \"link-1\",\n  \"credential\": \"K7QM2XFDHJ3P\",\n  \"scopes\": [\n    \"orchestration:read\",\n    \"access:write\"\n  ],\n  \"expiresAt\": \"2026-01-02T03:04:05.678Z\"\n}\n",
+  "pairing create with a label and a base URL, json": "{\n  \"id\": \"link-1\",\n  \"credential\": \"K7QM2XFDHJ3P\",\n  \"label\": \"a phone\",\n  \"scopes\": [\n    \"orchestration:read\",\n    \"access:write\"\n  ],\n  \"expiresAt\": \"2026-01-02T03:04:05.678Z\",\n  \"pairUrl\": \"https://host.example/pair#token=K7QM2XFDHJ3P\"\n}\n",
+  "pairing list 0, json": "[]\n",
+  "pairing list 1, json": "[\n  {\n    \"id\": \"link-1\",\n    \"scopes\": [\n      \"orchestration:read\",\n      \"access:write\"\n    ],\n    \"createdAt\": \"2026-01-01T03:04:05.678Z\",\n    \"expiresAt\": \"2026-01-02T03:04:05.678Z\"\n  },\n  {\n    \"id\": \"link-2\",\n    \"label\": \"a phone\",\n    \"scopes\": [\n      \"orchestration:read\",\n      \"access:write\"\n    ],\n    \"createdAt\": \"2026-01-01T03:04:05.678Z\",\n    \"expiresAt\": \"2026-01-02T03:04:05.678Z\"\n  }\n]\n",
+  "session issue, json": "{\n  \"sessionId\": \"session-1\",\n  \"token\": \"body.signature\",\n  \"method\": \"bearer-access-token\",\n  \"scopes\": [\n    \"orchestration:read\",\n    \"access:write\"\n  ],\n  \"subject\": \"cli-issued-session\",\n  \"client\": {\n    \"label\": \"ci\",\n    \"deviceType\": \"bot\"\n  },\n  \"expiresAt\": \"2026-01-03T03:04:05.678Z\"\n}\n",
+  "session list 0, json": "[]\n",
+  "session list 1, json": "[\n  {\n    \"sessionId\": \"session-1\",\n    \"method\": \"bearer-access-token\",\n    \"scopes\": [\n      \"orchestration:read\",\n      \"access:write\"\n    ],\n    \"subject\": \"cli-issued-session\",\n    \"client\": {\n      \"deviceType\": \"unknown\"\n    },\n    \"connected\": false,\n    \"issuedAt\": \"2026-01-01T03:04:05.678Z\",\n    \"expiresAt\": \"2026-01-03T03:04:05.678Z\",\n    \"lastConnectedAt\": null\n  },\n  {\n    \"sessionId\": \"session-2\",\n    \"method\": \"browser-session-cookie\",\n    \"scopes\": [\n      \"orchestration:read\",\n      \"access:write\"\n    ],\n    \"subject\": \"cli-issued-session\",\n    \"client\": {\n      \"label\": \"a phone\",\n      \"ipAddress\": \"10.0.0.2\",\n      \"userAgent\": \"Agent/1\",\n      \"deviceType\": \"mobile\",\n      \"os\": \"iOS\",\n      \"browser\": \"Safari\"\n    },\n    \"connected\": true,\n    \"issuedAt\": \"2026-01-01T03:04:05.678Z\",\n    \"expiresAt\": \"2026-01-03T03:04:05.678Z\",\n    \"lastConnectedAt\": \"2026-01-02T03:04:05.678Z\"\n  }\n]\n",
+  "session issue, token only": "body.signature\n"
+ }
+}

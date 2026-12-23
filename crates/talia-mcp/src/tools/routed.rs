@@ -15,7 +15,7 @@ use talia_provider::McpCapability;
 
 use super::access::{Calling, Services, id_argument, unavailable};
 use super::output;
-use super::threads::{Launched, started_modes, wait_timeout};
+use super::threads::{Launched, SpawnGroups, started_modes, wait_timeout};
 use crate::caller::Caller;
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput, add_open_tool};
 
@@ -42,6 +42,8 @@ pub(super) struct Routed<T> {
     tasks: Want<dyn RemoteTasks>,
     /// How this tool words a refusal.
     refusal: fn(ToolError) -> ToolError,
+    /// For a tool that starts a thread, which joins its parent's group.
+    groups: Option<Arc<SpawnGroups>>,
     tool: T,
 }
 
@@ -54,6 +56,27 @@ pub(super) fn add_routed(
     tool: impl Tool + 'static,
 ) {
     add_routed_with(app, services, name, check, |error| error, tool);
+}
+
+/// [`add_routed`] for `t3_thread_launch`, whose thread there joins the
+/// caller's group.
+pub(super) fn add_launch(
+    app: &mut Registry,
+    services: &Arc<Services>,
+    groups: Arc<SpawnGroups>,
+    tool: impl Tool + 'static,
+) {
+    let name = "t3_thread_launch";
+    let tool = Routed {
+        services: Arc::clone(services),
+        name,
+        check: Check::Launches,
+        tasks: app.wants(),
+        refusal: |error| error,
+        groups: Some(groups),
+        tool,
+    };
+    add_open_tool(app, name, tool);
 }
 
 pub(super) fn add_routed_with(
@@ -70,6 +93,7 @@ pub(super) fn add_routed_with(
         check,
         tasks: app.wants(),
         refusal,
+        groups: None,
         tool,
     };
     add_open_tool(app, name, tool);
@@ -168,11 +192,11 @@ impl<T: Tool> Routed<T> {
             "t3_thread_read" if !call.caller.thread_groups => {
                 answer.get_mut("thread").into_iter().for_each(ungroup);
             }
-            "t3_thread_launch"
-                if call.arguments.get("notifyOnCompletion") == Some(&Value::Bool(true)) =>
-            {
+            "t3_thread_launch" => {
                 let ids = (answer["threadId"].as_str(), answer["runId"].as_str());
-                if let (Some(own), (Some(thread), Some(run))) = (call.caller.thread_id(), ids) {
+                if call.arguments.get("notifyOnCompletion") == Some(&Value::Bool(true))
+                    && let (Some(own), (Some(thread), Some(run))) = (call.caller.thread_id(), ids)
+                {
                     let launched = Launched {
                         caller: own.clone(),
                         thread: ThreadId::new(thread).map_err(unavailable)?,
@@ -182,6 +206,20 @@ impl<T: Tool> Routed<T> {
                     let caller = Arc::clone(&call.caller);
                     let environment = environment.to_owned();
                     services.notify_when_ended_there(caller, environment, launched);
+                }
+                // A task or a workflow step there belongs to its run here,
+                // not to a group.
+                let of_a_run = ["delegatedFrom", "workflowRun"]
+                    .iter()
+                    .any(|key| call.arguments.contains_key(*key));
+                if let (Some(groups), Some(own), Some(thread)) = (
+                    &self.groups,
+                    call.caller.thread_id(),
+                    answer["threadId"].as_str(),
+                ) && !of_a_run
+                {
+                    let (caller, thread) = (&call.caller, thread.to_owned());
+                    groups.join_there(caller, own, environment, &thread).await;
                 }
             }
             // The parent of the thread there is here, so only this side can

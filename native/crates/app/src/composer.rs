@@ -1,9 +1,11 @@
 //! The message field. While a turn runs, a message goes into it; the round button then stops it
 //! unless there is something to send.
 
-use rune::{El, FileDialogOptions, Key, KeyEvent, Tx, col, el, icon, row, text};
+use rune::{El, FileDialogOptions, Key, KeyEvent, PointerPress, Tx, col, el, icon, row, text};
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::places::clones::ProjectClone;
+use talia_native_client::quotes;
 use talia_native_client::thread::Queued;
 
 use talia_native_client::requests::Reply;
@@ -11,7 +13,7 @@ use talia_native_client::requests::Reply;
 use crate::app::{App, Main, Screen};
 use crate::field::Menu;
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY, TINY_MEDIUM};
-use crate::{ask, attachments, choose, icons, limits, mentions};
+use crate::{ask, attachments, choose, icons, keys, limits, mentions};
 
 pub const FIELD: &str = "message";
 
@@ -37,12 +39,22 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         })
         .on_key_preview(key)
         .on_input_selection(typed)
+        // A quoted answer is a chip in the field.
+        .pill_icon(|_| Some(&icons::QUOTE))
+        .pill_colors(look.link.alpha(0.0), Some(look.link))
+        .pill_copy_text(|link| Some(link.to_owned()))
         .on_submit(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.send(tx);
             }
         })
         .build(&look.kit)
+        .on_pill_press(|app: &mut App, link, press: PointerPress, _| {
+            if let Some(main) = app.main_mut() {
+                main.open_comment(link, [press.x, press.y]);
+            }
+            true
+        })
         .key(FIELD);
     let notice = main.notice.as_ref().map(|notice| {
         row()
@@ -59,6 +71,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .fill(look.raised)
         .box_shadow(look.raised_shadow)
         .children(crate::failed::strip(look, main))
+        .children(crate::clone_banner::view(look, main))
         .children(crate::sign_in_view::notice(look, main))
         .children(limits::notice(look, main, app.now))
         .children(queue(look, main))
@@ -108,6 +121,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
 fn typed(app: &mut App, _: &mut Tx) {
     let now = app.time();
     if let Some(main) = app.main_mut() {
+        main.chips_for_links();
         main.typed(now);
     }
 }
@@ -124,7 +138,7 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     let pasted = match &event.key {
-        Key::Text(typed) if typed.eq_ignore_ascii_case("v") => (app.clipboard)(),
+        _ if keys::letter(event) == Some('v') => (app.clipboard)(),
         Key::Enter => {
             let running = app.main().is_some_and(Main::is_running);
             if let Some(main) = app.main_mut().filter(|_| running) {
@@ -175,7 +189,8 @@ fn queued(look: &Look, one: &Queued, running: bool) -> El {
                 }
             })
     };
-    let words = one.text.lines().next().unwrap_or_default();
+    let words = quotes::labelled(&one.text);
+    let words = words.lines().next().unwrap_or_default();
     let words = match (words, one.attachments) {
         ("", pictures) => format!("{pictures} pictures"),
         (words, _) => words.to_owned(),
@@ -205,10 +220,15 @@ fn attach(look: &Look, on: bool) -> El {
     if !on {
         return button;
     }
-    button.on_press(|_: &mut App, tx: &mut Tx| {
+    button.on_press(|app: &mut App, tx: &mut Tx| {
+        let asked_from = app.place();
         tx.open_files(
             FileDialogOptions::default(),
-            |app: &mut App, chosen, _: &mut Tx| {
+            move |app: &mut App, chosen, _: &mut Tx| {
+                // The files were chosen for the thread the button was pressed on.
+                if app.place() != asked_from {
+                    return;
+                }
                 if let (Some(main), Ok(Some(paths))) = (app.main_mut(), chosen) {
                     main.attach_files(&paths);
                 }
@@ -234,7 +254,7 @@ fn placeholder(main: &Main) -> &'static str {
         Some(Reply::LiveFeedback) => "Send feedback to decline this request",
         Some(_) => "Send a message to decline and redirect the agent",
         None if main.is_running() => "Add to what it is doing",
-        None => "Ask anything",
+        None => "Ask anything, @tag files/folders, $use skills, or / for commands",
     }
 }
 
@@ -256,8 +276,9 @@ fn action(look: &Look, main: &Main) -> El {
             }
         });
     }
-    // A message waits until the server has its files.
-    let can = has_text && connected && main.files_ready();
+    // A message waits until the server has its files, and the project its repository.
+    let held = main.open_clone().and_then(ProjectClone::holds_back);
+    let can = has_text && connected && main.files_ready() && held.is_none();
     // Into the turn that runs, as the web app sends by default.
     let (name, sign) = if main.is_running() {
         ("Steer message", &icons::STEER)
@@ -265,10 +286,10 @@ fn action(look: &Look, main: &Main) -> El {
         ("Send", &icons::SEND)
     };
     let send = round(look, "send", name, sign, can);
-    let send = if main.is_running() {
-        send.help("Ctrl or ⌘ with Return queues it instead")
-    } else {
-        send
+    let send = match held {
+        Some(why) => send.help(why),
+        None if main.is_running() => send.help("Ctrl or ⌘ with Return queues it instead"),
+        None => send,
     };
     if can {
         send.on_press(|app: &mut App, tx: &mut Tx| {
@@ -290,6 +311,7 @@ fn round(look: &Look, key: &str, name: &str, sign: &'static rune::Icon, on: bool
     el().key(key)
         .role("button")
         .label(name)
+        .aria_disabled(!on)
         .size(32.0, 32.0)
         .radius(10.0)
         .center()

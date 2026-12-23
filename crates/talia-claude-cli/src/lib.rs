@@ -35,7 +35,7 @@ pub use options::{
     Env, HookMatcher, Options, PermissionMode, Plugin, Settings, SystemPrompt, Thinking, Tools,
     process_env,
 };
-pub use process::ProcessSpawner;
+pub use process::{PROCESS_MARKER, ProcessSpawner, kill_marked};
 pub use query::{Messages, Query};
 pub use transcripts::{ForkError, ForkOptions, TranscriptState, Transcripts};
 pub use transport::{ExitStatus, Spawner};

@@ -2,26 +2,31 @@
 //!
 //! A shown page is a file in the attachments folder. The web app finds it by
 //! the reference in the tool's result, which the provider's adapter keeps in
-//! the timeline item. There is no headless browser yet, so a page is published
-//! without measured heights and `html_preview` answers as upstream does on a
-//! machine that can have none.
+//! the timeline item. A headless browser (`PageRenderer`, which talia-preview
+//! brings) takes the picture of `html_preview` and measures the heights a shown
+//! page has at the widths of clients. A server without one publishes a page
+//! without heights and answers `html_preview` as upstream does on a machine
+//! that can have none.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
+use talia_kernel::{PagePicture, PageToDraw};
 
 use super::access::{Services, unavailable};
 use super::output;
 use crate::methods::image_failure;
-use crate::page::{self, Internal, PageError};
+use crate::page::{self, Internal, PageError, theme};
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
 
 const MIN_HEIGHT: f64 = 80.0;
 const MAX_HEIGHT: f64 = 2000.0;
 const MAX_TITLE: usize = 200;
 const SEGMENT_MAX: usize = 80;
+const MIN_PREVIEW_WIDTH: f64 = 240.0;
+const MAX_PREVIEW_WIDTH: f64 = 1600.0;
 const SHOWN: &str = "Shown to the reader above your reply. Don't mention or describe the page; reply with only what it doesn't already say.";
 
 enum Source {
@@ -166,12 +171,35 @@ impl Tool for Render {
         let internal = internal(services);
         let attachment = id.clone();
         let stored = blocking(move || {
-            let page = page::prepare(&source.read(&internal)?, local)?;
-            Stored::write(&folder, &attachment, &page)
+            let source = source.read(&internal)?;
+            let page = page::prepare(&source, local)?;
+            Ok((Stored::write(&folder, &attachment, &page)?, page, source))
         });
-        stored.await?.keep();
+        let (stored, page, source) = stored.await?;
+        // A call that ends here takes the file along.
+        let heights = match services.renderer.get() {
+            Some(renderer) => {
+                let fragment = theme::fragment(false, None);
+                let page = PageToDraw {
+                    html: page,
+                    fragment,
+                };
+                renderer.heights(page, &theme::measure_widths()).await
+            }
+            None => None,
+        };
+        stored.keep();
 
-        let reference = json!({ "attachmentId": id, "title": title, "height": height as u32 });
+        let mut reference = json!({ "attachmentId": id, "title": title, "height": height as u32 });
+        if let Some(heights) = heights {
+            reference["heights"] = json!(heights);
+        }
+        // For an agent that leaves the result out of what it reports: its
+        // adapter asks for the page by what the call was given.
+        if let Some(sessions) = services.sessions.get() {
+            let thread = &call.caller.agent()?.thread_id;
+            sessions.record_page(thread, &call.arguments, &source, reference.clone());
+        }
         let result = json!({ "htmlRender": reference, "message": SHOWN });
         Ok(output("html_render", &result))
     }
@@ -193,20 +221,69 @@ fn machine() -> (&'static str, &'static str) {
     (platform, arch)
 }
 
+/// The answer of a picture: what there is to know, and the picture itself.
+fn pictured(width: u32, missing: &[String], picture: PagePicture) -> ToolOutput {
+    let console: Vec<Value> = picture
+        .console
+        .iter()
+        .map(|message| json!({ "level": message.level, "text": message.text }))
+        .collect();
+    let mut metadata = json!({
+        "width": width,
+        "contentHeight": picture.content_height,
+        "capturedHeight": picture.captured_height,
+        "consoleMessages": console,
+    });
+    if !missing.is_empty() {
+        metadata["missingImages"] = json!(missing);
+    }
+    metadata["screenshot"] = json!({
+        "mimeType": "image/png", "width": width, "height": picture.captured_height,
+    });
+    ToolOutput {
+        content: vec![
+            json!({ "type": "text", "text": talia_json::stringify(&metadata) }),
+            json!({ "type": "image", "data": picture.png, "mimeType": "image/png" }),
+        ],
+        structured: Some(metadata),
+    }
+}
+
 impl Preview {
-    /// Everything upstream does before it needs the browser, and then that
-    /// there is none.
     async fn preview(&self, call: &ToolCall) -> Result<ToolOutput, ToolError> {
-        let (source, local) = page_source(&self.0, call).await?;
-        let internal = internal(&self.0);
-        blocking(move || page::inline(&source.read(&internal)?, local)).await?;
-        let (platform, arch) = machine();
-        Err(ToolError::orchestrator(
-            "orchestration_error",
-            format!(
-                "T3's headless browser is not available on {platform}-{arch}: Chrome for Testing has no headless shell for it."
-            ),
-        ))
+        let services = &self.0;
+        let (source, local) = page_source(services, call).await?;
+        let internal = internal(services);
+        let inlined = blocking(move || page::inline(&source.read(&internal)?, local)).await?;
+        let Some(renderer) = services.renderer.get() else {
+            let (platform, arch) = machine();
+            return Err(ToolError::orchestrator(
+                "orchestration_error",
+                format!(
+                    "T3's headless browser is not available on {platform}-{arch}: Chrome for Testing has no headless shell for it."
+                ),
+            ));
+        };
+        let width = call.arguments.get("width").and_then(Value::as_f64);
+        let width = width.map_or(f64::from(theme::column_width()), f64::round);
+        let width = width.clamp(MIN_PREVIEW_WIDTH, MAX_PREVIEW_WIDTH) as u32;
+        // A linked environment has no thread whose viewers could be asked.
+        let thread = call.caller.agent().ok();
+        let themes = thread.zip(services.themes.get());
+        let viewer = themes.and_then(|(agent, themes)| themes.theme(agent.thread_id.as_str()));
+        let asked = call.arguments.get("appearance").and_then(Value::as_str);
+        let seen = viewer
+            .as_ref()
+            .and_then(|viewer| viewer["appearance"].as_str());
+        let light = asked.or(seen) == Some("light");
+        let page = PageToDraw {
+            html: inlined.html,
+            fragment: theme::fragment(light, viewer.as_ref()),
+        };
+        let picture = renderer.picture(page, width, light).await;
+        let picture = picture
+            .map_err(|why| ToolError::orchestrator("orchestration_error", why.to_string()))?;
+        Ok(pictured(width, &inlined.missing, picture))
     }
 }
 

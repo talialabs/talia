@@ -122,6 +122,36 @@ fn a_queued_message_shows_when_its_run_starts() {
 }
 
 #[test]
+fn a_message_queued_behind_a_checkpoint_does_not_wait() {
+    let time = |second: u8| format!("2026-12-21T10:00:0{second}.000Z");
+    let first = json!({"id": "run", "status": "completed", "startedAt": time(1),
+        "completedAt": time(2)});
+    let next = |requested: u8, held: bool| {
+        json!({"id": "next", "status": "queued", "userMessageId": "m",
+            "requestedAt": time(requested), "queueHeld": held})
+    };
+    let said = json!({"id": "m", "role": "user", "text": "Later", "attachments": []});
+    let words = json!({"text": "Later", "inputIntent": "queued_turn", "runId": "next"});
+    let mut fold = ThreadFold::new("t");
+    fold.apply(snapshot(&[], "completed", json!({}))).unwrap();
+    fold.apply(event(11, "run.updated", first)).unwrap();
+    fold.apply(event(12, "message.updated", said)).unwrap();
+    fold.apply(event(13, "run.created", next(3, false)))
+        .unwrap();
+    let item = turn_item("queued", 2, "user_message", words);
+    fold.apply(event(14, "turn-item.updated", item)).unwrap();
+    assert!(fold.view().queued.is_empty(), "{:?}", fold.view().queued);
+    assert_eq!(ids(&fold), ["queued"]);
+
+    // One that Stop holds, and one asked for while the turn still ran, wait.
+    for (sequence, waits) in [(15, next(3, true)), (16, next(1, false))] {
+        fold.apply(event(sequence, "run.updated", waits)).unwrap();
+        assert_eq!(fold.view().queued.len(), 1);
+        assert!(ids(&fold).is_empty());
+    }
+}
+
+#[test]
 fn older_rows_go_before_the_window_once() {
     let answer = turn_item("answer", 20, "assistant_message", json!({"text": "New"}));
     let more = json!({"historyCursor": "c1", "hasMoreHistory": true});

@@ -43,14 +43,11 @@ impl<'a> NewRun<'a> {
         let message = send.message;
         let ordinal = rules::next_run_ordinal(&send.records.runs);
         let run_id = derive::run(&message.thread_id, ordinal);
-        let resumes = value(&message.manual_continuation_of_run_id).is_some();
+        let (text, notification) = shown(send);
         Self {
             message,
-            text: if resumes { String::new() } else { send.text() },
-            notification: match resumes {
-                true => resumed(),
-                false => send.notification().cloned(),
-            },
+            text,
+            notification,
             wake: send.wake.clone(),
             follows_thread_selection: delivery.follows_thread_selection,
             ordinal,
@@ -219,17 +216,27 @@ impl<'a> NewRun<'a> {
     }
 }
 
-fn resumed() -> Option<Notification> {
-    Some(Notification {
+/// The text and the notice a new run stores for its message. A resumed thread
+/// shows a notice in place of what the client sent.
+pub(crate) fn shown(send: &Send<'_, '_>) -> (String, Option<Notification>) {
+    if value(&send.message.manual_continuation_of_run_id).is_none() {
+        return (send.text(), send.notification().cloned());
+    }
+    let notice = "Resumed thread".to_owned().try_into().ok();
+    (String::new(), notice.map(resumed))
+}
+
+fn resumed(summary: talia_contracts::TrimmedNonEmptyString) -> Notification {
+    Notification {
         source: Source::System(System {
             kind: Default::default(),
             launched_thread_id: None,
         }),
         source_run_id: None,
         outcome: Outcome::Updated,
-        summary: "Resumed thread".to_owned().try_into().ok()?,
+        summary,
         detail: None,
-    })
+    }
 }
 
 /// `makeRootRunScope` (`CheckpointService.ts:327`). It touches no files.
@@ -271,6 +278,7 @@ pub(crate) fn sent_message(sent: &MessageCommand, now: Timestamp) -> Message {
         linked_sender: optional(&sent.linked_sender),
         idle_compaction: optional(&sent.idle_compaction),
         workflow_script: None,
+        retry_of_run_id: optional(&sent.retry_of_run_id),
         id: sent.message_id.clone(),
         thread_id: sent.thread_id.clone(),
         run_id: None,

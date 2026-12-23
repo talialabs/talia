@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+use super::sign_in::DialogAnswer;
 use super::tab::Tab;
 use super::text;
 use crate::address;
@@ -264,7 +265,10 @@ impl Viewer {
             tab: Arc::clone(tab),
             viewer: Arc::clone(&viewer),
         };
-        viewer.call(tab, "Page.enable", json!({})).await?;
+        // Not waited for: a page showing a dialog answers nothing until it is
+        // answered, which this viewer may be here to do. The same of the
+        // picture below.
+        drop(connection.send(&viewer.session, "Page.enable", json!({})));
         tab.add_viewer(Arc::clone(&viewer));
         // A person's tab is theirs as soon as they look; an agent's is not.
         if ask.can_operate && tab.control.agent_id().is_none() && tab.control.viewer().is_none() {
@@ -272,6 +276,7 @@ impl Viewer {
         }
         tab.broadcast_control();
         viewer.push(Output::Message(tab.viewport_message()));
+        tab.push_chooser();
 
         let frames = Arc::clone(&viewer);
         let page = Arc::clone(tab);
@@ -295,7 +300,8 @@ impl Viewer {
             }
         });
         if !ask.paused {
-            viewer.cast(tab).await;
+            let (viewer, tab) = (Arc::clone(&viewer), Arc::clone(tab));
+            tokio::spawn(async move { viewer.cast(&tab).await });
         }
         Ok((attachment, receiver))
     }
@@ -626,7 +632,7 @@ impl Viewer {
     }
 
     /// One message of the viewer's socket. What it may not do is ignored.
-    pub(crate) async fn input(&self, tab: &Arc<Tab>, sessions: &Sessions, message: &Value) {
+    pub async fn input(&self, tab: &Arc<Tab>, sessions: &Sessions, message: &Value) {
         if !self.can_operate || !message.is_object() {
             return;
         }
@@ -653,6 +659,7 @@ impl Viewer {
                     std::task::Poll::Ready(taken) => taken?,
                     std::task::Poll::Pending => taking.await?,
                 }
+                tab.push_chooser();
             }
             "releaseControl" => {
                 if tab.control.release(&self.id).await {
@@ -665,8 +672,15 @@ impl Viewer {
                     && let Some(accept) = message["accept"].as_bool()
                 {
                     // Not queued: what is running may be waiting for this answer.
-                    tab.answer_dialog(accept, message["promptText"].as_str())
-                        .await?;
+                    let text = |name: &str| message[name].as_str();
+                    tab.answer_dialog(DialogAnswer {
+                        accept,
+                        prompt_text: text("promptText"),
+                        auth_challenge_id: text("authChallengeId"),
+                        username: text("username"),
+                        password: text("password"),
+                    })
+                    .await?;
                 }
             }
             _ => match merged(message) {
@@ -750,6 +764,8 @@ impl Viewer {
                 if let Some(url) = message["url"].as_str()
                     && let Ok(url) = address::normalize(url)
                 {
+                    // A script that holds the page would keep it where it is.
+                    tab.leave_busy_page(Duration::MAX).await;
                     // A stalled page load must not block a corrected address.
                     let tab = Arc::clone(tab);
                     tokio::spawn(async move {
@@ -902,15 +918,11 @@ impl Viewer {
             .insert(held.to_owned(), (key.to_owned(), code.to_owned()));
         if let Some(since) = since {
             let until = tab.copy_key_taken();
-            let (tab, output) = (Arc::clone(tab), self.output.clone());
-            // A busy frame answers late, which must not hold later input.
-            tokio::spawn(async move {
-                let _turn = tab.copying.reading.lock().await;
-                if let Some(text) = tab.copied(since, until).await {
-                    let message = json!({ "type": "clipboard", "text": text });
-                    // A viewer whose socket is gone is being removed.
-                    let _ = output.send(Output::Message(message));
-                }
+            let output = self.output.clone();
+            tab.read_copy(since, until, move |text| {
+                let message = json!({ "type": "clipboard", "text": text });
+                // A viewer whose socket is gone is being removed.
+                let _ = output.send(Output::Message(message));
             });
         }
         Ok(())

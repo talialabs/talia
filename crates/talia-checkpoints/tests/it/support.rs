@@ -12,7 +12,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use talia_app::{Need, RpcError, RpcRequest, Want};
 use talia_checkpoints::{
-    CaptureEffect, Checkpoints, Diffs, Refreshes, Services, SharedCheckpoints,
+    CaptureEffect, Checkpoints, Diffs, RefreshPorts, Refreshes, Services, SharedCheckpoints,
 };
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::testing::{CountingUuids, FakeReads, FakeSink, id};
@@ -24,6 +24,9 @@ use talia_kernel::{
 use talia_model::*;
 use talia_prims::ManualClock;
 use tokio_util::sync::CancellationToken;
+
+/// The request of a rewind that no server recorded.
+pub const UNDO: &str = "command:undo";
 
 const GITCONFIG: &str =
     "[user]\nname = Test\nemail = test@example.com\n[init]\ndefaultBranch = main\n";
@@ -290,7 +293,7 @@ impl Server {
             stored: Stored(Arc::new(Mutex::new(records))),
             sink: FakeSink::default(),
             delegation: Want::absent(),
-            refreshes: Refreshes::new(Want::absent()),
+            refreshes: Refreshes::new(RefreshPorts::default()),
             meanwhile: None,
             cancel: CancellationToken::new(),
         }

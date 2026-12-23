@@ -38,11 +38,15 @@ impl Dispatcher for Kept {
 }
 
 #[tokio::test]
-async fn the_schema_of_the_result_goes_with_the_first_message() {
+async fn the_schema_of_the_result_and_the_pull_request_to_review_go_with_the_thread() {
     let recorded: Value = serde_json::from_str(include_str!("../launch.json")).unwrap();
     let mut input = recorded[0]["steps"][1]["launch"].clone();
     input["workspaceStrategy"] = json!({ "type": "root", "branch": "main" });
     let schema = json!({ "type": "object", "required": ["answer"] });
+    let review = json!({
+        "host": "github.com", "repository": "acme/widgets", "number": 7,
+        "url": "https://github.com/acme/widgets/pull/7",
+    });
 
     let replay = Arc::new(Replay::new());
     let kept = Arc::new(Kept::default());
@@ -75,11 +79,13 @@ async fn the_schema_of_the_result_goes_with_the_first_message() {
         tool_overrides: None,
         link: LinkedLaunch::default(),
         output_schema: Some(schema.clone()),
+        review_pull_request: Some(review.clone()),
     };
     assert!(launcher.launch_for_agent(asked).await.is_err());
 
     let sent = lock(&kept.0);
     assert_eq!(sent[0]["initialMessage"]["outputSchema"], schema);
+    assert_eq!(sent[0]["reviewPullRequest"], review);
 }
 
 struct Folder;

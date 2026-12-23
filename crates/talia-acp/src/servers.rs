@@ -3,12 +3,16 @@
 //!
 //! The values of `env` and `headers` are the user's secrets. They go to the
 //! agent over its standard input, never on a command line, and nowhere else.
+//! The session's bearer also goes into the agent's environment and that of
+//! `acp-mcp-bridge`, which is how the agent reaches this server's tools.
 
 use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use serde_json::{Map, Value, json};
+use talia_acp_bridge::{AUTHORIZATION, BRIDGE, ENDPOINT, TOOL_EXPOSURE};
 use talia_claude::mcp::variables;
 use talia_contracts::{McpServerTransport, McpServerVariable};
 use talia_provider::{McpServer, McpSession};
@@ -23,6 +27,8 @@ pub(crate) struct Given<'a> {
     pub loaded_already: BTreeSet<String>,
     /// The server's `PATH`, where the commands of stdio servers are found.
     pub path: Option<String>,
+    /// This program's own file, which the bridge is a command of.
+    pub program: Option<String>,
 }
 
 /// Looks for the commands on disk, so not for an async worker.
@@ -54,6 +60,88 @@ pub(crate) fn list(session: Option<&McpSession>, given: &Given<'_>) -> Vec<Value
         .filter(|(name, _)| !given.loaded_already.contains(*name))
         .map(|(_, server)| server)
         .collect()
+}
+
+/// The servers of [`list`] that an agent without HTTP reaches through this
+/// program: the server's own, and the user's that the server serves at
+/// `<endpoint>/up/<name>` because it is the one signed in to them.
+pub(crate) fn bridges(session: Option<&McpSession>, given: &Given<'_>) -> Vec<Value> {
+    let (Some(session), Some(program)) = (session, &given.program) else {
+        return Vec::new();
+    };
+    let exposure = given.exposure.filter(|mode| *mode == "deferred-proxy");
+    let own = bridge(
+        program,
+        talia_provider::MCP_SERVER,
+        &session.endpoint,
+        session,
+        exposure,
+    );
+    let routed = format!("{}/up/", session.endpoint);
+    let users = session.tools.servers.iter();
+    let users = users.filter_map(|server| match &server.transport {
+        McpServerTransport::McpHttpTransport(http) if http.url.as_str().starts_with(&routed) => {
+            let url = http.url.as_str();
+            Some(bridge(program, &server.name, url, session, None))
+        }
+        _ => None,
+    });
+    [own].into_iter().chain(users).collect()
+}
+
+fn pair(name: &str, value: &str) -> Value {
+    json!({"name": name, "value": value})
+}
+
+fn bridge(
+    program: &str,
+    name: &str,
+    url: &str,
+    session: &McpSession,
+    exposure: Option<&str>,
+) -> Value {
+    let mut env = vec![
+        // Upstream's program needs it to run as one; kept for the same list.
+        pair("ELECTRON_RUN_AS_NODE", "1"),
+        pair(ENDPOINT, url),
+        pair(AUTHORIZATION, session.authorization.reveal()),
+    ];
+    env.extend(exposure.map(|mode| pair(TOOL_EXPOSURE, mode)));
+    json!({"name": name, "command": program, "args": [BRIDGE], "env": env})
+}
+
+/// What every process the agent starts inherits, so that a command run from its
+/// shell finds its thread and this server's tools (`acpMcpProcessEnvironment`).
+pub(crate) fn environment<'a>(
+    session: &'a McpSession,
+    program: &'a str,
+) -> [(&'static str, &'a str); 4] {
+    [
+        ("T3CODE_THREAD_ID", session.thread_id.as_str()),
+        (ENDPOINT, &session.endpoint),
+        (AUTHORIZATION, session.authorization.reveal()),
+        ("T3_ACP_MCP_NODE", program),
+    ]
+}
+
+static PROGRAM: LazyLock<Option<String>> = LazyLock::new(|| {
+    let file = std::env::current_exe().ok()?.into_os_string();
+    let file = file.into_string().ok()?;
+    let replaced = file.strip_suffix(" (deleted)");
+    Some(replaced.map_or_else(|| file.clone(), str::to_owned))
+});
+
+/// Reads this program's own path now, as a driver is registered: an update can
+/// move the running file away and remove it, and its path then names nothing.
+pub fn remember_program() {
+    LazyLock::force(&PROGRAM);
+}
+
+/// This program's own file, which an agent's bridge is started by. A file that
+/// was replaced since the start is read at the same path: its successor has the
+/// same commands.
+pub(crate) fn program() -> Option<String> {
+    PROGRAM.clone()
 }
 
 /// `mcpServerVariableRecord` as a list of names and values.

@@ -1,0 +1,350 @@
+#!/usr/bin/env python3
+"""Tries `talia service` on the real systemd of this machine, and removes everything again:
+
+  crates/talia-service/tests/trial/run --binary <talia> --fake-claude <fake-claude> --web <built web app>
+
+Only for a machine to throw away. It refuses to run where T3 Code or talia is
+installed. The home, the data and the program are temporary; the unit is the
+real one, because systemd reads units from one place. If lingering was off,
+`install` turns it on, and this off again with `sudo`.
+"""
+import argparse, json, os, re, shutil, signal, sqlite3, subprocess, sys, tempfile, time, urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "../../../.."))
+SECRET = "a secret of this trial"
+PORT = 4811
+UNIT = "talia.service"
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--binary", required=True)
+parser.add_argument("--fake-claude", required=True)
+parser.add_argument("--web", required=True)
+arguments = parser.parse_args()
+
+
+def run(command, **more):
+    return subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, **more)
+
+
+def systemctl(*words):
+    return run(["systemctl", "--user", *words]).stdout.strip()
+
+
+def show(name):
+    return systemctl("show", UNIT, f"--property={name}", "--value")
+
+
+def check(what, ok, more=""):
+    print(f"{'ok  ' if ok else 'FAIL'} {what}", flush=True)
+    if not ok:
+        print(more)
+        raise SystemExit(1)
+
+
+def until(what, done, seconds=60):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        found = done()
+        if found:
+            return found
+        time.sleep(0.3)
+    check(what, False, f"not in {seconds} seconds\n{talia('service', 'status').stdout}")
+
+
+real_home = os.path.expanduser("~")
+for path in [f"{real_home}/.t3/userdata", f"{real_home}/.local/share/talia-app", f"{real_home}/.talia"]:
+    if os.path.lexists(path):
+        sys.exit(f"This machine is somebody's: {path} exists.")
+for name in ["t3code.service", UNIT]:
+    if systemctl("show", name, "--property=LoadState", "--value") != "not-found":
+        sys.exit(f"This machine is somebody's: it has {name}.")
+
+units = f"{real_home}/.config/systemd/user"
+had_units = os.path.isdir(units)
+uid = str(os.getuid())
+lingers = lambda: run(["loginctl", "show-user", uid, "--property=Linger", "--value"]).stdout.strip() == "yes"
+lingered = lingers()
+top = tempfile.mkdtemp(prefix="talia-service-trial-")
+home, data = f"{top}/home", f"{top}/data"
+app = f"{home}/.local/share/talia-app/talia"
+hand = None
+
+
+def talia(*words, inside=None):
+    env = {"HOME": home, "PATH": os.environ["PATH"], "XDG_RUNTIME_DIR": os.environ["XDG_RUNTIME_DIR"]}
+    command = [app, *words]
+    if inside:
+        # From the session of a login nobody but root moves a process there; from another service of
+        # the user it goes.
+        command = ["systemd-run", "--user", "--quiet", "--pipe", "--wait", "--collect", *(f"--setenv={k}={v}" for k, v in env.items()),
+                   "/bin/sh", "-c", f'echo $$$$ > "{inside}/cgroup.procs" || exit 9; exec "$@"', "sh", *command]
+        return run(command, timeout=60)
+    return run(command, env=env, cwd=top)
+
+
+def make(commit, program=None):
+    folder = f"{top}/package-{commit}"
+    os.makedirs(folder)
+    shutil.copy(program or arguments.binary, f"{folder}/talia")
+    shutil.copytree(arguments.web, f"{folder}/web")
+    with open(f"{folder}/VERSION", "w") as file:
+        file.write(f"talia {commit}\nweb app of the trial\n")
+    return folder
+
+
+def package(commit):
+    folder = make(commit)
+    said = run([f"{ROOT}/scripts/install", folder, "--home", home])
+    check(f"scripts/install {commit}", said.returncode == 0, said.stderr)
+    return said.stdout
+
+
+def answers():
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/", timeout=3) as page:
+            return page.status == 200
+    except OSError:
+        return False
+
+
+def rows(query):
+    database = sqlite3.connect(f"file:{data}/userdata/statev2.sqlite?mode=ro", uri=True)
+    try:
+        return [json.loads(row[0]) for row in database.execute(query)]
+    except sqlite3.Error:
+        return []
+    finally:
+        database.close()
+
+
+def journal(since):
+    return run(["journalctl", "--user", "--unit", UNIT, "--since", since, "--no-pager", "--output=cat"]).stdout
+
+
+try:
+    os.makedirs(home)
+    os.makedirs(f"{top}/tools")
+    os.makedirs(f"{top}/project")
+    os.makedirs(f"{data}/userdata")
+    shutil.copy(arguments.fake_claude, f"{top}/tools/claude")
+    # As Ubuntu's: what a tool like nvm adds stands behind the line that ends
+    # a shell nobody types in.
+    with open(f"{home}/.bashrc", "w") as file:
+        file.write(f'case $- in *i*) ;; *) return ;; esac\nexport PATH="{top}/tools:$PATH"\n')
+    with open(f"{home}/.profile", "w") as file:
+        file.write('[ -n "$BASH_VERSION" ] && . "$HOME/.bashrc"\n')
+    environment = f"HOME={home}\nTALIA_TEST_SESSION={SECRET}\nTALIA_MODEL_MANIFEST_URL=\n"
+    with open(f"{data}/service.env", "w") as file:
+        file.write(environment)
+    with open(f"{data}/userdata/settings.json", "w") as file:
+        json.dump({"textGenerationModelSelection": {"instanceId": "claudeAgent", "model": "claude-haiku-4-5"}}, file)
+    began = time.strftime("%Y-%m-%d %H:%M:%S")
+    package("1111111")
+    install = ["service", "install", "--base-dir", data, "--port", str(PORT)]
+
+    hand = subprocess.Popen([app, "serve", "--base-dir", data, "--port", str(PORT)], env={"HOME": home, "PATH": os.environ["PATH"]},
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    until("a talia by hand", answers)
+    said = talia(*install)
+    check("refused while another talia has the data", said.returncode == 1 and f"Another talia (process {hand.pid}" in said.stderr, said)
+    hand.send_signal(signal.SIGINT)
+    hand.wait(30)
+    hand = subprocess.Popen([sys.executable, "-m", "http.server", str(PORT), "--bind", "127.0.0.1", "--directory", f"{top}/project"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    until("another program on the port", answers)
+    said = talia(*install)
+    check("refused while the port is taken", said.returncode == 1 and "is taken by another program" in said.stderr, said)
+    hand.terminate()
+    hand.wait(30)
+    check("nothing was installed by a refusal", not os.path.exists(f"{units}/{UNIT}"))
+
+    said = talia(*install)
+    print(said.stdout, flush=True)
+    check("install", said.returncode == 0 and "runs as a service now" in said.stdout, said)
+    check("it answers", answers())
+    check("it runs while nobody is signed in", lingers())
+    check("enabled for boot", systemctl("is-enabled", UNIT) == "enabled" and os.path.islink(f"{units}/default.target.wants/{UNIT}"))
+    warnings = run(["systemd-analyze", "--user", "verify", f"{units}/{UNIT}"]).stderr
+    check("systemd finds nothing wrong with the unit", UNIT not in warnings, warnings)
+    said = talia("service", "status")
+    print(said.stdout, flush=True)
+    check("status", "talia runs since " in said.stdout and "Version:  talia 1111111" in said.stdout, said)
+    with open(f"/proc/{show('MainPID')}/environ") as file:
+        environ = dict(line.split("=", 1) for line in file.read().split("\0") if "=" in line)
+    check("the PATH of an interactive login shell", environ["PATH"].startswith(f"{top}/tools:"), environ["PATH"])
+    check("not in systemd's own", f"{top}/tools" not in systemctl("show-environment"))
+
+    pid = show("MainPID")
+    said = talia(*install, "--host", "192.0.2.1")
+    check("an address that the machine lacks is refused, and the service goes on",
+          said.returncode == 1 and "does not have the address" in said.stderr and show("MainPID") == pid, said)
+    hand = subprocess.Popen([sys.executable, "-m", "http.server", str(PORT), "--bind", "127.0.0.2", "--directory", f"{top}/project"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(1)
+    said = talia(*install, "--host", "0.0.0.0")
+    print(said.stderr, flush=True)
+    check("options that do not work are taken back", said.returncode == 1 and "from before again" in said.stderr and answers(), said)
+    hand.terminate()
+    hand.wait(30)
+
+    node = run(["bash", "-c", f'. "{ROOT}/scripts/upstream-env.sh" && command -v node']).stdout.strip() or "node"
+
+    def turn(thread):
+        said = run([node, f"{HERE}/turn.mjs", str(PORT), SECRET, f"{top}/project", thread])
+        check(f"a turn begins in {thread}", said.returncode == 0, said)
+        item = "SELECT payload_json FROM orchestration_events WHERE event_type = 'turn-item.updated'"
+        until("the agent works", lambda: [i for i in rows(item) if i["threadId"] == thread and i["type"] == "command_execution"
+                                          and i["status"] == "running"])
+
+    def went_on(thread):
+        run_rows = "SELECT payload_json FROM orchestration_events WHERE event_type IN ('run.created', 'run.updated') ORDER BY sequence"
+        return [r for r in rows(run_rows) if r["threadId"] == thread and r.get("restartContinuationOfRunId") and r["status"] == "completed"]
+
+    turn("t1")
+    package("2222222")
+    said = talia("service", "status")
+    check("status sees the newer version", "Another version is installed: talia 2222222" in said.stdout, said)
+    said = talia("service", "restart")
+    print(said.stdout, flush=True)
+    check("restart takes the newer version", "Version:  talia 2222222" in said.stdout and "Before:   talia 1111111" in said.stdout, said)
+    until("the turn goes on and ends", lambda: went_on("t1"))
+    check("the turn went on after the restart", True)
+
+    # A version that is installed and does not start, while an agent works.
+    with open(f"{top}/broken", "w") as file:
+        file.write('#!/bin/sh\ncase $1 in\n  --version) cat "$(dirname "$0")/VERSION" ;;\n  --help) echo "talia service" ;;\n'
+                   '  *) echo "this version is broken" >&2; exit 1 ;;\nesac\n')
+    os.chmod(f"{top}/broken", 0o755)
+    turn("t3")
+    said = talia("service", "update", make("3333333", f"{top}/broken"))
+    print(said.stderr, flush=True)
+    check("a version that does not start makes room for the one before", said.returncode == 1 and "this version is broken" in said.stderr
+          and "talia 2222222, web app of the trial runs again" in said.stderr and answers(), said)
+    check("which is the installed one again", "Another version" not in talia("service", "status").stdout)
+    until("the turn goes on and ends after the way back", lambda: went_on("t3"))
+    said = talia("service", "update", make("4444444"))
+    print(said.stdout, flush=True)
+    check("update installs a package and runs it", said.returncode == 0 and "Version:  talia 4444444" in said.stdout
+          and "Before:   talia 2222222" in said.stdout and answers(), said)
+
+    # A version that migrates the database, as a server does it, and then fails.
+    def last():
+        return sqlite3.connect(f"file:{data}/userdata/statev2.sqlite?mode=ro", uri=True).execute(
+            "SELECT MAX(migration_id) FROM effect_sql_migrations").fetchone()[0]
+    has = last()
+    check("the program names its last migration", talia("service", "last-migration").stdout == f"{has}\n")
+    with open(f"{top}/migrates", "w") as file:
+        file.write(f"""#!/usr/bin/env python3
+import os, sqlite3, sys
+if sys.argv[1] == "--version":
+    print(open(os.path.join(os.path.dirname(os.path.realpath(__file__)), "VERSION")).read(), end="")
+elif sys.argv[1] == "--help":
+    print("talia service")
+elif sys.argv[1] == "service":
+    print({has + 1})
+else:
+    database = "{data}/userdata/statev2.sqlite"
+    live, copy = sqlite3.connect(database), sqlite3.connect(database + ".before-{has + 1}")
+    if live.execute("SELECT MAX(migration_id) FROM effect_sql_migrations").fetchone()[0] == {has}:
+        live.backup(copy)
+        live.execute("INSERT INTO effect_sql_migrations (migration_id, name) VALUES ({has + 1}, 'OfTheTrial')")
+        live.commit()
+    print("migrated, and broken", file=sys.stderr)
+    os._exit(1)
+""")
+    os.chmod(f"{top}/migrates", 0o755)
+    turn("t4")
+    said = talia("service", "update", make("5555555", f"{top}/migrates"))
+    print(said.stderr, flush=True)
+    check("the database from before is back with the version from before", said.returncode == 1 and "the one from before is back" in said.stderr
+          and "talia 4444444, web app of the trial runs again" in said.stderr and answers() and last() == has, said)
+    until("the turn goes on and ends with the database from before", lambda: went_on("t4"))
+    said = talia("service", "status").stdout
+    print(said, flush=True)
+    check("status names the database that is kept", "Kept: the database of an update that failed" in said, said)
+
+    turn("t2")
+    before = show("MainPID")
+    os.kill(int(before), signal.SIGKILL)
+    until("back after kill -9", lambda: show("MainPID") not in ("0", before) and answers())
+    until("ready again", lambda: "talia runs since " in talia("service", "status").stdout)
+    said = talia("service", "status").stdout
+    check("back after kill -9, and status says so", "was started again 1 time;" in said, said)
+    until("the turn goes on and ends after kill -9", lambda: went_on("t2"))
+    check("the turn went on after kill -9 in the middle of it", True)
+
+    group = "/sys/fs/cgroup" + show("ControlGroup")
+    before = show("MainPID")
+    said = talia("service", "restart", inside=group)
+    print(f"from inside, exit {said.returncode}: {said.stdout}{said.stderr}", flush=True)
+    check("a restart from inside was asked inside", "This runs inside talia" in said.stderr, said)
+    until("restarted from inside", lambda: show("MainPID") not in ("0", before) and answers())
+    said = talia("service", "uninstall", inside="/sys/fs/cgroup" + show("ControlGroup"))
+    check("restart works from inside, uninstall is refused there", said.returncode == 1 and "runs inside talia" in said.stderr, said)
+
+    with open(f"{data}/service.env", "a") as file:
+        file.write("T3CODE_MODE=broken\n")
+    started = time.monotonic()
+    os.kill(int(show("MainPID")), signal.SIGKILL)
+    until("it gives up", lambda: show("ActiveState") == "failed", 120)
+    said = talia("service", "status").stdout
+    print(said, flush=True)
+    check(f"it gave up after {time.monotonic() - started:.0f} s and says why",
+          "systemd has given up" in said and "T3CODE_MODE: broken is not available" in said, said)
+    said = talia("service", "restart")
+    check("a restart that fails says why", said.returncode == 1 and "T3CODE_MODE: broken" in said.stderr, said)
+    with open(f"{data}/service.env", "w") as file:
+        file.write(environment)
+    check("restart after the repair", "talia runs again." in talia("service", "restart").stdout)
+
+    server = int(show("MainPID"))
+    said = talia("service", "stop")
+    print(said.stdout, flush=True)
+    check("stop", show("ActiveState") == "inactive" and not os.path.exists(f"/proc/{server}"), said)
+    check("status after a stop", talia("service", "status").stdout.startswith("talia is stopped."))
+    time.sleep(8)
+    check("it stays stopped", show("ActiveState") == "inactive")
+    talia("service", "restart")
+    said = talia("service", "install", "--base-dir", data, "--port", str(PORT + 1))
+    check("install again changes the port", f"Changed port: {PORT + 1} (was {PORT})." in said.stdout, said)
+    # With the sign-in that everybody has: the test session is for loopback only.
+    with open(f"{data}/service.env", "w") as file:
+        file.write(environment.replace(f"TALIA_TEST_SESSION={SECRET}\n", ""))
+    said = talia("service", "install", "--base-dir", data, "--port", str(PORT + 1), "--lan")
+    print(said.stdout, flush=True)
+    check("--lan says who can reach it", said.returncode == 0 and "Warning: talia serves your local networks" in said.stdout, said)
+    named = re.search("Sign in a browser: +(.*)", said.stdout)[1]
+    said = run(["/bin/sh", "-c", named], env={"HOME": home, "PATH": os.environ["PATH"]}, cwd=top)
+    check("the command it names prints a link", re.search(f"Pairing URL: http://[0-9.]+:{PORT + 1}/pair#token=", said.stdout), said)
+
+    said = talia("up", "--no-lan", "--base-dir", data)
+    check("up closes it again and keeps the port", f"Address:  http://127.0.0.1:{PORT + 1}" in said.stdout and "(was the private" in said.stdout, said)
+    said = talia("status", "--json", "--base-dir", data)
+    check("status for scripts", json.loads(said.stdout)["service"]["installed"] and not json.loads(said.stdout)["lan"]["enabled"], said)
+
+    with open(f"{units}/{UNIT}") as file:
+        check("no secret in the unit", SECRET not in file.read())
+    logged = journal(began)
+    check("no way in and no secret in the journal", not re.search("token|/pair#", logged, re.I) and SECRET not in logged, logged)
+
+    said = talia("service", "uninstall")
+    print(said.stdout, flush=True)
+    left = [f for f in run(["find", units, "-name", "*talia*"]).stdout.split()]
+    check("uninstall leaves nothing", said.returncode == 0 and not left and show("LoadState") == "not-found"
+          and show("ActiveState") == "inactive", f"{said} {left}")
+    check("no process is left", not run(["pgrep", "-f", top]).stdout.replace(str(os.getpid()), "").strip())
+    print("PASS")
+finally:
+    if hand and hand.poll() is None:
+        hand.kill()
+    systemctl("disable", "--now", UNIT)
+    if os.path.lexists(f"{units}/{UNIT}"):
+        os.remove(f"{units}/{UNIT}")
+    systemctl("daemon-reload")
+    systemctl("reset-failed", UNIT)
+    if not had_units:
+        run(["find", f"{real_home}/.config/systemd", "-type", "d", "-empty", "-delete"])
+    if not lingered:
+        subprocess.run(["sudo", "-n", "loginctl", "disable-linger", uid])
+    shutil.rmtree(top, ignore_errors=True)

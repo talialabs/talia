@@ -1,6 +1,8 @@
 //! One agent process and the native session it works on: the parts of
 //! `AcpSessionRuntime.ts` that an agent speaking the first version needs.
 
+use std::collections::{BTreeSet, HashMap};
+use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -12,6 +14,8 @@ use tokio::sync::{oneshot, watch};
 
 use crate::error::{AUTH_REQUIRED, AcpError, INTERNAL_ERROR, INVALID_PARAMS};
 use crate::js::{Object, object, text, trimmed};
+use crate::opening::Opening;
+pub use crate::opening::Startup;
 use crate::update::mode_of_config;
 use crate::v2;
 use crate::wire::{self, Later, Peer, Wire};
@@ -32,8 +36,19 @@ pub trait Listener: Send + Sync {
     fn update(&self, runtime: &Arc<Runtime>, params: Object) -> Option<Later>;
     /// A request of the agent, to be answered through [`Runtime::respond`].
     fn request(&self, runtime: &Arc<Runtime>, id: Value, method: &str, params: Object);
+    /// A notification the protocol does not name.
+    fn notification(&self, _runtime: &Arc<Runtime>, _method: &str, _params: &Value) {}
     /// The process is gone.
     fn closed(&self, runtime: &Arc<Runtime>, error: &AcpError);
+    /// The way to sign in that is asked for, where one is configured and the
+    /// agent may no longer offer it. `initialized` is its answer to the greeting.
+    fn sign_in_method(&self, configured: &str, _initialized: &Value) -> String {
+        configured.to_owned()
+    }
+    /// Why the release that greeted is not to be used, where it is not.
+    fn refusal(&self, _initialized: &Value, _command: &Command) -> Option<String> {
+        None
+    }
 }
 
 /// What the agent is told when it starts.
@@ -63,22 +78,34 @@ struct Settings {
     models: Option<Value>,
     /// HTTP MCP servers are sent only to an agent that says it takes them.
     drop_unadvertised_http: bool,
+    /// Stand in for the MCP servers of the same name.
+    bridges: Vec<Value>,
+    /// An agent that says it takes HTTP servers gets those instead.
+    mcp_over_http: bool,
     /// The agent speaks version 2 of the protocol.
     v2: bool,
     /// Counts updates of the agent, so that an answer does not undo one.
     revision: u64,
 }
 
+/// How long a session that was just opened has to list its commands.
+const LOADED_COMMANDS_WAIT: Duration = Duration::from_secs(2);
+
 pub struct Runtime {
     wire: Wire,
+    /// The commands each session listed, by name in small letters.
+    commands: watch::Sender<HashMap<String, BTreeSet<String>>>,
     launch: Launch,
     settings: Mutex<Settings>,
+    listener: Arc<dyn Listener>,
     clock: Arc<dyn Clock>,
     /// How many prompts the agent works on.
     prompts: watch::Sender<usize>,
     /// Version 2: the number of the prompt whose turn the agent works on, and
     /// who waits for the turn to go idle.
     ending: Mutex<Option<(i64, oneshot::Sender<Value>)>>,
+    /// Set for an agent whose first prompt is held ([`Startup`]).
+    opening: std::sync::OnceLock<Arc<Opening>>,
 }
 
 struct Ears {
@@ -94,9 +121,12 @@ impl Ears {
 
 impl Peer for Ears {
     fn notification(&self, method: &str, params: Value) -> Option<Later> {
-        let (Some(runtime), "session/update", Value::Object(mut params)) =
-            (self.runtime(), method, params)
-        else {
+        let runtime = self.runtime()?;
+        if method != "session/update" {
+            self.listener.notification(&runtime, method, &params);
+            return None;
+        }
+        let Value::Object(mut params) = params else {
             return None;
         };
         let v2 = runtime.settings().v2;
@@ -104,6 +134,9 @@ impl Peer for Ears {
             v2::update(&mut params);
         }
         runtime.observe(&params);
+        if let Some(opening) = runtime.opening.get() {
+            opening.heard(&params);
+        }
         let ended = v2.then(|| runtime.idle(&params)).flatten();
         let later = self.listener.update(&runtime, params);
         // Only now: what came before the end is part of the turn.
@@ -220,18 +253,21 @@ impl Runtime {
     ) -> Result<Arc<Self>, AcpError> {
         let ears = Arc::new(Ears {
             runtime: std::sync::OnceLock::new(),
-            listener,
+            listener: Arc::clone(&listener),
         });
         let peer = Arc::clone(&ears);
         let heard_by = Arc::clone(&clock);
         let wire = wire::start(spawner, &launch.command, heard_by, move |_| peer)?;
         let runtime = Arc::new(Self {
             wire,
+            commands: watch::Sender::default(),
             launch,
             settings: Mutex::default(),
+            listener,
             clock,
             prompts: watch::Sender::new(0),
             ending: Mutex::default(),
+            opening: std::sync::OnceLock::new(),
         });
         let _ = ears.runtime.set(Arc::downgrade(&runtime));
         let greeted = runtime.within_startup("initialize", runtime.greet()).await;
@@ -270,13 +306,17 @@ impl Runtime {
             "clientInfo": client_info,
         });
         let answer = self.wire.request("initialize", params).await?;
-        {
+        let initialized = {
             let mut settings = self.settings();
             settings.v2 = v2::greeted(&answer);
             settings.initialized = match settings.v2 {
                 true => v2::initialized(&answer),
                 false => answer,
             };
+            settings.initialized.clone()
+        };
+        if let Some(why) = self.listener.refusal(&initialized, &self.launch.command) {
+            return Err(AcpError::request(INTERNAL_ERROR, why));
         }
         if self.launch.authenticate_eagerly {
             self.authenticate().await?;
@@ -287,10 +327,11 @@ impl Runtime {
     /// The configured way to sign in, or else the first one the agent can do
     /// by itself (`selectAcpAgentAuthMethod`).
     fn auth_method(&self) -> Option<String> {
-        if self.launch.auth_method.is_some() {
-            return self.launch.auth_method.clone();
-        }
         let settings = self.settings();
+        if let Some(configured) = &self.launch.auth_method {
+            let initialized = &settings.initialized;
+            return Some(self.listener.sign_in_method(configured, initialized));
+        }
         let offered = settings.initialized["authMethods"].as_array()?;
         let own = offered
             .iter()
@@ -429,15 +470,45 @@ impl Runtime {
         self.settings().drop_unadvertised_http = true;
     }
 
+    /// Stands `bridges` in for the servers they are named after; a command is
+    /// what every agent takes. With `over_http`, an agent that says it takes
+    /// HTTP servers gets them as they are (`sessionMcpServers`).
+    pub fn bridge_mcp(&self, bridges: Vec<Value>, over_http: bool) {
+        let mut settings = self.settings();
+        settings.bridges = bridges;
+        settings.mcp_over_http = over_http;
+    }
+
     fn mcp_servers(&self) -> Vec<Value> {
+        self.sorted_mcp_servers().0
+    }
+
+    /// The servers left out of the sessions because the agent takes none over
+    /// HTTP.
+    #[must_use]
+    pub fn skipped_mcp_servers(&self) -> Vec<String> {
+        let skipped = self.sorted_mcp_servers().1;
+        skipped
+            .iter()
+            .filter_map(|server| server["name"].as_str().map(str::to_owned))
+            .collect()
+    }
+
+    /// The servers a session is given, and those it is not.
+    fn sorted_mcp_servers(&self) -> (Vec<Value>, Vec<Value>) {
         let settings = self.settings();
-        let takes_http = !settings.drop_unadvertised_http
-            || settings.initialized["agentCapabilities"]["mcpCapabilities"]["http"] == true;
+        let says_http =
+            settings.initialized["agentCapabilities"]["mcpCapabilities"]["http"] == true;
+        let takes_http = !settings.drop_unadvertised_http || says_http;
+        let bridged = !(settings.mcp_over_http && says_http);
         let servers = self.launch.mcp_servers.iter();
         servers
-            .filter(|server| takes_http || server["type"] != "http")
-            .cloned()
-            .collect()
+            .map(|server| {
+                let mut bridges = settings.bridges.iter();
+                let bridge = bridges.find(|bridge| bridge["name"] == server["name"]);
+                bridge.filter(|_| bridged).unwrap_or(server).clone()
+            })
+            .partition(|server| takes_http || server["type"] != "http")
     }
 
     /// The models of the session, as `session/new` listed them beside its options.
@@ -483,8 +554,22 @@ impl Runtime {
         let Some(update) = object(params.get("update")) else {
             return;
         };
-        let mut settings = self.settings();
         let session = text(params, "sessionId");
+        if let (Some("available_commands_update"), Some(session)) =
+            (text(update, "sessionUpdate"), session)
+        {
+            let listed = update.get("availableCommands").and_then(Value::as_array);
+            let names = listed
+                .into_iter()
+                .flatten()
+                .filter_map(|command| command["name"].as_str())
+                .map(|name| trim(name).to_lowercase())
+                .collect();
+            self.commands.send_modify(|all| {
+                all.insert(session.to_owned(), names);
+            });
+        }
+        let mut settings = self.settings();
         if settings.session.is_some() && settings.session.as_deref() != session {
             return;
         }
@@ -507,6 +592,20 @@ impl Runtime {
     #[must_use]
     pub fn initialized(&self) -> Value {
         self.settings().initialized.clone()
+    }
+
+    /// Whether the open session lists the command `name`. One that was just
+    /// reopened is waited for.
+    pub async fn offers_command(&self, name: &str) -> bool {
+        let Some(session) = self.session() else {
+            return false;
+        };
+        let mut heard = self.commands.subscribe();
+        let listed = heard.wait_for(|all| all.contains_key(&session));
+        match talia_prims::clock::timeout(&*self.clock, LOADED_COMMANDS_WAIT, listed).await {
+            Some(Ok(all)) => all.get(&session).is_some_and(|names| names.contains(name)),
+            _ => false,
+        }
     }
 
     #[must_use]
@@ -543,16 +642,28 @@ impl Runtime {
 
     /// Sets a config option unless it has the value already.
     pub async fn set_config_option(&self, id: &str, value: &Value) -> Result<(), AcpError> {
-        self.set_option(id, value, true).await
+        self.set_option(id, value, true, false).await
+    }
+
+    /// [`Self::set_config_option`] for an agent whose session does not say
+    /// which value it really uses (`resendCurrentValue`).
+    pub async fn resend_config_option(&self, id: &str, value: &Value) -> Result<(), AcpError> {
+        self.set_option(id, value, true, true).await
     }
 
     /// [`Self::set_config_option`] for an agent that takes a value it does not
     /// list, or an option it has not offered yet (`allowUnlistedValue`).
     pub async fn set_unlisted_option(&self, id: &str, value: &Value) -> Result<(), AcpError> {
-        self.set_option(id, value, false).await
+        self.set_option(id, value, false, false).await
     }
 
-    async fn set_option(&self, id: &str, value: &Value, listed: bool) -> Result<(), AcpError> {
+    async fn set_option(
+        &self,
+        id: &str,
+        value: &Value,
+        listed: bool,
+        resend: bool,
+    ) -> Result<(), AcpError> {
         let (session, revision) = {
             let settings = self.settings();
             let option = settings
@@ -560,7 +671,7 @@ impl Runtime {
                 .iter()
                 .find(|option| trimmed(option.get("id")) == Some(id));
             if let Some(option) = option {
-                if option.get("currentValue") == Some(value) {
+                if !resend && option.get("currentValue") == Some(value) {
                     return Ok(());
                 }
                 if let (true, Some(wanted), true) =
@@ -625,6 +736,11 @@ impl Runtime {
         Ok(())
     }
 
+    /// Holds the first prompt as `startup` says. Called once, before any.
+    pub(crate) fn hold_first_prompt(&self, startup: Arc<dyn Startup>) {
+        let _ = self.opening.set(Opening::new(startup));
+    }
+
     /// Sends a prompt; the answer comes when the agent is done with it. The
     /// number is for [`Runtime::waits_for`].
     ///
@@ -668,10 +784,16 @@ impl Runtime {
             }
             false => (false, None),
         };
+        let opening = self.opening.get().filter(|opening| !opening.is_done());
         let (id, answer) = match busy {
             true => (0, None),
             false => {
-                let (id, answer) = self.wire.numbered("session/prompt", params);
+                let (id, unsent) = self.wire.reserve("session/prompt", params);
+                let answer: Pin<Box<dyn Future<Output = Result<Value, AcpError>> + Send>> =
+                    match opening {
+                        Some(opening) => Box::pin(opening.send(Arc::clone(&self.clock), unsent)),
+                        None => Box::pin(unsent.send()),
+                    };
                 (id, Some(answer))
             }
         };
@@ -750,6 +872,10 @@ impl Runtime {
     /// Asks the agent to stop its prompt and waits until it did. An agent that
     /// does not is stopped itself.
     pub async fn cancel(&self) -> Result<(), AcpError> {
+        // What waits for its turn to be written is dropped as well.
+        if let Some(opening) = self.opening.get() {
+            opening.stop();
+        }
         let session = self.session();
         self.wire
             .notify("session/cancel", json!({"sessionId": session}));

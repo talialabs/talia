@@ -2,6 +2,7 @@
 # Runs on a Mac: builds the app and does all of a trial that needs no person.
 #   native/scripts/mac-trial <folder for the results> [session.json]
 # With a session (native/looks/serve.mjs writes one) the app also runs in a window with that server.
+# TALIA_TRIAL=server leaves out the tests and the measuring of the start.
 # It opens windows for two minutes in all, types and clicks nothing, and reads no other app. HOME of
 # the app is a temporary folder, so an app that is in use there keeps its session.
 set -uo pipefail
@@ -11,8 +12,8 @@ session=${2:-}
 [ -z "$session" ] || session=$(cd "$(dirname "$session")" && pwd)/$(basename "$session")
 cd "$(dirname "$0")/.."
 dir=$(mktemp -d)
-pid=
-trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null; rm -rf "$dir"' EXIT
+pid= cover=
+trap 'for p in $pid $cover; do kill "$p" 2>/dev/null; done; rm -rf "$dir"' EXIT
 failed=0
 step() { # step <name> <command...>: its output goes into a file, its result into the summary
   local name=$1 from=$SECONDS; shift
@@ -25,10 +26,37 @@ step() { # step <name> <command...>: its output goes into a file, its result int
   system_profiler SPDisplaysDataType | grep -E 'Resolution|Refresh|Main Display|Chipset'
 } > "$out/machine.txt" 2>&1
 
+# What an earlier trial left there is not this one's.
+rm -rf "$out/pictures" "$out"/cover*.log "$out"/*-sample.txt "$out"/sample.txt "$out"/{tests,window-tests,measure,pictures,server,hidden,downloaded}.log
+
 export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4} MACOSX_DEPLOYMENT_TARGET=13.0
 step build cargo build --release --locked -p talia-native || exit 1
 program=target/release/talia-native
 step package scripts/mac-app "$program" "$out" || exit 1
+# As somebody who downloaded it: the archive unpacked, the mark a browser leaves set and taken off
+# again, as the user is told to. It is never opened while the mark is set: macOS would ask about it.
+downloaded() {
+  local app=$dir/downloaded/talia.app
+  mkdir -p "$dir/downloaded"
+  ditto -x -k "$out/talia.zip" "$dir/downloaded" || return 1
+  xattr -r -w com.apple.quarantine "0081;00000000;Safari;" "$app" || return 1
+  xattr -lr "$app" | grep -q com.apple.quarantine || { echo "the mark was not set"; return 1; }
+  xattr -dr com.apple.quarantine "$app" || return 1
+  if xattr -lr "$app" | grep com.apple.quarantine; then echo "the mark is still there"; return 1; fi
+  open -g -j -n --env HOME="$dir/downloaded" "$app" || return 1
+  sleep 5
+  pid=$(pgrep -n -f "$app/Contents/MacOS/talia-native")
+  [ -n "$pid" ] || { echo "it did not start"; return 1; }
+  kill "$pid"; pid=
+  echo "it runs"
+}
+step downloaded downloaded
+step pictures sh -c '
+  mkdir -p "$2/pictures"
+  for scene in $("$1" --list-scenes | awk "{print \$1}"); do
+    [ "$scene" = live ] || "$1" --snap "$2/pictures/$scene.png" --scene "$scene" --settle --size 1360x860 --scale 2 || exit 1
+  done' sh "$PWD/$program" "$out"
+if [ "${TALIA_TRIAL:-}" != server ]; then
 # The tests with a server need its programs, which are another build: TALIA_SERVER_PROGRAMS names
 # their folder. Without them these tests are left out, by a part of their names.
 step tests cargo test --release --locked -p talia-native-client --lib
@@ -38,28 +66,51 @@ else
   echo "left out: the tests with a server"
   step window-tests cargo test --release --locked -p talia-native --test it -- --skip server:: --skip _real_ --skip day::
 fi
-step pictures sh -c '
-  mkdir -p "$2/pictures"
-  for scene in $("$1" --list-scenes | awk "{print \$1}"); do
-    [ "$scene" = live ] || "$1" --snap "$2/pictures/$scene.png" --scene "$scene" --settle --size 1360x860 --scale 2 || exit 1
-  done' sh "$PWD/$program" "$out"
 step measure scripts/measure "$out/talia.app/Contents/MacOS/talia-native"
+fi
 
+# At rest: after the start the app must draw nothing and use no processor.
+rest() { # rest <name>, of the app that is $pid
+  sleep 20; before=$(ps -o time= -p "$pid"); sleep 30; after=$(ps -o time= -p "$pid")
+  sample "$pid" 2 -file "$out/$1-sample.txt" > /dev/null 2>&1 # where it is when it does not rest
+  if [ -n "$after" ]; then
+    {
+      ps -o rss= -p "$pid" | awk '{print "with a server: resident " $1 / 1024 " MB"}'
+      footprint "$pid" 2>/dev/null | grep -i 'footprint:' | head -1
+      echo "$1: processor time after 20 s: $before, after 50 s:$after"
+    } | tee -a "$out/$1.log"
+    if echo "$before $after" | awk '{split($1, a, ":"); split($2, b, ":"); exit (b[1] * 60 + b[2]) - (a[1] * 60 + a[2]) > 1}'
+    then echo "ok      $1"; else echo "FAILED  $1: it does not rest, see $out/$1-sample.txt"; failed=1; fi
+  else echo "FAILED  $1: the app ended, see $out/$1.log"; failed=1; fi
+  kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; pid=
+}
 if [ -n "$session" ]; then
   mkdir -p "$dir/Library/Application Support/talia desktop"
   cp "$session" "$dir/Library/Application Support/talia desktop/session.json"
   HOME=$dir TALIA_MEASURE=1 "$out/talia.app/Contents/MacOS/talia-native" > "$out/server.log" 2>&1 &
   pid=$!
-  # At rest: after the start the app must draw nothing and use no processor.
-  sleep 20; before=$(ps -o time= -p "$pid"); sleep 30; after=$(ps -o time= -p "$pid")
-  if [ -n "$after" ]; then
-    {
-      ps -o rss= -p "$pid" | awk '{print "with a server: resident " $1 / 1024 " MB"}'
-      footprint "$pid" 2>/dev/null | grep -i 'footprint:' | head -1
-      echo "processor time after 20 s: $before, after 50 s:$after"
-    } | tee -a "$out/server.log"
-    echo "ok      server"
-  else echo "FAILED  server: the app ended, see $out/server.log"; failed=1; fi
-  kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; pid=
+  rest server
+  # Covered by a window of ours while the first thread loads: a dozen moments of it. The log must
+  # say that the app saw itself covered, or the moment was not tried.
+  if swiftc -O -o "$dir/cover" scripts/mac-cover.swift > "$out/cover-build.log" 2>&1; then
+    tired=0 missed=0
+    for wait in 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.2 1.5; do
+      HOME=$dir TALIA_MEASURE=1 "$out/talia.app/Contents/MacOS/talia-native" > "$out/covered-$wait.log" 2>&1 & pid=$!
+      sleep "$wait"
+      "$dir/cover" "$pid" > "$out/cover-$wait.log" 2>&1 & cover=$!
+      sleep 5; before=$(ps -o time= -p "$pid"); sleep 3; after=$(ps -o time= -p "$pid")
+      grep -q '^window.covered' "$out/covered-$wait.log" || missed=$((missed + 1))
+      if ! echo "$before $after" | awk '{split($1, a, ":"); split($2, b, ":"); exit (b[1] * 60 + b[2]) - (a[1] * 60 + a[2]) > 0.5}'
+      then tired=$((tired + 1)); echo "covered after $wait s: $before, 3 s later $after"; sample "$pid" 2 -file "$out/covered-$wait-sample.txt" > /dev/null 2>&1; fi
+      kill "$pid" "$cover" 2>/dev/null; wait "$pid" "$cover" 2>/dev/null; pid= cover=
+    done
+    if [ "$missed" != 0 ]; then echo "FAILED  covered: $missed of 12 were never covered, see $out/cover-*.log"; failed=1; fi
+    if [ "$tired" != 0 ]; then echo "FAILED  covered: $tired of 12 did not rest"; failed=1
+    elif [ "$missed" = 0 ]; then echo "ok      covered"; fi
+  else echo "FAILED  covered: the cover was not built, see $out/cover-build.log"; failed=1; fi
+  # The same with its window hidden, as behind other windows.
+  open -g -j -n --env HOME="$dir" --env TALIA_MEASURE=1 --stdout "$out/hidden.log" --stderr "$out/hidden.log" "$out/talia.app"
+  sleep 2; pid=$(pgrep -n -f "$out/talia.app/Contents/MacOS/talia-native")
+  if [ -n "$pid" ]; then rest hidden; else echo "FAILED  hidden: it did not start"; failed=1; fi
 fi
 exit $failed

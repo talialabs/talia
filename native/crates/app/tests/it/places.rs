@@ -1,17 +1,42 @@
 //! Terminals, projects, files and the menus of the message field.
 
+use std::cell::Cell;
 use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
-use talia_native::{SIZE, host_with};
+use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::places::clones::Phase;
 use talia_native_client::thread::Kind;
-use talia_native_client::{Action, Event, Refusal, Store};
+use talia_native_client::{Action, Event, NOT_CONNECTED, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 
 use crate::window::{actions, main_of};
 use crate::{scene, settle};
+
+thread_local! {
+    /// How long after the scene's noon it is. Each test runs on a thread of its own.
+    static LATER: Cell<i64> = const { Cell::new(0) };
+}
+
+/// Time goes by: a question has stood long enough to be answered.
+fn wait() {
+    LATER.set(LATER.get() + 600);
+}
+
+/// [`scene`] with a clock that [`wait`] moves.
+fn timed_scene(name: &str) -> Runtime<App> {
+    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let host = host_with(Store::new(folder), || scenes::NOW + LATER.get());
+    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    let (_, fill) = { scenes::ALL.iter() }
+        .find(|(scene, _)| *scene == name)
+        .expect("a scene");
+    fill(&mut runtime.state);
+    settle(&mut runtime);
+    runtime
+}
 
 fn type_in(runtime: &mut Runtime<App>, text: &str) {
     for letter in text.chars() {
@@ -338,6 +363,728 @@ fn a_real_server_takes_a_file_and_the_message_carries_it() {
                     if attachments.iter().any(|one| one["name"] == "log.csv"))
             })
         })
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// The dialog that adds a project, opened on the step that `source` leads to.
+fn adding(source: &str) -> Runtime<App> {
+    let mut runtime = scene("field");
+    runtime.click("project-list");
+    settle(&mut runtime);
+    runtime.click("add-project");
+    settle(&mut runtime);
+    runtime.click(source);
+    settle(&mut runtime);
+    runtime
+}
+
+/// What the dialog's field holds.
+fn typed(runtime: &Runtime<App>) -> Option<&str> {
+    let adding = main_of(runtime).places.adding.as_ref()?;
+    Some(&adding.input.text)
+}
+
+fn folders(runtime: &mut Runtime<App>, base: &str, names: &[&str]) {
+    let entries = names
+        .iter()
+        .map(|name| json!({"name": name, "fullPath": format!("{base}{name}")}));
+    let entries = entries.collect::<Vec<_>>();
+    answer(
+        runtime,
+        "filesystem.browse",
+        json!({"parentPath": base, "entries": entries}),
+    );
+}
+
+/// Return with the key that means "take what is written", whatever row is marked.
+fn submit(runtime: &mut Runtime<App>) {
+    let mut event = KeyEvent::from(Key::Enter);
+    event.mods.cmd = true;
+    runtime.key(event);
+    settle(runtime);
+}
+
+#[test]
+fn a_folder_is_browsed_and_added_as_a_project() {
+    let mut runtime = adding("source-folder");
+    let listed = asked(&runtime, "filesystem.browse");
+    assert_eq!(
+        listed.last().expect("a list").1,
+        json!({"partialPath": "~/"})
+    );
+    folders(&mut runtime, "~/", &["notes", "work"]);
+    // No row has the keys until one is moved to: Return takes what is written.
+    press(&mut runtime, Key::Down);
+    press(&mut runtime, Key::Down);
+    press(&mut runtime, Key::Enter);
+    assert_eq!(typed(&runtime), Some("~/work/"));
+    // The field kept the keyboard through the folder it went into.
+    type_in(&mut runtime, "lamp");
+    folders(&mut runtime, "~/work/", &["shade"]);
+    press(&mut runtime, Key::Enter);
+    let (_, payload) = asked(&runtime, "projects.mutate").pop().expect("a command");
+    assert_eq!(payload["type"], "project.create");
+    assert_eq!(payload["workspaceRoot"], "~/work/lamp");
+    assert_eq!(payload["title"], "lamp");
+    assert_eq!(payload["createWorkspaceRootIfMissing"], true);
+
+    let refused = Refusal {
+        tag: String::new(),
+        text: "That folder is a file.".to_owned(),
+    };
+    let number = asked(&runtime, "projects.mutate").pop().expect("one").0;
+    reply(&mut runtime, number, Err(refused));
+    assert!(runtime.find("add-error").is_some());
+
+    submit(&mut runtime);
+    answer(&mut runtime, "projects.mutate", json!({"sequence": 2}));
+    assert!(runtime.find("add-input").is_none());
+    assert_eq!(typed(&runtime), None);
+}
+
+#[test]
+fn a_repository_is_cloned_to_a_folder_of_its_name() {
+    let mut runtime = adding("source-url");
+    type_in(&mut runtime, "https://example.com/team/lantern.git");
+    press(&mut runtime, Key::Enter);
+    assert_eq!(typed(&runtime), Some("~/lantern"));
+    folders(&mut runtime, "~/", &[]);
+    press(&mut runtime, Key::Enter);
+    let (_, payload) = asked(&runtime, "projectClone.start")
+        .pop()
+        .expect("a clone");
+    assert_eq!(payload["remoteUrl"], "https://example.com/team/lantern.git");
+    assert_eq!(payload["destinationPath"], "~/lantern");
+    assert_eq!(payload["title"], "lantern");
+}
+
+#[test]
+fn escape_steps_back_out_of_adding_a_project() {
+    let mut runtime = adding("source-url");
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.find("source-folder").is_some());
+    press(&mut runtime, Key::Down);
+    press(&mut runtime, Key::Enter);
+    assert!(runtime.find("add-input").is_some());
+    press(&mut runtime, Key::Escape);
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.find("add-input").is_none());
+    assert_eq!(typed(&runtime), None);
+}
+
+/// The title of the project of what is open.
+fn open_project(runtime: &Runtime<App>) -> Option<&str> {
+    let main = runtime.state.main()?;
+    main.thread_row().map(|row| row.project.as_str())
+}
+
+/// How long a real press waits, as a person reading the question would.
+const READ: Duration = Duration::from_millis(600);
+
+#[test]
+fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    // The server's own home folder, which `~/` is.
+    let theirs = home.path().join("home");
+    std::fs::create_dir_all(theirs.join("lantern")).expect("a folder");
+    let repository = home.path().join("beacon");
+    for arguments in [
+        &["init", "--quiet"][..],
+        &[
+            "-c",
+            "user.name=a",
+            "-c",
+            "user.email=a@b",
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "-m",
+            "one",
+        ],
+    ] {
+        std::fs::create_dir_all(&repository).expect("a folder");
+        let done = std::process::Command::new("git")
+            .args(arguments)
+            .current_dir(&repository)
+            .status()
+            .expect("git");
+        assert!(done.success());
+    }
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&theirs);
+    let host = host_with(store, talia_native::clock);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(crate::FRAME);
+    runtime.click("link");
+    crate::enter(&mut runtime, &link);
+    until(&mut runtime, "opening the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+
+    runtime.click("project-list");
+    settle(&mut runtime);
+    runtime.click("add-project");
+    settle(&mut runtime);
+    runtime.click("source-folder");
+    until(&mut runtime, "the listing", |runtime| {
+        let adding = main_of(runtime).places.adding.as_ref();
+        adding.is_some_and(|adding| adding.folders().iter().any(|one| one.name == "lantern"))
+    });
+    type_in(&mut runtime, "lant");
+    press(&mut runtime, Key::Down);
+    press(&mut runtime, Key::Enter);
+    assert_eq!(typed(&runtime), Some("~/lantern/"));
+    submit(&mut runtime);
+    until(&mut runtime, "the new project's thread", |runtime| {
+        open_project(runtime) == Some("lantern")
+    });
+
+    runtime.click("project-list");
+    settle(&mut runtime);
+    runtime.click("add-project");
+    settle(&mut runtime);
+    runtime.click("source-url");
+    settle(&mut runtime);
+    type_in(&mut runtime, repository.to_str().expect("a path"));
+    press(&mut runtime, Key::Enter);
+    type_in(&mut runtime, "-copy");
+    press(&mut runtime, Key::Enter);
+    until(&mut runtime, "the clone's thread", |runtime| {
+        let adding = main_of(runtime).places.adding.as_ref();
+        if let Some(error) = adding.and_then(|adding| adding.error.as_ref()) {
+            panic!("{error}");
+        }
+        open_project(runtime) == Some("beacon-copy")
+    });
+    // The project is there as soon as the clone has begun, and nothing on the screen says when it
+    // is done.
+    until(&mut runtime, "the clone", |_| {
+        let head = std::process::Command::new("git")
+            .args(["rev-parse", "--quiet", "--verify", "HEAD"])
+            .current_dir(theirs.join("beacon-copy"))
+            .output();
+        head.is_ok_and(|head| head.status.success())
+    });
+    until(&mut runtime, "the banner to go", |runtime| {
+        main_of(runtime).open_clone().is_none()
+    });
+
+    // It gets another name, then goes, with its threads. Its folder stays.
+    let project = |runtime: &Runtime<App>, title: &str| {
+        let projects = &main_of(runtime).view.shell.projects;
+        let found = projects.iter().find(|one| one.title == title);
+        found.map(|one| one.id.clone())
+    };
+    let id = project(&runtime, "beacon-copy").expect("the clone");
+    runtime.click("project-list");
+    settle(&mut runtime);
+    runtime.click(&format!("manage:{id}"));
+    settle(&mut runtime);
+    type_in(&mut runtime, " light");
+    press(&mut runtime, Key::Enter);
+    until(&mut runtime, "the new name", |runtime| {
+        project(runtime, "beacon-copy light").is_some()
+    });
+    runtime.click("remove-project");
+    settle(&mut runtime);
+    std::thread::sleep(READ);
+    runtime.click("confirm-remove");
+    until(&mut runtime, "the removal", |runtime| {
+        let main = main_of(runtime);
+        if let Some(error) = main
+            .places
+            .editing
+            .as_ref()
+            .and_then(|one| one.error.as_ref())
+        {
+            panic!("{error}");
+        }
+        project(runtime, "beacon-copy light").is_none() && main.places.editing.is_none()
+    });
+    assert!(theirs.join("beacon-copy/.git").is_dir());
+
+    // One with a thread of its own, which the question counted.
+    let id = project(&runtime, "Lighthouse").expect("the first");
+    runtime.click("project-list");
+    settle(&mut runtime);
+    runtime.click(&format!("manage:{id}"));
+    settle(&mut runtime);
+    runtime.click("remove-project");
+    settle(&mut runtime);
+    std::thread::sleep(READ);
+    runtime.click("confirm-remove");
+    until(
+        &mut runtime,
+        "the removal of a project with a thread",
+        |runtime| {
+            let main = main_of(runtime);
+            if let Some(error) = main
+                .places
+                .editing
+                .as_ref()
+                .and_then(|one| one.error.as_ref())
+            {
+                panic!("{error}");
+            }
+            project(runtime, "Lighthouse").is_none() && main.view.shell.thread("one").is_none()
+        },
+    );
+    assert!(home.path().join("project").is_dir());
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// The dialog of the scene's first project.
+fn project_dialog() -> Runtime<App> {
+    let mut runtime = timed_scene("field");
+    runtime.click("project-list");
+    settle(&mut runtime);
+    runtime.click("manage:p1");
+    settle(&mut runtime);
+    runtime
+}
+
+#[test]
+fn a_project_is_renamed_from_the_sidebars_menu() {
+    let mut runtime = project_dialog();
+    assert!(runtime.find("project-list-menu").is_none());
+    type_in(&mut runtime, " tower");
+    // Escape takes back what was written, then closes.
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.find("project-dialog").is_some());
+    assert_eq!(asked(&runtime, "projects.mutate"), []);
+    type_in(&mut runtime, " tower");
+    press(&mut runtime, Key::Enter);
+    let (_, payload) = asked(&runtime, "projects.mutate").pop().expect("a command");
+    assert_eq!(payload["type"], "project.update");
+    assert_eq!(payload["projectId"], "p1");
+    assert_eq!(payload["title"], "Lighthouse tower");
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.find("project-dialog").is_none());
+    // The name was sent once.
+    assert_eq!(asked(&runtime, "projects.mutate").len(), 1);
+}
+
+#[test]
+fn a_project_is_removed_only_once_the_question_is_answered() {
+    let mut runtime = project_dialog();
+    runtime.click("remove-project");
+    settle(&mut runtime);
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.find("project-question").is_none());
+    runtime.click("remove-project");
+    settle(&mut runtime);
+    runtime.click("keep-project");
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, "projects.mutate"), []);
+
+    runtime.click("remove-project");
+    settle(&mut runtime);
+    // Too soon to have been read.
+    runtime.click("confirm-remove");
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, "projects.mutate"), []);
+    wait();
+    runtime.click("confirm-remove");
+    settle(&mut runtime);
+    let (number, payload) = asked(&runtime, "projects.mutate").pop().expect("a command");
+    assert_eq!(payload["type"], "project.delete");
+    assert_eq!(payload["projectId"], "p1");
+    assert_eq!(payload["force"], true);
+    assert_eq!(payload["snapshotSequence"], 40);
+    assert_eq!(payload["expectedThreadIds"], json!(["t1", "t4", "t5"]));
+
+    let refused = Refusal {
+        tag: String::new(),
+        text: "The project has new threads.".to_owned(),
+    };
+    reply(&mut runtime, number, Err(refused));
+    assert!(runtime.find("project-error").is_some());
+    assert!(runtime.find("project-dialog").is_some());
+
+    runtime.click("remove-project");
+    settle(&mut runtime);
+    wait();
+    runtime.click("confirm-remove");
+    settle(&mut runtime);
+    // It cannot be called back once it is sent.
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.find("keep-project").is_none());
+    assert!(runtime.find("project-question").is_some());
+    let number = asked(&runtime, "projects.mutate")
+        .pop()
+        .expect("a command")
+        .0;
+    let silent = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The server did not answer.".to_owned(),
+    };
+    reply(&mut runtime, number, Err(silent));
+    let editing = main_of(&runtime).places.editing.as_ref();
+    let said = editing.and_then(|editing| editing.error.as_deref());
+    assert_eq!(said, Some("No answer; the project may have been removed"));
+
+    runtime.click("remove-project");
+    settle(&mut runtime);
+    wait();
+    runtime.click("confirm-remove");
+    settle(&mut runtime);
+    answer(&mut runtime, "projects.mutate", json!({"sequence": 41}));
+    assert!(runtime.find("project-dialog").is_none());
+    // The open thread went with its project: one of another is open.
+    assert_eq!(open_project(&runtime), Some("Harbour map"));
+}
+
+/// A second account of the same agent, which the server has as a provider of its own.
+fn second_account(home: &Home) {
+    let path = home.path().join("base/userdata/settings.json");
+    let written = std::fs::read_to_string(&path).expect("the settings");
+    let mut settings: Value = serde_json::from_str(&written).expect("json");
+    let mut work = settings["providerInstances"]["claudeAgent"].clone();
+    work["displayName"] = "Work".into();
+    settings["providerInstances"]["claude_work"] = work;
+    std::fs::write(&path, settings.to_string()).expect("the settings");
+}
+
+#[test]
+fn a_real_server_hands_a_thread_over_to_another_providers_model() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    second_account(&home);
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, talia_native::clock);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(crate::FRAME);
+    runtime.click("link");
+    crate::enter(&mut runtime, &link);
+    until(&mut runtime, "the models of both", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| {
+            main.thread().is_some() && main.catalog().provider("claude_work").is_some()
+        })
+    });
+    // A first turn, so that there is something to hand over.
+    writing(&mut runtime, "hello");
+    press(&mut runtime, Key::Enter);
+    let answers = |runtime: &Runtime<App>| {
+        let thread = runtime.state.main().and_then(|main| main.thread());
+        thread.map_or(0, |thread| {
+            let items = thread.items.iter();
+            items
+                .filter(|item| {
+                    matches!(
+                        item.kind,
+                        Kind::Assistant {
+                            streaming: false,
+                            ..
+                        }
+                    )
+                })
+                .count()
+        })
+    };
+    let at_rest = |runtime: &Runtime<App>| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| !main.is_running())
+    };
+    until(&mut runtime, "the first answer", |runtime| {
+        answers(runtime) == 1 && at_rest(runtime)
+    });
+
+    runtime.click("model");
+    until(&mut runtime, "the other account's models", |runtime| {
+        runtime
+            .find("model:claude_work:claude-sonnet-5-5")
+            .is_some()
+    });
+    runtime.click("model:claude_work:claude-sonnet-5-5");
+    settle(&mut runtime);
+    writing(&mut runtime, "again");
+    press(&mut runtime, Key::Enter);
+    until(&mut runtime, "the answer of the other account", |runtime| {
+        let main = runtime.state.main();
+        if let Some(notice) = main.and_then(|main| main.notice.as_ref()) {
+            panic!("{notice}");
+        }
+        let handed = main.and_then(|main| main.thread_row());
+        answers(runtime) == 2
+            && handed.is_some_and(|row| row.selection.instance_id == "claude_work")
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_model_of_another_provider_goes_with_the_next_message_in_a_mode_it_takes() {
+    let mut runtime = scene("models");
+    runtime.update(|app, _| {
+        let Some(main) = app.main_mut() else {
+            return;
+        };
+        let mut catalog = (*main.view.catalog).clone();
+        for provider in &mut catalog.providers {
+            if provider.instance == "codex" {
+                provider.modes = vec!["approval-required"];
+            }
+        }
+        main.view.catalog = catalog.into();
+    });
+    settle(&mut runtime);
+    runtime.click("model:codex:claude-sonnet-5-5");
+    settle(&mut runtime);
+    // The thread has full access, which this provider does not take.
+    assert_eq!(main_of(&runtime).access(), Some("approval-required"));
+    writing(&mut runtime, "Go on");
+    press(&mut runtime, Key::Enter);
+    let Some(Action::Send { message, .. }) = actions(&runtime).last() else {
+        panic!("{:?}", actions(&runtime).last());
+    };
+    assert_eq!(message.access, Some("approval-required"));
+    let model = message.model.as_ref().expect("a model");
+    assert_eq!(model["instanceId"], "codex");
+    assert_eq!(model["model"], "claude-sonnet-5-5");
+}
+
+#[test]
+fn a_double_click_on_remove_does_not_answer_the_question() {
+    let mut runtime = timed_scene("field");
+    // A project without a listed thread, whose question is the shortest.
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            let mut shell = (*main.view.shell).clone();
+            shell.threads.retain(|row| row.project_id != "p2");
+            main.view.shell = shell.into();
+        }
+    });
+    settle(&mut runtime);
+    runtime.click("project-list");
+    settle(&mut runtime);
+    runtime.click("manage:p2");
+    settle(&mut runtime);
+    let (x, y) = runtime.find("remove-project").expect("the button");
+    for press in 0..2 {
+        runtime.pointer_move(x, y);
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        settle(&mut runtime);
+        assert!(runtime.find("project-question").is_some(), "press {press}");
+    }
+    assert_eq!(asked(&runtime, "projects.mutate"), []);
+    // Nor later: what answers is somewhere else.
+    wait();
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, "projects.mutate"), []);
+    assert!(runtime.find("project-question").is_some());
+}
+
+#[test]
+fn a_removal_that_is_not_answered_can_be_put_out_of_the_way() {
+    let mut runtime = project_dialog();
+    runtime.click("remove-project");
+    settle(&mut runtime);
+    wait();
+    runtime.click("confirm-remove");
+    settle(&mut runtime);
+    runtime.click("hide-project");
+    settle(&mut runtime);
+    assert!(runtime.find("project-dialog").is_none());
+    let number = asked(&runtime, "projects.mutate")
+        .pop()
+        .expect("a command")
+        .0;
+    let refused = Refusal {
+        tag: "ProjectError".to_owned(),
+        text: "There are new threads.".to_owned(),
+    };
+    reply(&mut runtime, number, Err(refused));
+    let notice = main_of(&runtime).notice.as_deref();
+    assert!(notice.is_some_and(|notice| notice.ends_with("There are new threads.")));
+}
+
+#[test]
+fn a_removal_without_a_connection_says_that_nothing_was_done() {
+    let mut runtime = project_dialog();
+    runtime.click("remove-project");
+    settle(&mut runtime);
+    wait();
+    runtime.click("confirm-remove");
+    settle(&mut runtime);
+    let number = asked(&runtime, "projects.mutate")
+        .pop()
+        .expect("a command")
+        .0;
+    let offline = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: NOT_CONNECTED.to_owned(),
+    };
+    reply(&mut runtime, number, Err(offline));
+    let editing = main_of(&runtime).places.editing.as_ref();
+    let said = editing.and_then(|editing| editing.error.as_deref());
+    assert_eq!(said, Some("Not connected; the project was not removed"));
+}
+
+#[test]
+fn a_project_that_is_being_cloned_says_so_and_takes_no_message() {
+    let mut runtime = timed_scene("clone");
+    assert!(runtime.find("clone-banner").is_some());
+    runtime.click("message");
+    type_in(&mut runtime, "Light the lamp");
+    press(&mut runtime, Key::Enter);
+    assert_eq!(main_of(&runtime).draft.text, "Light the lamp");
+    let before = actions(&runtime).len();
+    runtime.click("send");
+    settle(&mut runtime);
+    assert_eq!(actions(&runtime).len(), before);
+
+    runtime.click("cancel-clone");
+    settle(&mut runtime);
+    let project = main_of(&runtime)
+        .thread_row()
+        .expect("open")
+        .project_id
+        .clone();
+    let (number, payload) = asked(&runtime, "projectClone.cancel")
+        .pop()
+        .expect("a call");
+    assert_eq!(payload, json!({ "projectId": project }));
+    let refused = Refusal {
+        tag: "ProjectCloneError".to_owned(),
+        text: "No clone runs.".to_owned(),
+    };
+    reply(&mut runtime, number, Err(refused));
+    let notice = main_of(&runtime).notice.clone();
+    assert_eq!(
+        notice.as_deref(),
+        Some("Failed to cancel clone: No clone runs.")
+    );
+
+    // Done: the banner goes and the message can be sent.
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.cloned(&[json!([])]);
+        }
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("clone-banner").is_none());
+    runtime.click("message");
+    press(&mut runtime, Key::Enter);
+    assert_eq!(main_of(&runtime).draft.text, "");
+}
+
+#[test]
+fn a_clone_that_failed_is_tried_again_or_its_project_removed() {
+    let mut runtime = timed_scene("clone-failed");
+    let project = main_of(&runtime)
+        .thread_row()
+        .expect("open")
+        .project_id
+        .clone();
+    runtime.click("retry-clone");
+    settle(&mut runtime);
+    let (_, payload) = asked(&runtime, "projectClone.retry").pop().expect("a call");
+    assert_eq!(payload, json!({ "projectId": project }));
+
+    // Through the question there is for any project.
+    runtime.click("remove-clone");
+    settle(&mut runtime);
+    assert!(runtime.find("project-question").is_some());
+    wait();
+    runtime.click("confirm-remove");
+    settle(&mut runtime);
+    let (_, payload) = asked(&runtime, "projects.mutate").pop().expect("a command");
+    assert_eq!(payload["projectId"], project.as_str());
+}
+
+#[test]
+fn a_real_server_says_why_a_clone_failed() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let theirs = home.path().join("home");
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&theirs);
+    let host = host_with(store, talia_native::clock);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(crate::FRAME);
+    runtime.click("link");
+    crate::enter(&mut runtime, &link);
+    until(&mut runtime, "opening the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+
+    // A repository that is not there.
+    runtime.click("project-list");
+    settle(&mut runtime);
+    runtime.click("add-project");
+    settle(&mut runtime);
+    runtime.click("source-url");
+    settle(&mut runtime);
+    let nowhere = home.path().join("nowhere");
+    type_in(&mut runtime, nowhere.to_str().expect("a path"));
+    press(&mut runtime, Key::Enter);
+    press(&mut runtime, Key::Enter);
+    let failed = |runtime: &Runtime<App>| {
+        let clone = main_of(runtime).open_clone();
+        clone.is_some_and(|clone| clone.phase == Phase::Failed && clone.error.is_some())
+    };
+    until(&mut runtime, "the failure", failed);
+    settle(&mut runtime);
+    assert!(runtime.find("clone-banner").is_some());
+
+    // It can be tried again once the repository is there.
+    for arguments in [
+        &["init", "--quiet"][..],
+        &[
+            "-c",
+            "user.name=a",
+            "-c",
+            "user.email=a@b",
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "-m",
+            "one",
+        ],
+    ] {
+        std::fs::create_dir_all(&nowhere).expect("a folder");
+        let done = std::process::Command::new("git")
+            .args(arguments)
+            .current_dir(&nowhere)
+            .status()
+            .expect("git");
+        assert!(done.success());
+    }
+    runtime.click("retry-clone");
+    until(&mut runtime, "the second try", |runtime| {
+        main_of(runtime).open_clone().is_none() && runtime.find("clone-banner").is_none()
     });
     drop(runtime);
     tokio.block_on(server.kill());

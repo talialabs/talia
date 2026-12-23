@@ -10,9 +10,12 @@
 mod bounds;
 mod executor;
 mod finish;
+mod hub;
 mod ingest;
 mod items;
 mod job;
+mod launches;
+mod pictures;
 mod rewind;
 mod routing;
 mod streaming;
@@ -21,10 +24,12 @@ mod work;
 
 use std::sync::Arc;
 
+use talia_agent_scope::AgentScopes;
 use talia_app::{Feature, Registry};
 use talia_kernel::{
-    CheckpointScopes, Dispatcher, Env, EventSink, Reads, RunExecutor, SessionEventStore, Sessions,
-    SettingsReader,
+    CheckpointScopes, DelegateLaunches, Dispatcher, Env, EventSink, HubResets, MediaSizes,
+    ProviderSnapshots, Reads, RunExecutor, SessionEventStore, Sessions, SettingsReader,
+    VcsStatusRefresh,
 };
 use talia_provider::AppContextNotes;
 use tokio_util::sync::CancellationToken;
@@ -50,6 +55,10 @@ impl Feature for RunFeature {
             reads: app.needs::<dyn Reads>(),
             dispatcher: app.needs::<dyn Dispatcher>(),
             env: app.needs::<Env>(),
+            scopes: app.wants::<AgentScopes>(),
+            snapshots: app.wants::<dyn ProviderSnapshots>(),
+            hub_resets: app.wants::<dyn HubResets>(),
+            vcs: app.wants::<dyn VcsStatusRefresh>(),
         });
         app.provides::<dyn SessionEventStore>(Arc::clone(&ingestor) as Arc<dyn SessionEventStore>);
         let services = Arc::new(Services {
@@ -58,6 +67,8 @@ impl Feature for RunFeature {
             settings: app.needs::<dyn SettingsReader>(),
             checkpoints: app.wants::<dyn CheckpointScopes>(),
             app_notes: app.wants::<dyn AppContextNotes>(),
+            launches: app.wants::<dyn DelegateLaunches>(),
+            media_sizes: app.wants::<dyn MediaSizes>(),
             tasks: TaskTracker::new(),
             stopping: CancellationToken::new(),
         });

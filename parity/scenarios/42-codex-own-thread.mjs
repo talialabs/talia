@@ -9,6 +9,12 @@ export default {
   title: "a thread of codex itself goes on",
   priority: 2,
   codex: true,
+  // Upstream against itself has both orders: what the session says once the
+  // thread is resumed lands before the run starts, or after it.
+  racing: {
+    "provider-session.updated":
+      "the session manager stores what the resume reports while the run's start stores its own events",
+  },
   async run(t) {
     const home = join(dirname(t.project), "home/.codex");
     mkdirSync(home, { recursive: true });

@@ -1,27 +1,31 @@
 //! Stop and answers: `thread.stop` (`16957-17091`), `run.interrupt` (`Orchestrator.ts:16265-16746`, and the
-//! delegation part of its `case`, `19031-19049`), what the server sends itself
-//! once it has asked an agent to stop (`15949-16145`), and the commands on
-//! runtime requests (`13506-14076`).
+//! delegation part of its `case`, `19031-19049`), `subagent.stop`
+//! (`16146-16263`), what the server sends itself once it has asked an agent to
+//! stop (`15949-16145`), and the commands on runtime requests (`13506-14076`).
 //!
 //! See `docs/design/as-built/talia-cmd-control.md`.
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use talia_agent_scope::AgentScopes;
 use talia_app::{EnvironmentCapabilities, Feature, Registry, Want};
 use talia_kernel::{
     CommandHandler, Decide, DelegationHooks, DispatchError, Dispatcher, EffectRequest, Env,
-    OrchestrationRegistry, Reads, Sessions, SettingsReader, ThreadForceStop, ThreadShells,
+    OrchestrationRegistry, Reads, RecordFilter, Sessions, SettingsReader, ThreadForceStop,
+    ThreadShells,
 };
-use talia_model::{ClientCommand, Command, InternalCommand};
+use talia_model::{ClientCommand, Command, InternalCommand, RecordField};
 
 mod background;
 mod force_stop;
 mod hold;
 mod interrupt;
+mod orphans;
 mod respond;
 mod settle;
 mod stopped;
+mod subagent;
 mod support;
 mod thread_stop;
 
@@ -59,6 +63,7 @@ impl Control {
     ) -> Result<(), DispatchError> {
         interrupt::run_interrupt(&self.services, cx, command, interrupt, settled_is_fine).await?;
         if value(&interrupt.hold_queue) == Some(&true) {
+            cancel_orphans_or_leave_them(cx, command).await;
             let reason = value(&interrupt.reason).cloned();
             cx.effect(
                 command,
@@ -79,6 +84,7 @@ impl CommandHandler for Control {
                 ClientCommand::RunInterrupt(interrupt) => {
                     self.interrupt(cx, command, interrupt, false).await
                 }
+                ClientCommand::SubagentStop(sent) => subagent::stop(cx, command, sent).await,
                 ClientCommand::ThreadStop(sent) => {
                     thread_stop::stop(services, cx, command, sent).await
                 }
@@ -133,6 +139,30 @@ impl CommandHandler for Control {
     }
 }
 
+/// Stop must still commit when a child cannot be read, so what a failed repair
+/// planned is dropped.
+async fn cancel_orphans_or_leave_them(cx: &mut Decide<'_>, command: &Command) {
+    let planned = cx.plan.events.len();
+    let repair = async {
+        let filter = RecordFilter {
+            turn_item_types: Some(vec!["subagent"]),
+            turn_item_statuses: Some(vec!["pending", "running", "waiting"]),
+            ..RecordFilter::default()
+        };
+        let fields = [RecordField::Subagents, RecordField::TurnItems];
+        let thread_id = command.thread_id();
+        let records = cx.records(thread_id, &fields, filter).await?;
+        let (subagents, items) = (&records.subagents, &records.turn_items);
+        orphans::cancel_idle_orphans(cx, command, subagents, items).await
+    };
+    let repaired: Result<(), DispatchError> = repair.await;
+    if let Err(error) = repaired {
+        cx.plan.events.truncate(planned);
+        let thread_id = command.thread_id();
+        tracing::warn!(%thread_id, %error, "Stop could not cancel orphaned delegated follow-ups");
+    }
+}
+
 /// A command this handler was not registered for.
 fn unbuilt(cx: &Decide<'_>, command: &Command) -> DispatchError {
     let why = format!("{} is not available on this server yet", command.kind());
@@ -155,6 +185,7 @@ impl Feature for CmdControl {
         let control = Arc::new(Control::new(services));
         for kind in [
             "run.interrupt",
+            "subagent.stop",
             "thread.stop",
             "thread.background-work.settle",
             "thread.interrupt.unresponsive",
@@ -170,6 +201,7 @@ impl Feature for CmdControl {
             dispatcher: app.needs::<dyn Dispatcher>(),
             sessions: app.wants::<dyn Sessions>(),
             shells: app.wants::<dyn ThreadShells>(),
+            scopes: app.wants::<AgentScopes>(),
         };
         app.provides::<dyn ThreadForceStop>(Arc::new(force_stop.clone()));
         app.unary("orchestration.forceStopThread", move |request| {

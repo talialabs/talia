@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use talia_codex::Host;
 use talia_codex::managed::{Account, Login, Logins, Managed, Program, Programs};
 use talia_codex_client::{Command, Error};
-use talia_kernel::{DriverFactory, SignInPass, TextGenerator, TextQuestion};
+use talia_kernel::{DriverFactory, RunningProgram, SignInPass, TextGenerator, TextQuestion};
 use talia_model::{ModelSelection, ProviderInstanceId, ProviderThread};
 use talia_provider::{
     McpSession, McpSessions, McpTools, OpenSession, Secret, StartTurn, TurnMessage,
@@ -31,6 +31,8 @@ struct Server {
     catalog: Option<Value>,
     /// Instead of `/opt/codex`.
     path: Option<PathBuf>,
+    /// The server installed the program.
+    downloaded: bool,
     /// How often somebody has the program now.
     held: Arc<()>,
     pass: SignInPass,
@@ -43,6 +45,7 @@ impl Programs for Server {
             path: self.path.clone().unwrap_or_else(|| "/opt/codex".into()),
             version: self.version.clone()?,
             held: Arc::clone(&self.held) as _,
+            downloaded: self.downloaded,
         })
     }
 }
@@ -138,6 +141,40 @@ async fn the_page_reads_what_upstream_says() {
             expected["usageLimits"].is_null(),
             "{name}"
         );
+    }
+}
+
+/// What the list of providers offers an update of: the Codex that the server
+/// installed, not one of the person's own. The check itself says nothing of
+/// newer releases.
+#[tokio::test]
+async fn the_check_names_the_program_it_ran() {
+    for (version, downloaded) in [
+        (Some("0.166.0"), true),
+        (Some("0.166.0"), false),
+        (None, true),
+    ] {
+        let home = tempfile::tempdir().unwrap();
+        let server = Server {
+            version: version.map(str::to_owned),
+            downloaded,
+            ..Server::default()
+        };
+        let (factory, _) = factory_with(home.path(), 0, |host| {
+            cannot_start(host, server);
+        });
+        let config = json!({"enabled": true, "config": {"setupMode": "managed"}});
+        let status = factory.status(&from(json!("codex-work")), &config);
+        let status = status.unwrap().unwrap();
+        assert_eq!(status.program(), None);
+        let snapshot = status.check(0).await;
+        assert_eq!(snapshot["versionAdvisory"]["status"], "unknown");
+        assert_eq!(snapshot["versionAdvisory"]["canUpdate"], false);
+        let expected = version.map(|_| RunningProgram {
+            path: "/opt/codex".into(),
+            downloaded,
+        });
+        assert_eq!(status.program(), expected, "{version:?} {downloaded}");
     }
 }
 
@@ -471,7 +508,7 @@ async fn a_session_holds_the_program() {
     assert_eq!(Arc::strong_count(&held), 2);
 }
 
-fn mcp() -> Arc<McpSessions> {
+pub fn mcp() -> Arc<McpSessions> {
     let sessions = McpSessions::default();
     sessions.set(McpSession {
         thread_id: from(json!("thread")),

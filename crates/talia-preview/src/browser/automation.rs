@@ -12,7 +12,8 @@ use serde_json::{Map, Value, json};
 use talia_prims::timeout;
 
 use super::act;
-use super::tab::{Navigated, Tab, net_error};
+use super::sign_in::DialogAnswer;
+use super::tab::{Navigated, Tab, dialog_status, net_error};
 use super::{ServerBrowser, control::Interrupted, text};
 use crate::address;
 use crate::model::{Adjustment, ColorScheme, NavStatus, Runtime, Viewport};
@@ -302,19 +303,30 @@ impl ServerBrowser {
                 "generation": tab.control.generation(),
             }),
         );
-        let dialog = tab.dialog().map(|dialog| {
-            json!({
-                "type": dialog.kind,
-                "message": text::cut(&dialog.message, 4_000),
-                "defaultValue": text::cut(&dialog.default_value, 4_000),
-            })
-        });
+        let dialog = tab.dialog().map(|dialog| dialog_status(&dialog));
         put("dialog", dialog.into());
         put("viewportSetting", json!(tab.setting()));
         let (width, height) = tab.layout_size();
         put("viewport", json!({ "width": width, "height": height }));
-        put("fileChooser", Value::Null);
-        put("downloads", json!([]));
+        let chooser = tab
+            .chooser()
+            .map(|open| json!({ "multiple": open.multiple, "accept": open.accept }));
+        put("fileChooser", chooser.into());
+        let downloads: Vec<Value> = tab
+            .kept
+            .list()
+            .iter()
+            .map(|saved| {
+                json!({
+                    "fileName": saved.file_name,
+                    "path": saved.path.to_string_lossy(),
+                    "sizeBytes": saved.size_bytes,
+                    "url": saved.url,
+                    "completedAt": saved.completed_at,
+                })
+            })
+            .collect();
+        put("downloads", downloads.into());
         let tabs: Vec<Value> = self
             .tabs_of(&tab.thread_id)
             .iter()
@@ -438,20 +450,33 @@ impl ServerBrowser {
             // Answered at once; what comes next waits until it is under way.
             let (page, url) = (Arc::clone(tab), url.to_owned());
             tab.control.track(async move {
-                let sent = timeout(&*page.clock, limit_time, page.navigate(&url)).await;
+                let navigating = page.unless_signing_in(page.navigate(&url));
+                let sent = timeout(&*page.clock, limit_time, navigating)
+                    .await
+                    .flatten();
                 if let Some(Err(error)) = sent {
                     tracing::debug!(%error, "a preview tab could not be sent to its address");
                 }
             });
             return Ok(());
         };
-        let Some(answer) = timeout(&*self.clock, limit_time, tab.navigate(url)).await else {
+        let navigating = tab.unless_signing_in(tab.navigate(url));
+        let Some(answer) = timeout(&*self.clock, limit_time, navigating).await else {
             return Err(HostError::timed_out(
                 format!("page.goto: Timeout {limit}ms exceeded."),
                 limit,
             ));
         };
+        // Waiting ends with the prompt; the status says of it.
+        let Some(answer) = answer else {
+            return Ok(());
+        };
         let answer = answer.map_err(HostError::execution)?;
+        if answer.download {
+            return Err(HostError::execution(format!(
+                "{url} is a file this browser cannot show, so it was downloaded instead. preview_status lists it under downloads."
+            )));
+        }
         if let Some(error) = &answer.error {
             // So that what is read next is the failed address, not the last one.
             if !error.contains("ERR_ABORTED") {
@@ -463,26 +488,50 @@ impl ServerBrowser {
             )));
         }
         let left = limit_time.saturating_sub(self.clock.monotonic().saturating_sub(started));
-        tab.wait_for(answer.loader.as_deref(), stage, left).await;
-        assert_loaded(tab)
+        let loaded = tab.wait_for(answer.loader.as_deref(), stage, left);
+        match tab.unless_signing_in(loaded).await {
+            Some(()) => assert_loaded(tab),
+            None => Ok(()),
+        }
     }
 
     /// The first load of a tab an agent has just made.
-    async fn arrive(&self, tab: &Tab, url: Option<&str>, limit: u64) -> Result<(), HostError> {
+    async fn arrive(&self, tab: &Arc<Tab>, url: Option<&str>, limit: u64) -> Result<(), HostError> {
         let limit_time = Duration::from_millis(limit);
-        let Some(loaded) = timeout(&*self.clock, limit_time, tab.initial_load()).await else {
+        // In a task of its own: given up, the load would be begun again.
+        let page = Arc::clone(tab);
+        let loading = tokio::spawn(async move { page.initial_load().await });
+        let loading = tab.unless_signing_in(loading);
+        let Some(loaded) = timeout(&*self.clock, limit_time, loading).await else {
             return Err(HostError::timed_out(
                 format!("page.goto: Timeout {limit}ms exceeded."),
                 limit,
             ));
         };
-        let Navigated { loader, error } = loaded.map_err(HostError::execution)?;
+        let Some(loaded) = loaded else {
+            return Ok(());
+        };
+        let Navigated {
+            loader,
+            error,
+            download,
+        } = loaded
+            .map_err(HostError::execution)?
+            .map_err(HostError::execution)?;
         let url = url.unwrap_or_default();
+        if download {
+            return Err(HostError::execution(format!(
+                "{url} is a file this browser cannot show, so it was downloaded instead. preview_status lists it under downloads."
+            )));
+        }
         if let Some(error) = error {
             return Err(HostError::execution(format!("page.goto: {error} at {url}")));
         }
-        tab.wait_for(loader.as_deref(), "load", limit_time).await;
-        assert_loaded(tab)
+        let loaded = tab.wait_for(loader.as_deref(), "load", limit_time);
+        match tab.unless_signing_in(loaded).await {
+            Some(()) => assert_loaded(tab),
+            None => Ok(()),
+        }
     }
 
     async fn open(&self, request: &Request, deadline: Duration) -> Result<Value, HostError> {
@@ -540,14 +589,21 @@ impl ServerBrowser {
         let reveal = input.open.or(input.show);
         let opening = async {
             self.in_time(deadline, request.timeout_ms)?;
-            if tab.dialog().is_some() {
+            // A new tab's first page may already ask for a sign-in.
+            if tab
+                .dialog()
+                .is_some_and(|dialog| !new || dialog.auth.is_none())
+            {
                 return Err(pending_dialog());
             }
             if new {
                 if let Err(error) = self.arrive(&tab, url.as_deref(), limit).await {
                     // The agent gets no id for it; a hidden tab left behind
                     // would be in the way of the next call.
-                    self.drop_session(&tab).await;
+                    // A tab opened on a file keeps it for the agent.
+                    if !tab.opened_a_file() {
+                        self.drop_session(&tab).await;
+                    }
                     return Err(error);
                 }
             } else if let Some(url) = &url {
@@ -749,17 +805,21 @@ impl ServerBrowser {
                     ));
                 }
                 let input: DialogInput = read(&request.input)?;
-                if tab.dialog().is_none() {
-                    return Err(HostError::execution("No dialog is pending."));
-                }
-                if input.auth_challenge_id.is_some() {
-                    return Err(HostError::execution(
-                        "The browser dialog has changed. Read its current status before responding.",
+                let signing_in = tab.dialog().is_some_and(|dialog| dialog.auth.is_some());
+                if signing_in && input.accept {
+                    return Err(HostError::interrupted(
+                        "dialogPending",
+                        "Enter HTTP sign-in credentials in the Browser panel.",
                     ));
                 }
-                tab.answer_dialog(input.accept, input.prompt_text.as_deref())
-                    .await
-                    .map_err(HostError::execution)?;
+                tab.answer_dialog(DialogAnswer {
+                    accept: input.accept,
+                    prompt_text: input.prompt_text.as_deref(),
+                    auth_challenge_id: input.auth_challenge_id.as_deref(),
+                    ..DialogAnswer::default()
+                })
+                .await
+                .map_err(HostError::execution)?;
                 Ok(self.status(Some(&tab), agent).await)
             }
             _ => {

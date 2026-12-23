@@ -4,7 +4,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { createProject, sendMessage, turnEnds, watchThread } from "./shared/flows.mjs";
+import { createProject, sendMessage, turnIsKept, watchThread } from "./shared/flows.mjs";
 
 const effort = (reasoningEffort) => ({ reasoningEffort, description: "" });
 const model = (slug, more) => ({
@@ -86,9 +86,7 @@ export default {
       await again.close();
       const { auth, status, message, models, skills, slashCommands, usageLimits, updateRequiredModels, compatibilityAdvisory } = current.providers.find((it) => it.instanceId === "codex");
       t.record(label, {
-        auth, status, message, models, skills, usageLimits, updateRequiredModels, compatibilityAdvisory,
-        // `/goal` and `/feedback` are not built yet.
-        slashCommands: slashCommands.filter(({ name }) => name !== "goal" && name !== "feedback"),
+        auth, status, message, models, skills, slashCommands, usageLimits, updateRequiredModels, compatibilityAdvisory,
       });
     };
     const refresh = (label, more) => t.call(label, "server.refreshProviders", { instanceId: "codex", omitProviders: true, ...more });
@@ -118,12 +116,14 @@ export default {
     const folder = await t.call("the folder", "server.refreshProviders", {
       instanceId: "codex", cwd: t.project, workspaceSnapshotsOnDemand: true,
     }, { recorded: false });
-    t.record("the skills of the folder", folder?.providers?.[0]?.workspaceSnapshots?.map(({ cwd, skills }) => ({ cwd, skills })) ?? null);
+    t.record("the skills of the folder", folder.value?.providers?.[0]?.workspaceSnapshots?.map(({ cwd, skills }) => ({ cwd, skills })) ?? null);
 
+    // Before the settings change: the server reads them again then, and folds the
+    // settings of its projects into them if it has any.
+    const projectId = await createProject(t);
     await t.call("texts by codex", "server.updateSettings", {
       patch: { textGenerationModelSelection: { instanceId: "codex", model: "gpt-gone", options: [{ id: "reasoningEffort", value: "high" }] } },
     });
-    const projectId = await createProject(t);
     const launch = async (name, text) => {
       const threadId = t.id(name);
       await t.call(`launch ${name}`, "orchestration.launchThread", {
@@ -147,13 +147,13 @@ export default {
     await t.settle();
     const thread = await watchThread(t, threadId);
     t.releaseCodex();
-    await turnEnds(thread, "completed", 1);
+    await turnIsKept(thread, "completed", 1);
     await t.codexReceived((entry) => entry.exec, "the question for a title");
     await t.settle();
     const [asked] = t.codexLog().filter((entry) => entry.exec);
     t.record("how codex is asked for a title", asked);
     await sendMessage(t, threadId, "compact", "/compact");
-    await turnEnds(thread, "completed", 2);
+    await turnIsKept(thread, "completed", 2);
     await t.settle();
     await thread.close();
     await config.close();

@@ -43,7 +43,7 @@ fn saved_host(list: impl serde::Serialize, id: Option<&str>) -> Option<Value> {
 /// The secret a credential setting holds. One that names a secret provider is
 /// refused rather than passed over, so that no other account is used in its
 /// place: talia reads no secret providers yet.
-fn required(settings: &ServerSettings, value: &Value) -> Result<String, String> {
+pub(crate) fn required(settings: &ServerSettings, value: &Value) -> Result<String, String> {
     if let Some(text) = value.as_str() {
         return Ok(text.to_owned());
     }
@@ -82,7 +82,7 @@ pub(crate) async fn eas_account(
         Some(token) => required(settings, token)?,
         None => String::new(),
     };
-    let credential = expo::resolve(&token, env)?;
+    let credential = expo::resolve(&token, env).map_err(|none| none.message)?;
     match expo::viewer(http, api_url, &credential).await {
         Ok(viewer) => Ok(json!({
             "signedInAs": viewer.name,

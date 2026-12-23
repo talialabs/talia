@@ -50,3 +50,36 @@ async fn the_http_snapshot_in_each_form() -> Result<()> {
     }
     Ok(())
 }
+
+#[tokio::test]
+async fn an_old_threads_one_link_as_upstream_lists_it() -> Result<()> {
+    let fixture = shell_fixture()?;
+    let filled = Filled::new(&fixture["tables"]).await?;
+    let reader = filled.reader(&fixture["projects"])?;
+    let id = fixture["all"]["threads"][0]["id"].as_str().context("id")?;
+    let cases = include_str!("../fixtures/legacy-links.json");
+    for case in serde_json::from_str::<Vec<serde_json::Value>>(cases)? {
+        let linked = case["linkedPullRequest"].to_string();
+        let thread = id.to_owned();
+        filled
+            .store
+            .write(move |tx| {
+                tx.execute(
+                    "UPDATE orchestration_v2_projection_threads SET payload_json = \
+                     json_set(json_remove(payload_json, '$.pullRequests'), \
+                     '$.linkedPullRequest', json(?1)) WHERE thread_id = ?2",
+                    [&linked, &thread],
+                )?;
+                Ok::<_, talia_store::Error>(())
+            })
+            .await?;
+        let ours = reader.thread_shell(id).await?.context("no row")?;
+        let url = case["linkedPullRequest"]["url"].as_str().context("url")?;
+        same(
+            &ours.into_value()["pullRequests"],
+            &case["pullRequests"],
+            url,
+        );
+    }
+    Ok(())
+}

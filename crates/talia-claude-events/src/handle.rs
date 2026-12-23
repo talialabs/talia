@@ -470,6 +470,7 @@ impl ClaudeEvents {
                 tool_use: str_of(&message.raw, "tool_use_id"),
                 result: self.notification_result(task, &message.raw),
                 only_if_running_in: self.subagents.run_of(task),
+                native_outcome: true,
                 ..Change::new(task, task_outcome(&message.raw))
             };
             self.update_subagent(&mut turn, change);
@@ -1307,6 +1308,7 @@ impl ClaudeEvents {
                     tool_use,
                     result,
                     workflow_frame: Some(raw),
+                    native_outcome: true,
                     ..Change::new(task, task_outcome(raw))
                 };
                 self.update_subagent(turn, change);

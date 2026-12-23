@@ -10,6 +10,7 @@ use talia_provider::{AdapterError, AdapterEvent, RequestResponse};
 use tokio::task::AbortHandle;
 
 use super::{Shared, State, record};
+use crate::ask::{self, CustomAnswer};
 use crate::tool_items::approval_kind;
 
 /// A dialog of Pi's that waits for its answer.
@@ -21,6 +22,7 @@ pub(super) struct Pending {
     /// In milliseconds since 1970; `None`: Pi waits for ever.
     expires: Option<i64>,
     expiry: Option<AbortHandle>,
+    custom: Option<CustomAnswer>,
     thread: ThreadId,
     request: Value,
     node: Value,
@@ -119,6 +121,24 @@ fn response(
     out
 }
 
+impl State {
+    /// The words typed for the question whose input is now asked for.
+    fn follow_up(&mut self, title: &str) -> Option<String> {
+        let prefix = self
+            .follow_ups
+            .keys()
+            .filter(|prefix| title.starts_with(prefix.as_str()))
+            .max_by_key(|prefix| prefix.len())?
+            .clone();
+        let queued = self.follow_ups.get_mut(&prefix)?;
+        let value = queued.pop_front().unwrap_or_default();
+        if queued.is_empty() {
+            self.follow_ups.remove(&prefix);
+        }
+        Some(value)
+    }
+}
+
 impl Shared {
     fn send_answer(
         &self,
@@ -164,12 +184,14 @@ impl Shared {
         self.show(state, &pending);
     }
 
+    /// Ends every dialog, and forgets the answers still to be typed in.
     #[allow(clippy::unused_async)]
     pub(super) async fn cancel_prompts(&self, state: &mut State) {
         let pending: Vec<Pending> = state.prompts.drain(..).map(|(_, it)| it).collect();
         for one in pending {
             self.cancel_prompt(state, one);
         }
+        state.follow_ups.clear();
     }
 
     /// `notify`, and the dialogs.
@@ -189,6 +211,10 @@ impl Shared {
             state.late_notice("notify", message, level);
             return;
         }
+        if method == "setWidget" && text(event, "widgetKey") == Some("subagent-async") {
+            state.async_widget(event);
+            return;
+        }
         let method = match method {
             "select" => "select",
             "confirm" => "confirm",
@@ -201,6 +227,17 @@ impl Shared {
         };
         let title = text(event, "title");
         let asked = title.unwrap_or_default();
+        // The input that takes the user's own words has a blank placeholder;
+        // the extension's multi-select input has not.
+        if method == "input"
+            && text(event, "placeholder") == Some("")
+            && let Some(value) = state.follow_up(asked)
+        {
+            let mut answer = Map::new();
+            answer.insert("value".to_owned(), value.into());
+            let _ = self.send_answer(native, answer);
+            return;
+        }
         let approval = format!(
             "{}:{asked}{}",
             talia_prims::js::utf16_len(asked),
@@ -297,13 +334,19 @@ impl Shared {
             "updatedAt": created,
             "requestId": id,
         });
+        let asked_by_tool = state
+            .turn()
+            .filter(|_| method == "select")
+            .and_then(|turn| ask::single_select(native, title, event, turn.tool_args.values()));
+        let (tool_question, custom) = asked_by_tool.unzip();
         if confirm {
             item["type"] = "approval_request".into();
             item["requestKind"] = approval_kind(title).into();
             item["prompt"] = text(event, "message").unwrap_or(title).into();
         } else {
             item["type"] = "user_input_request".into();
-            item["questions"] = json!([question(native, method, title, event)]);
+            let shown = tool_question.unwrap_or_else(|| question(native, method, title, event));
+            item["questions"] = json!([shown]);
         }
         let expiry = expires.map(|at| {
             let clock = Arc::clone(&self.instance.host.env.clock);
@@ -323,6 +366,7 @@ impl Shared {
             approval,
             expires,
             expiry,
+            custom,
             thread,
             request,
             node,
@@ -355,13 +399,23 @@ impl Shared {
             let detail = format!("Pi extension request {} has expired", input.request_id);
             return Err(failed(self.protocol(detail)));
         }
-        let answer = response(
+        let mut answer = response(
             pending.method,
             &pending.native,
             input.decision,
             input.answers.as_ref(),
         );
-        if let Err(error) = self.send_answer(&pending.native, answer) {
+        let (native, custom) = (pending.native.clone(), pending.custom.clone());
+        if let Some(custom) = custom
+            && let Some(Value::String(typed)) = answer.get("value")
+            && custom.is_own_words(typed)
+        {
+            let typed = typed.clone();
+            let queued = state.follow_ups.entry(custom.follow_up).or_default();
+            queued.push_back(typed);
+            answer.insert("value".to_owned(), custom.sentinel.into());
+        }
+        if let Err(error) = self.send_answer(&native, answer) {
             return Err(failed(self.protocol(error.to_string())));
         }
         let Some(mut pending) = state.prompts.shift_remove(&input.request_id) else {

@@ -1,0 +1,64 @@
+// Makes site/public from site/src. Needs only Node: `node site/build.mjs`.
+// Files that the pages load get a hash of their content in the name, so they can be cached for ever.
+import { createHash } from "node:crypto";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { extname, basename, join } from "node:path";
+
+const here = import.meta.dirname;
+const src = join(here, "src");
+const out = join(here, "public");
+const logo = join(here, "../docs/design/logo");
+const read = (file) => readFileSync(join(src, file), "utf8");
+
+rmSync(join(out, "a"), { recursive: true, force: true });
+mkdirSync(join(out, "a"), { recursive: true });
+
+const names = {};
+const fill = (text) => text.replace(/\{\{([\w.-]+)\}\}/g, (_, key) => {
+  if (!(key in names)) throw new Error(`nothing to put in for {{${key}}}`);
+  return names[key];
+});
+const add = (file, content = readFileSync(join(src, file))) => {
+  const end = extname(file);
+  const hash = createHash("sha256").update(content).digest("hex").slice(0, 10);
+  names[file] = `/a/${basename(file, end)}.${hash}${end}`;
+  writeFileSync(join(out, names[file]), content);
+};
+
+for (const file of ["archivo.woff2", "app-light.webp", "app-dark.webp", "app-narrow-light.webp", "app-narrow-dark.webp", "page.js", "status.js"]) add(file);
+add("style.css", fill(read("style.css")));
+copyFileSync(join(src, "archivo-LICENSE.txt"), join(out, "a/archivo-LICENSE.txt"));
+
+// The shapes, taken from the drawings of the logo
+const paths = (file) => [...readFileSync(join(logo, file), "utf8").matchAll(/ d="([^"]+)"/g)].map((m) => m[1]);
+const [closed] = paths("mark.svg");
+const [, band, iris] = paths("mark-open.svg");
+const [letters, dot, japanese] = paths("name-ja.svg");
+const lower = closed.lastIndexOf("M");
+names.shapes = `<svg class="shapes" aria-hidden="true"><defs>
+<path id="u" d="${closed.slice(0, lower)}"/>
+<path id="l" d="${closed.slice(lower)}"/>
+<g id="b"><path fill="var(--paper)" d="M-5.2 -4.65H7.2V4.65H-5.2Z"/><path d="${band}"/></g>
+<path id="i" fill="var(--eye)" fill-rule="evenodd" d="${iris}"/>
+<g id="name"><path fill-rule="evenodd" d="${letters}"/><path fill="var(--pink)" d="${dot}"/></g>
+<path id="ja" fill="var(--pink)" d="${japanese}"/>
+<clipPath id="open"><path d="M-9 -4.65H9V4.65H-9Z"/></clipPath>
+</defs></svg>`;
+
+// The wall: one mark for each call of the web app, open if talia answers it
+const { areas, counted } = JSON.parse(readFileSync(join(here, "numbers.json"), "utf8"));
+const awake = `<svg viewBox="-4 -4 72 72"><use class="p" href="#u"/><use class="q" href="#l"/><g transform="translate(41.5 28.75) rotate(-26.565)"><g class="d"><use href="#b"/><g class="i"><use href="#i"/></g></g></g></svg>`;
+const shut = awake.replace("<svg ", '<svg class="shut" '); // whole, so that the live count can wake it
+names.wall = areas.map(([, answered, all]) => awake.repeat(answered) + shut.repeat(all - answered)).join("\n");
+const sum = (at) => areas.reduce((n, area) => n + area[at], 0);
+names.answered = String(sum(1));
+names.all = String(sum(2));
+const missing = sum(2) - sum(1);
+names.missing = ["none", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][missing] ?? String(missing);
+names.counted = counted;
+
+for (const page of ["index.html", "404.html"]) writeFileSync(join(out, page), fill(read(page)));
+copyFileSync(join(logo, "icon-small.svg"), join(out, "favicon.svg"));
+copyFileSync(join(logo, "icon-open-small.svg"), join(out, "favicon-open.svg"));
+copyFileSync(join(src, "_headers"), join(out, "_headers"));
+console.log(`site/public: ${names.answered} of ${names.all}`);

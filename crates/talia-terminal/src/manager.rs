@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use talia_contracts_rpc::{TerminalAttachStreamEvent, TerminalSessionStatus};
-use talia_kernel::{Env, KeyedLocks, ScriptShell};
+use talia_kernel::{Env, FolderLeases, KeyedLocks, ScriptShell};
 use talia_prims::DateTimeUtc;
 use tokio::runtime::Handle;
 use tokio_util::sync::CancellationToken;
@@ -51,6 +51,8 @@ pub struct Config {
     /// The server's data directory, for the programs it installed for agents.
     pub data_dir: Option<PathBuf>,
     pub server_version: String,
+    /// The program terminals get as `BROWSER` unless they have one.
+    pub browser: Option<PathBuf>,
     pub history_line_limit: usize,
     pub history_byte_limit: usize,
     /// How long a process has after a polite signal.
@@ -70,6 +72,7 @@ impl Config {
             base_env,
             data_dir: None,
             server_version: "0.0.0".into(),
+            browser: None,
             history_line_limit: 5000,
             history_byte_limit: 8 * 1024 * 1024,
             kill_grace: Duration::from_secs(1),
@@ -157,6 +160,8 @@ impl State {
 struct Inner {
     env: Env,
     config: Config,
+    /// Without it nobody else changes the folders of terminals.
+    leases: Option<Arc<dyn FolderLeases>>,
     /// Names this server's run, so clients see that generations started over.
     id: String,
     state: Mutex<State>,
@@ -227,7 +232,7 @@ impl Terminals {
     ///
     /// Outside a tokio runtime.
     #[must_use]
-    pub fn new(env: Env, config: Config) -> Self {
+    pub fn new(env: Env, config: Config, leases: Option<Arc<dyn FolderLeases>>) -> Self {
         let id = env.uuids.v4().to_string();
         if let Err(error) = std::fs::create_dir_all(&config.logs_dir) {
             tracing::warn!(%error, "could not create the folder of terminal histories");
@@ -235,6 +240,7 @@ impl Terminals {
         Self(Arc::new(Inner {
             env,
             config,
+            leases,
             id,
             state: Mutex::default(),
             locks: KeyedLocks::default(),

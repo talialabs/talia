@@ -16,13 +16,15 @@ use talia_claude::launch::expand_home;
 use talia_claude::settings::{set, var};
 use talia_claude_cli::Env;
 use talia_claude_cli::executable::find_on_path;
-use talia_kernel::{ProviderSnapshots, SettingsReader};
+use talia_codex::managed::Programs;
+use talia_kernel::{AgentDownloads, ProviderSnapshots, SettingsReader};
 use talia_providers::config::{self, Instance};
 use tokio::sync::broadcast::{Receiver, error::RecvError};
 use tokio_util::sync::CancellationToken;
 
 use crate::Error;
 use crate::antigravity::{Installer, Limits, Setup};
+use crate::codex::{self, Codex, release as codex_release};
 use crate::release::Source;
 use crate::state::{InstallState, Phase};
 use crate::vendor::{Check, Cli, Fallback, Job, Vendors};
@@ -33,6 +35,11 @@ const CODEX: &str = "codex";
 /// A release server on this machine in place of Google's, for tests of the
 /// whole server. Any address that is not of this machine is ignored.
 const RELEASES: &str = "TALIA_ANTIGRAVITY_RELEASES";
+
+/// The same for Codex, with the release that stands in for the pinned one as
+/// `<version>:<sha256>:<bytes>`.
+const CODEX_RELEASES: &str = "TALIA_CODEX_RELEASES";
+const CODEX_PIN: &str = "TALIA_CODEX_PIN";
 
 const UNAVAILABLE: &str = "Installation is not available for this provider instance.";
 const NOT_REMOVED: &str =
@@ -47,13 +54,14 @@ enum Route {
     Antigravity(Env),
     /// The vendor's script.
     Vendor(Cli, Env),
-    /// An agent whose installation talia does not do yet.
-    Unbuilt(&'static str),
+    /// The server's own Codex, for an account whose login it keeps.
+    Codex,
 }
 
 /// What [`Installs`] works with.
 pub struct Parts {
     pub antigravity: Arc<Installer>,
+    pub codex: Arc<Codex>,
     pub vendors: Arc<Vendors>,
     /// The environment of the server, which each instance adds to.
     pub host: Env,
@@ -188,7 +196,7 @@ impl Installs {
         Ok(match instance.driver() {
             ANTIGRAVITY => Route::Antigravity(env),
             // Upstream's private download of Codex.
-            CODEX if mode == Some("managed") => Route::Unbuilt(CODEX),
+            CODEX if mode == Some("managed") => Route::Codex,
             CODEX => Route::Vendor(Cli::Codex, env),
             _ => Route::Vendor(Cli::Claude, env),
         })
@@ -240,7 +248,7 @@ impl Installs {
                 };
                 self.0.vendors.start(job).await
             }
-            Route::Unbuilt(_) => return Err(failure(id, "install", UNAVAILABLE)),
+            Route::Codex => self.0.codex.start().await,
         };
         answer(id, started)
     }
@@ -260,7 +268,7 @@ impl Installs {
                 }
             }
             Route::Vendor(cli, _) => self.0.vendors.cancel(cli, operation).await,
-            Route::Unbuilt(_) => return Err(failure(id, "cancel-install", UNAVAILABLE)),
+            Route::Codex => self.0.codex.cancel(operation).await,
         };
         answer(id, cancelled)
     }
@@ -270,9 +278,10 @@ impl Installs {
     /// # Errors
     /// `ProviderSetupError` when it is in use or cannot be removed.
     pub async fn remove(self: &Arc<Self>, id: &str) -> Result<Value, RpcError> {
-        let Route::Antigravity(_) = self.route(id, "remove-install", true)? else {
+        let route = self.route(id, "remove-install", true)?;
+        if matches!(route, Route::Vendor(..)) {
             return Err(failure(id, "remove-install", NOT_OURS));
-        };
+        }
         // A program that an instance names keeps the runtime it lies in.
         let protected: Vec<PathBuf> = self
             .instances()
@@ -282,6 +291,13 @@ impl Installs {
         // On its own task: a client that goes away does not leave it half done.
         let this = Arc::clone(self);
         let removal = tokio::spawn(async move {
+            if matches!(route, Route::Codex) {
+                let removed = this.0.codex.remove(protected).await;
+                if removed.is_ok() {
+                    this.refresh_codex(false).await;
+                }
+                return removed;
+            }
             let removed = this.0.antigravity.remove(protected).await;
             if removed.is_ok() {
                 this.refresh_antigravity(false).await;
@@ -307,13 +323,7 @@ impl Installs {
         cancelled: &CancellationToken,
     ) -> Result<(), RpcError> {
         match self.route(id, "observe-install", false)? {
-            Route::Unbuilt(driver) => {
-                // As before anything was built: nothing is being installed.
-                let idle = wire(&InstallState::idle(driver));
-                if sink.send(vec![idle]).await.is_ok() {
-                    cancelled.cancelled().await;
-                }
-            }
+            Route::Codex => self.follow_codex(sink, cancelled).await,
             Route::Vendor(cli, _) => {
                 let (state, mut changes) = self.0.vendors.watch(cli);
                 let mut next = Some(state);
@@ -330,6 +340,60 @@ impl Installs {
             Route::Antigravity(_) => self.follow_antigravity(sink, cancelled).await,
         }
         Ok(())
+    }
+
+    async fn follow_codex(&self, sink: &mut dyn RpcSink, cancelled: &CancellationToken) {
+        let codex = &self.0.codex;
+        // Watching is when the user can act on a newer release.
+        if codex.checks_for_updates() {
+            let installer = Arc::clone(codex);
+            tokio::spawn(async move { installer.check_for_update().await });
+        }
+        let (state, mut changes) = codex.watch();
+        let mut next = Some(state);
+        while let Some(state) = next {
+            if sink.send(vec![wire(&state)]).await.is_err() {
+                break;
+            }
+            next = tokio::select! {
+                changed = changes.recv() => heard(changed, || codex.state()),
+                () = cancelled.cancelled() => None,
+            };
+        }
+    }
+
+    /// Looks at the instances again whose Codex the server installs, or at all
+    /// of Codex.
+    async fn refresh_codex(&self, only_managed: bool) {
+        for instance in self.instances() {
+            let managed =
+                || instance.config("setupMode").and_then(Value::as_str) == Some("managed");
+            if instance.driver() == CODEX && (!only_managed || managed()) {
+                self.refresh(&instance).await;
+            }
+        }
+    }
+
+    /// An update lookup or a finished update changes what is offered or
+    /// installed, and with it what the list of providers says.
+    async fn follow_offers(&self, stop: &CancellationToken) {
+        let codex = &self.0.codex;
+        let (state, mut changes) = codex.watch();
+        let mut last = (state.version, state.installed_version);
+        loop {
+            let changed = tokio::select! {
+                changed = changes.recv() => changed,
+                () = stop.cancelled() => return,
+            };
+            let Some(state) = heard(changed, || codex.state()) else {
+                return;
+            };
+            let now = (state.version, state.installed_version);
+            if now != last {
+                last = now;
+                self.refresh_codex(true).await;
+            }
+        }
     }
 
     /// The script's operation is the news until the runtime changes and the
@@ -450,6 +514,7 @@ impl Installs {
             )
         };
         tokio::join!(
+            self.follow_offers(&stop),
             self.after_success(antigravity.watch(), || antigravity.state(), &stop, None),
             script(Cli::Claude),
             script(Cli::Codex),
@@ -459,7 +524,7 @@ impl Installs {
 
     /// Reads what is installed, as the server starts.
     pub async fn load(&self) {
-        self.0.antigravity.load().await;
+        tokio::join!(self.0.antigravity.load(), self.0.codex.load());
     }
 
     /// Ends what still runs, as the server stops.
@@ -467,6 +532,7 @@ impl Installs {
         // The scripts first: one may be waiting for the runtime.
         self.0.vendors.close().await;
         self.0.antigravity.close().await;
+        self.0.codex.close().await;
     }
 }
 
@@ -490,6 +556,19 @@ impl Needs {
         let checks = settings.clone();
         let home = std::env::home_dir().unwrap_or_default();
         let vendors = Vendors::new(home.clone(), Arc::clone(&env.clock), Arc::clone(&env.uuids));
+        let checks_codex = settings.clone();
+        let codex = Codex::new(codex::Setup {
+            managed: codex::directory(base),
+            source: codex_source(),
+            env: talia_claude_cli::process_env(),
+            clock: Arc::clone(&env.clock),
+            uuids: Arc::clone(&env.uuids),
+            update_checks: Box::new(move || {
+                checks_codex
+                    .as_ref()
+                    .is_none_or(|it| it.current().enable_provider_update_checks)
+            }),
+        });
         let antigravity = Installer::new(Setup {
             managed: managed::directory(base),
             runtimes: self.runtimes.get().cloned().unwrap_or_default(),
@@ -505,6 +584,7 @@ impl Needs {
         });
         Arc::new(Installs::new(Parts {
             antigravity,
+            codex,
             vendors,
             host: talia_claude_cli::process_env(),
             home,
@@ -514,11 +594,139 @@ impl Needs {
     }
 }
 
+/// OpenAI's releases, or those of a server on this machine.
+fn codex_source() -> codex_release::Source {
+    let local = || {
+        let base = std::env::var(CODEX_RELEASES).ok()?;
+        let pin = std::env::var(CODEX_PIN).ok()?;
+        let mut parts = pin.split(':');
+        let pin = codex_release::LocalPin {
+            version: parts.next()?.to_owned(),
+            sha256: parts.next()?.to_owned(),
+            bytes: parts.next()?.parse().ok()?,
+        };
+        codex_release::Source::local(&base, managed::PLATFORM, managed::ARCH, pin)
+    };
+    local().unwrap_or_else(|| codex_release::Source::openai(managed::PLATFORM, managed::ARCH))
+}
+
 /// The service, once every feature has registered.
 #[derive(Clone)]
 struct Lazy(Arc<dyn Fn() -> Arc<Installs> + Send + Sync>);
 
 struct Subscribe(Lazy);
+
+/// The server's downloads, for the one-click update
+/// (`AntigravityDriver.updateManagedRuntime` and Codex's of
+/// `CodexManagedProvider.ts`).
+#[async_trait]
+impl AgentDownloads for Installs {
+    async fn releases(&self, driver: &str) -> (Option<String>, Option<String>) {
+        let state = match driver {
+            CODEX => {
+                let codex = &self.0.codex;
+                codex.load().await;
+                if codex.checks_for_updates() {
+                    codex.check_for_update().await;
+                }
+                codex.state()
+            }
+            ANTIGRAVITY => {
+                self.0.antigravity.refresh(false).await;
+                self.0.antigravity.state()
+            }
+            _ => return (None, None),
+        };
+        (state.installed_version, state.version)
+    }
+
+    async fn channel_release(&self, driver: &str) -> Option<String> {
+        if driver != ANTIGRAVITY {
+            return None;
+        }
+        self.0.antigravity.channel_release().await
+    }
+
+    async fn install(
+        &self,
+        driver: &str,
+        told: &(dyn Fn(String) + Send + Sync),
+    ) -> Result<(), String> {
+        match driver {
+            CODEX => {
+                let codex = Arc::clone(&self.0.codex);
+                let started = codex.start().await.map_err(|error| error.to_string())?;
+                let fallback = "Could not update Codex.";
+                followed(started, codex.watch(), || codex.state(), told, fallback).await
+            }
+            ANTIGRAVITY => {
+                let installer = Arc::clone(&self.0.antigravity);
+                let started = installer.start().await.map_err(|error| error.to_string())?;
+                let fallback = "Could not update the Antigravity runtime.";
+                let now = || installer.state();
+                followed(started, installer.watch(), now, told, fallback).await
+            }
+            _ => Err("This provider does not support one-click updates.".to_owned()),
+        }
+    }
+}
+
+/// Tells each step of the operation that `started` until it has ended, and says
+/// why when it did not succeed. `watched` is taken once it has started: a start
+/// tells of what it finds first, which is not of this operation.
+async fn followed(
+    started: InstallState,
+    watched: (InstallState, Receiver<InstallState>),
+    now: impl Fn() -> InstallState,
+    told: &(dyn Fn(String) + Send + Sync),
+    fallback: &str,
+) -> Result<(), String> {
+    let operation = started.operation_id;
+    let (mut state, mut changes) = watched;
+    // Downloaded bytes repeat a state many times: each step is told once.
+    let mut said = None;
+    while state.operation_id == operation && state.is_running() {
+        let step = state.message.clone().map(|message| (state.phase, message));
+        if let Some((_, message)) = &step
+            && step != said
+        {
+            told(message.clone());
+            said = step;
+        }
+        state = match changes.recv().await {
+            Ok(next) => next,
+            Err(RecvError::Lagged(_)) => now(),
+            Err(RecvError::Closed) => break,
+        };
+    }
+    if state.phase == Phase::Succeeded {
+        return Ok(());
+    }
+    let why = state.message;
+    Err(why.unwrap_or_else(|| fallback.to_owned()))
+}
+
+/// The service as `talia-providers` asks for the downloads.
+struct Download(Lazy);
+
+#[async_trait]
+impl AgentDownloads for Download {
+    async fn releases(&self, driver: &str) -> (Option<String>, Option<String>) {
+        (self.0.0)().releases(driver).await
+    }
+
+    async fn channel_release(&self, driver: &str) -> Option<String> {
+        (self.0.0)().channel_release(driver).await
+    }
+
+    async fn install(
+        &self,
+        driver: &str,
+        told: &(dyn Fn(String) + Send + Sync),
+    ) -> Result<(), String> {
+        (self.0.0)().install(driver, told).await
+    }
+}
 
 fn instance_of(payload: &Value) -> Result<&str, RpcError> {
     payload["instanceId"]
@@ -554,6 +762,11 @@ impl Feature for InstallFeature {
         let lazy = Lazy(Arc::new(move || {
             Arc::clone(built.get_or_init(|| needs.installs()))
         }));
+        // Codex accounts whose login the server keeps run with this.
+        let kept = lazy.clone();
+        app.provides::<dyn Programs>(Arc::new(codex::Kept(Arc::new(move || {
+            Arc::clone(&(kept.0)().0.codex)
+        }))));
         let start = lazy.clone();
         app.unary("provider.install.start", move |request: RpcRequest| {
             let installs = start.clone();
@@ -580,6 +793,7 @@ impl Feature for InstallFeature {
             }
         });
         app.stream("provider.install.subscribe", Subscribe(lazy.clone()));
+        app.provides::<dyn AgentDownloads>(Arc::new(Download(lazy.clone())));
         let follows = lazy.clone();
         app.on_start(StartPhase::Background, move |stop| {
             let installs = (follows.0)();

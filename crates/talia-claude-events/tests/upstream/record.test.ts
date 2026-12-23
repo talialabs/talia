@@ -263,6 +263,7 @@ const record = Effect.fn("record")(function* (
     closed = [];
     const offered = fake.controller.offers().length;
     const wakes = offers.length;
+    const stopped = fake.controller.stoppedTaskIds().length;
     let done: Record<string, unknown> = step;
     if ("turn" in step || "wake" in step) {
       const text = "turn" in step ? step.turn : (offers.at(-1)?.detail ?? "Background task completed.");
@@ -407,6 +408,9 @@ const record = Effect.fn("record")(function* (
               notification: notification === undefined ? null : encodeNotification(notification),
             })),
           }),
+      ...(fake.controller.stoppedTaskIds().length === stopped
+        ? {}
+        : { stops: fake.controller.stoppedTaskIds().slice(stopped) }),
       events: events.slice(seen).map((event) => encodeEvent(event)),
     });
     seen = events.length;

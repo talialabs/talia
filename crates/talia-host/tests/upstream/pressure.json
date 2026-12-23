@@ -1,0 +1,596 @@
+[
+ {
+  "name": "calm",
+  "files": {
+   "/proc/meminfo": [
+    "MemTotal: 33554432 kB\nMemAvailable: 16777216 kB\n"
+   ],
+   "/proc/pressure/memory": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/cpu": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/io": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ]
+  },
+  "disk": [
+   [
+    536870912000,
+    1073741824000
+   ]
+  ],
+  "samples": 3
+ },
+ {
+  "name": "memory comes and goes",
+  "disk": [
+   [
+    536870912000,
+    1073741824000
+   ]
+  ],
+  "samples": 7,
+  "files": {
+   "/proc/meminfo": [
+    "MemTotal: 33554432 kB\nMemAvailable: 1048576 kB\n"
+   ],
+   "/proc/pressure/memory": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=11.00 avg60=0.00 avg300=0.00 total=1\n",
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=5.00 avg60=0.00 avg300=0.00 total=1\n",
+    "some avg10=12.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=3.90 avg60=0.00 avg300=0.00 total=1\n",
+    "some avg10=4.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.90 avg60=0.00 avg300=0.00 total=1\n",
+    "some avg10=3.90 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n",
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/cpu": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/io": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ]
+  }
+ },
+ {
+  "name": "plenty of memory leaves the host's stalls out",
+  "disk": [
+   [
+    536870912000,
+    1073741824000
+   ]
+  ],
+  "samples": 2,
+  "files": {
+   "/proc/meminfo": [
+    "MemTotal: 33554432 kB\nMemAvailable: 16777216 kB\n"
+   ],
+   "/proc/pressure/memory": [
+    "some avg10=30.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=30.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/cpu": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/io": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ]
+  }
+ },
+ {
+  "name": "a cgroup close to its limit",
+  "disk": [
+   [
+    536870912000,
+    1073741824000
+   ]
+  ],
+  "samples": 3,
+  "files": {
+   "/proc/meminfo": [
+    "MemTotal: 33554432 kB\nMemAvailable: 16777216 kB\n"
+   ],
+   "/proc/pressure/memory": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/cpu": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/io": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/self/cgroup": [
+    "0::/t3.slice/server.scope\n"
+   ],
+   "/sys/fs/cgroup/t3.slice/server.scope/memory.pressure": [
+    "some avg10=12.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/sys/fs/cgroup/t3.slice/server.scope/memory.max": [
+    "max\n"
+   ],
+   "/sys/fs/cgroup/t3.slice/server.scope/memory.high": [
+    "max\n"
+   ],
+   "/sys/fs/cgroup/t3.slice/memory.max": [
+    "1073741824\n"
+   ],
+   "/sys/fs/cgroup/t3.slice/memory.current": [
+    "1048576000\n",
+    "1048576000\n",
+    "629145600\n"
+   ],
+   "/sys/fs/cgroup/t3.slice/memory.stat": [
+    "anon 1\ninactive_file 20971520\n"
+   ]
+  }
+ },
+ {
+  "name": "busy processors",
+  "disk": [
+   [
+    536870912000,
+    1073741824000
+   ]
+  ],
+  "samples": 5,
+  "files": {
+   "/proc/meminfo": [
+    "MemTotal: 33554432 kB\nMemAvailable: 16777216 kB\n"
+   ],
+   "/proc/pressure/memory": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/cpu": [
+    "some avg10=0.00 avg60=75.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n",
+    "some avg10=0.00 avg60=75.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n",
+    "some avg10=0.00 avg60=30.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n",
+    "some avg10=0.00 avg60=5.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n",
+    "some avg10=0.00 avg60=75.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/io": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/self/status": [
+    "Name:\tt\nCpus_allowed_list:\t0-1\n"
+   ],
+   "/proc/stat": [
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 99 0 0 1 0 0 0 0\ncpu1 99 0 0 1 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 198 0 0 2 0 0 0 0\ncpu1 198 0 0 2 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 297 0 0 3 0 0 0 0\ncpu1 297 0 0 3 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 396 0 0 4 0 0 0 0\ncpu1 396 0 0 4 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 416 0 0 84 0 0 0 0\ncpu1 416 0 0 84 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 515 0 0 85 0 0 0 0\ncpu1 515 0 0 85 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 535 0 0 165 0 0 0 0\ncpu1 535 0 0 165 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 555 0 0 245 0 0 0 0\ncpu1 555 0 0 245 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 575 0 0 325 0 0 0 0\ncpu1 575 0 0 325 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 595 0 0 405 0 0 0 0\ncpu1 595 0 0 405 0 0 0 0\n"
+   ]
+  }
+ },
+ {
+  "name": "waiting while processors are idle",
+  "disk": [
+   [
+    536870912000,
+    1073741824000
+   ]
+  ],
+  "samples": 3,
+  "files": {
+   "/proc/meminfo": [
+    "MemTotal: 33554432 kB\nMemAvailable: 16777216 kB\n"
+   ],
+   "/proc/pressure/memory": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/cpu": [
+    "some avg10=0.00 avg60=75.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/io": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/self/status": [
+    "Name:\tt\nCpus_allowed_list:\t0-1\n"
+   ],
+   "/proc/stat": [
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 20 0 0 80 0 0 0 0\ncpu1 20 0 0 80 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 40 0 0 160 0 0 0 0\ncpu1 40 0 0 160 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 60 0 0 240 0 0 0 0\ncpu1 60 0 0 240 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 80 0 0 320 0 0 0 0\ncpu1 80 0 0 320 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 100 0 0 400 0 0 0 0\ncpu1 100 0 0 400 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 120 0 0 480 0 0 0 0\ncpu1 120 0 0 480 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 140 0 0 560 0 0 0 0\ncpu1 140 0 0 560 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 160 0 0 640 0 0 0 0\ncpu1 160 0 0 640 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 180 0 0 720 0 0 0 0\ncpu1 180 0 0 720 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 200 0 0 800 0 0 0 0\ncpu1 200 0 0 800 0 0 0 0\n"
+   ]
+  }
+ },
+ {
+  "name": "a cgroup at its quota",
+  "disk": [
+   [
+    536870912000,
+    1073741824000
+   ]
+  ],
+  "samples": 4,
+  "files": {
+   "/proc/meminfo": [
+    "MemTotal: 33554432 kB\nMemAvailable: 16777216 kB\n"
+   ],
+   "/proc/pressure/memory": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/cpu": [
+    "some avg10=0.00 avg60=75.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/io": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/self/cgroup": [
+    "0::/t3.slice/server.scope\n"
+   ],
+   "/proc/self/status": [
+    "Name:\tt\nCpus_allowed_list:\t0-1\n"
+   ],
+   "/proc/stat": [
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 10 0 0 90 0 0 0 0\ncpu1 10 0 0 90 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 20 0 0 180 0 0 0 0\ncpu1 20 0 0 180 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 30 0 0 270 0 0 0 0\ncpu1 30 0 0 270 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 40 0 0 360 0 0 0 0\ncpu1 40 0 0 360 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 50 0 0 450 0 0 0 0\ncpu1 50 0 0 450 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 60 0 0 540 0 0 0 0\ncpu1 60 0 0 540 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 70 0 0 630 0 0 0 0\ncpu1 70 0 0 630 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 80 0 0 720 0 0 0 0\ncpu1 80 0 0 720 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 90 0 0 810 0 0 0 0\ncpu1 90 0 0 810 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 100 0 0 900 0 0 0 0\ncpu1 100 0 0 900 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 110 0 0 990 0 0 0 0\ncpu1 110 0 0 990 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 120 0 0 1080 0 0 0 0\ncpu1 120 0 0 1080 0 0 0 0\n"
+   ],
+   "/sys/fs/cgroup/t3.slice/server.scope/cpu.max": [
+    "100000 100000\n"
+   ],
+   "/sys/fs/cgroup/t3.slice/server.scope/cpu.stat": [
+    "usage_usec 0\n",
+    "usage_usec 200000\n",
+    "usage_usec 5200000\n",
+    "usage_usec 6000000\n",
+    "usage_usec 6100000\n"
+   ],
+   "/sys/fs/cgroup/t3.slice/server.scope/memory.max": [
+    "max\n"
+   ]
+  }
+ },
+ {
+  "name": "disk waits",
+  "disk": [
+   [
+    536870912000,
+    1073741824000
+   ]
+  ],
+  "samples": 5,
+  "files": {
+   "/proc/meminfo": [
+    "MemTotal: 33554432 kB\nMemAvailable: 16777216 kB\n"
+   ],
+   "/proc/pressure/memory": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/cpu": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/io": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=35.00 avg300=0.00 total=1\n",
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=13.00 avg300=0.00 total=1\n",
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=11.00 avg300=0.00 total=1\n",
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=4.10 avg300=0.00 total=1\n",
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=3.00 avg300=0.00 total=1\n"
+   ]
+  }
+ },
+ {
+  "name": "a filling disk",
+  "samples": 5,
+  "files": {
+   "/proc/meminfo": [
+    "MemTotal: 33554432 kB\nMemAvailable: 16777216 kB\n"
+   ],
+   "/proc/pressure/memory": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/cpu": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/io": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ]
+  },
+  "disk": [
+   [
+    536870912000,
+    1073741824000
+   ],
+   [
+    3221237817,
+    1073741824000
+   ],
+   [
+    6442450944,
+    1073741824000
+   ],
+   [
+    7516192768,
+    1073741824000
+   ],
+   [
+    536870912000,
+    1073741824000
+   ]
+  ]
+ },
+ {
+  "name": "files that vanish",
+  "disk": [
+   [
+    536870912000,
+    1073741824000
+   ]
+  ],
+  "samples": 9,
+  "files": {
+   "/proc/meminfo": [
+    "MemTotal: 33554432 kB\nMemAvailable: 1048576 kB\n"
+   ],
+   "/proc/pressure/memory": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=20.00 avg60=0.00 avg300=0.00 total=1\n",
+    ""
+   ],
+   "/proc/pressure/cpu": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/io": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=40.00 avg300=0.00 total=1\n",
+    ""
+   ]
+  }
+ },
+ {
+  "name": "the largest agents by memory",
+  "disk": [
+   [
+    536870912000,
+    1073741824000
+   ]
+  ],
+  "samples": 3,
+  "agents": [
+   {
+    "scope": "a",
+    "agent": "claude",
+    "thread": "thread:a",
+    "memory": 3221225477,
+    "cpu": [
+     0,
+     1000000,
+     2000000,
+     3000000
+    ]
+   },
+   {
+    "scope": "b",
+    "agent": "codex",
+    "thread": null,
+    "memory": 9663676416,
+    "cpu": [
+     0,
+     100000,
+     200000,
+     300000
+    ]
+   },
+   {
+    "scope": "c",
+    "agent": "terminal",
+    "thread": "thread:c",
+    "memory": 209715200,
+    "cpu": [
+     0,
+     12000000,
+     24000000,
+     36000000
+    ]
+   },
+   {
+    "scope": "d",
+    "agent": "claude",
+    "thread": "thread:d",
+    "memory": 734003200,
+    "cpu": [
+     0,
+     4000000,
+     8000000,
+     12000000
+    ]
+   }
+  ],
+  "files": {
+   "/proc/meminfo": [
+    "MemTotal: 33554432 kB\nMemAvailable: 1048576 kB\n"
+   ],
+   "/proc/pressure/memory": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=20.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/cpu": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/io": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/sys/fs/cgroup/agents/a/memory.current": [
+    "3221225477\n"
+   ],
+   "/sys/fs/cgroup/agents/a/cpu.stat": [
+    "usage_usec 0\n",
+    "usage_usec 1000000\n",
+    "usage_usec 2000000\n",
+    "usage_usec 3000000\n"
+   ],
+   "/sys/fs/cgroup/agents/b/memory.current": [
+    "9663676416\n"
+   ],
+   "/sys/fs/cgroup/agents/b/cpu.stat": [
+    "usage_usec 0\n",
+    "usage_usec 100000\n",
+    "usage_usec 200000\n",
+    "usage_usec 300000\n"
+   ],
+   "/sys/fs/cgroup/agents/c/memory.current": [
+    "209715200\n"
+   ],
+   "/sys/fs/cgroup/agents/c/cpu.stat": [
+    "usage_usec 0\n",
+    "usage_usec 12000000\n",
+    "usage_usec 24000000\n",
+    "usage_usec 36000000\n"
+   ],
+   "/sys/fs/cgroup/agents/d/memory.current": [
+    "734003200\n"
+   ],
+   "/sys/fs/cgroup/agents/d/cpu.stat": [
+    "usage_usec 0\n",
+    "usage_usec 4000000\n",
+    "usage_usec 8000000\n",
+    "usage_usec 12000000\n"
+   ]
+  }
+ },
+ {
+  "name": "the agents using the most processor",
+  "disk": [
+   [
+    536870912000,
+    1073741824000
+   ]
+  ],
+  "samples": 3,
+  "agents": [
+   {
+    "scope": "a",
+    "agent": "claude",
+    "thread": "thread:a",
+    "memory": 3221225477,
+    "cpu": [
+     0,
+     1000000,
+     2000000,
+     3000000
+    ]
+   },
+   {
+    "scope": "b",
+    "agent": "codex",
+    "thread": null,
+    "memory": 9663676416,
+    "cpu": [
+     0,
+     100000,
+     200000,
+     300000
+    ]
+   },
+   {
+    "scope": "c",
+    "agent": "terminal",
+    "thread": "thread:c",
+    "memory": 209715200,
+    "cpu": [
+     0,
+     12000000,
+     24000000,
+     36000000
+    ]
+   },
+   {
+    "scope": "d",
+    "agent": "claude",
+    "thread": "thread:d",
+    "memory": 734003200,
+    "cpu": [
+     0,
+     4000000,
+     8000000,
+     12000000
+    ]
+   }
+  ],
+  "files": {
+   "/proc/meminfo": [
+    "MemTotal: 33554432 kB\nMemAvailable: 16777216 kB\n"
+   ],
+   "/proc/pressure/memory": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/cpu": [
+    "some avg10=0.00 avg60=75.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/io": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/self/status": [
+    "Name:\tt\nCpus_allowed_list:\t0-1\n"
+   ],
+   "/proc/stat": [
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 99 0 0 1 0 0 0 0\ncpu1 99 0 0 1 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 198 0 0 2 0 0 0 0\ncpu1 198 0 0 2 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 297 0 0 3 0 0 0 0\ncpu1 297 0 0 3 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 396 0 0 4 0 0 0 0\ncpu1 396 0 0 4 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 495 0 0 5 0 0 0 0\ncpu1 495 0 0 5 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 594 0 0 6 0 0 0 0\ncpu1 594 0 0 6 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 693 0 0 7 0 0 0 0\ncpu1 693 0 0 7 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 792 0 0 8 0 0 0 0\ncpu1 792 0 0 8 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 891 0 0 9 0 0 0 0\ncpu1 891 0 0 9 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 990 0 0 10 0 0 0 0\ncpu1 990 0 0 10 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 1089 0 0 11 0 0 0 0\ncpu1 1089 0 0 11 0 0 0 0\n",
+    "cpu  0 0 0 0 0 0 0 0\ncpu0 1188 0 0 12 0 0 0 0\ncpu1 1188 0 0 12 0 0 0 0\n"
+   ],
+   "/sys/fs/cgroup/agents/a/memory.current": [
+    "3221225477\n"
+   ],
+   "/sys/fs/cgroup/agents/a/cpu.stat": [
+    "usage_usec 0\n",
+    "usage_usec 1000000\n",
+    "usage_usec 2000000\n",
+    "usage_usec 3000000\n"
+   ],
+   "/sys/fs/cgroup/agents/b/memory.current": [
+    "9663676416\n"
+   ],
+   "/sys/fs/cgroup/agents/b/cpu.stat": [
+    "usage_usec 0\n",
+    "usage_usec 100000\n",
+    "usage_usec 200000\n",
+    "usage_usec 300000\n"
+   ],
+   "/sys/fs/cgroup/agents/c/memory.current": [
+    "209715200\n"
+   ],
+   "/sys/fs/cgroup/agents/c/cpu.stat": [
+    "usage_usec 0\n",
+    "usage_usec 12000000\n",
+    "usage_usec 24000000\n",
+    "usage_usec 36000000\n"
+   ],
+   "/sys/fs/cgroup/agents/d/memory.current": [
+    "734003200\n"
+   ],
+   "/sys/fs/cgroup/agents/d/cpu.stat": [
+    "usage_usec 0\n",
+    "usage_usec 4000000\n",
+    "usage_usec 8000000\n",
+    "usage_usec 12000000\n"
+   ]
+  }
+ }
+]

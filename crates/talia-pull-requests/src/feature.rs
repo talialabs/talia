@@ -17,6 +17,7 @@ use talia_app::{
     ServerOptions, Streaming, Unary, Want,
 };
 use talia_auth::SessionCheck;
+use talia_contracts::RepositoryIdentity;
 use talia_contracts_rpc::{
     PullRequestArtifactsInput, PullRequestCommentUpdateInput, PullRequestInvalidateInput,
     PullRequestLabelChangeInput, PullRequestReactionInput, PullRequestRef,
@@ -35,17 +36,21 @@ use talia_git::{GitDriver, GitSettings};
 use talia_shell::ProjectShells;
 use talia_store::Store;
 use talia_vcs::GitActionHost;
+use tokio::sync::mpsc;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 
+use crate::guides::{self, Guides};
 use crate::linked::linked_threads;
 use crate::list::Listing;
 use talia_kernel::{
     BranchHead, BranchLookup as Lookup, BranchPullRequest, BranchPullRequests, Cause,
     CheckoutPullRequest, CloneProgress, CloneSource, CloneUrls, Dispatcher, Env, EventFilter,
-    EventSink, ForgeFailure, NamedPullRequest, OpenPullRequest, OrchestrationRegistry,
-    ProjectFolders, PublishedHead, PullRequestActions, PullRequestCheckout, PullRequestCreation,
-    PullRequestMerge, PullRequestReference, PullRequestSummary, Reactor, Reads, RepositoryCloner,
+    EventSink, ForgeFailure, ForgeLogins, HostMedia, HostMediaAnswer, HostMediaRequest,
+    HostMediaUrl, NamedPullRequest, OpenPullRequest, OrchestrationRegistry, ProjectFolders,
+    PublishedHead, PullRequestActions, PullRequestCheckout, PullRequestCreation, PullRequestMerge,
+    PullRequestReference, PullRequestSummary, Reactor, Reads, RepositoryCloner, ReviewGuideModel,
     SettingsReader, SettlementPullRequests, SignInStore, cause,
 };
 use talia_model::{EventBody, Run, RunStatus, StoredEvent};
@@ -53,13 +58,14 @@ use talia_model::{EventBody, Run, RunStatus, StoredEvent};
 use crate::branch::BranchLookup;
 use crate::clone::Repositories;
 use crate::detail::ref_key;
-use crate::discovery::Discovery;
+use crate::discovery::{Claims, Discovery};
 use crate::github::{
     AppConfig, EndpointsFor, GhProcess, GitHub, GitHubConfig, HostSettings, Web, api_endpoints,
-    web_address,
+    detached, web_address,
 };
 use crate::links::{self, PullRequestCommands};
 use crate::live::Live;
+use crate::media::{self, Fetcher};
 use crate::settlement::Settlement;
 use crate::sign_in::SignIn;
 use crate::summary::{ReadFailure, Summaries};
@@ -83,8 +89,12 @@ impl WatchHost for Shared {
         self.0.listing.fresh_detail(reference).await
     }
 
-    async fn activity(&self, reference: &Value) -> Result<Value, ReadFailure> {
-        self.0.listing.fresh_activity(reference).await
+    async fn activity(
+        &self,
+        reference: &Value,
+        after: Option<&Value>,
+    ) -> Result<Value, ReadFailure> {
+        self.0.listing.watch_conversation(reference, after).await
     }
 
     async fn thread_comments(&self, input: &Value) -> Result<Value, ReadFailure> {
@@ -96,10 +106,95 @@ impl WatchHost for Shared {
         self.0.listing.watch_fingerprint(reference).await
     }
 
+    async fn checks(&self, reference: &Value) -> Result<Value, ReadFailure> {
+        self.0.listing.watch_checks(reference).await
+    }
+
+    async fn moved(&self, reference: &Value) {
+        self.0.listing.invalidate();
+        let scope = self.0.listing.scope_of_reference(reference).await;
+        self.refresh(Some(scope), "invalidate");
+    }
+
+    async fn changes(&self, reference: &Value, changed: mpsc::Sender<()>, stop: CancellationToken) {
+        let listing = &self.0.listing;
+        // Only GitHub tells of changes.
+        if listing.on_gitlab(reference).await.is_some()
+            || listing.on_forgejo(reference).await.is_some()
+        {
+            return;
+        }
+        let Ok(repository) = listing.addressed(reference).await else {
+            return;
+        };
+        let number = reference["number"].as_u64().unwrap_or_default();
+        self.0
+            .github
+            .follow_pull_request(&repository.host, &repository.name, number, changed, stop)
+            .await;
+    }
+
     async fn invalidate(&self, reference: &Value) {
         let named = serde_json::from_value::<PullRequestRef>(reference.clone()).ok();
         self.0.summaries.invalidate(named.as_ref());
         self.0.listing.forget_detail(reference).await;
+    }
+}
+
+impl Shared {
+    /// `{projectId}` of the project that is a checkout of `{host,
+    /// repository}`, the `preferred` one first.
+    async fn guide_project(&self, input: &Value) -> Value {
+        let mut held = Vec::new();
+        if let Some(projects) = self.0.shells.get()
+            && let Ok(listed) = projects.list().await
+        {
+            for project in listed {
+                let identity = match project.repository_identity.flatten() {
+                    Some(identity) => Some(identity),
+                    None => projects.identity(project.workspace_root.as_str()).await,
+                };
+                if let Some(identity) = identity.and_then(|it| serde_json::to_value(it).ok()) {
+                    held.push((project.id.as_str().to_owned(), identity));
+                }
+            }
+        }
+        let text = |key: &str| input[key].as_str().unwrap_or_default();
+        let preferred = input["preferred"].as_str();
+        let found =
+            guides::project_for_repository(&held, text("host"), text("repository"), preferred);
+        json!({ "projectId": found })
+    }
+}
+
+#[async_trait]
+impl guides::Host for Shared {
+    async fn project(&self, id: &str) -> Option<(String, Value)> {
+        let projects = self.0.shells.get()?;
+        let held = projects.list().await.ok()?;
+        let project = held.into_iter().find(|held| held.id.as_str() == id)?;
+        let root = project.workspace_root.as_str().to_owned();
+        let identity = match project.repository_identity.flatten() {
+            Some(identity) => Some(identity),
+            None => projects.identity(&root).await,
+        };
+        Some((root, serde_json::to_value(identity?).ok()?))
+    }
+
+    async fn detail(&self, reference: &Value) -> Result<Value, Value> {
+        self.0.listing.detail(reference).await
+    }
+
+    async fn activity(&self, reference: &Value) -> Result<Value, Value> {
+        self.0.listing.activity(reference).await
+    }
+
+    async fn stack(&self, reference: &Value) -> Result<Value, Value> {
+        self.0.listing.stack(reference).await
+    }
+
+    async fn forget(&self, reference: &Value) {
+        WatchHost::invalidate(self, reference).await;
     }
 }
 
@@ -129,14 +224,24 @@ fn watch_pull_requests(app: &mut Registry, services: &Shared) {
                 ))
             });
             let watcher = Arc::clone(watcher);
+            tokio::spawn(check_watched(
+                Arc::clone(&watcher),
+                env.clone(),
+                stopping.clone(),
+            ));
             tokio::spawn(async move {
+                let mut feeds = watch::Feeds::default();
                 loop {
                     let pause = env
                         .clock
                         .sleep(Duration::from_millis(watch::watcher::SWEEP_MS));
+                    let sweep = async {
+                        watcher.sweep().await;
+                        watcher.follow(&mut feeds, &stopping).await;
+                    };
                     tokio::select! {
                         () = stopping.cancelled() => break,
-                        () = watcher.sweep() => {}
+                        () = sweep => {}
                     }
                     tokio::select! {
                         () = stopping.cancelled() => break,
@@ -149,18 +254,39 @@ fn watch_pull_requests(app: &mut Registry, services: &Shared) {
     });
 }
 
+/// Reads the checks last seen running, between the sweeps.
+async fn check_watched(watcher: Arc<Watcher>, env: Env, stopping: CancellationToken) {
+    loop {
+        let pause = env
+            .clock
+            .sleep(Duration::from_millis(watch::watcher::CHECKS_MS));
+        tokio::select! {
+            () = stopping.cancelled() => break,
+            () = pause => {}
+        }
+        tokio::select! {
+            () = stopping.cancelled() => break,
+            () = watcher.checks() => {}
+        }
+    }
+}
+
 /// What the parts work with, once per server.
 struct Services {
     github: GitHub,
     branches: Arc<BranchLookup>,
     summaries: Arc<Summaries>,
     discovery: Discovery,
+    claims: Claims,
     settlement: Settlement,
     repositories: Repositories,
     sign_in: Arc<SignIn>,
     listing: Listing,
     live: Arc<Live>,
+    media: Arc<Fetcher>,
     settings: Arc<dyn SettingsReader>,
+    guides: Arc<Guides>,
+    shells: Want<dyn ProjectShells>,
 }
 
 /// Made at its first use: features get their services only after all have
@@ -183,16 +309,24 @@ impl Shared {
     /// Readers hold what is no longer so of the pull request `input` names.
     async fn changed(&self, input: &Value, reason: &'static str) {
         let reference = serde_json::from_value::<PullRequestRef>(input.clone()).ok();
-        self.0.summaries.invalidate(reference.as_ref());
+        // A write on a stack changes pull requests it does not name.
+        let stack = !input["stackNumber"].is_null();
+        self.0
+            .summaries
+            .invalidate(reference.as_ref().filter(|_| !stack));
         self.0.listing.invalidate();
-        let scope = match reference {
+        let mut scope = match reference {
             Some(_) => Some(self.0.listing.scope_of_reference(input).await),
             None => None,
         };
+        if stack && let Some(Value::Object(scope)) = &mut scope {
+            scope.remove("reference");
+        }
         self.refresh(scope, reason);
     }
 
-    /// A write on a pull request.
+    /// A write on a pull request. It goes on when the caller gives up, so
+    /// readers are told of what GitHub did all the same.
     async fn act(&self, method: &str, mut input: Value) -> Result<Value, RpcError> {
         if method == "runAction"
             && matches!(
@@ -203,6 +337,13 @@ impl Shared {
             // The server's to decide, whatever a client sent.
             input["removeAgentCreditsOnMerge"] = self.removes_agent_credits(&input).into();
         }
+        let (shared, method) = (self.clone(), method.to_owned());
+        let done = detached(async move { shared.written(&method, input).await });
+        done.await
+            .map_err(|error| RpcError::Die(error.to_string()))?
+    }
+
+    async fn written(&self, method: &str, input: Value) -> Result<Value, RpcError> {
         let done = self.0.listing.act(method, &input).await;
         // A refusal means readers hold what is no longer so.
         self.changed(&input, "mutation").await;
@@ -213,6 +354,17 @@ impl Shared {
         }
         // `runAction` may answer with a summary; without one the client reads again.
         Ok(Value::Null)
+    }
+
+    /// `linkStack`, which like a write goes on when the caller gives up.
+    async fn link(&self, mut input: Value) -> Result<Value, Value> {
+        let linked = self.0.listing.link_stack(&input).await?;
+        if !linked.is_null() {
+            // Every layer's held stack is stale, not just this one's.
+            input["stackNumber"] = linked["number"].clone();
+            self.changed(&input, "mutation").await;
+        }
+        Ok(linked)
     }
 
     /// Tells readers, the settling of threads among them, to read again.
@@ -362,6 +514,10 @@ struct Needs {
     shells: Want<dyn ProjectShells>,
     sign_ins: Want<dyn SignInStore>,
     web: Web,
+    store: Need<Store>,
+    model: Want<dyn ReviewGuideModel>,
+    stopping: CancellationToken,
+    writes: TaskTracker,
 }
 
 impl Needs {
@@ -398,6 +554,7 @@ impl Needs {
             .iter()
             .filter_map(|(name, value)| Some((name.to_str()?.into(), value.to_str()?.into())))
             .collect();
+        let forge_env = self.environment.clone();
         let discovery = Discovery::new(
             github.clone(),
             settings,
@@ -412,6 +569,17 @@ impl Needs {
         let git = GitDriver::new(git, Arc::clone(&env.uuids)).with_clock(Arc::clone(&env.clock));
         let clock = Arc::clone(&env.clock);
         let home = variables.get("HOME").map(PathBuf::from).unwrap_or_default();
+        let guides = Guides::new(guides::Parts {
+            store: self.store.get().as_ref().clone(),
+            model: self.model.get().map(Arc::clone),
+            settings: Arc::clone(self.settings.get()),
+            git: git.clone(),
+            env: Env::clone(env),
+            worktrees: options.base_dir.join("worktrees"),
+            home: home.clone(),
+            stopping: self.stopping,
+            writes: self.writes,
+        });
         let default_host = variables.get("GH_HOST").cloned();
         let repositories = Repositories::new(
             git.clone(),
@@ -423,6 +591,7 @@ impl Needs {
         .with_clock(Arc::clone(&env.clock))
         .with_gitlab(variables.clone());
         let sign_in = Arc::new(SignIn::new(github.clone()));
+        let claims = Claims::new(forge_env, Arc::clone(&env.clock), github.clone());
         let glab_env = variables.clone();
         let branches = Arc::new(BranchLookup::new(git.clone(), github.clone(), variables));
         let summaries = Arc::new(Summaries::new(
@@ -434,13 +603,14 @@ impl Needs {
         let listing = Listing::new(
             github.clone(),
             git.clone(),
-            self.shells,
+            self.shells.clone(),
             Arc::clone(&env.clock),
         )
         .with_forgejo(glab_env.clone())
         .with_gitlab(glab_env)
         .with_sign_in(Arc::clone(&sign_in));
         let live = Arc::new(Live::new(Arc::clone(&env.clock), env.uuids.v4()));
+        let media = Arc::new(media::of(github.clone(), Arc::clone(&env.clock)));
         let settlement = Settlement::new(
             Arc::clone(&summaries),
             Arc::clone(&branches),
@@ -450,6 +620,7 @@ impl Needs {
         Services {
             github,
             branches,
+            claims,
             summaries,
             discovery,
             settlement,
@@ -457,8 +628,37 @@ impl Needs {
             sign_in,
             listing,
             live,
+            media,
             settings: Arc::clone(self.settings.get()),
+            guides,
+            shells: self.shells,
         }
+    }
+}
+
+#[async_trait]
+impl HostMedia for Shared {
+    fn claim(&self, url: &str) -> Option<HostMediaUrl> {
+        media::claimed(&self.0.settings.current(), url)
+    }
+
+    async fn fetch(&self, mut request: HostMediaRequest) -> Result<Option<HostMediaAnswer>, Cause> {
+        // A client that does not name the repository means the checkout's.
+        if request.repository.is_none() {
+            let key = self.0.settlement.repository_key(&request.cwd).await;
+            let ours = key
+                .as_deref()
+                .and_then(|key| key.strip_prefix("github.com/"));
+            request.repository = ours.map(str::to_owned);
+        }
+        self.0.media.fetch(&request).await
+    }
+}
+
+#[async_trait]
+impl ForgeLogins for Shared {
+    async fn refine(&self, identity: RepositoryIdentity) -> RepositoryIdentity {
+        self.0.claims.refine(identity).await
     }
 }
 
@@ -518,6 +718,15 @@ impl SettlementPullRequests for Shared {
 
 #[async_trait]
 impl PullRequestCreation for Shared {
+    async fn pushed(&self, project: &str) {
+        // The push can have opened or moved a pull request of any repository,
+        // so listings are read again too, and everyone who shows one.
+        let (_, projects) = self.0.listing.turn_ended(project).await;
+        self.0.listing.invalidate();
+        self.0.summaries.invalidate_projects(&projects);
+        self.refresh(None, "turn-pushed");
+    }
+
     async fn published_head(
         &self,
         cwd: &str,
@@ -642,11 +851,26 @@ impl PullRequestActions for Shared {
     async fn pull_requests(&self, method: &str, input: Value) -> Result<Value, Value> {
         let listing = &self.0.listing;
         match method {
+            "reviewGuide" => self.0.guides.get(self, &input).await,
+            // For the agents' tools: the project a pull request is read from.
+            "guideProject" => Ok(self.guide_project(&input).await),
+            // With `started`, which a client is not told.
+            "writeReviewGuide" => {
+                let host = Arc::new(self.clone());
+                self.0.guides.generate(host, &input).await
+            }
             "list" => listing.list(&input).await,
             "detail" => listing.detail(&input).await,
             "activity" => listing.activity(&input).await,
             "diff" => listing.diff(&input).await,
             "stack" => listing.stack(&input).await,
+            "freshStack" => listing.fresh_stack(&input).await,
+            "linkStack" => {
+                let shared = self.clone();
+                let done = detached(async move { shared.link(input).await });
+                done.await
+                    .unwrap_or_else(|error| Err(operation_failed(method, &error.to_string())))
+            }
             "artifacts" => listing.artifacts(&input).await,
             "threadComments" => listing.thread_comments(&input).await,
             "reviewerCandidates" => listing.choices(method, &input).await,
@@ -1120,24 +1344,7 @@ fn register_page(app: &mut Registry, services: &Shared) {
             linked.map_err(RpcError::Fail)
         }
     });
-    // Nothing writes guides yet, so there is none to show and no run.
-    let shared = services.clone();
-    guarded(app, services, "reviewGuide", move |request: RpcRequest| {
-        let shared = shared.clone();
-        async move {
-            let detail = shared.0.listing.detail(&request.payload).await;
-            let detail = detail.map_err(RpcError::Fail)?;
-            let head = detail.get("headSha").cloned().unwrap_or_default();
-            Ok(json!({ "guide": null, "run": null, "currentHeadSha": head }))
-        }
-    });
-    app.unary("pullRequests.generateReviewGuide", |_: RpcRequest| async {
-        Err(RpcError::Fail(json!({
-            "_tag": "PullRequestOperationError",
-            "operation": "generateReviewGuide",
-            "detail": "Review guides cannot be written by this server yet.",
-        })))
-    });
+    register_guides(app, services);
     let shared = services.clone();
     guarded(
         app,
@@ -1159,6 +1366,40 @@ fn register_page(app: &mut Registry, services: &Shared) {
     app.stream(
         "pullRequests.subscribeLinkedThreadRefreshes",
         LinkedRefreshes(services.clone()),
+    );
+}
+
+/// The guide of a pull request, and asking for one to be written. A client
+/// that watches a run asks again every few seconds: nothing is pushed.
+fn register_guides(app: &mut Registry, services: &Shared) {
+    let shared = services.clone();
+    guarded(app, services, "reviewGuide", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<PullRequestRef>(request.payload)?;
+            let held = shared.0.guides.get(&shared, &input).await;
+            held.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
+    guarded(
+        app,
+        services,
+        "generateReviewGuide",
+        move |request: RpcRequest| {
+            let shared = shared.clone();
+            async move {
+                let input = read_as::<PullRequestRef>(request.payload)?;
+                let host = Arc::new(shared.clone());
+                let asked = shared.0.guides.generate(host, &input).await;
+                let mut asked = asked.map_err(RpcError::Fail)?;
+                // Told to the agent tool only.
+                if let Some(asked) = asked.as_object_mut() {
+                    asked.shift_remove("started");
+                }
+                Ok(asked)
+            }
+        },
     );
 }
 
@@ -1219,6 +1460,20 @@ fn register_talk(app: &mut Registry, services: &Shared) {
     register_choices::<PullRequestReviewerCandidatesInput>(app, services, "reviewerCandidates");
 }
 
+/// A stopping server ends the guides being written and waits until their
+/// checkouts are gone.
+fn stop_guides(app: &mut Registry, stopping: CancellationToken, writes: TaskTracker) {
+    app.on_stop(move || {
+        let (stopping, writes) = (stopping.clone(), writes.clone());
+        async move {
+            stopping.cancel();
+            writes.close();
+            writes.wait().await;
+            Ok(())
+        }
+    });
+}
+
 impl Feature for PullRequestsFeature {
     fn name(&self) -> &'static str {
         "pull-requests"
@@ -1235,7 +1490,12 @@ impl Feature for PullRequestsFeature {
             shells: app.wants::<dyn ProjectShells>(),
             sign_ins: app.wants::<dyn SignInStore>(),
             web: Arc::clone(&self.web),
+            store: app.needs::<Store>(),
+            model: app.wants::<dyn ReviewGuideModel>(),
+            stopping: CancellationToken::new(),
+            writes: TaskTracker::new(),
         };
+        stop_guides(app, needs.stopping.clone(), needs.writes.clone());
         let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
         app.provides::<dyn GitHubClient>(Arc::new(services.clone()));
         app.provides::<dyn BranchPullRequests>(Arc::new(services.clone()));
@@ -1244,6 +1504,8 @@ impl Feature for PullRequestsFeature {
         app.provides::<dyn PullRequestCheckout>(Arc::new(services.clone()));
         app.provides::<dyn PullRequestActions>(Arc::new(services.clone()));
         app.provides::<dyn RepositoryCloner>(Arc::new(services.clone()));
+        app.provides::<dyn HostMedia>(Arc::new(services.clone()));
+        app.provides::<dyn ForgeLogins>(Arc::new(services.clone()));
         register_methods(app, &services);
         // The list, a pull request, its conversation and diff, and acting on
         // it are built; what the other names stand for is not.

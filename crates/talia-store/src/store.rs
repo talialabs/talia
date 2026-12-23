@@ -204,7 +204,7 @@ struct Inner {
     writer: Mutex<Option<Writer>>,
     wal: bool,
     closing: Mutex<()>,
-    owner: OwnerWatch,
+    owner: Option<OwnerWatch>,
     applied: Vec<Applied>,
 }
 
@@ -270,7 +270,7 @@ pub struct Store(Arc<Inner>);
 struct Started {
     readers: Option<Readers>,
     wal: bool,
-    owner: OwnerWatch,
+    owner: Option<OwnerWatch>,
     applied: Vec<Applied>,
 }
 
@@ -278,8 +278,9 @@ struct Started {
 struct Opened {
     conn: Connection,
     checkpoint: Option<(SyncSender<()>, JoinHandle<()>)>,
-    // Declared last, so it is released after the database is closed.
-    _lock: OwnerLock,
+    // Declared last, so it is released after the database is closed. None
+    // beside another process's store.
+    _lock: Option<OwnerLock>,
 }
 
 fn spawn(name: &str, work: impl FnOnce() + Send + 'static) -> Result<JoinHandle<()>> {
@@ -329,13 +330,32 @@ fn open(mut options: Options) -> Result<(Opened, Started)> {
     let started = Started {
         readers,
         wal: writer.wal,
-        owner: lock.watch(),
+        owner: Some(lock.watch()),
         applied: writer.applied,
     };
     let opened = Opened {
         conn,
         checkpoint,
-        _lock: lock,
+        _lock: Some(lock),
+    };
+    Ok((opened, started))
+}
+
+/// A connection to a database that another process owns: nothing is created,
+/// locked or migrated. Every read runs on the one connection.
+fn open_beside(state: &StateDir) -> Result<(Opened, Started)> {
+    let path = state.database();
+    let conn = connection::open_existing(&path)?;
+    let started = Started {
+        readers: None,
+        wal: false,
+        owner: None,
+        applied: Vec::new(),
+    };
+    let opened = Opened {
+        conn,
+        checkpoint: None,
+        _lock: None,
     };
     Ok((opened, started))
 }
@@ -400,9 +420,23 @@ impl Store {
     /// Takes ownership of the state directory, imports a V1 database if that
     /// is all there is, migrates and starts the threads.
     pub async fn open(options: Options) -> Result<Store> {
+        Self::start(move || open(options)).await
+    }
+
+    /// The database of a server that may be running, for the few rows another
+    /// program of its user adds (the sessions of `talia`'s commands, as
+    /// upstream's commands add them). Fails unless the database is one this
+    /// build would not have to migrate.
+    pub async fn beside(state: StateDir) -> Result<Store> {
+        Self::start(move || open_beside(&state)).await
+    }
+
+    async fn start(
+        open: impl FnOnce() -> Result<(Opened, Started)> + Send + 'static,
+    ) -> Result<Store> {
         let (ready, readiness) = oneshot::channel();
         let (jobs, queue) = channel::<WriteJob>();
-        let thread = spawn("talia-db-writer", move || match open(options) {
+        let thread = spawn("talia-db-writer", move || match open() {
             Ok((opened, started)) => {
                 if ready.send(Ok(started)).is_ok() {
                     serve(opened, queue);
@@ -431,7 +465,7 @@ impl Store {
     /// Whether the ownership lock file is still the one that was locked. A
     /// server asks every [`crate::OWNER_WATCH_INTERVAL`] and stops when not.
     pub fn owns_database(&self) -> bool {
-        self.0.owner.is_current()
+        self.0.owner.as_ref().is_some_and(OwnerWatch::is_current)
     }
 
     fn submit<T, E>(

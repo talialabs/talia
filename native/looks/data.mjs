@@ -12,6 +12,9 @@ import { NOW, PROJECTS, THREADS } from "./turns.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 
+/** The clock is moved by a shim that only Linux can load: elsewhere the server has the real time. */
+const MOVES_CLOCK = process.platform === "linux";
+
 /** The server's clock: the two numbers clock.c reads, in a file both sides open. */
 function makeClock(path) {
   writeFileSync(path, Buffer.alloc(16));
@@ -33,7 +36,7 @@ function makeClock(path) {
       write(8, Math.round(time / 1000));
     },
     /** The agent moves it too (claude.mjs), so it is read from the file. */
-    now: () => Date.now() + Number(readFileSync(path).readBigInt64LE()) * 1000,
+    now: () => Date.now() + (MOVES_CLOCK ? Number(readFileSync(path).readBigInt64LE()) * 1000 : 0),
   };
 }
 
@@ -135,7 +138,7 @@ function makeSandbox() {
 
   const clock = makeClock(join(dir, "clock"));
   const shim = join(dir, "clock.so");
-  execFileSync("cc", ["-shared", "-fPIC", "-O2", "-o", shim, join(HERE, "clock.c"), "-ldl"]);
+  if (MOVES_CLOCK) execFileSync("cc", ["-shared", "-fPIC", "-O2", "-o", shim, join(HERE, "clock.c"), "-ldl"]);
   const env = {
     HOME: home,
     PATH: `${bin}:/usr/bin:/bin`,
@@ -151,8 +154,7 @@ function makeSandbox() {
     HTTP_PROXY: "http://127.0.0.1:9",
     HTTPS_PROXY: "http://127.0.0.1:9",
     NO_PROXY: "127.0.0.1,localhost",
-    LD_PRELOAD: shim,
-    LOOKS_CLOCK: clock.path,
+    ...(MOVES_CLOCK && { LD_PRELOAD: shim, LOOKS_CLOCK: clock.path }),
     // How `startServer` finds what is left over.
     PARITY_SANDBOX: dir,
   };
@@ -179,7 +181,10 @@ export async function makeWorld({ server: program, web }) {
   const sandbox = makeSandbox();
   let server;
   const stop = async () => {
-    await server?.stop();
+    // What the server's processes left over is found in /proc, which only Linux has.
+    await server?.stop().catch((error) => {
+      if (error.code !== "ENOENT") throw error;
+    });
     rmSync(sandbox.dir, { recursive: true, force: true, maxRetries: 3 });
   };
   try {

@@ -1,0 +1,305 @@
+{
+ "sweeps": [
+  {
+   "name": "nothing while something speaks against it",
+   "results": [
+    [
+     "refresh"
+    ],
+    [],
+    [],
+    [],
+    [],
+    [
+     "refresh",
+     "update a 1.0.0"
+    ]
+   ]
+  },
+  {
+   "name": "a day's wait, one retry a day later, then no more",
+   "results": [
+    [
+     "refresh"
+    ],
+    [
+     "refresh"
+    ],
+    [
+     "refresh",
+     "update a 1.0.0"
+    ],
+    [
+     "refresh"
+    ],
+    [
+     "refresh"
+    ],
+    [
+     "refresh",
+     "update a 1.0.0"
+    ],
+    [
+     "refresh"
+    ],
+    [
+     "refresh"
+    ]
+   ]
+  },
+  {
+   "name": "accounts of one program share its record",
+   "results": [
+    [
+     "refresh"
+    ],
+    [
+     "refresh",
+     "update a 1.0.0",
+     "update b 1.0.0"
+    ],
+    [
+     "refresh",
+     "update a 1.0.0",
+     "update b 1.0.0"
+    ],
+    [
+     "refresh"
+    ]
+   ]
+  },
+  {
+   "name": "a dropped update counts for nothing",
+   "results": [
+    [
+     "refresh"
+    ],
+    [
+     "refresh",
+     "update a 1.0.0",
+     "update b 1.0.0"
+    ],
+    [
+     "refresh",
+     "update a 1.0.0"
+    ],
+    [
+     "refresh",
+     "update a 1.0.0"
+    ],
+    [
+     "refresh",
+     "update a 1.0.0",
+     "update b 1.0.0"
+    ],
+    [
+     "refresh"
+    ]
+   ]
+  },
+  {
+   "name": "a release found incompatible starts its day again",
+   "results": [
+    [
+     "refresh"
+    ],
+    [
+     "refresh"
+    ],
+    [
+     "refresh"
+    ],
+    [
+     "refresh"
+    ],
+    [
+     "refresh",
+     "update a 1.0.0"
+    ],
+    [
+     "refresh"
+    ],
+    [
+     "refresh"
+    ],
+    [
+     "refresh",
+     "update a 1.0.0"
+    ]
+   ]
+  },
+  {
+   "name": "only an installation that is behind and can be updated",
+   "results": [
+    [
+     "refresh"
+    ],
+    [
+     "refresh"
+    ]
+   ]
+  },
+  {
+   "name": "an installation talia cannot name is the account's own",
+   "results": [
+    [
+     "refresh"
+    ],
+    [
+     "refresh",
+     "update a 1.0.0",
+     "update b 1.0.0"
+    ],
+    [
+     "refresh",
+     "update a 1.0.0",
+     "update b 1.0.0"
+    ],
+    [
+     "refresh"
+    ]
+   ]
+  },
+  {
+   "name": "a newer release waits its own day, and so does one that comes back",
+   "results": [
+    [
+     "refresh"
+    ],
+    [
+     "refresh"
+    ],
+    [
+     "refresh"
+    ],
+    [
+     "refresh",
+     "update a 1.1.0"
+    ],
+    [
+     "refresh"
+    ],
+    [
+     "refresh",
+     "update a 1.2.0"
+    ],
+    [
+     "refresh",
+     "update a 1.2.0"
+    ],
+    [
+     "refresh"
+    ],
+    [
+     "refresh"
+    ],
+    [
+     "refresh",
+     "update a 1.1.0"
+    ]
+   ]
+  },
+  {
+   "name": "work that starts in the middle of a sweep ends it",
+   "results": [
+    [
+     "refresh"
+    ],
+    [
+     "refresh",
+     "update a 1.0.0"
+    ],
+    [
+     "refresh"
+    ],
+    [
+     "refresh",
+     "update b 1.0.0",
+     "update c 1.0.0"
+    ]
+   ]
+  }
+ ],
+ "folders": [
+  {
+   "name": "no folder",
+   "entries": null,
+   "work": false
+  },
+  {
+   "name": "nothing in it",
+   "entries": [],
+   "work": false
+  },
+  {
+   "name": "an update's lock",
+   "entries": [
+    {
+     "name": "0123456789abcdef.lock",
+     "age": 0
+    }
+   ],
+   "work": false
+  },
+  {
+   "name": "a lease",
+   "entries": [
+    {
+     "name": "work-a.lock",
+     "age": 0
+    }
+   ],
+   "work": true
+  },
+  {
+   "name": "a lease nobody renews",
+   "entries": [
+    {
+     "name": "work-a.lock",
+     "age": 120
+    }
+   ],
+   "work": false
+  },
+  {
+   "name": "a dead lease beside a live one",
+   "entries": [
+    {
+     "name": "work-a.lock",
+     "age": 120
+    },
+    {
+     "name": "work-b.lock",
+     "age": 30
+    }
+   ],
+   "work": true
+  },
+  {
+   "name": "a name without the ending",
+   "entries": [
+    {
+     "name": "work-a",
+     "age": 0
+    }
+   ],
+   "work": false
+  },
+  {
+   "name": "a lease that is a file",
+   "entries": [
+    {
+     "name": "work-a.lock",
+     "age": 0,
+     "file": true
+    }
+   ],
+   "work": true
+  },
+  {
+   "name": "a folder that is a file",
+   "entries": "file",
+   "work": true
+  }
+ ]
+}

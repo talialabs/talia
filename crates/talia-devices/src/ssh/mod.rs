@@ -8,5 +8,5 @@ mod local;
 mod probe;
 
 pub(crate) use host::{OnStatus, SshContext, SshHost};
-pub(crate) use local::{LocalAddresses, assigned_here, is_this_machine};
+pub(crate) use local::{LocalAddresses, assigned_here, is_this_machine, other_machines};
 pub(crate) use probe::probe;

@@ -6,12 +6,14 @@
 mod app;
 mod credentials;
 mod errors;
+mod events;
 mod limits;
 mod pulls;
 pub(crate) mod rows;
 mod summary;
 mod transport;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
@@ -300,6 +302,9 @@ struct Inner {
     socket: OnceCell<Option<PathBuf>>,
     /// The last `etag` and answer of each polled REST read.
     validators: Mutex<IndexMap<String, Validator>>,
+    /// Until when a change stream is not asked for again: an account's on a
+    /// host, or one pull request's.
+    paused_feeds: Mutex<HashMap<String, i64>>,
     app: OnceLock<app::App>,
 }
 
@@ -327,6 +332,19 @@ tokio::task_local! {
 /// so that what was checked as one account is not sent as another.
 pub(crate) async fn keeping<F: Future>(host: &str, credential: Credential, work: F) -> F::Output {
     KEPT.scope((normalize_host(host), credential), work).await
+}
+
+/// `work` in a task of its own, which goes on when the caller's future is
+/// dropped. It is kept to the caller's credential as the caller was.
+pub(crate) fn detached<F>(work: F) -> tokio::task::JoinHandle<F::Output>
+where
+    F: Future + Send + 'static,
+    F::Output: Send + 'static,
+{
+    match KEPT.try_with(Clone::clone) {
+        Ok(kept) => tokio::spawn(KEPT.scope(kept, work)),
+        Err(_) => tokio::spawn(work),
+    }
 }
 
 struct Sent {
@@ -408,6 +426,7 @@ impl GitHub {
             http: transport::Transport::default(),
             socket: OnceCell::new(),
             validators: Mutex::default(),
+            paused_feeds: Mutex::default(),
             app: OnceLock::new(),
         }))
     }

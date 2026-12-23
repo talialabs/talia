@@ -1,0 +1,5 @@
+#!/bin/sh
+# In front of the PATH of every server a test starts, so that the `tailscale`
+# this machine may have is not asked.
+echo "no tailscale in tests" >&2
+exit 127

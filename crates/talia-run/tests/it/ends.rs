@@ -13,9 +13,11 @@ use crate::world::{Hazard, Hazards};
 /// Longer than every wait in the crate together.
 const LONG: u64 = 10 * 60 * 1000;
 
-const SCRIPTS: [&str; 14] = [
+const SCRIPTS: [&str; 16] = [
     "text",
     "text-streamed",
+    "text-with-a-picture",
+    "limit-behind-a-hub",
     "tool-in-background",
     "subagent",
     "approval",
@@ -85,9 +87,11 @@ async fn a_run_ends_whatever_goes_wrong() {
         "find_thread",
         "has_background_work",
         "hold",
+        "hub",
         "interrupt_reason",
         "interrupt_turn",
         "lock_thread",
+        "picture sizes",
         "reserve",
         "settings",
         "should_finalize",

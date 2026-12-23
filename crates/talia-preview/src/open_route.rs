@@ -44,6 +44,20 @@ fn answer(status: StatusCode, body: &Value) -> Response {
     (status, [(header::CONTENT_TYPE, JSON)], body).into_response()
 }
 
+/// Upstream's `EnvironmentScopeRequiredError` for operating the preview.
+pub(crate) fn may_not_operate(trace_id: &str) -> Response {
+    answer(
+        StatusCode::FORBIDDEN,
+        &json!({
+            "_tag": "EnvironmentScopeRequiredError",
+            "code": "insufficient_scope",
+            "requiredScope": OLDER_SCOPE,
+            "requiredPermission": SCOPE,
+            "traceId": trace_id,
+        }),
+    )
+}
+
 /// No body and, as upstream's, no length.
 fn empty(status: StatusCode) -> Response {
     let nothing = futures_util::stream::empty::<Result<Bytes, Infallible>>();
@@ -105,16 +119,7 @@ pub(crate) async fn serve(services: &Services, request: Request) -> Response {
     };
     let trace_id = services.uuids.v4().replace('-', "");
     if !session.has_scope(SCOPE) {
-        return answer(
-            StatusCode::FORBIDDEN,
-            &json!({
-                "_tag": "EnvironmentScopeRequiredError",
-                "code": "insufficient_scope",
-                "requiredScope": OLDER_SCOPE,
-                "requiredPermission": SCOPE,
-                "traceId": trace_id,
-            }),
-        );
+        return may_not_operate(&trace_id);
     }
     // A tab with no automation owner: every client can show it, and no agent
     // holds it. Upstream's desktop app may be set to open links outside; talia

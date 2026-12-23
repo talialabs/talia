@@ -5,8 +5,10 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use futures_util::{StreamExt as _, TryStreamExt as _, stream};
 use talia_contracts::{
-    OrchestrationV2CheckpointStatus as Status, OrchestrationV2ExecutionNodeStatus as NodeStatus,
+    OrchestrationV2CheckpointScopeKind as ScopeKind, OrchestrationV2CheckpointStatus as Status,
+    OrchestrationV2ExecutionNodeStatus as NodeStatus,
 };
 use talia_kernel::{
     CommandCommit, DispatchError, EffectError, EffectHandler, EffectRequest, MissedEnd,
@@ -15,7 +17,11 @@ use talia_kernel::{
 use talia_model::*;
 use tokio_util::sync::CancellationToken;
 
-use crate::records::{Place, turn_item};
+use crate::records::{Place, checkpoint, turn_item};
+use crate::refresh::AfterCapture;
+use crate::repositories::{
+    AT_ONCE, CapturedRun, Nested, RepositoryCapture, Whereabouts, recorded_scope,
+};
 use crate::service::{CheckpointError, Checkpoints, RunCapture};
 use crate::{Services, SharedCheckpoints};
 
@@ -49,6 +55,12 @@ struct Target {
     /// belong to a run, which a rewind finds by it.
     kept_baselines: Vec<u64>,
     side_chat: bool,
+    project_id: ProjectId,
+    worktree_path: Option<String>,
+    /// The scopes of its other repositories that are recorded.
+    repositories: Vec<CheckpointScope>,
+    /// Those of them whose baseline for this run must stay as it is.
+    with_baseline: Vec<CheckpointScopeId>,
 }
 
 /// The records git gave.
@@ -56,6 +68,17 @@ struct Captured {
     thread_start: Option<Checkpoint>,
     baseline: Option<Checkpoint>,
     checkpoint: Checkpoint,
+    /// Of the other repositories, with the scope when it has to be written.
+    repositories: Vec<(Option<CheckpointScope>, RepositoryCapture)>,
+}
+
+/// Snapshots, and missing ones that belong to a run, which a rewind finds by it.
+fn is_kept(checkpoint: &Checkpoint) -> bool {
+    match checkpoint.status {
+        Status::Ready => true,
+        Status::Missing | Status::Error => checkpoint.run_id.is_some(),
+        Status::Stale => false,
+    }
 }
 
 pub(crate) fn has_settled(status: RunStatus) -> bool {
@@ -120,8 +143,11 @@ impl CaptureEffect {
         ];
         let found = reads.thread_records(thread_id, &fields, filter).await?;
         let root_node = found.nodes.into_iter().next();
-        let scope = found.checkpoint_scopes.into_iter();
-        let scope = scope.into_iter().find(|scope| scope.id == *scope_id);
+        let (repositories, scopes): (Vec<_>, Vec<_>) = found
+            .checkpoint_scopes
+            .into_iter()
+            .partition(|scope| scope.kind == ScopeKind::Manual);
+        let scope = scopes.into_iter().find(|scope| scope.id == *scope_id);
         let provider_thread = found.provider_threads.into_iter().next();
         let (Some(root_node), Some(scope), Some(provider_thread)) =
             (root_node, scope, provider_thread)
@@ -131,12 +157,22 @@ impl CaptureEffect {
         if root_node.checkpoint_scope_id.as_ref() != Some(&scope.id) {
             return Err(CaptureError::Incomplete);
         }
-        let is_kept = |checkpoint: &&Checkpoint| match checkpoint.status {
-            Status::Ready => true,
-            Status::Missing | Status::Error => checkpoint.run_id.is_some(),
-            Status::Stale => false,
-        };
-        let kept = found.checkpoints.iter().filter(is_kept);
+        let mut with_baseline = Vec::new();
+        if !repositories.is_empty() {
+            let before = run.ordinal.saturating_sub(1).to_string();
+            let baselines = repositories
+                .iter()
+                .map(|scope| derive::checkpoint(&scope.id, &before));
+            let filter = RecordFilter {
+                checkpoint_ids: Some(baselines.collect()),
+                ..RecordFilter::default()
+            };
+            let fields = [RecordField::Checkpoints];
+            let found = reads.thread_records(thread_id, &fields, filter).await?;
+            let kept = found.checkpoints.into_iter().filter(is_kept);
+            with_baseline.extend(kept.map(|it| it.scope_id));
+        }
+        let kept = found.checkpoints.iter().filter(|it| is_kept(it));
         Ok(Some(Target {
             kept_baselines: kept.map(|kept| kept.ordinal_within_scope).collect(),
             run,
@@ -144,6 +180,10 @@ impl CaptureEffect {
             scope,
             provider_thread,
             side_chat,
+            project_id: found.thread.project_id,
+            worktree_path: found.thread.worktree_path.map(|path| path.to_string()),
+            repositories,
+            with_baseline,
         }))
     }
 
@@ -153,6 +193,97 @@ impl CaptureEffect {
         target: &Target,
         captured_at: Timestamp,
     ) -> Result<Captured, CaptureError> {
+        let Target { run, scope, .. } = target;
+        // What the thread reaches now. One added since the run began has no
+        // baseline, so its first checkpoint lists no files; one removed is not
+        // captured.
+        let thread = Whereabouts {
+            project_id: &target.project_id,
+            worktree_path: target.worktree_path.as_deref(),
+        };
+        let repositories = match target.side_chat {
+            true => None,
+            false => {
+                checkpoints
+                    .repository_scopes_if_readable(scope, thread)
+                    .await
+            }
+        };
+        // The run removed them. Upstream says nothing of it, and neither would an
+        // undo.
+        let before = run.ordinal.saturating_sub(1);
+        let removed = repositories.as_ref().map(|reached| {
+            let removed = checkpoints.removed_since_start(&run.thread_id, before, reached);
+            let removed = removed.into_iter().map(|prepared| {
+                let recorded = target.repositories.iter().find(|it| it.id == prepared.id);
+                let (scope, is_new) = recorded_scope(prepared, recorded);
+                let place = Place {
+                    scope: &scope,
+                    ordinal: run.ordinal,
+                    run_id: Some(&run.id),
+                    node_id: &target.root_node.id,
+                    app_run_ordinal: None,
+                    captured_at,
+                };
+                let name = checkpoints.ref_of(&scope, run.ordinal);
+                let captured = RepositoryCapture {
+                    baseline: None,
+                    checkpoint: checkpoint(place, name, Status::Missing, Vec::new()),
+                };
+                (is_new.then_some(scope), captured)
+            });
+            removed.collect::<Vec<_>>()
+        });
+        let repositories = repositories.unwrap_or_default();
+        let nested = match repositories.is_empty() {
+            true => Nested::new(),
+            false => {
+                let scopes = [scope].into_iter().chain(&repositories);
+                checkpoints.nested_scope_paths(scopes).await
+            }
+        };
+        let excluded = |id: &CheckpointScopeId| nested.get(id).map_or(&[][..], Vec::as_slice);
+        let captured_run = CapturedRun {
+            run,
+            node_id: &target.root_node.id,
+            captured_at,
+        };
+        let of_repositories = repositories.into_iter().map(|prepared| {
+            let recorded = target.repositories.iter().find(|it| it.id == prepared.id);
+            let (scope, is_new) = recorded_scope(prepared, recorded);
+            async move {
+                let has_baseline = target.with_baseline.contains(&scope.id);
+                let captured = checkpoints
+                    .capture_repository(&scope, captured_run, has_baseline, excluded(&scope.id))
+                    .await?;
+                Ok(captured.map(|captured| (is_new.then_some(scope), captured)))
+            }
+        });
+        let of_repositories: Vec<_> = of_repositories.map(Box::pin).collect();
+        let of_repositories = stream::iter(of_repositories)
+            .buffered(AT_ONCE)
+            .try_filter_map(async |it| Ok(it))
+            .try_collect();
+        let (own, repositories) = tokio::try_join!(
+            self.own(checkpoints, target, captured_at, excluded(&scope.id)),
+            of_repositories
+        )?;
+        let mut repositories: Vec<_> = repositories;
+        repositories.extend(removed.into_iter().flatten());
+        Ok(Captured {
+            repositories,
+            ..own
+        })
+    }
+
+    /// The thread's own folder.
+    async fn own(
+        &self,
+        checkpoints: &Checkpoints,
+        target: &Target,
+        captured_at: Timestamp,
+        exclude_paths: &[String],
+    ) -> Result<Captured, CheckpointError> {
         let Target { run, scope, .. } = target;
         // The baselines belong to the run that records them. The thread's scope
         // may already name a later run: one that was queued, or sent after Stop.
@@ -190,8 +321,11 @@ impl CaptureEffect {
             },
             force_missing: target.side_chat,
             captures_before,
+            exclude_paths,
+            clean_head: None,
         };
         Ok(Captured {
+            repositories: Vec::new(),
             thread_start,
             baseline,
             checkpoint: checkpoints.capture(capture).await?,
@@ -309,7 +443,7 @@ impl CaptureEffect {
         if cancelled.is_cancelled() {
             return Ok(());
         }
-        self.refresh(thread_id, scope_id).await?;
+        self.refresh(thread_id, run_id, scope_id).await?;
         self.recover_task(thread_id, run_id).await
     }
 
@@ -317,6 +451,7 @@ impl CaptureEffect {
     async fn refresh(
         &self,
         thread_id: &ThreadId,
+        run_id: &RunId,
         scope_id: &CheckpointScopeId,
     ) -> Result<(), CaptureError> {
         let refreshes = &self.services.refreshes;
@@ -326,10 +461,30 @@ impl CaptureEffect {
         let reads = self.services.reads.get();
         let fields = [RecordField::CheckpointScopes];
         let found = reads.thread_records(thread_id, &fields, RecordFilter::default());
-        let mut scopes = found.await?.checkpoint_scopes.into_iter();
-        if let Some(scope) = scopes.find(|scope| scope.id == *scope_id) {
-            refreshes.start(scope.cwd.to_string());
+        let scopes = found.await?.checkpoint_scopes;
+        let Some(scope) = scopes.iter().find(|scope| scope.id == *scope_id) else {
+            return Ok(());
+        };
+        let mut tracked: Vec<_> = scopes
+            .iter()
+            .filter(|scope| scope.repository_path.is_some())
+            .collect();
+        if !tracked.is_empty() {
+            let fields = [RecordField::Checkpoints];
+            let found = reads.thread_records(thread_id, &fields, RecordFilter::default());
+            let taken = found.await?.checkpoints;
+            tracked.retain(|scope| {
+                taken.iter().any(|checkpoint| {
+                    checkpoint.scope_id == scope.id && checkpoint.run_id.as_ref() == Some(run_id)
+                })
+            });
         }
+        refreshes.start(AfterCapture {
+            thread_id: thread_id.clone(),
+            run_id: run_id.clone(),
+            cwd: scope.cwd.to_string(),
+            repositories: tracked.iter().map(|scope| scope.cwd.to_string()).collect(),
+        });
         Ok(())
     }
 
@@ -400,11 +555,15 @@ impl Events<'_> {
         // The thread's own baseline comes after others with the ordinal 0: a
         // client takes the latest.
         let records = [captured.thread_start, captured.baseline, Some(checkpoint)];
-        let mut events: Vec<_> = records
-            .into_iter()
-            .flatten()
-            .map(|record| self.captured(record))
-            .collect();
+        let mut events = Vec::new();
+        for (scope, captured) in captured.repositories {
+            let scope = scope.map(|scope| EventBody::CheckpointScopeCreated(Box::new(scope)));
+            events.extend(scope.map(|body| self.draft(body)));
+            let records = captured.baseline.into_iter().chain([captured.checkpoint]);
+            events.extend(records.map(|record| self.captured(record)));
+        }
+        let records = records.into_iter().flatten();
+        events.extend(records.map(|record| self.captured(record)));
         events.push(self.of_agent(EventBody::TurnItemUpdated(Box::new(row))));
         if let Some(message) = stop {
             let item = talia_rules::interrupt_result_turn_item(

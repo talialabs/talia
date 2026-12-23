@@ -3,10 +3,22 @@
 #![allow(clippy::unwrap_used)]
 
 mod at_work;
+mod beside;
 mod feature;
 mod held;
+mod outcome;
+mod pages;
 mod protocol;
+mod questions;
 mod resolve;
 mod session;
 mod session_files;
+mod skills;
 mod spawner;
+mod startup;
+mod steer;
+mod storage;
+mod text;
+mod transcript;
+mod usage;
+mod watch;

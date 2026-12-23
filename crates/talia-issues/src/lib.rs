@@ -2,6 +2,7 @@
 //! [`IssueTracker`]: a git host's own, or one bound to a project in Settings),
 //! those trackers' accounts ([`Connections`]) and which threads work on them.
 
+mod azure;
 mod bindings;
 mod cli;
 mod connections;
@@ -24,6 +25,7 @@ use std::sync::Arc;
 
 use talia_prims::Clock;
 
+pub use azure::azure_issues;
 pub use bindings::{Binding, git_host_bindings};
 pub use cli::{Call, Failure, Output, Processes, Tools};
 pub use connections::{ConnectionError, Connections};

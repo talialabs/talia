@@ -1,21 +1,25 @@
 //! Runs an app-server. It leads a process group of its own, which `close` ends
-//! with SIGTERM and, two seconds later, SIGKILL. It ends by itself when talia is
-//! gone, because its stdin closes then. The commands it runs lead groups of
-//! their own, so what is left of them is found by a marker in their environment.
+//! with SIGTERM and, two seconds later, SIGKILL. The commands it runs lead groups
+//! of their own, so what is left of them is found by a marker in their
+//! environment. When talia itself is killed, a small shell in the group does the
+//! same (`watch.sh`).
 
 use std::collections::BTreeMap;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
+use std::future::Future;
 use std::io;
 use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use rustix::process::{Pid, Signal, kill_process, kill_process_group};
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
-use tokio::process::ChildStderr;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::process::{Child, ChildStderr, ChildStdin};
 use tokio::sync::watch;
 
 use crate::error::Error;
@@ -26,8 +30,13 @@ pub type Env = BTreeMap<OsString, OsString>;
 /// The environment variable that marks an app-server and everything it starts.
 pub const PROCESS_MARKER: &str = "TALIA_CODEX_APP_SERVER";
 
+/// What ends an app-server that talia can no longer end.
+const WATCH: &str = include_str!("watch.sh");
+
 /// `CODEX_APP_SERVER_FORCE_KILL_AFTER`
 const KILL_AFTER: Duration = Duration::from_secs(2);
+/// How often the watcher of one app-server is started again.
+const WATCHER_RESTARTS: usize = 5;
 /// How long after the exit its stderr may still bring something.
 const STDERR_DRAIN: Duration = Duration::from_millis(250);
 
@@ -55,6 +64,11 @@ pub trait Control: Send + Sync {
     fn pid(&self) -> Option<u32>;
     /// Waits for the exit. Callable any number of times.
     async fn wait(&self) -> ExitStatus;
+    /// Completes when nothing is left of what the marker finds. Holds nothing,
+    /// so that an app-server nobody has any more still ends.
+    fn gone(&self) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        Box::pin(std::future::ready(()))
+    }
     /// Its last words. Waits a moment for them once the process has exited.
     async fn stderr_tail(&self) -> String;
     /// Ends the process and all it started, and waits until they are gone.
@@ -72,6 +86,44 @@ pub struct Connection {
 
 fn pid_of(raw: u32) -> Option<Pid> {
     i32::try_from(raw).ok().and_then(Pid::from_raw)
+}
+
+struct Watcher {
+    process: Child,
+    /// Kept apart: waiting for the process would close it, and it would act.
+    pipe: ChildStdin,
+}
+
+/// Starts the shell that ends the group and what carries the marker once the pipe
+/// to it closes without a line, as it does when talia is killed. Where there is
+/// no `/proc` it could find nothing.
+///
+/// It is started after the app-server, whose group it joins. A talia that is
+/// killed in between leaves an app-server that was asked for nothing yet, and
+/// ends with its stdin.
+fn watch(group: u32, path: Option<&OsStr>, marker: &str) -> Option<Watcher> {
+    if !cfg!(target_os = "linux") || marker.is_empty() {
+        return None;
+    }
+    let mut shell = tokio::process::Command::new("/bin/sh");
+    shell
+        .args(["-c", WATCH, "talia-codex-watch"])
+        .arg(group.to_string())
+        .arg(format!("{PROCESS_MARKER}={marker}"))
+        // Not the marker itself: it would then be one of those it looks for.
+        .env_clear()
+        .envs(path.map(|path| ("PATH", path)))
+        .current_dir("/")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(i32::try_from(group).ok()?);
+    let started = shell.spawn();
+    let mut process = started
+        .inspect_err(|error| tracing::warn!(%error, "Codex would outlive a crash of the server"))
+        .ok()?;
+    let pipe = process.stdin.take()?;
+    Some(Watcher { process, pipe })
 }
 
 /// Starts the command.
@@ -104,6 +156,10 @@ pub fn spawn(command: &Command) -> Result<Connection, Error> {
     else {
         return Err(failed(io::Error::other("a pipe is missing")));
     };
+    // The app-server was not waited for, so its number is still its own.
+    let marker = command.marker.clone();
+    let path = command.env.get(OsStr::new("PATH")).cloned();
+    let mut watcher = pid.and_then(|pid| watch(pid, path.as_deref(), &marker));
 
     let tail = Arc::new(Mutex::new(String::new()));
     let (drained_tx, drained) = watch::channel(false);
@@ -117,9 +173,36 @@ pub fn spawn(command: &Command) -> Result<Connection, Error> {
     let (swept_tx, swept) = watch::channel(false);
     let reaped = Arc::new(Mutex::new(false));
     let exited = Arc::clone(&reaped);
-    let marker = command.marker.clone();
+    let killed = Arc::new(AtomicBool::new(false));
+    let was_killed = Arc::clone(&killed);
     tokio::spawn(async move {
-        let status = child.wait().await.map_or(
+        let mut restarts = 0;
+        let ended = loop {
+            let Some(watching) = &mut watcher else {
+                break child.wait().await;
+            };
+            tokio::select! {
+                biased;
+                ended = child.wait() => break ended,
+                _ = watching.process.wait() => {}
+            }
+            // Somebody killed it, unless the group is being killed here. The
+            // app-server was not waited for yet, so its number is still its own.
+            let is_ours = was_killed.load(Ordering::Relaxed);
+            watcher = None;
+            if restarts == WATCHER_RESTARTS {
+                tracing::warn!(
+                    "Codex would outlive a crash of the server: its watcher keeps ending"
+                );
+            } else {
+                if !is_ours {
+                    tracing::warn!("The watcher of a Codex app-server ended; starting it again");
+                }
+                restarts += 1;
+                watcher = pid.and_then(|pid| watch(pid, path.as_deref(), &marker));
+            }
+        };
+        let status = ended.map_or(
             ExitStatus {
                 code: None,
                 signal: None,
@@ -138,8 +221,21 @@ pub fn spawn(command: &Command) -> Result<Connection, Error> {
             *exited = true;
         }
         let _ = exit_tx.send(Some(status));
-        let _ = tokio::task::spawn_blocking(move || kill_marked(&marker)).await;
+        let left = tokio::task::spawn_blocking(move || kill_marked(&marker)).await;
         let _ = swept_tx.send(true);
+        // It was killed with the group, unless that failed. Then it still looks
+        // if nobody did here.
+        if let Some(Watcher {
+            mut process,
+            mut pipe,
+        }) = watcher
+        {
+            if left.is_ok() {
+                let _ = pipe.write_all(b"done\n").await;
+            }
+            drop(pipe);
+            let _ = process.wait().await;
+        }
     });
 
     Ok(Connection {
@@ -148,6 +244,7 @@ pub fn spawn(command: &Command) -> Result<Connection, Error> {
         control: Arc::new(Running {
             pid,
             reaped,
+            killed,
             exit,
             swept,
             tail,
@@ -201,6 +298,8 @@ fn kill_marked(marker: &str) {
 struct Running {
     pid: Option<u32>,
     reaped: Arc<Mutex<bool>>,
+    /// The whole group got SIGKILL, and the watcher with it.
+    killed: Arc<AtomicBool>,
     exit: watch::Receiver<Option<ExitStatus>>,
     /// True once nothing it started is left.
     swept: watch::Receiver<bool>,
@@ -212,6 +311,9 @@ impl Running {
     fn signal(&self, signal: Signal) {
         let reaped = self.reaped.lock().unwrap_or_else(PoisonError::into_inner);
         if !*reaped && let Some(group) = self.pid.and_then(pid_of) {
+            if signal == Signal::KILL {
+                self.killed.store(true, Ordering::Relaxed);
+            }
             let _ = kill_process_group(group, signal);
         }
     }
@@ -233,6 +335,13 @@ impl Control for Running {
                 code: None,
                 signal: None,
             })
+    }
+
+    fn gone(&self) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        let mut swept = self.swept.clone();
+        Box::pin(async move {
+            let _ = swept.wait_for(|swept| *swept).await;
+        })
     }
 
     async fn stderr_tail(&self) -> String {

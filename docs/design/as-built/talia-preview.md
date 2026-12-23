@@ -29,6 +29,7 @@ The pieces of upstream and where they are here:
 | Playwright | `cdp.rs`: our own client over `--remote-debugging-pipe` |
 | `preview/ServerBrowser.ts`, `ServerBrowserPage.ts`, `SessionControl.ts` | `browser/` |
 | `preview/ServerBrowserStream.ts` | `stream.rs` |
+| `htmlRender/headlessChrome.ts`, `publicProxy.ts` | `render/` |
 | `mcp/toolkits/preview*`, `PreviewAutomationBroker.ts` | `tools/` |
 
 The names of the tools are in talia-mcp's catalogue: `preview_open`, `preview_status`,
@@ -68,8 +69,6 @@ Less than upstream:
 
 - A frame of another site (out of process) is left empty in a snapshot and cannot be acted in.
 - An `aria-ref` must be the whole locator; upstream's refs cannot be chained either.
-- `upload` needs the file input's locator: no file picker is intercepted, so `preview_status`
-  never reports one.
 - The covering element is checked for in the main frame only.
 
 ## Recordings
@@ -80,7 +79,92 @@ script (`data/recording_encoder.js`), so the agent's cursor and clicks are in th
 becomes the thread's attachment. Unlike upstream it always comes out of the encoder's page in
 pieces over the protocol, also when large, and a crashed encoder is noticed only at the stop.
 
-## The download
+## Drawing an agent's page
+
+`render/` is upstream's `htmlRender/headlessChrome.ts` and `publicProxy.ts`, behind
+`talia_kernel::PageRenderer` for `html_preview` and `html_render`. It shares the install and the
+environment with the tabs and nothing else. Each render starts a browser with upstream's arguments
+and an empty profile in a temporary folder of its own, hands it the page from memory under
+`http://t3-page.localhost`, and keeps the main frame there. Everything the browser asks of the
+network goes to a SOCKS5 proxy on loopback that refuses loopback, private, link-local and
+multicast addresses and every address this machine holds, resolving names itself. A picture is
+given up after 20 s, measuring after 6 s, and the browser's process group is killed. Two browsers
+draw at once at most. The browser is closed after the limit, in 2 s of its own, so a finished
+result is not lost to a slow close. Renders end when the server stops. `tests/upstream/proxy.record.ts`
+records upstream's verdicts on addresses and SOCKS requests; `it::render` runs a real browser
+against a listener on this machine, `render/tests.rs` a redirect to it.
+
+What a page can make the server hold is bounded more tightly than upstream does: a browser whose
+message is over 64 MiB is given up ("exited unexpectedly"), of a console argument 8 KiB are
+looked at, a tab is given the page 32 times, and the page's bytes are shared by those answers.
+
+Unlike upstream, a browser that dies is reported without its exit code.
+
+## Files pages download
+
+Chromium saves them under `<state>/server-browser/downloads/` by its own ids
+(`browser/downloads.rs`); a finished one moves to a directory of its tab, mode 0600, under an id of
+ours with the file's extension. `preview_status` lists them for the agent, the viewer who holds the
+tab is offered each as it is saved, and `GET /api/preview-stream/download` (`stream/files.rs`)
+serves one to a session with `orchestration:read`, always as an attachment.
+
+- Whose a download is is decided when it begins: the tab of its frame (`cdp.rs` remembers which
+  session saw each frame, so no page is asked), else of whoever opened its window. One of no tab is
+  stopped.
+- A download is stopped when it passes 1 GiB, is one more than a tab's 20 under way, when the
+  state's disk has under 1 GiB free, or when its tab closes. Upstream only checks the size of a
+  finished file.
+- A tab keeps 20 and they are deleted when it closes. What a browser that died was writing is
+  deleted then, and what an earlier server left when the server starts.
+- As upstream, a blank tab sent to a file stays loading until the file is saved, at most 5 s; an
+  agent's `preview_open` of a file says so and keeps the tab.
+
+A window becomes a tab when it has an address or begins a download (`browser/windows.rs`), which is
+when upstream's `popup` event fires; one of a download is an empty tab, and the file is its
+opener's. A page may have 8 that are neither, and they close with its tab.
+
+## Files a page asks for
+
+The browser's own picker is never shown (`browser/chooser.rs`). The viewer who holds the tab is
+offered each one and answers it at `POST /api/preview-stream/upload` (`stream/files.rs`,
+`preview:operate`, 20 files, 100 MB in all); an agent's `upload` without a locator answers it with
+files of the server. The person's files go into the page as bytes, and 50 MB or more is refused
+(409): Playwright takes no more. Unlike upstream, which writes the parts to temporary files and reads
+them back, talia keeps them in memory, so they never reach the server's disk. The offer is looked at
+before the body is read, and two answers to one offer are read at a time.
+
+## HTTP sign-in
+
+A document that asks for a user name and password shows as a dialog of type `auth`
+(`browser/sign_in.rs`). The viewer who holds the tab answers it with the credentials, which go to
+Chromium; talia does not keep, log or say them in a status, and an agent may only turn the prompt
+down. Chromium does keep them, as upstream's does: every tab of the profile, another thread's and an
+agent's too, is signed in to that site until the profile's browser closes. A navigation waited for
+ends with the prompt, and the next navigation gives the prompt up. Only documents are held for this,
+as upstream: what a page loads besides is refused without a word. A held document must not wait for
+a busy page, so those events are answered as they arrive (`Tab::at_once`).
+
+## PDF pages
+
+The headless shell cannot show a PDF. A document of the server's own assets that is one is committed
+as a stand-in at its address, and the client shows the file (`browser/pdf.rs`, answers compared with
+upstream's own). Another PDF is downloaded; so is a pop-up opened straight onto an asset.
+
+## The preview tunnel
+
+`GET /api/preview/tunnel?port=` (`tunnel.rs`) carries a remote desktop's preview to a loopback port
+of this machine, one connection per WebSocket, for a session with `terminal:operate`; never to
+talia's own port. It ends with the session, with `enablePreviewTunnel` and with the server, and the
+capability `previewTunnelSetting` says that the switch is honoured. After its close the server reads
+on until the client's, since a socket dropped with bytes unread loses what was still on the way. No
+count of tunnels is kept, as upstream; each takes two files (talia-server raises its limit).
+
+Differs from upstream: an organisation's policy (`limits.previewTunnel: false`) does not close it,
+as talia reads no managed policy anywhere. A stop reaches the tunnels when the preview's stop hook
+runs, after that of the agents' sessions, so they carry on while those end; new ones are refused
+from the start of the stop.
+
+## The browser's download
 
 The browser is checked against upstream's size and SHA-256 before anything is unpacked. Beyond
 upstream's 15 minutes for it all, the server has 30 s to be reached and the download may stand
@@ -90,14 +174,20 @@ still for 60 s. After an install, other versions go, but for the newest of them.
 
 Not built:
 
-- Downloads and uploads by the person, with their two HTTP routes; an address that is a download
-  is a failed load (-3, `ERR_ABORTED`), with no file offered.
-- HTTP sign-in, PDF pages.
-- Copying from a frame of another site that Chromium runs in a process of its own: copy and cut
-  reach the person's clipboard from the other frames (upstream gives each such frame a session).
+- A file picker of a frame of another site that Chromium runs in a process of its own: a click
+  on it does nothing.
+- Copying from such a frame: copy and cut reach the person's clipboard from the other frames
+  (upstream gives each such frame a session).
+- Drawing an agent's page, as upstream: WebRTC is taken away only in frames of the page's own
+  process. A frame of another site still has `RTCPeerConnection`; its UDP is shut off, but the
+  names of ICE servers can be looked up outside the proxy.
+- Drawing, as upstream: the proxy does not refuse a public address that NAT leads back to this
+  machine, `168.63.129.16` or `fec0::/10`.
 
 Less than upstream:
 
+- A download begun by a frame inside another site's frame, which Chromium runs apart, finds no tab
+  and is stopped. All tabs together may keep 20 files of 1 GiB each, as upstream.
 - The browser of incognito and agents' own tabs closes with its last tab, not after 5 idle
   minutes. A profile's stays until the server stops, as upstream's context does.
 - A crashed page's tab gets its new page when somebody next looks, not at once.

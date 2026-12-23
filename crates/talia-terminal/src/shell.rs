@@ -168,6 +168,8 @@ pub struct EnvironmentInput<'a> {
     pub home: &'a Path,
     pub thread_id: &'a str,
     pub server_version: &'a str,
+    /// What opens a link in the thread's browser.
+    pub browser: Option<&'a Path>,
 }
 
 /// Adds folders after what `PATH` has (`mergePathEntries`), so they shadow
@@ -204,7 +206,10 @@ pub(crate) fn expand_home(name: &str, value: &str, home: &Path) -> OsString {
 
 fn blocked(name: &str) -> bool {
     let name = name.to_uppercase();
-    name.starts_with("T3CODE_") || name.starts_with("VITE_") || BLOCKED.contains(&name.as_str())
+    name.starts_with("T3CODE_")
+        || name.starts_with("VITE_")
+        || BLOCKED.contains(&name.as_str())
+        || name == talia_agent_scope::SWITCH
 }
 
 #[must_use]
@@ -226,6 +231,14 @@ pub fn environment(input: EnvironmentInput<'_>) -> Environment {
         env.insert(name.into(), expand_home(name, value, input.home));
     }
     env.insert("T3CODE_THREAD_ID".into(), input.thread_id.into());
+    // A `BROWSER` of the user's or the provider's wins, even an empty one, and
+    // so does a provider instance that removes it.
+    if let Some(browser) = input.browser
+        && !input.unset.contains("BROWSER")
+    {
+        let name = OsString::from("BROWSER");
+        env.entry(name).or_insert_with(|| browser.into());
+    }
 
     let unset = |env: &Environment, name: &str| {
         env.get(&OsString::from(name))

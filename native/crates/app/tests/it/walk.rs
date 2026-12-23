@@ -1,0 +1,318 @@
+//! Every control of every screen is pressed, and each must change something or be marked
+//! disabled. The screens are those of the made-up data, with what a press opens followed one step
+//! further (menus, popovers, the rows of a fold).
+
+use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
+use std::sync::Mutex;
+
+use std::time::Instant;
+
+use rune::{ElementInfo, Env, Runtime};
+use talia_native::app::{App, Server};
+use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::Store;
+
+use crate::settle;
+
+const CONTROLS: [&str; 8] = [
+    "button",
+    "tab",
+    "menuitem",
+    "menuitemradio",
+    "menuitemcheckbox",
+    "option",
+    "checkbox",
+    "radio",
+];
+
+/// A row of the conversation that is scrolled up under the header, where a press hits the header.
+fn under_the_header(element: &ElementInfo) -> bool {
+    let [_, y, _, height] = element.rect;
+    element.path.contains("/timeline/rows/") && y + height / 2.0 < 44.0
+}
+
+pub(crate) fn controls(runtime: &Runtime<App>) -> Vec<ElementInfo> {
+    { runtime.elements().into_iter() }
+        .filter(|element| {
+            CONTROLS.contains(&element.role)
+                && !element.exiting
+                && !element.inert
+                && element.rect[2] > 0.0
+                && element.rect[3] > 0.0
+                && !under_the_header(element)
+        })
+        .collect()
+}
+
+pub(crate) fn name(element: &ElementInfo) -> String {
+    let name = element.accessible_name.clone().unwrap_or_default();
+    format!("{} {name:?}", element.role)
+}
+
+/// Where it is and what it is, which a fresh start of the same screen repeats.
+fn place(element: &ElementInfo) -> (String, String) {
+    (element.path.clone(), name(element))
+}
+
+/// All that a press can change: what is on the screen and what was asked of the server.
+fn seen(runtime: &Runtime<App>) -> String {
+    let mut seen = String::new();
+    for element in runtime.elements() {
+        if element.exiting || element.role == "tooltip" {
+            continue;
+        }
+        let [x, y, w, h] = element.rect.map(f32::round);
+        writeln!(
+            seen,
+            "{} {:?} {:?} {} {x} {y} {w} {h} {}",
+            element.role, element.accessible_name, element.text, element.disabled, element.opacity
+        )
+        .expect("a string takes it");
+    }
+    // What is chosen, checked or open, which the list above does not say.
+    for (_, node) in runtime.accessibility_tree().nodes {
+        writeln!(
+            seen,
+            "{:?} {:?} {:?}",
+            node.is_selected(),
+            node.toggled(),
+            node.is_expanded()
+        )
+        .expect("a string takes it");
+    }
+    if let Some(main) = runtime.state.main()
+        && let Server::Scripted(actions) = &main.server
+    {
+        writeln!(seen, "asked {}", actions.len()).expect("a string takes it");
+    }
+    seen
+}
+
+fn focused(runtime: &Runtime<App>) -> Option<String> {
+    { runtime.elements().into_iter() }
+        .find(|element| element.focused)
+        .map(|element| element.path)
+}
+
+/// Whether it is the one of its group that is already chosen, so that a press need not do anything.
+pub(crate) fn chosen(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
+    { runtime.accessibility_tree().nodes.into_iter() }.any(|(_, node)| {
+        node.label() == element.accessible_name.as_deref()
+            && format!("{:?}", node.toggled()) == "Some(True)"
+    })
+}
+
+/// Whether it is the row, in a list of search results, of the thread that is open already.
+fn open_already(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
+    if element.role != "option" {
+        return false;
+    }
+    let row = element.accessible_name.as_deref().unwrap_or_default();
+    { runtime.elements().into_iter() }
+        .filter(|one| one.role == "heading")
+        .filter_map(|one| one.accessible_name)
+        // The heading's name begins with the project's sign.
+        .filter_map(|name| name.split_once(' ').map(|(_, title)| title.to_owned()))
+        .any(|title| row.starts_with(&title))
+}
+
+/// Whether a second press of the same button only says again what is wrong, as a form does with a
+/// field that is still empty.
+fn says_again(runtime: &Runtime<App>, parent: Option<&ElementInfo>, element: &ElementInfo) -> bool {
+    parent.is_some_and(|parent| name(parent) == name(element))
+        && runtime.elements().iter().any(|one| one.role == "alert")
+}
+
+/// Presses it and says whether anything came of it; none when a pointer cannot reach it, as with a
+/// row that is scrolled away.
+fn press(runtime: &mut Runtime<App>, element: &ElementInfo) -> Option<bool> {
+    drop(runtime.take_copy_request());
+    drop(runtime.take_url_requests());
+    let before = seen(runtime);
+    let focus = focused(runtime);
+    runtime.try_click(&element.path).ok()?;
+    settle(runtime);
+    let asked = runtime.take_copy_request().is_some()
+        || !runtime.take_url_requests().is_empty()
+        || !runtime.take_path_requests().is_empty()
+        || runtime.file_dialog().is_some();
+    // The press itself gives the control the keyboard: that is not its doing.
+    let moved = focused(runtime).filter(|now| *now != element.path && Some(now) != focus.as_ref());
+    Some(asked || moved.is_some() || seen(runtime) != before)
+}
+
+/// Whether nobody has pressed this control yet: most screens share most of theirs, and a press
+/// costs a new window. The same name at another place is another control.
+fn first_to_press(taken: &Mutex<BTreeSet<String>>, control: &ElementInfo) -> bool {
+    let [x, y, ..] = control.rect.map(f32::round);
+    taken
+        .lock()
+        .expect("no walk fails while it holds this")
+        .insert(format!("{} {x} {y}", name(control)))
+}
+
+thread_local! {
+    /// How long the screen of this thread has stood.
+    static LATER: Cell<i64> = const { Cell::new(0) };
+}
+
+/// Lets a second go by on both clocks, the app's and the window's: a question does not take a
+/// press that follows it at once, so that a double click cannot answer it.
+fn stand(runtime: &mut Runtime<App>) {
+    LATER.set(LATER.get() + 1_000);
+    runtime.frame(1.0);
+    settle(runtime);
+}
+
+/// One screen of the made-up data, as often as it is wanted.
+struct Screens {
+    screen: &'static str,
+}
+
+impl Screens {
+    fn open(&self) -> Runtime<App> {
+        let folder = std::env::temp_dir().join("talia-native-no-session-here");
+        let host = host_with(Store::new(folder), || scenes::NOW + LATER.get());
+        let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+        let (_, fill) = { scenes::ALL.iter() }
+            .find(|(scene, _)| *scene == self.screen)
+            .expect("a scene");
+        fill(&mut runtime.state);
+        settle(&mut runtime);
+        stand(&mut runtime);
+        runtime
+    }
+
+    /// The screen after a press of `parent`, and the control at `place` in it.
+    fn find(
+        &self,
+        parent: Option<&ElementInfo>,
+        wanted: &ElementInfo,
+    ) -> Option<(Runtime<App>, ElementInfo)> {
+        let mut runtime = self.open();
+        if let Some(parent) = parent {
+            runtime.try_click(&parent.path).ok()?;
+            settle(&mut runtime);
+            stand(&mut runtime);
+        }
+        let found = controls(&runtime)
+            .into_iter()
+            .find(|found| place(found) == place(wanted))?;
+        Some((runtime, found))
+    }
+}
+
+/// What the screen's controls do: the dead ones, and the ones shown as not to be pressed.
+fn walk(
+    screen: &'static str,
+    taken: &Mutex<BTreeSet<String>>,
+    dead: &mut BTreeSet<String>,
+    off: &mut BTreeSet<String>,
+) -> usize {
+    let screens = Screens { screen };
+    let first = controls(&screens.open());
+    let known: BTreeSet<_> = first.iter().map(place).collect();
+    let mut pressed = 0;
+    let mut one = |parent: Option<&ElementInfo>, control: &ElementInfo| {
+        let start = Instant::now();
+        let (mut runtime, here) = screens.find(parent, control)?;
+        let expected = chosen(&runtime, &here)
+            || open_already(&runtime, &here)
+            || says_again(&runtime, parent, &here);
+        let did = press(&mut runtime, &here)? || expected;
+        pressed += 1;
+        let after = parent.map_or_else(String::new, |parent| format!(" after {}", name(parent)));
+        println!(
+            "{screen}: {}{after}: {} in {}ms",
+            name(control),
+            if did { "did" } else { "DEAD" },
+            start.elapsed().as_millis()
+        );
+        if !did {
+            dead.insert(format!("{}{after}", name(control)));
+        }
+        Some((did, runtime))
+    };
+    for control in &first {
+        if control.disabled {
+            off.insert(name(control));
+            continue;
+        }
+        if !first_to_press(taken, control) {
+            continue;
+        }
+        let Some((true, opened)) = one(None, control) else {
+            continue;
+        };
+        // What the press brought up.
+        let mut opened = opened;
+        stand(&mut opened);
+        for next in controls(&opened) {
+            if known.contains(&place(&next)) || !first_to_press(taken, &next) {
+                continue;
+            }
+            if next.disabled {
+                off.insert(name(&next));
+                continue;
+            }
+            one(Some(control), &next);
+        }
+    }
+    pressed
+}
+
+/// Controls that are right to do nothing here, each with why.
+const EXPECTED: [(&str, &str); 2] = [
+    (
+        "button \"Connect\"",
+        "the screen already says what is wrong with its link, and says it again",
+    ),
+    (
+        "button \"Remove project\" after button \"Remove project\"",
+        "the question ignores a press for half a second, so that a double click does not answer it",
+    ),
+];
+
+#[test]
+fn every_control_does_something_or_says_that_it_cannot() {
+    // One thread for each screen: a build without optimisations draws slowly.
+    let screens = { scenes::ALL.iter() }
+        .map(|(screen, _)| *screen)
+        // The dark ones have the same controls, and the longest thread only takes long.
+        .filter(|screen| !screen.ends_with("dark") && *screen != "very-long");
+    let taken = &Mutex::new(BTreeSet::new());
+    let walked: Vec<_> = std::thread::scope(|scope| {
+        let threads: Vec<_> = screens
+            .map(|screen| {
+                scope.spawn(move || {
+                    let start = Instant::now();
+                    let (mut dead, mut off) = (BTreeSet::new(), BTreeSet::new());
+                    let pressed = walk(screen, taken, &mut dead, &mut off);
+                    println!(
+                        "{screen}: {pressed} presses in {}s, dead: {dead:?}",
+                        start.elapsed().as_secs()
+                    );
+                    (screen, pressed, dead, off)
+                })
+            })
+            .collect();
+        { threads.into_iter() }
+            .map(|thread| thread.join().expect("the walk of a screen"))
+            .collect()
+    });
+    let mut dead: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    let mut off = BTreeSet::new();
+    let mut pressed = 0;
+    for (screen, presses, here, disabled) in walked {
+        pressed += presses;
+        off.extend(disabled);
+        for control in here {
+            dead.entry(control).or_default().push(screen);
+        }
+    }
+    dead.retain(|control, _| !EXPECTED.iter().any(|(expected, _)| expected == control));
+    println!("{pressed} presses; shown as disabled: {off:#?}");
+    assert!(dead.is_empty(), "{pressed} presses, dead: {dead:#?}");
+}

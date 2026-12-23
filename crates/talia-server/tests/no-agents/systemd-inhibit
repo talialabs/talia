@@ -1,0 +1,4 @@
+#!/bin/sh
+# No test takes the machine's own sleep lock.
+while [ "${1#--}" != "$1" ]; do shift; done
+exec "$@"

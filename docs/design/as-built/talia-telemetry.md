@@ -8,8 +8,8 @@ which posts usage events to its own service, is not ported.
 
 | Call | What it does |
 | --- | --- |
-| `server.reportClientActivity` | Keeps each tab's report for its time to live. The scan for local servers runs only while somebody looks. |
-| `server.getProviderRuntimeModeLimits` | The permission modes a Claude account's settings files rule out for a folder. |
+| `server.reportClientActivity` | Keeps each tab's report for its time to live, at most until its socket closes. The scan for local servers runs only while somebody looks. |
+| `server.getProviderRuntimeModeLimits` | The permission modes a Claude account's settings files rule out for a folder; for a thread's worktree that is gone, for its project's. |
 | `subscribeDiscoveredLocalServers` | Web servers that a terminal or an agent of this server started, and configured addresses. |
 | `preview.stopLocalServer` | Ends such a server's process group (`servers/stop.rs`). |
 | `subscribeResourceTelemetry`, `server.getResourceTelemetryHistory`, `server.getProcessResourceHistory`, `server.retryResourceTelemetry` | The monitor (`monitor/`). |
@@ -24,6 +24,9 @@ its model is chosen for; `talia-launch` calls it.
 
 The capabilities `otlpEndpointCheck`, `npmReleaseLookup` and, everywhere but on
 Windows, `localServerStop` are announced.
+
+Before an agent's command is stopped this way, the CLI that started it is told
+(`talia_kernel::CommandStops`, today Codex): the command's end asks for no turn.
 
 The same scan answers `talia_kernel::AgentServers` (upstream's `hasAgentServerForThreads`): whether an agent
 of one of these threads has a listener, with every owner asked anew. The sessions ask before they end.
@@ -51,18 +54,16 @@ address it was saved for, and no redirect is followed.
 ## Missing, and where it differs
 
 - macOS is built the same way and is not tested.
-- No host power state (upstream learns it from its desktop app), no desktop
-  processes, and no attribution to a provider or a terminal: every process below
+- No host power state: upstream's server learns battery, lock, sleep and heat
+  only from its desktop app, so "pause on battery" and "when locked" are the
+  desktop app's. Also no desktop processes, and no attribution to a provider or a terminal: every process below
   the server is a `server-child`. Upstream's collector does not produce
   `provider-root` or `terminal-root` either.
 - A process seen for the first time, or again after half a minute, shows 0 % of
   the processor for one reading; upstream shows its collector's own average.
 - A retry empties the history, as a restart of upstream's sidecar does.
-- Stopping a server does not tell the Claude adapter that a person stopped its
-  command.
 - A permission-mode question about a removed managed worktree is not moved to the
   project's folder first.
-- A client's leases end by their time to live, not when its socket closes.
 - A text generator's key that names a secret provider cannot be read (talia has
   none), and the call says so.
 - talia exports no telemetry, so `checkOtlpEndpoint` only tries the address.

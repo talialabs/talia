@@ -9,8 +9,13 @@ machines that hand work both ways have two links.
 - **Making links** (`links/`): `peerLinks.list`, `names`, `link`, `unlink`,
   `pairClient`, `pairLink`. The table is upstream's `peer_environment_links`; the
   token is `secrets/peer-link-<32 hex>.bin`, mode 600.
-- **Letting one in** (`accept/`): `POST /oauth/mcp/register`, `decision`, `token`,
-  `revoke` and `POST /api/peer-link/client-pairing`. The key of client ids is
+  `PeerLinks::outside_a_server` is the same for `talia environment link|list|unlink`.
+- **Letting one in** (`accept/`), a link or an agent from outside: the two
+  `/.well-known/oauth-*` documents, `GET /oauth/mcp/authorize` (on to the app's
+  `/connect-agent`), `POST /oauth/mcp/register`, `approval`, `decision`, `token`,
+  `revoke` and `POST /api/peer-link/client-pairing`. A person approves with a code from the
+  settings or, signed in in that browser, with one click. An agent's token gets into `/mcp`
+  alone and ends after thirty days; a link's is renewed by use. The key of client ids is
   `secrets/mcp-oauth-signing-key.bin`, as upstream's.
 - **Reading a thread there**: the link asks `GET /api/links/thread/stream`, `history`
   and `item` of the other side; `peerLinks.subscribeThread`, `threadHistoryPage` and
@@ -30,6 +35,12 @@ machines that hand work both ways have two links.
 - A call there may last for minutes, but ends when nothing comes for 300 s, as Node's
   `fetch` does; the follower of a task then tries again.
 - `transport.rs` never follows a redirect and names a failed connection as Node does.
+- With `NODE_USE_ENV_PROXY=1`, `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` are followed
+  (`proxy.rs`), through a `CONNECT` tunnel. Over a plain `http` link the proxy can read
+  what passes, as upstream's can.
+- A launch there joins the launcher's group, and one made here for a link follows the
+  project's `t3.json`, takes the fallback model when the default's account is used up and
+  keeps `workflowRun` (`talia-mcp`, `talia-launch`).
 - The sessions and codes themselves are `talia-auth`'s (`LinkSessions`).
 
 A code or token leaves only for an address that has just answered as the
@@ -55,17 +66,20 @@ forgets a machine on the environments page.
 
 ## Missing or different
 
-- Agents from outside (Codex, Claude on another machine) cannot sign in:
-  registration refuses any software id but a link's. `/oauth/mcp/authorize`,
-  `/approval` and `/.well-known/oauth-*` are not there.
+- No approval on the hosted web app (`/approve-agent` through a T3 Connect tunnel):
+  `authorize` always leads to this server's own page. No managed policy, so no
+  `runtimeModeCeiling`, and links cannot be turned off.
+- There is no refresh token, as upstream: after thirty days an agent signs in again.
+- Known gap, as upstream: a client that says it is a link (`software_id`) can be approved with one
+  click, like an agent; another T3 Code server is linked that way. It then holds a link's session:
+  renewed by use, so it never ends by itself, and with full access it may make pairing codes for
+  browsers, which stay signed in after it is revoked. The approval page does not say which it is.
 - Handing a thread over to another machine and adopting one (`threadHandoff.*`).
-- A thread launched there does not join its launcher's group.
-- A launch here for a link that names no workspace follows the settings but not `t3.json`.
-  No fallback model when the account is used up; `workflowRun` is not kept.
 - An answer of the other side is checked for its rough shape only.
 - When several follow-ups share one answer and its wake is interrupted, no other one takes it over.
 - `PeerLinkError` has no `cause`. Field errors in a registration are not spelled out.
-- No HTTP proxy, and names are looked up without upstream's own worker.
+- A proxy reached over TLS or SOCKS is refused, a port in a `NO_PROXY` entry is not
+  understood, and names are looked up without upstream's own worker.
 - Upstream's `fetch` refuses some ports (1, 22, 25, ...) before connecting; talia tries them.
 
 ## Surprises

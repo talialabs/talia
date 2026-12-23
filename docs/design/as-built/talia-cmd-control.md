@@ -10,6 +10,13 @@
 - `runtime-request.respond`, `thread.user-input.dismiss` and
   `runtime-request.delivery.fail`. A question whose agent no longer waits is
   answered with a nested `message.dispatch`.
+- `subagent.stop` (`src/subagent.rs`): a subagent `claude` started is told to
+  stop by an effect; a task of the app's own that nothing runs any more is
+  cancelled. Any other native subagent cannot be stopped, as upstream.
+  Proof: `tests/upstream/subagent.mjs` and `parity/scenarios/49-stop-subagent.mjs`.
+- Stop (`thread.stop`, and `run.interrupt` holding the queue) also cancels a
+  delegated follow-up whose child thread does nothing and never had a run for it
+  (`src/orphans.rs`).
 - `Control` is the handler; `CmdControl` registers it.
 - Proof: the case files in `tests/upstream/`, their answers in `expected/`;
   `regenerate.sh` rewrites them.
@@ -23,25 +30,20 @@ starts next, in a new process. Naming a run that is no longer the active one
 gives `superseded` and touches nothing. `threadForceStop` is announced in
 `/.well-known/t3/environment`.
 
-- Upstream first kills the systemd scope the agent runs in and then answers
-  `killed`. talia starts no scopes, so it takes upstream's other branch and
-  answers `released`. The processes are killed all the same, also those in
-  groups of their own.
+- As upstream, it first kills the systemd scope the agent runs in and then answers
+  `killed`. Scopes are off by default (`talia-agent-scope`), and an agent that
+  serves several threads has none that is the thread's: the answer is then
+  `released`. The processes are killed all the same, also those in groups of
+  their own.
 - Proof: `parity/scenarios/14-force-stop.mjs` against upstream, and
-  `first_turn/force_stop.rs` in `talia-server`.
+  `first_turn/force_stop.rs` and `first_turn/scopes.rs` in `talia-server`.
 - Missing: the MCP tool for it, and the limits for agents that call it.
 
 ## What is missing
 
-- `subagent.stop` and rollback.
-- Delegated children. `DelegationHooks::parent_stopped` is called where upstream
-  disposes completion reports and cancels idle follow-ups; without it nothing is
-  disposed. Upstream's extra `run.updated` for that is left out of two cases.
-- `Decide::can_remember_project_approval` is set by nobody (upstream grants it
-  to a web session that may write settings). No agent talia has offers a
-  project-wide approval yet.
-- A queued wake the agent raised itself is cancelled through `queued-run.cancel`,
-  so a Stop that holds the queue needs that command registered in that case.
+- `DelegationHooks::parent_stopped` is called where upstream disposes completion
+  reports; without it nothing is disposed. Upstream's extra `run.updated` for
+  that is left out of two cases.
 - No case covers: limit recovery, pull request watches, link and secret requests
   under Stop, `thread.stop` on a deleted thread, the forced form of
   `run.interrupt` (its flag is not in the public schema).

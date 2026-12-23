@@ -7,12 +7,13 @@ use std::time::Duration;
 
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use talia_agent_scope::AgentScopes;
 use talia_claude::settings::Places;
 use talia_claude::{ClaudeFactory, ClaudeModels, Host, Spawners};
 use talia_claude_cli::fake::{Script, ScriptedSpawner, Step};
 use talia_claude_cli::transport::Connection;
 use talia_claude_cli::{Command, Error, SequentialIds, Spawner, StderrHandler};
-use talia_kernel::{DriverFactory, ImportedWork, SettingsReader};
+use talia_kernel::{DriverFactory, ImportedWork, Reads, SettingsReader};
 use talia_model::*;
 use talia_prims::{ManualClock, SeededRandom, Uuids};
 use talia_provider::*;
@@ -58,8 +59,15 @@ impl Spawner for Scripts {
         // What commands print is there from the start.
         let cwd = command.cwd.as_ref().map(|cwd| cwd.display().to_string());
         let root = talia_claude::tail::root(&command.env, cwd.as_deref(), false);
+        let home = command.env.get(std::ffi::OsStr::new("HOME"));
         script.steps.retain(|step| {
             let Step::Send(line) = step else { return true };
+            // `/compact` writes the summary to the transcript of the copy.
+            if let Some(rows) = line["rows"].as_array() {
+                let home = Path::new(home.unwrap());
+                add_rows(home, cwd.as_deref().unwrap(), &session, rows);
+                return false;
+            }
             let Some(output) = line["output"].as_str() else {
                 return true;
             };
@@ -72,12 +80,31 @@ impl Spawner for Scripts {
         for step in &mut script.steps {
             if let Step::Send(line) = step
                 && !line["type"].as_str().unwrap().starts_with("control_")
+                // A line may name another session, as after `/clear`.
+                && line.get("session_id").is_none()
             {
                 line["session_id"] = json!(session);
             }
         }
         self.played.push(script);
         self.played.spawn(command, stderr)
+    }
+}
+
+/// Where Claude Code keeps the transcripts of `cwd`.
+fn project(home: &Path, cwd: &str) -> PathBuf {
+    let name = cwd.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
+    home.join(".claude/projects").join(name)
+}
+
+fn add_rows(home: &Path, cwd: &str, session: &str, rows: &[Value]) {
+    use std::io::Write;
+    let file = project(home, cwd).join(format!("{session}.jsonl"));
+    let mut file = std::fs::File::options().append(true).open(file).unwrap();
+    for row in rows {
+        let mut row = row.clone();
+        row["sessionId"] = json!(session);
+        writeln!(file, "{row}").unwrap();
     }
 }
 
@@ -93,8 +120,13 @@ pub struct Setup {
     pub imported: Option<Arc<dyn ImportedWork>>,
     /// The server's `promptSuggestionsEnabled`.
     pub suggestions: bool,
+    /// The server's `backgroundCompactionEnabled`.
+    pub background_compaction: bool,
     /// The server's models; `None` for those of the build.
     pub models: Option<Arc<ClaudeModels>>,
+    pub scopes: AgentScopes,
+    /// What the server stores, for what the session looks up there.
+    pub reads: Option<Arc<dyn Reads>>,
 }
 
 struct Settings(Arc<ServerSettings>);
@@ -105,8 +137,11 @@ impl SettingsReader for Settings {
     }
 }
 
-fn settings(suggestions: bool) -> Arc<dyn SettingsReader> {
-    let value = json!({ "promptSuggestionsEnabled": suggestions });
+fn settings(suggestions: bool, background_compaction: bool) -> Arc<dyn SettingsReader> {
+    let value = json!({
+        "promptSuggestionsEnabled": suggestions,
+        "backgroundCompactionEnabled": background_compaction,
+    });
     Arc::new(Settings(Arc::new(serde_json::from_value(value).unwrap())))
 }
 
@@ -121,7 +156,10 @@ impl Default for Setup {
             mcp: None,
             imported: None,
             suggestions: false,
+            background_compaction: false,
             models: None,
+            scopes: AgentScopes::default(),
+            reads: None,
         }
     }
 }
@@ -267,7 +305,9 @@ impl Session {
             continuations,
             imported: setup.imported.clone(),
             rate_limits: None,
-            settings: Some(settings(setup.suggestions)),
+            settings: Some(settings(setup.suggestions, setup.background_compaction)),
+            scopes: setup.scopes.clone(),
+            reads: setup.reads.clone(),
             models: (setup.models.clone()).unwrap_or_else(|| Arc::new(ClaudeModels::bundled())),
             spawners: spawners.unwrap_or_else(|| {
                 let scripts = scripts.clone();
@@ -340,14 +380,13 @@ impl Session {
         Ok(next)
     }
 
-    fn transcripts(&self) -> std::path::PathBuf {
+    pub fn transcripts(&self) -> PathBuf {
         let work = self.dir.join("work").display().to_string();
-        let project = work.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
-        self.dir.join("home/.claude/projects").join(project)
+        project(&self.dir.join("home"), &work)
     }
 
     /// Saves the conversation as Claude Code does.
-    fn write_transcript(&self, rows: &[Value]) {
+    pub fn write_transcript(&self, rows: &[Value]) {
         let native = self.native_thread();
         let folder = self.transcripts();
         std::fs::create_dir_all(&folder).unwrap();
@@ -359,6 +398,11 @@ impl Session {
         let text = rows.collect::<String>();
         let text = text.replace("<dir>", &self.dir.display().to_string());
         std::fs::write(folder.join(format!("{native}.jsonl")), text).unwrap();
+    }
+
+    /// Every event since the thread was first opened.
+    pub fn all_events(&self) -> Vec<&Value> {
+        self.before.iter().chain(&self.events).collect()
     }
 
     fn turns(&self) -> Vec<ProviderTurn> {
@@ -577,8 +621,16 @@ impl Session {
                 attachments: options
                     .get("attachments")
                     .map_or(Vec::new(), |it| read(it.clone())),
-                created_by: if wakes { "agent" } else { "user" }.into(),
-                creation_source: if wakes { "provider" } else { "web" }.into(),
+                created_by: match options["createdBy"].as_str() {
+                    Some(who) => who.into(),
+                    None if wakes => "agent".into(),
+                    None => "user".into(),
+                },
+                creation_source: match options["creationSource"].as_str() {
+                    Some(source) => source.into(),
+                    None if wakes => "provider".into(),
+                    None => "web".into(),
+                },
                 scheduled_task_id: None,
                 sender_thread_id: None,
                 carried_steers: Vec::new(),

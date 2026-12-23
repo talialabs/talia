@@ -223,6 +223,11 @@ function assistant(sessionID, parentID, body) {
         },
       };
     },
+    /** A step that left the context this large, with the reply still going on. */
+    step(input) {
+      const tokens = { input, output: 80, reasoning: 20, cache: { read: 300, write: 40 } };
+      part({ ...base(), type: "step-finish", reason: "tool-calls", cost: 0.01, tokens });
+    },
     finish(extra = {}) {
       const tokens = { input: 1200, output: 80, reasoning: 20, cache: { read: 300, write: 40 } };
       part({ ...base(), type: "step-finish", reason: "stop", cost: 0.01, tokens });
@@ -333,6 +338,15 @@ async function turn(sessionID, body) {
     await delay(20);
     command.done("parity\n", { exit: 0, output: "parity\n", description: "Prints parity" });
     await reply.text("The command printed parity.");
+  } else if (text.includes("PARITY BIG")) {
+    // Near the compaction point, and the turn goes on while a copy of the
+    // session is compacted beside it.
+    await reply.text("That was a lot.");
+    reply.step(150_000);
+    const summarized = join(sandbox, "opencode.summarized");
+    for (let waited = 0; !existsSync(summarized) && waited < 400; waited++) await delay(25);
+    // The server takes the copy in before the turn ends.
+    await delay(500);
   } else if (text.includes("PARITY ITEMS")) {
     const directory = session(sessionID)?.directory ?? ".";
     const file = join(directory, "parity.txt");
@@ -493,6 +507,11 @@ async function route(method, path, directory, body) {
     return Object.values(read().sessions).filter((value) => value.parentID === second).map(info);
   }
   if (third === "message" && method === "GET") return found.messages;
+  if (third === "message" && body?.noReply) {
+    // Text added to a session with no reply asked for.
+    const id = userMessage(second, body);
+    return session(second).messages.find((entry) => entry.info.id === id);
+  }
   if (third === "message") {
     // A question outside of any turn, as for a title.
     const asked = (body.parts ?? []).map((input) => input.text ?? "").join("\n");
@@ -537,6 +556,29 @@ async function route(method, path, directory, body) {
     current?.abort();
     return true;
   }
+  if (third === "summarize" && found.forked) {
+    // A copy made to be compacted beside its source: the request and the
+    // summary are kept, as OpenCode keeps them.
+    const request = nextId("msg");
+    message({ id: request, sessionID: second, role: "user", time: { created: time() }, agent: "build", model: body });
+    part({ id: nextId("prt"), sessionID: second, messageID: request, type: "compaction", auto: false });
+    const summary = {
+      id: nextId("msg"),
+      sessionID: second,
+      parentID: request,
+      role: "assistant",
+      summary: true,
+      time: { created: time() },
+      modelID: body.modelID,
+      providerID: body.providerID,
+      tokens: { input: 1000, output: 200, reasoning: 0, cache: { read: 0, write: 0 } },
+    };
+    message(summary);
+    part({ id: nextId("prt"), sessionID: second, messageID: summary.id, type: "text", text: "Parity was compacted.", time: { start: time(), end: time() } });
+    message({ ...summary, finish: "stop", time: { created: summary.time.created, completed: time() } });
+    writeFileSync(join(sandbox, "opencode.summarized"), "");
+    return true;
+  }
   if (third === "summarize") {
     status(second, { type: "busy" });
     emit("session.compacted", { sessionID: second });
@@ -546,9 +588,14 @@ async function route(method, path, directory, body) {
   if (third === "fork") {
     const at = found.messages.findIndex((entry) => entry.info.id === body?.messageID);
     const value = created(nextId("ses"), found.directory, {}, { permission: found.permission });
+    // As OpenCode does, the copy's messages point at each other by their new ids.
+    const renamed = new Map();
+    value.forked = true;
     value.messages = (at < 0 ? found.messages : found.messages.slice(0, at)).map((entry) => {
       const id = nextId("msg");
-      return { info: { ...entry.info, id, sessionID: value.id }, parts: entry.parts.map((it) => ({ ...it, sessionID: value.id, messageID: id })) };
+      renamed.set(entry.info.id, id);
+      const parent = entry.info.parentID === undefined ? {} : { parentID: renamed.get(entry.info.parentID) ?? entry.info.parentID };
+      return { info: { ...entry.info, ...parent, id, sessionID: value.id }, parts: entry.parts.map((it) => ({ ...it, sessionID: value.id, messageID: id })) };
     });
     saveSession(value);
     return info(value);

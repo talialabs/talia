@@ -1,0 +1,1584 @@
+{
+ "bridges": [
+  {
+   "name": "a session",
+   "exposure": null,
+   "replies": {
+    "initialize": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}",
+     "headers": {
+      "mcp-session-id": "session-42"
+     }
+    },
+    "tools/list": {
+     "type": "text/event-stream",
+     "body": "event: message\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\",\"params\":{}}\n\n: a comment\r\n\r\nevent: endpoint\ndata: not for MCP\n\nevent:message\r\ndata: {\"jsonrpc\":\"2.0\",\r\ndata: \"id\":$ID,\"result\":{\"tools\":[]}}\r\n\r\ndata: {\"unfinished\":true}"
+    },
+    "tools/call": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"done \\u2028 here\"}]}}"
+    }
+   },
+   "steps": [
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-method": "initialize"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}"
+      }
+     ],
+     "output": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}\n"
+     ]
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-session-id": "session-42",
+        "mcp-protocol-version": "2025-06-18",
+        "mcp-method": "notifications/initialized"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"
+      }
+     ],
+     "output": []
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":\"two\",\"method\":\"tools/list\"}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-session-id": "session-42",
+        "mcp-protocol-version": "2025-06-18",
+        "mcp-method": "tools/list"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":\"two\",\"method\":\"tools/list\"}"
+      }
+     ],
+     "output": [
+      "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\",\"params\":{}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":\"two\",\"result\":{\"tools\":[]}}\n"
+     ]
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"delegate_task\",\"arguments\":{\"task\":\"Look\"}}}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-session-id": "session-42",
+        "mcp-protocol-version": "2025-06-18",
+        "mcp-method": "tools/call",
+        "mcp-name": "delegate_task"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"delegate_task\",\"arguments\":{\"task\":\"Look\"}}}"
+      }
+     ],
+     "output": [
+      "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"done   here\"}]}}\n"
+     ]
+    },
+    {
+     "send": "",
+     "requests": [],
+     "output": []
+    },
+    {
+     "send": "   ",
+     "requests": [],
+     "output": []
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\" späced ☃ \",\"arguments\":{}}}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-session-id": "session-42",
+        "mcp-protocol-version": "2025-06-18",
+        "mcp-method": "tools/call",
+        "mcp-name": "=?base64?IHNww6RjZWQg4piDIA==?="
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\" späced ☃ \",\"arguments\":{}}}"
+      }
+     ],
+     "output": [
+      "{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"done   here\"}]}}\n"
+     ]
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"=?base64?eA==?=\",\"arguments\":{}}}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-session-id": "session-42",
+        "mcp-protocol-version": "2025-06-18",
+        "mcp-method": "tools/call",
+        "mcp-name": "=?base64?PT9iYXNlNjQ/ZUE9PT89?="
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"=?base64?eA==?=\",\"arguments\":{}}}"
+      }
+     ],
+     "output": [
+      "{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"done   here\"}]}}\n"
+     ]
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"resources/read\",\"params\":{\"uri\":\"t3://thread/ä\",\"name\":\"no\"}}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-session-id": "session-42",
+        "mcp-protocol-version": "2025-06-18",
+        "mcp-method": "resources/read",
+        "mcp-name": "=?base64?dDM6Ly90aHJlYWQvw6Q=?="
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"resources/read\",\"params\":{\"uri\":\"t3://thread/ä\",\"name\":\"no\"}}"
+      }
+     ],
+     "output": []
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"prompts/get\",\"params\":{\"name\":\"plain\"}}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-session-id": "session-42",
+        "mcp-protocol-version": "2025-06-18",
+        "mcp-method": "prompts/get",
+        "mcp-name": "plain"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"prompts/get\",\"params\":{\"name\":\"plain\"}}"
+      }
+     ],
+     "output": []
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"tools/call\",\"params\":{}}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-session-id": "session-42",
+        "mcp-protocol-version": "2025-06-18",
+        "mcp-method": "tools/call"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"tools/call\",\"params\":{}}"
+      }
+     ],
+     "output": [
+      "{\"jsonrpc\":\"2.0\",\"id\":8,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"done   here\"}]}}\n"
+     ]
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":\"ask-1\",\"result\":{}}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-session-id": "session-42",
+        "mcp-protocol-version": "2025-06-18"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":\"ask-1\",\"result\":{}}"
+      }
+     ],
+     "output": []
+    },
+    {
+     "send": "{not json",
+     "requests": [],
+     "output": [
+      "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}\n"
+     ]
+    },
+    {
+     "send": "5",
+     "requests": [],
+     "output": []
+    },
+    {
+     "send": "null",
+     "requests": [],
+     "output": []
+    }
+   ]
+  },
+  {
+   "name": "exposure",
+   "exposure": "deferred-proxy",
+   "replies": {
+    "initialize": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}",
+     "headers": {
+      "mcp-session-id": "session-42"
+     }
+    }
+   },
+   "steps": [
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-method": "initialize",
+        "t3-tool-exposure": "deferred-proxy"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}"
+      }
+     ],
+     "output": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}\n"
+     ]
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-session-id": "session-42",
+        "mcp-protocol-version": "2025-06-18",
+        "mcp-method": "notifications/initialized",
+        "t3-tool-exposure": "deferred-proxy"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"
+      }
+     ],
+     "output": []
+    }
+   ]
+  },
+  {
+   "name": "initialized again",
+   "exposure": null,
+   "replies": {
+    "initialize": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}",
+     "headers": {
+      "mcp-session-id": "session-42"
+     }
+    },
+    "ping": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{}}"
+    }
+   },
+   "steps": [
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-method": "initialize"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}"
+      }
+     ],
+     "output": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}\n"
+     ]
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-session-id": "session-42",
+        "mcp-protocol-version": "2025-06-18",
+        "mcp-method": "notifications/initialized"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"
+      }
+     ],
+     "output": []
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-session-id": "session-42",
+        "mcp-protocol-version": "2025-06-18",
+        "mcp-method": "ping"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}"
+      }
+     ],
+     "output": [
+      "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{}}\n"
+     ]
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-method": "initialize"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}"
+      }
+     ],
+     "output": [
+      "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}\n"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "failures",
+   "exposure": null,
+   "replies": {
+    "initialize": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}",
+     "headers": {
+      "mcp-session-id": "session-42"
+     }
+    },
+    "tools/list": {
+     "status": 500,
+     "body": "boom"
+    },
+    "notifications/progress": {
+     "status": 404
+    },
+    "ping": {
+     "type": "application/json",
+     "body": ""
+    },
+    "resources/list": {
+     "status": 204
+    },
+    "prompts/list": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{}}",
+     "status": 201
+    },
+    "resources/read": {
+     "type": "application/json",
+     "body": "[{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{}},{\"jsonrpc\":\"2.0\",\"method\":\"notifications/x\"}]"
+    }
+   },
+   "steps": [
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-method": "initialize"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}"
+      }
+     ],
+     "output": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}\n"
+     ]
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-session-id": "session-42",
+        "mcp-protocol-version": "2025-06-18",
+        "mcp-method": "notifications/initialized"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"
+      }
+     ],
+     "output": []
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-session-id": "session-42",
+        "mcp-protocol-version": "2025-06-18",
+        "mcp-method": "tools/list"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}"
+      }
+     ],
+     "output": [
+      "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32603,\"message\":\"T3 Code MCP endpoint responded with HTTP 500.\"}}\n"
+     ]
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\",\"params\":{}}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-session-id": "session-42",
+        "mcp-protocol-version": "2025-06-18",
+        "mcp-method": "notifications/progress"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\",\"params\":{}}"
+      }
+     ],
+     "output": []
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ping\"}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-session-id": "session-42",
+        "mcp-protocol-version": "2025-06-18",
+        "mcp-method": "ping"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ping\"}"
+      }
+     ],
+     "output": []
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"resources/list\"}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-session-id": "session-42",
+        "mcp-protocol-version": "2025-06-18",
+        "mcp-method": "resources/list"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"resources/list\"}"
+      }
+     ],
+     "output": []
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"prompts/list\"}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-session-id": "session-42",
+        "mcp-protocol-version": "2025-06-18",
+        "mcp-method": "prompts/list"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"prompts/list\"}"
+      }
+     ],
+     "output": [
+      "{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":{}}\n"
+     ]
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"resources/read\",\"params\":{\"uri\":\"a\"}}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-session-id": "session-42",
+        "mcp-protocol-version": "2025-06-18",
+        "mcp-method": "resources/read",
+        "mcp-name": "a"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"resources/read\",\"params\":{\"uri\":\"a\"}}"
+      }
+     ],
+     "output": [
+      "{\"jsonrpc\":\"2.0\",\"id\":6,\"result\":{}}\n",
+      "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/x\"}\n"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "what JSON.parse takes",
+   "exposure": null,
+   "replies": {
+    "initialize": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}",
+     "headers": {
+      "mcp-session-id": "session-42"
+     }
+    },
+    "tools/call": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"cut \\ud83d\",\"n\":1e999,\"deep\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}]}}"
+    },
+    "tools/list": {
+     "type": "text/event-stream",
+     "body": "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"cut \\ud83d\",\"n\":1e999,\"deep\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}]}}\n\n"
+    }
+   },
+   "steps": [
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-method": "initialize"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}"
+      }
+     ],
+     "output": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}\n"
+     ]
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-session-id": "session-42",
+        "mcp-protocol-version": "2025-06-18",
+        "mcp-method": "notifications/initialized"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"
+      }
+     ],
+     "output": []
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"x\",\"arguments\":{\"text\":\"cut \\ud83d\",\"n\":1e999,\"deep\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}}}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-session-id": "session-42",
+        "mcp-protocol-version": "2025-06-18",
+        "mcp-method": "tools/call",
+        "mcp-name": "x"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"x\",\"arguments\":{\"text\":\"cut \\ud83d\",\"n\":1e999,\"deep\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}}}"
+      }
+     ],
+     "output": [
+      "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"cut \\ud83d\",\"n\":null,\"deep\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}]}}\n"
+     ]
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\",\"params\":{\"text\":\"cut \\ud83d\",\"n\":1e999,\"deep\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-session-id": "session-42",
+        "mcp-protocol-version": "2025-06-18",
+        "mcp-method": "tools/list"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\",\"params\":{\"text\":\"cut \\ud83d\",\"n\":1e999,\"deep\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}}"
+      }
+     ],
+     "output": [
+      "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"cut \\ud83d\",\"n\":null,\"deep\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}]}}\n"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a protocol named in the request, and cancelled",
+   "exposure": null,
+   "replies": {
+    "server/discover": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{\"protocolVersion\":\"2026-07-28\"}}"
+    },
+    "tools/call": {
+     "hang": true
+    },
+    "initialize": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}",
+     "headers": {
+      "mcp-session-id": "session-42"
+     }
+    }
+   },
+   "steps": [
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\"}}}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-protocol-version": "2026-07-28",
+        "mcp-method": "server/discover"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\"}}}"
+      }
+     ],
+     "output": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2026-07-28\"}}\n"
+     ]
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"x\",\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\"}}}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-protocol-version": "2026-07-28",
+        "mcp-method": "tools/call",
+        "mcp-name": "x"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"x\",\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\"}}}",
+       "aborted": true
+      }
+     ],
+     "output": []
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":2}}",
+     "requests": [],
+     "output": []
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":99}}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-protocol-version": "2026-07-28",
+        "mcp-method": "notifications/cancelled"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":99}}"
+      }
+     ],
+     "output": []
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-method": "initialize"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}"
+      }
+     ],
+     "output": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}\n"
+     ]
+    },
+    {
+     "send": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",
+     "requests": [
+      {
+       "method": "POST",
+       "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer bridge-test",
+        "content-type": "application/json",
+        "mcp-session-id": "session-42",
+        "mcp-protocol-version": "2025-06-18",
+        "mcp-method": "notifications/initialized"
+       },
+       "body": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"
+      }
+     ],
+     "output": []
+    }
+   ]
+  }
+ ],
+ "calls": [
+  {
+   "name": "structured",
+   "args": [
+    "task_status",
+    "{\"taskId\":\"task-1\"}"
+   ],
+   "stdin": null,
+   "env": {
+    "T3_ACP_MCP_ENDPOINT": "http://127.0.0.1:1/mcp",
+    "T3_ACP_MCP_AUTHORIZATION": "Bearer bridge-test"
+   },
+   "replies": {
+    "initialize": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}",
+     "headers": {
+      "mcp-session-id": "session-42"
+     }
+    },
+    "tools/call": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{\"structuredContent\":{\"taskId\":\"task-1\",\"status\":\"failed\"},\"content\":[{\"type\":\"text\",\"text\":\"{\\\"taskId\\\":\\\"task-1\\\",\\\"status\\\":\\\"failed\\\"}\"},{\"type\":\"text\",\"text\":\"The command failed.\"},{\"type\":\"image\",\"data\":\"image-data\",\"mimeType\":\"image/png\"}],\"isError\":true}}"
+    },
+    "DELETE": {
+     "status": 204
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":\"t3-cli-0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"t3-code-acp-cli\",\"version\":\"0.0.0\"}}}"
+    },
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"
+    },
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":\"t3-cli-1\",\"method\":\"tools/call\",\"params\":{\"name\":\"task_status\",\"arguments\":{\"taskId\":\"task-1\"}}}"
+    },
+    {
+     "method": "DELETE",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": ""
+    }
+   ],
+   "stdout": "{\"structuredContent\":{\"taskId\":\"task-1\",\"status\":\"failed\"},\"content\":[{\"type\":\"text\",\"text\":\"The command failed.\"},{\"type\":\"image\",\"data\":\"image-data\",\"mimeType\":\"image/png\"}],\"isError\":true}\n",
+   "stderr": "",
+   "exit": 0
+  },
+  {
+   "name": "from stdin",
+   "args": [
+    "x",
+    "-"
+   ],
+   "stdin": [
+    "{\"task\":\"say \\\"hi\\\"\",",
+    "\"mode\":\"async\"}\r\n"
+   ],
+   "env": {
+    "T3_ACP_MCP_ENDPOINT": "http://127.0.0.1:1/mcp",
+    "T3_ACP_MCP_AUTHORIZATION": "Bearer bridge-test"
+   },
+   "replies": {
+    "initialize": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}",
+     "headers": {
+      "mcp-session-id": "session-42"
+     }
+    },
+    "tools/call": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{\"content\":[]}}"
+    },
+    "DELETE": {
+     "status": 204
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":\"t3-cli-0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"t3-code-acp-cli\",\"version\":\"0.0.0\"}}}"
+    },
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"
+    },
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":\"t3-cli-1\",\"method\":\"tools/call\",\"params\":{\"name\":\"x\",\"arguments\":{\"task\":\"say \\\"hi\\\"\",\"mode\":\"async\"}}}"
+    },
+    {
+     "method": "DELETE",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": ""
+    }
+   ],
+   "stdout": "{\"content\":[]}\n",
+   "stderr": "",
+   "exit": 0
+  },
+  {
+   "name": "no session id",
+   "args": [
+    "x",
+    "{}"
+   ],
+   "stdin": null,
+   "env": {
+    "T3_ACP_MCP_ENDPOINT": "http://127.0.0.1:1/mcp",
+    "T3_ACP_MCP_AUTHORIZATION": "Bearer bridge-test"
+   },
+   "replies": {
+    "initialize": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{}}"
+    },
+    "tools/call": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{\"content\":[]}}"
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":\"t3-cli-0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"t3-code-acp-cli\",\"version\":\"0.0.0\"}}}"
+    },
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"
+    },
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":\"t3-cli-1\",\"method\":\"tools/call\",\"params\":{\"name\":\"x\",\"arguments\":{}}}"
+    }
+   ],
+   "stdout": "{\"content\":[]}\n",
+   "stderr": "",
+   "exit": 0
+  },
+  {
+   "name": "a ping before the result",
+   "args": [
+    "x",
+    "{}"
+   ],
+   "stdin": null,
+   "env": {
+    "T3_ACP_MCP_ENDPOINT": "http://127.0.0.1:1/mcp",
+    "T3_ACP_MCP_AUTHORIZATION": "Bearer bridge-test"
+   },
+   "replies": {
+    "initialize": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}",
+     "headers": {
+      "mcp-session-id": "session-42"
+     }
+    },
+    "tools/call": {
+     "type": "text/event-stream",
+     "body": "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":\"server-1\",\"method\":\"ping\"}\n\nevent: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":\"server-2\",\"method\":\"roots/list\"}\n\nevent: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"after\"}]}}\n\n"
+    },
+    "DELETE": {
+     "status": 204
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":\"t3-cli-0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"t3-code-acp-cli\",\"version\":\"0.0.0\"}}}"
+    },
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"
+    },
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":\"t3-cli-1\",\"method\":\"tools/call\",\"params\":{\"name\":\"x\",\"arguments\":{}}}"
+    },
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":\"server-1\",\"result\":{}}"
+    },
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":\"server-2\",\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}"
+    },
+    {
+     "method": "DELETE",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": ""
+    }
+   ],
+   "stdout": "{\"content\":[{\"type\":\"text\",\"text\":\"after\"}]}\n",
+   "stderr": "",
+   "exit": 0
+  },
+  {
+   "name": "what JSON.parse takes",
+   "args": [
+    "x",
+    "{\"text\":\"cut \\ud83d\",\"n\":1e999,\"deep\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}"
+   ],
+   "stdin": null,
+   "env": {
+    "T3_ACP_MCP_ENDPOINT": "http://127.0.0.1:1/mcp",
+    "T3_ACP_MCP_AUTHORIZATION": "Bearer bridge-test"
+   },
+   "replies": {
+    "initialize": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}",
+     "headers": {
+      "mcp-session-id": "session-42"
+     }
+    },
+    "tools/call": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"cut \\ud83d\",\"n\":1e999,\"deep\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}]}}"
+    },
+    "DELETE": {
+     "status": 204
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":\"t3-cli-0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"t3-code-acp-cli\",\"version\":\"0.0.0\"}}}"
+    },
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"
+    },
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":\"t3-cli-1\",\"method\":\"tools/call\",\"params\":{\"name\":\"x\",\"arguments\":{\"text\":\"cut \\ud83d\",\"n\":null,\"deep\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}}}"
+    },
+    {
+     "method": "DELETE",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": ""
+    }
+   ],
+   "stdout": "{\"content\":[{\"type\":\"text\",\"text\":\"cut \\ud83d\",\"n\":null,\"deep\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}]}\n",
+   "stderr": "",
+   "exit": 0
+  },
+  {
+   "name": "unknown tool",
+   "args": [
+    "nope",
+    "{}"
+   ],
+   "stdin": null,
+   "env": {
+    "T3_ACP_MCP_ENDPOINT": "http://127.0.0.1:1/mcp",
+    "T3_ACP_MCP_AUTHORIZATION": "Bearer bridge-test"
+   },
+   "replies": {
+    "initialize": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}",
+     "headers": {
+      "mcp-session-id": "session-42"
+     }
+    },
+    "tools/call": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"error\":{\"code\":-32602,\"message\":\"Tool 'nope' not found\"}}"
+    },
+    "DELETE": {
+     "status": 204
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":\"t3-cli-0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"t3-code-acp-cli\",\"version\":\"0.0.0\"}}}"
+    },
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"
+    },
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":\"t3-cli-1\",\"method\":\"tools/call\",\"params\":{\"name\":\"nope\",\"arguments\":{}}}"
+    },
+    {
+     "method": "DELETE",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": ""
+    }
+   ],
+   "stdout": "",
+   "stderr": "acp-mcp-call: Tool 'nope' not found. This command reaches only T3 Code's own tools; tools of other MCP servers are not served here.\n",
+   "exit": 1
+  },
+  {
+   "name": "refused",
+   "args": [
+    "x",
+    "{}"
+   ],
+   "stdin": null,
+   "env": {
+    "T3_ACP_MCP_ENDPOINT": "http://127.0.0.1:1/mcp",
+    "T3_ACP_MCP_AUTHORIZATION": "Bearer bridge-test"
+   },
+   "replies": {
+    "initialize": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}",
+     "headers": {
+      "mcp-session-id": "session-42"
+     }
+    },
+    "tools/call": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"error\":{\"code\":-32000,\"message\":\"Not\\n  allowed\",\"data\":{\"a\":1}}}"
+    },
+    "DELETE": {
+     "status": 204
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":\"t3-cli-0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"t3-code-acp-cli\",\"version\":\"0.0.0\"}}}"
+    },
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"
+    },
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":\"t3-cli-1\",\"method\":\"tools/call\",\"params\":{\"name\":\"x\",\"arguments\":{}}}"
+    },
+    {
+     "method": "DELETE",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": ""
+    }
+   ],
+   "stdout": "",
+   "stderr": "acp-mcp-call x failed: T3 Code MCP tools/call failed: {\"code\":-32000,\"message\":\"Not\\n  allowed\",\"data\":{\"a\":1}}\n",
+   "exit": 1
+  },
+  {
+   "name": "no answer",
+   "args": [
+    "x",
+    "{}"
+   ],
+   "stdin": null,
+   "env": {
+    "T3_ACP_MCP_ENDPOINT": "http://127.0.0.1:1/mcp",
+    "T3_ACP_MCP_AUTHORIZATION": "Bearer bridge-test"
+   },
+   "replies": {
+    "initialize": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}",
+     "headers": {
+      "mcp-session-id": "session-42"
+     }
+    },
+    "tools/call": {
+     "type": "application/json",
+     "body": ""
+    },
+    "DELETE": {
+     "status": 204
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":\"t3-cli-0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"t3-code-acp-cli\",\"version\":\"0.0.0\"}}}"
+    },
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"
+    },
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":\"t3-cli-1\",\"method\":\"tools/call\",\"params\":{\"name\":\"x\",\"arguments\":{}}}"
+    },
+    {
+     "method": "DELETE",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": ""
+    }
+   ],
+   "stdout": "",
+   "stderr": "acp-mcp-call x failed: T3 Code MCP tools/call failed.\n",
+   "exit": 1
+  },
+  {
+   "name": "not a session",
+   "args": [
+    "x",
+    "{}"
+   ],
+   "stdin": null,
+   "env": {
+    "T3_ACP_MCP_ENDPOINT": "http://127.0.0.1:1/mcp",
+    "T3_ACP_MCP_AUTHORIZATION": "Bearer bridge-test"
+   },
+   "replies": {
+    "initialize": {
+     "status": 401
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":\"t3-cli-0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"t3-code-acp-cli\",\"version\":\"0.0.0\"}}}"
+    }
+   ],
+   "stdout": "",
+   "stderr": "acp-mcp-call x failed: T3 Code MCP endpoint responded with HTTP 401.\n",
+   "exit": 1
+  },
+  {
+   "name": "the call refused",
+   "args": [
+    "x",
+    "{}"
+   ],
+   "stdin": null,
+   "env": {
+    "T3_ACP_MCP_ENDPOINT": "http://127.0.0.1:1/mcp",
+    "T3_ACP_MCP_AUTHORIZATION": "Bearer bridge-test"
+   },
+   "replies": {
+    "initialize": {
+     "type": "application/json",
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":$ID,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{}}}",
+     "headers": {
+      "mcp-session-id": "session-42"
+     }
+    },
+    "tools/call": {
+     "status": 403
+    },
+    "DELETE": {
+     "status": 204
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":\"t3-cli-0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"t3-code-acp-cli\",\"version\":\"0.0.0\"}}}"
+    },
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"
+    },
+    {
+     "method": "POST",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "content-type": "application/json",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":\"t3-cli-1\",\"method\":\"tools/call\",\"params\":{\"name\":\"x\",\"arguments\":{}}}"
+    },
+    {
+     "method": "DELETE",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer bridge-test",
+      "mcp-session-id": "session-42",
+      "mcp-protocol-version": "2025-06-18"
+     },
+     "body": ""
+    }
+   ],
+   "stdout": "",
+   "stderr": "acp-mcp-call x failed: T3 Code MCP endpoint responded with HTTP 403.\n",
+   "exit": 1
+  },
+  {
+   "name": "one argument",
+   "args": [
+    "x"
+   ],
+   "stdin": null,
+   "env": {
+    "T3_ACP_MCP_ENDPOINT": "http://127.0.0.1:1/mcp",
+    "T3_ACP_MCP_AUTHORIZATION": "Bearer bridge-test"
+   },
+   "replies": {},
+   "requests": [],
+   "stdout": "",
+   "stderr": "acp-mcp-call requires <tool> and <arguments-json>, or - to read it from stdin.\n",
+   "exit": 2
+  },
+  {
+   "name": "no arguments",
+   "args": [],
+   "stdin": null,
+   "env": {
+    "T3_ACP_MCP_ENDPOINT": "http://127.0.0.1:1/mcp",
+    "T3_ACP_MCP_AUTHORIZATION": "Bearer bridge-test"
+   },
+   "replies": {},
+   "requests": [],
+   "stdout": "",
+   "stderr": "acp-mcp-call requires <tool> and <arguments-json>, or - to read it from stdin.\n",
+   "exit": 2
+  },
+  {
+   "name": "not JSON",
+   "args": [
+    "x",
+    "{"
+   ],
+   "stdin": null,
+   "env": {
+    "T3_ACP_MCP_ENDPOINT": "http://127.0.0.1:1/mcp",
+    "T3_ACP_MCP_AUTHORIZATION": "Bearer bridge-test"
+   },
+   "replies": {},
+   "requests": [],
+   "stdout": "",
+   "stderr": "acp-mcp-call arguments must be valid JSON.\n",
+   "exit": 2
+  },
+  {
+   "name": "a list",
+   "args": [
+    "x",
+    "[]"
+   ],
+   "stdin": null,
+   "env": {
+    "T3_ACP_MCP_ENDPOINT": "http://127.0.0.1:1/mcp",
+    "T3_ACP_MCP_AUTHORIZATION": "Bearer bridge-test"
+   },
+   "replies": {},
+   "requests": [],
+   "stdout": "",
+   "stderr": "acp-mcp-call arguments must be a JSON object.\n",
+   "exit": 2
+  },
+  {
+   "name": "no endpoint",
+   "args": [
+    "x",
+    "{}"
+   ],
+   "stdin": null,
+   "env": {},
+   "replies": {},
+   "requests": [],
+   "stdout": "",
+   "stderr": "acp-mcp-call requires T3_ACP_MCP_ENDPOINT and T3_ACP_MCP_AUTHORIZATION.\n",
+   "exit": 2
+  }
+ ]
+}

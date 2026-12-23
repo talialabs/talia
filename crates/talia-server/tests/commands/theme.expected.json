@@ -1,0 +1,346 @@
+[
+ {
+  "args": [
+   "theme",
+   "show"
+  ],
+  "code": 0,
+  "stdout": "Environment theme: not set.\n\nPublished themes: none (publish into <TOP>/base/userdata/themes).\n\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "theme",
+   "set",
+   "grove"
+  ],
+  "code": 0,
+  "stdout": "Environment theme set to \"grove\" in <TOP>/base/userdata/settings.json.\n\n",
+  "stderr": ""
+ },
+ {
+  "found": "base:userdata/settings.json",
+  "is": "{\n  \"automaticGitFetchInterval\": 5000,\n  \"other\": {\n    \"b\": 1,\n    \"a\": [\n      \"//\",\n      2\n    ]\n  },\n  \"defaultTheme\": \"grove\",\n  \"defaultThemeSetAt\": \"<time>\"\n}\n"
+ },
+ {
+  "args": [
+   "theme",
+   "show"
+  ],
+  "code": 0,
+  "stdout": "Environment theme: \"grove\".\n\nPublished themes: none (publish into <TOP>/base/userdata/themes).\n\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "theme",
+   "set",
+   " ocean "
+  ],
+  "code": 0,
+  "stdout": "Environment theme set to \"ocean\" in <TOP>/base/userdata/settings.json.\n\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "theme",
+   "set",
+   "nope"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "No theme named \"nope\". Available: ember, grove, iris, ocean, t3-chat. Publish one by passing a theme file instead of an id.\n"
+ },
+ {
+  "args": [
+   "theme",
+   "set",
+   "Bad_ID"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "\"Bad_ID\" is not a valid theme id (lowercase letters, digits, and hyphens; not an appearance keyword).\n"
+ },
+ {
+  "args": [
+   "theme",
+   "set",
+   "dark"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "\"dark\" is not a valid theme id (lowercase letters, digits, and hyphens; not an appearance keyword).\n"
+ },
+ {
+  "args": [
+   "theme",
+   "set",
+   ""
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Provide a theme id or file, or run `talia theme clear --base-dir <TOP>/base` to remove the theme.\n"
+ },
+ {
+  "args": [
+   "theme",
+   "set"
+  ],
+  "code": 1,
+  "stdout": "<help>\n",
+  "stderr": "\nERROR\n  Missing required argument: theme\n"
+ },
+ {
+  "args": [
+   "theme",
+   "set",
+   "missing.json"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Could not read missing.json.\n"
+ },
+ {
+  "args": [
+   "theme",
+   "set",
+   "sub/nothing"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Could not read sub/nothing.\n"
+ },
+ {
+  "args": [
+   "theme",
+   "set",
+   "./src"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Could not read ./src.\n"
+ },
+ {
+  "args": [
+   "theme",
+   "set",
+   "src"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "No theme named \"src\". Available: ember, grove, iris, ocean, t3-chat. Publish one by passing a theme file instead of an id.\n"
+ },
+ {
+  "args": [
+   "theme",
+   "set",
+   "broken.json"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "broken.json is not a valid theme file. Use a theme exported from talia, or a seeded file with name, appearance, canvas, and accent.\n"
+ },
+ {
+  "args": [
+   "theme",
+   "set",
+   "plain.json"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "plain.json has no colors to publish.\n"
+ },
+ {
+  "args": [
+   "theme",
+   "set",
+   "remote.json"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Theme \"remote\" has CSS that loads files. Remove @import, image-set(), and url() that is not data: or #id.\n"
+ },
+ {
+  "args": [
+   "theme",
+   "set",
+   "night.json"
+  ],
+  "code": 0,
+  "stdout": "Published night.json as \"night\" and set it as the environment theme.\n\n",
+  "stderr": ""
+ },
+ {
+  "found": "base:userdata/themes",
+  "is": "night.json"
+ },
+ {
+  "found": "base:userdata/themes/night.json",
+  "is": "{\"name\": \"Night\",\n \"appearance\": \"dark\", \"canvas\": \"#101010\", \"accent\": \"#f80\", \"extra\": true}"
+ },
+ {
+  "args": [
+   "theme",
+   "show"
+  ],
+  "code": 0,
+  "stdout": "Environment theme: \"night\".\n\nPublished themes: night.\n\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "theme",
+   "set",
+   "My Theme.json"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "\"My Theme\" is not a valid theme id (lowercase letters, digits, and hyphens; not an appearance keyword). Pass one with --id.\n"
+ },
+ {
+  "args": [
+   "theme",
+   "set",
+   "My Theme.json",
+   "--id",
+   "mine"
+  ],
+  "code": 0,
+  "stdout": "Published My Theme.json as \"mine\" and set it as the environment theme.\n\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "theme",
+   "set",
+   "grove",
+   "--id",
+   "x"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "--id names a theme file's published id, but \"grove\" is a theme id, not a file.\n"
+ },
+ {
+  "args": [
+   "theme",
+   "set",
+   "night.json",
+   "--id",
+   "dark"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "\"dark\" is not a valid theme id (lowercase letters, digits, and hyphens; not an appearance keyword). Pass one with --id.\n"
+ },
+ {
+  "args": [
+   "theme",
+   "set",
+   "night.json"
+  ],
+  "code": 0,
+  "stdout": "Published night.json as \"night\" and set it as the environment theme.\n\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "theme",
+   "set",
+   "night.json",
+   "--id",
+   "blocked"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "<TOP>/base/userdata/themes/blocked.json is a directory, so the theme cannot be published as \"blocked\". Move it, or pass another id with --id.\n"
+ },
+ {
+  "found": "base:userdata/themes",
+  "is": "blocked.json\nmine.json\nnight.json"
+ },
+ {
+  "args": [
+   "theme",
+   "set",
+   "mine"
+  ],
+  "code": 0,
+  "stdout": "Environment theme set to \"mine\" in <TOP>/base/userdata/settings.json.\n\n",
+  "stderr": ""
+ },
+ {
+  "found": "base:userdata/settings.json",
+  "is": "{\n  \"automaticGitFetchInterval\": 5000,\n  \"other\": {\n    \"b\": 1,\n    \"a\": [\n      \"//\",\n      2\n    ]\n  },\n  \"defaultTheme\": \"mine\",\n  \"defaultThemeSetAt\": \"<time>\"\n}\n"
+ },
+ {
+  "args": [
+   "theme",
+   "clear"
+  ],
+  "code": 0,
+  "stdout": "Environment theme cleared in <TOP>/base/userdata/settings.json.\n\n",
+  "stderr": ""
+ },
+ {
+  "found": "base:userdata/settings.json",
+  "is": "{\n  \"automaticGitFetchInterval\": 5000,\n  \"other\": {\n    \"b\": 1,\n    \"a\": [\n      \"//\",\n      2\n    ]\n  }\n}\n"
+ },
+ {
+  "args": [
+   "theme",
+   "show"
+  ],
+  "code": 0,
+  "stdout": "Environment theme: not set.\n\nPublished themes: mine, night.\n\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "theme",
+   "set",
+   "grove"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "<TOP>/base/userdata/settings.json is not a JSON object. Fix or remove it, then run this again.\n"
+ },
+ {
+  "args": [
+   "theme",
+   "set",
+   "night.json",
+   "--id",
+   "later"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "<TOP>/base/userdata/settings.json is not a JSON object. Fix or remove it, then run this again.\n"
+ },
+ {
+  "args": [
+   "theme",
+   "show"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "<TOP>/base/userdata/settings.json is not a JSON object. Fix or remove it, then run this again.\n"
+ },
+ {
+  "args": [
+   "theme",
+   "clear"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "<TOP>/base/userdata/settings.json is not a JSON object. Fix or remove it, then run this again.\n"
+ },
+ {
+  "found": "base:userdata/settings.json",
+  "is": "[1]"
+ },
+ {
+  "found": "base:userdata/themes",
+  "is": "blocked.json\nmine.json\nnight.json"
+ }
+]

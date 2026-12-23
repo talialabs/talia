@@ -1,0 +1,19 @@
+[
+  { "name": "the thread's branch" },
+  { "name": "this run still the active one", "activeRun": "run:1" },
+  { "name": "a newer run at work", "activeRun": "run:2" },
+  { "name": "the default branch", "isDefaultRef": true },
+  { "name": "no branch checked out", "refName": null },
+  { "name": "another branch than the thread's", "threadBranch": "other" },
+  { "name": "a thread without a branch", "threadBranch": null },
+  { "name": "no thread any more", "noThread": true },
+  { "name": "git cannot be read", "localFails": true, "tracked": [{ "path": "libs/a", "checkpoint": true }] },
+  {
+    "name": "tracked repositories",
+    "tracked": [
+      { "path": "libs/a", "checkpoint": true },
+      { "path": "libs/b", "checkpoint": false },
+      { "path": "tools/c", "checkpoint": true }
+    ]
+  }
+]

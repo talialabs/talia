@@ -17,6 +17,7 @@ workspace = true
 testing = []
 
 [dependencies]
+alacritty_terminal.workspace = true
 base64.workspace = true
 futures-util.workspace = true
 getrandom.workspace = true
@@ -24,6 +25,7 @@ http-body-util.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
 jiff.workspace = true
+rune-markdown.workspace = true
 rustls.workspace = true
 rustls-platform-verifier.workspace = true
 serde.workspace = true

@@ -213,13 +213,12 @@ fn failed(event: Event, failure: &TurnFailure) -> Event {
         .when("childTurnsContinue", failure.child_turns_continue)
 }
 
+/// Upstream's codec writes a key that holds `undefined` as null, so the
+/// recordings do not tell "not reported" from "reported without a time".
 fn cooldown(cooldown: &ModelCooldown) -> Value {
-    let mut value = json!({"resetAt": cooldown.reset_at});
-    if let Some(window) = &cooldown.window_id {
-        value["windowId"] = json!(window);
-    }
-    if let Some(account) = &cooldown.account_reset_at {
-        value["accountResetAt"] = json!(account);
-    }
-    value
+    json!({
+        "resetAt": cooldown.reset_at,
+        "windowId": cooldown.window_id,
+        "accountResetAt": cooldown.account_reset_at.clone().flatten(),
+    })
 }

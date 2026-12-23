@@ -982,9 +982,17 @@ impl WorktreeAttempt for Attempt {
         };
         let (services, thread) = (self.services.clone(), self.thread.clone());
         let asked = asked.clone();
+        let worktree = made.path.clone();
         let follow = async move {
             match asked.run_until_cancelled(completion.end()).await {
-                Some(end) => (show_end(&services, &thread, end), end),
+                Some(end) => {
+                    // A composer may have read the worktree before the script
+                    // linked its skills.
+                    if !end.skipped {
+                        services.get().rescan_worktree(&worktree);
+                    }
+                    (show_end(&services, &thread, end), end)
+                }
                 None => {
                     completion.stop().await;
                     let end = End {
@@ -1057,7 +1065,7 @@ impl WorktreeAttempt for Attempt {
             let _one = match folder {
                 Some(folder) => {
                     let project = Path::new(&folder.project_path);
-                    Some(services.restores.hold(project).await)
+                    Some(services.leases.folder(project).await)
                 }
                 None => None,
             };

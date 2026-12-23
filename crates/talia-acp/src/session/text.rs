@@ -342,6 +342,7 @@ impl Turn {
 
     /// Sends text that has been held back long enough.
     pub fn flush_texts(&mut self, emit: &mut Emit<'_>) {
+        self.flush_subagent_words(emit);
         for kind in KINDS {
             let current = &mut self.texts.streams[kind as usize].current;
             let due = |segment: &mut Segment| segment.due.is_some_and(|due| due <= emit.now);
@@ -358,7 +359,8 @@ impl Turn {
             .streams
             .iter()
             .filter_map(|stream| stream.current.as_ref());
-        segments.filter_map(|segment| segment.due).min()
+        let own = segments.filter_map(|segment| segment.due).min();
+        [own, self.subagent_words_due()].into_iter().flatten().min()
     }
 
     fn mark_final(&mut self, emit: &mut Emit<'_>, native: &str) {

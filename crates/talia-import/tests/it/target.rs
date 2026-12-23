@@ -16,6 +16,12 @@ async fn files_that_belong_to_threads_come_along() {
         ("attachments/nested/b.txt", "text"),
         ("themes/mine.json", "{}"),
         ("keybindings.json", "[]"),
+        ("usage-scan-cache-v21.json", "{}"),
+        ("usage-scan-cache-v21.json.changes", "{}"),
+        ("usage-antigravity-cache-v1.json", "{}"),
+        ("usage-opencode-cache-v1.json", "{}"),
+        ("usage-model-rates.json", "{}"),
+        ("usage-summary-cache-v1.json", "never"),
         (
             "settings.json",
             r#"{"defaultTheme":"mine","storageCleanup":{"worktreeOnMerge":true}}"#,
@@ -57,6 +63,11 @@ async fn files_that_belong_to_threads_come_along() {
             "statev2.sqlite",
             "themes",
             "themes/mine.json",
+            "usage-antigravity-cache-v1.json",
+            "usage-model-rates.json",
+            "usage-opencode-cache-v1.json",
+            "usage-scan-cache-v21.json",
+            "usage-scan-cache-v21.json.changes",
         ]
     );
     assert!(!copied.values().flatten().any(|bytes| bytes == b"never"));

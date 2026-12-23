@@ -7,14 +7,16 @@ use std::sync::{Arc, Mutex, PoisonError};
 use async_trait::async_trait;
 use talia_contracts::stored;
 use talia_kernel::{
-    CancelEffects, ClaimedEffect, EffectRequest, Lane, Outbox, PendingEffect, SinkError, cause,
+    CancelEffects, ClaimedEffect, DelegateFilter, EffectRequest, Lane, Outbox, PendingEffect,
+    SinkError, cause,
 };
 use talia_model::{CommandId, ThreadId, Timestamp};
-use talia_store::rusqlite::{Connection, OptionalExtension};
+use talia_store::rusqlite::{Connection, OptionalExtension, ToSql, params_from_iter};
 use talia_store::{Query, WriteTx};
 use tokio::sync::{Semaphore, watch};
 use tokio_util::sync::CancellationToken;
 
+use crate::delegates;
 use crate::error::Failure;
 use crate::events::id;
 use crate::{Log, Shared};
@@ -72,6 +74,10 @@ impl Cancellations {
 
     fn forget(&self, effect_id: &str) {
         self.tokens().remove(effect_id);
+    }
+
+    pub fn count(&self) -> usize {
+        self.tokens().len()
     }
 
     pub fn signal(&self, effect_ids: &[String]) {
@@ -218,11 +224,12 @@ fn claimable(lane: Lane) -> String {
 const FIRST: &str =
     "ORDER BY candidate.available_at, candidate.created_at, candidate.effect_id LIMIT 1";
 
-/// Takes the next due effect (`?1` now, `?2` the worker).
-fn claim_sql(lane: Lane) -> String {
+/// Takes the next due effect (`?1` now, `?2` the worker). `allowed` is a
+/// further condition for it.
+fn claim_sql(lane: Lane, allowed: &str) -> String {
     let eligible = format!(
         "FROM orchestration_v2_effect_outbox AS candidate \
-         WHERE candidate.available_at <= ?1 AND {}",
+         WHERE candidate.available_at <= ?1 AND {} {allowed}",
         claimable(lane)
     );
     let chosen = if lane == Lane::Housekeeping {
@@ -277,13 +284,17 @@ fn claim(
     tx: &mut WriteTx<'_>,
     lane: Lane,
     worker: &str,
+    filter: &DelegateFilter,
 ) -> Result<Option<ClaimedEffect>, Failure> {
-    let sql = claim_sql(lane);
+    let (allowed, blocks) = delegates::allowed(filter, "?3");
+    let sql = claim_sql(lane, &allowed);
     loop {
-        let now = shared.now();
+        let now = shared.now().to_string();
+        let bound: [&dyn ToSql; 3] = [&now, &worker, &blocks];
+        let bound = &bound[..if blocks.is_some() { 3 } else { 2 }];
         let row = tx
             .prepare_cached(&sql)?
-            .query_row((now.to_string(), worker), |row| {
+            .query_row(bound, |row| {
                 Ok(Row {
                     effect_id: row.get(0)?,
                     command_id: row.get(1)?,
@@ -428,15 +439,20 @@ fn reconcile(shared: &Arc<Shared>, tx: &mut WriteTx<'_>) -> Result<(usize, usize
     Ok((requeued, cancelled))
 }
 
-fn next_due(conn: &Connection, lane: Lane) -> Result<Option<Timestamp>, Failure> {
+fn next_due(
+    conn: &Connection,
+    lane: Lane,
+    filter: &DelegateFilter,
+) -> Result<Option<Timestamp>, Failure> {
+    let (allowed, blocks) = delegates::allowed(filter, "?1");
     let sql = format!(
         "SELECT candidate.available_at FROM orchestration_v2_effect_outbox AS candidate \
-         WHERE {} {FIRST}",
+         WHERE {} {allowed} {FIRST}",
         claimable(lane)
     );
     let due: Option<String> = conn
         .prepare_cached(&sql)?
-        .query_row([], |row| row.get(0))
+        .query_row(params_from_iter(blocks), |row| row.get(0))
         .optional()?;
     Ok(due.as_deref().map(Timestamp::parse).transpose()?)
 }
@@ -512,19 +528,51 @@ impl Outbox for Log {
         lane: Lane,
         worker: &str,
     ) -> Result<Option<ClaimedEffect>, SinkError> {
+        self.claim_filtered(lane, worker, &DelegateFilter::None)
+            .await
+    }
+
+    async fn claim_filtered(
+        &self,
+        lane: Lane,
+        worker: &str,
+        filter: &DelegateFilter,
+    ) -> Result<Option<ClaimedEffect>, SinkError> {
         let shared = Arc::clone(&self.0);
-        let worker = worker.to_owned();
+        let (worker, filter) = (worker.to_owned(), filter.clone());
         self.store()
-            .write(move |tx| claim(&shared, tx, lane, &worker))
+            .write(move |tx| claim(&shared, tx, lane, &worker, &filter))
             .await
             .map_err(outbox_error("claim", None))
     }
 
     async fn next_due(&self, lane: Lane) -> Result<Option<Timestamp>, SinkError> {
+        self.next_due_filtered(lane, &DelegateFilter::None).await
+    }
+
+    async fn next_due_filtered(
+        &self,
+        lane: Lane,
+        filter: &DelegateFilter,
+    ) -> Result<Option<Timestamp>, SinkError> {
+        let filter = filter.clone();
         self.store()
-            .read(move |conn| next_due(conn, lane))
+            .read(move |conn| next_due(conn, lane, &filter))
             .await
             .map_err(outbox_error("next-claimable", None))
+    }
+
+    async fn set_resend_waiting(
+        &self,
+        effect_id: &str,
+        worker: &str,
+        waiting: bool,
+    ) -> Result<bool, SinkError> {
+        let (effect, worker) = (effect_id.to_owned(), worker.to_owned());
+        self.store()
+            .write(move |tx| delegates::set_resend_waiting(tx, &effect, &worker, waiting))
+            .await
+            .map_err(outbox_error("resend-wait", Some(effect_id)))
     }
 
     async fn wait_available(&self, lane: Lane) {
@@ -553,6 +601,10 @@ impl Outbox for Log {
     async fn fail(&self, effect_id: &str, worker: &str, error: &str) -> Result<bool, SinkError> {
         let ending = Ending::Failed(error.to_owned());
         self.end("fail", effect_id, worker, ending).await
+    }
+
+    fn clear_cancellation(&self, effect_id: &str) {
+        self.0.cancellations.forget(effect_id);
     }
 
     async fn wait_settled(&self, effect_id: &str) -> Result<bool, SinkError> {

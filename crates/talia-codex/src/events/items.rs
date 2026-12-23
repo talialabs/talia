@@ -348,6 +348,7 @@ impl Events {
         let Some(turn) = self.active(turn) else {
             return;
         };
+        turn.model_output = true;
         if let Some(retry) = turn.retry.take() {
             turn.recovered += 1;
             step.row(
@@ -378,7 +379,7 @@ impl Events {
                 return;
             }
             "userMessage" => {
-                turn.prompt_pending = false;
+                turn.prompt = Some(false);
                 steers::recorded(turn, item["clientId"].as_str(), step);
                 self.child_told(turn_id, item, started, step);
                 return;
@@ -533,7 +534,7 @@ impl Events {
                 compaction::show(turn, id, "completed", ended, step);
             }
             "userMessage" => {
-                turn.prompt_pending = false;
+                turn.prompt = Some(false);
                 steers::recorded(turn, item["clientId"].as_str(), step);
                 self.child_told(turn_id, item, now, step);
             }
@@ -592,7 +593,7 @@ impl Events {
 
     fn command_completed(&mut self, turn_id: &str, item: &Value, now: Timestamp, step: &mut Step) {
         let id = item["id"].as_str().unwrap_or_default();
-        let stopped = self.stopped_commands.remove(id);
+        let stopped = self.stopped_commands.take(id);
         let Some(turn) = self.live(turn_id) else {
             return;
         };

@@ -11,18 +11,25 @@ use talia_contracts_rpc::{
     WorkflowDefinitionChangeResult, WorkflowDefinitionFiles, WorkflowDefinitionProblem,
     WorkflowRunDetail, WorkflowRunsAbout,
 };
-use talia_kernel::{Env, SettingsReader};
+use talia_kernel::{
+    Dispatcher, Env, IssueActions, ProviderSnapshots, PullRequestActions, Reads, ServerLaunches,
+    SettingsReader,
+};
+use talia_prims::Zone;
+use talia_shell::ProjectShells;
 use talia_store::Store;
 use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
 
 use crate::definitions::{Definitions, Registered};
-use crate::engine::Engine;
+use crate::engine::{Engine, Outside};
 use crate::error::{Error, OFF};
 use crate::exec::{Exec, Folder};
 use crate::hooks::{self, Refused};
 use crate::host::Host;
+use crate::opened::Forge;
 use crate::signals::Sender;
+use crate::turns::Agents;
 use crate::{runs, store, view, watcher};
 
 #[derive(Clone)]
@@ -33,6 +40,13 @@ pub(crate) struct Ports {
     pub(crate) settings: Want<dyn SettingsReader>,
     /// Names the client that answered a question.
     pub(crate) clients: Want<dyn LinkSessions>,
+    pub(crate) launches: Want<dyn ServerLaunches>,
+    pub(crate) dispatcher: Want<dyn Dispatcher>,
+    pub(crate) reads: Want<dyn Reads>,
+    pub(crate) providers: Want<dyn ProviderSnapshots>,
+    pub(crate) projects: Want<dyn ProjectShells>,
+    pub(crate) issues: Want<dyn IssueActions>,
+    pub(crate) pull_requests: Want<dyn PullRequestActions>,
 }
 
 /// What runs while the switch is on.
@@ -82,6 +96,35 @@ impl Service {
             .is_some_and(|settings| settings.current().workflows_enabled)
     }
 
+    /// Where opened issues and pull requests are looked for, when the server
+    /// has all of it.
+    fn forge(&self) -> Option<Forge> {
+        let ports = &self.ports;
+        Some(Forge {
+            issues: ports.issues.get()?.clone(),
+            pull_requests: ports.pull_requests.get()?.clone(),
+            projects: ports.projects.get()?.clone(),
+        })
+    }
+
+    /// What agent steps act through, when the server has all of it.
+    fn agents(&self) -> Option<Agents> {
+        let ports = &self.ports;
+        let env = ports.env.get();
+        let state = &ports.options.get().state_dir;
+        let environment = talia_auth::environment_id(state, env.uuids.as_ref())
+            .inspect_err(|error| tracing::warn!(%error, "workflows start no agents"))
+            .ok()?;
+        Some(Agents {
+            launches: ports.launches.get()?.clone(),
+            dispatcher: ports.dispatcher.get()?.clone(),
+            reads: ports.reads.get()?.clone(),
+            providers: ports.providers.get().cloned(),
+            projects: ports.projects.get()?.clone(),
+            environment,
+        })
+    }
+
     fn folder(&self) -> Folder {
         let options = self.ports.options.get();
         let target = std::env::var_os(OVERRIDE)
@@ -119,6 +162,12 @@ impl Service {
                     host.clone(),
                     definitions.clone(),
                     self.changes.clone(),
+                    Zone::system(),
+                    Outside {
+                        settings: self.ports.settings.get().cloned(),
+                        agents: self.agents(),
+                        forge: self.forge(),
+                    },
                 );
                 definitions.reload().await;
                 let watching = tokio::spawn(watcher::watch(definitions.clone(), env.clone()));

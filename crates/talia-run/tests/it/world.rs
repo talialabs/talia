@@ -11,6 +11,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 use talia_app::{App, Feature, Need, Registry, assemble};
+use talia_contracts::OrchestrationV2MessageMediaSizes;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::*;
 use talia_model::*;
@@ -45,8 +46,12 @@ struct State {
     /// Of the items, by thread and id.
     places: HashMap<(String, String), u64>,
     log: Vec<Value>,
+    /// The instances whose usage limits were asked to be read again.
+    usage_reads: Vec<String>,
     calls: HashMap<&'static str, usize>,
     fail_writes: usize,
+    /// What the hub behind the instance says, if there is one.
+    hub: Option<Value>,
     events: Option<AdapterEvents>,
     /// Committed writes that ended the run.
     ends: usize,
@@ -125,8 +130,16 @@ impl World {
         self.state().keep(events);
     }
 
+    pub fn put_behind_hub(&self, reset: &Value) {
+        self.state().hub = Some(reset.clone());
+    }
+
     pub fn log(&self, entry: Value) {
         self.state().log.push(entry);
+    }
+
+    pub fn usage_reads(&self) -> Vec<String> {
+        self.state().usage_reads.clone()
     }
 
     pub fn take_log(&self) -> Vec<Value> {
@@ -514,6 +527,12 @@ impl Reads for World {
                         records.provider_turns.retain(|turn| ids.contains(&turn.id));
                     }
                 }
+                RecordField::Runs => {
+                    records.runs = self.of_thread("run", id);
+                    if let Some(ids) = &filter.run_ids {
+                        records.runs.retain(|run| ids.contains(&run.id));
+                    }
+                }
                 RecordField::Plans => records.plans = self.of_thread("plan", id),
                 other => panic!("{other:?} is not in this world"),
             }
@@ -561,6 +580,42 @@ impl CheckpointScopes for World {
     }
     async fn capture_baseline(&self, _: BaselineInput) -> Result<(), Cause> {
         self.fallible("baseline")
+    }
+}
+
+#[async_trait]
+impl ProviderSnapshots for World {
+    fn current(&self) -> Vec<ProviderSnapshot> {
+        let mut auth = json!({ "status": "authenticated" });
+        if self.state().hub.is_some() {
+            auth["endpoint"] = json!("https://hub.example");
+        }
+        let snapshot = json!({
+            "instanceId": "claudeAgent", "driver": "claudeAgent", "enabled": true,
+            "installed": true, "version": null, "status": "ready", "auth": auth,
+            "checkedAt": "1970-01-01T00:00:00.000Z", "models": [], "slashCommands": [], "skills": [],
+        });
+        vec![serde_json::from_value(snapshot).unwrap()]
+    }
+
+    async fn refresh(&self, _instance: &ProviderInstanceId) -> Vec<ProviderSnapshot> {
+        ProviderSnapshots::current(self)
+    }
+
+    async fn refresh_usage(&self, instance: &ProviderInstanceId) {
+        self.state().usage_reads.push(instance.to_string());
+    }
+}
+
+/// Every folder is on the branch upstream's recorder has it on.
+#[async_trait]
+impl VcsStatusRefresh for World {
+    async fn refresh_local_status(&self, _cwd: &str) -> Result<CheckedOut, Cause> {
+        Ok(CheckedOut::default())
+    }
+
+    async fn checked_out_branch(&self, _cwd: &str) -> Option<String> {
+        Some("talia/renamed".to_owned())
     }
 }
 
@@ -748,6 +803,75 @@ impl RunControls for World {
     }
 }
 
+/// Knows the one picture of `run.mjs`.
+#[async_trait]
+impl MediaSizes for World {
+    async fn read(&self, markdown: &str, _: &str) -> Option<OrchestrationV2MessageMediaSizes> {
+        if self.reach("picture sizes") {
+            return None;
+        }
+        let path = "/tmp/talia-run-picture/one.png";
+        let size = json!({ path: { "width": 640, "height": 480 } });
+        { markdown.contains(path) }.then(|| serde_json::from_value(size).unwrap())
+    }
+}
+
+#[async_trait]
+impl HubResets for World {
+    async fn reset_at(
+        &self,
+        driver: &ProviderDriverKind,
+        endpoint: &str,
+        model: Option<&str>,
+    ) -> Option<String> {
+        if self.reach("hub") {
+            return None;
+        }
+        self.log(json!({ "hub": [driver, endpoint, model] }));
+        let reset = self.state().hub.clone();
+        reset.and_then(|reset| reset.as_str().map(str::to_owned))
+    }
+}
+
+#[async_trait]
+impl DelegateLaunches for World {
+    async fn acquire(&self, _: DelegatedLaunch) -> Result<Box<dyn Admission>, LaunchError> {
+        unreachable!("a run is admitted before it is executed")
+    }
+    async fn accepted(&self, attempt: &RunAttemptId) {
+        self.log(json!({ "launch": "accepted", "attempt": attempt }));
+    }
+    async fn finish(&self, attempt: &RunAttemptId, succeeded: bool) {
+        self.log(json!({ "launch": "finish", "attempt": attempt, "succeeded": succeeded }));
+    }
+    async fn observe(&self, report: LimitReport<'_>) {
+        let cooldown = report.cooldown.map(|cooldown| {
+            let reported = cooldown.reported;
+            let mut json = json!({ "model": cooldown.model, "resetAt": reported.reset_at });
+            if let Some(window) = reported.window_id {
+                json["windowId"] = window.into();
+            }
+            if let Some(reset) = reported.account_reset_at {
+                json["accountResetAt"] = json!(reset);
+            }
+            json
+        });
+        self.log(json!({
+            "launch": "observe",
+            "instance": report.instance,
+            "item": report.item.id,
+            "resetAt": report.item.failure.reset_at,
+            "model": report.model,
+            "rateLimited": report.rate_limited,
+            "cooldown": cooldown,
+        }));
+    }
+    async fn restore(&self, _: StoredLimit) {}
+    async fn quota_blocks(&self) -> Vec<QuotaBlock> {
+        Vec::new()
+    }
+}
+
 /// Provides the world to the crate and takes the executor from it.
 struct Rest {
     world: Arc<World>,
@@ -767,6 +891,11 @@ impl Feature for Rest {
         app.provides::<dyn Sessions>(world());
         app.provides::<dyn SettingsReader>(world());
         app.provides::<dyn CheckpointScopes>(world());
+        app.provides::<dyn DelegateLaunches>(world());
+        app.provides::<dyn MediaSizes>(world());
+        app.provides::<dyn ProviderSnapshots>(world());
+        app.provides::<dyn HubResets>(world());
+        app.provides::<dyn VcsStatusRefresh>(world());
         app.provides(Arc::new(Env {
             clock: Arc::new(self.world.clock.clone()) as Arc<dyn Clock>,
             uuids: Arc::new(CountingUuids::default()),

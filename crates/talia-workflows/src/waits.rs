@@ -21,7 +21,7 @@ use crate::{signals, store};
 
 /// The token of one asking, which upstream's engine makes of the workflow, the
 /// run and the name it waits under (`DurableDeferred.token`).
-fn token(engine_tag: &str, run_id: &str, waited: &str) -> String {
+pub(crate) fn token(engine_tag: &str, run_id: &str, waited: &str) -> String {
     let parts: Value = vec![engine_tag, run_id, waited].into();
     URL_SAFE_NO_PAD.encode(talia_json::stringify(&parts))
 }
@@ -112,6 +112,10 @@ impl Engine {
         let request = take("request");
         let channel = take("channel");
         let timeout = take("timeoutMs").as_f64();
+        // A queue for a place in a pool; only the pool ends it.
+        let pool = take("pool");
+        let pool = pool["name"].as_str().zip(pool["size"].as_i64());
+        let pool = pool.map(|(name, size)| (name.to_owned(), size));
         let mut over = self.pass_of(run_id)?;
         let mut changes = self.changes.subscribe();
         #[allow(clippy::cast_possible_truncation)]
@@ -127,11 +131,16 @@ impl Engine {
             request_json: (!request.is_null()).then(|| talia_json::stringify(&request)),
             deadline,
         };
+        let queued = pool.as_ref().map(|(name, _)| name.clone());
         self.write(run_id, move |run| {
             if run.wait_opened(&open)? {
                 run.step_started(&open.name, &kind)?;
-                run.status("waiting", &open.name)?;
-                run.deliver_early(&open.name)
+                let Some(pool) = queued else {
+                    run.status("waiting", &open.name)?;
+                    return run.deliver_early(&open.name);
+                };
+                run.step_detail(&open.name, &pool)?;
+                run.status("waiting", &format!("queue {pool}"))
             } else {
                 // A resumed run says again what it waits for.
                 run.resumed()
@@ -139,6 +148,12 @@ impl Engine {
         })
         .await
         .map_err(failed)?;
+        // Asked again on every pass: a crash may have come before the pool was.
+        if let Some((pool, size)) = pool {
+            self.place_asked(run_id, &name, pool, size)
+                .await
+                .map_err(failed)?;
+        }
         loop {
             let until = match self.looked(run_id, &name).await? {
                 Looked::Woken(woke) => return Ok(woke),

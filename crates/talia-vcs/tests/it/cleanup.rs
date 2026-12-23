@@ -38,6 +38,10 @@ pub fn due(server: &Server, path: &str) -> UnneededWorktree {
         threads: Vec::new(),
         keep_ignored_files: false,
         only_if: None,
+        finished_for: None,
+        sweep: 0,
+        dry_run: false,
+        entry: serde_json::json!({ "path": path }),
         kept_since: Arc::new(|| Box::pin(async { None })),
     }
 }
@@ -89,7 +93,7 @@ async fn nothing_outside_the_servers_own_folder_goes() -> Result<()> {
          git worktree add -q -b beside {1}/beside",
         server.root, server.base
     ))?;
-    let outside = "outside this server's own folder for worktrees";
+    let outside = "outside the managed worktree folder";
     let places = [
         (format!("{}/outside", server.root), outside),
         (own(&server, "link"), "worktree is a symbolic link"),
@@ -197,8 +201,9 @@ async fn work_in_a_worktree_keeps_it() -> Result<()> {
         (
             "git init -q ../sub; git -C ../sub commit -q --allow-empty -m 1; \
              git -c protocol.file.allow=always submodule --quiet add ../sub sub; \
-             git commit -q -m sub",
-            "has submodules",
+             git commit -q -m sub; git -C sub commit -q --allow-empty -m 2; git add sub; \
+             git commit -q -m moved",
+            "submodule has commits not on a remote-tracking ref",
         ),
     ];
     for (work, reason) in states {
@@ -494,6 +499,7 @@ async fn commits_can_be_asked_to_be_shipped() -> Result<()> {
          git worktree add -q {path} feature; cd {path}; git commit -q --allow-empty -m three; \
          cd -; git merge -q feature"
     ))?;
+    request.sweep = 1;
     let outcome = server.cleanup.remove(request.clone()).await;
     assert_eq!(outcome, WorktreeRemoval::NotShipped(None));
     server.sh("cd repo; git push -q origin main")?;
@@ -640,5 +646,125 @@ async fn a_restore_waits_for_a_removal() -> Result<()> {
         .await?
         .map_err(|error| anyhow::anyhow!("{error}"))?;
     assert!(is_there(&path));
+    Ok(())
+}
+
+/// What git kept of them goes too, and the thread gets all of it back.
+#[tokio::test]
+async fn submodules_go_and_come_back_with_their_worktree() -> Result<()> {
+    let server = server().await?;
+    let path = own(&server, "wt");
+    server.sh(&format!(
+        "git config --global protocol.file.allow always; git init -q ../sub; \
+         cd ../sub; echo s > s; git add s; git commit -q -m 1; \
+         cd {path}; git submodule --quiet add $OLDPWD sub; git commit -q -m sub"
+    ))?;
+    let admin =
+        "cd repo; test -e \"$(git rev-parse --git-common-dir)\"/worktrees/*/modules/sub/HEAD";
+    server.sh(admin)?;
+    let mut request = due(&server, &path);
+    request.dry_run = true;
+    let outcome = server.cleanup.remove(request.clone()).await;
+    assert_eq!(outcome, WorktreeRemoval::WouldRemove { shipped: None });
+    assert!(is_there(&path));
+    request.dry_run = false;
+    let outcome = server.cleanup.remove(request).await;
+    assert!(
+        matches!(outcome, WorktreeRemoval::Removed { bytes: Some(_), .. }),
+        "{outcome:?}"
+    );
+    assert!(!Path::new(&path).exists());
+    assert!(server.sh(admin).is_err());
+
+    let thread = thread_at("project", Some("feature"), &path)?;
+    let restored = server.restores.restore(&thread).await;
+    restored.map_err(|error| anyhow::anyhow!("{error}"))?;
+    server.sh(&format!("test -e {path}/sub/s"))
+}
+
+/// The branch and its own log have all that they made.
+#[tokio::test]
+async fn an_amend_and_a_rebase_on_the_branch_keep_nothing() -> Result<()> {
+    let server = server().await?;
+    let path = own(&server, "wt");
+    server.sh(&format!(
+        "cd {path}; for it in b c d; do echo $it > $it; git add $it; git commit -q -m $it; done; \
+         git commit -q --amend -m d2; \
+         GIT_SEQUENCE_EDITOR='sed -i 1s/pick/edit/' git rebase -q -i HEAD~2 2> /dev/null; \
+         git commit -q --amend -m c2; git rebase --continue > /dev/null 2>&1;"
+    ))?;
+    server.sh(&format!(
+        "cd repo; echo main > b; git add b; git commit -q -m main; cd {path}; \
+         git rebase main > /dev/null 2>&1 || true; echo both > b; git add b; \
+         git commit -q -m b2; git rebase --continue > /dev/null 2>&1; \
+         git reflog HEAD | grep -q 'commit (amend)'; test $(git rev-list --count main..) = 3"
+    ))?;
+    let outcome = server.cleanup.remove(due(&server, &path)).await;
+    assert!(
+        matches!(outcome, WorktreeRemoval::Removed { .. }),
+        "{outcome:?}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_commit_that_comes_and_goes_in_a_submodule_keeps_it() -> Result<()> {
+    let server = server().await?;
+    let path = own(&server, "wt");
+    server.sh(&format!(
+        "git config --global protocol.file.allow always; git init -q ../sub; \
+         git -C ../sub commit -q --allow-empty -m 1; cd {path}; \
+         git submodule --quiet add $OLDPWD/../sub sub; git commit -q -m sub"
+    ))?;
+    let mut request = due(&server, &path);
+    let sub = format!("{path}/sub");
+    request.kept_since = Arc::new(move || {
+        for args in [
+            &["commit", "-q", "--allow-empty", "-m", "late"][..],
+            &["reset", "-q", "--hard", "HEAD~1"],
+        ] {
+            let mut git = std::process::Command::new("git");
+            // Not the user's own name, which not every machine has.
+            git.args(["-c", "user.name=Test", "-c", "user.email=test@example.com"]);
+            let made = git.current_dir(&sub).args(args).output();
+            assert!(made.expect("git").status.success(), "{args:?}");
+        }
+        Box::pin(async { None })
+    });
+    let outcome = server.cleanup.remove(request).await;
+    assert_eq!(
+        kept(outcome),
+        "submodule has commits not on a remote-tracking ref"
+    );
+    assert!(is_there(&path));
+    Ok(())
+}
+
+/// git's own checks look neither at ignored files nor at the rules.
+#[tokio::test]
+async fn what_comes_after_the_second_look_keeps_it() -> Result<()> {
+    for (rule, expected) in [
+        (None, "has ignored files (out)"),
+        (Some("settings changed"), "settings changed"),
+    ] {
+        let server = server().await?;
+        let path = own(&server, "wt");
+        server.sh("echo out >> repo/.git/info/exclude")?;
+        let mut request = due(&server, &path);
+        request.keep_ignored_files = true;
+        let late = Path::new(&path).join("out");
+        let looks = std::sync::atomic::AtomicUsize::new(0);
+        request.kept_since = Arc::new(move || {
+            let is_last = looks.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 1;
+            if is_last {
+                std::fs::write(&late, "work").expect("a file");
+            }
+            let reason = rule.filter(|_| is_last).map(str::to_owned);
+            Box::pin(async move { reason })
+        });
+        let outcome = server.cleanup.remove(request).await;
+        assert_eq!(kept(outcome), expected);
+        assert!(is_there(&path));
+    }
     Ok(())
 }

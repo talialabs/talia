@@ -331,6 +331,18 @@ const queued = [
     ],
     command: message(2, auto),
   },
+  // The stopped run is the last one, and its worktree is still missing: the
+  // continuation waits behind it.
+  {
+    name: "resume-after-stopped-setup",
+    prepare: [
+      ...thread,
+      send(1, { dispatchMode: { type: "defer_start", workspaceStrategy: worktree } }),
+      other("run.interrupt", { runId: run(1) }),
+      { advance: 1000 },
+    ],
+    command: message(2, { text: "Continue", manualContinuationOfRunId: run(1) }),
+  },
   {
     name: "queue-held-idle",
     prepare: [
@@ -959,6 +971,8 @@ const outputs = [
     prepare: [...thread, ...interrupted(1, asked)],
     command: message(2, { text: "Continue", manualContinuationOfRunId: run(1) }),
   },
+  // The run that goes on after a restart still owes the result.
+  { name: "output-restart-continued", prepare: [...thread, ...running(1, asked), ...cut], command: goOn(2, 1) },
   { name: "output-submit", prepare: [...thread, ...running(1, asked)], command: submit(1) },
   { name: "output-submit-owed", prepare: [...thread, ...finished(1, asked)], command: submit(1) },
   { name: "output-submit-not-asked", prepare: [...thread, ...running(1)], command: submit(1) },
@@ -979,8 +993,47 @@ const outputs = [
   },
 ];
 
+// The `/compact` the server sends by itself (`IdleCompactionService.ts`). The
+// decision looks again whether the thread is still idle and the cache warm.
+const usage = (usedTokens, expires) => ({
+  sql: `UPDATE orchestration_v2_projection_provider_turns SET payload_json = json_set(payload_json,
+    '$.tokenUsage', json('{"usedTokens":${usedTokens},"promptCacheExpiresAt":"${expires}","updatedAt":"1970-01-01T00:00:01.000Z"}'))`,
+});
+const warm = usage(250_000, "1970-01-01T01:00:00.000Z");
+const idleCompaction = () =>
+  send(9, {
+    commandId: `server:idle-compact:${threadId}:${run(1)}`,
+    messageId: `idle-compact:${threadId}:${run(1)}`,
+    text: "/compact",
+    createdBy: "agent",
+    creationSource: "server",
+    idleCompaction: "beforeCacheExpires",
+  }).dispatch;
+const owed = {
+  delegatedCompletion: {
+    disposition: "open",
+    nextGeneration: 2,
+    delivery: { generation: 1, messageId: "message:result", taskIds: ["node:task"] },
+  },
+};
+const idle = [
+  ["idle-compact", [warm]],
+  ["idle-compact-cold", [usage(250_000, "1970-01-01T00:00:00.500Z")]],
+  ["idle-compact-small", [usage(150_000, "1970-01-01T01:00:00.000Z")]],
+  ["idle-compact-busy", [warm, ...running(2)]],
+  ["idle-compact-settled", [warm, other("thread.settle")]],
+  ["idle-compact-snoozed", [warm, other("thread.snooze", { snoozedUntil: "1970-01-01T02:00:00.000Z" })]],
+  ["idle-compact-archived", [warm, other("thread.archive")]],
+  ["idle-compact-result-owed", [warm, { run: [threadId, run(1), owed] }]],
+].map(([name, steps]) => ({
+  name,
+  prepare: [...thread, ...finished(1), ...steps],
+  command: idleCompaction(),
+}));
+
 export default [
   ...start,
+  ...idle,
   ...queued,
   ...steered,
   ...declined,

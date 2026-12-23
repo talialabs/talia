@@ -563,6 +563,22 @@ regex!(BARE_TITLE_CALL, r"^([A-Za-z0-9_]+)(?::\s*\{|$)");
 regex!(RUNNING_TITLE, r"^Run(?:ning)? ([^\s?]+)\??$");
 regex!(QUALIFIED, r"(?i)^mcp__(.+?)__(.+)$");
 regex!(OWN_SERVER, r"(?i)^t3[-_ ]?code$");
+// Upstream's two have a look around, which `fallback_call` does by hand.
+regex!(
+    FALLBACK_CALL,
+    r#"(?:^|[\s"'=])acp-mcp-call[\s"']+([A-Za-z0-9_.-]+)"#
+);
+regex!(HEREDOC_START, r#"<<-?\s*['"\\]?([^\s'"\\<>;&|()]+)"#);
+regex!(STDIN_ARGUMENT, r"^\s+-(?:\s|$)");
+// A tool run as a program named after it, and the proxy's arguments after that.
+regex!(COMMAND_CALL, r"^\s*(mcp__[A-Za-z0-9_.-]+)((?:\s[\s\S]*)?)$");
+regex!(
+    PROXY_ARGUMENTS,
+    r"^\s+([A-Za-z0-9_.-]+)(?:\s+--arguments(?:=|\s+)([\s\S]*))?$"
+);
+regex!(HELP, r"^\s*(?:--help|-h)\s*$");
+// What Hermes renames this server to: a hash of the session ends it.
+regex!(HERMES_SERVER, r"^editor_t3_?code_[0-9a-f]{8}$");
 
 const OWN: &str = "t3-code";
 const PROXY: &str = "tool_call";
@@ -598,8 +614,92 @@ fn own_known(tool: &str) -> Option<&'static str> {
     own_tool(tool).filter(|known| *known == tool)
 }
 
-/// `extractMcpToolCallIdentity`, without the shell command that agents without
-/// MCP use in its place.
+/// `acpMcpFallbackInput`: the JSON object a command line gives, if it can be told.
+fn fallback_input(value: &str) -> Option<Object> {
+    let value = trim(value);
+    let unquoted = value
+        .strip_prefix('\'')
+        .and_then(|value| value.strip_suffix('\''));
+    std::iter::once(value)
+        .chain(unquoted)
+        .find_map(|candidate| {
+            let mut parsed: Value = talia_json::from_str(candidate).ok()?;
+            if let Value::String(inner) = &parsed {
+                parsed = talia_json::from_str(inner).ok()?;
+            }
+            match parsed {
+                Value::Object(object) => Some(object),
+                _ => None,
+            }
+        })
+}
+
+/// The first `acp-mcp-call <tool of this server>` that a command runs. Heredoc
+/// bodies and comment lines are text to the shell, and another name is only a
+/// mention.
+fn fallback_call(command: &str) -> Option<McpIdentity> {
+    let mut heredoc: Option<&str> = None;
+    let mut next = 0;
+    for line in command.split('\n') {
+        let offset = next;
+        next += line.len() + 1;
+        if let Some(end) = heredoc {
+            if trim(line) == end {
+                heredoc = None;
+            }
+            continue;
+        }
+        if trim(line).starts_with('#') {
+            continue;
+        }
+        heredoc = HEREDOC_START
+            .captures_iter(line)
+            .find(|found| {
+                found
+                    .get(0)
+                    .is_some_and(|all| !line[..all.start()].ends_with(['<', '\'', '"']))
+            })
+            .and_then(|found| found.get(1))
+            .map(|end| end.as_str());
+        for found in FALLBACK_CALL.captures_iter(line) {
+            let (Some(all), Some(tool)) = (found.get(0), found.get(1)) else {
+                continue;
+            };
+            let tool = tool.as_str();
+            let glued = line[all.end()..]
+                .chars()
+                .next()
+                .is_some_and(|ch| !ch.is_whitespace());
+            if glued || (tool != PROXY && own_known(tool).is_none()) {
+                continue;
+            }
+            // The arguments may span lines, end with the line, or come on
+            // standard input from a heredoc.
+            let args = &command[offset + all.end()..];
+            let stdin = match heredoc {
+                Some(end) if STDIN_ARGUMENT.is_match(args) => command
+                    .get(next..)
+                    .unwrap_or("")
+                    .split('\n')
+                    .take_while(|line| trim(line) != end)
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                _ => String::new(),
+            };
+            let input = fallback_input(args)
+                .or_else(|| fallback_input(args.split('\n').next().unwrap_or("")))
+                .or_else(|| fallback_input(&stdin));
+            return Some(McpIdentity {
+                server: OWN.to_owned(),
+                tool: tool.to_owned(),
+                input,
+            });
+        }
+    }
+    None
+}
+
+/// `extractMcpToolCallIdentity`
 #[must_use]
 pub fn mcp_identity(call: &ToolCall) -> Option<McpIdentity> {
     let raw = object(call.data.get("rawInput"));
@@ -633,6 +733,22 @@ pub fn mcp_identity(call: &ToolCall) -> Option<McpIdentity> {
         };
         return Some(unwrap_proxy(identity, input));
     }
+    // Kiro names the server in its `_meta` and the call as `<server>::<tool>`.
+    let kiro = object(meta.and_then(|meta| meta.get("kiro")));
+    let kiro = kiro.and_then(|kiro| text(kiro, "serverName"));
+    if let (Some(server), Some(id)) = (kiro.filter(|it| !it.is_empty()), of(raw, "tool_id")) {
+        let tool = id.strip_prefix(server).and_then(|it| it.strip_prefix("::"));
+        if let Some(tool) = tool.filter(|it| !it.is_empty()) {
+            return Some(McpIdentity {
+                server: server.to_owned(),
+                tool: tool.to_owned(),
+                input: None,
+            });
+        }
+    }
+    let claude = object(meta.and_then(|meta| meta.get("claudeCode")));
+    let goose = object(meta.and_then(|meta| meta.get("goose")));
+    let goose = object(goose.and_then(|goose| goose.get("toolCall")));
     let server = of(meta, "serverId");
     let tool = of(meta, "toolName");
     match (&server, &tool) {
@@ -653,22 +769,80 @@ pub fn mcp_identity(call: &ToolCall) -> Option<McpIdentity> {
                 return Some(own(known));
             }
         }
-        (Some(server), _) if !OWN_SERVER.is_match(server) => {
-            return tool.map(|tool| McpIdentity {
-                server: server.clone(),
-                tool,
-                input: None,
+        _ => {}
+    }
+    // Goose names built-ins this way too, so only a foreign origin counts.
+    let foreign = |name: &String| !OWN_SERVER.is_match(name);
+    let extension = of(goose, "extensionName");
+    if server.as_ref().is_some_and(foreign) || extension.as_ref().is_some_and(foreign) {
+        let (server, tool) = (server?, tool?);
+        let prefixed = [format!("mcp__{server}__"), format!("mcp::{server}::")];
+        let stripped = prefixed.iter().find_map(|prefix| tool.strip_prefix(prefix));
+        let tool = stripped.unwrap_or(&tool).to_owned();
+        return (!tool.is_empty()).then_some(McpIdentity {
+            server,
+            tool,
+            input: None,
+        });
+    }
+    // OMP calls a tool by writing its arguments to a device named after it.
+    let device = raw.and_then(|raw| text(raw, "path"));
+    if let (Some(device), Some(content)) = (
+        device.and_then(|path| path.strip_prefix("xd://")),
+        raw.and_then(|raw| text(raw, "content")),
+    ) {
+        let tool = TITLE_CALL.captures(device);
+        if let Some(known) = tool.and_then(|found| own_known(&found[1])) {
+            return Some(McpIdentity {
+                input: fallback_input(content),
+                ..own(known)
             });
         }
-        _ => {}
+    }
+    // Before the titles, so that a `__` in an argument names no other server.
+    if let Some(found) = call
+        .command
+        .as_deref()
+        .and_then(|it| COMMAND_CALL.captures(it))
+        && !HELP.is_match(&found[2])
+    {
+        let tool = TITLE_CALL.captures(&found[1]);
+        let tool = tool
+            .as_ref()
+            .and_then(|tool| tool.get(1))
+            .map(|it| it.as_str());
+        if tool == Some(PROXY) {
+            let proxied = PROXY_ARGUMENTS.captures(&found[2]);
+            let mut inner = Object::new();
+            if let Some(proxied) = &proxied {
+                inner.insert("name".to_owned(), proxied[1].into());
+                let arguments = proxied.get(2).and_then(|it| fallback_input(it.as_str()));
+                if let Some(arguments) = arguments {
+                    inner.insert("arguments".to_owned(), arguments.into());
+                }
+            }
+            return Some(unwrap_proxy(own(PROXY), Some(&inner)));
+        }
+        if let Some(known) = tool.and_then(own_known) {
+            return Some(own(known));
+        }
     }
     let candidates = [
         trimmed(call.data.get("name")),
         trimmed(meta.and_then(|meta| meta.get("toolName"))),
+        trimmed(claude.and_then(|claude| claude.get("toolName"))),
+        trimmed(goose.and_then(|goose| goose.get("toolName"))),
         trimmed(call.data.get("title")),
     ];
     for name in candidates.into_iter().flatten() {
-        if let Some(found) = QUALIFIED.captures(name)
+        let qualified = QUALIFIED.captures(name);
+        if let Some(found) = &qualified
+            && HERMES_SERVER.is_match(&found[1])
+            && let Some(known) = own_known(&found[2])
+        {
+            return Some(own(known));
+        }
+        if let Some(found) = qualified
             && !OWN_SERVER.is_match(&found[1])
         {
             return Some(McpIdentity {
@@ -692,7 +866,15 @@ pub fn mcp_identity(call: &ToolCall) -> Option<McpIdentity> {
             return Some(own(known));
         }
     }
-    None
+    // An agent without MCP runs `acp-mcp-call` in its shell. pi-acp reports the
+    // command line only as the title.
+    let title = call.data.get("title").and_then(Value::as_str);
+    let identity = [call.command.as_deref(), title]
+        .into_iter()
+        .flatten()
+        .find_map(fallback_call)?;
+    let input = identity.input.clone();
+    Some(unwrap_proxy(identity, input.as_ref()))
 }
 
 /// Whether a server name is this server's own.

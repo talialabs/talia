@@ -1,0 +1,6531 @@
+{
+ "now": 1781092800000,
+ "cases": [
+  {
+   "name": "waits-for-the-window",
+   "settings": {
+    "idleCompaction": "beforeCacheExpires"
+   },
+   "task": null,
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [
+    {
+     "ms": 480000,
+     "command": {
+      "type": "message.dispatch",
+      "commandId": "server:idle-compact:thread:idle:run:1",
+      "messageId": "idle-compact:thread:idle:run:1",
+      "threadId": "thread:idle",
+      "text": "/compact",
+      "attachments": [],
+      "createdBy": "agent",
+      "creationSource": "server",
+      "idleCompaction": "beforeCacheExpires",
+      "dispatchMode": {
+       "type": "start_immediately"
+      }
+     }
+    }
+   ],
+   "reads": [
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ],
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "name": "window-already-open",
+   "settings": {
+    "idleCompaction": "beforeCacheExpires"
+   },
+   "task": null,
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:01:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [
+    {
+     "ms": 0,
+     "command": {
+      "type": "message.dispatch",
+      "commandId": "server:idle-compact:thread:idle:run:1",
+      "messageId": "idle-compact:thread:idle:run:1",
+      "threadId": "thread:idle",
+      "text": "/compact",
+      "attachments": [],
+      "createdBy": "agent",
+      "creationSource": "server",
+      "idleCompaction": "beforeCacheExpires",
+      "dispatchMode": {
+       "type": "start_immediately"
+      }
+     }
+    }
+   ],
+   "reads": [
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "name": "on-return",
+   "settings": {
+    "idleCompaction": "onReturn"
+   },
+   "task": null,
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [],
+   "reads": []
+  },
+  {
+   "name": "off",
+   "settings": {
+    "idleCompaction": "off"
+   },
+   "task": null,
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [],
+   "reads": []
+  },
+  {
+   "name": "legacy-switch-on",
+   "settings": {
+    "compactIdleThreads": true
+   },
+   "task": null,
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [
+    {
+     "ms": 480000,
+     "command": {
+      "type": "message.dispatch",
+      "commandId": "server:idle-compact:thread:idle:run:1",
+      "messageId": "idle-compact:thread:idle:run:1",
+      "threadId": "thread:idle",
+      "text": "/compact",
+      "attachments": [],
+      "createdBy": "agent",
+      "creationSource": "server",
+      "idleCompaction": "beforeCacheExpires",
+      "dispatchMode": {
+       "type": "start_immediately"
+      }
+     }
+    }
+   ],
+   "reads": [
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ],
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "name": "legacy-mode",
+   "settings": {
+    "compactIdleThreads": "beforeCacheExpires"
+   },
+   "task": null,
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [
+    {
+     "ms": 480000,
+     "command": {
+      "type": "message.dispatch",
+      "commandId": "server:idle-compact:thread:idle:run:1",
+      "messageId": "idle-compact:thread:idle:run:1",
+      "threadId": "thread:idle",
+      "text": "/compact",
+      "attachments": [],
+      "createdBy": "agent",
+      "creationSource": "server",
+      "idleCompaction": "beforeCacheExpires",
+      "dispatchMode": {
+       "type": "start_immediately"
+      }
+     }
+    }
+   ],
+   "reads": [
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ],
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "name": "instance-says-before",
+   "settings": {
+    "idleCompaction": "onReturn",
+    "providerInstances": {
+     "claudeAgent": {
+      "driver": "claudeAgent",
+      "enabled": true,
+      "config": {
+       "idleCompaction": "beforeCacheExpires"
+      }
+     }
+    }
+   },
+   "task": null,
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [
+    {
+     "ms": 480000,
+     "command": {
+      "type": "message.dispatch",
+      "commandId": "server:idle-compact:thread:idle:run:1",
+      "messageId": "idle-compact:thread:idle:run:1",
+      "threadId": "thread:idle",
+      "text": "/compact",
+      "attachments": [],
+      "createdBy": "agent",
+      "creationSource": "server",
+      "idleCompaction": "beforeCacheExpires",
+      "dispatchMode": {
+       "type": "start_immediately"
+      }
+     }
+    }
+   ],
+   "reads": [
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ],
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "name": "instance-says-off",
+   "settings": {
+    "idleCompaction": "beforeCacheExpires",
+    "providerInstances": {
+     "claudeAgent": {
+      "driver": "claudeAgent",
+      "enabled": true,
+      "config": {
+       "idleCompaction": "off"
+      }
+     }
+    }
+   },
+   "task": null,
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [],
+   "reads": []
+  },
+  {
+   "name": "instance-says-default",
+   "settings": {
+    "idleCompaction": "beforeCacheExpires",
+    "providerInstances": {
+     "claudeAgent": {
+      "driver": "claudeAgent",
+      "enabled": true,
+      "config": {
+       "idleCompaction": "default"
+      }
+     }
+    }
+   },
+   "task": null,
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [
+    {
+     "ms": 480000,
+     "command": {
+      "type": "message.dispatch",
+      "commandId": "server:idle-compact:thread:idle:run:1",
+      "messageId": "idle-compact:thread:idle:run:1",
+      "threadId": "thread:idle",
+      "text": "/compact",
+      "attachments": [],
+      "createdBy": "agent",
+      "creationSource": "server",
+      "idleCompaction": "beforeCacheExpires",
+      "dispatchMode": {
+       "type": "start_immediately"
+      }
+     }
+    }
+   ],
+   "reads": [
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ],
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "name": "instance-disabled",
+   "settings": {
+    "idleCompaction": "beforeCacheExpires",
+    "providerInstances": {
+     "claudeAgent": {
+      "driver": "claudeAgent",
+      "enabled": false,
+      "config": {
+       "idleCompaction": "default"
+      }
+     }
+    }
+   },
+   "task": null,
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [],
+   "reads": []
+  },
+  {
+   "name": "project-disabled",
+   "settings": {
+    "idleCompaction": "beforeCacheExpires",
+    "projectSettingsOverrides": {
+     "project:idle": {
+      "providerInstances": {
+       "claudeAgent": {
+        "enabled": false
+       }
+      }
+     }
+    }
+   },
+   "task": null,
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [],
+   "reads": []
+  },
+  {
+   "name": "not-claude",
+   "settings": {
+    "idleCompaction": "beforeCacheExpires"
+   },
+   "task": null,
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [],
+   "reads": []
+  },
+  {
+   "name": "small-context",
+   "settings": {
+    "idleCompaction": "beforeCacheExpires"
+   },
+   "task": null,
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 150000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [],
+   "reads": [
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "name": "cache-expired",
+   "settings": {
+    "idleCompaction": "beforeCacheExpires"
+   },
+   "task": null,
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T11:59:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [],
+   "reads": [
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "name": "cache-unknown",
+   "settings": {
+    "idleCompaction": "beforeCacheExpires"
+   },
+   "task": null,
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [],
+   "reads": [
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "name": "capture-unsettled",
+   "settings": {
+    "idleCompaction": "beforeCacheExpires"
+   },
+   "task": null,
+   "capture": true,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [],
+   "reads": [
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ],
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "name": "no-checkpoint-settled",
+   "settings": {
+    "idleCompaction": "beforeCacheExpires"
+   },
+   "task": null,
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [
+    {
+     "ms": 480000,
+     "command": {
+      "type": "message.dispatch",
+      "commandId": "server:idle-compact:thread:idle:run:1",
+      "messageId": "idle-compact:thread:idle:run:1",
+      "threadId": "thread:idle",
+      "text": "/compact",
+      "attachments": [],
+      "createdBy": "agent",
+      "creationSource": "server",
+      "idleCompaction": "beforeCacheExpires",
+      "dispatchMode": {
+       "type": "start_immediately"
+      }
+     }
+    }
+   ],
+   "reads": [
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ],
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "name": "task-after-the-cache",
+   "settings": {
+    "idleCompaction": "onReturn"
+   },
+   "task": {
+    "id": "scheduled-task:1",
+    "enabled": true,
+    "threadId": "thread:idle",
+    "threadMode": "continue",
+    "nextRunAt": "2026-06-10T12:30:00.000Z"
+   },
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z",
+      "scheduledTaskId": "scheduled-task:1"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [
+    {
+     "ms": 0,
+     "command": {
+      "type": "message.dispatch",
+      "commandId": "server:idle-compact:thread:idle:run:1",
+      "messageId": "idle-compact:thread:idle:run:1",
+      "threadId": "thread:idle",
+      "text": "/compact",
+      "attachments": [],
+      "createdBy": "agent",
+      "creationSource": "server",
+      "idleCompaction": "beforeCacheExpires",
+      "dispatchMode": {
+       "type": "start_immediately"
+      }
+     }
+    }
+   ],
+   "reads": [
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "name": "task-before-the-cache-ends",
+   "settings": {
+    "idleCompaction": "onReturn"
+   },
+   "task": {
+    "id": "scheduled-task:1",
+    "enabled": true,
+    "threadId": "thread:idle",
+    "threadMode": "continue",
+    "nextRunAt": "2026-06-10T12:05:00.000Z"
+   },
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z",
+      "scheduledTaskId": "scheduled-task:1"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [],
+   "reads": [
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "name": "task-in-new-threads",
+   "settings": {
+    "idleCompaction": "onReturn"
+   },
+   "task": {
+    "id": "scheduled-task:1",
+    "enabled": true,
+    "threadId": "thread:idle",
+    "threadMode": "new-thread",
+    "nextRunAt": "2026-06-10T12:30:00.000Z"
+   },
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z",
+      "scheduledTaskId": "scheduled-task:1"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [],
+   "reads": []
+  },
+  {
+   "name": "task-turned-off",
+   "settings": {
+    "idleCompaction": "onReturn"
+   },
+   "task": {
+    "id": "scheduled-task:1",
+    "enabled": false,
+    "threadId": "thread:idle",
+    "threadMode": "continue",
+    "nextRunAt": "2026-06-10T12:30:00.000Z"
+   },
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z",
+      "scheduledTaskId": "scheduled-task:1"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [],
+   "reads": []
+  },
+  {
+   "name": "task-of-another-thread",
+   "settings": {
+    "idleCompaction": "onReturn"
+   },
+   "task": {
+    "id": "scheduled-task:1",
+    "enabled": true,
+    "threadId": "thread:other",
+    "threadMode": "continue",
+    "nextRunAt": "2026-06-10T12:30:00.000Z"
+   },
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z",
+      "scheduledTaskId": "scheduled-task:1"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [],
+   "reads": []
+  },
+  {
+   "name": "task-gone",
+   "settings": {
+    "idleCompaction": "onReturn"
+   },
+   "task": null,
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z",
+      "scheduledTaskId": "scheduled-task:1"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [],
+   "reads": []
+  },
+  {
+   "name": "task-off-mode",
+   "settings": {
+    "idleCompaction": "off"
+   },
+   "task": {
+    "id": "scheduled-task:1",
+    "enabled": true,
+    "threadId": "thread:idle",
+    "threadMode": "continue",
+    "nextRunAt": "2026-06-10T12:30:00.000Z"
+   },
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z",
+      "scheduledTaskId": "scheduled-task:1"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [],
+   "reads": []
+  },
+  {
+   "name": "task-before-mode",
+   "settings": {
+    "idleCompaction": "beforeCacheExpires"
+   },
+   "task": {
+    "id": "scheduled-task:1",
+    "enabled": true,
+    "threadId": "thread:idle",
+    "threadMode": "continue",
+    "nextRunAt": "2026-06-10T12:30:00.000Z"
+   },
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z",
+      "scheduledTaskId": "scheduled-task:1"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 7
+    },
+    {
+     "advance": 2
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [
+    {
+     "ms": 0,
+     "command": {
+      "type": "message.dispatch",
+      "commandId": "server:idle-compact:thread:idle:run:1",
+      "messageId": "idle-compact:thread:idle:run:1",
+      "threadId": "thread:idle",
+      "text": "/compact",
+      "attachments": [],
+      "createdBy": "agent",
+      "creationSource": "server",
+      "idleCompaction": "beforeCacheExpires",
+      "dispatchMode": {
+       "type": "start_immediately"
+      }
+     }
+    }
+   ],
+   "reads": [
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "name": "newer-run-meanwhile",
+   "settings": {
+    "idleCompaction": "beforeCacheExpires"
+   },
+   "task": null,
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 1
+    },
+    {
+     "records": {
+      "thread": {
+       "id": "thread:idle",
+       "projectId": "project:idle",
+       "title": "Idle thread",
+       "createdBy": "user",
+       "creationSource": "web",
+       "providerInstanceId": "claudeAgent",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5"
+       },
+       "runtimeMode": "full-access",
+       "interactionMode": "default",
+       "branch": null,
+       "worktreePath": null,
+       "activeProviderThreadId": "provider-thread:1",
+       "lineage": {
+        "rootThreadId": "thread:idle",
+        "parentThreadId": null,
+        "relationshipToParent": null
+       },
+       "forkedFrom": null,
+       "createdAt": "2026-06-10T11:59:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z",
+       "archivedAt": null,
+       "settledOverride": null,
+       "settledAt": null,
+       "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+       "deletedAt": null
+      },
+      "runs": [
+       {
+        "id": "run:1",
+        "threadId": "thread:idle",
+        "ordinal": 1,
+        "providerInstanceId": "claudeAgent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-opus-5-5"
+        },
+        "providerThreadId": "provider-thread:1",
+        "userMessageId": "message:1",
+        "rootNodeId": "node:1",
+        "activeAttemptId": null,
+        "status": "completed",
+        "requestedAt": "2026-06-10T11:59:00.000Z",
+        "startedAt": "2026-06-10T11:59:00.000Z",
+        "completedAt": "2026-06-10T12:00:00.000Z",
+        "checkpointId": "checkpoint:1",
+        "contextHandoffId": null
+       },
+       {
+        "id": "run:2",
+        "threadId": "thread:idle",
+        "ordinal": 2,
+        "providerInstanceId": "claudeAgent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-opus-5-5"
+        },
+        "providerThreadId": "provider-thread:1",
+        "userMessageId": "message:2",
+        "rootNodeId": "node:2",
+        "activeAttemptId": null,
+        "status": "completed",
+        "requestedAt": "2026-06-10T11:59:00.000Z",
+        "startedAt": "2026-06-10T11:59:00.000Z",
+        "completedAt": "2026-06-10T12:00:00.000Z",
+        "checkpointId": "checkpoint:1",
+        "contextHandoffId": null
+       }
+      ],
+      "messages": [
+       {
+        "id": "message:1",
+        "threadId": "thread:idle",
+        "runId": "run:1",
+        "nodeId": "node:1",
+        "role": "user",
+        "text": "Explain this code",
+        "attachments": [],
+        "streaming": false,
+        "createdBy": "user",
+        "creationSource": "web",
+        "createdAt": "2026-06-10T11:59:00.000Z",
+        "updatedAt": "2026-06-10T11:59:00.000Z"
+       },
+       {
+        "id": "message:2",
+        "threadId": "thread:idle",
+        "runId": "run:2",
+        "nodeId": "node:2",
+        "role": "user",
+        "text": "Explain this code",
+        "attachments": [],
+        "streaming": false,
+        "createdBy": "user",
+        "creationSource": "web",
+        "createdAt": "2026-06-10T11:59:00.000Z",
+        "updatedAt": "2026-06-10T11:59:00.000Z"
+       }
+      ],
+      "providerThreads": [
+       {
+        "id": "provider-thread:1",
+        "driver": "claudeAgent",
+        "providerInstanceId": "claudeAgent",
+        "providerSessionId": null,
+        "appThreadId": "thread:idle",
+        "ownerNodeId": "node:1",
+        "nativeThreadRef": null,
+        "nativeConversationHeadRef": null,
+        "status": "idle",
+        "firstRunOrdinal": 1,
+        "lastRunOrdinal": 1,
+        "handoffIds": [],
+        "forkedFrom": null,
+        "pendingBackgroundTasks": [],
+        "createdAt": "2026-06-10T11:59:00.000Z",
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      ],
+      "providerTurns": [
+       {
+        "id": "provider-turn:1",
+        "providerThreadId": "provider-thread:1",
+        "nodeId": "node:1",
+        "runAttemptId": null,
+        "nativeTurnRef": null,
+        "ordinal": 1,
+        "status": "completed",
+        "startedAt": "2026-06-10T11:59:00.000Z",
+        "completedAt": "2026-06-10T12:00:00.000Z",
+        "tokenUsage": {
+         "usedTokens": 250000,
+         "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+         "updatedAt": "2026-06-10T12:00:00.000Z"
+        }
+       },
+       {
+        "id": "provider-turn:2",
+        "providerThreadId": "provider-thread:1",
+        "nodeId": "node:2",
+        "runAttemptId": null,
+        "nativeTurnRef": null,
+        "ordinal": 2,
+        "status": "completed",
+        "startedAt": "2026-06-10T11:59:00.000Z",
+        "completedAt": "2026-06-10T12:00:00.000Z",
+        "tokenUsage": {
+         "usedTokens": 250000,
+         "promptCacheExpiresAt": "2026-06-10T12:20:00.000Z",
+         "updatedAt": "2026-06-10T12:01:00.000Z"
+        }
+       }
+      ],
+      "runtimeRequests": [],
+      "turnItems": [],
+      "contextTransfers": []
+     }
+    },
+    {
+     "advance": 9
+    },
+    {
+     "advance": 10
+    },
+    {
+     "advance": 30
+    }
+   ],
+   "sent": [
+    {
+     "ms": 1080000,
+     "command": {
+      "type": "message.dispatch",
+      "commandId": "server:idle-compact:thread:idle:run:2",
+      "messageId": "idle-compact:thread:idle:run:2",
+      "threadId": "thread:idle",
+      "text": "/compact",
+      "attachments": [],
+      "createdBy": "agent",
+      "creationSource": "server",
+      "idleCompaction": "beforeCacheExpires",
+      "dispatchMode": {
+       "type": "start_immediately"
+      }
+     }
+    }
+   ],
+   "reads": [
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ],
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ],
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:2"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ],
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:2"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "name": "earlier-run-reports-again",
+   "settings": {
+    "idleCompaction": "beforeCacheExpires"
+   },
+   "task": null,
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     },
+     {
+      "id": "run:2",
+      "threadId": "thread:idle",
+      "ordinal": 2,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:2",
+      "rootNodeId": "node:2",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z"
+     },
+     {
+      "id": "message:2",
+      "threadId": "thread:idle",
+      "runId": "run:2",
+      "nodeId": "node:2",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 2
+    },
+    {
+     "advance": 1
+    },
+    {
+     "complete": 1
+    },
+    {
+     "advance": 8
+    },
+    {
+     "advance": 30
+    }
+   ],
+   "sent": [
+    {
+     "ms": 480000,
+     "command": {
+      "type": "message.dispatch",
+      "commandId": "server:idle-compact:thread:idle:run:2",
+      "messageId": "idle-compact:thread:idle:run:2",
+      "threadId": "thread:idle",
+      "text": "/compact",
+      "attachments": [],
+      "createdBy": "agent",
+      "creationSource": "server",
+      "idleCompaction": "beforeCacheExpires",
+      "dispatchMode": {
+       "type": "start_immediately"
+      }
+     }
+    }
+   ],
+   "reads": [
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:2"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ],
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ],
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:2"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ],
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:2"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "name": "completes-twice",
+   "settings": {
+    "idleCompaction": "beforeCacheExpires"
+   },
+   "task": null,
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 3
+    },
+    {
+     "complete": 1
+    },
+    {
+     "advance": 10
+    },
+    {
+     "advance": 30
+    }
+   ],
+   "sent": [
+    {
+     "ms": 480000,
+     "command": {
+      "type": "message.dispatch",
+      "commandId": "server:idle-compact:thread:idle:run:1",
+      "messageId": "idle-compact:thread:idle:run:1",
+      "threadId": "thread:idle",
+      "text": "/compact",
+      "attachments": [],
+      "createdBy": "agent",
+      "creationSource": "server",
+      "idleCompaction": "beforeCacheExpires",
+      "dispatchMode": {
+       "type": "start_immediately"
+      }
+     }
+    }
+   ],
+   "reads": [
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ],
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ],
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "name": "waits-for-a-copy",
+   "settings": {
+    "idleCompaction": "beforeCacheExpires"
+   },
+   "task": null,
+   "capture": false,
+   "copy": true,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 8
+    },
+    {
+     "advance": 1
+    },
+    {
+     "copyReady": true
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [
+    {
+     "ms": 540000,
+     "command": {
+      "type": "message.dispatch",
+      "commandId": "server:idle-compact:thread:idle:run:1",
+      "messageId": "idle-compact:thread:idle:run:1",
+      "threadId": "thread:idle",
+      "text": "/compact",
+      "attachments": [],
+      "createdBy": "agent",
+      "creationSource": "server",
+      "idleCompaction": "beforeCacheExpires",
+      "dispatchMode": {
+       "type": "start_immediately"
+      }
+     }
+    }
+   ],
+   "reads": [
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ],
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ],
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "name": "copy-not-ready-when-the-cache-expires",
+   "settings": {
+    "idleCompaction": "beforeCacheExpires"
+   },
+   "task": null,
+   "capture": false,
+   "copy": true,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 8
+    },
+    {
+     "advance": 3
+    },
+    {
+     "copyReady": true
+    },
+    {
+     "advance": 60
+    }
+   ],
+   "sent": [],
+   "reads": [
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ],
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ],
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "name": "settled-while-waiting",
+   "settings": {
+    "idleCompaction": "beforeCacheExpires"
+   },
+   "task": null,
+   "capture": false,
+   "copy": false,
+   "records": {
+    "thread": {
+     "id": "thread:idle",
+     "projectId": "project:idle",
+     "title": "Idle thread",
+     "createdBy": "user",
+     "creationSource": "web",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:1",
+     "lineage": {
+      "rootThreadId": "thread:idle",
+      "parentThreadId": null,
+      "relationshipToParent": null
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-06-10T11:59:00.000Z",
+     "updatedAt": "2026-06-10T12:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:idle",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:1",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "2026-06-10T11:59:00.000Z",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "checkpointId": "checkpoint:1",
+      "contextHandoffId": null
+     }
+    ],
+    "messages": [
+     {
+      "id": "message:1",
+      "threadId": "thread:idle",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "role": "user",
+      "text": "Explain this code",
+      "attachments": [],
+      "streaming": false,
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T11:59:00.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:1",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": null,
+      "appThreadId": "thread:idle",
+      "ownerNodeId": "node:1",
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "createdAt": "2026-06-10T11:59:00.000Z",
+      "updatedAt": "2026-06-10T12:00:00.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:1",
+      "providerThreadId": "provider-thread:1",
+      "nodeId": "node:1",
+      "runAttemptId": null,
+      "nativeTurnRef": null,
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "2026-06-10T11:59:00.000Z",
+      "completedAt": "2026-06-10T12:00:00.000Z",
+      "tokenUsage": {
+       "usedTokens": 250000,
+       "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "turnItems": [],
+    "contextTransfers": []
+   },
+   "steps": [
+    {
+     "complete": 1
+    },
+    {
+     "advance": 1
+    },
+    {
+     "records": {
+      "thread": {
+       "id": "thread:idle",
+       "projectId": "project:idle",
+       "title": "Idle thread",
+       "createdBy": "user",
+       "creationSource": "web",
+       "providerInstanceId": "claudeAgent",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5"
+       },
+       "runtimeMode": "full-access",
+       "interactionMode": "default",
+       "branch": null,
+       "worktreePath": null,
+       "activeProviderThreadId": "provider-thread:1",
+       "lineage": {
+        "rootThreadId": "thread:idle",
+        "parentThreadId": null,
+        "relationshipToParent": null
+       },
+       "forkedFrom": null,
+       "createdAt": "2026-06-10T11:59:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z",
+       "archivedAt": null,
+       "settledOverride": "settled",
+       "settledAt": "2026-06-10T12:01:00.000Z",
+       "lastVisitedAt": "2026-06-10T12:00:00.000Z",
+       "deletedAt": null
+      },
+      "runs": [
+       {
+        "id": "run:1",
+        "threadId": "thread:idle",
+        "ordinal": 1,
+        "providerInstanceId": "claudeAgent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-opus-5-5"
+        },
+        "providerThreadId": "provider-thread:1",
+        "userMessageId": "message:1",
+        "rootNodeId": "node:1",
+        "activeAttemptId": null,
+        "status": "completed",
+        "requestedAt": "2026-06-10T11:59:00.000Z",
+        "startedAt": "2026-06-10T11:59:00.000Z",
+        "completedAt": "2026-06-10T12:00:00.000Z",
+        "checkpointId": "checkpoint:1",
+        "contextHandoffId": null
+       }
+      ],
+      "messages": [
+       {
+        "id": "message:1",
+        "threadId": "thread:idle",
+        "runId": "run:1",
+        "nodeId": "node:1",
+        "role": "user",
+        "text": "Explain this code",
+        "attachments": [],
+        "streaming": false,
+        "createdBy": "user",
+        "creationSource": "web",
+        "createdAt": "2026-06-10T11:59:00.000Z",
+        "updatedAt": "2026-06-10T11:59:00.000Z"
+       }
+      ],
+      "providerThreads": [
+       {
+        "id": "provider-thread:1",
+        "driver": "claudeAgent",
+        "providerInstanceId": "claudeAgent",
+        "providerSessionId": null,
+        "appThreadId": "thread:idle",
+        "ownerNodeId": "node:1",
+        "nativeThreadRef": null,
+        "nativeConversationHeadRef": null,
+        "status": "idle",
+        "firstRunOrdinal": 1,
+        "lastRunOrdinal": 1,
+        "handoffIds": [],
+        "forkedFrom": null,
+        "pendingBackgroundTasks": [],
+        "createdAt": "2026-06-10T11:59:00.000Z",
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      ],
+      "providerTurns": [
+       {
+        "id": "provider-turn:1",
+        "providerThreadId": "provider-thread:1",
+        "nodeId": "node:1",
+        "runAttemptId": null,
+        "nativeTurnRef": null,
+        "ordinal": 1,
+        "status": "completed",
+        "startedAt": "2026-06-10T11:59:00.000Z",
+        "completedAt": "2026-06-10T12:00:00.000Z",
+        "tokenUsage": {
+         "usedTokens": 250000,
+         "promptCacheExpiresAt": "2026-06-10T12:10:00.000Z",
+         "updatedAt": "2026-06-10T12:00:00.000Z"
+        }
+       }
+      ],
+      "runtimeRequests": [],
+      "turnItems": [],
+      "contextTransfers": []
+     }
+    },
+    {
+     "advance": 30
+    }
+   ],
+   "sent": [],
+   "reads": [
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ],
+    [
+     [
+      "runs",
+      "messages",
+      "providerThreads",
+      "providerTurns",
+      "runtimeRequests",
+      "turnItems",
+      "contextTransfers"
+     ],
+     {
+      "messageRunIds": [
+       "run:1"
+      ],
+      "turnItemStatuses": [
+       "pending",
+       "running",
+       "waiting"
+      ],
+      "runStatuses": [
+       "preparing",
+       "starting",
+       "running",
+       "rolled_back"
+      ],
+      "includeLatestRun": true,
+      "providerThreadIds": [
+       "provider-thread:1"
+      ],
+      "providerTurnThreadIds": [
+       "provider-thread:1"
+      ],
+      "latestProviderTurnUsageOnly": true,
+      "runtimeRequestStatuses": [
+       "pending"
+      ],
+      "contextTransferStatuses": [
+       "pending"
+      ]
+     }
+    ]
+   ]
+  }
+ ]
+}

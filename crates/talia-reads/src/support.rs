@@ -45,10 +45,11 @@ pub(crate) fn check(filter: &RecordFilter) -> Result<(), ReadError> {
         delegated_deliveries_only: _,
         subagent_child_thread_ids: _,
         subagent_remote_result: _,
+        latest_provider_turn_usage_only: _,
+        recent_message_limit: _,
         // Not built.
         provider_threads_with_pending_background_tasks_only,
         provider_turn_attempt_id,
-        recent_message_limit,
         monitor_notifications_only,
         delegated_task_messages_only,
         mailbox_delivery,
@@ -57,7 +58,6 @@ pub(crate) fn check(filter: &RecordFilter) -> Result<(), ReadError> {
         scheduled_run_message_id,
         latest_run_limit,
         running_provider_turns_only,
-        latest_provider_turn_usage_only,
     } = filter;
     let refused = [
         (
@@ -68,7 +68,6 @@ pub(crate) fn check(filter: &RecordFilter) -> Result<(), ReadError> {
             provider_turn_attempt_id.is_some(),
             "filter providerTurnAttemptId",
         ),
-        (recent_message_limit.is_some(), "filter recentMessageLimit"),
         (
             *monitor_notifications_only,
             "filter monitorNotificationsOnly",
@@ -94,10 +93,6 @@ pub(crate) fn check(filter: &RecordFilter) -> Result<(), ReadError> {
         (
             *running_provider_turns_only,
             "filter runningProviderTurnsOnly",
-        ),
-        (
-            *latest_provider_turn_usage_only,
-            "filter latestProviderTurnUsageOnly",
         ),
     ];
     match refused.iter().find(|(used, _)| *used) {

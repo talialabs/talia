@@ -1,0 +1,6201 @@
+{
+ "capabilities": [
+  {
+   "input": {},
+   "output": {
+    "optionDescriptors": [
+     {
+      "id": "reasoningEffort",
+      "label": "Reasoning",
+      "type": "select",
+      "currentValue": "high",
+      "options": [
+       {
+        "id": "low",
+        "label": "Low"
+       },
+       {
+        "id": "medium",
+        "label": "Medium"
+       },
+       {
+        "id": "high",
+        "label": "High",
+        "isDefault": true
+       },
+       {
+        "id": "xhigh",
+        "label": "Extra High"
+       },
+       {
+        "id": "max",
+        "label": "Max"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "input": {
+    "variants": [
+     "low",
+     "medium",
+     "high"
+    ],
+    "defaultReasoningEffort": "medium"
+   },
+   "output": {
+    "optionDescriptors": [
+     {
+      "id": "reasoningEffort",
+      "label": "Reasoning",
+      "type": "select",
+      "currentValue": "medium",
+      "options": [
+       {
+        "id": "low",
+        "label": "Low"
+       },
+       {
+        "id": "medium",
+        "label": "Medium",
+        "isDefault": true
+       },
+       {
+        "id": "high",
+        "label": "High"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "input": {
+    "variants": [
+     "none",
+     "minimal",
+     "xhigh",
+     "max",
+     "ultra"
+    ],
+    "defaultReasoningEffort": "absent"
+   },
+   "output": {
+    "optionDescriptors": [
+     {
+      "id": "reasoningEffort",
+      "label": "Reasoning",
+      "type": "select",
+      "currentValue": "none",
+      "options": [
+       {
+        "id": "none",
+        "label": "None",
+        "isDefault": true
+       },
+       {
+        "id": "minimal",
+        "label": "Minimal"
+       },
+       {
+        "id": "xhigh",
+        "label": "Extra High"
+       },
+       {
+        "id": "max",
+        "label": "Max"
+       },
+       {
+        "id": "ultra",
+        "label": "Ultra"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "input": {
+    "variants": [
+     "turbo"
+    ]
+   },
+   "output": {
+    "optionDescriptors": []
+   }
+  },
+  {
+   "input": {
+    "variants": []
+   },
+   "output": {
+    "optionDescriptors": []
+   }
+  },
+  {
+   "input": {
+    "variants": "unknown",
+    "defaultReasoningEffort": "low"
+   },
+   "output": {
+    "optionDescriptors": [
+     {
+      "id": "reasoningEffort",
+      "label": "Reasoning",
+      "type": "select",
+      "currentValue": "high",
+      "options": [
+       {
+        "id": "low",
+        "label": "Low"
+       },
+       {
+        "id": "medium",
+        "label": "Medium"
+       },
+       {
+        "id": "high",
+        "label": "High",
+        "isDefault": true
+       },
+       {
+        "id": "xhigh",
+        "label": "Extra High"
+       },
+       {
+        "id": "max",
+        "label": "Max"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "input": {
+    "variants": [
+     "low",
+     "high"
+    ],
+    "reasoningEffortVariants": [
+     {
+      "tier": "high",
+      "description": "Longest"
+     },
+     {
+      "tier": "low",
+      "description": ""
+     }
+    ]
+   },
+   "output": {
+    "optionDescriptors": [
+     {
+      "id": "reasoningEffort",
+      "label": "Reasoning",
+      "type": "select",
+      "currentValue": "low",
+      "options": [
+       {
+        "id": "low",
+        "label": "Low",
+        "isDefault": true
+       },
+       {
+        "id": "high",
+        "label": "High",
+        "description": "Longest"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "effort": [
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "high",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low"
+        },
+        {
+         "id": "medium",
+         "label": "Medium"
+        },
+        {
+         "id": "high",
+         "label": "High",
+         "isDefault": true
+        },
+        {
+         "id": "xhigh",
+         "label": "Extra High"
+        },
+        {
+         "id": "max",
+         "label": "Max"
+        }
+       ]
+      }
+     ]
+    },
+    null
+   ],
+   "output": "high"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "high",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low"
+        },
+        {
+         "id": "medium",
+         "label": "Medium"
+        },
+        {
+         "id": "high",
+         "label": "High",
+         "isDefault": true
+        },
+        {
+         "id": "xhigh",
+         "label": "Extra High"
+        },
+        {
+         "id": "max",
+         "label": "Max"
+        }
+       ]
+      }
+     ]
+    },
+    "low"
+   ],
+   "output": "low"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "high",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low"
+        },
+        {
+         "id": "medium",
+         "label": "Medium"
+        },
+        {
+         "id": "high",
+         "label": "High",
+         "isDefault": true
+        },
+        {
+         "id": "xhigh",
+         "label": "Extra High"
+        },
+        {
+         "id": "max",
+         "label": "Max"
+        }
+       ]
+      }
+     ]
+    },
+    "high"
+   ],
+   "output": "high"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "high",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low"
+        },
+        {
+         "id": "medium",
+         "label": "Medium"
+        },
+        {
+         "id": "high",
+         "label": "High",
+         "isDefault": true
+        },
+        {
+         "id": "xhigh",
+         "label": "Extra High"
+        },
+        {
+         "id": "max",
+         "label": "Max"
+        }
+       ]
+      }
+     ]
+    },
+    " high "
+   ],
+   "output": "high"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "high",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low"
+        },
+        {
+         "id": "medium",
+         "label": "Medium"
+        },
+        {
+         "id": "high",
+         "label": "High",
+         "isDefault": true
+        },
+        {
+         "id": "xhigh",
+         "label": "Extra High"
+        },
+        {
+         "id": "max",
+         "label": "Max"
+        }
+       ]
+      }
+     ]
+    },
+    "ultra"
+   ],
+   "output": "high"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "high",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low"
+        },
+        {
+         "id": "medium",
+         "label": "Medium"
+        },
+        {
+         "id": "high",
+         "label": "High",
+         "isDefault": true
+        },
+        {
+         "id": "xhigh",
+         "label": "Extra High"
+        },
+        {
+         "id": "max",
+         "label": "Max"
+        }
+       ]
+      }
+     ]
+    },
+    "nothing"
+   ],
+   "output": "high"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "high",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low"
+        },
+        {
+         "id": "medium",
+         "label": "Medium"
+        },
+        {
+         "id": "high",
+         "label": "High",
+         "isDefault": true
+        },
+        {
+         "id": "xhigh",
+         "label": "Extra High"
+        },
+        {
+         "id": "max",
+         "label": "Max"
+        }
+       ]
+      }
+     ]
+    },
+    ""
+   ],
+   "output": "high"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "medium",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low"
+        },
+        {
+         "id": "medium",
+         "label": "Medium",
+         "isDefault": true
+        },
+        {
+         "id": "high",
+         "label": "High"
+        }
+       ]
+      }
+     ]
+    },
+    null
+   ],
+   "output": "medium"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "medium",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low"
+        },
+        {
+         "id": "medium",
+         "label": "Medium",
+         "isDefault": true
+        },
+        {
+         "id": "high",
+         "label": "High"
+        }
+       ]
+      }
+     ]
+    },
+    "low"
+   ],
+   "output": "low"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "medium",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low"
+        },
+        {
+         "id": "medium",
+         "label": "Medium",
+         "isDefault": true
+        },
+        {
+         "id": "high",
+         "label": "High"
+        }
+       ]
+      }
+     ]
+    },
+    "high"
+   ],
+   "output": "high"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "medium",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low"
+        },
+        {
+         "id": "medium",
+         "label": "Medium",
+         "isDefault": true
+        },
+        {
+         "id": "high",
+         "label": "High"
+        }
+       ]
+      }
+     ]
+    },
+    " high "
+   ],
+   "output": "high"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "medium",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low"
+        },
+        {
+         "id": "medium",
+         "label": "Medium",
+         "isDefault": true
+        },
+        {
+         "id": "high",
+         "label": "High"
+        }
+       ]
+      }
+     ]
+    },
+    "ultra"
+   ],
+   "output": "medium"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "medium",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low"
+        },
+        {
+         "id": "medium",
+         "label": "Medium",
+         "isDefault": true
+        },
+        {
+         "id": "high",
+         "label": "High"
+        }
+       ]
+      }
+     ]
+    },
+    "nothing"
+   ],
+   "output": "medium"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "medium",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low"
+        },
+        {
+         "id": "medium",
+         "label": "Medium",
+         "isDefault": true
+        },
+        {
+         "id": "high",
+         "label": "High"
+        }
+       ]
+      }
+     ]
+    },
+    ""
+   ],
+   "output": "medium"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "none",
+       "options": [
+        {
+         "id": "none",
+         "label": "None",
+         "isDefault": true
+        },
+        {
+         "id": "minimal",
+         "label": "Minimal"
+        },
+        {
+         "id": "xhigh",
+         "label": "Extra High"
+        },
+        {
+         "id": "max",
+         "label": "Max"
+        },
+        {
+         "id": "ultra",
+         "label": "Ultra"
+        }
+       ]
+      }
+     ]
+    },
+    null
+   ],
+   "output": "none"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "none",
+       "options": [
+        {
+         "id": "none",
+         "label": "None",
+         "isDefault": true
+        },
+        {
+         "id": "minimal",
+         "label": "Minimal"
+        },
+        {
+         "id": "xhigh",
+         "label": "Extra High"
+        },
+        {
+         "id": "max",
+         "label": "Max"
+        },
+        {
+         "id": "ultra",
+         "label": "Ultra"
+        }
+       ]
+      }
+     ]
+    },
+    "low"
+   ],
+   "output": "none"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "none",
+       "options": [
+        {
+         "id": "none",
+         "label": "None",
+         "isDefault": true
+        },
+        {
+         "id": "minimal",
+         "label": "Minimal"
+        },
+        {
+         "id": "xhigh",
+         "label": "Extra High"
+        },
+        {
+         "id": "max",
+         "label": "Max"
+        },
+        {
+         "id": "ultra",
+         "label": "Ultra"
+        }
+       ]
+      }
+     ]
+    },
+    "high"
+   ],
+   "output": "none"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "none",
+       "options": [
+        {
+         "id": "none",
+         "label": "None",
+         "isDefault": true
+        },
+        {
+         "id": "minimal",
+         "label": "Minimal"
+        },
+        {
+         "id": "xhigh",
+         "label": "Extra High"
+        },
+        {
+         "id": "max",
+         "label": "Max"
+        },
+        {
+         "id": "ultra",
+         "label": "Ultra"
+        }
+       ]
+      }
+     ]
+    },
+    " high "
+   ],
+   "output": "none"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "none",
+       "options": [
+        {
+         "id": "none",
+         "label": "None",
+         "isDefault": true
+        },
+        {
+         "id": "minimal",
+         "label": "Minimal"
+        },
+        {
+         "id": "xhigh",
+         "label": "Extra High"
+        },
+        {
+         "id": "max",
+         "label": "Max"
+        },
+        {
+         "id": "ultra",
+         "label": "Ultra"
+        }
+       ]
+      }
+     ]
+    },
+    "ultra"
+   ],
+   "output": "ultra"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "none",
+       "options": [
+        {
+         "id": "none",
+         "label": "None",
+         "isDefault": true
+        },
+        {
+         "id": "minimal",
+         "label": "Minimal"
+        },
+        {
+         "id": "xhigh",
+         "label": "Extra High"
+        },
+        {
+         "id": "max",
+         "label": "Max"
+        },
+        {
+         "id": "ultra",
+         "label": "Ultra"
+        }
+       ]
+      }
+     ]
+    },
+    "nothing"
+   ],
+   "output": "none"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "none",
+       "options": [
+        {
+         "id": "none",
+         "label": "None",
+         "isDefault": true
+        },
+        {
+         "id": "minimal",
+         "label": "Minimal"
+        },
+        {
+         "id": "xhigh",
+         "label": "Extra High"
+        },
+        {
+         "id": "max",
+         "label": "Max"
+        },
+        {
+         "id": "ultra",
+         "label": "Ultra"
+        }
+       ]
+      }
+     ]
+    },
+    ""
+   ],
+   "output": "none"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": []
+    },
+    null
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": []
+    },
+    "low"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": []
+    },
+    "high"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": []
+    },
+    " high "
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": []
+    },
+    "ultra"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": []
+    },
+    "nothing"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": []
+    },
+    ""
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": []
+    },
+    null
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": []
+    },
+    "low"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": []
+    },
+    "high"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": []
+    },
+    " high "
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": []
+    },
+    "ultra"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": []
+    },
+    "nothing"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": []
+    },
+    ""
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "high",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low"
+        },
+        {
+         "id": "medium",
+         "label": "Medium"
+        },
+        {
+         "id": "high",
+         "label": "High",
+         "isDefault": true
+        },
+        {
+         "id": "xhigh",
+         "label": "Extra High"
+        },
+        {
+         "id": "max",
+         "label": "Max"
+        }
+       ]
+      }
+     ]
+    },
+    null
+   ],
+   "output": "high"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "high",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low"
+        },
+        {
+         "id": "medium",
+         "label": "Medium"
+        },
+        {
+         "id": "high",
+         "label": "High",
+         "isDefault": true
+        },
+        {
+         "id": "xhigh",
+         "label": "Extra High"
+        },
+        {
+         "id": "max",
+         "label": "Max"
+        }
+       ]
+      }
+     ]
+    },
+    "low"
+   ],
+   "output": "low"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "high",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low"
+        },
+        {
+         "id": "medium",
+         "label": "Medium"
+        },
+        {
+         "id": "high",
+         "label": "High",
+         "isDefault": true
+        },
+        {
+         "id": "xhigh",
+         "label": "Extra High"
+        },
+        {
+         "id": "max",
+         "label": "Max"
+        }
+       ]
+      }
+     ]
+    },
+    "high"
+   ],
+   "output": "high"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "high",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low"
+        },
+        {
+         "id": "medium",
+         "label": "Medium"
+        },
+        {
+         "id": "high",
+         "label": "High",
+         "isDefault": true
+        },
+        {
+         "id": "xhigh",
+         "label": "Extra High"
+        },
+        {
+         "id": "max",
+         "label": "Max"
+        }
+       ]
+      }
+     ]
+    },
+    " high "
+   ],
+   "output": "high"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "high",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low"
+        },
+        {
+         "id": "medium",
+         "label": "Medium"
+        },
+        {
+         "id": "high",
+         "label": "High",
+         "isDefault": true
+        },
+        {
+         "id": "xhigh",
+         "label": "Extra High"
+        },
+        {
+         "id": "max",
+         "label": "Max"
+        }
+       ]
+      }
+     ]
+    },
+    "ultra"
+   ],
+   "output": "high"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "high",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low"
+        },
+        {
+         "id": "medium",
+         "label": "Medium"
+        },
+        {
+         "id": "high",
+         "label": "High",
+         "isDefault": true
+        },
+        {
+         "id": "xhigh",
+         "label": "Extra High"
+        },
+        {
+         "id": "max",
+         "label": "Max"
+        }
+       ]
+      }
+     ]
+    },
+    "nothing"
+   ],
+   "output": "high"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "high",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low"
+        },
+        {
+         "id": "medium",
+         "label": "Medium"
+        },
+        {
+         "id": "high",
+         "label": "High",
+         "isDefault": true
+        },
+        {
+         "id": "xhigh",
+         "label": "Extra High"
+        },
+        {
+         "id": "max",
+         "label": "Max"
+        }
+       ]
+      }
+     ]
+    },
+    ""
+   ],
+   "output": "high"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "low",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low",
+         "isDefault": true
+        },
+        {
+         "id": "high",
+         "label": "High",
+         "description": "Longest"
+        }
+       ]
+      }
+     ]
+    },
+    null
+   ],
+   "output": "low"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "low",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low",
+         "isDefault": true
+        },
+        {
+         "id": "high",
+         "label": "High",
+         "description": "Longest"
+        }
+       ]
+      }
+     ]
+    },
+    "low"
+   ],
+   "output": "low"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "low",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low",
+         "isDefault": true
+        },
+        {
+         "id": "high",
+         "label": "High",
+         "description": "Longest"
+        }
+       ]
+      }
+     ]
+    },
+    "high"
+   ],
+   "output": "high"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "low",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low",
+         "isDefault": true
+        },
+        {
+         "id": "high",
+         "label": "High",
+         "description": "Longest"
+        }
+       ]
+      }
+     ]
+    },
+    " high "
+   ],
+   "output": "high"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "low",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low",
+         "isDefault": true
+        },
+        {
+         "id": "high",
+         "label": "High",
+         "description": "Longest"
+        }
+       ]
+      }
+     ]
+    },
+    "ultra"
+   ],
+   "output": "low"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "low",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low",
+         "isDefault": true
+        },
+        {
+         "id": "high",
+         "label": "High",
+         "description": "Longest"
+        }
+       ]
+      }
+     ]
+    },
+    "nothing"
+   ],
+   "output": "low"
+  },
+  {
+   "input": [
+    {
+     "optionDescriptors": [
+      {
+       "id": "reasoningEffort",
+       "label": "Reasoning",
+       "type": "select",
+       "currentValue": "low",
+       "options": [
+        {
+         "id": "low",
+         "label": "Low",
+         "isDefault": true
+        },
+        {
+         "id": "high",
+         "label": "High",
+         "description": "Longest"
+        }
+       ]
+      }
+     ]
+    },
+    ""
+   ],
+   "output": "low"
+  }
+ ],
+ "tools": [
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "compaction",
+    "revision": 1,
+    "status": "inProgress"
+   },
+   "output": {
+    "status": "running",
+    "command": false,
+    "presentation": {
+     "status": "running",
+     "title": "compaction",
+     "type": "dynamic_tool",
+     "toolName": "compaction",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "inProgress"
+   },
+   "output": {
+    "status": "running",
+    "command": false,
+    "presentation": {
+     "status": "running",
+     "title": "toolCall",
+     "type": "dynamic_tool",
+     "toolName": "toolCall",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "compaction",
+    "revision": 1,
+    "status": "inProgress",
+    "outcome": ""
+   },
+   "output": {
+    "status": "running",
+    "command": false,
+    "presentation": {
+     "status": "running",
+     "title": "compaction",
+     "type": "dynamic_tool",
+     "toolName": "compaction",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "inProgress",
+    "outcome": ""
+   },
+   "output": {
+    "status": "running",
+    "command": false,
+    "presentation": {
+     "status": "running",
+     "title": "toolCall",
+     "type": "dynamic_tool",
+     "toolName": "toolCall",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "compaction",
+    "revision": 1,
+    "status": "inProgress",
+    "outcome": "compacted"
+   },
+   "output": {
+    "status": "running",
+    "command": false,
+    "presentation": {
+     "status": "running",
+     "title": "compaction",
+     "type": "dynamic_tool",
+     "toolName": "compaction",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "inProgress",
+    "outcome": "compacted"
+   },
+   "output": {
+    "status": "running",
+    "command": false,
+    "presentation": {
+     "status": "running",
+     "title": "toolCall",
+     "type": "dynamic_tool",
+     "toolName": "toolCall",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "compaction",
+    "revision": 1,
+    "status": "inProgress",
+    "outcome": "failed"
+   },
+   "output": {
+    "status": "running",
+    "command": false,
+    "presentation": {
+     "status": "running",
+     "title": "compaction",
+     "type": "dynamic_tool",
+     "toolName": "compaction",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "inProgress",
+    "outcome": "failed"
+   },
+   "output": {
+    "status": "running",
+    "command": false,
+    "presentation": {
+     "status": "running",
+     "title": "toolCall",
+     "type": "dynamic_tool",
+     "toolName": "toolCall",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "compaction",
+    "revision": 1,
+    "status": "completed"
+   },
+   "output": {
+    "status": "completed",
+    "command": false,
+    "presentation": {
+     "status": "completed",
+     "title": "compaction",
+     "type": "dynamic_tool",
+     "toolName": "compaction",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "completed"
+   },
+   "output": {
+    "status": "completed",
+    "command": false,
+    "presentation": {
+     "status": "completed",
+     "title": "toolCall",
+     "type": "dynamic_tool",
+     "toolName": "toolCall",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "compaction",
+    "revision": 1,
+    "status": "completed",
+    "outcome": ""
+   },
+   "output": {
+    "status": "completed",
+    "command": false,
+    "presentation": {
+     "status": "completed",
+     "title": "compaction",
+     "type": "dynamic_tool",
+     "toolName": "compaction",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "completed",
+    "outcome": ""
+   },
+   "output": {
+    "status": "completed",
+    "command": false,
+    "presentation": {
+     "status": "completed",
+     "title": "toolCall",
+     "type": "dynamic_tool",
+     "toolName": "toolCall",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "compaction",
+    "revision": 1,
+    "status": "completed",
+    "outcome": "compacted"
+   },
+   "output": {
+    "status": "completed",
+    "command": false,
+    "presentation": {
+     "status": "completed",
+     "title": "compaction",
+     "type": "dynamic_tool",
+     "toolName": "compaction",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "completed",
+    "outcome": "compacted"
+   },
+   "output": {
+    "status": "completed",
+    "command": false,
+    "presentation": {
+     "status": "completed",
+     "title": "toolCall",
+     "type": "dynamic_tool",
+     "toolName": "toolCall",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "compaction",
+    "revision": 1,
+    "status": "completed",
+    "outcome": "failed"
+   },
+   "output": {
+    "status": "failed",
+    "command": false,
+    "presentation": {
+     "status": "failed",
+     "title": "compaction: Muse reported completed.",
+     "type": "dynamic_tool",
+     "toolName": "compaction",
+     "input": "",
+     "output": "Muse reported completed."
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "completed",
+    "outcome": "failed"
+   },
+   "output": {
+    "status": "completed",
+    "command": false,
+    "presentation": {
+     "status": "completed",
+     "title": "toolCall",
+     "type": "dynamic_tool",
+     "toolName": "toolCall",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "compaction",
+    "revision": 1,
+    "status": "failed"
+   },
+   "output": {
+    "status": "failed",
+    "command": false,
+    "presentation": {
+     "status": "failed",
+     "title": "compaction: Muse reported failed.",
+     "type": "dynamic_tool",
+     "toolName": "compaction",
+     "input": "",
+     "output": "Muse reported failed."
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "failed"
+   },
+   "output": {
+    "status": "failed",
+    "command": false,
+    "presentation": {
+     "status": "failed",
+     "title": "toolCall: Muse reported failed.",
+     "type": "dynamic_tool",
+     "toolName": "toolCall",
+     "input": "",
+     "output": "Muse reported failed."
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "compaction",
+    "revision": 1,
+    "status": "failed",
+    "outcome": ""
+   },
+   "output": {
+    "status": "failed",
+    "command": false,
+    "presentation": {
+     "status": "failed",
+     "title": "compaction: Muse reported failed.",
+     "type": "dynamic_tool",
+     "toolName": "compaction",
+     "input": "",
+     "output": "Muse reported failed."
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "failed",
+    "outcome": ""
+   },
+   "output": {
+    "status": "failed",
+    "command": false,
+    "presentation": {
+     "status": "failed",
+     "title": "toolCall: Muse reported failed.",
+     "type": "dynamic_tool",
+     "toolName": "toolCall",
+     "input": "",
+     "output": "Muse reported failed."
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "compaction",
+    "revision": 1,
+    "status": "failed",
+    "outcome": "compacted"
+   },
+   "output": {
+    "status": "failed",
+    "command": false,
+    "presentation": {
+     "status": "failed",
+     "title": "compaction: Muse reported failed.",
+     "type": "dynamic_tool",
+     "toolName": "compaction",
+     "input": "",
+     "output": "Muse reported failed."
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "failed",
+    "outcome": "compacted"
+   },
+   "output": {
+    "status": "failed",
+    "command": false,
+    "presentation": {
+     "status": "failed",
+     "title": "toolCall: Muse reported failed.",
+     "type": "dynamic_tool",
+     "toolName": "toolCall",
+     "input": "",
+     "output": "Muse reported failed."
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "compaction",
+    "revision": 1,
+    "status": "failed",
+    "outcome": "failed"
+   },
+   "output": {
+    "status": "failed",
+    "command": false,
+    "presentation": {
+     "status": "failed",
+     "title": "compaction: Muse reported failed.",
+     "type": "dynamic_tool",
+     "toolName": "compaction",
+     "input": "",
+     "output": "Muse reported failed."
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "failed",
+    "outcome": "failed"
+   },
+   "output": {
+    "status": "failed",
+    "command": false,
+    "presentation": {
+     "status": "failed",
+     "title": "toolCall: Muse reported failed.",
+     "type": "dynamic_tool",
+     "toolName": "toolCall",
+     "input": "",
+     "output": "Muse reported failed."
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "compaction",
+    "revision": 1,
+    "status": "cancelled"
+   },
+   "output": {
+    "status": "cancelled",
+    "command": false,
+    "presentation": {
+     "status": "cancelled",
+     "title": "compaction",
+     "type": "dynamic_tool",
+     "toolName": "compaction",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "cancelled"
+   },
+   "output": {
+    "status": "cancelled",
+    "command": false,
+    "presentation": {
+     "status": "cancelled",
+     "title": "toolCall",
+     "type": "dynamic_tool",
+     "toolName": "toolCall",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "compaction",
+    "revision": 1,
+    "status": "cancelled",
+    "outcome": ""
+   },
+   "output": {
+    "status": "cancelled",
+    "command": false,
+    "presentation": {
+     "status": "cancelled",
+     "title": "compaction",
+     "type": "dynamic_tool",
+     "toolName": "compaction",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "cancelled",
+    "outcome": ""
+   },
+   "output": {
+    "status": "cancelled",
+    "command": false,
+    "presentation": {
+     "status": "cancelled",
+     "title": "toolCall",
+     "type": "dynamic_tool",
+     "toolName": "toolCall",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "compaction",
+    "revision": 1,
+    "status": "cancelled",
+    "outcome": "compacted"
+   },
+   "output": {
+    "status": "cancelled",
+    "command": false,
+    "presentation": {
+     "status": "cancelled",
+     "title": "compaction",
+     "type": "dynamic_tool",
+     "toolName": "compaction",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "cancelled",
+    "outcome": "compacted"
+   },
+   "output": {
+    "status": "cancelled",
+    "command": false,
+    "presentation": {
+     "status": "cancelled",
+     "title": "toolCall",
+     "type": "dynamic_tool",
+     "toolName": "toolCall",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "compaction",
+    "revision": 1,
+    "status": "cancelled",
+    "outcome": "failed"
+   },
+   "output": {
+    "status": "cancelled",
+    "command": false,
+    "presentation": {
+     "status": "cancelled",
+     "title": "compaction",
+     "type": "dynamic_tool",
+     "toolName": "compaction",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "cancelled",
+    "outcome": "failed"
+   },
+   "output": {
+    "status": "cancelled",
+    "command": false,
+    "presentation": {
+     "status": "cancelled",
+     "title": "toolCall",
+     "type": "dynamic_tool",
+     "toolName": "toolCall",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "compaction",
+    "revision": 1,
+    "status": "odd"
+   },
+   "output": {
+    "status": "failed",
+    "command": false,
+    "presentation": {
+     "status": "failed",
+     "title": "compaction: Muse reported odd.",
+     "type": "dynamic_tool",
+     "toolName": "compaction",
+     "input": "",
+     "output": "Muse reported odd."
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "odd"
+   },
+   "output": {
+    "status": "failed",
+    "command": false,
+    "presentation": {
+     "status": "failed",
+     "title": "toolCall: Muse reported odd.",
+     "type": "dynamic_tool",
+     "toolName": "toolCall",
+     "input": "",
+     "output": "Muse reported odd."
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "compaction",
+    "revision": 1,
+    "status": "odd",
+    "outcome": ""
+   },
+   "output": {
+    "status": "failed",
+    "command": false,
+    "presentation": {
+     "status": "failed",
+     "title": "compaction: Muse reported odd.",
+     "type": "dynamic_tool",
+     "toolName": "compaction",
+     "input": "",
+     "output": "Muse reported odd."
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "odd",
+    "outcome": ""
+   },
+   "output": {
+    "status": "failed",
+    "command": false,
+    "presentation": {
+     "status": "failed",
+     "title": "toolCall: Muse reported odd.",
+     "type": "dynamic_tool",
+     "toolName": "toolCall",
+     "input": "",
+     "output": "Muse reported odd."
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "compaction",
+    "revision": 1,
+    "status": "odd",
+    "outcome": "compacted"
+   },
+   "output": {
+    "status": "failed",
+    "command": false,
+    "presentation": {
+     "status": "failed",
+     "title": "compaction: Muse reported odd.",
+     "type": "dynamic_tool",
+     "toolName": "compaction",
+     "input": "",
+     "output": "Muse reported odd."
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "odd",
+    "outcome": "compacted"
+   },
+   "output": {
+    "status": "failed",
+    "command": false,
+    "presentation": {
+     "status": "failed",
+     "title": "toolCall: Muse reported odd.",
+     "type": "dynamic_tool",
+     "toolName": "toolCall",
+     "input": "",
+     "output": "Muse reported odd."
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "compaction",
+    "revision": 1,
+    "status": "odd",
+    "outcome": "failed"
+   },
+   "output": {
+    "status": "failed",
+    "command": false,
+    "presentation": {
+     "status": "failed",
+     "title": "compaction: Muse reported odd.",
+     "type": "dynamic_tool",
+     "toolName": "compaction",
+     "input": "",
+     "output": "Muse reported odd."
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "odd",
+    "outcome": "failed"
+   },
+   "output": {
+    "status": "failed",
+    "command": false,
+    "presentation": {
+     "status": "failed",
+     "title": "toolCall: Muse reported odd.",
+     "type": "dynamic_tool",
+     "toolName": "toolCall",
+     "input": "",
+     "output": "Muse reported odd."
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "completed",
+    "tool": "shell",
+    "args": "{\"command\":\"ls\",\"description\":\" list \"}",
+    "visibleOutput": "a\nb",
+    "exitCode": 0
+   },
+   "output": {
+    "status": "completed",
+    "command": true,
+    "presentation": {
+     "status": "completed",
+     "title": "shell",
+     "type": "command_execution",
+     "description": " list ",
+     "input": "ls",
+     "output": "a\nb",
+     "exitCode": 0
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "completed",
+    "tool": "Bash",
+    "args": "{\"cmd\":\"ls\",\"description\":\"  \"}"
+   },
+   "output": {
+    "status": "completed",
+    "command": true,
+    "presentation": {
+     "status": "completed",
+     "title": "Bash",
+     "type": "command_execution",
+     "input": "ls",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "completed",
+    "tool": "exec_command",
+    "args": "{half",
+    "commandText": "ls -a"
+   },
+   "output": {
+    "status": "completed",
+    "command": true,
+    "presentation": {
+     "status": "completed",
+     "title": "exec_command",
+     "type": "command_execution",
+     "input": "ls -a",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "completed",
+    "tool": "exec_command",
+    "args": "not json"
+   },
+   "output": {
+    "status": "completed",
+    "command": true,
+    "presentation": {
+     "status": "completed",
+     "title": "exec_command",
+     "type": "command_execution",
+     "input": "not json",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "userShell",
+    "revision": 1,
+    "status": "failed",
+    "commandText": "false",
+    "exitCode": 1
+   },
+   "output": {
+    "status": "failed",
+    "command": true,
+    "presentation": {
+     "status": "failed",
+     "title": "userShell: Muse reported failed.",
+     "type": "command_execution",
+     "input": "false",
+     "output": "Muse reported failed.",
+     "exitCode": 1
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "failed",
+    "tool": "shell",
+    "failureReason": "no such thing",
+    "visibleOutput": "out"
+   },
+   "output": {
+    "status": "failed",
+    "command": true,
+    "presentation": {
+     "status": "failed",
+     "title": "shell: no such thing",
+     "type": "command_execution",
+     "input": "",
+     "output": "no such thing\nout"
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "completed",
+    "tool": "edit_file",
+    "args": "{\"file_path\":\" a.txt \",\"old_string\":\"1\",\"new_string\":\"2\"}"
+   },
+   "output": {
+    "status": "completed",
+    "command": false,
+    "presentation": {
+     "status": "completed",
+     "title": "edit_file",
+     "type": "file_change",
+     "fileName": "a.txt",
+     "oldStr": "1",
+     "newStr": "2"
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "completed",
+    "tool": "write",
+    "args": "{\"path\":\"a\",\"content\":\"c\"}"
+   },
+   "output": {
+    "status": "completed",
+    "command": false,
+    "presentation": {
+     "status": "completed",
+     "title": "write",
+     "type": "file_change",
+     "fileName": "a",
+     "newStr": "c"
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "completed",
+    "tool": "apply_patch",
+    "args": "{\"filePath\":\"a\",\"patch\":\"@@\"}"
+   },
+   "output": {
+    "status": "completed",
+    "command": false,
+    "presentation": {
+     "status": "completed",
+     "title": "apply_patch",
+     "type": "file_change",
+     "fileName": "a",
+     "diffStr": "@@"
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "completed",
+    "tool": "edit_file",
+    "args": "{\"file_path\":\"  \"}",
+    "text": "t"
+   },
+   "output": {
+    "status": "completed",
+    "command": false,
+    "presentation": {
+     "status": "completed",
+     "title": "edit_file",
+     "type": "dynamic_tool",
+     "toolName": "edit_file",
+     "input": {
+      "file_path": "  "
+     },
+     "output": "t"
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "completed",
+    "tool": "web_search",
+    "args": "{\"query\":\" parity \"}",
+    "visibleOutput": "{\"results\":[{\"url\":\" https://e.com \",\"title\":\"T\",\"snippet\":\"S\"},{\"url\":\"\"}]}"
+   },
+   "output": {
+    "status": "completed",
+    "command": false,
+    "presentation": {
+     "status": "completed",
+     "title": "web_search",
+     "type": "web_search",
+     "patterns": [
+      "parity"
+     ],
+     "results": [
+      {
+       "url": "https://e.com",
+       "title": "T",
+       "snippet": "S"
+      },
+      {}
+     ]
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "completed",
+    "tool": "web_search",
+    "args": "{\"query\":\"q\"}",
+    "visibleOutput": "{\"results\":[{\"url\":1}]}"
+   },
+   "output": {
+    "status": "completed",
+    "command": false,
+    "presentation": {
+     "status": "completed",
+     "title": "web_search",
+     "type": "web_search",
+     "patterns": [
+      "q"
+     ],
+     "results": [
+      {
+       "snippet": "{\"results\":[{\"url\":1}]}"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "completed",
+    "tool": "web_fetch",
+    "args": "{\"url\":\"https://user:pw@e.com:8443/p?x=1#f\",\"urls\":[\"http://E.com/A?b\",\"ftp://x/y\",\"nonsense\",2]}",
+    "visibleOutput": "page"
+   },
+   "output": {
+    "status": "completed",
+    "command": false,
+    "presentation": {
+     "status": "completed",
+     "title": "web_fetch",
+     "type": "web_search",
+     "patterns": [
+      "https://user:pw@e.com:8443/p?x=1#f",
+      "http://e.com/A"
+     ],
+     "results": [
+      {
+       "url": "https://user:pw@e.com:8443/p?x=1#f",
+       "snippet": "page"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "failed",
+    "tool": "web_search",
+    "args": "{\"query\":\"q\"}"
+   },
+   "output": {
+    "status": "failed",
+    "command": false,
+    "presentation": {
+     "status": "failed",
+     "title": "web_search: Muse reported failed.",
+     "type": "web_search",
+     "patterns": [
+      "q"
+     ],
+     "results": [
+      {
+       "snippet": "Muse reported failed."
+      }
+     ]
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "completed",
+    "tool": "browse",
+    "args": "[]"
+   },
+   "output": {
+    "status": "completed",
+    "command": false,
+    "presentation": {
+     "status": "completed",
+     "title": "browse",
+     "type": "web_search"
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "completed",
+    "tool": "lookup",
+    "args": "{\"b\":1,\"a\":[true,null]}",
+    "result": {
+     "summary": "sum",
+     "text": "long"
+    }
+   },
+   "output": {
+    "status": "completed",
+    "command": false,
+    "presentation": {
+     "status": "completed",
+     "title": "lookup",
+     "type": "dynamic_tool",
+     "toolName": "lookup",
+     "input": {
+      "b": 1,
+      "a": [
+       true,
+       null
+      ]
+     },
+     "output": "sum"
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "completed",
+    "tool": "lookup",
+    "args": "plain",
+    "summary": [
+     "a",
+     "b"
+    ]
+   },
+   "output": {
+    "status": "completed",
+    "command": false,
+    "presentation": {
+     "status": "completed",
+     "title": "lookup",
+     "type": "dynamic_tool",
+     "toolName": "lookup",
+     "input": "plain",
+     "output": "a\nb"
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "completed",
+    "finalSummary": "final"
+   },
+   "output": {
+    "status": "completed",
+    "command": false,
+    "presentation": {
+     "status": "completed",
+     "title": "toolCall",
+     "type": "dynamic_tool",
+     "toolName": "toolCall",
+     "input": "",
+     "output": "final"
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "completed",
+    "tool": "lookup",
+    "fallbackText": "fall",
+    "objective": "obj"
+   },
+   "output": {
+    "status": "completed",
+    "command": false,
+    "presentation": {
+     "status": "completed",
+     "title": "lookup",
+     "type": "dynamic_tool",
+     "toolName": "lookup",
+     "input": "",
+     "output": "fall"
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "toolCall",
+    "revision": 1,
+    "status": "cancelled",
+    "tool": "lookup"
+   },
+   "output": {
+    "status": "cancelled",
+    "command": false,
+    "presentation": {
+     "status": "cancelled",
+     "title": "lookup",
+     "type": "dynamic_tool",
+     "toolName": "lookup",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "subagent",
+    "revision": 1,
+    "status": "inProgress",
+    "objective": "Look",
+    "role": "explorer"
+   },
+   "output": {
+    "status": "running",
+    "command": false,
+    "presentation": {
+     "status": "running",
+     "title": "Look",
+     "type": "dynamic_tool",
+     "toolName": "subagent",
+     "input": "",
+     "output": "Look"
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "subagent",
+    "revision": 1,
+    "status": "completed",
+    "role": "explorer"
+   },
+   "output": {
+    "status": "completed",
+    "command": false,
+    "presentation": {
+     "status": "completed",
+     "title": "explorer",
+     "type": "dynamic_tool",
+     "toolName": "subagent",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "subagent",
+    "revision": 1,
+    "status": "completed",
+    "objective": ""
+   },
+   "output": {
+    "status": "completed",
+    "command": false,
+    "presentation": {
+     "status": "completed",
+     "title": "Muse agent",
+     "type": "dynamic_tool",
+     "toolName": "subagent",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "workflow",
+    "revision": 1,
+    "status": "completed",
+    "entryId": "audit"
+   },
+   "output": {
+    "status": "completed",
+    "command": false,
+    "presentation": {
+     "status": "completed",
+     "title": "audit",
+     "type": "dynamic_tool",
+     "toolName": "workflow",
+     "input": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "input": {
+    "itemId": "a",
+    "kind": "workflow",
+    "revision": 1,
+    "status": "odd"
+   },
+   "output": {
+    "status": "failed",
+    "command": false,
+    "presentation": {
+     "status": "failed",
+     "title": "Workflow: Muse reported odd.",
+     "type": "dynamic_tool",
+     "toolName": "workflow",
+     "input": "",
+     "output": "Muse reported odd."
+    }
+   }
+  }
+ ],
+ "approvals": [
+  {
+   "input": [],
+   "output": {
+    "choices": [],
+    "options": []
+   }
+  },
+  {
+   "input": [
+    {
+     "choiceId": "a",
+     "label": "a label",
+     "decision": "approved",
+     "scope": "once"
+    },
+    {
+     "choiceId": "b",
+     "label": "b label",
+     "decision": "approvedForSession",
+     "scope": "session"
+    },
+    {
+     "choiceId": "c",
+     "label": "c label",
+     "decision": "abort",
+     "scope": "once"
+    }
+   ],
+   "output": {
+    "choices": [
+     [
+      "accept",
+      "a"
+     ],
+     [
+      "acceptForSession",
+      "b"
+     ],
+     [
+      "cancel",
+      "c"
+     ],
+     [
+      "decline",
+      "c"
+     ]
+    ],
+    "options": [
+     {
+      "decision": "accept",
+      "label": "a label"
+     },
+     {
+      "decision": "acceptForSession",
+      "label": "b label"
+     },
+     {
+      "decision": "decline",
+      "label": "c label"
+     }
+    ]
+   }
+  },
+  {
+   "input": [
+    {
+     "choiceId": "a",
+     "label": "a label",
+     "decision": "approvedPolicyAmendment",
+     "scope": "session"
+    },
+    {
+     "choiceId": "b",
+     "label": "b label",
+     "decision": "approved",
+     "scope": "session"
+    },
+    {
+     "choiceId": "c",
+     "label": "c label",
+     "decision": "denied",
+     "scope": "once"
+    }
+   ],
+   "output": {
+    "choices": [
+     [
+      "acceptForSession",
+      "a"
+     ],
+     [
+      "accept",
+      "b"
+     ],
+     [
+      "decline",
+      "c"
+     ]
+    ],
+    "options": [
+     {
+      "decision": "acceptForSession",
+      "label": "a label"
+     },
+     {
+      "decision": "accept",
+      "label": "b label"
+     },
+     {
+      "decision": "decline",
+      "label": "c label"
+     }
+    ]
+   }
+  },
+  {
+   "input": [
+    {
+     "choiceId": "a",
+     "label": "a label",
+     "decision": "approvedPolicyAmendment",
+     "scope": "localPersistent"
+    },
+    {
+     "choiceId": "b",
+     "label": "b label",
+     "decision": "approved",
+     "scope": "localPersistent"
+    },
+    {
+     "choiceId": "c",
+     "label": "c label",
+     "decision": "approved",
+     "scope": "once"
+    }
+   ],
+   "output": {
+    "choices": [
+     [
+      "acceptAlways",
+      "a"
+     ],
+     [
+      "accept",
+      "c"
+     ]
+    ],
+    "options": [
+     {
+      "decision": "acceptAlways",
+      "label": "a label"
+     },
+     {
+      "decision": "accept",
+      "label": "c label"
+     }
+    ]
+   }
+  },
+  {
+   "input": [
+    {
+     "choiceId": "a",
+     "label": "a label",
+     "decision": "approvedPolicyAmendment",
+     "scope": "elsewhere"
+    },
+    {
+     "choiceId": "b",
+     "label": "b label",
+     "decision": "deniedPolicyAmendment",
+     "scope": "session"
+    },
+    {
+     "choiceId": "c",
+     "label": "c label",
+     "decision": "other",
+     "scope": "once"
+    }
+   ],
+   "output": {
+    "choices": [
+     [
+      "decline",
+      "b"
+     ]
+    ],
+    "options": [
+     {
+      "decision": "decline",
+      "label": "b label"
+     }
+    ]
+   }
+  },
+  {
+   "input": [
+    {
+     "choiceId": "a",
+     "label": "a label",
+     "decision": "denied",
+     "scope": "session"
+    },
+    {
+     "choiceId": "b",
+     "label": "b label",
+     "decision": "deniedPolicyAmendment",
+     "scope": "once"
+    }
+   ],
+   "output": {
+    "choices": [
+     [
+      "decline",
+      "b"
+     ]
+    ],
+    "options": [
+     {
+      "decision": "decline",
+      "label": "b label"
+     }
+    ]
+   }
+  }
+ ],
+ "versions": [
+  {
+   "input": "muse 1.4.4-R2",
+   "output": "1.4.4-R2"
+  },
+  {
+   "input": "1.4.4-R2.1",
+   "output": "1.4.4-R2.1"
+  },
+  {
+   "input": "muse version 2.0.1 (build 7)",
+   "output": "2.0.1"
+  },
+  {
+   "input": "v1.2.3",
+   "output": "1.2.3"
+  },
+  {
+   "input": "1.2",
+   "output": null
+  },
+  {
+   "input": "",
+   "output": null
+  },
+  {
+   "input": "x1.2.3-R4",
+   "output": null
+  },
+  {
+   "input": "one 1.2.3 then 4.5.6-R7",
+   "output": "4.5.6-R7"
+  }
+ ],
+ "resets": [
+  {
+   "input": [
+    null,
+    1767225600000,
+    null,
+    null
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    1767225603000,
+    null
+   ],
+   "output": "2026-01-01T00:00:03.000Z"
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    1767225597000,
+    null
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    null,
+    "429 quota"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    1767225603000,
+    "429 quota"
+   ],
+   "output": "2026-01-01T00:00:03.000Z"
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    1767225597000,
+    "429 quota"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    null,
+    "429: Usage Limit reached"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    1767225603000,
+    "429: Usage Limit reached"
+   ],
+   "output": "2026-01-01T00:00:03.000Z"
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    1767225597000,
+    "429: Usage Limit reached"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    null,
+    "4290 quota"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    1767225603000,
+    "4290 quota"
+   ],
+   "output": "2026-01-01T00:00:03.000Z"
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    1767225597000,
+    "4290 quota"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    null,
+    "quota"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    1767225603000,
+    "quota"
+   ],
+   "output": "2026-01-01T00:00:03.000Z"
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    1767225597000,
+    "quota"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    null,
+    "HTTP 429 too many requests"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    1767225603000,
+    "HTTP 429 too many requests"
+   ],
+   "output": "2026-01-01T00:00:03.000Z"
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    1767225597000,
+    "HTTP 429 too many requests"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    null,
+    "429 quota, resets at 2027-02-03T04:05:06Z"
+   ],
+   "output": "2027-02-03T04:05:06.000Z"
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    1767225603000,
+    "429 quota, resets at 2027-02-03T04:05:06Z"
+   ],
+   "output": "2027-02-03T04:05:06.000Z"
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    1767225597000,
+    "429 quota, resets at 2027-02-03T04:05:06Z"
+   ],
+   "output": "2027-02-03T04:05:06.000Z"
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    null,
+    "quota 429. Resets At 2027-02-03T04:05:06.5+02:00."
+   ],
+   "output": "2027-02-03T02:05:06.500Z"
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    1767225603000,
+    "quota 429. Resets At 2027-02-03T04:05:06.5+02:00."
+   ],
+   "output": "2027-02-03T02:05:06.500Z"
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    1767225597000,
+    "quota 429. Resets At 2027-02-03T04:05:06.5+02:00."
+   ],
+   "output": "2027-02-03T02:05:06.500Z"
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    null,
+    "429 quota resets at 2020-01-01T00:00:00Z"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    1767225603000,
+    "429 quota resets at 2020-01-01T00:00:00Z"
+   ],
+   "output": "2026-01-01T00:00:03.000Z"
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    1767225597000,
+    "429 quota resets at 2020-01-01T00:00:00Z"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    null,
+    "429 quota resets at 2027-13-99T04:05:06Z"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    1767225603000,
+    "429 quota resets at 2027-13-99T04:05:06Z"
+   ],
+   "output": "2026-01-01T00:00:03.000Z"
+  },
+  {
+   "input": [
+    null,
+    1767225600000,
+    1767225597000,
+    "429 quota resets at 2027-13-99T04:05:06Z"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    null
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    null
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    null
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "429 quota"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "429 quota"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "429 quota"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "429: Usage Limit reached"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "429: Usage Limit reached"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "429: Usage Limit reached"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "4290 quota"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "4290 quota"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "4290 quota"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "quota"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "quota"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "quota"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "HTTP 429 too many requests"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "HTTP 429 too many requests"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "HTTP 429 too many requests"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "429 quota, resets at 2027-02-03T04:05:06Z"
+   ],
+   "output": "2027-02-03T04:05:06.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "429 quota, resets at 2027-02-03T04:05:06Z"
+   ],
+   "output": "2027-02-03T04:05:06.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "429 quota, resets at 2027-02-03T04:05:06Z"
+   ],
+   "output": "2027-02-03T04:05:06.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "quota 429. Resets At 2027-02-03T04:05:06.5+02:00."
+   ],
+   "output": "2027-02-03T02:05:06.500Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "quota 429. Resets At 2027-02-03T04:05:06.5+02:00."
+   ],
+   "output": "2027-02-03T02:05:06.500Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "quota 429. Resets At 2027-02-03T04:05:06.5+02:00."
+   ],
+   "output": "2027-02-03T02:05:06.500Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "429 quota resets at 2020-01-01T00:00:00Z"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "429 quota resets at 2020-01-01T00:00:00Z"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "429 quota resets at 2020-01-01T00:00:00Z"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "429 quota resets at 2027-13-99T04:05:06Z"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "429 quota resets at 2027-13-99T04:05:06Z"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "429 quota resets at 2027-13-99T04:05:06Z"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    null
+   ],
+   "output": "2026-01-01T00:00:01.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    null
+   ],
+   "output": "2026-01-01T00:00:03.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    null
+   ],
+   "output": "2026-01-01T00:00:01.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "429 quota"
+   ],
+   "output": "2026-01-01T00:00:01.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "429 quota"
+   ],
+   "output": "2026-01-01T00:00:03.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "429 quota"
+   ],
+   "output": "2026-01-01T00:00:01.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "429: Usage Limit reached"
+   ],
+   "output": "2026-01-01T00:00:01.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "429: Usage Limit reached"
+   ],
+   "output": "2026-01-01T00:00:03.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "429: Usage Limit reached"
+   ],
+   "output": "2026-01-01T00:00:01.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "4290 quota"
+   ],
+   "output": "2026-01-01T00:00:01.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "4290 quota"
+   ],
+   "output": "2026-01-01T00:00:03.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "4290 quota"
+   ],
+   "output": "2026-01-01T00:00:01.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "quota"
+   ],
+   "output": "2026-01-01T00:00:01.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "quota"
+   ],
+   "output": "2026-01-01T00:00:03.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "quota"
+   ],
+   "output": "2026-01-01T00:00:01.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "HTTP 429 too many requests"
+   ],
+   "output": "2026-01-01T00:00:01.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "HTTP 429 too many requests"
+   ],
+   "output": "2026-01-01T00:00:03.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "HTTP 429 too many requests"
+   ],
+   "output": "2026-01-01T00:00:01.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "429 quota, resets at 2027-02-03T04:05:06Z"
+   ],
+   "output": "2027-02-03T04:05:06.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "429 quota, resets at 2027-02-03T04:05:06Z"
+   ],
+   "output": "2027-02-03T04:05:06.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "429 quota, resets at 2027-02-03T04:05:06Z"
+   ],
+   "output": "2027-02-03T04:05:06.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "quota 429. Resets At 2027-02-03T04:05:06.5+02:00."
+   ],
+   "output": "2027-02-03T02:05:06.500Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "quota 429. Resets At 2027-02-03T04:05:06.5+02:00."
+   ],
+   "output": "2027-02-03T02:05:06.500Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "quota 429. Resets At 2027-02-03T04:05:06.5+02:00."
+   ],
+   "output": "2027-02-03T02:05:06.500Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "429 quota resets at 2020-01-01T00:00:00Z"
+   ],
+   "output": "2026-01-01T00:00:01.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "429 quota resets at 2020-01-01T00:00:00Z"
+   ],
+   "output": "2026-01-01T00:00:03.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "429 quota resets at 2020-01-01T00:00:00Z"
+   ],
+   "output": "2026-01-01T00:00:01.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "429 quota resets at 2027-13-99T04:05:06Z"
+   ],
+   "output": "2026-01-01T00:00:01.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "429 quota resets at 2027-13-99T04:05:06Z"
+   ],
+   "output": "2026-01-01T00:00:03.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 101,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 50,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "429 quota resets at 2027-13-99T04:05:06Z"
+   ],
+   "output": "2026-01-01T00:00:01.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    null
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    null
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    null
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "429 quota"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "429 quota"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "429 quota"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "429: Usage Limit reached"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "429: Usage Limit reached"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "429: Usage Limit reached"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "4290 quota"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "4290 quota"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "4290 quota"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "quota"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "quota"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "quota"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "HTTP 429 too many requests"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "HTTP 429 too many requests"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "HTTP 429 too many requests"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "429 quota, resets at 2027-02-03T04:05:06Z"
+   ],
+   "output": "2027-02-03T04:05:06.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "429 quota, resets at 2027-02-03T04:05:06Z"
+   ],
+   "output": "2027-02-03T04:05:06.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "429 quota, resets at 2027-02-03T04:05:06Z"
+   ],
+   "output": "2027-02-03T04:05:06.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "quota 429. Resets At 2027-02-03T04:05:06.5+02:00."
+   ],
+   "output": "2027-02-03T02:05:06.500Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "quota 429. Resets At 2027-02-03T04:05:06.5+02:00."
+   ],
+   "output": "2027-02-03T02:05:06.500Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "quota 429. Resets At 2027-02-03T04:05:06.5+02:00."
+   ],
+   "output": "2027-02-03T02:05:06.500Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "429 quota resets at 2020-01-01T00:00:00Z"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "429 quota resets at 2020-01-01T00:00:00Z"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "429 quota resets at 2020-01-01T00:00:00Z"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    null,
+    "429 quota resets at 2027-13-99T04:05:06Z"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "429 quota resets at 2027-13-99T04:05:06Z"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 99,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225601000
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225605000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "429 quota resets at 2027-13-99T04:05:06Z"
+   ],
+   "output": "2026-01-01T00:00:05.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    null,
+    null
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    null
+   ],
+   "output": "2026-01-01T00:00:03.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    null
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    null,
+    "429 quota"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "429 quota"
+   ],
+   "output": "2026-01-01T00:00:03.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "429 quota"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    null,
+    "429: Usage Limit reached"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "429: Usage Limit reached"
+   ],
+   "output": "2026-01-01T00:00:03.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "429: Usage Limit reached"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    null,
+    "4290 quota"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "4290 quota"
+   ],
+   "output": "2026-01-01T00:00:03.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "4290 quota"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    null,
+    "quota"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "quota"
+   ],
+   "output": "2026-01-01T00:00:03.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "quota"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    null,
+    "HTTP 429 too many requests"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "HTTP 429 too many requests"
+   ],
+   "output": "2026-01-01T00:00:03.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "HTTP 429 too many requests"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    null,
+    "429 quota, resets at 2027-02-03T04:05:06Z"
+   ],
+   "output": "2027-02-03T04:05:06.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "429 quota, resets at 2027-02-03T04:05:06Z"
+   ],
+   "output": "2027-02-03T04:05:06.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "429 quota, resets at 2027-02-03T04:05:06Z"
+   ],
+   "output": "2027-02-03T04:05:06.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    null,
+    "quota 429. Resets At 2027-02-03T04:05:06.5+02:00."
+   ],
+   "output": "2027-02-03T02:05:06.500Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "quota 429. Resets At 2027-02-03T04:05:06.5+02:00."
+   ],
+   "output": "2027-02-03T02:05:06.500Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "quota 429. Resets At 2027-02-03T04:05:06.5+02:00."
+   ],
+   "output": "2027-02-03T02:05:06.500Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    null,
+    "429 quota resets at 2020-01-01T00:00:00Z"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "429 quota resets at 2020-01-01T00:00:00Z"
+   ],
+   "output": "2026-01-01T00:00:03.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "429 quota resets at 2020-01-01T00:00:00Z"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    null,
+    "429 quota resets at 2027-13-99T04:05:06Z"
+   ],
+   "output": null
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    1767225603000,
+    "429 quota resets at 2027-13-99T04:05:06Z"
+   ],
+   "output": "2026-01-01T00:00:03.000Z"
+  },
+  {
+   "input": [
+    {
+     "observedAtMs": 1767225600000,
+     "tier": "pro",
+     "window": {
+      "usedPercent": 100,
+      "windowDurationMins": 300,
+      "resetsAtMs": 1767225599999
+     },
+     "weekly": {
+      "usedPercent": 100,
+      "resetsAtMs": 1767225600000
+     }
+    },
+    1767225600000,
+    1767225597000,
+    "429 quota resets at 2027-13-99T04:05:06Z"
+   ],
+   "output": null
+  }
+ ],
+ "refusals": [
+  {
+   "input": null,
+   "output": false
+  },
+  {
+   "input": "429 quota",
+   "output": true
+  },
+  {
+   "input": "429: Usage Limit reached",
+   "output": true
+  },
+  {
+   "input": "4290 quota",
+   "output": false
+  },
+  {
+   "input": "quota",
+   "output": false
+  },
+  {
+   "input": "HTTP 429 too many requests",
+   "output": false
+  },
+  {
+   "input": "429 quota, resets at 2027-02-03T04:05:06Z",
+   "output": true
+  },
+  {
+   "input": "quota 429. Resets At 2027-02-03T04:05:06.5+02:00.",
+   "output": true
+  },
+  {
+   "input": "429 quota resets at 2020-01-01T00:00:00Z",
+   "output": true
+  },
+  {
+   "input": "429 quota resets at 2027-13-99T04:05:06Z",
+   "output": true
+  }
+ ],
+ "reports": [
+  {
+   "input": {
+    "observedAtMs": 1767225600000,
+    "tier": "pro",
+    "window": {
+     "usedPercent": 42.5,
+     "windowDurationMins": 300,
+     "resetsAtMs": 1767225601000
+    },
+    "weekly": {
+     "usedPercent": 7,
+     "resetsAtMs": 1767225605000
+    }
+   },
+   "output": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [
+     {
+      "id": "session",
+      "kind": "session",
+      "label": "Session",
+      "usedPercent": 42.5,
+      "resetsAt": "2026-01-01T00:00:01.000Z",
+      "windowDurationMins": 300
+     },
+     {
+      "id": "weekly",
+      "kind": "weekly",
+      "label": "Weekly",
+      "usedPercent": 7,
+      "resetsAt": "2026-01-01T00:00:05.000Z",
+      "windowDurationMins": 10080
+     }
+    ],
+    "authLabel": "pro"
+   }
+  },
+  {
+   "input": {
+    "observedAtMs": 1767225600000,
+    "tier": "  max  ",
+    "window": {
+     "usedPercent": 101,
+     "windowDurationMins": 300,
+     "resetsAtMs": 1767225601000
+    },
+    "weekly": {
+     "usedPercent": 100,
+     "resetsAtMs": 1767225605000
+    }
+   },
+   "output": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [
+     {
+      "id": "session",
+      "kind": "session",
+      "label": "Session",
+      "usedPercent": 100,
+      "resetsAt": "2026-01-01T00:00:01.000Z",
+      "windowDurationMins": 300
+     },
+     {
+      "id": "weekly",
+      "kind": "weekly",
+      "label": "Weekly",
+      "usedPercent": 100,
+      "resetsAt": "2026-01-01T00:00:05.000Z",
+      "windowDurationMins": 10080
+     }
+    ],
+    "authLabel": "max"
+   }
+  },
+  {
+   "input": {
+    "observedAtMs": 1767225600000,
+    "tier": " ",
+    "window": {
+     "usedPercent": 0,
+     "windowDurationMins": 300,
+     "resetsAtMs": 1767225600001.5
+    },
+    "weekly": {
+     "usedPercent": 250.75,
+     "resetsAtMs": 1767225605000
+    }
+   },
+   "output": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [
+     {
+      "id": "session",
+      "kind": "session",
+      "label": "Session",
+      "usedPercent": 0,
+      "resetsAt": "2026-01-01T00:00:00.001Z",
+      "windowDurationMins": 300
+     },
+     {
+      "id": "weekly",
+      "kind": "weekly",
+      "label": "Weekly",
+      "usedPercent": 100,
+      "resetsAt": "2026-01-01T00:00:05.000Z",
+      "windowDurationMins": 10080
+     }
+    ]
+   }
+  }
+ ]
+}

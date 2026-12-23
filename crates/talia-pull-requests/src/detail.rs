@@ -183,10 +183,14 @@ fn check_status(raw: &Value) -> &'static str {
     }
 }
 
+/// A time GitHub gives, which it leaves at year one for a run that has not had it.
+fn real<'a>(raw: &'a Value, key: &str) -> Option<&'a str> {
+    trimmed(&raw[key]).filter(|at| *at != "0001-01-01T00:00:00Z")
+}
+
 /// When a check last said something, to tell the newer of two apart.
 fn moment(raw: &Value) -> Option<(i64, &str)> {
-    let real = |key: &str| trimmed(&raw[key]).filter(|at| *at != "0001-01-01T00:00:00Z");
-    let at = real("completedAt").or_else(|| real("startedAt"))?;
+    let at = real(raw, "completedAt").or_else(|| real(raw, "startedAt"))?;
     let millis = talia_prims::DateTimeUtc::parse(at).map_or(0, |at| at.millis());
     Some((millis, at))
 }
@@ -257,6 +261,11 @@ fn checks(contexts: &[&Value]) -> Vec<Value> {
             "description": trimmed(&check["description"]),
             "url": url,
         });
+        for key in ["startedAt", "completedAt"] {
+            if let Some(at) = real(check, key) {
+                shown[key] = json!(at);
+            }
+        }
         if let Some(required) = check["isRequired"].as_bool() {
             shown["required"] = json!(required);
         }
@@ -446,6 +455,12 @@ impl Listing {
             let detail = self.gitlab_detail(glab, &repository, input).await;
             return detail.map_err(|error| ReadFailure::of_wire(&error));
         }
+        if let Some((gt, repository)) = self.on_forgejo(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            self.release(&ref_key("detail", &repository, number));
+            let detail = self.forgejo_detail(gt, &repository, input).await;
+            return detail.map_err(|error| ReadFailure::of_wire(&error));
+        }
         let repository = self.addressed(input).await;
         let repository = repository.map_err(|error| ReadFailure::of_wire(&error))?;
         let number = input["number"].as_u64().unwrap_or_default();
@@ -466,7 +481,10 @@ impl Listing {
     pub(crate) async fn forget_detail(&self, input: &Value) {
         let repository = match self.on_gitlab(input).await {
             Some((_, repository)) => Ok(repository),
-            None => self.addressed(input).await,
+            None => match self.on_forgejo(input).await {
+                Some((_, repository)) => Ok(repository),
+                None => self.addressed(input).await,
+            },
         };
         if let Ok(repository) = repository {
             let number = input["number"].as_u64().unwrap_or_default();
@@ -722,7 +740,7 @@ impl Listing {
     /// Every rule of the branch a merge lands on, which for a stack is the one
     /// under all of it: `{refUpdateRule, rules: [..]}` and what the
     /// repository allows.
-    async fn merge_rules(
+    pub(crate) async fn merge_rules(
         &self,
         repository: &Repository,
         found: &Value,

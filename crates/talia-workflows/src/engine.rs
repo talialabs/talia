@@ -7,21 +7,23 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
-use talia_kernel::Env;
-use talia_prims::DateTimeUtc;
+use talia_kernel::{Env, SettingsReader};
+use talia_prims::{DateTimeUtc, Zone};
 use talia_store::Store;
 use tokio::sync::{broadcast, watch};
 
 use crate::definitions::{Definition, Definitions, END_STEP, END_TRIES, Registered};
 use crate::hooks::{self, Rates};
 use crate::host::{Answer, Calls, Host, HostError, UNKNOWN_LOAD};
+use crate::opened::{Forge, Looks};
 use crate::runs::{self, BEGUN, Begin, Pause, Writer};
+use crate::turns::{Agents, Turns};
 use crate::{store, view};
 
 /// How long a cancelled run's cleanup rests after each failed try.
@@ -82,6 +84,16 @@ struct Driver {
     alive: Option<watch::Sender<()>>,
 }
 
+/// What an engine reads and acts through besides its own store. A server that
+/// lacks one does without what needs it.
+#[derive(Clone, Default)]
+pub(crate) struct Outside {
+    pub(crate) settings: Option<Arc<dyn SettingsReader>>,
+    pub(crate) agents: Option<Agents>,
+    /// What the `opened` triggers ask.
+    pub(crate) forge: Option<Forge>,
+}
+
 pub(crate) struct Engine {
     pub(crate) store: Store,
     pub(crate) env: Arc<Env>,
@@ -94,9 +106,21 @@ pub(crate) struct Engine {
     pub(crate) rates: Rates,
     /// Set by [`Engine::stop`]: nothing is driven after it.
     closed: AtomicBool,
+    /// What agent steps act through.
+    pub(crate) agents: Option<Agents>,
+    pub(crate) forge: Option<Forge>,
+    pub(crate) looks: tokio::sync::Mutex<Looks>,
+    /// The turns they watch and the starts under way.
+    pub(crate) turns: Mutex<Turns>,
+    /// Itself, for what has to go on apart from the call that began it.
+    pub(crate) me: Weak<Engine>,
+    /// How many skipped runs are kept is asked of them.
+    pub(crate) settings: Option<Arc<dyn SettingsReader>>,
+    /// The server's clock on the wall, which `daily` goes by.
+    pub(crate) zone: Zone,
 }
 
-fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -134,8 +158,18 @@ impl Engine {
         host: Arc<Host>,
         definitions: Arc<Definitions>,
         changes: broadcast::Sender<String>,
+        zone: Zone,
+        outside: Outside,
     ) -> Arc<Self> {
-        let engine = Arc::new(Self {
+        let Outside {
+            settings,
+            agents,
+            forge,
+        } = outside;
+        let engine = Arc::new_cyclic(|me| Self {
+            me: me.clone(),
+            settings,
+            zone,
             store,
             env,
             host: host.clone(),
@@ -145,6 +179,10 @@ impl Engine {
             ending: Mutex::default(),
             rates: Rates::default(),
             closed: AtomicBool::new(false),
+            agents,
+            forge,
+            looks: tokio::sync::Mutex::default(),
+            turns: Mutex::default(),
         });
         let calls: Arc<dyn Calls> = engine.clone();
         host.answer_with(Arc::downgrade(&calls));
@@ -165,7 +203,11 @@ impl Engine {
         work: impl FnOnce(&mut Writer<'_, '_>) -> talia_store::Result<T> + Send + 'static,
     ) -> talia_store::Result<T> {
         let at = self.now().format_iso();
-        runs::write(&self.store, &self.changes, run_id, at, work).await
+        let (result, freed) = runs::write(&self.store, &self.changes, run_id, at, work).await?;
+        if freed {
+            self.places_freed().await?;
+        }
+        Ok(result)
     }
 
     pub(crate) async fn row(&self, run_id: &str) -> talia_store::Result<Option<store::RunRow>> {
@@ -437,6 +479,10 @@ impl Engine {
         if row.ended_at.is_some() || row.status == "paused" || *interrupted.borrow() {
             return Ok(());
         }
+        // A resumed run goes on once it has its places again.
+        if self.places_returning(run_id).await? {
+            return Ok(());
+        }
         // A run of a version that no file defines any more waits for it.
         let Some(definition) = self.registered().get(&row.engine_tag).cloned() else {
             return Ok(());
@@ -543,6 +589,7 @@ impl Engine {
         let running: Vec<String> = {
             let drivers = locked(&self.drivers);
             self.closed.store(true, Ordering::Release);
+            locked(&self.turns).abort();
             drivers.keys().cloned().collect()
         };
         let unwound =
@@ -554,6 +601,10 @@ impl Engine {
         // What still runs is inside a step that does not return: it ends with
         // its host.
         self.host.close().await;
+    }
+
+    pub(crate) fn is_closed(&self) -> bool {
+        self.closed.load(Ordering::Acquire)
     }
 
     /// Ends when the pass under way does; `None` when none is.
@@ -600,6 +651,10 @@ impl Engine {
                 return Ok(());
             }
         }
+        // The places its pause gave up come back first, in its old turn.
+        if self.places_first(&row.run_id).await? {
+            return Ok(());
+        }
         self.write(&row.run_id, |run| run.unheld()).await?;
         self.dispatch(&row.run_id);
         Ok(())
@@ -624,10 +679,9 @@ impl Engine {
             return Ok(());
         }
         // A step under way goes on to its end, as upstream lets it; nothing
-        // after it does.
+        // after it does. An agent's turn is stopped.
         self.host_cancel(run_id).await;
-        self.write(run_id, |run| run.steps_cancelled(END_STEP))
-            .await?;
+        self.stop_turns(run_id).await?;
         // What this run invoked was part of it.
         let id = run_id.to_owned();
         let children = self
@@ -675,8 +729,16 @@ impl Engine {
             return Ok(());
         }
         // A step still running would race the cleanup: a machine deleted before
-        // it is made.
+        // it is made. The sweep comes back to it.
         self.over(run_id).await;
+        let id = run_id.to_owned();
+        if !self
+            .store
+            .read(move |conn| store::cancel_stop_ready(conn, &id))
+            .await?
+        {
+            return Ok(());
+        }
         let row = self.require(run_id).await?;
         let Some(definition) = has_cleanup(&self.registered()) else {
             return Ok(());
@@ -727,6 +789,9 @@ impl Engine {
     /// over and cleanups that failed.
     pub(crate) async fn sweep(self: &Arc<Self>) -> Result<(), RunError> {
         self.expire().await?;
+        self.places_swept().await?;
+        self.fire_schedules().await?;
+        self.fire_opened().await?;
         let registered = self.registered();
         let at = self.now();
         let on_end: Vec<String> = registered
@@ -742,6 +807,8 @@ impl Engine {
                 tracing::warn!(run = child, %error, "an invoked run was not cancelled");
             }
         }
+        self.recover_cancels().await?;
+        self.watch_turns().await?;
         let unfinished = self.store.read(store::unfinished).await?;
         let to_end = self
             .store
@@ -779,6 +846,7 @@ impl Engine {
                 }
             }
         }
+        self.prune().await?;
         Ok(())
     }
 
@@ -786,6 +854,7 @@ impl Engine {
     /// one, and what waited for a definition goes on.
     pub(crate) async fn reloaded(self: &Arc<Self>) -> Result<(), RunError> {
         hooks::keep(self).await?;
+        self.keep_triggers().await?;
         let registered = self.registered();
         let stale: Vec<String> = locked(&self.drivers)
             .iter()
@@ -824,7 +893,10 @@ impl Engine {
             // A step beside the one that failed does not go on.
             return match row {
                 Some(row) if row.ended_at.is_some() => Err("The run has ended.".to_owned()),
-                Some(row) if row.status == "paused" && action.starts_with("step/") => {
+                Some(row)
+                    if row.status == "paused"
+                        && (action.starts_with("step/") || action.starts_with("agent/")) =>
+                {
                     Err("The run is paused.".to_owned())
                 }
                 _ => Ok(json!({})),
@@ -833,11 +905,19 @@ impl Engine {
         if let Some(answer) = self.step_call(run_id, op, &mut fields).await {
             return answer;
         }
+        if let Some(answer) = self.agent_call(run_id, op, &mut fields).await {
+            return answer;
+        }
         match op {
             "wait" => return self.wait(run_id, fields).await,
             "wait.reopen" => return self.reopen(run_id, fields).await,
             "wait.close" => return self.close_wait(run_id, fields).await,
             "sleep" => return self.sleep(run_id, fields).await,
+            "place.left" => {
+                let name = text(&fields.remove("name").unwrap_or(Value::Null));
+                self.place_left(run_id, &name).await.map_err(failed)?;
+                return Ok(Value::Null);
+            }
             _ => {}
         }
         let mut take = |name: &str| fields.remove(name).unwrap_or(Value::Null);

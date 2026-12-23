@@ -44,8 +44,8 @@ fn environment(ours: &Value, theirs: &Value) {
     assert_eq!(ours, &theirs);
     for (name, value) in ours["capabilities"].as_object().expect("capabilities") {
         if name == "fileAttachments" {
-            // Upstream raises it to 2 GiB for a client that reaches it
-            // directly; talia keeps to the usual cap.
+            // A client that reaches the server directly is told 2 GiB instead;
+            // this session has no socket to say so.
             assert_eq!(value, &json!({ "maxUploadBytes": 52_428_800 }));
         } else {
             assert_eq!(value, &capabilities[name], "capability {name}");
@@ -79,13 +79,10 @@ pub fn compare(ours: &Value, theirs: &Value) {
                 b["enableProviderUpdateChecks"] = json!(true);
                 assert_eq!(talia_json::stringify(a), talia_json::stringify(&b));
             }
-            // talia writes no trace file and takes no browser traces.
+            // talia writes no trace file.
             "observability" => {
                 let mut b = b.clone();
                 b["localTracingEnabled"] = json!(false);
-                b.as_object_mut()
-                    .expect("an object")
-                    .shift_remove("browserTraceUpload");
                 assert_eq!(a, &b);
             }
             _ => assert_eq!(talia_json::stringify(a), talia_json::stringify(b), "{key}"),

@@ -152,6 +152,10 @@ impl Shared {
         } else {
             "thread/resume"
         };
+        // Codex goes on with an active goal right after its answer, so the
+        // thread has to be known before.
+        let run = input.restart_continuation_run.as_ref();
+        let loading = (!shared).then(|| self.loads_goal(native, &input.provider_thread, run));
         let resumed = self.load(method, native, &params).await;
         if let Some(thread) = app_thread {
             self.update(|state, now| state.events.startup.resumed(thread, now));
@@ -181,7 +185,13 @@ impl Shared {
             "strength": "strong",
         }))?;
         thread.updated_at = time_of(&native["updatedAt"], self.adapter.host.env.now());
-        Ok(thread)
+        Ok(match loading {
+            Some(loading) => loading.done(thread),
+            None => {
+                self.lock().events.startup.knows(loaded, &thread);
+                thread
+            }
+        })
     }
 
     /// Resumes a thread Codex unloaded, for a request that is not a turn: with

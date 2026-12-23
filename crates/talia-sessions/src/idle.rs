@@ -36,7 +36,7 @@ pub(crate) struct IdleThread {
     pub thread_id: ThreadId,
     provider_thread: ProviderThread,
     /// Another one for every use and every timer.
-    generation: u64,
+    pub(crate) generation: u64,
     /// Runs while no turn uses it.
     timer: Option<Timer>,
 }
@@ -49,7 +49,7 @@ enum Watched {
     Thread(ProviderThreadId, u64),
 }
 
-enum Checked {
+pub(crate) enum Checked {
     /// Nothing to end, or it is ended.
     Done,
     /// It still works. Look again after the same time.
@@ -65,13 +65,18 @@ enum Delegated {
     Delivered,
 }
 
+/// Whether a new process could go on with what this one knows.
+fn can_resume(runtime: &dyn SessionRuntime) -> bool {
+    let known = runtime.features().can_resume_after_restart;
+    let turns = &runtime.provider_session().capabilities.turns;
+    known.unwrap_or(turns.supports_native_resume.flatten() == Some(true))
+}
+
 fn timeout_of(runtime: &dyn SessionRuntime) -> Duration {
     if let Some(timeout) = runtime.idle_timeout_ms() {
         return Duration::from_millis(timeout.max(1));
     }
-    let known = runtime.features().can_resume_after_restart;
-    let turns = &runtime.provider_session().capabilities.turns;
-    if known.unwrap_or(turns.supports_native_resume.flatten() == Some(true)) {
+    if can_resume(runtime) {
         TIMEOUT
     } else {
         TIMEOUT_WITHOUT_RESUME
@@ -169,12 +174,19 @@ impl Inner {
     fn watch(self: &Arc<Self>, live: &Arc<Live>, stopped: CancellationToken, what: Watched) {
         let (inner, live) = (Arc::clone(self), Arc::clone(live));
         let timeout = timeout_of(&*live.runtime);
-        let mut sleep = self.env().clock.sleep(timeout);
+        // A process with a settings change to take up does not wait.
+        let first = match &what {
+            Watched::Process(_) if live.launch.superseded() => Duration::ZERO,
+            _ => timeout,
+        };
+        let mut sleep = self.env().clock.sleep(first);
+        let held_until = self.held_for_viewers(&live);
         let tasks = live.tasks.clone();
         tasks.spawn(async move {
             let look = async {
                 loop {
                     sleep.await;
+                    inner.wait_for_viewers(&live, &what, held_until, timeout).await;
                     let checked = match &what {
                         Watched::Process(timer) => inner.check_process(&live, *timer).await,
                         Watched::Thread(native, generation) => {
@@ -199,6 +211,60 @@ impl Inner {
         });
     }
 
+    /// Until when a viewer of a thread keeps it loaded, counted from now: only
+    /// in a shared process of an agent that asks for it, which could resume and
+    /// has no idle time of its own.
+    fn held_for_viewers(&self, live: &Live) -> Option<i64> {
+        let held = live.runtime.viewed_idle_timeout_ms()?;
+        let applies =
+            live.shared && live.runtime.idle_timeout_ms().is_none() && can_resume(&*live.runtime);
+        applies.then(|| {
+            let held = i64::try_from(held).unwrap_or(i64::MAX);
+            self.env().clock.now_millis().saturating_add(held)
+        })
+    }
+
+    /// Returns when nobody looks any more, or when a viewer has held it long
+    /// enough. A process that takes up new settings does not wait.
+    async fn wait_for_viewers(
+        &self,
+        live: &Live,
+        what: &Watched,
+        until: Option<i64>,
+        timeout: Duration,
+    ) {
+        let Some(until) = until else { return };
+        while !live.launch.superseded() && self.looked_at(live, what) {
+            let remaining = until.saturating_sub(self.env().clock.now_millis());
+            let Ok(remaining @ 1..) = u64::try_from(remaining) else {
+                return;
+            };
+            let next = timeout.min(Duration::from_millis(remaining));
+            self.env().clock.sleep(next).await;
+        }
+    }
+
+    /// Whether somebody looks at a thread loaded here, or at the one whose
+    /// native thread the timer would unload (`isViewed`).
+    fn looked_at(&self, live: &Live, what: &Watched) -> bool {
+        let Some(viewers) = self.deps.viewers.get() else {
+            return false;
+        };
+        let threads = self.entry(live, |entry| match what {
+            Watched::Process(_) => entry.loaded.keys().cloned().collect(),
+            Watched::Thread(native, _) => {
+                let idle = entry.idle_threads.get(native);
+                let loaded = idle.filter(|idle| {
+                    let key = entry.loaded.get(&idle.thread_id);
+                    key.is_some_and(|key| key.is_of(&idle.provider_thread))
+                });
+                Vec::from_iter(loaded.map(|idle| idle.thread_id.clone()))
+            }
+        });
+        let threads = threads.unwrap_or_default();
+        threads.iter().any(|thread| viewers.is_viewed(thread))
+    }
+
     /// `releaseIfStillIdle`
     async fn check_process(self: &Arc<Self>, live: &Arc<Live>, timer: u64) -> Checked {
         let idle = self.entry(live, |entry| {
@@ -208,10 +274,15 @@ impl Inner {
                 (id.clone(), thread_id, idle.generation)
             });
             let attached = entry.attached.iter().cloned().collect::<Vec<_>>();
-            let found = (entry.pinned_since, threads.collect::<Vec<_>>(), attached);
+            let found = (
+                entry.pinned_since,
+                threads.collect::<Vec<_>>(),
+                attached,
+                entry.holds_compaction(),
+            );
             entry.is_idle(timer).then_some(found)
         });
-        let Some((pinned_since, threads, attached)) = idle.flatten() else {
+        let Some((pinned_since, threads, attached, compacting)) = idle.flatten() else {
             return Checked::Done;
         };
         let works = live.runtime.has_background_work(None).await;
@@ -219,7 +290,8 @@ impl Inner {
         let tied = works && live.runtime.features().background_tasks_end_with_process;
         // Nor is a server the agent started, which closing the process kills.
         let serves = !tied && self.serves(&attached).await;
-        let mut pending = works || serves;
+        // Releasing the session would drop its copies, made or being made.
+        let mut pending = works || serves || compacting;
         for (_, thread_id, _) in &threads {
             // Closed now, the thread of a finished task would never be archived.
             pending = pending || self.awaits_delivery(thread_id).await;
@@ -251,7 +323,7 @@ impl Inner {
 
     /// Unloads a native thread. With `only_to_archive` only one that is to be
     /// archived, because the process ends anyway.
-    async fn unload_idle(
+    pub(crate) async fn unload_idle(
         self: &Arc<Self>,
         live: &Arc<Live>,
         native: &ProviderThreadId,
@@ -455,6 +527,25 @@ impl Inner {
             Some(servers) if !threads.is_empty() => servers.listening(threads).await,
             _ => false,
         }
+    }
+
+    /// Whether closing this process now would cut off something that no turn
+    /// shows (`releaseIfStillIdle`), so that an update leaves it.
+    pub(crate) async fn works_on(
+        &self,
+        live: &Live,
+        attached: &[ThreadId],
+        threads: &[ThreadId],
+    ) -> bool {
+        if live.runtime.has_background_work(None).await || self.serves(attached).await {
+            return true;
+        }
+        for thread_id in threads {
+            if self.awaits_delivery(thread_id).await {
+                return true;
+            }
+        }
+        false
     }
 
     async fn awaits_delivery(&self, thread_id: &ThreadId) -> bool {

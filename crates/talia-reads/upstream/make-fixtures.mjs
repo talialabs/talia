@@ -96,7 +96,12 @@ const scenarios = [
     ["queued-turn", "claudeAgent/queued_turn.json"],
     ["rollback", "claudeAgent/thread_rollback.json"],
     ["fork", "kiro/kiro_fork_from_turn.json"],
-  ].map(([name, path]) => scenario(name, recording(path), [])),
+  ].map(([name, path]) => {
+    const events = recording(path);
+    // What a thread shows, the history of the thread it was forked from too.
+    const shown = () => threadsOf(events).map((threadId) => read("visibleItems", { threadId }));
+    return scenario(name, events, [], name === "fork" ? shown : undefined);
+  }),
   { name: "turn-start", events: turnStart.events, calls: turnStart.calls },
   { name: "recovery", ...recovery },
   { name: "unread-steers", ...unreadSteersScenario() },

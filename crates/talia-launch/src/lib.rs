@@ -77,7 +77,8 @@ impl Feature for LaunchFeature {
         let handler = PreparedRuns::handler(services);
         app.command("prepared-run.progress", handler.clone());
         app.command("prepared-run.release", handler.clone());
-        app.command("prepared-run.fail", handler);
+        app.command("prepared-run.fail", handler.clone());
+        app.command("prepared-run.retry", handler);
         let rpc_launcher = launcher.clone();
         app.unary("orchestration.launchThread", move |request| {
             rpc::launch_thread(rpc_launcher.clone(), gate.clone(), request)

@@ -88,12 +88,17 @@ pub(crate) struct Signal {
     pub(crate) sender: Sender,
     /// The one asking this answers; it is never kept for another.
     pub(crate) question: Option<String>,
+    /// The pool letting a queued step in; nothing else wakes one.
+    pub(crate) grant: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Delivery {
     Delivered,
     Buffered,
+    /// A retry, or an answer to a question that has closed. A body is told
+    /// `delivered`.
+    AlreadyDelivered,
 }
 
 /// What a signal or a withdrawal changed: the runs to tell of.
@@ -275,9 +280,18 @@ pub(crate) fn send(
     signal: &Signal,
     touched: &mut Touched,
 ) -> Result<std::result::Result<Delivery, String>> {
+    // A queue step that is done is refused too, so nothing is kept for it.
+    if !signal.grant
+        && let Address::Run { run_id, wait } = &signal.address
+        && queues(tx, run_id, wait)?
+    {
+        return Ok(Err(format!(
+            "{wait} waits for a place in a pool, and only the pool lets it in."
+        )));
+    }
     // A sender's retry of a signal that already woke a wait is not a second one.
     if seen(tx, &signal.id)? {
-        return Ok(Ok(Delivery::Delivered));
+        return Ok(Ok(Delivery::AlreadyDelivered));
     }
     let at = now.format_iso();
     let kept: Option<Text> = tx.first(
@@ -293,7 +307,7 @@ pub(crate) fn send(
     if let Some(token) = &signal.question
         && wait.as_ref().is_none_or(|wait| &wait.token != token)
     {
-        return Ok(Ok(Delivery::Delivered));
+        return Ok(Ok(Delivery::AlreadyDelivered));
     }
     if let Some(wait) = wait {
         if let Some(request) = &wait.request_json
@@ -327,6 +341,15 @@ pub(crate) fn send(
         ],
     )?;
     Ok(Ok(Delivery::Buffered))
+}
+
+/// Whether the run's step of that name waits for a place in a pool.
+fn queues(tx: &WriteTx<'_>, run_id: &str, name: &str) -> Result<bool> {
+    let found: Option<crate::store::One> = tx.first(
+        "SELECT name FROM workflow_steps WHERE run_id = ?1 AND name = ?2 AND kind = 'queue'",
+        params![run_id, name],
+    )?;
+    Ok(found.is_some())
 }
 
 /// Delivers to the wait that just opened what arrived before it did.

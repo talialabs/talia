@@ -12,6 +12,7 @@ use talia_kernel::{FolderCatalog, ProviderStatus};
 use talia_prims::datetime::DateTimeUtc;
 use talia_prims::{js, timeout};
 use talia_provider::ProviderAdapter as _;
+use tokio::sync::oneshot;
 
 use crate::adapter::{Instance, OpenCodeAdapter};
 use crate::client::Client;
@@ -241,8 +242,9 @@ impl Instance {
         )
     }
 
-    /// What the check finds, without the models the user added.
-    async fn find(&self) -> Found {
+    /// What the check finds, without the models the user added. `probe_ended`
+    /// is told whether the version stayed unknown, as soon as that is settled.
+    async fn find(&self, probe_ended: oneshot::Sender<bool>) -> Found {
         let external = self.external();
         let url = &self.settings.server_url;
         let failed = |detail: &str, found_version: Option<String>, phase: &str| {
@@ -264,9 +266,11 @@ impl Instance {
             Err(detail) => {
                 let mut found = failed(&detail, None, "version");
                 found.unprobed = true;
+                let _ = probe_ended.send(true);
                 return found;
             }
         };
+        let _ = probe_ended.send(false);
         let refused = |detected: &str| {
             let message = if version::is_second_generation(detected) {
                 Some(NOT_V2.to_owned())
@@ -368,6 +372,15 @@ impl Instance {
     }
 }
 
+/// A list that failed or still loads has to recover by itself; a ready one is
+/// not worth starting a server for.
+fn checks_on_interval(shown: &Value) -> bool {
+    shown["enabled"] == true
+        && shown["installed"] == true
+        && shown["status"] != "ready"
+        && shown["auth"]["status"] == "unknown"
+}
+
 /// `usageLimits` where no key of OpenCode Go is read.
 fn usage_limits(now: i64, allowed: bool, unprobed: bool) -> Value {
     let checked_at = iso(now);
@@ -456,17 +469,22 @@ impl ProviderStatus for Status {
         if !self.0.settings.enabled {
             return self.pending(now);
         }
-        let found = self.0.find().await;
+        // The limits are read beside the inventory once the version is known,
+        // so that neither waits for the other.
+        let (probe_ended, probe) = oneshot::channel();
+        let limits = async {
+            let unprobed = probe.await.unwrap_or(true);
+            // As of when they are read: a sign-in may have changed since `now`.
+            let started = self.0.host.env.now().epoch_millis();
+            self.usage(started, unprobed).await
+        };
+        let (found, usage) = tokio::join!(self.0.find(probe_ended), limits);
         let installed_version = self.0.installed_version(&found).await;
-        let (installed, version) = (found.installed, found.version.clone());
-        let usage = self.usage(now, found.unprobed).await;
+        let version = found.version.clone();
         let mut snapshot = self.snapshot(found);
         snapshot["usageLimits"] = usage;
         if let Some(installed_version) = &installed_version {
             snapshot["installedVersion"] = installed_version.as_str().into();
-        }
-        if installed {
-            snapshot["compatibilityAdvisory"] = version::advisory(version.as_deref());
         }
         snapshot["versionAdvisory"] = json!({
             "status": "unknown",
@@ -483,6 +501,14 @@ impl ProviderStatus for Status {
 
     async fn limits(&self, now: i64) -> Option<Value> {
         Some(self.usage(now, false).await)
+    }
+
+    fn checks_on_interval(&self, shown: &Value) -> bool {
+        checks_on_interval(shown)
+    }
+
+    fn rereads_limits(&self) -> bool {
+        true
     }
 
     async fn folder(&self, cwd: &str, machine: &Value) -> Option<FolderCatalog> {
@@ -547,5 +573,15 @@ mod tests {
         let (_, signed_out, message) = failure("http://h:4010/x broke", true, "version", "u");
         assert!(!signed_out);
         assert_eq!(message, "http://h:4010/x broke");
+    }
+
+    #[test]
+    fn the_periodic_check_is_wanted_where_upstream_wants_it() {
+        let recorded: Value =
+            serde_json::from_str(include_str!("../tests/fixtures/interval.json")).unwrap();
+        for case in recorded.as_array().unwrap() {
+            let entry = &case["entry"];
+            assert_eq!(checks_on_interval(entry), case["checks"] == true, "{entry}");
+        }
     }
 }

@@ -1,12 +1,14 @@
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use futures_util::stream::BoxStream;
 use serde_json::{Map, Value};
+use tokio::sync::watch;
 
 use crate::lifecycle::HookError;
-use crate::rpc::ClientSession;
+use crate::rpc::{ClientSession, RpcError};
 
 /// How this server was started (part of upstream's `ServerConfig`,
 /// `config.ts`). A service `talia-server` provides.
@@ -25,6 +27,33 @@ pub struct ServerOptions {
     pub auto_bootstrap_project_from_cwd: bool,
 }
 
+/// The https address under which another part publishes this server
+/// (`--tailscale-serve`): one more of the config's `directEndpoints`. Provided
+/// by `talia-tailscale`.
+pub trait ServedAddress: Send + Sync {
+    /// `httpBaseUrl`, while it answers as this server.
+    fn current(&self) -> Option<String>;
+    /// The answer once the first look is over, then each new one.
+    fn changes(&self) -> BoxStream<'static, Option<String>>;
+}
+
+/// Put on every request that came through the public tunnel, told apart by the
+/// host name and the headers Cloudflare adds. A client can make its request look
+/// like one of these, which only takes rights away from it; one that did come
+/// through the tunnel cannot lose the mark. Whoever sent it is somewhere on the
+/// internet, whatever its headers say.
+#[derive(Clone, Copy, Debug)]
+pub struct ViaTunnel;
+
+/// The host name this server has on the internet, always reached by HTTPS.
+/// `talia-tunnel` provides it.
+pub trait PublicHost: Send + Sync {
+    /// The name the server was started with, reachable or not.
+    fn configured(&self) -> Option<String>;
+    /// The name while the tunnel is connected.
+    fn serving(&self) -> Option<String>;
+}
+
 /// One feature's share of the `subscribeServerConfig` stream (`ws.ts:2247-2840`).
 /// `talia-config` puts the shares of [`ConfigParts`] into one snapshot and
 /// merges their events, so a feature adds a field without touching it.
@@ -33,6 +62,11 @@ pub struct ServerOptions {
 pub trait ConfigPart: Send + Sync {
     /// Keys of the `ServerConfig` object, for example `settings`.
     fn current(&self, session: &ClientSession, input: &Value) -> Map<String, Value>;
+    /// Why the client gets no config at all: `server.getConfig` and
+    /// `subscribeServerConfig` fail when a file behind it cannot be read.
+    fn refusal(&self, _session: &ClientSession, _input: &Value) -> Option<RpcError> {
+        None
+    }
     /// Later events (`{ version, type, payload }`). Called before `current`, so
     /// a change between the two is sent rather than lost.
     fn events(&self, _session: &ClientSession, _input: &Value) -> BoxStream<'static, Value> {
@@ -88,6 +122,11 @@ pub trait Environment: Send + Sync {
     async fn descriptor(&self) -> Result<Value, HookError>;
 }
 
+/// Why a request was refused or failed, in the extensions of its response. It is
+/// never sent: a command that answers its own request says it.
+#[derive(Clone, Debug)]
+pub struct Reason(pub String);
+
 /// The capabilities a feature advertises in the descriptor once it is built,
 /// for example `commandOutputStreaming`:
 /// `app.slot::<EnvironmentCapabilities>().0.insert(..)`.
@@ -108,4 +147,19 @@ impl EnvironmentCapabilities {
 #[async_trait]
 pub trait WelcomeTargets: Send + Sync {
     async fn targets(&self) -> Map<String, Value>;
+}
+
+/// The usage limit sources of the settings (`usage/UsageLimitSources.ts`), for
+/// the methods of other features. `talia-limit-sources` provides it.
+#[async_trait]
+pub trait LimitSources: Send + Sync {
+    /// Reads every source again.
+    async fn refresh(&self);
+
+    /// The drivers the sources read limits of, and `*` once a hub that could
+    /// not be read may route any of them.
+    fn drivers(&self) -> watch::Receiver<BTreeSet<String>>;
+
+    /// `provider.consumeResetCredit` with a `sourceId`.
+    async fn consume_reset_credit(&self, payload: Value) -> Result<Value, RpcError>;
 }

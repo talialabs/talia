@@ -130,6 +130,83 @@ impl Instance {
         }
     }
 
+    /// Whether the agent is to reach the server's tools over HTTP where others
+    /// get a stdio bridge (`useHttpMcpServers`): Copilot rejects stdio servers
+    /// from its client, and Command Code cannot start the bridge on Windows.
+    #[must_use]
+    pub fn wants_http_mcp(&self) -> bool {
+        self.is_copilot() || self.is_command_code()
+    }
+
+    /// How the server's tools are listed for this agent (`deferMcpTools`).
+    /// Claude finds tools on demand by itself, Copilot hears
+    /// `tools/list_changed`, and the others go through `tool_call`.
+    #[must_use]
+    pub fn tool_exposure(&self) -> Option<&'static str> {
+        if self.is_copilot() {
+            return Some("deferred");
+        }
+        let claude = self.is_agent("claude-acp", &["claude-agent-acp"]);
+        (!claude).then_some("deferred-proxy")
+    }
+
+    /// Mistral Vibe, under one of the names of its command.
+    #[must_use]
+    pub(crate) fn is_vibe(&self) -> bool {
+        let names = ["vibe", "vibe-acp", "mistral-vibe", "mistral-vibe-acp"];
+        self.is_one_of(&["mistral-vibe"], &names)
+    }
+
+    pub(crate) fn is_droid(&self) -> bool {
+        self.is_one_of(&["factory-droid"], &["droid", "factory-droid"])
+    }
+
+    /// OMP, which only a local command is.
+    pub(crate) fn is_omp(&self) -> bool {
+        self.is_one_of(&[], &["omp"])
+    }
+
+    pub(crate) fn is_opencode(&self) -> bool {
+        let ids = ["opencode", "opencode-v2"];
+        self.is_one_of(&ids, &["opencode", "opencode-v2"])
+    }
+
+    /// Whether this is one of the registry's agents `ids`, or a local command
+    /// with one of the names `programs`, with `.exe`, `.cmd` or neither.
+    fn is_one_of(&self, ids: &[&str], programs: &[&str]) -> bool {
+        match (&self.source, self.local_program()) {
+            (Source::Registry(agent), _) => ids.contains(&agent.as_str()),
+            (Source::Local, Some(program)) => {
+                let program = program.to_ascii_lowercase();
+                let bare = program.strip_suffix(".exe");
+                let bare = bare.or_else(|| program.strip_suffix(".cmd"));
+                programs.contains(&bare.unwrap_or(&program))
+            }
+            (Source::Local, None) => false,
+        }
+    }
+
+    pub(crate) fn is_copilot(&self) -> bool {
+        let programs = ["copilot", "copilot.exe", "copilot.cmd"];
+        self.is_agent("github-copilot-cli", &programs)
+    }
+
+    /// A local command that is Command Code, by its name or its entry point.
+    fn is_command_code(&self) -> bool {
+        let Some(program) = self.local_program() else {
+            return false;
+        };
+        let program = program.to_ascii_lowercase();
+        let program = program.strip_suffix(".exe").unwrap_or(&program);
+        ["cmdc", "command-code", "commandcode"].contains(&program)
+            || self.command_args.iter().any(|argument| {
+                let path = format!("/{}", argument.replace('\\', "/").to_ascii_lowercase());
+                path.contains("/node_modules/command-code/")
+                    || path.ends_with("/command-code/dist/index.mjs")
+                    || path.ends_with("/command-code/dist/cli.mjs")
+            })
+    }
+
     pub fn expanded(&self, path: &str) -> String {
         expand_home(path, &self.home)
     }
@@ -140,6 +217,7 @@ impl Instance {
 #[must_use]
 pub fn environment(host: &Env, variables: Vec<Variable>, home: &Path) -> Env {
     let mut env = host.clone();
+    env.remove(OsStr::new(talia_agent_scope::SWITCH));
     for Variable { name, value } in variables {
         match value {
             Some(value) if HOME_VARIABLES.contains(&name.as_str()) => {
@@ -153,4 +231,19 @@ pub fn environment(host: &Env, variables: Vec<Variable>, home: &Path) -> Env {
         }
     }
     env
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn agents_do_not_get_the_switch_of_the_scopes() {
+        let mut host = Env::new();
+        set(&mut host, talia_agent_scope::SWITCH, "1");
+        set(&mut host, "KEPT", "1");
+        // Also fx and Kiro.
+        let env = environment(&host, Vec::new(), Path::new("/home/someone"));
+        assert_eq!(env.into_keys().collect::<Vec<_>>(), ["KEPT"]);
+    }
 }

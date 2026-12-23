@@ -14,6 +14,7 @@ mod items;
 mod manager;
 mod pump;
 mod released;
+mod retired;
 mod retry;
 mod subscribers;
 mod suggestions;

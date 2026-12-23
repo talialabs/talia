@@ -2,6 +2,10 @@
 //! What the turns of a thread changed comes from its checkpoints: upstream's
 //! `deriveThreadCheckpointSummaries` and `changedFileTotals`.
 
+pub mod base;
+pub mod commits;
+pub mod tree;
+
 use std::cmp::Ordering;
 
 use serde::Deserialize;
@@ -95,6 +99,8 @@ pub enum Against {
     Base,
     /// What is not committed.
     Head,
+    /// One commit against the one before it.
+    Commit,
 }
 
 impl Against {
@@ -102,6 +108,7 @@ impl Against {
         match self {
             Self::Base => "branch-range",
             Self::Head => "working-tree",
+            Self::Commit => "commit",
         }
     }
 }
@@ -111,6 +118,10 @@ impl Against {
 pub struct Preview {
     /// What it is counted against.
     pub base: Option<String>,
+    /// The branch that is counted, where the server names it.
+    pub head: Option<String>,
+    /// The subject of the commit, where one commit is shown.
+    pub subject: Option<String>,
     /// Where the branch left the base.
     pub merge_base: Option<String>,
     /// In the order the web app lists them.
@@ -130,13 +141,17 @@ pub struct Changed {
     pub deletions: u64,
 }
 
-/// `review.getDiffPreview` of a folder, for the list of its files.
+/// `review.getDiffPreview` of a folder, for the list of its files. A [`Against::Commit`] is named by
+/// its `commitSha`, which the caller adds.
 #[must_use]
 pub fn preview(cwd: &str, against: Against, ignore_whitespace: bool) -> Value {
-    json!({
+    let mut payload = json!({
         "cwd": cwd, "ignoreWhitespace": ignore_whitespace, "metadataOnly": true,
-        "sourceKind": against.kind(),
-    })
+    });
+    if against != Against::Commit {
+        payload["sourceKind"] = json!(against.kind());
+    }
+    payload
 }
 
 #[must_use]
@@ -148,6 +163,8 @@ pub fn read_preview(answer: &Value, against: Against) -> Option<Preview> {
     files.sort_by(|a, b| by_path(&a.path, &b.path));
     Some(Preview {
         base: text("baseRef"),
+        head: text("headRef"),
+        subject: text("commitSubject"),
         merge_base: text("mergeBase"),
         files,
         truncated: source["truncated"] == true,
@@ -170,6 +187,11 @@ pub fn file(
         one["changeType"] = json!(change);
     }
     let mut payload = json!({"cwd": cwd, "ignoreWhitespace": ignore_whitespace, "file": one});
+    // Of a commit the list's head is the commit itself, and its base is the one before it.
+    if against == Against::Commit {
+        payload["commitSha"] = json!(of.head);
+        return payload;
+    }
     if let Some(base) = &of.base {
         payload["baseRef"] = json!(base);
     }
@@ -188,6 +210,15 @@ pub fn read_file(answer: &Value, against: Against) -> Option<&str> {
     source["diff"].as_str()
 }
 
+/// Whether the server cut that patch short, at a mebibyte.
+#[must_use]
+pub fn file_is_cut(answer: &Value, against: Against) -> bool {
+    let sources = answer["sources"].as_array();
+    let source = sources
+        .and_then(|sources| { sources.iter() }.find(|source| source["kind"] == against.kind()));
+    source.is_some_and(|source| source["truncated"] == true)
+}
+
 /// `orchestration.getTurnDiff` of what one turn changed.
 #[must_use]
 pub fn turn(thread: &str, ordinal: u32, ignore_whitespace: bool) -> Value {
@@ -197,10 +228,13 @@ pub fn turn(thread: &str, ordinal: u32, ignore_whitespace: bool) -> Value {
     })
 }
 
-/// The patch of all files the turn changed.
+/// The patch of all files the turn changed, and whether the server cut it short.
 #[must_use]
-pub fn read_turn(answer: &Value) -> Option<&str> {
-    answer.get("diff")?.as_str()
+pub fn read_turn(answer: &Value) -> Option<(&str, bool)> {
+    let patch = answer.get("diff")?.as_str()?;
+    // `CHECKPOINT_DIFF_TRUNCATED_MARKER`.
+    let whole = patch.strip_suffix("\n\n[truncated]");
+    Some((whole.unwrap_or(patch), whole.is_some()))
 }
 
 /// Paths as the web app orders them: numbers by their value, letters without regard to case.
@@ -309,6 +343,8 @@ mod tests {
             turn("t", 3, true),
             json!({"threadId": "t", "fromTurnCount": 2, "toTurnCount": 3, "ignoreWhitespace": true})
         );
-        assert_eq!(read_turn(&json!({"diff": "patch"})), Some("patch"));
+        assert_eq!(read_turn(&json!({"diff": "patch"})), Some(("patch", false)));
+        let cut = json!({"diff": "patch\n\n[truncated]"});
+        assert_eq!(read_turn(&cut), Some(("patch", true)));
     }
 }

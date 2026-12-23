@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use talia_app::{Need, RpcError, RpcRequest, RpcSink, Streaming, Want};
 use talia_contracts::ThreadId;
 use talia_contracts_rpc::DiscoveredLocalServer;
-use talia_kernel::{AgentServers, Env, RunningShell, TerminalActivity};
+use talia_kernel::{AgentServers, CommandStops, Env, RunningShell, TerminalActivity};
 use talia_prims::timeout;
 use tokio::sync::mpsc;
 
@@ -87,6 +87,8 @@ struct State {
 pub struct LocalServers {
     env: Need<Env>,
     terminals: Want<dyn TerminalActivity>,
+    /// Told of an agent's command that a person stops.
+    stops: Want<dyn CommandStops>,
     policy: Policy,
     machine: Machine,
     /// Held for a whole scan: scans do not overlap.
@@ -155,12 +157,14 @@ impl LocalServers {
     pub fn new(
         env: Need<Env>,
         terminals: Want<dyn TerminalActivity>,
+        stops: Want<dyn CommandStops>,
         policy: Policy,
         machine: Machine,
     ) -> Arc<Self> {
         Arc::new(Self {
             env,
             terminals,
+            stops,
             policy,
             machine,
             prober: tokio::sync::Mutex::default(),

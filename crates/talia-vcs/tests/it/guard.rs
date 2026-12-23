@@ -3,8 +3,10 @@
 
 use anyhow::Result;
 use serde_json::{Value, json};
+use talia_store::Query as _;
 
 use crate::fixture::{Server, add_thread};
+use crate::task_losses::let_the_others_wait;
 
 async fn server() -> Result<Server> {
     let server = Server::new(json!({})).await?;
@@ -20,7 +22,11 @@ async fn server() -> Result<Server> {
 }
 
 async fn switched(server: &Server) -> Value {
-    let cwd = format!("{}/repo", server.root);
+    switched_in(server, "repo").await
+}
+
+async fn switched_in(server: &Server, folder: &str) -> Value {
+    let cwd = format!("{}/{folder}", server.root);
     let payload = json!({ "cwd": cwd, "refName": "other" });
     let exit = server.call("vcs.switchRef", payload).await;
     match exit["cause"][0]["error"]["detail"].as_str() {
@@ -45,6 +51,107 @@ async fn so_does_one_in_a_folder_inside() -> Result<()> {
     let server = server().await?;
     server.thread("Works", "inside", None, "waiting").await?;
     assert_eq!(switched(&server).await, BUSY);
+    Ok(())
+}
+
+/// The project's record does not list it: that is read from the disk later.
+#[tokio::test]
+async fn a_run_in_the_project_keeps_the_branch_of_a_repository_just_cloned_into_it() -> Result<()> {
+    let server = server().await?;
+    server.sh(
+        "ln -s repo alias; cd repo/nested; git commit -q --allow-empty -m one; git branch other",
+    )?;
+    server.thread("Works", "project", None, "running").await?;
+    assert_eq!(switched_in(&server, "repo/nested").await, BUSY);
+    assert_eq!(switched_in(&server, "alias/nested").await, BUSY);
+    Ok(())
+}
+
+/// The thread's worktree is the project's folder, beside the other checkouts.
+#[tokio::test]
+async fn a_run_in_a_task_folder_keeps_the_branch_of_every_checkout_in_it() -> Result<()> {
+    let server = server().await?;
+    server.sh(
+        "for each in tasks/one tasks/two; do mkdir -p $each/app; for part in app/web api; do \
+         git init -q $each/$part; git -C $each/$part commit -q --allow-empty -m one; \
+         git -C $each/$part branch other; done; done",
+    )?;
+    for task in ["one", "two"] {
+        let root = format!("{}/tasks/{task}", server.root);
+        let made = server.store.write(move |tx| {
+            tx.run(
+                "INSERT INTO task_folders (root, real_root, project_id, project_root, anchor,
+                   project_path, project_is_worktree, created_at)
+                 VALUES (?1, ?1, 'project', 'x', 'x', ?1 || '/app', 0, 'x')",
+                [root],
+            )
+        });
+        made.await.map_err(|error: talia_store::Error| error)?;
+    }
+    let worktree = format!("{}/tasks/one/app", server.root);
+    let thread = server.thread("Works", "project", Some(&worktree), "running");
+    thread.await?;
+    assert_eq!(switched_in(&server, "tasks/one/api").await, BUSY);
+    assert_eq!(switched_in(&server, "tasks/one/app/web").await, BUSY);
+    assert_eq!(switched_in(&server, "tasks/two/api").await, "other");
+    Ok(())
+}
+
+/// In the project's folder and in a repository inside it, which the turn can
+/// change as well.
+#[tokio::test]
+async fn a_switch_waits_for_a_turn_that_starts_and_then_sees_its_run() -> Result<()> {
+    let server = server().await?;
+    server.sh(
+        "for each in repo/nested free; do git init -q $each; cd $each; \
+         git commit -q --allow-empty -m one; git branch -f other; cd \"$OLDPWD\"; done",
+    )?;
+    let project = serde_json::from_str("\"project\"")?;
+    let turn = { server.leases.start_turn(&project, None).await }
+        .map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut switches = std::pin::pin!(async {
+        tokio::join!(switched(&server), switched_in(&server, "repo/nested"))
+    });
+    // The same work, twice, where no turn starts.
+    let free = async {
+        for _ in 0..2 {
+            assert_eq!(switched_in(&server, "free").await, "other");
+        }
+    };
+    tokio::select! {
+        biased;
+        early = switches.as_mut() => panic!("{early:?}"),
+        () = free => {}
+    }
+    assert_eq!(
+        server.output("git -C repo branch --show-current")?,
+        "main\n"
+    );
+    let nested = server.output("git -C repo/nested branch --show-current")?;
+    assert_eq!(nested, "main\n");
+    server.thread("Works", "project", None, "running").await?;
+    drop(turn);
+    assert_eq!(switches.await, (BUSY.into(), BUSY.into()));
+    Ok(())
+}
+
+/// The turn can change the branch of all of it.
+#[tokio::test]
+async fn a_switch_waits_for_a_turn_that_starts_in_a_folder_of_its_checkout() -> Result<()> {
+    let server = server().await?;
+    server.sh("mkdir repo/sub")?;
+    let project = serde_json::from_str("\"project\"")?;
+    let sub = format!("{}/repo/sub", server.root);
+    let turn = { server.leases.start_turn(&project, Some(&sub)).await }
+        .map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut switch = std::pin::pin!(switched(&server));
+    tokio::select! {
+        biased;
+        early = switch.as_mut() => panic!("{early}"),
+        waited = let_the_others_wait(&server) => waited?,
+    }
+    drop(turn);
+    assert_eq!(switch.await, "other");
     Ok(())
 }
 
@@ -120,6 +227,26 @@ pub async fn removed(server: &Server, path: &str) -> Option<String> {
     let error = &exit["cause"][0]["error"];
     let said = error["message"].as_str().or(error["detail"].as_str());
     (exit["_tag"] != "Success").then(|| said.unwrap_or("no reason").to_owned())
+}
+
+/// The detail is upstream's, and so is that the reason is a text.
+#[tokio::test]
+async fn a_removal_that_fails_leaves_the_worktree_and_says_why() -> Result<()> {
+    let server = with_worktree().await?;
+    server.sh(
+        "echo shut >> repo/.git/info/exclude; mkdir wt/shut; echo x > wt/shut/x; chmod 555 wt/shut",
+    )?;
+    let tree = format!("{}/wt", server.root);
+    let payload = json!({ "cwd": format!("{}/repo", server.root), "path": tree, "force": true });
+    let exit = server.call("vcs.removeWorktree", payload).await;
+    server.sh("chmod 755 wt/shut")?;
+    let error = &exit["cause"][0]["error"];
+    let detail = format!("fatal: failed to delete '{tree}'");
+    assert_eq!(error["detail"], json!(detail), "{exit}");
+    let why = error["cause"].as_str().unwrap_or_default();
+    assert!(why.contains("denied"), "{exit}");
+    assert!(there(&server, "wt/a") && there(&server, "wt/.git") && there(&server, "wt/shut/x"));
+    Ok(())
 }
 
 fn there(server: &Server, name: &str) -> bool {

@@ -1,6 +1,7 @@
 //! The servers talia started, written down under the state directory so that
-//! the next start stops what a crash left (`OpenCodeServerLedger.ts`). This
-//! file and `process.rs` are all of talia that signals an OpenCode process.
+//! the next start stops what a crash left (`OpenCodeServerLedger.ts`,
+//! `RelayClientLedger.ts`). This file and `process.rs` are all of talia that
+//! signals an OpenCode process. `talia-tunnel` keeps its connector here too.
 //!
 //! A group is signalled only while a member recorded in this state directory
 //! still has its pid, start time, group and command line or `serve` arguments,
@@ -122,15 +123,32 @@ fn signallable(pgid: i32) -> Option<Pid> {
     (group != getpgrp()).then_some(group)
 }
 
-pub(crate) struct Ledger {
+pub struct Ledger {
     state_dir: PathBuf,
+    /// Where the entries are, below the state directory.
+    folder: &'static str,
+    /// What they are entries of, for the log.
+    what: &'static str,
     clock: Arc<dyn Clock>,
 }
 
 impl Ledger {
-    pub fn new(state_dir: &Path, clock: Arc<dyn Clock>) -> Self {
+    pub(crate) fn new(state_dir: &Path, clock: Arc<dyn Clock>) -> Self {
+        Self::of(state_dir, DIRECTORY, "an OpenCode server", clock)
+    }
+
+    /// Of other processes that lead a group of their own.
+    #[must_use]
+    pub fn of(
+        state_dir: &Path,
+        folder: &'static str,
+        what: &'static str,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
         Self {
             state_dir: state_dir.to_owned(),
+            folder,
+            what,
             clock,
         }
     }
@@ -197,7 +215,8 @@ impl Ledger {
                 tracing::warn!(
                     pid = pgid,
                     port,
-                    "Could not record an OpenCode server; it will keep running if this server crashes"
+                    "Could not record {}; it will keep running if this server crashes",
+                    self.what
                 );
             }
             return None;
@@ -216,14 +235,14 @@ impl Ledger {
         match self.write(&entry).await {
             Ok(path) => Some(path),
             Err(error) => {
-                tracing::warn!(%error, "Could not record an OpenCode server process");
+                tracing::warn!(%error, "Could not record {}", self.what);
                 None
             }
         }
     }
 
     async fn write(&self, entry: &Entry) -> std::io::Result<PathBuf> {
-        let directory = self.state_dir.join(DIRECTORY);
+        let directory = self.state_dir.join(self.folder);
         tokio::fs::create_dir_all(&directory).await?;
         let path = directory.join(format!("{}.json", entry.pgid));
         let partial = directory.join(format!("{}.json.partial", entry.pgid));
@@ -236,7 +255,7 @@ impl Ledger {
     pub async fn forget(&self, entry: &Path) {
         match tokio::fs::remove_file(entry).await {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                tracing::warn!(%error, "Could not forget a stopped OpenCode server");
+                tracing::warn!(%error, "Could not forget {} that stopped", self.what);
             }
             _ => {}
         }
@@ -244,7 +263,7 @@ impl Ledger {
 
     /// Stops the servers whose talia is gone, and forgets them.
     pub async fn reap(&self) {
-        let directory = self.state_dir.join(DIRECTORY);
+        let directory = self.state_dir.join(self.folder);
         let Ok(mut entries) = tokio::fs::read_dir(&directory).await else {
             return;
         };
@@ -265,7 +284,7 @@ impl Ledger {
         let text = match tokio::fs::read(path).await {
             Ok(text) => text,
             Err(error) => {
-                tracing::warn!(%error, "Could not clean up a recorded OpenCode server");
+                tracing::warn!(%error, "Could not clean up {} of an earlier start", self.what);
                 return;
             }
         };
@@ -304,7 +323,8 @@ impl Ledger {
         tracing::info!(
             pid = entry.pgid,
             port = entry.port,
-            "Stopping an OpenCode server left by a previous T3 Code server"
+            "Stopping {} left by a previous T3 Code server",
+            self.what
         );
         let _ = kill_process_group(group, Signal::TERM);
         for _ in 0..STOP_POLLS {

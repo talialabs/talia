@@ -4,21 +4,21 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
+use async_trait::async_trait;
 use futures_util::FutureExt as _;
 use futures_util::future::BoxFuture;
 use rustix::process::{Pid, Signal, kill_process_group};
 use serde_json::Value;
 use talia_acp_registry::fetch::Fetch;
-use talia_claude_cli::executable::find_on_path;
 use talia_claude_cli::options::Env;
 use talia_prims::Clock;
 use tokio::io::AsyncReadExt as _;
 use tokio::process::Command;
 
-use crate::install::{Install, Source};
+use crate::install::{ANTIGRAVITY, Install, Source, which};
 
 const FOUND_FOR: i64 = 60 * 60 * 1000;
 const MISSING_FOR: i64 = 60 * 1000;
@@ -26,10 +26,11 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 /// Upstream does not limit npm's own questions; npm's fetch timeout does.
 const REGISTRY_TIMEOUT: Duration = Duration::from_secs(120);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(4);
+const BREW_UPDATE_TIMEOUT: Duration = Duration::from_secs(60);
 const MOST_OUTPUT: u64 = 256 * 1024;
 
 /// The processes of a command, killed unless it was waited for.
-struct Group(Option<Pid>);
+pub(crate) struct Group(pub(crate) Option<Pid>);
 
 impl Drop for Group {
     fn drop(&mut self) {
@@ -210,6 +211,22 @@ fn three_numbers(text: &str) -> bool {
     text.split('.').count() == 3 && text.split('.').all(number)
 }
 
+/// The server's own download of an agent, and its vendor's channel. `driver`
+/// says whose.
+#[async_trait]
+pub trait Downloads: Send + Sync {
+    /// The release that is installed and the one an install would bring.
+    async fn releases(&self, driver: &str) -> (Option<String>, Option<String>);
+    /// The newest release the channel names.
+    async fn channel_release(&self, driver: &str) -> Option<String>;
+    /// Installs the newest release, telling each step.
+    async fn install(
+        &self,
+        driver: &str,
+        told: &(dyn Fn(String) + Send + Sync),
+    ) -> Result<(), String>;
+}
+
 #[derive(Default)]
 struct Kept {
     entries: HashMap<String, (i64, Option<String>)>,
@@ -221,6 +238,9 @@ pub struct Latest {
     fetch: Arc<dyn Fetch>,
     clock: Arc<dyn Clock>,
     kept: Mutex<Kept>,
+    downloads: OnceLock<Arc<dyn Downloads>>,
+    /// One `brew update` at a time.
+    brew: tokio::sync::Mutex<()>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -229,22 +249,36 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn installer_key(install: &Install) -> String {
     match &install.source {
-        Source::Releases { url } | Source::CodexChannel { url } => url.clone(),
+        Source::Releases { url } | Source::CodexChannel { url } | Source::Fx { url } => url.clone(),
+        Source::Antigravity => "antigravity-cli-manifest".to_owned(),
         _ => {
-            let update = &install.update;
-            let mut key = vec![update.lock_key.as_str(), update.executable.as_str()];
-            key.extend(update.args.iter().map(String::as_str));
+            let update = install.update();
+            let mut key = vec![];
+            key.extend(update.map(|update| update.lock_key.as_str()));
+            key.extend(update.map(|update| update.executable.as_str()));
+            key.extend(update.into_iter().flat_map(|u| &u.args).map(String::as_str));
             key.join("\0")
         }
     }
 }
 
 impl Latest {
+    pub(crate) fn downloads_from(&self, downloads: Arc<dyn Downloads>) {
+        let _ = self.downloads.set(downloads);
+    }
+
+    /// The server's own downloads, once set.
+    pub(crate) fn downloads(&self) -> Option<Arc<dyn Downloads>> {
+        self.downloads.get().cloned()
+    }
+
     pub fn new(fetch: Arc<dyn Fetch>, clock: Arc<dyn Clock>) -> Self {
         Self {
             fetch,
             clock,
             kept: Mutex::default(),
+            downloads: OnceLock::new(),
+            brew: tokio::sync::Mutex::default(),
         }
     }
 
@@ -269,7 +303,7 @@ impl Latest {
     /// What the npm registry says, asked through `npm` where there is one: it
     /// owns the registry, its credentials and proxies.
     async fn registry(&self, package: &str, env: &Env) -> Option<String> {
-        if let Some(npm) = find_on_path("npm", env) {
+        if let Some(npm) = which("npm", env) {
             let latest = format!("{package}@latest");
             let args = words(&["view", "--global", "--json", &latest, "version"]);
             let said = probe(npm, args, env.clone(), &[0], REGISTRY_TIMEOUT).await?;
@@ -282,13 +316,26 @@ impl Latest {
     }
 
     async fn installer(&self, install: &Install) -> Option<String> {
-        let (env, package) = (&install.env, install.package);
+        let (env, package) = (&install.env, install.package.unwrap_or_default());
         match &install.source {
-            Source::Registry => None,
+            Source::Registry | Source::Unasked => None,
+            Source::Antigravity => match self.downloads.get() {
+                Some(downloads) => downloads.channel_release(ANTIGRAVITY).await,
+                None => None,
+            },
+            Source::Fx { url } => {
+                let said = self.text(url).await?;
+                let said = said.trim();
+                let said = said.strip_prefix('v').unwrap_or(said);
+                three_numbers(said).then(|| said.to_owned())
+            }
             Source::NpmGlobal { npm, prefix } => npm_global(npm, prefix, package, env).await,
             Source::Pnpm { pnpm } => pnpm_global(pnpm, package, env).await,
             Source::Bun { bun } => bun_global(bun, package, env).await,
-            Source::Brew { brew, name, cask } => brew_info(brew, name, *cask, env).await,
+            Source::Brew { brew, name, cask } => {
+                self.brew_update(brew, env).await;
+                brew_info(brew, name, *cask, env).await
+            }
             Source::CodexChannel { url } => {
                 let release = json(&self.text(url).await?)?;
                 let number = release["tag_name"].as_str()?.strip_prefix("rust-v")?;
@@ -300,6 +347,25 @@ impl Latest {
                 three_numbers(said).then(|| said.to_owned())
             }
         }
+    }
+
+    /// `brew info` reads what only `brew update` brings up to date, as `brew
+    /// upgrade` does first (`refreshLatestVersionSource`): at most once a
+    /// minute, and not where the user turned that off.
+    async fn brew_update(&self, brew: &Path, env: &Env) {
+        let key = format!("homebrew-update\0{}", brew.display());
+        let _one = self.brew.lock().await;
+        if self.cached(&key).is_some() {
+            return;
+        }
+        // `brew` says it itself, since its `brew.env` can set it too.
+        let ask =
+            |args: &[&str], limit| probe(brew.to_owned(), words(args), env.clone(), &[0], limit);
+        let config = ask(&["config"], PROBE_TIMEOUT).await;
+        if config.is_some_and(|it| !it.contains("HOMEBREW_NO_AUTO_UPDATE: set")) {
+            ask(&["update", "--auto-update"], BREW_UPDATE_TIMEOUT).await;
+        }
+        self.keep(&key, None);
     }
 
     fn cached(&self, key: &str) -> Option<Option<String>> {
@@ -319,6 +385,20 @@ impl Latest {
             kept.known.insert(key.to_owned(), version.clone());
         }
         kept.entries.insert(key.to_owned(), (expires, version));
+    }
+
+    /// For a Homebrew installation, what `brew upgrade` would install, and no
+    /// `brew update` of talia's own until the guard is dropped. Nothing that
+    /// asks [`Self::of`] may run while it is held.
+    pub(crate) async fn held_brew(
+        &self,
+        install: &Install,
+    ) -> Option<(tokio::sync::MutexGuard<'_, ()>, Option<String>)> {
+        let Source::Brew { brew, name, cask } = &install.source else {
+            return None;
+        };
+        let held = self.brew.lock().await;
+        Some((held, brew_info(brew, name, *cask, &install.env).await))
     }
 
     /// The newest release. With `fresh`, what was kept is not taken, not even
@@ -346,7 +426,7 @@ impl Latest {
                 return known.filter(|_| !fresh);
             }
         }
-        let package = install.package;
+        let package = install.package?;
         let found = match self.cached(package).filter(|_| !fresh) {
             Some(found) => found,
             None => {

@@ -1,0 +1,131 @@
+# talia-service
+
+`talia service install | status | restart | stop | uninstall | update`: the server as a systemd service of the
+user. Upstream: `cli/service.ts`, `cloud/bootService.ts`. How a person uses it: `docs/running.md`,
+"As a service".
+
+## What exists
+
+- `unit.rs`: the unit file, written and read back. `ExecStart` is the only place where the options are;
+  a unit that does not read back is left alone and named. Values are quoted for systemd (`%`, `$`, `"`,
+  `\`), and a control character is refused, so that no value can add a line.
+- `systemd.rs`: every call of `systemctl --user`, `loginctl show-user` and `journalctl --user`. Never
+  `sudo`, never another unit.
+- `server.rs`: the record `server-runtime.json`, the ownership lock, the last errors of the log, the
+  program of a process.
+- `lib.rs`: the commands and what they say.
+- `up.rs`: `talia up` and `talia status` (upstream's `cli/up.ts`): whether other devices can reach the
+  service. The choice is `--lan` in the unit, and `up` installs again with that alone changed. `status
+  --json` has upstream's keys, with `connect: null` as in its builds without T3 Connect. While a server
+  runs, its own record says who can reach it, not the unit; a server started by hand is named.
+- `update.rs`: `talia service update <package>`. It runs `scripts/install`, which is compiled into the
+  program (it needs python3), restarts, and waits up to half an hour for the record. When the new version
+  fails, the service is stopped, `scripts/install` points the link at the version that ran before, and that
+  one starts. When that fails too, the new one stays the installed one. Going back is the same command
+  with the older version's folder.
+- **The database around an update.** Before anything stops, the new version is asked for its last migration
+  (`talia service last-migration`; not in the usage, older ones are not asked): one older than the data is
+  refused, and so is one that has to migrate with no room for the copy. The copy is the one that every
+  server makes before it migrates (`talia-store`, `backup.rs`). When the new version fails, only a copy that
+  was not there before this command, and that is at the migration from before, is put back. The migrated
+  database is moved aside, not deleted. **A version that was ready is never taken back**, because somebody
+  can have used it: before a server serves it writes `last-ready` with an id of its own, which stays when it
+  has ended, and with `--service` it ends when it cannot. Another id than before the restart says that. The workers of queued turns start a moment earlier, before
+  the first project is looked at: a version that fails in between is taken back, and what an agent did in
+  that moment is only in the database that is moved aside. The other order would keep a broken version. One that was ready and ended is left to systemd. If the copy cannot
+  be put back (another program has the database open), nothing of it is touched and talia stays stopped,
+  because the old version would refuse it. Only the database is put back, as upstream's launcher does; not
+  `settings.json` or other files that the new version changed. Refused inside talia, whose end would leave nobody to go back.
+- In `talia-server`: `options.rs` reads the options of `install` with the server's own parser and
+  without the shell's variables; `service.rs` says what the process is; `--service` is how the unit
+  starts the server.
+
+**What it changes on a machine:** `~/.config/systemd/user/talia.service` (the folder is the manager's
+own answer, not the shell's `XDG_CONFIG_HOME`), the link that enables it, and whether it runs.
+
+**`--service`:**
+- No pairing link is made or printed: the output is the system's journal, which members of `adm` read.
+  `talia pair` makes one when somebody asks.
+- Once the log file is open, nothing is logged to the output, because only the file has secrets cut out.
+- An address of `--host` that the machine does not have yet (a VPN that comes up later) is waited for,
+  and so is a name that cannot be looked up yet.
+- The text of a panic goes to the log file only.
+
+**The unit:** `Restart=always` after 5 s, and after five ends in 15 minutes it stays down (upstream: in 5
+minutes, which a server that needs a minute to fail never reaches). Exit 78, another server has the
+folder, is not tried again. `KillMode=mixed`: the server ends its agents itself, what is left is killed.
+`OOMPolicy=continue`: a killed agent does not end the server. `CPUWeight=10` is the weight of upstream's
+slice for its agents: server and agents share one group here, and with the usual 100 they would get ten
+times what all of T3 Code's agents get. The price is that talia's own server is as slow as its agents
+when the processor is short. Agents in a scope of their own would end that.
+
+**Order of `install`:** program, web app, unit text, another data folder, the lock, the port, lingering
+(turned on without a password where the machine allows that); then write, `daemon-reload`, `enable`, `restart`, and wait for the record with the process's id. When the
+start fails, the log's errors are shown, and the unit from before is written back and started. Without one
+the service is stopped, so that it does not go on trying. A new address on the same port is tried first,
+except that `0.0.0.0` in the place of one address (or the other way round) cannot be: then only whether
+the machine has the address is tried. From a terminal inside talia, install ends with the server and puts
+nothing back.
+
+**Old versions** are removed by `scripts/install`: not the new one, the one before, one that a process runs
+from, one that was installed or in use within the hour, and one that something names which starts programs for
+the user (services with their drop-ins, links and scripts on the `PATH`, desktop entries, the shell's
+profile, the crontab). A file that cannot be read counts as one that names them all. Upstream keeps a
+list of its launchers for the last.
+
+**Another version:** `scripts/install` refuses one whose `--help` does not name `talia service` while the
+unit is there, because it would be down after its next restart.
+
+## Where it differs from upstream
+
+- The unit runs the server itself through the link `~/.local/share/talia-app`. Upstream has a launcher
+  between them that updates the server from the web app and goes back when the new one fails.
+- Upstream refuses an update from the web app when the database has more than 32 GiB, because its older
+  launchers go back after a fixed time. talia waits half an hour and then leaves the new version alone, so
+  it says so, with the time to expect, and asks when somebody is there.
+- Upstream's service prints its pairing link into its log.
+- `install` takes all options from its command line; upstream's come from `service.env` and flags of `up`.
+  So a `T3CODE_LAN` or `T3CODE_HOST` in `service.env` changes nothing, and `status` does not look for it.
+- `up` asks one question with yes or no; upstream shows a list to tick, with T3 Connect in it. On a new
+  machine `up --yes` installs nothing, as upstream's does without T3 Connect.
+- `up` without a terminal on a machine that has a service changes nothing that is not named, but starts a
+  service that is down, as upstream's. It does not restart a server for a newer version alone, which
+  upstream does: that version may not start, and nobody is there.
+  `service.env` in the data folder also exists here, read by systemd (`EnvironmentFile`), not by talia.
+- After `daemon-reload` upstream's script gives systemd-oomd its watch back (`RESTORE_OOMD_WATCH`). Kept
+  word for word: without it, installing talia would switch off that protection for T3 Code as well.
+
+## Missing
+
+In the order in which a person would miss it:
+
+1. An update from the web app (`serviceLauncher.ts`, `serverInstallation`), and one that fetches the new
+   version: talia has no releases yet, so `service update` wants the folder of a package.
+2. macOS (launchd). There, `talia service` says that it needs systemd. Not begun, because nothing of it
+   could be tried: launchd has no word for "do not start again" (exit 78) and starts a failing server for
+   ever, a restart from inside the service is two steps of which the first ends the asker, and on macOS
+   talia does not yet end agents that left its process group (`macos.md`), so they would outlive a restart.
+3. `service protect` and the memory settings of the unit (`MemoryLow`, `OOMScoreAdjust`): the
+   memory limit has another owner. Upstream reserves memory for the server alone, which needs its agents in
+   a scope of their own: here they share the service's group.
+4. After an update that changes the unit itself, only `service install` writes the new one.
+5. Windows.
+
+## Proof
+
+- `tests/it`: every command against a scripted `systemctl` and `loginctl`, in a temporary home. The
+  programs are found by a `PATH` of the test's own, so the machine's systemd is never asked.
+- `crates/talia-server/tests/it/service.rs`: the real server with `--service`.
+- `tests/trial/run`: the real systemd, on a machine to throw away. It refuses to run where T3 Code or
+  talia is installed, and removes everything. See its head.
+
+## What surprised me
+
+- `systemctl restart` is one job of the manager, so `talia service restart` in a terminal inside talia
+  works although it is killed on the way. `uninstall` would be killed half way and is refused there.
+- systemd takes `~/.local/share/talia-app/talia` through the link at each start, and the server resolves
+  it once, so a switched link changes nothing until the restart.
+- `systemctl show` quotes a path that has a space or a sign of the shell (seen with systemd 255), also in
+  `UnitPath`. Read without that, a home with a space gave the runtime folder, which a reboot empties.
+- `server-runtime.json` has no `host` for `--host ""`, as upstream's, so such a server, which listens
+  everywhere, looks like one that only this machine reaches. The service always names a host.

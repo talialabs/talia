@@ -1,0 +1,125 @@
+[
+ {
+  "name": "one disk",
+  "mountInfo": "20 1 253:0 / / rw,relatime shared:1 - ext4 /dev/vda1 rw\n",
+  "dirs": [
+   "/home/t/.t3",
+   "/home/t/.t3/worktrees"
+  ],
+  "mounts": [
+   {
+    "mount": "/",
+    "isT3Storage": true
+   }
+  ]
+ },
+ {
+  "name": "nothing",
+  "mountInfo": "\n",
+  "dirs": [
+   "/home/t"
+  ],
+  "mounts": []
+ },
+ {
+  "name": "a data disk and what is no disk",
+  "mountInfo": "20 1 253:0 / / rw,relatime shared:1 - ext4 /dev/vda1 rw\n21 1 253:16 / /data rw,relatime shared:1 - xfs /dev/vdb rw\n22 1 0:22 / /proc rw,relatime shared:1 - proc proc rw\n23 1 0:24 / /tmp rw,relatime shared:1 - tmpfs tmpfs rw\n24 1 253:1 / /boot rw,relatime shared:1 - ext4 /dev/vda2 rw\n25 1 253:2 / /boot/efi rw,relatime shared:1 - vfat /dev/vda15 rw\n26 1 7:0 / /snap/core/1 rw,relatime shared:1 - squashfs /dev/loop0 rw\n27 1 7:1 / /mnt/image rw,relatime shared:1 - ext4 /dev/loop1 rw\n28 1 253:32 / /mnt/archive ro,relatime shared:1 - ext4 /dev/vdc rw\n29 1 253:48 / /run/media/t/My\\040Stick rw,relatime shared:1 - exfat /dev/sda1 rw\n30 1 253:64 / /var/lib/docker/volumes rw,relatime shared:1 - ext4 /dev/vdd rw\n31 1 0:50 / /mnt/nas rw,relatime shared:1 - nfs4 nas:/x rw\na line that is not one\n",
+  "dirs": [
+   "/data/t3"
+  ],
+  "mounts": [
+   {
+    "mount": "/",
+    "isT3Storage": false
+   },
+   {
+    "mount": "/data",
+    "isT3Storage": true
+   },
+   {
+    "mount": "/run/media/t/My Stick",
+    "isT3Storage": false
+   }
+  ]
+ },
+ {
+  "name": "bind mounts of one disk",
+  "mountInfo": "32 1 253:0 /srv/work /home/t/work rw,relatime shared:1 - ext4 /dev/vda1 rw\n20 1 253:0 / / rw,relatime shared:1 - ext4 /dev/vda1 rw\n33 1 253:0 /var /var/shared rw,relatime shared:1 - ext4 /dev/vda1 rw\n",
+  "dirs": [
+   "/home/t/work/.t3"
+  ],
+  "mounts": [
+   {
+    "mount": "/",
+    "isT3Storage": true
+   }
+  ]
+ },
+ {
+  "name": "subvolumes of one btrfs",
+  "mountInfo": "34 1 0:30 /@home /home rw,relatime shared:1 - btrfs /dev/nvme0n1p2 rw\n35 1 0:31 /@ / rw,relatime shared:1 - btrfs /dev/nvme0n1p2 rw\n36 1 0:32 /@log /var/log rw,relatime shared:1 - btrfs /dev/nvme0n1p2 rw\n",
+  "dirs": [
+   "/home/t"
+  ],
+  "mounts": [
+   {
+    "mount": "/",
+    "isT3Storage": true
+   }
+  ]
+ },
+ {
+  "name": "state where nothing else is listed",
+  "mountInfo": "20 1 253:0 / / rw,relatime shared:1 - ext4 /dev/vda1 rw\n37 1 253:80 / /usr/local/t3 ro,relatime shared:1 - ext4 /dev/vde rw\n38 1 253:96 / /var/snap/t3 rw,relatime shared:1 - ext4 /dev/vdf rw\n",
+  "dirs": [
+   "/var/snap/t3/state",
+   "/var/snap/t3/state/worktrees"
+  ],
+  "mounts": [
+   {
+    "mount": "/",
+    "isT3Storage": false
+   },
+   {
+    "mount": "/var/snap/t3",
+    "isT3Storage": true
+   }
+  ]
+ },
+ {
+  "name": "a Windows drive under WSL",
+  "mountInfo": "20 1 253:0 / / rw,relatime shared:1 - ext4 /dev/vda1 rw\n39 1 0:70 / /mnt/c rw,noatime shared:1 - 9p C:\\134 rw,aname=drvfs;path=C:\\;uid=0\n40 1 0:71 / /usr/lib/wsl/drivers ro shared:1 - 9p drivers ro,aname=drvfs;path=drivers\n41 1 0:72 / /mnt/d rw,relatime shared:1 - drvfs D: rw\n",
+  "dirs": [
+   "/home/t"
+  ],
+  "mounts": [
+   {
+    "mount": "/",
+    "isT3Storage": true
+   },
+   {
+    "mount": "/mnt/c",
+    "isT3Storage": false,
+    "isWslDrive": true
+   },
+   {
+    "mount": "/mnt/d",
+    "isT3Storage": false,
+    "isWslDrive": true
+   }
+  ]
+ },
+ {
+  "name": "a later mount hides an earlier one",
+  "mountInfo": "20 1 253:0 / / rw,relatime shared:1 - ext4 /dev/vda1 rw\n42 1 253:112 / /data rw,relatime shared:1 - ext4 /dev/vdg rw\n43 1 0:80 / /data rw,relatime shared:1 - tmpfs tmpfs rw\n",
+  "dirs": [
+   "/data"
+  ],
+  "mounts": [
+   {
+    "mount": "/",
+    "isT3Storage": false
+   }
+  ]
+ }
+]

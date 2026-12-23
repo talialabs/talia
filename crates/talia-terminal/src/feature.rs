@@ -6,10 +6,11 @@ use std::sync::{Arc, LazyLock};
 
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_kernel::{
-    Env, OrchestrationRegistry, Reads, ScriptTerminals, SettingsReader, TerminalActivity,
-    WorktreeRestore,
+    Env, FolderLeases, OrchestrationRegistry, Reads, ScriptTerminals, SettingsReader,
+    TerminalActivity, WorktreeRestore,
 };
 
+use crate::browser;
 use crate::lifecycle::{Cleanup, Settlement};
 use crate::manager::{Config, Terminals};
 use crate::port::Port;
@@ -39,12 +40,16 @@ impl Shared {
 }
 
 struct Needs {
+    /// This program, looked up at the start: one that is replaced later has no
+    /// path any more.
+    program: Option<PathBuf>,
     environment: Environment,
     options: Need<ServerOptions>,
     env: Need<Env>,
     settings: Need<dyn SettingsReader>,
     reads: Want<dyn Reads>,
     worktrees: Want<dyn WorktreeRestore>,
+    leases: Want<dyn FolderLeases>,
 }
 
 impl Needs {
@@ -53,11 +58,18 @@ impl Needs {
         let mut config = Config::new(logs, self.environment);
         config.server_version = crate::SERVER_VERSION.into();
         config.data_dir = Some(self.options.get().base_dir.clone());
+        config.browser = self.program.and_then(|program| {
+            browser::write_command(self.options.get(), &program)
+                .inspect_err(|error| tracing::warn!(%error, "terminal BROWSER command unavailable"))
+                .ok()
+                .flatten()
+        });
         let home = config.home.clone();
         let path = config.base_env.get(std::ffi::OsStr::new("PATH"));
         let path = path.and_then(|path| path.to_str()).map(str::to_owned);
+        let env = self.env.get().as_ref().clone();
         Services {
-            terminals: Terminals::new(self.env.get().as_ref().clone(), config),
+            terminals: Terminals::new(env, config, self.leases.get().cloned()),
             settings: Arc::clone(self.settings.get()),
             home,
             path,
@@ -88,12 +100,14 @@ impl Feature for TerminalFeature {
 
     fn register(&self, app: &mut Registry) {
         let needs = Needs {
+            program: std::env::current_exe().ok(),
             environment: self.environment.iter().cloned().collect(),
             options: app.needs(),
             env: app.needs(),
             settings: app.needs(),
             reads: app.wants(),
             worktrees: app.wants(),
+            leases: app.wants(),
         };
         let build: Box<dyn FnOnce() -> Services + Send> = Box::new(move || needs.build());
         let services = Shared(Arc::new(LazyLock::new(build)));

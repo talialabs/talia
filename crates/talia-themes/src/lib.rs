@@ -6,6 +6,10 @@
 mod files;
 pub mod rules;
 
+// What `talia theme` publishes with when it has only the folder.
+pub use files::{MAX_FILE_BYTES, background_image, published, read_guarded};
+pub use rules::{has_colors, is_id, is_publishable, stock};
+
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -264,15 +268,8 @@ impl EnvironmentThemes for Themes {
     }
 }
 
-/// `environmentThemesUpdated`, without the background revisions: the images
-/// are not served yet, and a client would ask for them.
+/// `environmentThemesUpdated`.
 fn event(themes: &[Value]) -> Value {
-    let mut themes = themes.to_vec();
-    for theme in &mut themes {
-        if let Some(theme) = theme.as_object_mut() {
-            theme.shift_remove("background");
-        }
-    }
     json!({ "version": 1, "type": "environmentThemesUpdated", "payload": { "themes": themes } })
 }
 
@@ -423,7 +420,7 @@ mod tests {
             let _ = sender.send(event);
         });
         let _watcher = watcher.unwrap();
-        files::published(folder.path());
+        let _ = files::published(folder.path());
         std::fs::write(folder.path().join("new.json"), "{}").unwrap();
         // Told in the order it happened, so the first news is of the new file.
         let first = told.recv_timeout(Duration::from_secs(30)).unwrap().unwrap();

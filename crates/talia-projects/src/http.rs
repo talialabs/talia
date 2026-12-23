@@ -11,7 +11,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, get, post};
 use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
-use talia_app::{ClientSession, Need};
+use talia_app::{ClientSession, Need, Reason};
 use talia_auth::SessionCheck;
 use talia_contracts_rpc::{Project, ProjectMutation};
 use talia_kernel::Env;
@@ -137,12 +137,13 @@ impl Services {
 
     fn internal(&self, reason: &str, error: &ProjectError) -> Response {
         tracing::error!(%error, reason, "a project request failed");
-        self.failed(
+        let answer = self.failed(
             StatusCode::INTERNAL_SERVER_ERROR,
             "EnvironmentInternalError",
             "internal_error",
             reason,
-        )
+        );
+        said(answer, error)
     }
 
     async fn list(self, parts: Parts) -> Result<Response, Response> {
@@ -187,10 +188,18 @@ impl Services {
             Err(error @ ProjectError::Operation { .. }) => {
                 Err(self.internal("project_mutation_failed", &error))
             }
-            Err(ProjectError::NotEmpty { .. }) => Err(refused("project_not_empty")),
-            Err(_) => Err(refused("invalid_command")),
+            Err(error @ ProjectError::NotEmpty { .. }) => {
+                Err(said(refused("project_not_empty"), &error))
+            }
+            Err(error) => Err(said(refused("invalid_command"), &error)),
         }
     }
+}
+
+/// The response with why, for whoever answers the request in this process.
+fn said(mut response: Response, error: &ProjectError) -> Response {
+    response.extensions_mut().insert(Reason(error.explained()));
+    response
 }
 
 fn either(response: Result<Response, Response>) -> Response {

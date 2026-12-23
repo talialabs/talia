@@ -18,14 +18,17 @@ const OF_ITS_AGENT: [&str; 3] = [
 
 /// The variables that say something of T3 Code's agent and its server and
 /// nothing of this one. None without the marker: then whoever starts talia has
-/// set them on purpose.
+/// set them on purpose. Except `T3_ACP_MCP_*`, the address and the bearer of an
+/// ACP agent's thread: nobody sets those by hand, and T3 Code gives such an
+/// agent no marker.
 fn foreign(mut names: Vec<OsString>) -> Vec<OsString> {
-    if !names.iter().any(|name| name == PROCESS_MARKER) {
-        return Vec::new();
-    }
+    let marked = names.iter().any(|name| name == PROCESS_MARKER);
     let theirs = |name: &OsString| {
-        name.as_encoded_bytes().starts_with(b"T3CODE_")
-            || OF_ITS_AGENT.iter().any(|known| name == OsStr::new(known))
+        let bytes = name.as_encoded_bytes();
+        bytes.starts_with(b"T3_ACP_MCP_")
+            || (marked
+                && (bytes.starts_with(b"T3CODE_")
+                    || OF_ITS_AGENT.iter().any(|known| name == OsStr::new(known))))
     };
     names.retain(theirs);
     names.sort();
@@ -66,7 +69,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_marker_makes_variables_foreign() {
+    fn what_is_an_agents_is_foreign() {
         let foreign = |names: &[&str]| foreign(names.iter().map(OsString::from).collect());
         let set = ["T3CODE_HOST", "CLAUDE_CODE_TASK_LIST_ID", "PATH"];
         assert!(foreign(&set).is_empty());
@@ -74,6 +77,12 @@ mod tests {
         assert_eq!(
             foreign(&marked),
             ["CLAUDE_CODE_TASK_LIST_ID", PROCESS_MARKER, "T3CODE_HOST"]
+        );
+        // With or without the marker.
+        let acp = ["T3_ACP_MCP_ENDPOINT", "T3_ACP_MCP_AUTHORIZATION", "PATH"];
+        assert_eq!(
+            foreign(&acp),
+            ["T3_ACP_MCP_AUTHORIZATION", "T3_ACP_MCP_ENDPOINT"]
         );
     }
 }

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_acp_registry::fetch::{Body, Fetch, FetchError};
-use talia_maintenance::{Maintenance, Program};
+use talia_maintenance::{Downloads, Maintenance, Program};
 use talia_prims::ManualClock;
 
 /// Nothing here asks the network.
@@ -17,6 +17,46 @@ pub struct NoNetwork;
 #[async_trait]
 impl Fetch for NoNetwork {
     async fn get(&self, _url: &str) -> Result<Box<dyn Body>, FetchError> {
+        Err(FetchError::Network("no network in tests".to_owned()))
+    }
+}
+
+/// A channel that names one release, or cannot be asked.
+pub struct Channel(pub Option<&'static str>);
+
+#[async_trait]
+impl Downloads for Channel {
+    async fn releases(&self, _: &str) -> (Option<String>, Option<String>) {
+        (None, None)
+    }
+
+    async fn channel_release(&self, _: &str) -> Option<String> {
+        self.0.map(str::to_owned)
+    }
+
+    async fn install(&self, _: &str, _told: &(dyn Fn(String) + Send + Sync)) -> Result<(), String> {
+        Err("this channel installs nothing".to_owned())
+    }
+}
+
+/// Answers these addresses.
+pub struct Answers(pub &'static [(&'static str, &'static str)]);
+
+struct Text(Option<Vec<u8>>);
+
+#[async_trait]
+impl Body for Text {
+    async fn chunk(&mut self) -> Result<Option<Vec<u8>>, FetchError> {
+        Ok(self.0.take())
+    }
+}
+
+#[async_trait]
+impl Fetch for Answers {
+    async fn get(&self, url: &str) -> Result<Box<dyn Body>, FetchError> {
+        if let Some((_, text)) = self.0.iter().find(|(address, _)| *address == url) {
+            return Ok(Box::new(Text(Some((*text).into()))));
+        }
         Err(FetchError::Network("no network in tests".to_owned()))
     }
 }
@@ -32,7 +72,15 @@ async fn each_installation_is_updated_as_upstream_updates_it() {
     let layouts: Value = serde_json::from_str(include_str!("../upstream/layouts.json")).unwrap();
     let expected: Value =
         serde_json::from_str(include_str!("../upstream/expected-installs.json")).unwrap();
-    let maintenance = Maintenance::new(Arc::new(NoNetwork), Arc::new(ManualClock::at(0)));
+    let fetch = Arc::new(Answers(&[
+        ("https://releases.fx.sh/latest.txt", "v2.0.0\n"),
+        (
+            "https://registry.npmjs.org/%40earendil-works%2Fpi-coding-agent/latest",
+            r#"{"version":"2.0.0"}"#,
+        ),
+    ]));
+    let maintenance = Maintenance::new(fetch, Arc::new(ManualClock::at(0)));
+    maintenance.downloads_from(Arc::new(Channel(Some("2.0.0"))));
     for layout in layouts.as_array().unwrap() {
         let name = layout["name"].as_str().unwrap();
         let folder = tempfile::tempdir().unwrap();
@@ -67,19 +115,44 @@ async fn each_installation_is_updated_as_upstream_updates_it() {
         let driver = layout["driver"].as_str().unwrap();
         let program = Program {
             driver: driver.to_owned(),
-            binary: match driver {
-                "claudeAgent" => "claude".to_owned(),
-                other => other.to_owned(),
+            binary: match (layout["binary"].as_str(), driver) {
+                (Some(file), _) => root.join(file).display().to_string(),
+                (None, "claudeAgent") => "claude".to_owned(),
+                (None, other) => other.to_owned(),
             },
             env: env.clone(),
             server: env,
             home,
             version: Some("1.0.0".to_owned()),
+            downloaded: false,
         };
-        let found = maintenance.resolve(&program).await;
         let relative = |text: &str| text.replace(root_text, "ROOT");
+        if driver == "antigravity" {
+            let at = "1970-01-01T00:00:00.000Z";
+            let advisory = maintenance.advise(&program, true, at).await;
+            let found = maintenance.resolve(&program).await.unwrap();
+            let lock = found.update().map(|update| update.lock_key.clone());
+            let said = json!({"advisory": advisory, "lockKey": lock}).to_string();
+            let said = relative(&said).replace(&root_text.to_lowercase(), "ROOT");
+            let said: Value = serde_json::from_str(&said).unwrap();
+            assert_eq!(said, expected[name], "{name}");
+            continue;
+        }
+        if driver == "fx" || driver == "pi" {
+            // The whole note, as it reads when the newest release is 2.0.0.
+            let at = "1970-01-01T00:00:00.000Z";
+            let said = maintenance.advise(&program, true, at).await.to_string();
+            let said: Value = serde_json::from_str(&relative(&said)).unwrap();
+            let mut upstream = expected[name].clone();
+            // talia installs no chosen version, which upstream offers of a
+            // package manager's installation.
+            upstream["canInstallVersion"] = false.into();
+            assert_eq!(said, upstream, "{name}");
+            continue;
+        }
+        let found = maintenance.resolve(&program).await;
         let said = found.map_or(Value::Null, |install| {
-            let update = install.update;
+            let update = install.update().unwrap().clone();
             json!({
                 "command": relative(&update.command),
                 "executable": relative(&update.executable),

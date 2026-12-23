@@ -573,10 +573,12 @@ export function edgeEvents() {
 
   main("provider-turn.updated", providerTurn("turn:6b", "pt:1", "att:6b", 6, { status: "running" }));
   main("provider-turn.updated", providerTurn("turn:6a", "pt:1", "att:6a", 5, {}));
-  main("provider-turn.updated", providerTurn("turn:1", "pt:1", "att:1", 1, {}));
-  main("provider-turn.updated", providerTurn("turn:2", "pt:1", "att:2", 2, {}));
+  // The usage of an old turn is newer than that of a later one.
+  const usage = (seconds) => ({ tokenUsage: { usedTokens: 5, updatedAt: at(seconds) } });
+  main("provider-turn.updated", providerTurn("turn:1", "pt:1", "att:1", 1, usage(5000)));
+  main("provider-turn.updated", providerTurn("turn:2", "pt:1", "att:2", 2, usage(4000)));
   main("provider-turn.updated", providerTurn("turn:5", "pt:2", "att:5", 1, {}));
-  main("provider-turn.updated", providerTurn("turn:free", "pt:owned", null, 1, {}));
+  main("provider-turn.updated", providerTurn("turn:free", "pt:owned", null, 1, usage(6000)));
 
   main("runtime-request.updated", request("request:pending", 20, {}));
   main(

@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use super::Main;
+use super::devices::DeviceTab;
 
 /// The share of the thread's column that the panel takes (the web app's
 /// `DEFAULT_LAYOUT_COMPANION_SIZES`).
@@ -19,7 +20,18 @@ pub enum Surface {
     /// A file, by its path in the thread's folder.
     File(String),
     /// A pull request of the thread's project.
-    PullRequest { repository: String, number: u64 },
+    PullRequest {
+        /// Where it is, where that is known: one project may have repositories on several hosts.
+        host: Option<String>,
+        repository: String,
+        number: u64,
+    },
+    /// An issue the thread is linked to: what it is known by here, and how the tracker writes it.
+    Issue { id: String, key: String },
+    /// A tab of the thread's preview browser, by its id.
+    Browser(String),
+    /// A phone, simulator or emulator. None: the list of them.
+    Device(Option<DeviceTab>),
 }
 
 impl Surface {
@@ -30,9 +42,21 @@ impl Surface {
             Self::Diff => "diff".to_owned(),
             Self::Terminal(terminal) => format!("terminal:{terminal}"),
             Self::File(path) => format!("file:{path}"),
-            Self::PullRequest { repository, number } => {
-                format!("pull-request:{repository}#{number}")
+            Self::PullRequest {
+                host,
+                repository,
+                number,
+            } => {
+                let host = host.as_deref().map(|host| format!("{host}/"));
+                let host = host.unwrap_or_default();
+                format!("pull-request:{host}{repository}#{number}")
             }
+            Self::Browser(tab) => format!("browser:{tab}"),
+            Self::Device(None) => "device".to_owned(),
+            Self::Device(Some(tab)) => {
+                format!("device:{}:{}", tab.target.host, tab.target.device)
+            }
+            Self::Issue { id, .. } => format!("issue:{id}"),
         }
     }
 
@@ -44,6 +68,10 @@ impl Surface {
             Self::Terminal(_) => "Terminal".to_owned(),
             Self::File(path) => path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned(),
             Self::PullRequest { number, .. } => format!("#{number}"),
+            Self::Browser(_) => "Browser".to_owned(),
+            Self::Device(None) => "Device".to_owned(),
+            Self::Device(Some(tab)) => tab.name.clone(),
+            Self::Issue { key, .. } => key.clone(),
         }
     }
 }
@@ -83,6 +111,12 @@ impl Main {
         Some((&tabs.surfaces, tabs.surfaces.get(tabs.active)))
     }
 
+    /// The open thread's tabs, also while the panel is put away.
+    #[must_use]
+    pub(super) fn tabs_of_thread(&self) -> &[Surface] {
+        self.tabs().map_or(&[], |tabs| &tabs.surfaces)
+    }
+
     /// The tab that is shown.
     #[must_use]
     pub fn surface(&self) -> Option<&Surface> {
@@ -114,9 +148,22 @@ impl Main {
         }
     }
 
-    /// Takes a tab away. With the last one the panel goes.
+    /// Takes a tab away, asking first where that would end a shell. With the last one the panel
+    /// goes.
     pub fn close_surface(&mut self, id: &str) {
-        let Some(tabs) = self.tabs_mut() else { return };
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        if !self.keeps_tab(&thread, id) {
+            self.drop_surface(&thread, id);
+        }
+    }
+
+    /// Takes a tab of a thread away, without asking.
+    pub(super) fn drop_surface(&mut self, thread: &str, id: &str) {
+        let Some(tabs) = self.right.threads.get_mut(thread) else {
+            return;
+        };
         let Some(index) = tabs.surfaces.iter().position(|one| one.id() == id) else {
             return;
         };
@@ -125,8 +172,55 @@ impl Main {
             tabs.active = tabs.active.saturating_sub(1);
         }
         tabs.open &= !tabs.surfaces.is_empty();
-        self.closed_surface(&closed);
+        self.closed_surface(thread, &closed);
         self.shown_surface();
+    }
+
+    /// Adds a tab to a thread's panel without showing it.
+    pub(super) fn add_surface(&mut self, thread: &str, surface: Surface) {
+        let tabs = self.right.threads.entry(thread.to_owned()).or_default();
+        if !tabs.surfaces.iter().any(|one| one.id() == surface.id()) {
+            tabs.surfaces.push(surface);
+        }
+    }
+
+    /// Puts a tab into a thread's panel, in the place of `instead` if that is there, shows it and
+    /// opens the panel.
+    pub(crate) fn put_surface(&mut self, thread: &str, surface: Surface, instead: &Surface) {
+        let tabs = self.right.threads.entry(thread.to_owned()).or_default();
+        let (id, instead) = (surface.id(), instead.id());
+        let place = |surfaces: &[Surface], id: &str| surfaces.iter().position(|one| one.id() == id);
+        if let Some(index) = place(&tabs.surfaces, &instead) {
+            if place(&tabs.surfaces, &id).is_some() {
+                tabs.surfaces.remove(index);
+            } else {
+                tabs.surfaces[index] = surface;
+            }
+        } else if place(&tabs.surfaces, &id).is_none() {
+            tabs.surfaces.push(surface);
+        }
+        tabs.active = place(&tabs.surfaces, &id).unwrap_or(0);
+        tabs.open = true;
+        if self.thread_id() == Some(thread) {
+            self.shown_surface();
+        }
+    }
+
+    /// The tabs of all threads that `which` picks: the thread and the tab's id.
+    pub(super) fn surfaces_where(&self, which: impl Fn(&Surface) -> bool) -> Vec<(String, String)> {
+        let of = |(thread, tabs): (&String, &Tabs)| {
+            let picked = tabs.surfaces.iter().filter(|one| which(one));
+            picked
+                .map(|one| (thread.clone(), one.id()))
+                .collect::<Vec<_>>()
+        };
+        self.right.threads.iter().flat_map(of).collect()
+    }
+
+    /// A thread's tabs.
+    pub(super) fn surfaces_of(&self, thread: &str) -> &[Surface] {
+        let tabs = self.right.threads.get(thread);
+        tabs.map_or(&[], |tabs| &tabs.surfaces)
     }
 
     /// Hides the panel, or shows it as it was left.
@@ -141,13 +235,23 @@ impl Main {
     fn shown_surface(&mut self) {
         self.follow_diff();
         self.load_shown_file();
+        self.sync_browser();
+        self.sync_devices();
+        self.load_shown_pull();
     }
 
     /// A tab has gone.
-    fn closed_surface(&mut self, surface: &Surface) {
+    fn closed_surface(&mut self, thread: &str, surface: &Surface) {
+        if let Surface::Terminal(terminal) = surface {
+            self.closed_terminal(thread, terminal);
+        }
         if let Surface::File(path) = surface {
             self.forget_file(path);
         }
+        if let Surface::Browser(tab) = surface {
+            self.closed_browser(thread, tab);
+        }
+        self.closed_device_tab(thread, surface);
     }
 
     /// Dragged to `share` of the two columns together.

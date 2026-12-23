@@ -30,8 +30,22 @@ and needs the `Store` and the `Env`.
   a live parent's open task needs stays until that ends.
   `tests/upstream/purge.mjs` records upstream's purge on made-up rows, and
   `tests/it/purge.rs` compares every table after every step.
-  Not built: the rest of `pruneEventStore` (old events of live threads and old
-  receipts), and reclaiming the file's free pages.
+- What the log deletes of threads that stay (`prune.rs`, all its deleting
+  statements; `maintain.rs` says when). The conditions are upstream's:
+
+  | What | Goes when | Stays |
+  | --- | --- | --- |
+  | events | a pass at least a day ago saw them, and the read tables have them | `thread.created`; `run.updated` with status `running`; the last one of each thread and project; one whose prompt a later one shows; version 1 |
+  | version 1 events and `legacy` receipts of threads | the thread's old messages were imported | those of threads not imported, and of projects |
+  | effects | done or cancelled a week ago | failed, waiting and running ones; the continuation an unfinished run goes on from |
+
+  All other receipts stay for ever. A pass runs a minute after the start and
+  every six hours (`compacted-at-v2` beside the database says when the last one
+  ended, as upstream's does), effects every hour. It works a tenth of the time, 50 rows
+  a write. Rows are counted first; the log says the count and then what went.
+  A log of 277,000 events (640 MB) lost 238,000 of them in 27 s of work, so in five
+  minutes with the rests; a write held the database 9 ms, the longest 111 ms (debug
+  build, busy machine).
 
 ## Proof
 
@@ -46,6 +60,35 @@ script again when the pin moves:
 Publishing is tested only against talia's own expectations, as are the fork of
 a run that a live fork still shows and the unreadable effect.
 
+`tests/upstream/prune.mjs` records upstream's maintenance on made-up rows over eight
+days; `tests/it/prune.rs` compares every table after every step, also with each
+pass broken off in the middle, and has a test for each condition that keeps
+something. `upstream/prove-prune <talia> <example>` does it on a home that
+upstream's server wrote, then opens every thread and goes on in them.
+
+## Who read what is deleted
+
+| Reader | Why it is safe |
+| --- | --- |
+| a client that comes back (`talia-thread-stream`, `talia-shell`) | `event-log-pruned-through` is written before the first delete; a cursor before it gets a snapshot |
+| subscribers inside the server | they start at a sequence they have just read, and a day of events always stays |
+| a command that comes twice | its receipt stays; the answer then has no events, as upstream's. A `clientRequestId` used again for another text is noticed only while the events are there, as upstream says of its own |
+| the next event of a thread, snapshot sequences | the last event of each stream stays |
+| recovery after a restart, queued messages, undo, forks, search, `talia import` | they read the read tables, and effects that wait or run |
+| undone prompts of old steers (`first_steers`), the count of crashes of a continuation | without the effect the message goes last and the count starts at none, as upstream's |
+| a settle that waits for its turn (`talia-mcp`) | it waits for a day at most |
+| a launch or `create_threads` asked for again after a day | the receipt is there, `run.created` is not. Upstream then sends the prompt a second time; talia looks in the read tables for the run first (`talia-launch/src/launch.rs`, `talia-mcp/src/tools/threads/create.rs`) |
+| usage history of Codex (upstream `usage/CodexUsageHistory.ts:110`, not built here yet) | it needs `run.updated` with status `running`, which stays |
+| the import of old threads (`talia-import/src/legacy`, read, not run) | `transcript_imported_at` is its last write, after all messages. A thread imported half-way has none, so its version 1 events and `legacy` receipts stay. It reads the old tables and the read tables, never the log |
+| migrations 64, 66 and 133 | upstream's own run on the same rows |
+
+With that one lookup, talia needs no event, receipt or effect that upstream deletes.
+The read tables are never built again from events, here or there.
+
+Other calls repeated with their key after a day get upstream's odd answers:
+`delegate_task`, a stop, `t3_thread_send` with another text, and a launch into a reused
+thread whose message has no id ("accepted without a durable run"). None sends twice.
+
 ## What is missing
 
 - Provider batches (`ProviderCommitBatch.ts`, `withProviderBatch`) and
@@ -53,11 +96,14 @@ a run that a live fork still shows and the unreadable effect.
   The rows are the same without them. A batch would be several writes in one
   transaction, each in a savepoint: each write registers its own after-commit
   hook, which a rolled back savepoint drops.
-- Project commands, and pruning of settled effects and old events.
+- Project commands.
+- Upstream also deletes in one go when it rewrites the database (`offline`);
+  that is left out: `server.reclaimDatabaseSpace` here only rewrites it, and the
+  passes delete the same rows.
 - Outbox reads that the kernel trait does not have: `get`, `listByCommandId`,
   `listUnsettledSteerEffectIds`, `firstSteers`,
-  `hasUnsettledCheckpointCapture`, `awaitSettled`; and the claim options
-  `delegateFilter` and `excludeRestartContinuations`.
+  `hasUnsettledCheckpointCapture`, `awaitSettled`; and the claim option
+  `excludeRestartContinuations`.
 - A bounded subscription delivers stored events, not upstream's trimmed wire
   form (`WireProjection`), which is for whoever serves the client.
 
@@ -69,6 +115,10 @@ a run that a live fork still shows and the unreadable effect.
 - A cancellation takes the command's thread and the further ones it names, as
   the kernel's type says. Upstream takes the named ones instead of its own when
   there are any; its one caller includes its own.
+
+- Where a row's JSON or date cannot be read, upstream's pass fails and deletes
+  nothing older. Here the row stays, with everything older of its thread if it may
+  borrow a prompt, and the pass goes on.
 
 ## What surprised us
 

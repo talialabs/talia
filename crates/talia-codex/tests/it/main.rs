@@ -1,13 +1,16 @@
 //! The embedded data, as everything else that needs a running `codex` is
 //! compared with upstream by `parity/run 16-codex 17-codex-items 18-codex-restart
-//! 30-codex-account`; and what those cannot time.
+//! 30-codex-account 50-codex-goals 51-codex-goal-restart`; and what those cannot time.
 
 #![allow(clippy::unwrap_used)]
 
+mod again;
 mod codex;
+mod goals;
 mod history;
 mod managed;
 mod play;
+mod scope;
 mod sign_in;
 mod status;
 mod stops;

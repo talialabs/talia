@@ -4,6 +4,7 @@
 mod backup;
 mod checkpoint;
 mod connection;
+mod doctor;
 mod error;
 mod files;
 mod migrations;
@@ -13,12 +14,16 @@ mod row;
 mod store;
 mod text;
 
+pub use backup::{Kept, check_room_for_copy, database_bytes, kept, last_migration, put_back};
 pub use checkpoint::{CheckpointPolicy, Clock};
+pub use doctor::{
+    DoctorError, Inspection, LegacyOnly, Unchecked, compact, inspect, remove_legacy_database,
+};
 pub use error::{Error, Result};
 pub use files::StateDir;
 pub use migrations::{Applied, HEAD, History, MigrationProgress, check, manifest};
 pub use ownership::{OWNER_WATCH_INTERVAL, OwnerLock, is_owner_lock_held};
-pub use reclaim::{DatabaseSize, RewriteError};
+pub use reclaim::{DatabaseSize, RewriteError, format_bytes};
 pub use row::{FromRow, Json, Query};
 pub use rusqlite;
 pub use store::{Options, Pending, RECLAIM_INTERVAL, Store, WriteTx};

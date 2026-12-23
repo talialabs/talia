@@ -1,19 +1,25 @@
 //! The config object and its stream.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
+use futures_util::FutureExt as _;
 use futures_util::stream::{self, StreamExt as _};
 use serde_json::{Map, Value, json};
 use talia_app::{
-    ClientSession, ConfigCompactor, ConfigParts, Environment, HookError, Need, RpcError,
-    RpcRequest, RpcSink, ServerOptions, Streaming,
+    ClientSession, ConfigCompactor, ConfigParts, Environment, HookError, Need, Route, RpcError,
+    RpcRequest, RpcSink, ServedAddress, ServerOptions, Streaming, Want,
 };
 use talia_contracts::{ServerConfig, ServerSettings};
 use talia_kernel::Env;
+use talia_prims::clock::timeout;
 use tokio::sync::OnceCell;
 
+use crate::discovery::Discovery;
 use crate::{Host, die, now};
+
+const SERVED_TIMEOUT: Duration = Duration::from_secs(3);
 
 pub(crate) struct Config {
     pub options: Need<ServerOptions>,
@@ -24,6 +30,8 @@ pub(crate) struct Config {
     /// Whether `host` is still to be read.
     pub read_host: bool,
     pub found: OnceCell<Host>,
+    pub discovery: Discovery,
+    pub served: Want<dyn ServedAddress>,
 }
 
 /// The settings of a server nobody has configured, as upstream has them after
@@ -42,6 +50,26 @@ pub(crate) fn encode(config: Map<String, Value>) -> Result<Value, HookError> {
     Ok(serde_json::to_value(config)?)
 }
 
+/// `PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES`
+const MAX_DIRECT_FILE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+
+/// A direct route takes larger files than the descriptor says for everyone
+/// (`directFileAttachments`, `ws.ts`).
+fn for_route(environment: &mut Value, route: Route) {
+    if route == Route::Relayed {
+        return;
+    }
+    let files = environment
+        .get_mut("capabilities")
+        .and_then(|capabilities| capabilities.get_mut("fileAttachments"));
+    if let Some(files) = files {
+        *files = json!({ "maxUploadBytes": MAX_DIRECT_FILE_BYTES });
+        if route == Route::TailscalePeer {
+            files["tailscalePeer"] = Value::Bool(true);
+        }
+    }
+}
+
 impl Config {
     async fn host(&self) -> &Host {
         if !self.read_host {
@@ -56,20 +84,70 @@ impl Config {
             .await
     }
 
-    /// Every field, the parts' own replacing the empty ones.
+    /// The first part's reason to answer with no config at all.
+    pub(crate) fn readable(&self, session: &ClientSession, input: &Value) -> Result<(), RpcError> {
+        let mut parts = self.parts.get().0.iter();
+        match parts.find_map(|part| part.refusal(session, input)) {
+            Some(refusal) => Err(refusal),
+            None => Ok(()),
+        }
+    }
+
+    /// The addresses of the listener, and the one it is published under.
+    async fn direct_endpoints(&self, served: Option<String>) -> Vec<Value> {
+        let options = self.options.get();
+        let clock = &self.env.get().clock;
+        let mut endpoints = self
+            .discovery
+            .endpoints(clock.as_ref(), options.host.clone(), options.port)
+            .await;
+        if let Some(url) = served {
+            endpoints.push(json!({ "kind": "tailnet", "httpBaseUrl": url }));
+        }
+        endpoints
+    }
+
+    /// Every field, the parts' own replacing the empty ones. A stream does not
+    /// wait for the SSH targets (`deferred`): they follow.
     pub(crate) async fn current(
         &self,
         session: &ClientSession,
         input: &Value,
+        deferred: bool,
     ) -> Result<Map<String, Value>, HookError> {
         let options = self.options.get();
         let state = &options.state_dir;
         let host = self.host().await;
+        let clock = &self.env.get().clock;
+        let targets = async {
+            if deferred {
+                self.discovery.known_targets(clock).unwrap_or_default()
+            } else {
+                self.discovery.targets(clock).await
+            }
+        };
+        let served = async {
+            let served = self.served.get()?;
+            if deferred {
+                return served.current();
+            }
+            // `TAILSCALE_ENDPOINT_TIMEOUT`: a start still under way is not
+            // waited for longer than upstream's look takes.
+            let mut changes = served.changes();
+            match timeout(clock.as_ref(), SERVED_TIMEOUT, changes.next()).await {
+                Some(first) => first.flatten(),
+                None => served.current(),
+            }
+        };
+        let endpoints = async { self.direct_endpoints(served.await).await };
+        let (targets, endpoints) = tokio::join!(targets, endpoints);
         let mut config = Map::new();
         let mut set = |key: &str, value: Value| {
             config.insert(key.to_owned(), value);
         };
-        set("environment", self.environment.get().descriptor().await?);
+        let mut environment = self.environment.get().descriptor().await?;
+        for_route(&mut environment, session.route());
+        set("environment", environment);
         // Sign-in replaces this with what it enforces.
         set(
             "auth",
@@ -94,21 +172,18 @@ impl Config {
             "keybindingsConfigPath",
             json!(state.join("keybindings.json").to_string_lossy()),
         );
-        for empty in [
-            "keybindings",
-            "issues",
-            "providers",
-            "availableEditors",
-            "remoteOpenTargets",
-            "directEndpoints",
-        ] {
+        for empty in ["keybindings", "issues", "providers", "availableEditors"] {
             set(empty, json!([]));
         }
+        set("remoteOpenTargets", Value::Array(targets));
+        set("directEndpoints", Value::Array(endpoints));
         set(
             "observability",
             json!({
                 "logsDirectoryPath": state.join("logs").to_string_lossy(),
                 "localTracingEnabled": false,
+                // talia-web's traces route takes gzip.
+                "browserTraceUpload": { "gzip": true, "sampleRoutineSpans": true },
                 "otlpTracesEnabled": false,
                 "otlpMetricsEnabled": false,
                 "otlpLogsEnabled": false,
@@ -122,6 +197,14 @@ impl Config {
         }
         Ok(config)
     }
+}
+
+/// What the stream waited for.
+enum Next {
+    /// A part's event; none when the parts have no more.
+    Part(Option<Value>),
+    /// A list of the config as it was found just now.
+    Found(&'static str, Vec<Value>),
 }
 
 /// The config as one message, compacted where the client asked.
@@ -156,8 +239,9 @@ impl Streaming for ConfigStream {
                 .iter()
                 .map(|part| part.events(&request.session, &request.payload)),
         );
+        config.readable(&request.session, &request.payload)?;
         let mut current = config
-            .current(&request.session, &request.payload)
+            .current(&request.session, &request.payload, true)
             .await
             .map_err(die)?;
         let mut compactors: Vec<_> = config
@@ -170,14 +254,50 @@ impl Streaming for ConfigStream {
         sink.send(vec![snapshot(&current, &mut compactors)?])
             .await?;
 
+        let clock = config.env.get().clock.clone();
+        let mut served = config
+            .served
+            .get()
+            .map_or_else(|| stream::empty().boxed(), |served| served.changes())
+            .fuse();
+        // The targets the snapshot lacks or has from before.
+        let mut late = config.discovery.settled_targets(&clock).boxed().fuse();
+        let deltas = request.payload["discoveryDeltas"] == true;
+        let mut events_over = false;
+
         loop {
-            let event = tokio::select! {
+            let next = tokio::select! {
                 () = request.cancelled.cancelled() => return Err(RpcError::Interrupted),
-                event = events.next() => event,
+                event = events.next(), if !events_over => Next::Part(event),
+                targets = &mut late => Next::Found("remoteOpenTargets", targets),
+                Some(address) = served.next() => {
+                    let endpoints = config.direct_endpoints(address).await;
+                    Next::Found("directEndpoints", endpoints)
+                }
+            };
+            let event = match next {
+                Next::Part(event) => event,
+                Next::Found(key, found) => {
+                    let found = Value::Array(found);
+                    if current[key] == found {
+                        continue;
+                    }
+                    current.insert(key.to_owned(), found.clone());
+                    if !deltas {
+                        sink.send(vec![snapshot(&current, &mut compactors)?])
+                            .await?;
+                        continue;
+                    }
+                    Some(json!({
+                        "version": 1,
+                        "type": "discoveryUpdated",
+                        "payload": { key: found },
+                    }))
+                }
             };
             let Some(event) = event else {
-                request.cancelled.cancelled().await;
-                return Err(RpcError::Interrupted);
+                events_over = true;
+                continue;
             };
             let kind = event["type"].as_str().unwrap_or_default();
             let merges = matches!(
@@ -189,7 +309,8 @@ impl Streaming for ConfigStream {
             }
             // Clients read the label from snapshots, so a rename sends one.
             if kind == "settingsUpdated" {
-                let environment = config.environment.get().descriptor().await.map_err(die)?;
+                let mut environment = config.environment.get().descriptor().await.map_err(die)?;
+                for_route(&mut environment, request.session.route());
                 if environment["label"] != current["environment"]["label"] {
                     current.insert("environment".to_owned(), environment);
                     sink.send(vec![snapshot(&current, &mut compactors)?])

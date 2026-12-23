@@ -11,15 +11,13 @@ use sha2::{Digest, Sha256};
 use talia_git::{
     GitDriver, NewWorktree, WorktreeEvent, WorktreeProgress, resolve_path, worktrees_directory,
 };
-use talia_kernel::{Cause, WorktreeRestore, cause};
+use talia_kernel::{Cause, FolderLease, MissingWorktree, ReplacedFolder, WorktreeRestore, cause};
 use talia_model::Thread;
-use tokio::sync::OwnedMutexGuard;
 use tokio_util::sync::CancellationToken;
 
 use crate::broadcaster::real_folder;
 use crate::feature::{Services, Shared};
 use crate::launches::SetupOf;
-use crate::locks::Locks;
 use crate::records;
 use crate::scripts;
 
@@ -64,7 +62,6 @@ fn blocked(folder: &str) -> String {
 /// cut off by a restart runs again with the next turn.
 pub(crate) struct Restores {
     marks: PathBuf,
-    restoring: Locks,
     state: Mutex<State>,
 }
 
@@ -88,16 +85,8 @@ impl Restores {
     pub fn new(marks: PathBuf) -> Self {
         Self {
             marks,
-            restoring: Locks::default(),
             state: Mutex::default(),
         }
-    }
-
-    /// Nobody makes or removes the worktree while this is held, whichever name
-    /// the folder is called by.
-    pub(crate) async fn hold(&self, worktree: &Path) -> OwnedMutexGuard<()> {
-        let worktree = real_location(worktree).await;
-        self.restoring.lock(&worktree.to_string_lossy()).await
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -133,6 +122,10 @@ impl Restores {
         }
         self.state().unwritten.remove(worktree);
         Ok(())
+    }
+
+    fn is_running(&self, worktree: &Path) -> bool {
+        self.state().running.contains(worktree)
     }
 
     /// `None` while another thread sets the same checkout up.
@@ -259,6 +252,13 @@ impl Services {
         false
     }
 
+    /// Has the providers read a worktree again that something was written into.
+    pub(crate) fn rescan_worktree(&self, worktree: &str) {
+        if let Some(providers) = self.providers.get() {
+            providers.rescan_workspace(worktree);
+        }
+    }
+
     fn imported_home(&self) -> Option<PathBuf> {
         self.imported.as_ref()?.home()
     }
@@ -292,7 +292,7 @@ impl Services {
         }
     }
 
-    async fn is_task_folder(&self, worktree: &str) -> bool {
+    pub(crate) async fn is_task_folder(&self, worktree: &str) -> bool {
         let real = real_folder(worktree).await;
         for path in [worktree, &real] {
             match records::is_task_folder(&self.store, path).await {
@@ -440,21 +440,14 @@ impl Services {
     }
 }
 
-#[async_trait]
-impl WorktreeRestore for Shared {
-    async fn removed(&self, thread: &Thread) -> Option<String> {
-        let (Some(path), Some(_)) = (&thread.worktree_path, &thread.branch) else {
-            return None;
-        };
-        if let Some(folder) = self.get().task_over(path.as_str()).await {
-            return self.get().removed_of_task(&folder).await;
-        }
-        let worktree = Path::new(path.as_str());
-        let removed = !exists_or(worktree, true).await || holds_only_leftovers(worktree).await;
-        (removed && !self.get().is_task_folder(path.as_str()).await).then(|| path.to_string())
-    }
-
-    async fn restore(&self, thread: &Thread) -> Result<(), Cause> {
+impl Shared {
+    /// `lease` when the caller has the folder already; it is kept until git is
+    /// done, also when the caller goes away.
+    async fn restore_with(
+        &self,
+        thread: &Thread,
+        lease: Option<Arc<FolderLease>>,
+    ) -> Result<(), Cause> {
         let Some(path) = &thread.worktree_path else {
             return Ok(());
         };
@@ -468,11 +461,16 @@ impl WorktreeRestore for Shared {
         let restored = tokio::spawn(async move {
             let services = services.get();
             let restores = &services.restores;
-            // A task folder is added to, renamed and removed as a whole, under
-            // its project folder. It is read again once that is held.
-            let folder = services.task_over(&path).await;
-            let held = folder.map_or_else(|| key.clone(), |it| it.project_path.into());
-            let _one = restores.hold(&held).await;
+            let _lease = match lease {
+                Some(lease) => lease,
+                None => {
+                    // A task folder is added to, renamed and removed as a whole,
+                    // under its project folder. It is read again once that is held.
+                    let folder = services.task_over(&path).await;
+                    let held = folder.map_or_else(|| key.clone(), |it| it.project_path.into());
+                    Arc::new(services.leases.folder(&held).await)
+                }
+            };
             if stop.is_cancelled() {
                 return Ok(());
             }
@@ -483,6 +481,85 @@ impl WorktreeRestore for Shared {
             Ok::<_, RestoreError>(())
         });
         restored.await.map_err(cause)?.map_err(cause)
+    }
+}
+
+impl Services {
+    /// The project's own folder, for a worktree of a thread that is gone.
+    async fn project_of_gone(&self, cwd: &str) -> Option<String> {
+        if exists_or(Path::new(cwd), true).await || !self.is_managed_worktree(cwd).await {
+            return None;
+        }
+        let read = async {
+            let project = records::project_of_worktree(&self.store, cwd).await?;
+            match project {
+                Some(project) => records::folder_of_project(&self.store, &project).await,
+                None => Ok(None),
+            }
+        };
+        let found: talia_store::Result<Option<String>> = read.await;
+        found.unwrap_or_else(|error| {
+            tracing::warn!(%error, "could not read the project of a worktree");
+            None
+        })
+    }
+}
+
+#[async_trait]
+impl WorktreeRestore for Shared {
+    async fn scan_directory(&self, cwd: &str) -> String {
+        let project = self.get().project_of_gone(cwd).await;
+        project.unwrap_or_else(|| cwd.to_owned())
+    }
+
+    async fn removed(&self, thread: &Thread) -> Option<String> {
+        let (Some(path), Some(_)) = (&thread.worktree_path, &thread.branch) else {
+            return None;
+        };
+        if let Some(folder) = self.get().task_over(path.as_str()).await {
+            return self.get().removed_of_task(&folder).await;
+        }
+        let worktree = Path::new(path.as_str());
+        let removed = !exists_or(worktree, true).await || holds_only_leftovers(worktree).await;
+        (removed && !self.get().is_task_folder(path.as_str()).await).then(|| path.to_string())
+    }
+
+    async fn restore(&self, thread: &Thread) -> Result<(), Cause> {
+        self.restore_with(thread, None).await
+    }
+
+    async fn restore_held(&self, thread: &Thread, lease: Arc<FolderLease>) -> Result<(), Cause> {
+        self.restore_with(thread, Some(lease)).await
+    }
+
+    async fn missing_for_undo(
+        &self,
+        thread: &Thread,
+        restores_files: bool,
+    ) -> Option<MissingWorktree> {
+        let services = self.get();
+        services.missing_for_undo(thread, restores_files).await
+    }
+
+    async fn make_again_for_undo(
+        &self,
+        thread: &Thread,
+        missing: MissingWorktree,
+        lease: Option<Arc<FolderLease>>,
+    ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
+        self.make_again(thread, missing, lease).await
+    }
+
+    async fn needs_set_up(&self, thread: &Thread) -> bool {
+        let services = self.get();
+        let Some(path) = &thread.worktree_path else {
+            return false;
+        };
+        let key = resolve_path(Path::new(path.as_str()), "");
+        !services.restores.is_running(&key)
+            && services.restores.is_pending(&key).await
+            // Without the project the mark stays for the next turn.
+            && services.project(&thread.project_id).await.is_some()
     }
 
     async fn set_up(&self, thread: &Thread) -> Result<bool, Cause> {
@@ -510,10 +587,17 @@ impl WorktreeRestore for Shared {
         };
         let started = setup.start(Some(Arc::new(|_: &str| {}))).await;
         if let Some((script, Some(completion))) = started.map_err(cause)? {
+            // A composer may have read the worktree before the script linked
+            // its skills.
             if scripts::is_async(&script) {
-                tokio::spawn(async move { completion.end().await });
+                let (shared, path) = (self.clone(), path.to_string());
+                tokio::spawn(async move {
+                    completion.end().await;
+                    shared.get().rescan_worktree(&path);
+                });
             } else {
                 let end = completion.end().await;
+                services.rescan_worktree(path.as_str());
                 if end.exit_code != Some(0) {
                     let code = end.exit_code.map(|code| code.to_string());
                     let code = code.unwrap_or_else(|| "no exit code".to_owned());

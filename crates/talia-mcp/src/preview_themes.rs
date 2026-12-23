@@ -1,7 +1,7 @@
 //! The colours of the clients that look at a thread
-//! (`ThreadViewers.watchPreviewTheme`), which `html_preview` draws with once it
-//! takes screenshots. Nothing is stored: a client's colours count while it is
-//! subscribed, and of several the one that subscribed last.
+//! (`ThreadViewers.watchPreviewTheme`), which `html_preview` draws with.
+//! Nothing is stored: a client's colours count while it is subscribed, and of
+//! several the one that subscribed last.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};

@@ -3,6 +3,7 @@
 
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use http_body_util::{BodyExt, Full};
 use hyper::body::{Bytes, Incoming};
@@ -17,6 +18,8 @@ use hyper_util::rt::{TokioExecutor, TokioIo};
 use url::Position;
 
 const MAX_REDIRECTS: usize = 10;
+/// `undici`'s `connectTimeout`.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// An answer, its body cut at the caller's cap.
 pub struct Answer {
@@ -39,17 +42,39 @@ pub struct Transport(OnceLock<Result<Pool, String>>);
 )]
 fn connect() -> Result<Pool, String> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let mut http = HttpConnector::new();
+    // `https` is the wrapper's to take.
+    http.enforce_http(false);
+    http.set_connect_timeout(Some(CONNECT_TIMEOUT));
     let connector = HttpsConnectorBuilder::new()
         .with_provider_and_native_roots(provider)
         .map_err(|error| error.to_string())?
         // Tests point the client at a plain local server.
         .https_or_http()
         .enable_http1()
-        .build();
+        .wrap_connector(http);
     Ok(Client::builder(TokioExecutor::new()).build(connector))
 }
 
 impl Transport {
+    /// One `GET`, redirects not followed, the body as it arrives. The caller
+    /// says what the headers carry to this address.
+    ///
+    /// # Errors
+    ///
+    /// No answer: what failed, without the address.
+    pub(crate) async fn open(
+        &self,
+        url: &url::Url,
+        headers: HeaderMap,
+    ) -> Result<Response<Incoming>, String> {
+        let mut request = Request::new(Full::new(Bytes::new()));
+        *request.uri_mut() = url.as_str().parse::<Uri>().map_err(|e| e.to_string())?;
+        *request.headers_mut() = headers;
+        let pool = self.0.get_or_init(connect).as_ref().map_err(Clone::clone)?;
+        pool.request(request).await.map_err(chain)
+    }
+
     /// The error names what failed and never the address, which can name
     /// branches and commits.
     /// Sends one request and follows redirects, without the `Authorization`

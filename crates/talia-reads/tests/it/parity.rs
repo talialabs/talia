@@ -115,6 +115,7 @@ async fn answer(reads: &SqlReads, call: &Call) -> Result<Value> {
             Some(thread) => stored(&thread)?.into(),
             None => Value::Null,
         },
+        "visibleItems" => stored_all(&reads.visible_items(&thread_id).await?)?,
         "threadRecords" => {
             let fields = call
                 .fields
@@ -387,6 +388,10 @@ fn expected(call: &Call, strings: &[String]) -> Result<Value> {
     match call.read.as_str() {
         "findThread" | "turnItem" => text(&call.expect),
         "threadRecords" | "recoveryRecords" => records(&call.expect),
+        "visibleItems" => {
+            let indexes = call.expect.as_array().context("items")?;
+            Ok(indexes.iter().map(text).collect::<Result<Vec<_>>>()?.into())
+        }
         "turnStart" => {
             let mut answer = call.expect.clone();
             answer["records"] = records(&call.expect["records"])?;

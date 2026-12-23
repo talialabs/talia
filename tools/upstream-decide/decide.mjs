@@ -15,6 +15,8 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   OrchestrationV2Command,
   OrchestrationV2DomainEvent,
+  OrchestratorMcpCapabilitiesInput,
+  OrchestratorMcpCapabilitiesResult,
   OrchestratorMcpDelegateTaskInput,
   OrchestratorMcpDelegateTaskResult,
   OrchestratorMcpTaskCancelInput,
@@ -46,6 +48,7 @@ import * as ThreadAccess from "./src/mcp/threadAccess.ts";
 import { ClaudeProviderCapabilities } from "./src/orchestration-v2/Adapters/ClaudeAdapterSupport.ts";
 import { CodexProviderCapabilities } from "./src/orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import { DispatchModeLimit } from "./src/orchestration-v2/DispatchModeLimit.ts";
+import * as BackgroundCompactionService from "./src/orchestration-v2/BackgroundCompactionService.ts";
 import * as CommandReceiptStore from "./src/orchestration-v2/CommandReceiptStore.ts";
 import * as EffectWorker from "./src/orchestration-v2/EffectWorker.ts";
 import * as EventSink from "./src/orchestration-v2/EventSink.ts";
@@ -155,6 +158,7 @@ const DEFAULT_CAPABILITIES = {
 
 /** The agents' tools a case can call: the schemas of input and result, and the method of `OrchestratorMcpService`. */
 const TOOLS = {
+  orchestrator_capabilities: [OrchestratorMcpCapabilitiesInput, OrchestratorMcpCapabilitiesResult, (service, scope, input) => service.capabilities(scope, input)],
   delegate_task: [OrchestratorMcpDelegateTaskInput, OrchestratorMcpDelegateTaskResult, (service, scope, input) => service.delegateTask(scope, input)],
   task_status: [OrchestratorMcpTaskStatusInput, OrchestratorMcpDelegateTaskResult, (service, scope, input) => service.taskStatus(scope, input.taskId)],
   task_cancel: [OrchestratorMcpTaskCancelInput, OrchestratorMcpTaskCancelResult, (service, scope, input) => service.cancelTask(scope, input)],
@@ -531,6 +535,15 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
     `,
     /** For what no command or event reaches. */
     sql: (text) => sql.unsafe(text),
+    /** A background compaction of the thread's session is being made. */
+    holdCompaction: (threadId) =>
+      Effect.gen(function* () {
+        const compactions = Context.get(runtime, BackgroundCompactionService.BackgroundCompactions);
+        const { thread, providerSessions } = yield* orchestrator.getThreadProjection(threadId);
+        const start = { appThreadId: thread.id, providerThreadId: thread.activeProviderThreadId };
+        yield* compactions.reserve(start);
+        yield* compactions.begin(start, { ...start, providerSessionId: providerSessions.at(-1).id });
+      }),
   };
   const perform = Effect.fn("perform")(function* (step, index) {
     const kind = Object.keys(steps).find((name) => name in step);

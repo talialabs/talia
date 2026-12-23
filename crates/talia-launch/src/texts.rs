@@ -8,10 +8,12 @@ use std::sync::{Arc, OnceLock};
 use async_trait::async_trait;
 use serde_json::Value;
 use talia_app::{Need, Registry, ServerOptions, Want};
+use talia_contracts::ServerSettings;
 use talia_kernel::{
-    DriverList, Env, ModelQuestion, SettingsReader, SourceControlModel, TextGenerator,
-    TextQuestion, TranscriptCleanup,
+    DriverList, Env, GuideAnswer, GuideQuestion, ModelQuestion, ProviderSnapshot, ReviewGuideModel,
+    SettingsReader, SourceControlModel, TextGenerator, TextQuestion, TranscriptCleanup,
 };
+use talia_model::ModelSelection;
 
 use crate::title::{Health, TitleError, Writers, invalid, writer};
 
@@ -42,10 +44,7 @@ impl Texts {
         let settings = settings.current();
         let all =
             serde_json::to_value(&*settings).map_err(|error| TitleError(error.to_string()))?;
-        let writers = self.writers.get_or_init(|| {
-            let (options, env) = (self.options.get(), self.env.get());
-            Writers::of_this_server(options, env, self.drivers.get(), &self.health)
-        });
+        let writers = self.writers();
         let writes = |driver: &str| writers.writes(driver);
         let writer = writer::choose(&settings, &all, project, Some(own), &writes)?;
         Ok((writers, writer))
@@ -92,6 +91,70 @@ impl Texts {
     }
 }
 
+impl Texts {
+    fn writers(&self) -> &Writers {
+        self.writers.get_or_init(|| {
+            let (options, env) = (self.options.get(), self.env.get());
+            Writers::of_this_server(options, env, self.drivers.get(), &self.health)
+        })
+    }
+
+    /// The settings, typed and as they are written, and the providers as last
+    /// checked.
+    fn now(&self) -> Result<(Arc<ServerSettings>, Value, Vec<ProviderSnapshot>), TitleError> {
+        let Some(settings) = self.settings.get() else {
+            return Err(TitleError(
+                "Settings are not available on this server yet.".to_owned(),
+            ));
+        };
+        let settings = settings.current();
+        let all =
+            serde_json::to_value(&*settings).map_err(|error| TitleError(error.to_string()))?;
+        let providers = self.health.providers.get();
+        let providers = providers.map(|it| it.current()).unwrap_or_default();
+        Ok((settings, all, providers))
+    }
+
+    async fn guide(&self, question: GuideQuestion) -> Result<GuideAnswer, TitleError> {
+        let (settings, all, providers) = self.now()?;
+        let project = question.project_id.as_str();
+        let now = self.env.get().clock.now_millis();
+        let selection = &question.selection;
+        let writer = writer::guide_writer(&settings, &all, &providers, project, selection, now)?;
+        let asked = TextQuestion {
+            instance: writer.instance,
+            selection: writer.selection,
+            project: Some(project.to_owned()),
+            cwd: question.cwd.display().to_string(),
+            prompt: question.prompt,
+            attachments: Vec::new(),
+            schema: question.schema,
+            for_title: false,
+        };
+        let driver = asked.instance["driver"].as_str();
+        let driver = driver.unwrap_or(asked.selection.instance_id.as_str());
+        let by = if driver == "codex" { "Codex" } else { "Claude" };
+        let answer = self.writers().investigate(&asked, &question.project_cwd);
+        let value = answer.await.map_err(TitleError)?;
+        Ok(GuideAnswer { value, by })
+    }
+}
+
+#[async_trait]
+impl ReviewGuideModel for Texts {
+    async fn chosen(&self, project_id: &str) -> Result<ModelSelection, String> {
+        let (settings, all, providers) = self.now().map_err(|error| error.0)?;
+        let writers = self.writers();
+        let writes = |driver: &str| writers.writes(driver);
+        writer::guide_model(&settings, &all, &providers, project_id, &writes)
+            .map_err(|error| error.0)
+    }
+
+    async fn write(&self, question: GuideQuestion) -> Result<GuideAnswer, String> {
+        self.guide(question).await.map_err(|error| error.0)
+    }
+}
+
 #[async_trait]
 impl SourceControlModel for Texts {
     async fn ask(&self, question: ModelQuestion) -> Result<Value, String> {
@@ -117,5 +180,6 @@ pub(crate) fn register(app: &mut Registry) {
     };
     let texts = Arc::new(texts);
     app.provides::<dyn SourceControlModel>(Arc::clone(&texts) as Arc<dyn SourceControlModel>);
+    app.provides::<dyn ReviewGuideModel>(Arc::clone(&texts) as Arc<dyn ReviewGuideModel>);
     app.provides::<dyn TranscriptCleanup>(texts);
 }

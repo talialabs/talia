@@ -48,6 +48,12 @@ In this order. Line numbers are in `GitVcsDriverCore.ts` at the pin.
 4. Log (`readRangeContext`; confirm that is what the panel reads).
 5. Clone (`sourceControl`'s repository service, without the forges).
 
+Output that is not UTF-8 is read line by line as GB18030 or EUC-KR
+(`git_text.rs`, `decodeGitText`). A status scan has git-lfs storage of its own
+and, without a submodule, may use the repository's monitor and untracked cache
+(`status/scan.rs`). Background fetches are followed by a repack when due
+(`status/repack.rs`).
+
 ## Missing
 
 - Pull requests and forges (left out on purpose), so also `GitManager`'s status
@@ -57,16 +63,13 @@ In this order. Line numbers are in `GitVcsDriverCore.ts` at the pin.
   refresh status after them.
 - Status differs from upstream where it only costs speed or disk: the
   background fetch writes straight into the object store (upstream uses a
-  private temporary one and repacks), no private git-lfs storage, `core.fsmonitor`
-  and the untracked cache are never turned back on, and repository paths and the
-  base branch are not cached. A failed branch listing is retried at once, where
+  private temporary one, so a killed fetch leaves nothing), and repository paths
+  and the base branch are not cached. A failed branch listing is retried at once, where
   upstream repeats the error for 30 seconds.
-- Speed only: upstream's kept capture index and prepared checkpoints
-  (`copyCheckpointRefIfUnchanged` goes with them), its checkout cache, and the
-  background re-refresh of a new worktree's index (only the waiting form is
-  here).
-- Repository hook limits, git-annex's symlinked `.git`, and macOS and Windows
-  special cases (fsync retry, `xcrun` shim, long paths).
+- Speed only: upstream's kept capture index
+  (`copyCheckpointRefIfUnchanged` goes with it) and its checkout cache.
+- Repository hook limits, and macOS and Windows special cases (fsync retry,
+  `xcrun` shim, long paths).
 - Setup scripts and `worktreeLayout` are not git's; they belong to the server,
   as does `CheckpointService`'s orchestration.
 - Not compared with upstream: diffs given a `range`, submodule progress lines,
@@ -81,7 +84,9 @@ In this order. Line numbers are in `GitVcsDriverCore.ts` at the pin.
 - A turn that changes branch gets a second, turn-start commit, found through a
   `T3-Head-Moved-At` trailer.
 - Removing a worktree is not `git worktree remove`: upstream repeats git's
-  refusals, moves the folder aside whole, and only then lets git forget it.
+  refusals, moves the folder aside whole, and only then lets git forget it. When
+  that stops half-way the error's `cause` and the log say where the files are;
+  the detail, which is all that the app shows, is upstream's.
 - `t3.json` with one invalid field counts as no file at all.
 - The list of branches reads the current one on every call, because its cache
   outlives a checkout made in a terminal.
@@ -91,3 +96,21 @@ In this order. Line numbers are in `GitVcsDriverCore.ts` at the pin.
   it, so they hold on both.
 - Effect's `HostProcess` references are read once per process, so a recorder
   must provide them per case.
+
+## Prepared checkpoints
+
+`prepare_checkpoint` (`checkpoints/prepared.rs`) keeps one folder's index read to
+HEAD, made in the git directory with an empty work tree, and the next capture of
+that folder takes it while the user's index, HEAD and the deciding config are what
+they were. Not for a folder inside a repository, a sparse checkout, a repository
+with configured hooks or flagged entries. Proof: the `prepared_draft` case
+against upstream's driver, and `tests/it/prepared.rs` for when it is used. It
+holds no file's content, so a capture that takes it still reads the work tree.
+Upstream's later captures start from its kept index instead, which under
+`core.trustctime=false` misses an edit of the same size and time; talia reads it.
+
+## What the redesigned web app reads
+
+- A file of the working tree says how it changed (`status`), and a branch when
+  its last commit was made (`lastCommitAt`). The pin's decoder drops both; the
+  expected answers are recorded from the redesign tree.

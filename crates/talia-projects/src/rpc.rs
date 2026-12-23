@@ -15,6 +15,7 @@ use talia_contracts_rpc::{
 
 use crate::clones::Clones;
 use crate::error::{Defect, Operation, ProjectError};
+use crate::input;
 use crate::managed::{Managed, Refused};
 use crate::rows::ProjectRow;
 use crate::service::Projects;
@@ -77,6 +78,7 @@ pub(crate) async fn mutate(
 ) -> Result<Value, RpcError> {
     // Upstream's defect carries its schema error's text; this one is serde's.
     let mutation: ProjectMutation = serde_json::from_value(request.payload).map_err(die)?;
+    input::check(&serde_json::to_value(&mutation).map_err(die)?).map_err(die)?;
     let command_id = command_id(&mutation).clone();
     match apply(Arc::clone(&projects), clones, mutation).await {
         Ok(row) => serde_json::to_value(projects.hydrated(&row).map_err(die)?).map_err(die),

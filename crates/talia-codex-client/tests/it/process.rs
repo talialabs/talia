@@ -30,7 +30,7 @@ fn is_running(pid: &str) -> bool {
 async fn it_talks_and_says_how_it_ended() {
     let command = shell(
         "read line; echo \"got $line\"; echo 'error: bad' >&2; exit 3",
-        "talk",
+        &format!("talk-{}", std::process::id()),
     );
     let mut connection = spawn(&command).unwrap();
     connection.stdin.write_all(b"hello\n").await.unwrap();

@@ -74,9 +74,10 @@ fn number(value: f64) -> Value {
 }
 
 impl Usage {
-    pub fn count(&mut self, step: &Step) {
+    /// Whether the step had not been counted before.
+    pub fn count(&mut self, step: &Step) -> bool {
         if !self.counted.insert(step.id.clone()) {
-            return;
+            return false;
         }
         let tokens = step.tokens;
         self.total.input += tokens.input + tokens.read + tokens.write;
@@ -85,6 +86,7 @@ impl Usage {
         self.total.output += tokens.output + tokens.reasoning;
         self.total.reasoning += tokens.reasoning;
         self.last = Some(step.clone());
+        true
     }
 
     /// `turnTokenUsage` of a turn that is over.

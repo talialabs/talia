@@ -17,19 +17,22 @@ use talia_git::{
     turn_start_ref,
 };
 use talia_kernel::{
-    BaselineInput, Cause, CheckpointScopes, Env, ImportedWork, KeyedLocks, RootScopeInput, cause,
+    BaselineInput, Cause, CheckpointScopes, Env, ImportedWork, KeyedLocks, RootScopeInput,
+    ThreadRepositories, cause,
 };
 use talia_model::*;
+use talia_prims::Clock;
 use tokio::sync::OwnedMutexGuard;
 use tokio_util::sync::CancellationToken;
 
 use crate::records::{Place, checkpoint, imported_ref_of, ref_of, root_scope};
+use crate::repositories::{AtStart, RepositoryState, Whereabouts};
 
 /// The turn waits for its baseline, so a folder too slow for this starts
 /// without one (`BASELINE_CAPTURE_BUDGET`). It bounds the copy and each
 /// snapshot, not the wait for the folder's lock: that lets another capture
 /// finish the same ref.
-const BASELINE_BUDGET: Duration = Duration::from_secs(5);
+pub(crate) const BASELINE_BUDGET: Duration = Duration::from_secs(5);
 
 #[derive(Debug, thiserror::Error)]
 pub enum SnapshotError {
@@ -76,20 +79,23 @@ struct FolderState {
 }
 
 #[derive(Default)]
-struct Folders {
+pub(crate) struct Folders {
     /// One git writer per folder: threads can share one.
     locks: KeyedLocks<String>,
     states: Mutex<HashMap<String, FolderState>>,
+    pub(crate) repositories: Mutex<HashMap<CheckpointScopeId, RepositoryState>>,
+    pub(crate) at_start: Mutex<HashMap<ThreadId, AtStart>>,
 }
 
 /// Clones share the locks and what is known of the folders.
 #[derive(Clone)]
 pub struct Checkpoints {
-    git: GitDriver,
-    env: Env,
-    folders: Arc<Folders>,
-    cancel: CancellationToken,
+    pub(crate) git: GitDriver,
+    pub(crate) env: Env,
+    pub(crate) folders: Arc<Folders>,
+    pub(crate) cancel: CancellationToken,
     imported: Option<Arc<dyn ImportedWork>>,
+    pub(crate) repositories: Option<Arc<dyn ThreadRepositories>>,
 }
 
 /// What [`Checkpoints::capture`] snapshots.
@@ -102,6 +108,20 @@ pub struct RunCapture<'a> {
     /// [`Checkpoints::captures_so_far`] from before an earlier wait for the
     /// folder.
     pub captures_before: u64,
+    /// Folders below that have checkpoints of their own.
+    pub exclude_paths: &'a [String],
+    /// The commit that a folder without uncommitted work matches: it needs no
+    /// staging then.
+    pub clean_head: Option<&'a str>,
+}
+
+/// [`Checkpoints::capture_summarized`]
+pub(crate) struct Summarized {
+    pub checkpoint: Checkpoint,
+    /// The list of files is empty because git could not say.
+    pub summary_failed: bool,
+    /// The commit of the checkpoint before, when this one equals it.
+    pub same_as: Option<String>,
 }
 
 enum Probe {
@@ -117,7 +137,15 @@ impl Checkpoints {
             folders: Arc::default(),
             cancel: CancellationToken::new(),
             imported: None,
+            repositories: None,
         }
+    }
+
+    /// Takes checkpoints of the thread's other repositories too.
+    #[must_use]
+    pub fn with_repositories(mut self, found: Option<Arc<dyn ThreadRepositories>>) -> Self {
+        self.repositories = found;
+        self
     }
 
     /// Knows the threads that another server goes on with.
@@ -144,6 +172,14 @@ impl Checkpoints {
 
     pub(crate) fn git(&self) -> &GitDriver {
         &self.git
+    }
+
+    pub(crate) fn clock(&self) -> &dyn Clock {
+        self.env.clock.as_ref()
+    }
+
+    pub(crate) async fn prepare(&self, cwd: &str) {
+        self.git.prepare_checkpoint(Path::new(cwd)).await;
     }
 
     /// Held while git writes: threads can share a folder.
@@ -259,6 +295,7 @@ impl Checkpoints {
         scope: &CheckpointScope,
         ordinal: u64,
         source_ordinal: Option<u64>,
+        exclude_paths: &[String],
     ) -> Result<(), SnapshotError> {
         // With no ref to copy, this needs no lock: waiting for another thread's
         // capture only to skip would hold this turn for as long.
@@ -298,6 +335,7 @@ impl Checkpoints {
             let capture = Capture {
                 cwd: cwd.to_owned(),
                 checkpoint_ref,
+                exclude_paths: exclude_paths.to_vec(),
                 ..Capture::default()
             };
             match self.snapshot(scope.cwd.as_str(), capture, true).await {
@@ -352,89 +390,151 @@ impl Checkpoints {
         Ok(checkpoint(place, name, status, Vec::new()))
     }
 
-    /// Snapshots the folder after a run and lists what the run changed
-    /// (`captureSummarized`). What goes wrong with git is the record's status.
+    /// Snapshots the folder after a run and lists what the run changed. What
+    /// goes wrong with git is the record's status.
     pub async fn capture(&self, input: RunCapture<'_>) -> Result<Checkpoint, CheckpointError> {
+        Ok(self.capture_summarized(input).await?.checkpoint)
+    }
+
+    /// `captureSummarized`
+    pub(crate) async fn capture_summarized(
+        &self,
+        input: RunCapture<'_>,
+    ) -> Result<Summarized, CheckpointError> {
         let RunCapture { place, .. } = input;
         let scope = place.scope;
         let checkpoint_ref = self.ref_of(scope, place.ordinal);
-        let record = |status, files| Ok(checkpoint(place, checkpoint_ref.clone(), status, files));
+        let record = |status, files: Option<Vec<FileSummary>>| {
+            let summary_failed = files.is_none();
+            let files = files.unwrap_or_default();
+            Ok(Summarized {
+                checkpoint: checkpoint(place, checkpoint_ref.clone(), status, files),
+                summary_failed,
+                same_as: None,
+            })
+        };
+        let no_files = || Some(Vec::new());
         let _writer = self.writer(scope).await;
         if input.force_missing {
-            return record(Status::Missing, Vec::new());
+            return record(Status::Missing, no_files());
         }
         if let Probe::Not(status) = self.probe(scope).await? {
-            return record(status, Vec::new());
+            return record(status, no_files());
         }
         // Threads that share a folder wait for each other. One that waited out
         // the timeout of another would only time out again.
         let state = self.state(scope.cwd.as_str());
-        if state.last_timed_out && state.ended > input.captures_before {
+        if input.clean_head.is_none() && state.last_timed_out && state.ended > input.captures_before
+        {
             tracing::warn!(scope = %scope.id, checkpoint_ref, "no checkpoint: a capture of this folder just timed out");
-            return record(Status::Error, Vec::new());
+            return record(Status::Error, no_files());
         }
         let previous = place.ordinal.checked_sub(1);
         let previous = previous.map(|ordinal| self.ref_of(scope, ordinal));
-        let own_start = place.ordinal > 1 && scope.kind == ScopeKind::RootRun;
-        let capture = Capture {
-            cwd: folder(scope).to_owned(),
-            checkpoint_ref: checkpoint_ref.clone(),
-            previous_checkpoint_ref: previous.clone(),
-            turn_start_ref: own_start.then(|| turn_start_ref(&checkpoint_ref)),
-            exclude_paths: Vec::new(),
+        let captured = match input.clean_head {
+            Some(head) => {
+                let cwd = folder(scope);
+                let made = self
+                    .git
+                    .capture_head_checkpoint(cwd, &checkpoint_ref, head, None);
+                made.await.map(|()| None).map_err(Into::into)
+            }
+            None => {
+                let own_start = place.ordinal > 1 && scope.kind == ScopeKind::RootRun;
+                let capture = Capture {
+                    cwd: folder(scope).to_owned(),
+                    checkpoint_ref: checkpoint_ref.clone(),
+                    previous_checkpoint_ref: previous.clone(),
+                    turn_start_ref: own_start.then(|| turn_start_ref(&checkpoint_ref)),
+                    exclude_paths: input.exclude_paths.to_vec(),
+                };
+                self.snapshot(scope.cwd.as_str(), capture, false).await
+            }
         };
-        let range = match self.snapshot(scope.cwd.as_str(), capture, false).await {
+        let range = match captured {
             Ok(range) => range,
             Err(SnapshotError::Git(talia_git::Error::Unsupported { .. })) => {
-                return record(Status::Missing, Vec::new());
+                return record(Status::Missing, no_files());
             }
             Err(SnapshotError::Git(error)) if error.is_cancelled() => {
                 return Err(CheckpointError::Cancelled);
             }
             Err(error) => {
                 tracing::warn!(scope = %scope.id, checkpoint_ref, %error, "no checkpoint: the snapshot failed");
-                return record(Status::Error, Vec::new());
+                return record(Status::Error, no_files());
             }
         };
-        let files = match (range, previous) {
-            (Some(range), Some(previous)) if !range.unchanged => {
-                self.changed_files(scope, &previous, &checkpoint_ref, range)
-                    .await?
-            }
-            _ => Vec::new(),
+        let same_as = range
+            .as_ref()
+            .filter(|it| it.unchanged && !it.start_head.is_empty() && it.start_head == it.end_head);
+        if let Some(range) = same_as {
+            let same_as = Some(range.from.clone());
+            let captured = record(Status::Ready, no_files())?;
+            return Ok(Summarized {
+                same_as,
+                ..captured
+            });
+        }
+        let Some(previous) = previous else {
+            return record(Status::Ready, no_files());
         };
-        record(Status::Ready, files)
+        let has_previous = match (&range, input.clean_head) {
+            (Some(range), _) => !range.unchanged,
+            (None, None) => false,
+            // A snapshot of a commit did not look at the one before it.
+            (None, Some(_)) => self.has_previous(scope, &previous).await?,
+        };
+        if !has_previous {
+            return record(Status::Ready, no_files());
+        }
+        let diff = CheckpointDiff {
+            cwd: folder(scope).to_owned(),
+            from_ref: previous,
+            to_ref: checkpoint_ref.clone(),
+            format: DiffFormat::Numstat,
+            range,
+            // One from before a folder below got a scope of its own has its
+            // files too.
+            exclude_paths: input.exclude_paths.to_vec(),
+            ..CheckpointDiff::default()
+        };
+        record(Status::Ready, self.changed_files(scope, &diff).await?)
+    }
+
+    async fn has_previous(
+        &self,
+        scope: &CheckpointScope,
+        name: &str,
+    ) -> Result<bool, CheckpointError> {
+        match self.git.has_checkpoint_ref(folder(scope), name).await {
+            Ok(has) => Ok(has),
+            Err(error) => {
+                let error = not_cancelled(error)?;
+                tracing::warn!(scope = %scope.id, name, %error, "could not look up the checkpoint before");
+                Ok(false)
+            }
+        }
     }
 
     /// What the turn itself changed: a pull or a rebase can bring in thousands
-    /// of files it did not write.
+    /// of files it did not write. `None` when git cannot say.
     async fn changed_files(
         &self,
         scope: &CheckpointScope,
-        from_ref: &str,
-        to_ref: &str,
-        range: CheckpointRange,
-    ) -> Result<Vec<FileSummary>, CheckpointError> {
-        let cwd = folder(scope);
-        let diff = CheckpointDiff {
-            cwd: cwd.to_owned(),
-            from_ref: from_ref.to_owned(),
-            to_ref: to_ref.to_owned(),
-            format: DiffFormat::Numstat,
-            range: Some(range.clone()),
-            ..CheckpointDiff::default()
-        };
-        let numstat = match self.git.diff_checkpoints(&diff).await {
+        diff: &CheckpointDiff,
+    ) -> Result<Option<Vec<FileSummary>>, CheckpointError> {
+        let to_ref = &diff.to_ref;
+        let numstat = match self.git.diff_checkpoints(diff).await {
             Ok(numstat) => numstat,
             Err(error) => {
                 let error = not_cancelled(error)?;
                 tracing::warn!(scope = %scope.id, to_ref, %error, "could not list a checkpoint's files");
-                return Ok(Vec::new());
+                return Ok(None);
             }
         };
         let authored = self
             .git
-            .list_authored_paths(cwd, from_ref, to_ref, Some(&range))
+            .list_authored_paths(&diff.cwd, &diff.from_ref, to_ref, diff.range.as_ref())
             .await;
         let authored = match authored {
             Ok(authored) => authored,
@@ -447,14 +547,13 @@ impl Checkpoints {
         let own = parse_numstat(&numstat)
             .into_iter()
             .filter(|file| !is_git_import(file, authored.as_ref()));
-        Ok(own
-            .map(|file| FileSummary {
-                path: file.path,
-                kind: TrimmedNonEmptyString::new("modified").expect("not blank"),
-                additions: file.additions,
-                deletions: file.deletions,
-            })
-            .collect())
+        let own = own.map(|file| FileSummary {
+            path: file.path,
+            kind: TrimmedNonEmptyString::new("modified").expect("not blank"),
+            additions: file.additions,
+            deletions: file.deletions,
+        });
+        Ok(Some(own.collect()))
     }
 }
 
@@ -472,6 +571,10 @@ fn not_cancelled(error: talia_git::Error) -> Result<talia_git::Error, Checkpoint
 
 #[async_trait]
 impl CheckpointScopes for Checkpoints {
+    /// Nothing: which folders are a project's is not known here. The server
+    /// provides `SharedCheckpoints`, which does this.
+    async fn prepare_project_checkpoint(&self, _cwd: &str) {}
+
     async fn prepare_root_run_scope(
         &self,
         input: RootScopeInput,
@@ -488,7 +591,31 @@ impl CheckpointScopes for Checkpoints {
     async fn capture_baseline(&self, input: BaselineInput) -> Result<(), Cause> {
         let ordinal = input.ordinal_within_scope;
         let source = input.source_ordinal_within_scope;
-        let captured = self.scope_baseline(&input.scope, ordinal, source).await;
+        let scope = &input.scope;
+        let thread = Whereabouts {
+            project_id: &input.project_id,
+            worktree_path: input.worktree_path.as_deref(),
+        };
+        let found = self.repository_scopes_if_readable(scope, thread).await;
+        let is_known = found.is_some();
+        let repositories = found.unwrap_or_default();
+        let captured = if repositories.is_empty() {
+            if is_known {
+                self.there_at_start(&scope.thread_id, ordinal, Vec::new());
+            }
+            self.scope_baseline(scope, ordinal, source, &[]).await
+        } else {
+            let nested = self.nested_scope_paths([scope].into_iter().chain(&repositories));
+            let nested = nested.await;
+            let excluded = nested.get(&scope.id).map_or(&[][..], Vec::as_slice);
+            let there = self.there_at_start(&scope.thread_id, ordinal, repositories);
+            // Side by side, so that the repositories add no wait of their own.
+            let (own, ()) = tokio::join!(
+                self.scope_baseline(scope, ordinal, source, excluded),
+                self.repository_baselines(&there, ordinal, &nested),
+            );
+            own
+        };
         captured.map_err(|source| {
             cause(CheckpointError::Baseline {
                 scope_id: input.scope.id,

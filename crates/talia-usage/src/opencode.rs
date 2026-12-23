@@ -1,6 +1,7 @@
 //! What OpenCode used (`provider-opencode/src/server/usage.ts`): the messages
 //! in its databases, and those of older versions, one JSON file each.
 
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -10,13 +11,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use indexmap::{IndexMap, IndexSet};
 use rusqlite::{Connection, OpenFlags, types::ValueRef};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use talia_claude::launch;
 use talia_prims::collate::locale_compare;
 use talia_prims::js;
 
-use crate::records::{Names, Provider, Record, Totals};
+use crate::records::{Names, Provider, Record, Speed, Totals};
 use crate::scan::{Folder, Transcript};
 
 const UNREAD: &str = "Some OpenCode history could not be read.";
@@ -57,9 +60,197 @@ struct Snapshot {
     records: Vec<Record>,
 }
 
-/// The databases read since the server started.
+/// The databases as they were last read, also by earlier runs.
 #[derive(Default)]
-pub(crate) struct Databases(HashMap<PathBuf, Snapshot>);
+pub(crate) struct Databases {
+    held: HashMap<PathBuf, Snapshot>,
+    /// Whether there is something to save.
+    pub changed: bool,
+}
+
+/// `OPENCODE_CACHE_VERSION`
+const CACHE_VERSION: u64 = 4;
+
+/// A record of the saved file: time, model, the name it is priced by, session,
+/// the five counts, what OpenCode says it cost, and its key.
+type Row<S> = (
+    i64,
+    usize,
+    Option<usize>,
+    usize,
+    u64,
+    u64,
+    u64,
+    u64,
+    u64,
+    Option<f64>,
+    Option<S>,
+);
+
+#[derive(Serialize, Deserialize)]
+struct Entry<S> {
+    #[serde(rename = "s")]
+    stamp: String,
+    #[serde(rename = "c")]
+    since: i64,
+    #[serde(rename = "mt", default, skip_serializing_if = "std::ops::Not::not")]
+    missing_tables: bool,
+    #[serde(rename = "r")]
+    rows: Vec<Row<S>>,
+}
+
+#[derive(Serialize)]
+struct Document<'a> {
+    version: u64,
+    strings: IndexSet<&'a str>,
+    databases: IndexMap<String, Entry<&'a str>>,
+}
+
+#[derive(Deserialize)]
+struct Saved {
+    version: u64,
+    strings: Vec<String>,
+    databases: IndexMap<String, Value>,
+}
+
+impl Databases {
+    /// The saved file, laid out as upstream's.
+    pub(crate) fn encode(&self) -> serde_json::Result<String> {
+        let mut strings = IndexSet::new();
+        let mut databases = IndexMap::new();
+        let mut held: Vec<_> = self.held.iter().collect();
+        held.sort_unstable_by_key(|(path, _)| *path);
+        for (path, snapshot) in held {
+            let rows = snapshot.records.iter().map(|record| {
+                let mut index = |text| strings.insert_full(text).0;
+                let totals = &record.totals;
+                (
+                    record.at,
+                    index(&*record.model),
+                    record.priced_as.as_deref().map(&mut index),
+                    index(&*record.session),
+                    totals.input,
+                    totals.cached,
+                    totals.created,
+                    totals.output,
+                    totals.reasoning,
+                    record.cost,
+                    record.key.as_deref(),
+                )
+            });
+            let entry = Entry {
+                stamp: snapshot.stamp.clone(),
+                since: snapshot.since,
+                missing_tables: snapshot.missing_tables,
+                rows: rows.collect(),
+            };
+            databases.insert(path.to_string_lossy().into_owned(), entry);
+        }
+        serde_json::to_string(&Document {
+            version: CACHE_VERSION,
+            strings,
+            databases,
+        })
+    }
+
+    /// Takes what an earlier run saved; a damaged entry is left out whole.
+    /// `None` when `text` is no such file, and whether all of it was taken.
+    pub(crate) fn decode(&mut self, text: &[u8], names: &mut Names) -> Option<bool> {
+        let saved = serde_json::from_slice::<Saved>(text).ok()?;
+        if saved.version != CACHE_VERSION {
+            return None;
+        }
+        let strings: Vec<_> = saved.strings.iter().map(|text| names.of(text)).collect();
+        let mut whole = true;
+        for (path, value) in saved.databases {
+            let entry = serde_json::from_value::<Entry<Box<str>>>(value).ok();
+            let snapshot = entry.and_then(|entry| {
+                let at = |index: usize| strings.get(index).map(Arc::clone);
+                let records = entry.rows.into_iter().map(|row| {
+                    let (time, model, priced_as, session, input, cached) =
+                        (row.0, row.1, row.2, row.3, row.4, row.5);
+                    Some(Record {
+                        provider: Provider::OpenCode,
+                        at: time,
+                        model: at(model)?,
+                        priced_as: match priced_as {
+                            Some(index) => Some(at(index)?),
+                            None => None,
+                        },
+                        session: at(session)?,
+                        totals: Totals {
+                            input,
+                            cached,
+                            created: row.6,
+                            created_1h: 0,
+                            output: row.7,
+                            reasoning: row.8,
+                        },
+                        cost: row.9,
+                        speed: Speed::Standard,
+                        calls: 0,
+                        key: row.10,
+                        unresolved: None,
+                    })
+                });
+                Some(Snapshot {
+                    records: records.collect::<Option<_>>()?,
+                    stamp: entry.stamp,
+                    since: entry.since,
+                    missing_tables: entry.missing_tables,
+                })
+            });
+            match snapshot {
+                Some(snapshot) => {
+                    self.held.insert(path.into(), snapshot);
+                }
+                None => whole = false,
+            }
+        }
+        Some(whole)
+    }
+
+    /// What the databases below `root` held when they were last read, without
+    /// looking at them. `None` when that does not answer for `since`.
+    pub(crate) fn remembered(&self, root: &Path, since: i64) -> Option<Folder> {
+        let mut held: Vec<(&str, &Snapshot)> = self
+            .held
+            .iter()
+            .filter(|(path, _)| path.parent() == Some(root))
+            .filter_map(|(path, snapshot)| Some((path.file_name()?.to_str()?, snapshot)))
+            .filter(|(name, _)| is_database(name))
+            .collect();
+        if held.iter().any(|(_, snapshot)| snapshot.since > since) {
+            return None;
+        }
+        held.sort_by(|(a, _), (b, _)| in_order(a, b));
+        let mut found = Found::default();
+        for (_, snapshot) in held {
+            let mut records = Vec::new();
+            for record in &snapshot.records {
+                take(&mut records, &mut found.seen, record, since);
+            }
+            found.failed |= snapshot.missing_tables;
+            found.add(records);
+        }
+        found
+            .files
+            .iter()
+            .any(|file| !file.records.is_empty())
+            .then(|| Folder {
+                files: found.files,
+                note: found.failed.then_some(UNREAD),
+                ..Folder::default()
+            })
+    }
+}
+
+/// `opencode.db` first: its copy of a message is the one that counts.
+fn in_order(a: &str, b: &str) -> Ordering {
+    (a != "opencode.db")
+        .cmp(&(b != "opencode.db"))
+        .then_with(|| locale_compare(a, b))
+}
 
 /// `^opencode(?:-[a-zA-Z0-9_-]+)?\.db$`
 fn is_database(name: &str) -> bool {
@@ -227,8 +418,9 @@ fn parse(source: &str, given: &Given<'_>, names: &mut Names) -> Option<Record> {
         session: names.of(session),
         totals,
         cost: cost.filter(|cost| paid || (free && *cost == 0.0)),
-        fast: false,
+        speed: Speed::Standard,
         calls: 0,
+        unresolved: None,
         key: (!id.is_empty()).then(|| format!("opencode:{id}").into()),
     })
 }
@@ -433,11 +625,7 @@ impl Found {
             .filter_map(|entry| entry.file_name().into_string().ok())
             .filter(|name| is_database(name))
             .collect();
-        databases.sort_by(|a, b| {
-            (a != "opencode.db")
-                .cmp(&(b != "opencode.db"))
-                .then_with(|| locale_compare(a, b))
-        });
+        databases.sort_by(|a, b| in_order(a, b));
         for name in &databases {
             self.any = true;
             let path = root.join(name);
@@ -445,7 +633,7 @@ impl Found {
             let wal = root.join(format!("{name}-wal"));
             let stamp = format!("{}/{}", stamp(&path), stamp(&wal));
             let known = cache
-                .0
+                .held
                 .get(&path)
                 .filter(|held| held.stamp == stamp && held.since <= since);
             let mut records = Vec::new();
@@ -467,7 +655,8 @@ impl Found {
                             missing_tables: read.missing_tables,
                             records: read.records,
                         };
-                        cache.0.insert(path, snapshot);
+                        cache.held.insert(path, snapshot);
+                        cache.changed = true;
                     }
                     Err(error) => {
                         tracing::debug!(%error, "an OpenCode database cannot be read");
@@ -479,12 +668,14 @@ impl Found {
         }
         // What a database that is gone held is not counted.
         if !self.failed {
-            cache.0.retain(|path, _| {
+            let held = cache.held.len();
+            cache.held.retain(|path, _| {
                 path.parent() != Some(root)
                     || databases
                         .iter()
                         .any(|name| path.file_name() == Some(name.as_ref()))
             });
+            cache.changed |= cache.held.len() < held;
         }
     }
 
@@ -568,5 +759,35 @@ pub(crate) fn read(root: &Path, since: i64, cache: &mut Databases, names: &mut N
         files: found.files,
         note: found.failed.then_some(UNREAD),
         ..Folder::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn upstreams_saved_databases_are_read_and_written_as_they_are() {
+        let recorded: Value =
+            serde_json::from_str(include_str!("../tests/fixtures/usage.json")).expect("json");
+        let theirs = &recorded["kept"]["saved"]["usage-opencode-cache-v1.json"];
+        let mut read = Databases::default();
+        let whole = read.decode(theirs.to_string().as_bytes(), &mut Names::default());
+        assert_eq!(whole, Some(true));
+        assert!(read.held.values().any(|held| !held.records.is_empty()));
+        let mut again = Databases::default();
+        let ours = read.encode().expect("written");
+        assert_eq!(
+            again.decode(ours.as_bytes(), &mut Names::default()),
+            Some(true)
+        );
+        assert_eq!(again.encode().expect("written"), ours);
+        let value = |text: &str| serde_json::from_str::<Value>(text).expect("json");
+        let rows = |document: &Value| {
+            let databases = document["databases"].as_object().expect("databases");
+            let count = |d: &Value| d["r"].as_array().map_or(0, Vec::len);
+            databases.values().map(count).sum::<usize>()
+        };
+        assert_eq!(rows(&value(&ours)), rows(theirs));
     }
 }

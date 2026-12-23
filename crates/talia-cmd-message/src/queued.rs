@@ -53,7 +53,7 @@ impl CommandHandler for QueuedMessages {
                     return promote::run(services, cx, command, promote).await;
                 }
                 ClientCommand::QueuedRunCancel(cancel) => {
-                    return cancel::run(cx, command, cancel).await;
+                    return cancel::run(services, cx, command, cancel).await;
                 }
                 ClientCommand::QueuedRunEdit(edit) => {
                     return edit::run(services, cx, command, edit).await;

@@ -22,7 +22,7 @@ use crate::links;
 use crate::managed::{self, Lease, Probed, Runtimes};
 
 /// Folder below the profile; `agy` joins it to `--gemini-dir`.
-const APP_DATA: &str = "antigravity-acp";
+pub(crate) const APP_DATA: &str = "antigravity-acp";
 
 const NOT_INSTALLED: &str = "Antigravity ACP runtime is not installed. Install it in this environment's provider settings or set a custom ACP executable path. The Antigravity app, IDE, and CLI are separate installations.";
 const NOT_THERE: &str =
@@ -65,6 +65,8 @@ struct Config {
 #[serde(default)]
 struct Entry {
     enabled: Option<bool>,
+    #[serde(rename = "usageAccess")]
+    usage_access: Option<String>,
     environment: Option<Vec<Variable>>,
     config: Option<Config>,
 }
@@ -82,13 +84,16 @@ struct Runtime {
 #[derive(Clone)]
 pub struct Instance {
     pub enabled: bool,
+    /// The person lets the account's limits be read (`usageAccess`).
+    usage_access: bool,
     pub binary: String,
     pub auth_method: String,
     api_key: String,
     gcp_project: String,
     gcp_location: String,
     env: Env,
-    home: PathBuf,
+    /// The home `agy` sees.
+    pub(crate) home: PathBuf,
     pub profile: PathBuf,
     /// The runtime the server installs, where it can.
     runtime: Option<Runtime>,
@@ -127,6 +132,7 @@ impl Instance {
         let config = entry.config.unwrap_or_default();
         let trimmed = |text: Option<String>| trim(text.as_deref().unwrap_or("")).to_owned();
         let mut env = host.clone();
+        env.remove(OsStr::new(talia_agent_scope::SWITCH));
         for variable in entry.environment.unwrap_or_default() {
             match variable.value {
                 Some(value) => set(&mut env, &variable.name, value),
@@ -146,6 +152,7 @@ impl Instance {
         let method = trimmed(config.auth_method);
         Ok(Self {
             enabled: entry.enabled.unwrap_or(false),
+            usage_access: entry.usage_access.as_deref() == Some("allowed"),
             binary: expand_home(&trimmed(config.binary_path), &home),
             auth_method: if method.is_empty() {
                 "oauth-personal".to_owned()
@@ -216,6 +223,18 @@ impl Instance {
         found
     }
 
+    /// Whether the program is one of the server's own releases.
+    #[must_use]
+    pub fn is_download(&self, program: &Path) -> bool {
+        let own = self.runtime.as_ref();
+        let own = own.and_then(|runtime| runtime.directory.canonicalize().ok());
+        own.is_some_and(|own| {
+            program
+                .canonicalize()
+                .is_ok_and(|real| real.starts_with(own))
+        })
+    }
+
     /// Whether the program is an `agy` on PATH that serves, so that there is
     /// nothing to install (`pathCompatible`).
     #[must_use]
@@ -241,6 +260,64 @@ impl Instance {
             "agent-platform" => "Agent Platform",
             _ => "Google account",
         }
+    }
+
+    /// Whether the account's limits may be read. A key or an Agent Platform
+    /// has no login to open, so they never ask.
+    #[must_use]
+    pub fn may_read_usage(&self) -> bool {
+        self.usage_access || !self.uses_browser()
+    }
+
+    pub(crate) fn variable(&self, name: &str) -> Option<&str> {
+        var(&self.env, name)
+    }
+
+    /// `antigravityUsageEnvironment`: `agy usage` ignores `GEMINI_HOME` and
+    /// reads its login below `home`, where a copy of it lies.
+    pub(crate) fn usage_environment(&self, home: &Path) -> Env {
+        let mut env = self.env.clone();
+        env.retain(|name, _| {
+            let name = name.to_string_lossy().to_ascii_uppercase();
+            !REMOVED.contains(&name.as_str())
+        });
+        // A check that runs by itself must not open a browser on this machine.
+        for name in ["DISPLAY", "WAYLAND_DISPLAY"] {
+            env.remove(OsStr::new(name));
+        }
+        if !self.env.contains_key(OsStr::new("SSL_CERT_FILE"))
+            && !self.env.contains_key(OsStr::new("SSL_CERT_DIR"))
+            && let Some(bundle) = certificates(&self.env)
+        {
+            set(&mut env, "SSL_CERT_FILE", bundle);
+        }
+        // A shim of mise looks for its tools below HOME.
+        let set_or = |name: &str| var(&self.env, name).filter(|it| !it.is_empty());
+        if let Some(real) = set_or("HOME") {
+            for (name, base, below) in [
+                ("MISE_CONFIG_DIR", "XDG_CONFIG_HOME", ".config"),
+                ("MISE_DATA_DIR", "XDG_DATA_HOME", ".local/share"),
+            ] {
+                let folder = set_or(name).map_or_else(
+                    || {
+                        let base = set_or(base);
+                        let base = base.map_or_else(|| format!("{real}/{below}"), str::to_owned);
+                        format!("{base}/mise")
+                    },
+                    str::to_owned,
+                );
+                set(&mut env, name, folder);
+            }
+        }
+        let home = home.display().to_string();
+        set(&mut env, "HOME", home.as_str());
+        set(&mut env, "USERPROFILE", home);
+        set(&mut env, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "1");
+        let ssh = set_or("SSH_CONNECTION").unwrap_or("127.0.0.1 0 127.0.0.1 0");
+        set(&mut env, "SSH_CONNECTION", ssh);
+        set(&mut env, "AGY_ACP_FORCE_FILE_STORAGE", "1");
+        set(&mut env, "AGY_CLI_DISABLE_AUTO_UPDATE", "true");
+        env
     }
 
     /// What the settings lack for their way to sign in.

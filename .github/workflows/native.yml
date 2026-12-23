@@ -10,6 +10,13 @@ on:
   # Pushes to ci/** would not do: those branches are pushed over each other, so a push counts as a change of
   # `native` when only the branch before it had none.
   workflow_dispatch:
+    inputs:
+      attempt:
+        description: Which try this is for a Mac (set by the job `mac-again`)
+        default: "1"
+      mac:
+        description: Whether a Mac builds and packages it too ("false" leaves it out; there are few of them)
+        default: "true"
   pull_request:
     paths: ["native/**", "crates/talia-thread-stream/src/command_output/**", ".github/workflows/native.yml"]
 
@@ -27,6 +34,8 @@ env:
 
 jobs:
   check:
+    # A later try is for the Mac only.
+    if: ${{ !inputs.attempt || inputs.attempt == '1' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -48,7 +57,10 @@ jobs:
         working-directory: native
 
   mac:
+    # Empty after a push.
+    if: ${{ inputs.mac != 'false' }}
     runs-on: macos-15
+    timeout-minutes: 60
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
     steps:
@@ -62,12 +74,55 @@ jobs:
         working-directory: native
       - name: talia.app
         run: native/scripts/mac-app native/target/release/talia-native out
-      - name: Measure
-        # Numbers for docs/design/native.md. A runner without a screen must not fail the build.
-        continue-on-error: true
-        run: native/scripts/measure out/talia.app/Contents/MacOS/talia-native
       - uses: actions/upload-artifact@v4
         with:
           name: talia-mac-arm64
           path: out/talia.zip
           if-no-files-found: error
+      # Not cached: the repository's caches are full, and this would push others out.
+      - name: The server for the trial
+        run: cargo build -p talia-server --bins --locked
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_INCREMENTAL: "0"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: The app with a server
+        # A step that hangs must not take the pictures with it.
+        timeout-minutes: 15
+        run: native/scripts/mac-run out/talia.app target/debug/talia pictures
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: talia-mac-pictures
+          path: pictures
+          if-no-files-found: warn
+      - name: Measure
+        # Numbers for docs/design/native.md. A runner without a screen must not fail the build.
+        continue-on-error: true
+        run: native/scripts/measure out/talia.app/Contents/MacOS/talia-native
+
+  # GitHub gives up on a job that no Mac takes within about 15 minutes, and a workflow cannot make it
+  # wait longer. So it asks again, up to four times, while the branch is still at this commit. A job
+  # that ran and failed is not repeated: it has steps, one that nobody took has none.
+  mac-again:
+    needs: mac
+    # GitHub ends a job that no Mac took as `failure` or as `cancelled` (Dec 22, 23:59Z).
+    if: ${{ !cancelled() && (needs.mac.result == 'failure' || needs.mac.result == 'cancelled') && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Ask for a Mac again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ATTEMPT: ${{ inputs.attempt || '1' }}
+        run: |
+          jobs="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs"
+          steps=$(gh api "$jobs" --jq '.jobs[] | select(.name == "mac") | .steps | length')
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)
+          if [ "$steps" = 0 ] && [ "$head" = "$GITHUB_SHA" ] && [ "$ATTEMPT" -lt 4 ]; then
+            gh workflow run native.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f attempt=$((ATTEMPT + 1))
+          fi

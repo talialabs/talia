@@ -198,7 +198,10 @@ impl CommandHandler for AutoSettle {
             expected_latest_run_id: None,
             settled_at: auto.settled_at,
         });
-        cx.nested(&Command::from(settle)).await
+        cx.auto_settle = true;
+        let settled = cx.nested(&Command::from(settle)).await;
+        cx.auto_settle = false;
+        settled
     }
 }
 

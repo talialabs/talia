@@ -1,6 +1,7 @@
 //! Terminals: shells in pseudo terminals, their output and their scrollback,
 //! as upstream's `apps/server/src/terminal` keeps them.
 
+mod browser;
 mod error;
 mod feature;
 pub mod files;

@@ -1,0 +1,984 @@
+{
+ "pattern": {
+  "urlPattern": "*/api/assets/*",
+  "resourceType": "Document",
+  "requestStage": "Response"
+ },
+ "cases": [
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/report.pdf"
+    }
+   },
+   [
+    "Fetch.fulfillRequest",
+    {
+     "requestId": "held",
+     "responseCode": 200,
+     "responseHeaders": [
+      {
+       "name": "Content-Type",
+       "value": "text/html; charset=utf-8"
+      },
+      {
+       "name": "Cache-Control",
+       "value": "no-store"
+      },
+      {
+       "name": "Content-Security-Policy",
+       "value": "default-src 'none'; sandbox"
+      },
+      {
+       "name": "X-Content-Type-Options",
+       "value": "nosniff"
+      }
+     ],
+     "body": "PCFkb2N0eXBlIGh0bWw+CjxodG1sPgogIDxoZWFkPgogICAgPHRpdGxlPnJlcG9ydC5wZGY8L3RpdGxlPgogIDwvaGVhZD4KICA8Ym9keT4KICAgIDxoMT5yZXBvcnQucGRmPC9oMT4KICAgIDxwPlRoaXMgUERGIGlzIGRpc3BsYXllZCBpbiB0aGUgY29ubmVjdGVkIGNsaWVudC48L3A+CiAgPC9ib2R5Pgo8L2h0bWw+Cg=="
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "POST",
+     "url": "http://127.0.0.1:3773/api/assets/token/report.pdf"
+    }
+   },
+   [
+    "Fetch.continueRequest",
+    {
+     "requestId": "held"
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "inner",
+    "responseStatusCode": 200,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/report.pdf"
+    }
+   },
+   [
+    "Fetch.continueRequest",
+    {
+     "requestId": "held"
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "responseErrorReason": "Failed",
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/report.pdf"
+    }
+   },
+   [
+    "Fetch.continueRequest",
+    {
+     "requestId": "held"
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 301,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/report.pdf"
+    }
+   },
+   [
+    "Fetch.continueRequest",
+    {
+     "requestId": "held"
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 304,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/report.pdf"
+    }
+   },
+   [
+    "Fetch.continueRequest",
+    {
+     "requestId": "held"
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 206,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/report.pdf"
+    }
+   },
+   [
+    "Fetch.fulfillRequest",
+    {
+     "requestId": "held",
+     "responseCode": 200,
+     "responseHeaders": [
+      {
+       "name": "Content-Type",
+       "value": "text/html; charset=utf-8"
+      },
+      {
+       "name": "Cache-Control",
+       "value": "no-store"
+      },
+      {
+       "name": "Content-Security-Policy",
+       "value": "default-src 'none'; sandbox"
+      },
+      {
+       "name": "X-Content-Type-Options",
+       "value": "nosniff"
+      }
+     ],
+     "body": "PCFkb2N0eXBlIGh0bWw+CjxodG1sPgogIDxoZWFkPgogICAgPHRpdGxlPnJlcG9ydC5wZGY8L3RpdGxlPgogIDwvaGVhZD4KICA8Ym9keT4KICAgIDxoMT5yZXBvcnQucGRmPC9oMT4KICAgIDxwPlRoaXMgUERGIGlzIGRpc3BsYXllZCBpbiB0aGUgY29ubmVjdGVkIGNsaWVudC48L3A+CiAgPC9ib2R5Pgo8L2h0bWw+Cg=="
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 401,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/report.pdf"
+    }
+   },
+   [
+    "Fetch.failRequest",
+    {
+     "requestId": "held",
+     "errorReason": "Failed"
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 404,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/report.pdf"
+    }
+   },
+   [
+    "Fetch.failRequest",
+    {
+     "requestId": "held",
+     "errorReason": "Failed"
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 500,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/report.pdf"
+    }
+   },
+   [
+    "Fetch.failRequest",
+    {
+     "requestId": "held",
+     "errorReason": "Failed"
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "responseHeaders": [],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/report.pdf"
+    }
+   },
+   [
+    "Fetch.failRequest",
+    {
+     "requestId": "held",
+     "errorReason": "Failed"
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/report.pdf"
+    }
+   },
+   [
+    "Fetch.failRequest",
+    {
+     "requestId": "held",
+     "errorReason": "Failed"
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "responseHeaders": [
+     {
+      "name": "content-type",
+      "value": "text/html"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/report.pdf"
+    }
+   },
+   [
+    "Fetch.failRequest",
+    {
+     "requestId": "held",
+     "errorReason": "Failed"
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "responseHeaders": [
+     {
+      "name": "content-type",
+      "value": "application/pdf; charset=binary"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/report.pdf"
+    }
+   },
+   [
+    "Fetch.fulfillRequest",
+    {
+     "requestId": "held",
+     "responseCode": 200,
+     "responseHeaders": [
+      {
+       "name": "Content-Type",
+       "value": "text/html; charset=utf-8"
+      },
+      {
+       "name": "Cache-Control",
+       "value": "no-store"
+      },
+      {
+       "name": "Content-Security-Policy",
+       "value": "default-src 'none'; sandbox"
+      },
+      {
+       "name": "X-Content-Type-Options",
+       "value": "nosniff"
+      }
+     ],
+     "body": "PCFkb2N0eXBlIGh0bWw+CjxodG1sPgogIDxoZWFkPgogICAgPHRpdGxlPnJlcG9ydC5wZGY8L3RpdGxlPgogIDwvaGVhZD4KICA8Ym9keT4KICAgIDxoMT5yZXBvcnQucGRmPC9oMT4KICAgIDxwPlRoaXMgUERGIGlzIGRpc3BsYXllZCBpbiB0aGUgY29ubmVjdGVkIGNsaWVudC48L3A+CiAgPC9ib2R5Pgo8L2h0bWw+Cg=="
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "responseHeaders": [
+     {
+      "name": "content-type",
+      "value": " Application/PDF "
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/report.pdf"
+    }
+   },
+   [
+    "Fetch.fulfillRequest",
+    {
+     "requestId": "held",
+     "responseCode": 200,
+     "responseHeaders": [
+      {
+       "name": "Content-Type",
+       "value": "text/html; charset=utf-8"
+      },
+      {
+       "name": "Cache-Control",
+       "value": "no-store"
+      },
+      {
+       "name": "Content-Security-Policy",
+       "value": "default-src 'none'; sandbox"
+      },
+      {
+       "name": "X-Content-Type-Options",
+       "value": "nosniff"
+      }
+     ],
+     "body": "PCFkb2N0eXBlIGh0bWw+CjxodG1sPgogIDxoZWFkPgogICAgPHRpdGxlPnJlcG9ydC5wZGY8L3RpdGxlPgogIDwvaGVhZD4KICA8Ym9keT4KICAgIDxoMT5yZXBvcnQucGRmPC9oMT4KICAgIDxwPlRoaXMgUERGIGlzIGRpc3BsYXllZCBpbiB0aGUgY29ubmVjdGVkIGNsaWVudC48L3A+CiAgPC9ib2R5Pgo8L2h0bWw+Cg=="
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "responseHeaders": [
+     {
+      "name": "content-type",
+      "value": "application/pdfx"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/report.pdf"
+    }
+   },
+   [
+    "Fetch.failRequest",
+    {
+     "requestId": "held",
+     "errorReason": "Failed"
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/REPORT.PDF"
+    }
+   },
+   [
+    "Fetch.fulfillRequest",
+    {
+     "requestId": "held",
+     "responseCode": 200,
+     "responseHeaders": [
+      {
+       "name": "Content-Type",
+       "value": "text/html; charset=utf-8"
+      },
+      {
+       "name": "Cache-Control",
+       "value": "no-store"
+      },
+      {
+       "name": "Content-Security-Policy",
+       "value": "default-src 'none'; sandbox"
+      },
+      {
+       "name": "X-Content-Type-Options",
+       "value": "nosniff"
+      }
+     ],
+     "body": "PCFkb2N0eXBlIGh0bWw+CjxodG1sPgogIDxoZWFkPgogICAgPHRpdGxlPlJFUE9SVC5QREY8L3RpdGxlPgogIDwvaGVhZD4KICA8Ym9keT4KICAgIDxoMT5SRVBPUlQuUERGPC9oMT4KICAgIDxwPlRoaXMgUERGIGlzIGRpc3BsYXllZCBpbiB0aGUgY29ubmVjdGVkIGNsaWVudC48L3A+CiAgPC9ib2R5Pgo8L2h0bWw+Cg=="
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/report.pdf?download=1"
+    }
+   },
+   [
+    "Fetch.fulfillRequest",
+    {
+     "requestId": "held",
+     "responseCode": 200,
+     "responseHeaders": [
+      {
+       "name": "Content-Type",
+       "value": "text/html; charset=utf-8"
+      },
+      {
+       "name": "Cache-Control",
+       "value": "no-store"
+      },
+      {
+       "name": "Content-Security-Policy",
+       "value": "default-src 'none'; sandbox"
+      },
+      {
+       "name": "X-Content-Type-Options",
+       "value": "nosniff"
+      }
+     ],
+     "body": "PCFkb2N0eXBlIGh0bWw+CjxodG1sPgogIDxoZWFkPgogICAgPHRpdGxlPnJlcG9ydC5wZGY8L3RpdGxlPgogIDwvaGVhZD4KICA8Ym9keT4KICAgIDxoMT5yZXBvcnQucGRmPC9oMT4KICAgIDxwPlRoaXMgUERGIGlzIGRpc3BsYXllZCBpbiB0aGUgY29ubmVjdGVkIGNsaWVudC48L3A+CiAgPC9ib2R5Pgo8L2h0bWw+Cg=="
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/report.pdfx"
+    }
+   },
+   [
+    "Fetch.continueRequest",
+    {
+     "requestId": "held"
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/pdf"
+    }
+   },
+   [
+    "Fetch.continueRequest",
+    {
+     "requestId": "held"
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/.pdf"
+    }
+   },
+   [
+    "Fetch.fulfillRequest",
+    {
+     "requestId": "held",
+     "responseCode": 200,
+     "responseHeaders": [
+      {
+       "name": "Content-Type",
+       "value": "text/html; charset=utf-8"
+      },
+      {
+       "name": "Cache-Control",
+       "value": "no-store"
+      },
+      {
+       "name": "Content-Security-Policy",
+       "value": "default-src 'none'; sandbox"
+      },
+      {
+       "name": "X-Content-Type-Options",
+       "value": "nosniff"
+      }
+     ],
+     "body": "PCFkb2N0eXBlIGh0bWw+CjxodG1sPgogIDxoZWFkPgogICAgPHRpdGxlPi5wZGY8L3RpdGxlPgogIDwvaGVhZD4KICA8Ym9keT4KICAgIDxoMT4ucGRmPC9oMT4KICAgIDxwPlRoaXMgUERGIGlzIGRpc3BsYXllZCBpbiB0aGUgY29ubmVjdGVkIGNsaWVudC48L3A+CiAgPC9ib2R5Pgo8L2h0bWw+Cg=="
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assetsreport.pdf"
+    }
+   },
+   [
+    "Fetch.continueRequest",
+    {
+     "requestId": "held"
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/files/api/assets/report.pdf"
+    }
+   },
+   [
+    "Fetch.continueRequest",
+    {
+     "requestId": "held"
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "https://elsewhere.test/api/assets/token/report.pdf"
+    }
+   },
+   [
+    "Fetch.fulfillRequest",
+    {
+     "requestId": "held",
+     "responseCode": 200,
+     "responseHeaders": [
+      {
+       "name": "Content-Type",
+       "value": "text/html; charset=utf-8"
+      },
+      {
+       "name": "Cache-Control",
+       "value": "no-store"
+      },
+      {
+       "name": "Content-Security-Policy",
+       "value": "default-src 'none'; sandbox"
+      },
+      {
+       "name": "X-Content-Type-Options",
+       "value": "nosniff"
+      }
+     ],
+     "body": "PCFkb2N0eXBlIGh0bWw+CjxodG1sPgogIDxoZWFkPgogICAgPHRpdGxlPnJlcG9ydC5wZGY8L3RpdGxlPgogIDwvaGVhZD4KICA8Ym9keT4KICAgIDxoMT5yZXBvcnQucGRmPC9oMT4KICAgIDxwPlRoaXMgUERGIGlzIGRpc3BsYXllZCBpbiB0aGUgY29ubmVjdGVkIGNsaWVudC48L3A+CiAgPC9ib2R5Pgo8L2h0bWw+Cg=="
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/My%20Report%20%C3%A9%F0%9F%93%84.pdf"
+    }
+   },
+   [
+    "Fetch.fulfillRequest",
+    {
+     "requestId": "held",
+     "responseCode": 200,
+     "responseHeaders": [
+      {
+       "name": "Content-Type",
+       "value": "text/html; charset=utf-8"
+      },
+      {
+       "name": "Cache-Control",
+       "value": "no-store"
+      },
+      {
+       "name": "Content-Security-Policy",
+       "value": "default-src 'none'; sandbox"
+      },
+      {
+       "name": "X-Content-Type-Options",
+       "value": "nosniff"
+      }
+     ],
+     "body": "PCFkb2N0eXBlIGh0bWw+CjxodG1sPgogIDxoZWFkPgogICAgPHRpdGxlPk15IFJlcG9ydCDDqfCfk4QucGRmPC90aXRsZT4KICA8L2hlYWQ+CiAgPGJvZHk+CiAgICA8aDE+TXkgUmVwb3J0IMOp8J+ThC5wZGY8L2gxPgogICAgPHA+VGhpcyBQREYgaXMgZGlzcGxheWVkIGluIHRoZSBjb25uZWN0ZWQgY2xpZW50LjwvcD4KICA8L2JvZHk+CjwvaHRtbD4K"
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/%3C%26%22%27%3E__name__%24%26.pdf"
+    }
+   },
+   [
+    "Fetch.fulfillRequest",
+    {
+     "requestId": "held",
+     "responseCode": 200,
+     "responseHeaders": [
+      {
+       "name": "Content-Type",
+       "value": "text/html; charset=utf-8"
+      },
+      {
+       "name": "Cache-Control",
+       "value": "no-store"
+      },
+      {
+       "name": "Content-Security-Policy",
+       "value": "default-src 'none'; sandbox"
+      },
+      {
+       "name": "X-Content-Type-Options",
+       "value": "nosniff"
+      }
+     ],
+     "body": "PCFkb2N0eXBlIGh0bWw+CjxodG1sPgogIDxoZWFkPgogICAgPHRpdGxlPiZsdDsmYW1wOyZxdW90Oyc+X19uYW1lX18kJmFtcDsucGRmPC90aXRsZT4KICA8L2hlYWQ+CiAgPGJvZHk+CiAgICA8aDE+Jmx0OyZhbXA7JnF1b3Q7Jz5fX25hbWVfXyQmYW1wOy5wZGY8L2gxPgogICAgPHA+VGhpcyBQREYgaXMgZGlzcGxheWVkIGluIHRoZSBjb25uZWN0ZWQgY2xpZW50LjwvcD4KICA8L2JvZHk+CjwvaHRtbD4K"
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/a%2Fb.pdf"
+    }
+   },
+   [
+    "Fetch.fulfillRequest",
+    {
+     "requestId": "held",
+     "responseCode": 200,
+     "responseHeaders": [
+      {
+       "name": "Content-Type",
+       "value": "text/html; charset=utf-8"
+      },
+      {
+       "name": "Cache-Control",
+       "value": "no-store"
+      },
+      {
+       "name": "Content-Security-Policy",
+       "value": "default-src 'none'; sandbox"
+      },
+      {
+       "name": "X-Content-Type-Options",
+       "value": "nosniff"
+      }
+     ],
+     "body": "PCFkb2N0eXBlIGh0bWw+CjxodG1sPgogIDxoZWFkPgogICAgPHRpdGxlPmEvYi5wZGY8L3RpdGxlPgogIDwvaGVhZD4KICA8Ym9keT4KICAgIDxoMT5hL2IucGRmPC9oMT4KICAgIDxwPlRoaXMgUERGIGlzIGRpc3BsYXllZCBpbiB0aGUgY29ubmVjdGVkIGNsaWVudC48L3A+CiAgPC9ib2R5Pgo8L2h0bWw+Cg=="
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/a%.pdf"
+    }
+   },
+   [
+    "Fetch.continueRequest",
+    {
+     "requestId": "held"
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/a%2.pdf"
+    }
+   },
+   [
+    "Fetch.continueRequest",
+    {
+     "requestId": "held"
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/a%zz.pdf"
+    }
+   },
+   [
+    "Fetch.continueRequest",
+    {
+     "requestId": "held"
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/a%FF.pdf"
+    }
+   },
+   [
+    "Fetch.continueRequest",
+    {
+     "requestId": "held"
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/a%ED%A0%80.pdf"
+    }
+   },
+   [
+    "Fetch.continueRequest",
+    {
+     "requestId": "held"
+    }
+   ]
+  ],
+  [
+   {
+    "requestId": "held",
+    "frameId": "main",
+    "responseStatusCode": 200,
+    "responseHeaders": [
+     {
+      "name": "Content-Type",
+      "value": "application/pdf"
+     }
+    ],
+    "request": {
+     "method": "GET",
+     "url": "http://127.0.0.1:3773/api/assets/token/a%C0%AF.pdf"
+    }
+   },
+   [
+    "Fetch.continueRequest",
+    {
+     "requestId": "held"
+    }
+   ]
+  ]
+ ]
+}

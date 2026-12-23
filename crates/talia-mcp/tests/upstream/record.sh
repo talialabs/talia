@@ -41,7 +41,8 @@ env HOME="$home" TALIA_DUMP_DIR="$out" TALIA_MCP_HERE="$here" CI=1 \
 # What the crate itself reads.
 if [ $# -lt 2 ]; then
   mkdir -p "$here/../../data"
-  for file in tools.json html_bootstrap.html entities.json LICENSE.upstream; do
+  for file in tools.json widget-tools.json html_bootstrap.html entities.json LICENSE.upstream; do
     if [ -f "$out/$file" ]; then mv "$out/$file" "$here/../../data/$file"; fi
   done
+  env HOME="$home" node "$here/themes.record.mjs" "$upstream" "$here/../../data" "$out"
 fi

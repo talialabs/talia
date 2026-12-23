@@ -1,0 +1,33 @@
+[package]
+name = "talia-launch-slots"
+version = "0.0.0"
+description = "Holds delegated tasks back while the account they would run on cannot take them"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+futures-util.workspace = true
+indexmap.workspace = true
+regex.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts = { path = "../talia-contracts" }
+talia-kernel = { path = "../talia-kernel" }
+talia-model = { path = "../talia-model" }
+talia-prims = { path = "../talia-prims" }
+talia-rules = { path = "../talia-rules" }
+talia-store = { path = "../talia-store" }
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+serde.workspace = true
+serde_json.workspace = true
+talia-provider = { path = "../talia-provider" }
+tempfile.workspace = true

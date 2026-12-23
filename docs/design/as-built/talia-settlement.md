@@ -1,8 +1,9 @@
 # talia-settlement
 
 What the server does by itself for the user: settling threads that went quiet
-(`orchestration-v2/ThreadSettlementService.ts`) and going on once a usage limit resets
-(`usageLimitRecovery.ts`, `UsageLimitRecoveryWorker.ts`).
+(`orchestration-v2/ThreadSettlementService.ts`), going on once a usage limit resets
+(`usageLimitRecovery.ts`, `UsageLimitRecoveryWorker.ts`) and compacting an idle thread before its cache
+expires (`IdleCompactionService.ts`).
 
 | File | |
 |---|---|
@@ -14,6 +15,7 @@ What the server does by itself for the user: settling threads that went quiet
 | `scripts.rs` | the project's settle script once a thread with a worktree settles |
 | `limits.rs`, `sql/limit_*` | threads a usage limit stopped (upstream's statements) and what to do about one |
 | `limit_worker.rs` | every five seconds: record that a thread waits, send the continuation once it is due |
+| `idle.rs` | one timer per thread from the end of a run to the end of its cache |
 
 ## Works
 
@@ -33,8 +35,15 @@ What the server does by itself for the user: settling threads that went quiet
   recorded as waiting or not: to continue such a thread here, send it a message (or press "Resume at reset"
   after the import). Its later limits are this server's.
 
+- Before the cache expires (beta): a Claude thread's instance or the server says when. `/compact` is sent
+  two minutes before the cache ends, at once when a scheduled task of the thread comes after that, and not at
+  all when something else happened meanwhile (`talia-cmd-message` looks once more). The timers are in memory:
+  a restart forgets them, as upstream does.
+
 ## Proof
 
+- `tests/upstream/idle.mjs`: upstream's idle service on a test clock; what it sent, when, and what it read.
+  `talia-cmd-message`: the command through upstream's orchestrator (`idle-compact*`).
 - `tests/upstream/`: upstream's service under Node on the worlds of `worlds.mjs`; `regenerate.sh`.
 - `upstream/prove-first-minute <talia>`: 400 old threads in a home made by upstream's server, auto-settle after
   3 days, then `talia import`: both settle the same 71, with the same times. `talia-import/upstream/prove-settle`
@@ -66,4 +75,6 @@ What the server does by itself for the user: settling threads that went quiet
   implement them.
 - `talia-cmd-message`: `message.dispatch` with `usageLimitContinuationOfRunId` (`limit.rs`).
 - `talia-kernel`: `ImportedWork::imported_at`; `talia-import` implements it.
+- `talia-kernel`: `ThreadTasks::next_run_in`; `talia-schedules` implements it.
+- `talia-rules`: `resolve_idle_compaction`.
 - `talia-server`: the feature, five tests, and `hit the limit` in the scripted `claude`.

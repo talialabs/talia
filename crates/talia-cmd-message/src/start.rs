@@ -478,6 +478,7 @@ pub(crate) fn prompt_item(
         linked_sender: optional(&sent.linked_sender),
         idle_compaction: optional(&sent.idle_compaction),
         workflow_script: None,
+        retry_of_run_id: optional(&sent.retry_of_run_id),
         fresh_context: new.is_fresh().then_some(Some(true)),
         input_intent: InputIntent::TurnStart,
         text: new.text.clone(),

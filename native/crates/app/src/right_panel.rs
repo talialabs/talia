@@ -5,8 +5,10 @@ use rune::{Cursor, Drag, El, Icon, Key, KeyEvent, Phase, Tx, col, el, icon, row,
 
 use crate::app::right::{SHARE, Surface};
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::{diff_panel, icons, sidebar};
+use crate::look::{Look, SMALL_MEDIUM, TINY};
+use crate::{diff_panel, icons, keys, sidebar, terminal_view};
+
+const LAUNCHER: &str = "launcher";
 
 /// The space between the thread and the panel, which drags, and at the window's edge.
 const GAP: f32 = 8.0;
@@ -59,9 +61,14 @@ pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let (surfaces, shown) = main.panel_tabs().unwrap_or_default();
     let listing = main.right.adding || shown.is_none();
     let first = !listing && surfaces.first() == shown;
-    let tabs = surfaces
-        .iter()
-        .map(|surface| tab(look, surface, !listing && Some(surface) == shown));
+    let tabs = surfaces.iter().map(|surface| {
+        let title = match surface {
+            Surface::Terminal(terminal) => main.terminal_title(terminal),
+            Surface::Browser(tab) => main.browser_title(tab),
+            other => other.title(),
+        };
+        tab(look, surface, title, !listing && Some(surface) == shown)
+    });
     let adds = el()
         .key("add-surface")
         .role("button")
@@ -74,9 +81,12 @@ pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         .radius(8.0)
         .center()
         .hover_fill(look.hover)
-        .on_press(|app: &mut App| {
+        .on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.right.adding = !main.right.adding;
+                if main.right.adding {
+                    tx.focus_when_shown(LAUNCHER, false);
+                }
             }
         })
         .child(icon(&icons::PLUS, 14.0).color(look.muted));
@@ -135,13 +145,15 @@ fn sign(surface: &Surface) -> &'static Icon {
         Surface::Diff => &icons::DIFF,
         Surface::Terminal(_) => &icons::TERMINAL,
         Surface::File(_) => &icons::FILE,
-        Surface::PullRequest { .. } => &icons::BRANCH,
+        Surface::PullRequest { .. } => &icons::PULL_REQUEST,
+        Surface::Issue { .. } => &icons::CIRCLE_DOT,
+        Surface::Browser(_) => &icons::GLOBE,
+        Surface::Device(_) => &icons::PHONE,
     }
 }
 
 /// A tab. Its sign gives way to a cross under the pointer, as in the web app.
-fn tab(look: &Look, surface: &Surface, shown: bool) -> El {
-    let title = surface.title();
+fn tab(look: &Look, surface: &Surface, title: String, shown: bool) -> El {
     let (show, close) = (surface.id(), surface.id());
     let cross = el()
         .key("close")
@@ -173,9 +185,12 @@ fn tab(look: &Look, surface: &Surface, shown: bool) -> El {
         .gap(7.0)
         .items_center()
         .corners([9.0, 9.0, 0.0, 0.0])
-        .on_press(move |app: &mut App| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.show_surface(&show);
+                if let Some(Surface::Terminal(terminal)) = main.surface() {
+                    tx.focus(terminal_view::key(terminal), false);
+                }
             }
         })
         .child(
@@ -203,11 +218,12 @@ fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El 
     let look = app.look(dark);
     match surface {
         Surface::Diff => diff_panel::view(app, main, dark, wide),
+        Surface::Terminal(terminal) => terminal_view::body(app, main, dark, terminal),
         Surface::File(path) => crate::file_view::view(look, app, path, dark),
-        Surface::Terminal(_) | Surface::PullRequest { .. } => col()
-            .grow(1.0)
-            .center()
-            .child(text(surface.title()).font(SMALL).color(look.muted)),
+        Surface::Browser(tab) => crate::browser_view::view(look, main, tab),
+        Surface::Device(tab) => crate::devices_view::view(look, main, tab.as_ref()),
+        Surface::Issue { id, .. } => crate::issues_view::issue(app, main, dark, id, true),
+        Surface::PullRequest { .. } => crate::git_actions::pull::view(look, main),
     }
 }
 
@@ -219,16 +235,118 @@ struct Opens {
     unavailable: Option<&'static str>,
 }
 
+/// Opens what a row of the launcher offers.
+fn open(main: &mut Main, surface: &Surface, tx: &mut Tx) {
+    match surface {
+        Surface::Diff => main.open_diff(),
+        Surface::Browser(_) => main.new_browser_tab(None),
+        Surface::Terminal(_) => {
+            main.new_terminal();
+            if let Some(Surface::Terminal(terminal)) = main.surface() {
+                tx.focus(terminal_view::key(terminal), false);
+            }
+        }
+        other => main.open_surface(other.clone()),
+    }
+}
+
+/// Shows the diff, or hides the panel when the diff is what it shows.
+pub(crate) fn toggle_diff(main: &mut Main) {
+    if main.surface() == Some(&Surface::Diff) {
+        main.toggle_panel();
+    } else {
+        main.open_diff();
+    }
+}
+
+/// Hides the panel, or shows it as it was left.
+pub(crate) fn toggle(main: &mut Main, tx: &mut Tx) {
+    main.toggle_panel();
+    if listing(main) {
+        tx.focus_when_shown(LAUNCHER, false);
+    }
+}
+
+/// The launcher is shown: asked for with "+", or the panel has no tab.
+fn listing(main: &Main) -> bool {
+    let tabs = main.panel_tabs();
+    tabs.is_some_and(|(_, shown)| main.right.adding || shown.is_none())
+}
+
+/// A letter or Escape while the launcher has the keyboard (`useSurfaceLauncherKeys`).
+fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let mods = event.mods;
+    let there = tx
+        .focused()
+        .is_some_and(|key| key == LAUNCHER || key == "add-surface" || key.starts_with("open:"));
+    let Some(main) = app.main_mut().filter(|main| there && listing(main)) else {
+        return false;
+    };
+    if mods.cmd || mods.ctrl || mods.alt {
+        return false;
+    }
+    if event.key == Key::Escape && main.right.adding {
+        main.right.adding = false;
+        return true;
+    }
+    let surface = match keys::letter(event) {
+        Some('b') if main.browser_supported() => Surface::Browser(String::new()),
+        Some('t') if main.terminal_place().is_some() => Surface::Terminal(String::new()),
+        Some('d') if main.view.changes.is_some() => Surface::Diff,
+        Some('m') => Surface::Device(None),
+        Some('p') if main.thread_pull().is_some() => {
+            main.open_pull();
+            return true;
+        }
+        _ => return false,
+    };
+    open(main, &surface, tx);
+    true
+}
+
 /// "Open a surface": what can be opened here.
 fn launcher(look: &Look, main: &Main) -> El {
     let repository = main.view.changes.is_some();
-    let offered = [Opens {
+    // Its id is chosen when it is opened.
+    let terminal = main.terminal_place().map(|_| Opens {
+        surface: Surface::Terminal(String::new()),
+        letter: "T",
+        unavailable: None,
+    });
+    let diff = Opens {
         surface: Surface::Diff,
         letter: "D",
         unavailable: (!repository).then_some("Available for Git repositories."),
-    }];
-    let rows = offered.into_iter().map(|one| {
-        let title = one.surface.title();
+    };
+    let browser = main.browser_supported().then(|| Opens {
+        surface: Surface::Browser(String::new()),
+        letter: "B",
+        unavailable: None,
+    });
+    let pull = main.thread_pull().map(|pull| Opens {
+        surface: Surface::PullRequest {
+            host: pull.host,
+            repository: pull.repository,
+            number: pull.number,
+        },
+        letter: "P",
+        unavailable: None,
+    });
+    let devices = Opens {
+        surface: Surface::Device(None),
+        letter: "M",
+        unavailable: None,
+    };
+    let offered = (browser.into_iter())
+        .chain(terminal)
+        .chain([diff])
+        .chain(pull)
+        .chain([devices]);
+    let rows = offered.map(|one| {
+        let title = match &one.surface {
+            Surface::PullRequest { number, .. } => format!("Pull request #{number}"),
+            surface => surface.title(),
+        };
         let line = row()
             .key(format!("open:{}", one.surface.id()))
             .role("button")
@@ -256,14 +374,18 @@ fn launcher(look: &Look, main: &Main) -> El {
         }
         line.focusable(true)
             .hover_fill(look.hover)
-            .on_press(move |app: &mut App| {
+            .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
-                    main.open_surface(one.surface.clone());
+                    open(main, &one.surface, tx);
                 }
             })
             .child(text(one.letter).font(TINY).color(look.muted))
     });
+    // Holds the keyboard when it is opened, so that the letters open what they stand by.
     col()
+        .key(LAUNCHER)
+        .role("group")
+        .focusable(true)
         .grow(1.0)
         .center()
         .px(16.0)
@@ -272,13 +394,16 @@ fn launcher(look: &Look, main: &Main) -> El {
 }
 
 /// The web app's `diff.toggle`, `rightPanel.toggle` and `rightPanel.close`.
-pub fn key(app: &mut App, event: &KeyEvent) -> bool {
+pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if launcher_key(app, event, tx) {
+        return true;
+    }
     let mods = event.mods;
     if event.key == Key::Escape {
         let open = app.main_mut().and_then(|main| main.changes.menu.take());
         return open.is_some();
     }
-    let Key::Text(typed) = &event.key else {
+    let Some(typed) = keys::letter(event) else {
         return false;
     };
     if !(mods.cmd || mods.ctrl) || mods.shift {
@@ -287,16 +412,18 @@ pub fn key(app: &mut App, event: &KeyEvent) -> bool {
     let Some(main) = app.main_mut() else {
         return false;
     };
-    match (typed.to_ascii_lowercase().as_str(), mods.alt) {
-        ("d", false) => {
-            if main.surface() == Some(&Surface::Diff) {
-                main.toggle_panel();
-            } else {
-                main.open_surface(Surface::Diff);
-            }
+    match (typed, mods.alt) {
+        ('d', false) => toggle_diff(main),
+        // Lines of the diff that are selected, while nothing else has taken the key.
+        ('c', false) => {
+            let shown = main.surface() == Some(&Surface::Diff);
+            let Some(lines) = main.changes.diff.selected_text().filter(|_| shown) else {
+                return false;
+            };
+            tx.copy(lines);
         }
-        ("b", true) => main.toggle_panel(),
-        ("w", false) => {
+        ('b', true) => toggle(main, tx),
+        ('w', false) => {
             let Some(id) = main.surface().map(Surface::id) else {
                 return false;
             };

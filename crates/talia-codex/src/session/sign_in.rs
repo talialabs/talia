@@ -48,7 +48,7 @@ fn failed(error: &Failed) -> McpSignInError {
         Failed::Codex(_) => "codex",
         Failed::Adapter(_) => "adapter",
         Failed::Home(_) => "home",
-        Failed::Refused(_) => "refused",
+        Failed::Refused(_) | Failed::GoalTooLong(_) => "refused",
         Failed::Retired => "retired",
         Failed::Unresponsive(_) | Failed::Late(_) => "no answer",
         Failed::Initialize => "initialize",

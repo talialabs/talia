@@ -1,0 +1,1220 @@
+{
+ "claimed": [
+  {
+   "address": "https://github.com/user-attachments/assets/11111111-2222",
+   "media": {
+    "fetchUrl": "https://github.com/user-attachments/assets/11111111-2222",
+    "fileName": "11111111-2222",
+    "kind": "unknown",
+    "immutable": true
+   }
+  },
+  {
+   "address": "https://www.github.com/user-attachments/assets/11111111-2222?x=1#y",
+   "media": {
+    "fetchUrl": "https://github.com/user-attachments/assets/11111111-2222",
+    "fileName": "11111111-2222",
+    "kind": "unknown",
+    "immutable": true
+   }
+  },
+  {
+   "address": "http://github.com/user-attachments/assets/11111111-2222",
+   "media": null
+  },
+  {
+   "address": "https://github.com:444/user-attachments/assets/1",
+   "media": {
+    "fetchUrl": "https://github.com/user-attachments/assets/1",
+    "fileName": "1",
+    "kind": "unknown",
+    "immutable": true
+   }
+  },
+  {
+   "address": "https://GitHub.com/acme/app/assets/12/ab-cd",
+   "media": {
+    "fetchUrl": "https://github.com/acme/app/assets/12/ab-cd",
+    "fileName": "ab-cd",
+    "kind": "unknown",
+    "immutable": true
+   }
+  },
+  {
+   "address": "https://github.com/acme/app/assets/x/ab",
+   "media": null
+  },
+  {
+   "address": "https://github.com/acme/app/blob/main/docs/a%20b.png",
+   "media": {
+    "fetchUrl": "https://raw.githubusercontent.com/acme/app/main/docs/a%20b.png",
+    "fileName": "a b.png"
+   }
+  },
+  {
+   "address": "https://github.com/acme/app/raw/0123456789abcdef0123456789abcdef01234567/a.png?raw=true",
+   "media": {
+    "fetchUrl": "https://raw.githubusercontent.com/acme/app/0123456789abcdef0123456789abcdef01234567/a.png",
+    "fileName": "a.png",
+    "immutable": true
+   }
+  },
+  {
+   "address": "https://github.com/acme/app/blob/main/dir/",
+   "media": null
+  },
+  {
+   "address": "https://github.com/acme/app/pull/1",
+   "media": null
+  },
+  {
+   "address": "https://raw.githubusercontent.com/acme/app/0123456789abcdef0123456789abcdef01234567/a.png",
+   "media": {
+    "fetchUrl": "https://raw.githubusercontent.com/acme/app/0123456789abcdef0123456789abcdef01234567/a.png",
+    "fileName": "a.png",
+    "immutable": true
+   }
+  },
+  {
+   "address": "https://raw.githubusercontent.com/acme/app/main/a.png?token=x",
+   "media": {
+    "fetchUrl": "https://raw.githubusercontent.com/acme/app/main/a.png?token=x",
+    "fileName": "a.png"
+   }
+  },
+  {
+   "address": "https://media.githubusercontent.com/media/acme/app/main/a.mp4",
+   "media": {
+    "fetchUrl": "https://media.githubusercontent.com/media/acme/app/main/a.mp4",
+    "fileName": "a.mp4"
+   }
+  },
+  {
+   "address": "https://objects.githubusercontent.com/a.png",
+   "media": null
+  },
+  {
+   "address": "https://private-user-images.githubusercontent.com/1/a.png?jwt=x",
+   "media": null
+  },
+  {
+   "address": "https://example.com/user-attachments/assets/1",
+   "media": null
+  },
+  {
+   "address": "https://github.com.evil.example/user-attachments/assets/1",
+   "media": null
+  },
+  {
+   "address": "https://user:pw@github.com/user-attachments/assets/1",
+   "media": {
+    "fetchUrl": "https://github.com/user-attachments/assets/1",
+    "fileName": "1",
+    "kind": "unknown",
+    "immutable": true
+   }
+  },
+  {
+   "address": "https://raw.githubusercontent.com/a/b/c/%2F%00%zz",
+   "media": {
+    "fetchUrl": "https://raw.githubusercontent.com/a/b/c/%2F%00%zz",
+    "fileName": "%2F%00%zz"
+   }
+  },
+  {
+   "address": "not a url",
+   "media": null
+  }
+ ],
+ "cases": [
+  {
+   "name": "a redirect leaves the token behind",
+   "token": "t",
+   "steps": [
+    {
+     "url": "https://github.com/user-attachments/assets/aaaa",
+     "repository": null,
+     "headers": {},
+     "after": 0,
+     "hosts": {
+      "https://github.com/user-attachments/assets/aaaa": {
+       "status": 302,
+       "headers": {
+        "location": "https://objects.example.com/a?signature=1"
+       }
+      },
+      "https://objects.example.com/a?signature=1": {
+       "status": 200,
+       "headers": {
+        "content-type": "video/mp4"
+       }
+      }
+     },
+     "rendered": null,
+     "requests": [
+      {
+       "url": "https://github.com/user-attachments/assets/aaaa",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      },
+      {
+       "url": "https://objects.example.com/a?signature=1",
+       "authorization": null,
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      null
+     ],
+     "renders": [],
+     "status": 200
+    }
+   ]
+  },
+  {
+   "name": "a redirect to a path of the same host keeps it",
+   "token": "t",
+   "steps": [
+    {
+     "url": "https://github.com/user-attachments/assets/aaaa",
+     "repository": null,
+     "headers": {},
+     "after": 0,
+     "hosts": {
+      "https://github.com/user-attachments/assets/aaaa": {
+       "status": 302,
+       "headers": {
+        "location": "/x/y"
+       }
+      },
+      "https://github.com/x/y": {
+       "status": 200,
+       "headers": {
+        "content-type": "image/png"
+       }
+      }
+     },
+     "rendered": null,
+     "requests": [
+      {
+       "url": "https://github.com/user-attachments/assets/aaaa",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      },
+      {
+       "url": "https://github.com/x/y",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      null
+     ],
+     "renders": [],
+     "status": 200
+    }
+   ]
+  },
+  {
+   "name": "a redirect to plain http goes nowhere",
+   "token": "t",
+   "steps": [
+    {
+     "url": "https://github.com/user-attachments/assets/aaaa",
+     "repository": null,
+     "headers": {},
+     "after": 0,
+     "hosts": {
+      "https://github.com/user-attachments/assets/aaaa": {
+       "status": 302,
+       "headers": {
+        "location": "http://github.com/x"
+       }
+      }
+     },
+     "rendered": null,
+     "requests": [
+      {
+       "url": "https://github.com/user-attachments/assets/aaaa",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      null
+     ],
+     "renders": [],
+     "status": null
+    }
+   ]
+  },
+  {
+   "name": "a redirect with a password goes nowhere",
+   "token": "t",
+   "steps": [
+    {
+     "url": "https://github.com/user-attachments/assets/aaaa",
+     "repository": null,
+     "headers": {},
+     "after": 0,
+     "hosts": {
+      "https://github.com/user-attachments/assets/aaaa": {
+       "status": 302,
+       "headers": {
+        "location": "https://a:b@github.com/x"
+       }
+      }
+     },
+     "rendered": null,
+     "requests": [
+      {
+       "url": "https://github.com/user-attachments/assets/aaaa",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      null
+     ],
+     "renders": [],
+     "status": null
+    }
+   ]
+  },
+  {
+   "name": "a redirect to another port gets no token",
+   "token": "t",
+   "steps": [
+    {
+     "url": "https://github.com/user-attachments/assets/aaaa",
+     "repository": null,
+     "headers": {},
+     "after": 0,
+     "hosts": {
+      "https://github.com/user-attachments/assets/aaaa": {
+       "status": 302,
+       "headers": {
+        "location": "https://github.com:8443/x"
+       }
+      },
+      "https://github.com:8443/x": {
+       "status": 200,
+       "headers": {
+        "content-type": "image/png"
+       }
+      }
+     },
+     "rendered": null,
+     "requests": [
+      {
+       "url": "https://github.com/user-attachments/assets/aaaa",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      },
+      {
+       "url": "https://github.com:8443/x",
+       "authorization": null,
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      null
+     ],
+     "renders": [],
+     "status": 200
+    }
+   ]
+  },
+  {
+   "name": "a redirect to a look-alike host gets no token",
+   "token": "t",
+   "steps": [
+    {
+     "url": "https://github.com/user-attachments/assets/aaaa",
+     "repository": null,
+     "headers": {},
+     "after": 0,
+     "hosts": {
+      "https://github.com/user-attachments/assets/aaaa": {
+       "status": 302,
+       "headers": {
+        "location": "https://github.com.evil.example/x"
+       }
+      },
+      "https://github.com.evil.example/x": {
+       "status": 200,
+       "headers": {
+        "content-type": "image/png"
+       }
+      }
+     },
+     "rendered": null,
+     "requests": [
+      {
+       "url": "https://github.com/user-attachments/assets/aaaa",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      },
+      {
+       "url": "https://github.com.evil.example/x",
+       "authorization": null,
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      null
+     ],
+     "renders": [],
+     "status": 200
+    }
+   ]
+  },
+  {
+   "name": "a redirect without a place",
+   "token": "t",
+   "steps": [
+    {
+     "url": "https://github.com/user-attachments/assets/aaaa",
+     "repository": null,
+     "headers": {},
+     "after": 0,
+     "hosts": {
+      "https://github.com/user-attachments/assets/aaaa": {
+       "status": 302,
+       "headers": {}
+      }
+     },
+     "rendered": null,
+     "requests": [
+      {
+       "url": "https://github.com/user-attachments/assets/aaaa",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      null
+     ],
+     "renders": [],
+     "status": null
+    }
+   ]
+  },
+  {
+   "name": "too many redirects",
+   "token": "t",
+   "steps": [
+    {
+     "url": "https://github.com/user-attachments/assets/aaaa",
+     "repository": null,
+     "headers": {},
+     "after": 0,
+     "hosts": {
+      "https://github.com/user-attachments/assets/aaaa": {
+       "status": 302,
+       "headers": {
+        "location": "https://github.com/user-attachments/assets/aaaa"
+       }
+      }
+     },
+     "rendered": null,
+     "requests": [
+      {
+       "url": "https://github.com/user-attachments/assets/aaaa",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      },
+      {
+       "url": "https://github.com/user-attachments/assets/aaaa",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      },
+      {
+       "url": "https://github.com/user-attachments/assets/aaaa",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      },
+      {
+       "url": "https://github.com/user-attachments/assets/aaaa",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      null
+     ],
+     "renders": [],
+     "status": null
+    }
+   ]
+  },
+  {
+   "name": "not modified is no redirect",
+   "token": "t",
+   "steps": [
+    {
+     "url": "https://github.com/user-attachments/assets/aaaa",
+     "repository": null,
+     "headers": {
+      "if-none-match": "\"1\"",
+      "range": "bytes=0-1"
+     },
+     "after": 0,
+     "hosts": {
+      "https://github.com/user-attachments/assets/aaaa": {
+       "status": 304,
+       "headers": {}
+      }
+     },
+     "rendered": null,
+     "requests": [
+      {
+       "url": "https://github.com/user-attachments/assets/aaaa",
+       "authorization": "Bearer t",
+       "headers": {
+        "if-none-match": "\"1\"",
+        "range": "bytes=0-1",
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      null
+     ],
+     "renders": [],
+     "status": 304
+    }
+   ]
+  },
+  {
+   "name": "signed out sends no token",
+   "token": null,
+   "steps": [
+    {
+     "url": "https://github.com/user-attachments/assets/aaaa",
+     "repository": "acme/app",
+     "headers": {},
+     "after": 0,
+     "hosts": {
+      "https://github.com/user-attachments/assets/aaaa": {
+       "status": 200,
+       "headers": {
+        "content-type": "text/html; charset=utf-8"
+       }
+      }
+     },
+     "rendered": null,
+     "requests": [
+      {
+       "url": "https://github.com/user-attachments/assets/aaaa",
+       "authorization": null,
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      "acme/app"
+     ],
+     "renders": [],
+     "status": 200
+    }
+   ]
+  },
+  {
+   "name": "a sign-in page is rendered and remembered",
+   "token": "t",
+   "steps": [
+    {
+     "url": "https://github.com/user-attachments/assets/aaaa",
+     "repository": "acme/app",
+     "headers": {},
+     "after": 0,
+     "hosts": {
+      "https://github.com/user-attachments/assets/aaaa": {
+       "status": 200,
+       "headers": {
+        "content-type": "text/html; charset=utf-8"
+       }
+      },
+      "https://private-user-images.githubusercontent.com/1/a.png?jwt=abc&x=1": {
+       "status": 200,
+       "headers": {
+        "content-type": "image/png"
+       }
+      }
+     },
+     "rendered": "<p><img src=\"https://private-user-images.githubusercontent.com/1/a.png?jwt=abc&amp;x=1\" alt=\"\"></p>",
+     "requests": [
+      {
+       "url": "https://github.com/user-attachments/assets/aaaa",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      },
+      {
+       "url": "https://private-user-images.githubusercontent.com/1/a.png?jwt=abc&x=1",
+       "authorization": null,
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      "acme/app",
+      "acme/app"
+     ],
+     "renders": [
+      {
+       "text": "![](https://github.com/user-attachments/assets/aaaa)",
+       "repository": "acme/app"
+      }
+     ],
+     "status": 200
+    },
+    {
+     "url": "https://github.com/user-attachments/assets/aaaa",
+     "repository": "acme/app",
+     "headers": {},
+     "after": 60000,
+     "hosts": {
+      "https://private-user-images.githubusercontent.com/1/a.png?jwt=abc&x=1": {
+       "status": 200,
+       "headers": {
+        "content-type": "image/png"
+       }
+      }
+     },
+     "rendered": null,
+     "requests": [
+      {
+       "url": "https://private-user-images.githubusercontent.com/1/a.png?jwt=abc&x=1",
+       "authorization": null,
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      "acme/app"
+     ],
+     "renders": [],
+     "status": 200
+    },
+    {
+     "url": "https://github.com/user-attachments/assets/aaaa",
+     "repository": "acme/app",
+     "headers": {},
+     "after": 200000,
+     "hosts": {
+      "https://github.com/user-attachments/assets/aaaa": {
+       "status": 200,
+       "headers": {
+        "content-type": "text/html; charset=utf-8"
+       }
+      },
+      "https://private-user-images.githubusercontent.com/1/a.png?jwt=abc&x=1": {
+       "status": 200,
+       "headers": {
+        "content-type": "image/png"
+       }
+      }
+     },
+     "rendered": "<p><img src=\"https://private-user-images.githubusercontent.com/1/a.png?jwt=abc&amp;x=1\" alt=\"\"></p>",
+     "requests": [
+      {
+       "url": "https://github.com/user-attachments/assets/aaaa",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      },
+      {
+       "url": "https://private-user-images.githubusercontent.com/1/a.png?jwt=abc&x=1",
+       "authorization": null,
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      "acme/app",
+      "acme/app"
+     ],
+     "renders": [
+      {
+       "text": "![](https://github.com/user-attachments/assets/aaaa)",
+       "repository": "acme/app"
+      }
+     ],
+     "status": 200
+    }
+   ]
+  },
+  {
+   "name": "an expired signed link is rendered again",
+   "token": "t",
+   "steps": [
+    {
+     "url": "https://github.com/user-attachments/assets/aaaa",
+     "repository": "acme/app",
+     "headers": {},
+     "after": 0,
+     "hosts": {
+      "https://github.com/user-attachments/assets/aaaa": {
+       "status": 200,
+       "headers": {
+        "content-type": "text/html; charset=utf-8"
+       }
+      },
+      "https://private-user-images.githubusercontent.com/1/a.png?jwt=abc&x=1": {
+       "status": 200,
+       "headers": {
+        "content-type": "image/png"
+       }
+      }
+     },
+     "rendered": "<p><img src=\"https://private-user-images.githubusercontent.com/1/a.png?jwt=abc&amp;x=1\" alt=\"\"></p>",
+     "requests": [
+      {
+       "url": "https://github.com/user-attachments/assets/aaaa",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      },
+      {
+       "url": "https://private-user-images.githubusercontent.com/1/a.png?jwt=abc&x=1",
+       "authorization": null,
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      "acme/app",
+      "acme/app"
+     ],
+     "renders": [
+      {
+       "text": "![](https://github.com/user-attachments/assets/aaaa)",
+       "repository": "acme/app"
+      }
+     ],
+     "status": 200
+    },
+    {
+     "url": "https://github.com/user-attachments/assets/aaaa",
+     "repository": "acme/app",
+     "headers": {},
+     "after": 0,
+     "hosts": {
+      "https://private-user-images.githubusercontent.com/1/a.png?jwt=abc&x=1": {
+       "status": 403,
+       "headers": {
+        "content-type": "text/plain"
+       }
+      }
+     },
+     "rendered": null,
+     "requests": [
+      {
+       "url": "https://private-user-images.githubusercontent.com/1/a.png?jwt=abc&x=1",
+       "authorization": null,
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      "acme/app"
+     ],
+     "renders": [
+      {
+       "text": "![](https://github.com/user-attachments/assets/aaaa)",
+       "repository": "acme/app"
+      }
+     ],
+     "status": 403
+    },
+    {
+     "url": "https://github.com/user-attachments/assets/aaaa",
+     "repository": "acme/app",
+     "headers": {},
+     "after": 0,
+     "hosts": {
+      "https://github.com/user-attachments/assets/aaaa": {
+       "status": 200,
+       "headers": {
+        "content-type": "text/html; charset=utf-8"
+       }
+      }
+     },
+     "rendered": null,
+     "requests": [
+      {
+       "url": "https://github.com/user-attachments/assets/aaaa",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      "acme/app"
+     ],
+     "renders": [
+      {
+       "text": "![](https://github.com/user-attachments/assets/aaaa)",
+       "repository": "acme/app"
+      }
+     ],
+     "status": 200
+    }
+   ]
+  },
+  {
+   "name": "a failed signed link is forgotten",
+   "token": "t",
+   "steps": [
+    {
+     "url": "https://github.com/user-attachments/assets/aaaa",
+     "repository": "acme/app",
+     "headers": {},
+     "after": 0,
+     "hosts": {
+      "https://github.com/user-attachments/assets/aaaa": {
+       "status": 200,
+       "headers": {
+        "content-type": "text/html; charset=utf-8"
+       }
+      },
+      "https://private-user-images.githubusercontent.com/1/a.png?jwt=abc&x=1": {
+       "status": 200,
+       "headers": {
+        "content-type": "image/png"
+       }
+      }
+     },
+     "rendered": "<p><img src=\"https://private-user-images.githubusercontent.com/1/a.png?jwt=abc&amp;x=1\" alt=\"\"></p>",
+     "requests": [
+      {
+       "url": "https://github.com/user-attachments/assets/aaaa",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      },
+      {
+       "url": "https://private-user-images.githubusercontent.com/1/a.png?jwt=abc&x=1",
+       "authorization": null,
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      "acme/app",
+      "acme/app"
+     ],
+     "renders": [
+      {
+       "text": "![](https://github.com/user-attachments/assets/aaaa)",
+       "repository": "acme/app"
+      }
+     ],
+     "status": 200
+    },
+    {
+     "url": "https://github.com/user-attachments/assets/aaaa",
+     "repository": "acme/app",
+     "headers": {},
+     "after": 0,
+     "hosts": {
+      "https://private-user-images.githubusercontent.com/1/a.png?jwt=abc&x=1": {
+       "status": 404,
+       "headers": {
+        "content-type": "text/plain"
+       }
+      }
+     },
+     "rendered": null,
+     "requests": [
+      {
+       "url": "https://private-user-images.githubusercontent.com/1/a.png?jwt=abc&x=1",
+       "authorization": null,
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      "acme/app"
+     ],
+     "renders": [],
+     "status": 404
+    },
+    {
+     "url": "https://github.com/user-attachments/assets/aaaa",
+     "repository": "acme/app",
+     "headers": {},
+     "after": 0,
+     "hosts": {
+      "https://github.com/user-attachments/assets/aaaa": {
+       "status": 200,
+       "headers": {
+        "content-type": "image/png"
+       }
+      }
+     },
+     "rendered": null,
+     "requests": [
+      {
+       "url": "https://github.com/user-attachments/assets/aaaa",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      "acme/app"
+     ],
+     "renders": [],
+     "status": 200
+    }
+   ]
+  },
+  {
+   "name": "a rendered link elsewhere is not asked",
+   "token": "t",
+   "steps": [
+    {
+     "url": "https://github.com/user-attachments/assets/aaaa",
+     "repository": "acme/app",
+     "headers": {},
+     "after": 0,
+     "hosts": {
+      "https://github.com/user-attachments/assets/aaaa": {
+       "status": 200,
+       "headers": {
+        "content-type": "text/html; charset=utf-8"
+       }
+      }
+     },
+     "rendered": "<img src=\"https://evil.example/a.png?jwt=1\">",
+     "requests": [
+      {
+       "url": "https://github.com/user-attachments/assets/aaaa",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      "acme/app"
+     ],
+     "renders": [
+      {
+       "text": "![](https://github.com/user-attachments/assets/aaaa)",
+       "repository": "acme/app"
+      }
+     ],
+     "status": 200
+    }
+   ]
+  },
+  {
+   "name": "a rendered link without a signature is not asked",
+   "token": "t",
+   "steps": [
+    {
+     "url": "https://github.com/user-attachments/assets/aaaa",
+     "repository": "acme/app",
+     "headers": {},
+     "after": 0,
+     "hosts": {
+      "https://github.com/user-attachments/assets/aaaa": {
+       "status": 200,
+       "headers": {
+        "content-type": "text/html; charset=utf-8"
+       }
+      }
+     },
+     "rendered": "<img src=\"https://private-user-images.githubusercontent.com/a.png\">",
+     "requests": [
+      {
+       "url": "https://github.com/user-attachments/assets/aaaa",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      "acme/app"
+     ],
+     "renders": [
+      {
+       "text": "![](https://github.com/user-attachments/assets/aaaa)",
+       "repository": "acme/app"
+      }
+     ],
+     "status": 200
+    }
+   ]
+  },
+  {
+   "name": "a legacy upload names its repository",
+   "token": "t",
+   "steps": [
+    {
+     "url": "https://github.com/acme/legacy/assets/7/bbbb",
+     "repository": "other/repo",
+     "headers": {},
+     "after": 0,
+     "hosts": {
+      "https://github.com/acme/legacy/assets/7/bbbb": {
+       "status": 200,
+       "headers": {
+        "content-type": "text/html; charset=utf-8"
+       }
+      },
+      "https://private-user-images.githubusercontent.com/1/a.png?jwt=abc&x=1": {
+       "status": 200,
+       "headers": {
+        "content-type": "image/png"
+       }
+      }
+     },
+     "rendered": "<p><img src=\"https://private-user-images.githubusercontent.com/1/a.png?jwt=abc&amp;x=1\" alt=\"\"></p>",
+     "requests": [
+      {
+       "url": "https://github.com/acme/legacy/assets/7/bbbb",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      },
+      {
+       "url": "https://private-user-images.githubusercontent.com/1/a.png?jwt=abc&x=1",
+       "authorization": null,
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      "acme/legacy",
+      "acme/legacy"
+     ],
+     "renders": [
+      {
+       "text": "![](https://github.com/acme/legacy/assets/7/bbbb)",
+       "repository": "acme/legacy"
+      }
+     ],
+     "status": 200
+    }
+   ]
+  },
+  {
+   "name": "an unusable repository is not rendered in",
+   "token": "t",
+   "steps": [
+    {
+     "url": "https://github.com/user-attachments/assets/aaaa",
+     "repository": "a/b/c",
+     "headers": {},
+     "after": 0,
+     "hosts": {
+      "https://github.com/user-attachments/assets/aaaa": {
+       "status": 200,
+       "headers": {
+        "content-type": "text/html; charset=utf-8"
+       }
+      }
+     },
+     "rendered": null,
+     "requests": [
+      {
+       "url": "https://github.com/user-attachments/assets/aaaa",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      null
+     ],
+     "renders": [],
+     "status": 200
+    }
+   ]
+  },
+  {
+   "name": "a pointer of LFS is followed",
+   "token": "t",
+   "steps": [
+    {
+     "url": "https://raw.githubusercontent.com/acme/app/main/a.png",
+     "repository": null,
+     "headers": {},
+     "after": 0,
+     "hosts": {
+      "https://raw.githubusercontent.com/acme/app/main/a.png": {
+       "status": 200,
+       "headers": {
+        "content-type": "text/plain"
+       }
+      },
+      "https://media.githubusercontent.com/media/acme/app/main/a.png": {
+       "status": 200,
+       "headers": {
+        "content-type": "image/png"
+       }
+      }
+     },
+     "rendered": null,
+     "requests": [
+      {
+       "url": "https://raw.githubusercontent.com/acme/app/main/a.png",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      },
+      {
+       "url": "https://media.githubusercontent.com/media/acme/app/main/a.png",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      null
+     ],
+     "renders": [],
+     "status": 200
+    }
+   ]
+  },
+  {
+   "name": "a text file that LFS does not know",
+   "token": "t",
+   "steps": [
+    {
+     "url": "https://raw.githubusercontent.com/acme/app/main/a.png",
+     "repository": null,
+     "headers": {},
+     "after": 0,
+     "hosts": {
+      "https://raw.githubusercontent.com/acme/app/main/a.png": {
+       "status": 200,
+       "headers": {
+        "content-type": "text/plain"
+       }
+      },
+      "https://media.githubusercontent.com/media/acme/app/main/a.png": {
+       "status": 404,
+       "headers": {
+        "content-type": "text/plain"
+       }
+      }
+     },
+     "rendered": null,
+     "requests": [
+      {
+       "url": "https://raw.githubusercontent.com/acme/app/main/a.png",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      },
+      {
+       "url": "https://media.githubusercontent.com/media/acme/app/main/a.png",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      null
+     ],
+     "renders": [],
+     "status": 200
+    }
+   ]
+  },
+  {
+   "name": "a page of a raw file is not rendered",
+   "token": "t",
+   "steps": [
+    {
+     "url": "https://raw.githubusercontent.com/acme/app/main/a.png",
+     "repository": "acme/app",
+     "headers": {},
+     "after": 0,
+     "hosts": {
+      "https://raw.githubusercontent.com/acme/app/main/a.png": {
+       "status": 200,
+       "headers": {
+        "content-type": "text/html; charset=utf-8"
+       }
+      }
+     },
+     "rendered": null,
+     "requests": [
+      {
+       "url": "https://raw.githubusercontent.com/acme/app/main/a.png",
+       "authorization": "Bearer t",
+       "headers": {
+        "accept-encoding": "identity"
+       }
+      }
+     ],
+     "logins": [
+      "acme/app"
+     ],
+     "renders": [],
+     "status": 200
+    }
+   ]
+  }
+ ]
+}

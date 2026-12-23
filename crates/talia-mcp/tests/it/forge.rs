@@ -3,10 +3,11 @@
 //! (`tests/upstream/TaliaMcpForge.test.ts`), with the real log, engine and
 //! pull request service, and a local server in GitHub's place.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::ffi::OsString;
 use std::fs;
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -29,6 +30,7 @@ use talia_pull_requests::github::Endpoints;
 use talia_reads::ReadsFeature;
 use talia_shell::ProjectShells;
 use talia_store::{Options, StateDir, Store};
+use tokio::sync::Notify;
 
 use crate::links::{Projects, said};
 use crate::support::{World, fixture};
@@ -39,6 +41,9 @@ use crate::threads::NoClients;
 #[derive(Clone)]
 struct GitHub {
     replies: Arc<HashMap<String, Value>>,
+    /// The replies of the running call in the order upstream got them, for
+    /// what GitHub answers differently once something was written.
+    next: Arc<Mutex<HashMap<String, VecDeque<Value>>>>,
     asked: Arc<Mutex<Vec<String>>>,
     unknown: Arc<Mutex<Vec<String>>>,
 }
@@ -54,7 +59,13 @@ fn key(method: &str, path: &str, body: &Value, accept: &str) -> String {
                 .filter(|it| !it.is_empty())
                 .nth(1)
                 .unwrap_or_default();
-            json!({ "name": named, "variables": body["variables"] })
+            // talia asks the redesign's question for the conversation, which
+            // names one more variable than the pin's.
+            let mut variables = body["variables"].clone();
+            if let Some(variables) = variables.as_object_mut() {
+                variables.remove("requestEvents");
+            }
+            json!({ "name": named, "variables": variables })
         }
         None => body.clone(),
     };
@@ -63,7 +74,35 @@ fn key(method: &str, path: &str, body: &Value, accept: &str) -> String {
     } else {
         ""
     };
+    // talia asks for two pull requests of the branch below where upstream asks
+    // for one, to refuse when there are two.
+    let path = match path.contains("/pulls?state=open&head=") {
+        true => path.replace("&per_page=2", "&per_page=1"),
+        false => path.to_owned(),
+    };
     format!("{method} {path} {} {accept}", folded(&body))
+}
+
+/// An answer without the note that says what a merge of a stack took in, which
+/// upstream does not write; `merged` is whether the call was one that went
+/// through.
+fn without_covered(mut said: Value, merged: bool) -> Value {
+    let marks = [
+        "The merge was asked for these PRs of the stack",
+        "Auto-merge was enabled for these PRs of the stack",
+    ];
+    let text = said.get_mut("text").and_then(Value::as_object_mut);
+    let found = text.and_then(|text| {
+        let note = text.get("note")?.as_str()?;
+        let at = marks.iter().find_map(|mark| note.find(mark))?;
+        let before = note[..at].trim_end().to_owned();
+        match before.is_empty() {
+            true => text.remove("note"),
+            false => text.insert("note".to_owned(), before.into()),
+        }
+    });
+    assert_eq!(found.is_some(), merged, "{said}");
+    said
 }
 
 /// A body as it is compared. The service takes a clone's repository in the
@@ -119,7 +158,14 @@ async fn answer(State(github): State<GitHub>, request: Request) -> Response {
     );
     let lock = PoisonError::into_inner;
     github.asked.lock().unwrap_or_else(lock).push(key.clone());
-    let Some(reply) = github.replies.get(&key) else {
+    let queued = {
+        let mut next = github.next.lock().unwrap_or_else(PoisonError::into_inner);
+        next.get_mut(&key).and_then(|replies| match replies.len() {
+            0 | 1 => replies.front().cloned(),
+            _ => replies.pop_front(),
+        })
+    };
+    let Some(reply) = queued.or_else(|| github.replies.get(&key).cloned()) else {
         github.unknown.lock().unwrap_or_else(lock).push(key);
         let mut missing = Response::new(Body::from("{\"message\":\"Not Found\"}"));
         *missing.status_mut() = axum::http::StatusCode::NOT_FOUND;
@@ -174,7 +220,12 @@ impl AgentPullRequests for Opener {
             return Err("Git manager failed in createPullRequest: This repository has no local branch x. Nothing was pushed.".to_owned());
         }
         let existing = input.title == "existing";
-        let number = if existing { 43 } else { 7 };
+        let number = match input.title.as_str() {
+            "existing" => 43,
+            "stacked" => 186,
+            "branched" => 195,
+            _ => 7,
+        };
         Ok(OpenedForAgent {
             created: !existing,
             url: (input.title != "unlisted")
@@ -258,6 +309,7 @@ async fn replay(name: &str, skipped: &[&str]) {
     }
     let github = GitHub {
         replies: Arc::new(replies),
+        next: Arc::default(),
         asked: Arc::default(),
         unknown: Arc::default(),
     };
@@ -327,8 +379,30 @@ async fn replay(name: &str, skipped: &[&str]) {
         // repository is held for an hour, which upstream's run is within.
         world.clock.advance(Duration::from_secs(120)).await;
         github.asked.lock().unwrap().clear();
+        let mut next: HashMap<String, VecDeque<Value>> = HashMap::new();
+        for at in call["github"].as_array().unwrap() {
+            let at = usize::try_from(at.as_u64().unwrap()).unwrap();
+            let reply = exchanges[at]["reply"].clone();
+            next.entry(keys[at].clone()).or_default().push_back(reply);
+        }
+        *github.next.lock().unwrap() = next;
         let params = json!({ "name": tool, "arguments": call["arguments"] });
-        let answer = world.ask(session, "tools/call", params).await;
+        let answer = world.ask(session, "tools/call", params);
+        tokio::pin!(answer);
+        // A merge of a stack that is pending is asked about after a wait.
+        let waits = |github: &GitHub| {
+            let asked = github.asked.lock().unwrap();
+            asked.iter().any(|key| key.starts_with("PUT "))
+        };
+        let answer = loop {
+            let merging = waits(&github);
+            tokio::select! {
+                biased;
+                answer = &mut answer => break answer,
+                () = tokio::task::yield_now(), if !merging => {}
+                () = world.clock.advance(Duration::from_millis(10)), if merging => {}
+            }
+        };
         let opened = std::mem::take(&mut *opener.0.lock().unwrap());
         let expected: Vec<Value> = call.get("opening").map(opening).into_iter().collect();
         if opened != expected {
@@ -336,7 +410,21 @@ async fn replay(name: &str, skipped: &[&str]) {
                 "{tool} {label}: asks to open\n  talia    {opened:?}\n  upstream {expected:?}"
             ));
         }
-        let (seen, expected) = (said(&answer), said(call));
+        let (mut seen, mut expected) = (said(&answer), said(call));
+        // Once a merge was sent, talia says it may be running where upstream
+        // calls the answer unreadable.
+        if ["an answer that is none", "a wait that has no name"].contains(&label) {
+            let text =
+                |detail: &str| json!(format!("Pull request operation runAction failed: {detail}"));
+            let unreadable = "GitHub returned an unreadable stack operation response.";
+            assert_eq!(expected["text"], text(unreadable), "{label}");
+            expected["text"] = text(
+                "The merge may still be running on GitHub. Check its status there before submitting another request.",
+            );
+        }
+        if tool == "pull_request_merge" && call["arguments"]["stack"] == true {
+            seen = without_covered(seen, expected["isError"] != true);
+        }
         if seen != expected {
             wrong.push(format!(
                 "{tool} {label}:\n  talia    {seen}\n  upstream {expected}"
@@ -414,4 +502,131 @@ async fn pull_requests_are_opened_listed_read_and_changed_as_upstream_does() {
     // upstream hides them.
     let skipped = ["without a remote", "without a remote by number"];
     replay("wire/forge-tools.json", &skipped).await;
+}
+
+/// Native stacks: what is pinned, in which order, what stops a merge and that
+/// nothing is sent twice.
+#[tokio::test]
+async fn a_stack_of_pull_requests_is_linked_and_merged_as_upstream_does() {
+    replay("wire/forge-stack.json", &[]).await;
+}
+
+/// GitHub for one merge of a stack, which holds its answer until it is let go.
+#[derive(Clone, Default)]
+struct Slow {
+    arrived: Arc<Notify>,
+    release: Arc<Notify>,
+    released: Arc<AtomicBool>,
+    read_after: Arc<Notify>,
+}
+
+async fn slowly(State(github): State<Slow>, request: Request) -> Response {
+    let (parts, body) = request.into_parts();
+    let body = to_bytes(body, 1 << 22).await.unwrap_or_default();
+    let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    if github.released.load(Ordering::SeqCst) {
+        github.read_after.notify_one();
+    }
+    let query = body["query"].as_str().unwrap_or_default();
+    let reply = if parts.method == axum::http::Method::PUT {
+        github.arrived.notify_one();
+        github.release.notified().await;
+        github.released.store(true, Ordering::SeqCst);
+        json!({ "status": "merged", "details": {} })
+    } else if parts.uri.path().ends_with("/stacks") {
+        let layer = |number: u64| {
+            json!({
+                "number": number,
+                "state": "open",
+                "head": { "ref": format!("feature/{number}"), "sha": "1".repeat(40) },
+            })
+        };
+        json!([{
+            "number": 3,
+            "url": "https://api.github.com/repos/Acme/App/stacks/3",
+            "base": { "ref": "main" },
+            "pull_requests": [layer(6), layer(7)],
+        }])
+    } else if query.contains("PullRequestBaseMergeRules") {
+        json!({ "data": { "repository": {
+            "mergeCommitAllowed": true,
+            "squashMergeAllowed": true,
+            "rebaseMergeAllowed": true,
+            "ref": null,
+        }}})
+    } else {
+        json!({ "data": { "repository": {
+            "viewerPermission": "WRITE",
+            "autoMergeAllowed": true,
+            "pullRequest": {
+                "id": "PR_7",
+                "viewerCanUpdate": true,
+                "headRepository": { "viewerPermission": "WRITE" },
+            },
+        }}})
+    };
+    Response::new(Body::from(reply.to_string()))
+}
+
+#[tokio::test]
+async fn a_merge_is_followed_through_when_its_caller_gives_up() {
+    let github = Slow::default();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let app = Router::new().fallback(slowly).with_state(github.clone());
+    tokio::spawn(async move { axum::serve(listener, app).await });
+
+    let directory = tempfile::tempdir().unwrap();
+    let recorded = fixture("wire/forge-stack.json");
+    let environment = recorded["environmentId"].as_str().unwrap();
+    fs::write(directory.path().join("environment-id"), environment).unwrap();
+    let store = Store::open(Options::new(StateDir::new(directory.path())));
+    let projects = recorded["projects"].as_object().unwrap().values();
+    let projects = projects.map(|it| serde_json::from_value(it.clone()).expect("a project"));
+    let clone = directory.path().join("one");
+    fs::create_dir(&clone).unwrap();
+    for args in [
+        &["init", "-q"][..],
+        &["remote", "add", "origin", "https://github.com/Acme/App.git"],
+    ] {
+        let run = Command::new("git").args(args).current_dir(&clone).status();
+        assert!(run.unwrap().success());
+    }
+    let stack = Stack {
+        opener: Arc::default(),
+        folders: Arc::new(Folders(clone.display().to_string())),
+        store: Arc::new(store.await.unwrap()),
+        projects: Arc::new(Projects(projects.collect())),
+        environment: vec![
+            ("PATH".into(), "/usr/bin:/bin".into()),
+            ("HOME".into(), directory.path().as_os_str().to_owned()),
+            ("GH_TOKEN".into(), "test-token".into()),
+        ],
+        base,
+        sink: Mutex::default(),
+    };
+    let world = World::stored(directory.path(), &stack);
+    let head = |number: u64| json!({ "number": number, "headSha": "1".repeat(40) });
+    let merge = json!({
+        "projectId": "project:one",
+        "host": "github.com",
+        "repository": "Acme/App",
+        "number": 7,
+        "action": "merge",
+        "stackNumber": 3,
+        "expectedStackHeads": [head(6), head(7)],
+    });
+    // The call is dropped while GitHub holds the merge.
+    tokio::select! {
+        answer = world.rpc("pullRequests.runAction", merge) => {
+            panic!("answered before GitHub did: {answer:?}");
+        }
+        () = github.arrived.notified() => {}
+    }
+    github.release.notify_one();
+    // Only a call that goes on reads what was merged. The limit is reached by a
+    // failing test alone.
+    let limit = Duration::from_secs(60);
+    let read = tokio::time::timeout(limit, github.read_after.notified()).await;
+    assert!(read.is_ok(), "the merge was not followed through");
 }

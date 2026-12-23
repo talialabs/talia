@@ -10,13 +10,16 @@ mod finalize;
 mod fork;
 mod items;
 mod native;
+mod outside;
 mod prompts;
 mod pump;
 mod runtime;
+mod subagents;
+mod suggest;
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 
 use indexmap::IndexMap;
@@ -157,6 +160,8 @@ struct Turn {
     message_usage: Option<Map<String, Value>>,
     usage: Usage,
     used_subagents: bool,
+    /// It has ended, so what is still said of it comes late.
+    over: bool,
     settle_generation: u64,
     /// An extension may start compaction right after `agent_settled`.
     settle_when_idle: bool,
@@ -169,6 +174,17 @@ struct Turn {
     unread_steers: VecDeque<MessageId>,
     stop_refs: Option<Option<TreeRefs>>,
     reported_model: Option<String>,
+    /// Its prompt took over work Pi had started by itself.
+    adopted_wake: bool,
+    /// Why Pi refused that prompt, which outlasts what the work reports.
+    rejected: Option<ProviderFailure>,
+    /// What the turn was started with, for what may be suggested after it.
+    input: Box<talia_provider::StartTurn>,
+    /// Pi gave the model a prompt of this turn's.
+    has_model_prompt: bool,
+    /// The steers sent, and the last one Pi gave the model.
+    steers: Vec<talia_provider::TurnMessage>,
+    last_steer: Option<talia_provider::TurnMessage>,
 }
 
 impl Turn {
@@ -188,8 +204,9 @@ impl Turn {
 struct NativeThread {
     record: ProviderThread,
     turn: Option<Turn>,
-    /// The last turn to end, where late extension output goes.
-    settled: Option<Turn>,
+    /// The last turn to end, one of [`State::past`], where late extension
+    /// output goes.
+    settled: Option<ProviderTurnId>,
     /// Files an extension moved this thread off.
     superseded: HashSet<String>,
 }
@@ -221,7 +238,11 @@ struct State {
     thread: Option<NativeThread>,
     prompts: IndexMap<RuntimeRequestId, prompts::Pending>,
     approvals: HashSet<String>,
+    /// Answers of the user's own words whose input is still to be asked for, by
+    /// how its title begins.
+    follow_ups: std::collections::HashMap<String, std::collections::VecDeque<String>>,
     choices: Choices,
+    subagents: subagents::Subagents,
     leaf: Option<String>,
     /// A failed `get_entries` leaves the boundary unknown until the next one.
     leaf_stale: bool,
@@ -242,6 +263,13 @@ struct State {
     registration_attempted: bool,
     last_file: Option<String>,
     out_of_turn_errors: Vec<Value>,
+    /// Work Pi started by itself that no turn has taken yet.
+    wake: Option<outside::Wake>,
+    next_wake: u64,
+    /// The calls that run, and the turn each began in.
+    open_tools: HashMap<String, ProviderTurnId>,
+    /// Turns that are over and can still be spoken of.
+    past: Vec<Turn>,
     /// Which Pi is the live one: a replaced one's end is not the session's.
     generation: u64,
 }
@@ -423,7 +451,11 @@ struct Shared {
     rolling_back: AtomicBool,
     /// Every sent prompt has been acknowledged.
     drained: Notify,
+    /// The wake a run is asked for, 0 for none. Read without the lock.
+    asked: Arc<AtomicU64>,
     ended: CancellationToken,
+    /// The suggestion being asked for in each thread.
+    samplers: StdMutex<HashMap<ThreadId, CancellationToken>>,
 }
 
 impl Shared {

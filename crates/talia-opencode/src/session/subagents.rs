@@ -2,6 +2,7 @@
 //! as a thread below the one whose turn called it (`emitSubagent`,
 //! `createChildTurn` and what settles a background one, `adapter.ts`).
 
+use indexmap::IndexMap;
 use serde_json::{Value, json};
 use talia_model::*;
 use talia_provider::AdapterEvent;
@@ -88,32 +89,41 @@ fn model_of_call(part: &Value) -> Option<String> {
     Some(format!("{provider}/{model}"))
 }
 
+/// The way up from `session`, which `call` made a subagent's: the session at
+/// the top, and the node of the subagent directly below it (`topLevelRequestOwner`).
+///
+/// Above the first call it follows what each asking session was when it made
+/// its call, not what it is now: a subagent's own subagent can go on with the
+/// session above it (`task_id`), and the two would point at each other.
+fn climb<'a>(
+    calls: &'a IndexMap<String, Subagent>,
+    mut session: &'a str,
+    mut call: Option<&'a str>,
+) -> (&'a str, Option<&'a NodeId>) {
+    let mut below = None;
+    // No way up is longer than there are calls.
+    for _ in 0..calls.len() {
+        let Some(subagent) = call.and_then(|call| calls.get(call)) else {
+            break;
+        };
+        if subagent.owner == session {
+            break;
+        }
+        below = Some(&subagent.node);
+        session = &subagent.owner;
+        call = subagent.owner_call.as_deref();
+    }
+    (session, below)
+}
+
 impl State {
     /// The thread a person answers for when the session `native` asks: the one
     /// at the top, and the node of the subagent directly below it.
-    ///
-    /// Above the first call it follows what each asking session was when it
-    /// made its call, not what it is now: a subagent's own subagent can go on
-    /// with the session above it (`task_id`), and the two would point at each
-    /// other.
     pub(super) fn top_of(&self, native: &str) -> (String, Option<NodeId>) {
-        let mut at = native;
-        let mut below = None;
         let thread = self.threads.get(native);
-        let mut call = thread.and_then(|it| Some(&it.child.as_ref()?.call));
-        // No way up is longer than there are calls.
-        for _ in 0..self.subagents.len() {
-            let Some(subagent) = call.and_then(|call| self.subagents.get(call)) else {
-                break;
-            };
-            if subagent.owner == at {
-                break;
-            }
-            below = Some(&subagent.node);
-            at = &subagent.owner;
-            call = subagent.owner_call.as_ref();
-        }
-        (at.to_owned(), below.cloned())
+        let call = thread.and_then(|it| Some(it.child.as_ref()?.call.as_str()));
+        let (top, below) = climb(&self.subagents, native, call);
+        (top.to_owned(), below.cloned())
     }
 
     /// A `task` part (`emitSubagent`). `outcome` is how the session of a
@@ -607,4 +617,50 @@ fn child_thread(
     }
     talia_contracts::stored::as_written(|| serde_json::from_value(thread))
         .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A call of the session `owner`, which `owner_call` had made a subagent's.
+    fn call(owner: &str, owner_call: Option<&str>, node: &str) -> Subagent {
+        let text = |text: &str| text.to_owned();
+        Subagent {
+            node: NodeId::try_from(text(node)).unwrap(),
+            owner: text(owner),
+            owner_call: owner_call.map(text),
+            call: CallTurn {
+                thread: ThreadId::try_from(text("thread")).unwrap(),
+                run: None,
+                root_node: NodeId::try_from(text("root")).unwrap(),
+                turn: ProviderTurnId::try_from(text("turn")).unwrap(),
+                provider_thread: ProviderThreadId::try_from(text("provider")).unwrap(),
+                ordinal: 1,
+            },
+            prompt: String::new(),
+            title: None,
+            started: Timestamp::from_epoch_millis(0).unwrap(),
+            child: None,
+            child_thread: None,
+            child_provider_thread: None,
+            model: None,
+            result: None,
+            launch: None,
+        }
+    }
+
+    #[test]
+    fn a_subagent_that_goes_on_with_the_one_above_it_still_leads_to_the_top() {
+        // `root` made `first`, that made `second`, and that goes on with
+        // `first`: the call that made `first` a subagent's is now `back`.
+        let calls = IndexMap::from([
+            ("one".to_owned(), call("root", None, "node-one")),
+            ("two".to_owned(), call("first", Some("one"), "node-two")),
+            ("back".to_owned(), call("second", Some("two"), "node-back")),
+        ]);
+        let (top, below) = climb(&calls, "first", Some("back"));
+        assert_eq!(top, "root");
+        assert_eq!(below.map(NodeId::as_str), Some("node-one"));
+    }
 }

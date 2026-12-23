@@ -218,6 +218,24 @@ export async function run(scenario) {
     name === undefined ? Effect.succeed(value) : Effect.fail(failure(name, ids));
 
   const nativeRef = (nativeId) => ({ driver, nativeId, strength: "strong" });
+  let copyHeld = scenario.copy !== undefined;
+  const readyCopy = scenario.copy && {
+    appThreadId: threadId,
+    providerThreadId: providerThread.id,
+    providerSessionId: providerThread.providerSessionId,
+    providerInstanceId: providerThread.providerInstanceId,
+    sourceNativeThreadId: "native-1",
+    modelSelection: { ...theRun().modelSelection, ...(scenario.copy.model ? { model: scenario.copy.model } : {}) },
+    requiresUnpinnedHead: true,
+    usedTokensAtCut: scenario.copy.usedTokensAtCut,
+    prepared: {
+      nativeThreadId: "native-compacted",
+      sourceNativeThreadId: "native-1",
+      cutPoint: "native-turn-2",
+      afterTokenCount: scenario.copy.afterTokenCount,
+      tokensAtCut: scenario.copy.tokensAtCut,
+    },
+  };
   const session = {
     instanceId: providerThread?.providerInstanceId,
     driver,
@@ -301,6 +319,32 @@ export async function run(scenario) {
         }
       : {}),
     ...(agent.compacts ? { compactThread: (input) => compact(input) } : {}),
+    // What the adapter knows of a model's window before the agent reports it.
+    ...(agent.window ? { getModelContextWindow: () => agent.window } : {}),
+    ...(agent.reuses ? { canReuseContextUsage: () => true } : {}),
+    // A copy compacted in the background, as the scenario describes it.
+    ...(scenario.copy
+      ? {
+          applyPreparedCompaction: (input) => {
+            call("applyPreparedCompaction", {
+              providerThread: asThread(input.providerThread),
+              prepared: input.prepared.nativeThreadId,
+              model: input.modelSelection.model,
+            });
+            // The watcher dropped the copy while it was applied.
+            if (agent.droppedMeanwhile) copyHeld = false;
+            if (agent.apply === "none") return Effect.succeed(null);
+            if (agent.apply === "fail") return Effect.fail(failure("resume", ids));
+            return Effect.succeed({
+              ...input.providerThread,
+              nativeThreadRef: nativeRef(input.prepared.nativeThreadId),
+            });
+          },
+          discardPreparedCompaction: (prepared) =>
+            Effect.sync(() => call("discardPreparedCompaction", { prepared: prepared.nativeThreadId })),
+          compactionThreshold: () => Effect.succeed(agent.threshold),
+        }
+      : {}),
     ...(agent.resumesTurns
       ? {
           resumeTurn: ({ messageId, ...input }) => {
@@ -405,7 +449,11 @@ export async function run(scenario) {
     },
     idAllocator: { derive: IdAllocator.derive, allocate: allocateIds },
     config: { baseDir: "/nonexistent", worktreesDir: "/nonexistent/worktrees" },
-    settings: {},
+    settings: {
+      getSettings: Effect.succeed({
+        backgroundCompactionEnabled: scenario.backgroundCompaction ?? true,
+      }),
+    },
     gitWorkflow: { repositoryRoot: () => Effect.succeed(null) },
     projectService: {},
     projects: {
@@ -596,7 +644,16 @@ export async function run(scenario) {
           ? Effect.succeed(runOrdinal * 1_000_000)
           : Effect.die(new Error("only the first place of a run is asked for")),
     },
-    compactions: { ready: () => Effect.succeed(undefined) },
+    compactions: {
+      ready: (id) => Effect.sync(() => (copyHeld && id === providerThread.id ? readyCopy : undefined)),
+      take: () => Effect.sync(() => copyHeld),
+      release: () =>
+        Effect.sync(() => {
+          const held = copyHeld;
+          copyHeld = false;
+          return held;
+        }),
+    },
     taskFolders: { find: () => Effect.succeed(null) },
     worktreeRestore: {
       markSetupPending: () => Effect.void,

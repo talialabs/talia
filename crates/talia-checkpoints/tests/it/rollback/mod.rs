@@ -3,4 +3,5 @@
 mod decide;
 mod execute;
 mod files;
+mod repositories;
 mod world;

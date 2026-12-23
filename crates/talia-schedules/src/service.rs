@@ -16,7 +16,7 @@ use talia_contracts_rpc::{
 };
 use talia_kernel::{
     CommandIntake, Dispatcher, Env, EventSink, ManagedCeiling, Outbox, ProjectFolders, Reads,
-    SecretRefs, ServerLaunches, SettingsReader, WorktreeLaunches,
+    ScratchFolders, SecretRefs, ServerLaunches, SettingsReader, WorktreeLaunches,
 };
 use talia_model::{ProjectId, ThreadId};
 use talia_prims::{DateTimeUtc, Random, Zone};
@@ -50,6 +50,7 @@ pub struct Ports {
     pub projects: Want<dyn ProjectFolders>,
     pub outbox: Want<dyn Outbox>,
     pub worktrees: Want<dyn WorktreeLaunches>,
+    pub scratch: Want<dyn ScratchFolders>,
     pub ceiling: Want<dyn ManagedCeiling>,
     /// Where a webhook's signing secret comes from when an agent saves one.
     pub secrets: Want<dyn SecretRefs>,
@@ -201,6 +202,44 @@ impl Schedules {
             .map_err(|error| error.told(Some(task_id), "Could not load schedule task."))
     }
 
+    /// The task once no run of it is in progress, so that `nextRunAt` counts
+    /// from the run's end (`findSettled`). A run's turn can finish before the
+    /// run is written down.
+    async fn find_settled(&self, task_id: &str) -> Result<Option<ScheduledTask>, TaskError> {
+        let mut changes = self.changes();
+        loop {
+            let task = self.find(task_id).await?;
+            let running = task
+                .as_ref()
+                .is_some_and(|task| task.last_run_status == ScheduledTaskRunStatus::Running);
+            if !running || changes.changed().await.is_err() {
+                return Ok(task);
+            }
+        }
+    }
+
+    /// `nextScheduledRunMs`: when the task fires again in the session of this
+    /// thread.
+    pub(crate) async fn next_run_of(
+        &self,
+        task_id: &str,
+        thread_id: &ThreadId,
+    ) -> Result<Option<i64>, TaskError> {
+        let Some(task) = self.find_settled(task_id).await? else {
+            return Ok(None);
+        };
+        let continues = task.enabled
+            && task
+                .thread_id
+                .as_ref()
+                .is_some_and(|id| id.as_str() == thread_id.as_str())
+            && rows::thread_mode(&task) == ScheduledTaskThreadMode::Continue;
+        let next = task.next_run_at.filter(|_| continues);
+        Ok(next
+            .and_then(|text| DateTimeUtc::parse_in(&text, &self.0.zone))
+            .map(DateTimeUtc::millis))
+    }
+
     /// Creates the task, or updates the one with its id (`upsert`).
     pub async fn upsert(
         &self,
@@ -295,15 +334,31 @@ impl Schedules {
         project_id: &ProjectId,
         strategy: WorkspaceStrategy,
     ) -> WorkspaceStrategy {
-        if !matches!(strategy, WorkspaceStrategy::Worktree(_)) {
+        let WorkspaceStrategy::Worktree(worktree) = &strategy else {
+            return strategy;
+        };
+        let root = || {
+            WorkspaceStrategy::Root(Root {
+                r#type: Default::default(),
+                branch: None,
+            })
+        };
+        // The No project folder cannot hold a worktree.
+        if let Some(scratch) = self.0.ports.scratch.get()
+            && scratch.is_scratch_project(project_id).await
+        {
+            return root();
+        }
+        if worktree.repositories.iter().flatten().flatten().count() > 0 {
             return strategy;
         }
         match self.0.ports.worktrees.get() {
-            Some(worktrees) if worktrees.is_plain_folder(project_id).await => {
-                WorkspaceStrategy::Root(Root {
-                    r#type: Default::default(),
-                    branch: None,
-                })
+            // A plain folder that holds repositories gets a task folder.
+            Some(worktrees)
+                if worktrees.is_plain_folder(project_id).await
+                    && !worktrees.has_task_folder(project_id).await =>
+            {
+                root()
             }
             _ => strategy,
         }

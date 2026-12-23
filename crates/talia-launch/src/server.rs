@@ -9,6 +9,7 @@ use talia_contracts::{
 use talia_git::Invoke;
 use talia_kernel::{
     AgentLaunch, AgentLaunchError, DispatchError, LinkedLaunch, ServerLaunch, ServerLaunches,
+    WorkflowLaunch,
 };
 use talia_model::ThreadId;
 
@@ -32,6 +33,8 @@ impl ServerLaunches for Launcher {
             tool_overrides: None,
             title_renamed: true,
             output_schema: None,
+            workflow_run: None,
+            review_pull_request: None,
         };
         let launched = self.launch_as(input, Some(server)).await.map_err(told)?;
         thread_of(&launched)
@@ -46,6 +49,29 @@ impl ServerLaunches for Launcher {
             tool_overrides: None,
             title_renamed: false,
             output_schema: None,
+            workflow_run: None,
+            review_pull_request: None,
+        };
+        let launched = self.launch_as(input, Some(server)).await.map_err(told)?;
+        thread_of(&launched)
+    }
+
+    async fn launch_for_workflow(&self, launch: WorkflowLaunch) -> Result<ThreadId, String> {
+        let WorkflowLaunch {
+            input,
+            output_schema,
+            origin,
+        } = launch;
+        let server = ServerFields {
+            created_by: Actor::System,
+            scheduled_task_id: None,
+            sender_thread_id: None,
+            link: LinkedLaunch::default(),
+            tool_overrides: None,
+            title_renamed: true,
+            output_schema,
+            workflow_run: Some(origin),
+            review_pull_request: None,
         };
         let launched = self.launch_as(input, Some(server)).await.map_err(told)?;
         thread_of(&launched)
@@ -58,6 +84,7 @@ impl ServerLaunches for Launcher {
             tool_overrides,
             link,
             output_schema,
+            review_pull_request,
         } = launch;
         let server = ServerFields {
             created_by: Actor::Agent,
@@ -67,6 +94,8 @@ impl ServerLaunches for Launcher {
             tool_overrides,
             title_renamed: input.generate_title.flatten() != Some(true),
             output_schema,
+            workflow_run: None,
+            review_pull_request,
         };
         let launched = self.launch_as(input, Some(server)).await;
         launched.map_err(refused)

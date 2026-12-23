@@ -1,0 +1,430 @@
+[
+ {
+  "args": [
+   "thread",
+   "list"
+  ],
+  "code": 0,
+  "stdout": "",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "thread",
+   "list",
+   "--json"
+  ],
+  "code": 0,
+  "stdout": "[]\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "thread",
+   "start",
+   ".",
+   "hello there",
+   "--wait"
+  ],
+  "code": 0,
+  "stdout": "It said hi.\n",
+  "stderr": "Thread mcp:<uuid>\n"
+ },
+ {
+  "args": [
+   "thread",
+   "start",
+   "src",
+   "second thread\nwith two lines",
+   "--title",
+   "Second",
+   "--wait",
+   "--json"
+  ],
+  "code": 0,
+  "stdout": "{\"threadId\":\"mcp:<uuid>\",\"runId\":\"run:thread:mcp%3A<uuid>:ordinal:1\",\"status\":\"completed\",\"reply\":\"It said hi.\",\"error\":null}\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "thread",
+   "start",
+   ".",
+   "-",
+   "--wait"
+  ],
+  "code": 0,
+  "stdout": "It said hi.\n",
+  "stderr": "Thread mcp:<uuid>\n"
+ },
+ {
+  "args": [
+   "thread",
+   "list"
+  ],
+  "code": 0,
+  "stdout": "mcp:<uuid>  completed    from a pipe\nmcp:<uuid>  completed    Second\nmcp:<uuid>  completed    hello there\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "thread",
+   "list",
+   "--json"
+  ],
+  "code": 0,
+  "stdout": "[{\"threadId\":\"mcp:<uuid>\",\"projectId\":\"project-commands\",\"title\":\"from a pipe\",\"link\":\"[from a pipe](t3-thread://v2/<uuid>/mcp:<uuid>)\",\"createdBy\":\"agent\",\"creationSource\":\"mcp\",\"status\":\"completed\",\"latestRunId\":\"run:thread:mcp%3A<uuid>:ordinal:1\",\"providerInstanceId\":\"claudeAgent\",\"model\":\"claude-haiku-4-5\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":5,\"createdAt\":\"<time>\",\"updatedAt\":\"<time>\"},{\"threadId\":\"mcp:<uuid>\",\"projectId\":\"project-commands\",\"title\":\"Second\",\"link\":\"[Second](t3-thread://v2/<uuid>/mcp:<uuid>)\",\"createdBy\":\"agent\",\"creationSource\":\"mcp\",\"status\":\"completed\",\"latestRunId\":\"run:thread:mcp%3A<uuid>:ordinal:1\",\"providerInstanceId\":\"claudeAgent\",\"model\":\"claude-haiku-4-5\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":5,\"createdAt\":\"<time>\",\"updatedAt\":\"<time>\"},{\"threadId\":\"mcp:<uuid>\",\"projectId\":\"project-commands\",\"title\":\"hello there\",\"link\":\"[hello there](t3-thread://v2/<uuid>/mcp:<uuid>)\",\"createdBy\":\"agent\",\"creationSource\":\"mcp\",\"status\":\"completed\",\"latestRunId\":\"run:thread:mcp%3A<uuid>:ordinal:1\",\"providerInstanceId\":\"claudeAgent\",\"model\":\"claude-haiku-4-5\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":5,\"createdAt\":\"<time>\",\"updatedAt\":\"<time>\"}]\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "thread",
+   "send",
+   "$FIRST",
+   "once more",
+   "--wait"
+  ],
+  "code": 0,
+  "stdout": "It said hi.\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "thread",
+   "send",
+   "$FIRST",
+   "and again",
+   "--wait",
+   "--json"
+  ],
+  "code": 0,
+  "stdout": "{\"threadId\":\"mcp:<uuid>\",\"runId\":\"run:thread:mcp%3A<uuid>:ordinal:3\",\"status\":\"completed\",\"reply\":\"It said hi.\",\"error\":null}\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "thread",
+   "show",
+   "$FIRST"
+  ],
+  "code": 0,
+  "stdout": "hello there\nmcp:<uuid>  completed  claudeAgent/claude-haiku-4-5\n\n[user]\nhello there\n\n[assistant]\nIt said hi.\n\n[user]\nonce more\n\n[assistant]\nIt said hi.\n\n[user]\nand again\n\n[assistant]\nIt said hi.\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "thread",
+   "show",
+   "$FIRST",
+   "--messages",
+   "1"
+  ],
+  "code": 0,
+  "stdout": "hello there\nmcp:<uuid>  completed  claudeAgent/claude-haiku-4-5\n\n[assistant]\nIt said hi.\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "thread",
+   "show",
+   "$SECOND",
+   "--json"
+  ],
+  "code": 0,
+  "stdout": "{\"thread\":{\"threadId\":\"mcp:<uuid>\",\"projectId\":\"project-commands\",\"title\":\"Second\",\"link\":\"[Second](t3-thread://v2/<uuid>/mcp:<uuid>)\",\"createdBy\":\"agent\",\"creationSource\":\"mcp\",\"status\":\"completed\",\"latestRunId\":\"run:thread:mcp%3A<uuid>:ordinal:1\",\"activeRunId\":null,\"providerInstanceId\":\"claudeAgent\",\"model\":\"claude-haiku-4-5\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"titleRegeneration\":null,\"branch\":null,\"worktreePath\":null,\"parentThreadId\":null,\"relationshipToParent\":null,\"runCount\":1,\"itemCount\":5,\"pendingRequestCount\":0,\"archived\":false,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"createdAt\":\"<time>\",\"updatedAt\":\"<time>\"},\"messages\":[{\"role\":\"user\",\"runId\":\"run:thread:mcp%3A<uuid>:ordinal:1\",\"text\":\"second thread\\nwith two lines\"},{\"role\":\"assistant\",\"runId\":\"run:thread:mcp%3A<uuid>:ordinal:1\",\"text\":\"It said hi.\"}],\"error\":null}\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "thread",
+   "show",
+   "$SECOND",
+   "--messages",
+   "0",
+   "--json"
+  ],
+  "code": 0,
+  "stdout": "{\"thread\":{\"threadId\":\"mcp:<uuid>\",\"projectId\":\"project-commands\",\"title\":\"Second\",\"link\":\"[Second](t3-thread://v2/<uuid>/mcp:<uuid>)\",\"createdBy\":\"agent\",\"creationSource\":\"mcp\",\"status\":\"completed\",\"latestRunId\":\"run:thread:mcp%3A<uuid>:ordinal:1\",\"activeRunId\":null,\"providerInstanceId\":\"claudeAgent\",\"model\":\"claude-haiku-4-5\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"titleRegeneration\":null,\"branch\":null,\"worktreePath\":null,\"parentThreadId\":null,\"relationshipToParent\":null,\"runCount\":1,\"itemCount\":5,\"pendingRequestCount\":0,\"archived\":false,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"createdAt\":\"<time>\",\"updatedAt\":\"<time>\"},\"messages\":[],\"error\":null}\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "thread",
+   "configure",
+   "$FIRST"
+  ],
+  "code": 0,
+  "stdout": "claudeAgent/claude-haiku-4-5\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "thread",
+   "configure",
+   "$FIRST",
+   "--provider",
+   "claudeAgent",
+   "--model",
+   "claude-haiku-4-5"
+  ],
+  "code": 0,
+  "stdout": "claudeAgent/claude-haiku-4-5\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "thread",
+   "configure",
+   "$FIRST",
+   "--json"
+  ],
+  "code": 0,
+  "stdout": "{\"instanceId\":\"claudeAgent\",\"model\":\"claude-haiku-4-5\"}\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "thread",
+   "start",
+   ".",
+   "wonder why",
+   "--wait"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "Thread mcp:<uuid>\nThread mcp:<uuid> is waiting for an answer. Open it in talia to respond.\n"
+ },
+ {
+  "args": [
+   "thread",
+   "list"
+  ],
+  "code": 0,
+  "stdout": "mcp:<uuid>  needs input  wonder why\nmcp:<uuid>  completed    hello there\nmcp:<uuid>  completed    from a pipe\nmcp:<uuid>  completed    Second\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "thread",
+   "show",
+   "$ASKS"
+  ],
+  "code": 0,
+  "stdout": "wonder why\nmcp:<uuid>  running  claudeAgent/claude-haiku-4-5\nWaiting for 1 answer(s).\n\n[user]\nwonder why\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "thread",
+   "send",
+   "$ASKS",
+   "because",
+   "--wait"
+  ],
+  "code": 0,
+  "stdout": "They said: {\"why\":\"because\"}\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "thread",
+   "start",
+   ".",
+   "break down",
+   "--wait",
+   "--json"
+  ],
+  "code": 1,
+  "stdout": "{\"threadId\":\"mcp:<uuid>\",\"runId\":\"run:thread:mcp%3A<uuid>:ordinal:1\",\"status\":\"failed\",\"reply\":null,\"error\":\"It broke down.\"}\n",
+  "stderr": "Thread mcp:<uuid> stopped with status failed: It broke down.\n"
+ },
+ {
+  "args": [
+   "thread",
+   "show",
+   "$BROKEN"
+  ],
+  "code": 0,
+  "stdout": "break down\nmcp:<uuid>  failed  claudeAgent/claude-haiku-4-5\nError: It broke down.\n\n[user]\nbreak down\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "thread",
+   "show",
+   "nobody"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Thread nobody is no longer available. Thread ids belong to one environment: for a thread on a linked one, find it with `t3_environment_links` and pass its `environmentId` to a tool that takes one.\n"
+ },
+ {
+  "args": [
+   "thread",
+   "send",
+   "nobody",
+   "hello"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "The thread was not found. Thread ids belong to one environment: for a thread on a linked one, find it with `t3_environment_links` and pass its `environmentId` to a tool that takes one.\n"
+ },
+ {
+  "args": [
+   "thread",
+   "send",
+   "$FIRST",
+   "   "
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "The message is empty.\n"
+ },
+ {
+  "args": [
+   "thread",
+   "start",
+   "/nowhere",
+   "hello"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "No talia project matches '/nowhere'. Pass a project id or a path inside a project.\n"
+ },
+ {
+  "args": [
+   "thread",
+   "start",
+   ".",
+   "hello",
+   "--branch",
+   "x"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "--branch needs --worktree <base-ref>.\n"
+ },
+ {
+  "args": [
+   "thread",
+   "start",
+   ".",
+   "hello",
+   "--model",
+   "m"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "--provider and --model go together.\n"
+ },
+ {
+  "args": [
+   "thread",
+   "start",
+   ".",
+   "hello",
+   "--option",
+   "effort=high"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "--option needs --provider and --model.\n"
+ },
+ {
+  "args": [
+   "thread",
+   "start",
+   ".",
+   "hello",
+   "--provider",
+   "claudeAgent",
+   "--model",
+   "m",
+   "--option",
+   "effort"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "--option 'effort' is not id=value.\n"
+ },
+ {
+  "args": [
+   "thread",
+   "start",
+   ".",
+   "hello",
+   "--output-schema",
+   "none.json"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "none.json does not hold a JSON Schema object.\n"
+ },
+ {
+  "args": [
+   "thread",
+   "start",
+   ".",
+   "hello",
+   "--title",
+   "  "
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "The title is empty.\n"
+ },
+ {
+  "args": [
+   "thread",
+   "start",
+   ".",
+   "hello",
+   "--provider",
+   "nobody",
+   "--model",
+   "m"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Provider instance \"nobody\" is disabled for project project-commands.\n"
+ },
+ {
+  "args": [
+   "browser",
+   "open",
+   "https://example.test/page"
+  ],
+  "code": 0,
+  "stdout": "",
+  "stderr": "Opened in this host's default browser. If no page opens, use this URL: https://example.test/page\n"
+ },
+ {
+  "args": [
+   "browser",
+   "open",
+   "not a page"
+  ],
+  "code": 0,
+  "stdout": "",
+  "stderr": "Opened in this host's default browser. If no page opens, use this URL: not a page\n"
+ },
+ {
+  "args": [
+   "mcp",
+   "url"
+  ],
+  "code": 0,
+  "stdout": "http://<address>/mcp\n",
+  "stderr": "Only agents on this machine can reach this URL.\n"
+ },
+ {
+  "args": [
+   "mcp",
+   "url",
+   "--json"
+  ],
+  "code": 0,
+  "stdout": "{\"url\":\"http://<address>/mcp\",\"connect\":false}\n",
+  "stderr": "Only agents on this machine can reach this URL.\n"
+ }
+]

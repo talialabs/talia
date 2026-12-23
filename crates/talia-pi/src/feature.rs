@@ -6,7 +6,9 @@ use std::sync::{Arc, OnceLock};
 
 use serde_json::Value;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
-use talia_kernel::{Cause, DriverFactory, DriverList, Env, ProviderStatus, TextGenerator};
+use talia_kernel::{
+    Cause, DriverFactory, DriverList, Env, ProviderStatus, SettingsReader, TextGenerator,
+};
 use talia_model::ProviderInstanceId;
 use talia_provider::{Continuations, McpSessions, ProviderAdapter};
 
@@ -27,6 +29,7 @@ impl Feature for PiFeature {
             options: app.needs::<ServerOptions>(),
             mcp: app.wants::<McpSessions>(),
             continuations: app.wants::<Continuations>(),
+            settings: app.wants::<dyn SettingsReader>(),
             factory: OnceLock::new(),
         });
         app.slot::<DriverList>().0.push(driver);
@@ -37,6 +40,7 @@ struct Driver {
     env: Need<Env>,
     options: Need<ServerOptions>,
     mcp: Want<McpSessions>,
+    settings: Want<dyn SettingsReader>,
     continuations: Want<Continuations>,
     factory: OnceLock<Arc<PiFactory>>,
 }
@@ -53,6 +57,7 @@ impl Driver {
                 state_dir: options.state_dir.clone(),
                 attachments_dir: options.state_dir.join("attachments"),
                 mcp: self.mcp.get().cloned().unwrap_or_default(),
+                settings: self.settings.get().cloned(),
                 continuations: self.continuations.get().cloned().unwrap_or_default(),
             }))
         })

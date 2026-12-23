@@ -1,13 +1,15 @@
 //! An agent a person added, as an ACP agent (`makeAcpRegistryAdapter`).
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_acp::error::{AcpError, INVALID_PARAMS};
-use talia_acp::flavor::{Consent, Flavor, Start};
+use talia_acp::flavor::{Consent, Flavor, Form, Rewrite, Start, SubagentReport};
 use talia_acp::js::Object;
+use talia_acp::model::ToolCall;
 use talia_acp::runtime::{Runtime, model_option, offers};
 use talia_app::Want;
 use talia_kernel::ProviderSnapshots;
@@ -17,6 +19,9 @@ use talia_provider::{OpenSession, RuntimePolicy};
 
 use crate::agents::Shared;
 use crate::configuration;
+use crate::copilot;
+use crate::failures;
+use crate::forms;
 use crate::launch::{self, client_capabilities, client_info};
 use crate::live;
 use crate::settings::Instance;
@@ -44,6 +49,9 @@ pub struct Registry {
     /// Where a registry agent comes from.
     pub agents: Arc<Shared>,
     pub clock: Arc<dyn Clock>,
+    /// The agent of the open session calls itself Hermes, which may run
+    /// through a wrapper.
+    pub hermes: AtomicBool,
 }
 
 /// What the user is told when the agent does not take a model
@@ -90,11 +98,52 @@ impl Flavor for Registry {
     }
 
     fn capabilities(&self) -> ProviderCapabilities {
-        capabilities().clone()
+        let mut all = capabilities().clone();
+        // Cancelling a Copilot prompt also kills the background agents it started.
+        if self.instance.is_copilot() {
+            all.turns.supports_steering_by_interrupt_restart = false;
+        }
+        all
+    }
+
+    fn subagent(&self, call: &ToolCall) -> Option<SubagentReport> {
+        self.instance
+            .is_copilot()
+            .then(|| copilot::subagent(call))?
+    }
+
+    fn rewrite(&self) -> Option<Box<dyn Rewrite>> {
+        let copilot = self.instance.is_copilot();
+        copilot.then(|| Box::new(copilot::Routing::default()) as Box<dyn Rewrite>)
+    }
+
+    fn subagents_outlive_turns(&self) -> bool {
+        true
     }
 
     fn follows_work_state(&self) -> bool {
         true
+    }
+
+    /// Hermes replies by itself when a command it left running ends, and `agy`
+    /// does the same (`enablePostSettleContinuation`).
+    fn works_after_prompt(&self) -> bool {
+        let agy = self.instance.local_program().is_some_and(|program| {
+            let name = program.to_ascii_lowercase();
+            let endings = [".exe", ".cmd", ".bat"];
+            let stem = endings.iter().find_map(|end| name.strip_suffix(end));
+            matches!(stem.unwrap_or(&name), "agy" | "antigravity")
+        });
+        agy || self.hermes.load(Ordering::Relaxed)
+    }
+
+    /// Of the sessions whose commands list it.
+    fn compacts_by_command(&self) -> bool {
+        true
+    }
+
+    fn mcp_over_http(&self) -> bool {
+        self.instance.wants_http_mcp()
     }
 
     async fn start(&self, session: &OpenSession, cwd: &str) -> Result<Start, AcpError> {
@@ -115,11 +164,19 @@ impl Flavor for Registry {
             auth_method: (!method.is_empty()).then(|| method.clone()),
             authenticate_eagerly: false,
             client_info: client_info(),
-            client_capabilities: client_capabilities(),
+            client_capabilities: {
+                let mut capabilities = client_capabilities();
+                if self.instance.is_copilot() {
+                    capabilities["_meta"] = copilot::client_meta();
+                }
+                capabilities
+            },
         })
     }
 
     fn opened(&self, runtime: &Runtime) {
+        let hermes = runtime.initialized()["agentInfo"]["name"] == "hermes-agent";
+        self.hermes.store(hermes, Ordering::Relaxed);
         if self.cache().heard_session(live::read(runtime)) {
             self.publish();
         }
@@ -179,7 +236,13 @@ impl Flavor for Registry {
         let asked = if let Some(option) = option {
             let id = option["id"].as_str().unwrap_or("model");
             if offers(option, model) {
-                Some(runtime.set_config_option(id, &json!(model)).await)
+                let value = json!(model);
+                // Copilot's session names a built-in default, not the model it
+                // runs (github/copilot-cli#5363).
+                Some(match self.instance.is_copilot() {
+                    true => runtime.resend_config_option(id, &value).await,
+                    false => runtime.set_config_option(id, &value).await,
+                })
             } else if custom {
                 // The agent is asked, although it does not list the model.
                 let params =
@@ -220,10 +283,24 @@ impl Flavor for Registry {
             .is_none_or(|ceiling| ceiling == RuntimeMode::FullAccess)
     }
 
-    /// Claude finds tools on demand by itself.
     fn tool_exposure(&self) -> Option<&'static str> {
-        let claude = self.instance.is_agent("claude-acp", &["claude-agent-acp"]);
-        (!claude).then_some("deferred-proxy")
+        self.instance.tool_exposure()
+    }
+
+    fn elicitation(&self, params: &Object) -> Option<Form> {
+        forms::native(&self.instance, params)
+    }
+
+    fn restarts_after(&self, error: &AcpError) -> bool {
+        self.instance.is_copilot() && failures::lost_session(error)
+    }
+
+    fn prompt_failure(&self, error: &AcpError) -> Option<ProviderFailure> {
+        failures::refused(&self.instance, error)
+    }
+
+    fn retry_notice(&self, method: &str, params: &Value) -> Option<(String, ProviderFailure)> {
+        failures::retrying(&self.instance, method, params)
     }
 
     fn failure(&self, error: &AcpError) -> Option<String> {

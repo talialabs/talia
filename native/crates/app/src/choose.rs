@@ -80,7 +80,7 @@ pub fn line(look: &Look, main: &Main, details: bool) -> El {
         let one = effort.or(model.traits.first())?;
         Some(chosen(selection, one)?.label.as_str())
     });
-    let agent = if thread.provider == "claudeAgent" {
+    let agent = if selection.instance_id == "claudeAgent" {
         &icons::CLAUDE
     } else {
         &icons::AGENT
@@ -172,21 +172,28 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
     let menu = main.menu()?;
     let selection = main.selection()?;
     let provider = main.catalog().provider(&selection.instance_id);
+    let providers = &main.catalog().providers;
     let mut rows = Vec::new();
     let name = match menu {
         Menu::Model => {
-            for model in provider.map_or(&[][..], |provider| &provider.models) {
-                let slug = model.slug.clone();
-                let on = model.slug == selection.model;
-                rows.push(item(
-                    look,
-                    format!("model:{slug}"),
-                    &model.name,
-                    on,
-                    move |main| {
-                        main.choose_model(&slug);
-                    },
-                ));
+            for one in providers {
+                // A name over each provider's models, once there is a choice of providers.
+                if providers.len() > 1 {
+                    rows.push(heading(look, &one.name));
+                }
+                let own = one.instance == selection.instance_id;
+                for model in &one.models {
+                    let (instance, slug) = (one.instance.clone(), model.slug.clone());
+                    let on = own && model.slug == selection.model;
+                    let key = if own {
+                        format!("model:{slug}")
+                    } else {
+                        format!("model:{instance}:{slug}")
+                    };
+                    rows.push(item(look, key, &model.name, on, move |main| {
+                        main.choose_model(&instance, &slug);
+                    }));
+                }
             }
             "Model"
         }

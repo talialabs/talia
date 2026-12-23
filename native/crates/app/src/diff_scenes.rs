@@ -1,9 +1,13 @@
 //! Made-up diffs for pictures and tests of the Diff tab.
 
+use std::sync::Arc;
+
 use serde_json::{Value, json};
 use talia_native_client::Action;
 use talia_native_client::Event;
+use talia_native_client::changes::{Totals, Turn};
 
+use crate::app::changes::Menu;
 use crate::app::right::Surface;
 use crate::app::{App, Main, Server};
 
@@ -109,5 +113,105 @@ pub fn split(app: &mut App) {
     opened(app);
     if let Some(main) = app.main_mut() {
         main.toggle_split();
+    }
+}
+
+/// The list of scopes, over a thread with two finished turns.
+pub fn scopes(app: &mut App) {
+    opened(app);
+    let now = app.now;
+    let Some(main) = app.main_mut() else { return };
+    let mut view = main.view.clone();
+    let Some(thread) = view.thread.as_mut() else {
+        return;
+    };
+    let turn = |ordinal, ago| Turn {
+        run: format!("r{ordinal}"),
+        ordinal,
+        ready: true,
+        totals: Totals::default(),
+        completed: Some(now - ago),
+    };
+    Arc::make_mut(thread).turns = vec![turn(1, 3_600_000), turn(2, 60_000)].into();
+    main.show_at_once(view);
+    main.open_diff_menu(Menu::Scope);
+}
+
+/// The branch's commits, behind "Commits".
+pub fn commits(app: &mut App) {
+    opened(app);
+    if let Some(main) = app.main_mut() {
+        main.open_diff_menu(Menu::Commits);
+        answer_commits(main);
+    }
+}
+
+pub fn answer_commits(main: &mut Main) {
+    // Five minutes and two hours before the time the scenes are at.
+    let commit = |sha: &str, subject: &str, at: &str| json!({"sha": sha, "subject": subject, "committedAt": at});
+    answer(
+        main,
+        "review.getBranchCommits",
+        json!({"truncated": false, "commits": [
+            commit("4f1c2a9b77d0e1", "Sound the signal at once", "2026-12-21T11:55:00Z"),
+            commit(
+                "9b30e7c1aa52f4",
+                "Keep sounding through a short gap in the fog",
+                "2026-12-21T10:00:00Z",
+            ),
+        ]}),
+    );
+}
+
+/// The other list of the header.
+pub fn more(app: &mut App) {
+    opened(app);
+    if let Some(main) = app.main_mut() {
+        main.open_diff_menu(Menu::More);
+    }
+}
+
+/// With the list of the files beside the diff.
+pub fn tree(app: &mut App) {
+    opened(app);
+    if let Some(main) = app.main_mut() {
+        main.changes.tree = true;
+        main.changes.picked = Some("README.md".to_owned());
+    }
+}
+
+/// Answers both requests of the list of bases: the local branches and the remote ones.
+pub fn answer_refs(main: &mut Main) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let asked: Vec<(u64, bool)> = { actions.iter() }
+        .filter_map(|action| match action {
+            Action::Call { number, call } if call.method == "vcs.listRefs" => {
+                Some((*number, call.payload["refKind"] == "remote"))
+            }
+            _ => None,
+        })
+        .collect();
+    for (number, remote) in asked {
+        let refs = if remote {
+            json!([{"name": "origin/main", "remoteName": "origin"},
+                   {"name": "origin/tide-tables", "remoteName": "origin"}])
+        } else {
+            json!([{"name": "main"}, {"name": "fog-signal"}])
+        };
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(json!({"isRepo": true, "refs": refs})),
+        });
+    }
+}
+
+/// The list of what the branch can be compared with.
+pub fn base(app: &mut App) {
+    opened(app);
+    if let Some(main) = app.main_mut() {
+        main.open_diff_menu(Menu::Base);
+        answer_refs(main);
     }
 }

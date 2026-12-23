@@ -1,0 +1,104 @@
+//! Scenes of starting a thread, with invented data.
+
+use std::sync::Arc;
+
+use rune::PointerPress;
+use serde_json::{Value, json};
+use talia_native_client::shell::ThreadState;
+use talia_native_client::thread::Kind;
+use talia_native_client::threads::actions::RowAction;
+use talia_native_client::{Action, Event, News};
+
+use crate::app::{App, Main, Server};
+use crate::scenes::tools;
+
+/// The menu of a row, and a pinned row.
+pub(crate) fn row_menu(app: &mut App, dark: bool) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let mut shell = (*main.view.shell).clone();
+    if let Some(row) = shell.threads.first_mut() {
+        Arc::make_mut(row).pinned = true;
+    }
+    main.view.shell = Arc::new(shell);
+    main.open_row_menu("t3", PointerPress { x: 120.0, y: 290.0 });
+}
+
+/// The question before a thread is deleted.
+pub(crate) fn delete(app: &mut App, dark: bool) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.row_action("t3", RowAction::Delete);
+}
+
+/// A new worktree on its way: the first message, and how far the folder is.
+pub(crate) fn setup(app: &mut App, dark: bool, failed: bool) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let mut view = main.view.clone();
+    let mut shell = (*view.shell).clone();
+    if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "t1") {
+        let row = Arc::make_mut(row);
+        row.worktree = true;
+        row.state = ThreadState::Starting;
+    }
+    view.shell = Arc::new(shell);
+    if let Some(thread) = &view.thread {
+        let mut thread = (**thread).clone();
+        let sent = thread
+            .items
+            .iter()
+            .filter(|item| matches!(item.kind, Kind::User { .. }));
+        thread.items = sent.take(1).map(Arc::clone).collect();
+        thread.runs = Arc::default();
+        view.thread = Some(Arc::new(thread));
+    }
+    main.show_at_once(view);
+    hear(main, "subscribeWorktreeSetup", &snapshot(failed));
+    if let Some(main) = app.main_mut()
+        && failed
+    {
+        main.toggle_setup("setup-script");
+    }
+}
+
+/// One value of the newest stream of this kind, as the server would send it.
+fn hear(main: &mut Main, method: &str, value: &Value) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let number = actions.iter().rev().find_map(|action| match action {
+        Action::Follow { number, follow } if follow.method == method => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = number {
+        let news = News::Values(vec![value.clone()]);
+        main.heard(Event::Streamed { number, news });
+    }
+}
+
+fn snapshot(failed: bool) -> Value {
+    // Seconds (under a minute) before the scenes' `NOW`, 2026-12-21T12:00:00Z.
+    let ago = |seconds: u32| format!("2026-12-21T11:59:{:02}Z", 60 - seconds);
+    let stage = |id: &str, status: &str, started: u32, ended: Option<u32>| {
+        let tail: &[&str] = match (id, failed) {
+            ("setup-script", true) => &["Lockfile is out of date", "ERR_PNPM_OUTDATED_LOCKFILE"],
+            ("setup-script", false) => &["Resolving packages"],
+            _ => &[],
+        };
+        json!({"id": id, "status": status, "startedAt": ago(started),
+            "endedAt": ended.map(ago), "percent": null, "detail": null, "tail": tail})
+    };
+    json!({"threadId": "t1", "phase": if failed { "failed" } else { "running" },
+        "startedAt": ago(14), "endedAt": failed.then(|| ago(2)),
+        "branch": "talia/fog-signal", "baseRef": "main", "worktreePath": null,
+        "setupScript": {"name": "Install", "command": "pnpm install --frozen-lockfile",
+            "terminalId": "setup"},
+        "stages": [
+            stage("fetch", "done", 14, Some(12)),
+            stage("checkout", "done", 12, Some(11)),
+            stage("setup-script", if failed { "failed" } else { "running" }, 11,
+                failed.then_some(2)),
+        ],
+        "error": failed.then_some("Setup script exited with 1."), "sequence": 1})
+}

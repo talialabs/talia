@@ -1,0 +1,1261 @@
+{
+  "format": 1,
+  "upstreamCommit": "e6cb4d2b65827c6501f672e31905e6acb7667c6a",
+  "projects": [
+    {
+      "id": "project:talia-mcp",
+      "title": "project:talia-mcp",
+      "workspaceRoot": "/work/app",
+      "defaultModelSelection": null,
+      "scripts": [],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "repositoryIdentity": {
+        "canonicalKey": "github.com/acme/app",
+        "locator": {
+          "source": "git-remote",
+          "remoteName": "origin",
+          "remoteUrl": "https://github.com/Acme/App.git"
+        },
+        "displayName": "Acme/App",
+        "provider": "github",
+        "owner": "Acme",
+        "name": "App"
+      }
+    },
+    {
+      "id": "project:lib",
+      "title": "project:lib",
+      "workspaceRoot": "/work/lib",
+      "defaultModelSelection": null,
+      "scripts": [],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "repositoryIdentity": {
+        "canonicalKey": "github.com/acme/lib",
+        "locator": {
+          "source": "git-remote",
+          "remoteName": "origin",
+          "remoteUrl": "https://github.com/Acme/Lib.git"
+        },
+        "displayName": "Acme/Lib",
+        "provider": "github",
+        "owner": "Acme",
+        "name": "Lib"
+      }
+    },
+    {
+      "id": "project:talia-mcp-no-forge",
+      "title": "project:talia-mcp-no-forge",
+      "workspaceRoot": "/work/plain",
+      "defaultModelSelection": null,
+      "scripts": [],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "repositoryIdentity": null
+    }
+  ],
+  "answers": {
+    "7": {
+      "started": true,
+      "get": {
+        "guide": {
+          "headSha": "1111111111111111111111111111111111111111",
+          "generatedAt": "2026-01-01T00:00:00.000Z",
+          "modelSelection": {
+            "instanceId": "claudeAgent",
+            "model": "claude-sonnet-5-5"
+          },
+          "stops": [
+            {
+              "title": "Where to start",
+              "summary": "Before and after.",
+              "attention": {
+                "kind": "risk",
+                "note": "The call to make"
+              },
+              "excerpts": [
+                {
+                  "path": "a.txt",
+                  "side": "new",
+                  "start": 1,
+                  "end": 2,
+                  "caption": ""
+                }
+              ],
+              "files": [
+                {
+                  "path": "b.txt"
+                },
+                {
+                  "path": "c.txt",
+                  "note": "moved"
+                }
+              ],
+              "notes": [],
+              "questions": []
+            }
+          ]
+        },
+        "run": null,
+        "currentHeadSha": "1111111111111111111111111111111111111111"
+      }
+    },
+    "8": {
+      "started": false,
+      "get": {
+        "guide": {
+          "headSha": "1111111111111111111111111111111111111111",
+          "generatedAt": "2026-01-01T00:00:00.000Z",
+          "modelSelection": {
+            "instanceId": "claudeAgent",
+            "model": "claude-sonnet-5-5"
+          },
+          "stops": [
+            {
+              "title": "Where to start",
+              "summary": "Before and after.",
+              "attention": {
+                "kind": "risk",
+                "note": "The call to make"
+              },
+              "excerpts": [
+                {
+                  "path": "a.txt",
+                  "side": "new",
+                  "start": 1,
+                  "end": 2,
+                  "caption": ""
+                }
+              ],
+              "files": [
+                {
+                  "path": "b.txt"
+                },
+                {
+                  "path": "c.txt",
+                  "note": "moved"
+                }
+              ],
+              "notes": [],
+              "questions": []
+            }
+          ]
+        },
+        "run": {
+          "_tag": "Running",
+          "headSha": "2222222222222222222222222222222222222222",
+          "startedAt": "2026-01-01T00:01:00.000Z"
+        },
+        "currentHeadSha": "2222222222222222222222222222222222222222"
+      }
+    },
+    "9": {
+      "error": {
+        "_tag": "PullRequestOperationError",
+        "operation": "generateReviewGuide",
+        "detail": "Review guides are off."
+      },
+      "get": {
+        "guide": null,
+        "run": {
+          "_tag": "Failed",
+          "headSha": "1111111111111111111111111111111111111111",
+          "failedAt": "2026-01-01T00:02:00.000Z",
+          "detail": "The agent gave no answer."
+        },
+        "currentHeadSha": null
+      }
+    },
+    "10": {
+      "error": {
+        "_tag": "PullRequestUnavailableError",
+        "reason": "repository-without-project"
+      }
+    },
+    "11": {
+      "error": {
+        "_tag": "PullRequestUnavailableError",
+        "reason": "cli-unauthenticated"
+      }
+    }
+  },
+  "calls": [
+    {
+      "label": "write one by url and one by name",
+      "caller": "agent",
+      "tool": "write_pull_request_guides",
+      "arguments": {
+        "pullRequests": [
+          {
+            "url": "https://github.com/Acme/App/pull/7"
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/app",
+            "number": 8
+          }
+        ]
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"guides\":[{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":7,\"url\":\"https://github.com/Acme/App/pull/7\",\"outcome\":\"started\",\"detail\":null},{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":8,\"url\":\"https://github.com/acme/app/pull/8\",\"outcome\":\"running\",\"detail\":null}]}"
+          }
+        ],
+        "structuredContent": {
+          "guides": [
+            {
+              "host": "github.com",
+              "repository": "acme/app",
+              "number": 7,
+              "url": "https://github.com/Acme/App/pull/7",
+              "outcome": "started",
+              "detail": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/app",
+              "number": 8,
+              "url": "https://github.com/acme/app/pull/8",
+              "outcome": "running",
+              "detail": null
+            }
+          ]
+        },
+        "isError": false
+      },
+      "asked": [
+        {
+          "method": "generate",
+          "reference": {
+            "projectId": "project:talia-mcp",
+            "host": "github.com",
+            "repository": "acme/app",
+            "number": 7
+          }
+        },
+        {
+          "method": "generate",
+          "reference": {
+            "projectId": "project:talia-mcp",
+            "host": "github.com",
+            "repository": "acme/app",
+            "number": 8
+          }
+        }
+      ]
+    },
+    {
+      "label": "write by number alone",
+      "caller": "agent",
+      "tool": "write_pull_request_guides",
+      "arguments": {
+        "pullRequests": [
+          {
+            "number": 7
+          }
+        ]
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"guides\":[{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":7,\"url\":\"https://github.com/acme/app/pull/7\",\"outcome\":\"started\",\"detail\":null}]}"
+          }
+        ],
+        "structuredContent": {
+          "guides": [
+            {
+              "host": "github.com",
+              "repository": "acme/app",
+              "number": 7,
+              "url": "https://github.com/acme/app/pull/7",
+              "outcome": "started",
+              "detail": null
+            }
+          ]
+        },
+        "isError": false
+      },
+      "asked": [
+        {
+          "method": "generate",
+          "reference": {
+            "projectId": "project:talia-mcp",
+            "host": "github.com",
+            "repository": "acme/app",
+            "number": 7
+          }
+        }
+      ]
+    },
+    {
+      "label": "write in another project's repository",
+      "caller": "agent",
+      "tool": "write_pull_request_guides",
+      "arguments": {
+        "pullRequests": [
+          {
+            "url": "https://github.com/Acme/Lib/pull/7"
+          }
+        ]
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"guides\":[{\"host\":\"github.com\",\"repository\":\"acme/lib\",\"number\":7,\"url\":\"https://github.com/Acme/Lib/pull/7\",\"outcome\":\"started\",\"detail\":null}]}"
+          }
+        ],
+        "structuredContent": {
+          "guides": [
+            {
+              "host": "github.com",
+              "repository": "acme/lib",
+              "number": 7,
+              "url": "https://github.com/Acme/Lib/pull/7",
+              "outcome": "started",
+              "detail": null
+            }
+          ]
+        },
+        "isError": false
+      },
+      "asked": [
+        {
+          "method": "generate",
+          "reference": {
+            "projectId": "project:lib",
+            "host": "github.com",
+            "repository": "acme/lib",
+            "number": 7
+          }
+        }
+      ]
+    },
+    {
+      "label": "write what no project holds",
+      "caller": "agent",
+      "tool": "write_pull_request_guides",
+      "arguments": {
+        "pullRequests": [
+          {
+            "url": "https://github.com/Other/Thing/pull/7"
+          }
+        ]
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"guides\":[{\"host\":\"github.com\",\"repository\":\"other/thing\",\"number\":7,\"url\":\"https://github.com/Other/Thing/pull/7\",\"outcome\":\"failed\",\"detail\":\"No project in this environment is a checkout of other/thing, so its pull requests cannot be read here. Add one with t3_project_create.\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "guides": [
+            {
+              "host": "github.com",
+              "repository": "other/thing",
+              "number": 7,
+              "url": "https://github.com/Other/Thing/pull/7",
+              "outcome": "failed",
+              "detail": "No project in this environment is a checkout of other/thing, so its pull requests cannot be read here. Add one with t3_project_create."
+            }
+          ]
+        },
+        "isError": false
+      },
+      "asked": []
+    },
+    {
+      "label": "write what names nothing",
+      "caller": "agent",
+      "tool": "write_pull_request_guides",
+      "arguments": {
+        "pullRequests": [
+          {
+            "repository": "acme/app"
+          },
+          {
+            "url": "https://example.com/x"
+          },
+          {
+            "url": "https://github.com/Acme/App/pull/7"
+          }
+        ]
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"guides\":[{\"host\":\"\",\"repository\":\"acme/app\",\"number\":0,\"url\":\"\",\"outcome\":\"failed\",\"detail\":\"Pass either url, or both repository and number.\"},{\"host\":\"\",\"repository\":\"\",\"number\":0,\"url\":\"https://example.com/x\",\"outcome\":\"failed\",\"detail\":\"This is not a recognised pull request URL. For other HTTP(S) URLs, also pass repository and number.\"},{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":7,\"url\":\"https://github.com/Acme/App/pull/7\",\"outcome\":\"started\",\"detail\":null}]}"
+          }
+        ],
+        "structuredContent": {
+          "guides": [
+            {
+              "host": "",
+              "repository": "acme/app",
+              "number": 0,
+              "url": "",
+              "outcome": "failed",
+              "detail": "Pass either url, or both repository and number."
+            },
+            {
+              "host": "",
+              "repository": "",
+              "number": 0,
+              "url": "https://example.com/x",
+              "outcome": "failed",
+              "detail": "This is not a recognised pull request URL. For other HTTP(S) URLs, also pass repository and number."
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/app",
+              "number": 7,
+              "url": "https://github.com/Acme/App/pull/7",
+              "outcome": "started",
+              "detail": null
+            }
+          ]
+        },
+        "isError": false
+      },
+      "asked": [
+        {
+          "method": "generate",
+          "reference": {
+            "projectId": "project:talia-mcp",
+            "host": "github.com",
+            "repository": "acme/app",
+            "number": 7
+          }
+        }
+      ]
+    },
+    {
+      "label": "write what the service refuses",
+      "caller": "agent",
+      "tool": "write_pull_request_guides",
+      "arguments": {
+        "pullRequests": [
+          {
+            "url": "https://github.com/Acme/App/pull/9"
+          },
+          {
+            "url": "https://github.com/Acme/App/pull/10"
+          },
+          {
+            "url": "https://github.com/Acme/App/pull/11"
+          }
+        ]
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"guides\":[{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":9,\"url\":\"https://github.com/Acme/App/pull/9\",\"outcome\":\"failed\",\"detail\":\"Review guides are off.\"},{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":10,\"url\":\"https://github.com/Acme/App/pull/10\",\"outcome\":\"failed\",\"detail\":\"This repository is not a project in T3 Code. Add it as a project to read its change requests.\"},{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":11,\"url\":\"https://github.com/Acme/App/pull/11\",\"outcome\":\"failed\",\"detail\":\"This host has no working credentials.\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "guides": [
+            {
+              "host": "github.com",
+              "repository": "acme/app",
+              "number": 9,
+              "url": "https://github.com/Acme/App/pull/9",
+              "outcome": "failed",
+              "detail": "Review guides are off."
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/app",
+              "number": 10,
+              "url": "https://github.com/Acme/App/pull/10",
+              "outcome": "failed",
+              "detail": "This repository is not a project in T3 Code. Add it as a project to read its change requests."
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/app",
+              "number": 11,
+              "url": "https://github.com/Acme/App/pull/11",
+              "outcome": "failed",
+              "detail": "This host has no working credentials."
+            }
+          ]
+        },
+        "isError": false
+      },
+      "asked": [
+        {
+          "method": "generate",
+          "reference": {
+            "projectId": "project:talia-mcp",
+            "host": "github.com",
+            "repository": "acme/app",
+            "number": 9
+          }
+        },
+        {
+          "method": "generate",
+          "reference": {
+            "projectId": "project:talia-mcp",
+            "host": "github.com",
+            "repository": "acme/app",
+            "number": 10
+          }
+        },
+        {
+          "method": "generate",
+          "reference": {
+            "projectId": "project:talia-mcp",
+            "host": "github.com",
+            "repository": "acme/app",
+            "number": 11
+          }
+        }
+      ]
+    },
+    {
+      "label": "write nothing",
+      "caller": "agent",
+      "tool": "write_pull_request_guides",
+      "arguments": {
+        "pullRequests": []
+      },
+      "error": {
+        "code": -32602,
+        "message": "Invalid parameters for tool 'write_pull_request_guides': Expected a value with a length of at least 1\n  at [\"pullRequests\"]"
+      },
+      "asked": []
+    },
+    {
+      "label": "write too many",
+      "caller": "agent",
+      "tool": "write_pull_request_guides",
+      "arguments": {
+        "pullRequests": [
+          {
+            "url": "https://github.com/Acme/App/pull/1"
+          },
+          {
+            "url": "https://github.com/Acme/App/pull/2"
+          },
+          {
+            "url": "https://github.com/Acme/App/pull/3"
+          },
+          {
+            "url": "https://github.com/Acme/App/pull/4"
+          },
+          {
+            "url": "https://github.com/Acme/App/pull/5"
+          },
+          {
+            "url": "https://github.com/Acme/App/pull/6"
+          },
+          {
+            "url": "https://github.com/Acme/App/pull/7"
+          },
+          {
+            "url": "https://github.com/Acme/App/pull/8"
+          },
+          {
+            "url": "https://github.com/Acme/App/pull/9"
+          },
+          {
+            "url": "https://github.com/Acme/App/pull/10"
+          },
+          {
+            "url": "https://github.com/Acme/App/pull/11"
+          },
+          {
+            "url": "https://github.com/Acme/App/pull/12"
+          },
+          {
+            "url": "https://github.com/Acme/App/pull/13"
+          },
+          {
+            "url": "https://github.com/Acme/App/pull/14"
+          },
+          {
+            "url": "https://github.com/Acme/App/pull/15"
+          },
+          {
+            "url": "https://github.com/Acme/App/pull/16"
+          },
+          {
+            "url": "https://github.com/Acme/App/pull/17"
+          },
+          {
+            "url": "https://github.com/Acme/App/pull/18"
+          },
+          {
+            "url": "https://github.com/Acme/App/pull/19"
+          },
+          {
+            "url": "https://github.com/Acme/App/pull/20"
+          },
+          {
+            "url": "https://github.com/Acme/App/pull/21"
+          }
+        ]
+      },
+      "error": {
+        "code": -32602,
+        "message": "Invalid parameters for tool 'write_pull_request_guides': Expected a value with a length of at most 20\n  at [\"pullRequests\"]"
+      },
+      "asked": []
+    },
+    {
+      "label": "write without the capability",
+      "caller": "bare",
+      "tool": "write_pull_request_guides",
+      "arguments": {
+        "pullRequests": [
+          {
+            "url": "https://github.com/Acme/App/pull/7"
+          }
+        ]
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "McpCapabilityUnavailableError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "MCP credential does not grant the pull-requests capability."
+          }
+        ],
+        "isError": true
+      },
+      "asked": []
+    },
+    {
+      "label": "write from a project with no remote",
+      "caller": "other",
+      "tool": "write_pull_request_guides",
+      "arguments": {
+        "pullRequests": [
+          {
+            "url": "https://github.com/Acme/App/pull/7"
+          },
+          {
+            "number": 7
+          }
+        ]
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"guides\":[{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":7,\"url\":\"https://github.com/Acme/App/pull/7\",\"outcome\":\"started\",\"detail\":null},{\"host\":\"\",\"repository\":\"\",\"number\":7,\"url\":\"\",\"outcome\":\"failed\",\"detail\":\"Pass either url, or both repository and number.\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "guides": [
+            {
+              "host": "github.com",
+              "repository": "acme/app",
+              "number": 7,
+              "url": "https://github.com/Acme/App/pull/7",
+              "outcome": "started",
+              "detail": null
+            },
+            {
+              "host": "",
+              "repository": "",
+              "number": 7,
+              "url": "",
+              "outcome": "failed",
+              "detail": "Pass either url, or both repository and number."
+            }
+          ]
+        },
+        "isError": false
+      },
+      "asked": [
+        {
+          "method": "generate",
+          "reference": {
+            "projectId": "project:talia-mcp",
+            "host": "github.com",
+            "repository": "acme/app",
+            "number": 7
+          }
+        }
+      ]
+    },
+    {
+      "label": "write from outside",
+      "caller": "outside",
+      "tool": "write_pull_request_guides",
+      "arguments": {
+        "pullRequests": [
+          {
+            "url": "https://github.com/Acme/App/pull/7"
+          }
+        ]
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"guides\":[{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":7,\"url\":\"https://github.com/Acme/App/pull/7\",\"outcome\":\"started\",\"detail\":null}]}"
+          }
+        ],
+        "structuredContent": {
+          "guides": [
+            {
+              "host": "github.com",
+              "repository": "acme/app",
+              "number": 7,
+              "url": "https://github.com/Acme/App/pull/7",
+              "outcome": "started",
+              "detail": null
+            }
+          ]
+        },
+        "isError": false
+      },
+      "asked": [
+        {
+          "method": "generate",
+          "reference": {
+            "projectId": "project:talia-mcp",
+            "host": "github.com",
+            "repository": "acme/app",
+            "number": 7
+          }
+        }
+      ]
+    },
+    {
+      "label": "read a guide",
+      "caller": "agent",
+      "tool": "read_pull_request_guide",
+      "arguments": {
+        "url": "https://github.com/Acme/App/pull/7"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":7,\"url\":\"https://github.com/Acme/App/pull/7\",\"guide\":{\"headSha\":\"1111111111111111111111111111111111111111\",\"generatedAt\":\"2026-01-01T00:00:00.000Z\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-sonnet-5-5\"},\"stops\":[{\"title\":\"Where to start\",\"summary\":\"Before and after.\",\"attention\":{\"kind\":\"risk\",\"note\":\"The call to make\"},\"excerpts\":[{\"path\":\"a.txt\",\"side\":\"new\",\"start\":1,\"end\":2,\"caption\":\"\"}],\"files\":[{\"path\":\"b.txt\"},{\"path\":\"c.txt\",\"note\":\"moved\"}],\"notes\":[],\"questions\":[]}]},\"run\":null,\"currentHeadSha\":\"1111111111111111111111111111111111111111\",\"stale\":false}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 7,
+          "url": "https://github.com/Acme/App/pull/7",
+          "guide": {
+            "headSha": "1111111111111111111111111111111111111111",
+            "generatedAt": "2026-01-01T00:00:00.000Z",
+            "modelSelection": {
+              "instanceId": "claudeAgent",
+              "model": "claude-sonnet-5-5"
+            },
+            "stops": [
+              {
+                "title": "Where to start",
+                "summary": "Before and after.",
+                "attention": {
+                  "kind": "risk",
+                  "note": "The call to make"
+                },
+                "excerpts": [
+                  {
+                    "path": "a.txt",
+                    "side": "new",
+                    "start": 1,
+                    "end": 2,
+                    "caption": ""
+                  }
+                ],
+                "files": [
+                  {
+                    "path": "b.txt"
+                  },
+                  {
+                    "path": "c.txt",
+                    "note": "moved"
+                  }
+                ],
+                "notes": [],
+                "questions": []
+              }
+            ]
+          },
+          "run": null,
+          "currentHeadSha": "1111111111111111111111111111111111111111",
+          "stale": false
+        },
+        "isError": false
+      },
+      "asked": [
+        {
+          "method": "get",
+          "reference": {
+            "projectId": "project:talia-mcp",
+            "host": "github.com",
+            "repository": "acme/app",
+            "number": 7
+          }
+        }
+      ]
+    },
+    {
+      "label": "read a guide the head has moved past",
+      "caller": "agent",
+      "tool": "read_pull_request_guide",
+      "arguments": {
+        "url": "https://github.com/Acme/App/pull/8"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":8,\"url\":\"https://github.com/Acme/App/pull/8\",\"guide\":{\"headSha\":\"1111111111111111111111111111111111111111\",\"generatedAt\":\"2026-01-01T00:00:00.000Z\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-sonnet-5-5\"},\"stops\":[{\"title\":\"Where to start\",\"summary\":\"Before and after.\",\"attention\":{\"kind\":\"risk\",\"note\":\"The call to make\"},\"excerpts\":[{\"path\":\"a.txt\",\"side\":\"new\",\"start\":1,\"end\":2,\"caption\":\"\"}],\"files\":[{\"path\":\"b.txt\"},{\"path\":\"c.txt\",\"note\":\"moved\"}],\"notes\":[],\"questions\":[]}]},\"run\":{\"_tag\":\"Running\",\"headSha\":\"2222222222222222222222222222222222222222\",\"startedAt\":\"2026-01-01T00:01:00.000Z\"},\"currentHeadSha\":\"2222222222222222222222222222222222222222\",\"stale\":true}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 8,
+          "url": "https://github.com/Acme/App/pull/8",
+          "guide": {
+            "headSha": "1111111111111111111111111111111111111111",
+            "generatedAt": "2026-01-01T00:00:00.000Z",
+            "modelSelection": {
+              "instanceId": "claudeAgent",
+              "model": "claude-sonnet-5-5"
+            },
+            "stops": [
+              {
+                "title": "Where to start",
+                "summary": "Before and after.",
+                "attention": {
+                  "kind": "risk",
+                  "note": "The call to make"
+                },
+                "excerpts": [
+                  {
+                    "path": "a.txt",
+                    "side": "new",
+                    "start": 1,
+                    "end": 2,
+                    "caption": ""
+                  }
+                ],
+                "files": [
+                  {
+                    "path": "b.txt"
+                  },
+                  {
+                    "path": "c.txt",
+                    "note": "moved"
+                  }
+                ],
+                "notes": [],
+                "questions": []
+              }
+            ]
+          },
+          "run": {
+            "_tag": "Running",
+            "headSha": "2222222222222222222222222222222222222222",
+            "startedAt": "2026-01-01T00:01:00.000Z"
+          },
+          "currentHeadSha": "2222222222222222222222222222222222222222",
+          "stale": true
+        },
+        "isError": false
+      },
+      "asked": [
+        {
+          "method": "get",
+          "reference": {
+            "projectId": "project:talia-mcp",
+            "host": "github.com",
+            "repository": "acme/app",
+            "number": 8
+          }
+        }
+      ]
+    },
+    {
+      "label": "read a failed run",
+      "caller": "agent",
+      "tool": "read_pull_request_guide",
+      "arguments": {
+        "number": 9
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":9,\"url\":\"https://github.com/acme/app/pull/9\",\"guide\":null,\"run\":{\"_tag\":\"Failed\",\"headSha\":\"1111111111111111111111111111111111111111\",\"failedAt\":\"2026-01-01T00:02:00.000Z\",\"detail\":\"The agent gave no answer.\"},\"currentHeadSha\":null,\"stale\":false}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 9,
+          "url": "https://github.com/acme/app/pull/9",
+          "guide": null,
+          "run": {
+            "_tag": "Failed",
+            "headSha": "1111111111111111111111111111111111111111",
+            "failedAt": "2026-01-01T00:02:00.000Z",
+            "detail": "The agent gave no answer."
+          },
+          "currentHeadSha": null,
+          "stale": false
+        },
+        "isError": false
+      },
+      "asked": [
+        {
+          "method": "get",
+          "reference": {
+            "projectId": "project:talia-mcp",
+            "host": "github.com",
+            "repository": "acme/app",
+            "number": 9
+          }
+        }
+      ]
+    },
+    {
+      "label": "read what the service refuses",
+      "caller": "agent",
+      "tool": "read_pull_request_guide",
+      "arguments": {
+        "url": "https://github.com/Acme/App/pull/11"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "PullRequestGuideFailedError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "This host has no working credentials."
+          }
+        ],
+        "isError": true
+      },
+      "asked": [
+        {
+          "method": "get",
+          "reference": {
+            "projectId": "project:talia-mcp",
+            "host": "github.com",
+            "repository": "acme/app",
+            "number": 11
+          }
+        }
+      ]
+    },
+    {
+      "label": "read what names nothing",
+      "caller": "agent",
+      "tool": "read_pull_request_guide",
+      "arguments": {
+        "repository": "acme/app"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "PullRequestGuideFailedError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Pass either url, or both repository and number."
+          }
+        ],
+        "isError": true
+      },
+      "asked": []
+    },
+    {
+      "label": "read what no project holds",
+      "caller": "agent",
+      "tool": "read_pull_request_guide",
+      "arguments": {
+        "url": "https://github.com/Other/Thing/pull/10"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "PullRequestProjectNotFoundError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "No project in this environment is a checkout of other/thing, so its pull requests cannot be read here. Add one with t3_project_create."
+          }
+        ],
+        "isError": true
+      },
+      "asked": [
+        {
+          "method": "get",
+          "reference": {
+            "projectId": "project:talia-mcp",
+            "host": "github.com",
+            "repository": "other/thing",
+            "number": 10
+          }
+        }
+      ]
+    },
+    {
+      "label": "read what a host refuses there",
+      "caller": "agent",
+      "tool": "read_pull_request_guide",
+      "arguments": {
+        "url": "https://github.com/Other/Thing/pull/11"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "PullRequestGuideFailedError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "This host has no working credentials."
+          }
+        ],
+        "isError": true
+      },
+      "asked": [
+        {
+          "method": "get",
+          "reference": {
+            "projectId": "project:talia-mcp",
+            "host": "github.com",
+            "repository": "other/thing",
+            "number": 11
+          }
+        }
+      ]
+    },
+    {
+      "label": "read through the caller's project",
+      "caller": "agent",
+      "tool": "read_pull_request_guide",
+      "arguments": {
+        "url": "https://github.com/Other/Thing/pull/7"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"other/thing\",\"number\":7,\"url\":\"https://github.com/Other/Thing/pull/7\",\"guide\":{\"headSha\":\"1111111111111111111111111111111111111111\",\"generatedAt\":\"2026-01-01T00:00:00.000Z\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-sonnet-5-5\"},\"stops\":[{\"title\":\"Where to start\",\"summary\":\"Before and after.\",\"attention\":{\"kind\":\"risk\",\"note\":\"The call to make\"},\"excerpts\":[{\"path\":\"a.txt\",\"side\":\"new\",\"start\":1,\"end\":2,\"caption\":\"\"}],\"files\":[{\"path\":\"b.txt\"},{\"path\":\"c.txt\",\"note\":\"moved\"}],\"notes\":[],\"questions\":[]}]},\"run\":null,\"currentHeadSha\":\"1111111111111111111111111111111111111111\",\"stale\":false}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "other/thing",
+          "number": 7,
+          "url": "https://github.com/Other/Thing/pull/7",
+          "guide": {
+            "headSha": "1111111111111111111111111111111111111111",
+            "generatedAt": "2026-01-01T00:00:00.000Z",
+            "modelSelection": {
+              "instanceId": "claudeAgent",
+              "model": "claude-sonnet-5-5"
+            },
+            "stops": [
+              {
+                "title": "Where to start",
+                "summary": "Before and after.",
+                "attention": {
+                  "kind": "risk",
+                  "note": "The call to make"
+                },
+                "excerpts": [
+                  {
+                    "path": "a.txt",
+                    "side": "new",
+                    "start": 1,
+                    "end": 2,
+                    "caption": ""
+                  }
+                ],
+                "files": [
+                  {
+                    "path": "b.txt"
+                  },
+                  {
+                    "path": "c.txt",
+                    "note": "moved"
+                  }
+                ],
+                "notes": [],
+                "questions": []
+              }
+            ]
+          },
+          "run": null,
+          "currentHeadSha": "1111111111111111111111111111111111111111",
+          "stale": false
+        },
+        "isError": false
+      },
+      "asked": [
+        {
+          "method": "get",
+          "reference": {
+            "projectId": "project:talia-mcp",
+            "host": "github.com",
+            "repository": "other/thing",
+            "number": 7
+          }
+        }
+      ]
+    },
+    {
+      "label": "read without the capability",
+      "caller": "bare",
+      "tool": "read_pull_request_guide",
+      "arguments": {
+        "url": "https://github.com/Acme/App/pull/7"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "McpCapabilityUnavailableError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "MCP credential does not grant the pull-requests capability."
+          }
+        ],
+        "isError": true
+      },
+      "asked": []
+    },
+    {
+      "label": "read from outside with no project",
+      "caller": "outside",
+      "tool": "read_pull_request_guide",
+      "arguments": {
+        "url": "https://github.com/Other/Thing/pull/7"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "PullRequestProjectNotFoundError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "No project in this environment is a checkout of other/thing, so its pull requests cannot be read here. Add one with t3_project_create."
+          }
+        ],
+        "isError": true
+      },
+      "asked": []
+    },
+    {
+      "label": "read from outside",
+      "caller": "outside",
+      "tool": "read_pull_request_guide",
+      "arguments": {
+        "url": "https://github.com/Acme/App/pull/7"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":7,\"url\":\"https://github.com/Acme/App/pull/7\",\"guide\":{\"headSha\":\"1111111111111111111111111111111111111111\",\"generatedAt\":\"2026-01-01T00:00:00.000Z\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-sonnet-5-5\"},\"stops\":[{\"title\":\"Where to start\",\"summary\":\"Before and after.\",\"attention\":{\"kind\":\"risk\",\"note\":\"The call to make\"},\"excerpts\":[{\"path\":\"a.txt\",\"side\":\"new\",\"start\":1,\"end\":2,\"caption\":\"\"}],\"files\":[{\"path\":\"b.txt\"},{\"path\":\"c.txt\",\"note\":\"moved\"}],\"notes\":[],\"questions\":[]}]},\"run\":null,\"currentHeadSha\":\"1111111111111111111111111111111111111111\",\"stale\":false}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 7,
+          "url": "https://github.com/Acme/App/pull/7",
+          "guide": {
+            "headSha": "1111111111111111111111111111111111111111",
+            "generatedAt": "2026-01-01T00:00:00.000Z",
+            "modelSelection": {
+              "instanceId": "claudeAgent",
+              "model": "claude-sonnet-5-5"
+            },
+            "stops": [
+              {
+                "title": "Where to start",
+                "summary": "Before and after.",
+                "attention": {
+                  "kind": "risk",
+                  "note": "The call to make"
+                },
+                "excerpts": [
+                  {
+                    "path": "a.txt",
+                    "side": "new",
+                    "start": 1,
+                    "end": 2,
+                    "caption": ""
+                  }
+                ],
+                "files": [
+                  {
+                    "path": "b.txt"
+                  },
+                  {
+                    "path": "c.txt",
+                    "note": "moved"
+                  }
+                ],
+                "notes": [],
+                "questions": []
+              }
+            ]
+          },
+          "run": null,
+          "currentHeadSha": "1111111111111111111111111111111111111111",
+          "stale": false
+        },
+        "isError": false
+      },
+      "asked": [
+        {
+          "method": "get",
+          "reference": {
+            "projectId": "project:talia-mcp",
+            "host": "github.com",
+            "repository": "acme/app",
+            "number": 7
+          }
+        }
+      ]
+    }
+  ]
+}

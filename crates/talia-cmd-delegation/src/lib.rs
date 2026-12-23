@@ -11,7 +11,7 @@ use talia_kernel::{
     RemoteTasks, RunPreparations, Sessions, SettingsReader, ThreadShells, WorktreeLaunches,
 };
 use talia_model::{ClientCommand, Command};
-use talia_provider::AdapterCatalog;
+use talia_provider::{AdapterCatalog, BackgroundCompactions};
 
 mod complete;
 mod disposal;
@@ -28,12 +28,22 @@ mod remote;
 mod request;
 mod result;
 mod settle;
+mod share;
 mod stop;
 mod support;
 mod tools;
 mod wake;
 
 pub use questions::Questions;
+pub use result::ITEM_TYPES as REPLY_ITEM_TYPES;
+
+/// What a finished run said, its stop reason included (`subagentResultForRun`
+/// without earlier runs), for a workflow's agent step. `records` needs the
+/// run's `messages`, `turn_items` of [`REPLY_ITEM_TYPES`] and `provider_turns`.
+#[must_use]
+pub fn reply_of_run(records: &talia_model::ThreadRecords, run: &talia_model::Run) -> String {
+    result::result_of(records, run, &[]).text
+}
 
 /// What delegated tasks ask other crates for.
 #[derive(Clone)]
@@ -60,6 +70,8 @@ pub struct Services {
     /// Which repository a project has. Without it a task that goes to a linked
     /// environment has to name the project there.
     pub projects: Want<dyn ProjectFolders>,
+    /// Without it no finished child keeps its session for a follow-up.
+    pub compactions: Want<BackgroundCompactions>,
 }
 
 struct Shared {
@@ -169,6 +181,7 @@ impl Feature for CmdDelegation {
             linked: app.wants::<dyn LinkedEnvironments>(),
             remote_tasks: app.wants::<dyn RemoteTasks>(),
             projects: app.wants::<dyn ProjectFolders>(),
+            compactions: app.wants(),
         });
         for command in COMMANDS {
             app.command(command, Arc::new(delegation.clone()));

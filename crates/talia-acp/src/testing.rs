@@ -17,6 +17,7 @@ use talia_kernel::Env;
 use talia_kernel::testing::CountingUuids;
 use talia_model::*;
 use talia_prims::{ManualClock, SeededRandom};
+use talia_provider::failure::{FailureInput, provider_failure};
 use talia_provider::{
     AdapterError, AdapterEvent, AdapterEvents, ContinuationRequest, Continuations, EnsureThread,
     InterruptTurn, McpSessions, OpenAdapterSession, OpenSession, ProviderAdapter, RuntimePolicy,
@@ -28,8 +29,9 @@ use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::AcpError;
-use crate::flavor::{Flavor, Outliving, Rewrite, Start};
+use crate::flavor::{Flavor, Outliving, Rewrite, Start, SubagentReport, SubagentStatus};
 use crate::js::Object;
+use crate::model::{CallStatus, ToolCall};
 use crate::session::{AcpAdapter, Host, Instance};
 
 /// Fails a test that waits for something which does not come.
@@ -74,6 +76,7 @@ impl Heard {
 }
 
 struct Process {
+    env: std::collections::BTreeMap<std::ffi::OsString, std::ffi::OsString>,
     out: mpsc::UnboundedSender<Vec<u8>>,
     killed: CancellationToken,
     /// It has exited and something else holds its output.
@@ -253,6 +256,14 @@ impl Agent {
         self.log().processes[process].left.cancel();
     }
 
+    /// A variable the process was started with.
+    #[must_use]
+    pub fn environment(&self, process: usize, name: &str) -> Option<String> {
+        let log = self.log();
+        let value = log.processes[process].env.get(std::ffi::OsStr::new(name))?;
+        value.to_str().map(str::to_owned)
+    }
+
     /// How many processes were started.
     #[must_use]
     pub fn processes(&self) -> usize {
@@ -303,7 +314,7 @@ impl ProcessControl for Control {
 impl Spawner for Agent {
     fn spawn(
         &self,
-        _command: &Command,
+        command: &Command,
         _stderr: Option<Arc<dyn talia_claude_cli::handlers::StderrHandler>>,
     ) -> Result<Connection, talia_claude_cli::error::Error> {
         let (stdin, heard) = tokio::io::duplex(1 << 16);
@@ -315,6 +326,7 @@ impl Spawner for Agent {
         let process = {
             let mut log = self.log();
             log.processes.push(Process {
+                env: command.env.clone(),
                 out: out.clone(),
                 killed: killed.clone(),
                 left: left.clone(),
@@ -397,6 +409,9 @@ pub struct Plain {
     pub outliving: Vec<Outliving>,
     /// Native sessions that may not be reopened.
     pub refused: Vec<String>,
+    pub compacts_by_command: bool,
+    pub mcp_over_http: bool,
+    pub tool_exposure: Option<&'static str>,
     /// Called just before each prompt is sent.
     pub before_prompt: Option<Arc<dyn Fn() + Send + Sync>>,
 }
@@ -425,6 +440,32 @@ impl Flavor for Plain {
 
     fn follows_work_state(&self) -> bool {
         self.follows_work_state
+    }
+
+    fn compacts_by_command(&self) -> bool {
+        self.compacts_by_command
+    }
+
+    fn mcp_over_http(&self) -> bool {
+        self.mcp_over_http
+    }
+
+    fn retry_notice(&self, method: &str, params: &Value) -> Option<(String, ProviderFailure)> {
+        let (Some(session), Some(detail)) =
+            (params["sessionId"].as_str(), params["detail"].as_str())
+        else {
+            return None;
+        };
+        let failure = provider_failure(FailureInput {
+            message: Some(detail),
+            retryable: Some(true),
+            ..FailureInput::default()
+        });
+        (method == "_plain/retrying").then(|| (session.to_owned(), failure))
+    }
+
+    fn tool_exposure(&self) -> Option<&'static str> {
+        self.tool_exposure
     }
 
     fn capabilities(&self) -> ProviderCapabilities {
@@ -463,6 +504,24 @@ impl Flavor for Plain {
 
     async fn outliving_subagents(&self, _native: &str) -> Vec<Outliving> {
         self.outliving.clone()
+    }
+
+    /// A call whose input names a session of a subagent is that subagent.
+    fn subagent(&self, call: &ToolCall) -> Option<SubagentReport> {
+        let input = call.data.get("rawInput")?;
+        let session = input.get("subagentSession")?.as_str()?;
+        Some(SubagentReport {
+            task: call.id.clone(),
+            prompt: "Read".to_owned(),
+            title: None,
+            model: None,
+            status: match call.status {
+                Some(CallStatus::Completed) => SubagentStatus::Completed,
+                _ => SubagentStatus::Running,
+            },
+            session: Some(session.to_owned()),
+            result: None,
+        })
     }
 
     fn steers_with_prompt(&self, _initialized: &Value) -> bool {
@@ -516,7 +575,8 @@ pub fn open_input(mode: &str, native: Option<&str>) -> OpenSession {
 /// The adapter of `flavor` on the scripted agent.
 #[must_use]
 pub fn adapter(flavor: Arc<dyn Flavor>, agent: &Agent, clock: &ManualClock) -> Instance {
-    adapter_asking(flavor, agent, clock, Arc::new(Continuations::default()))
+    let continuations = Arc::new(Continuations::default());
+    adapter_asking(flavor, agent, clock, continuations, Arc::default())
 }
 
 /// The same, with a place where the turns it asks for are left.
@@ -525,6 +585,7 @@ fn adapter_asking(
     agent: &Agent,
     clock: &ManualClock,
     continuations: Arc<Continuations>,
+    mcp: Arc<McpSessions>,
 ) -> Instance {
     let host = Host {
         env: Env {
@@ -534,7 +595,7 @@ fn adapter_asking(
         random: Arc::new(SeededRandom::from_number(1)),
         spawner: Arc::new(agent.clone()),
         attachments_dir: "/nowhere".into(),
-        mcp: Arc::new(McpSessions::default()),
+        mcp,
         continuations,
     };
     Instance(AcpAdapter::new(read(json!("plain")), flavor, host))
@@ -588,10 +649,20 @@ impl Session {
         flavor: impl Flavor + 'static,
         input: OpenSession,
     ) -> Result<Self, AdapterError> {
+        Self::open_with(agent, flavor, input, Arc::default()).await
+    }
+
+    /// The same, where `mcp` says how a thread reaches the server's tools.
+    pub async fn open_with(
+        agent: &Agent,
+        flavor: impl Flavor + 'static,
+        input: OpenSession,
+        mcp: Arc<McpSessions>,
+    ) -> Result<Self, AdapterError> {
         let clock = ManualClock::default();
         let continuations = Arc::new(Continuations::default());
         let wakes = continuations.requests().expect("nobody has them yet");
-        let adapter = adapter_asking(Arc::new(flavor), agent, &clock, continuations);
+        let adapter = adapter_asking(Arc::new(flavor), agent, &clock, continuations, mcp);
         let opened: OpenAdapterSession =
             soon("the session", adapter.open_session(input.clone())).await?;
         let thread = match &input.initial_native_thread_id {

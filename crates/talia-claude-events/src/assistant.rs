@@ -69,6 +69,7 @@ impl ClaudeEvents {
             sender_thread_id: None,
             linked_sender: None,
             idle_compaction: None,
+            retry_of_run_id: None,
             workflow_script: None,
             id: message_id.clone(),
             thread_id: input.thread_id.clone(),

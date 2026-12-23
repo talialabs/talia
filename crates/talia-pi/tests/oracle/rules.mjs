@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import { crate, exposing, load } from "./upstream.mjs";
 
 const base = "packages/provider-pi/src/server/";
-exposing(`${base}adapter.ts`, ["piToolOutput", "piUiResponse", "piQuestion"]);
+exposing(`${base}adapter.ts`, ["piToolOutput", "piUiResponse", "piQuestion", "piAskUserSingleSelectQuestion"]);
 const injection = await load(`${base}mcpInjection.ts`);
 const models = await load(`${base}modelCapabilities.ts`);
 const commands = await load(`${base}commands.ts`);
@@ -107,6 +107,37 @@ const toolOutputs = [
   ["x", { content: [{ type: "text", text: "a" }], structuredContent: { big: "y".repeat(70_000) } }],
 ];
 
+// ask_user_question: the calls as a model writes them, and the dialog the
+// extension shows for one of their questions.
+const option = { label: "Docker", description: "Compose projects" };
+const other = { label: " Home\r\nAssistant ", description: "  " };
+const long = { label: "Long", description: "d", preview: `${"p".repeat(598)}\u{1f600}tail` };
+const lines = ["1. Docker — Compose projects", "2.  Home\nAssistant  —   "];
+const asked = (question, extra = {}) => ({ question, options: [option, other], ...extra });
+const dialog = (title, options = [...lines, "3. Type something."]) => ({ title, options });
+const askCases = [
+  [{ questions: [asked("Which?")] }, dialog("Which?")],
+  [{ questions: [asked("Which?", { header: "Area" })] }, dialog("[Area] Which?")],
+  [{ questions: [asked("Which?", { header: "" })] }, dialog("Which?")],
+  [{ questions: [asked("Which?", { header: "  " })] }, dialog("[  ] Which?")],
+  [{ questions: [asked("Which?", { header: "Area" })] }, dialog("Which?")],
+  [{ questions: JSON.stringify([asked("Which?")]) }, dialog("Which?")],
+  [{ questions: [JSON.stringify({ question: "Which?", options: JSON.stringify([option, JSON.stringify(other)]) })] }, dialog("Which?")],
+  [{ questions: "not json" }, dialog("Which?")],
+  [{ questions: [asked("Which?", { multiSelect: true })] }, dialog("Which?")],
+  [{ questions: [asked("Which?", { multiSelect: "true" })] }, dialog("Which?")],
+  [{ questions: [asked("   ")] }, dialog("   ")],
+  [{ questions: [asked(" Which?\r\nReally? ")] }, dialog(" Which?\nReally? ")],
+  [{ questions: [asked("Which?")] }, dialog("Which?", lines)],
+  [{ questions: [asked("Which?")] }, dialog("Which?", ["3. Type something."])],
+  [{ questions: [asked("Which?")] }, dialog("Which?", [lines[1], lines[0], "3. Type something."])],
+  [{ questions: [asked("Which?")] }, dialog("Which? more")],
+  [{ questions: [{ question: "Which?", options: [option, long] }] }, dialog(`Which?\n\n--- 2. Long preview ---\n${long.preview.slice(0, 600)}`, [lines[0], "2. Long — d", "3. Type something."])],
+  [{ questions: [{ question: "Which?", options: [{ description: "x" }, "bare"] }] }, dialog("Which?", ["1. undefined — x", "2. undefined — undefined", "3. Type something."])],
+  [{ questions: [asked("Other?"), asked("Which?")] }, dialog("Which?")],
+  [{ other: true }, dialog("Which?")],
+];
+
 const launchOut = launches.map((input) => ({
   input,
   out: injection.buildPiRpcLaunch({
@@ -141,6 +172,11 @@ const out = {
   ),
   commands: commandInputs.map((input) => ({ input, out: commands.parsePiDiscoveredCommands(input) })),
   compact: compactInputs.map((input) => ({ input, out: commands.parsePiCompactCommand(input) })),
+  askUser: askCases.map(([args, event]) => ({
+    args,
+    event,
+    out: adapter.piAskUserSingleSelectQuestion("ui-1", event.title, event, new Map([["call", args]])) ?? null,
+  })),
   toolOutputs: toolOutputs.map(([tool, result]) => ({
     tool,
     result: result ?? null,

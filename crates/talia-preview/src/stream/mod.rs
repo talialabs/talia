@@ -3,7 +3,10 @@
 //! drive it is decided here: a socket needs a session that may read, and its
 //! input is taken only from a session that may operate the preview.
 
+mod files;
 pub mod window;
+
+pub(crate) use files::{download, upload};
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
@@ -163,7 +166,7 @@ pub(crate) async fn serve(services: &Services, request: Request) -> Response {
         can_operate: session.has_scope("preview:operate") && value("interactive") != Some("false"),
         paused: value("paused") == Some("true"),
     };
-    let connection = services.auth.connected(&session).await;
+    let connection = services.auth.watched(&session).await;
     let upgrade = match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
         Ok(upgrade) => upgrade.max_message_size(1 << 20),
         Err(refusal) => return refusal.into_response(),

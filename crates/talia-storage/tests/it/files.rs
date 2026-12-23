@@ -47,3 +47,54 @@ async fn a_folder_that_leads_elsewhere_is_left_alone() -> Result<()> {
     assert_eq!(outcomes["browser-artifacts"], "kept: No expired files");
     server.sh("test -e pictures/old.png")
 }
+
+#[tokio::test]
+async fn a_dry_run_says_what_would_go_and_deletes_nothing() -> Result<()> {
+    let old = rules(json!({ "logsAfterDays": 3, "worktreeAfterDays": 7 }));
+    let server = Server::with(old, true).await?;
+    server.thread("old", 9, json!({})).await?;
+    server.sh("mkdir $STATE/logs; echo x > $STATE/logs/server.log.1; \
+         touch -d '5 days ago' $STATE/logs/server.log.1")?;
+    let outcomes = server.outcomes().await?;
+    assert_eq!(outcomes["logs"], "kept: Would remove 1 rotated log");
+    assert_eq!(
+        outcomes["old"],
+        "kept: Would be removed: inactive for 9 days"
+    );
+    assert!(server.is_there("old"));
+    server.sh("test -e $STATE/logs/server.log.1")
+}
+
+/// The folder of a thread without a project. Upstream deletes the file under
+/// this setting; here nothing says that it goes, would go or counts.
+#[tokio::test]
+async fn a_file_in_a_folder_without_a_project_is_never_counted() -> Result<()> {
+    for dry_run in [true, false] {
+        let settings = rules(json!({
+            "worktreeAfterDays": 7, "worktreeOnDelete": true, "worktreeKeepWhen": "tracked-changes",
+        }));
+        let server = Server::with(settings, dry_run).await?;
+        for id in ["old", "gone"] {
+            server.sh(&format!(
+                "mkdir -p $BASE/scratch/{id}; echo x > $BASE/scratch/{id}/notes.md"
+            ))?;
+            let own =
+                json!({ "worktreePath": server.base.join("scratch").join(id), "branch": null });
+            server.thread(id, 9, own).await?;
+        }
+        server.delete("gone").await?;
+        let report = server.run().await?;
+        assert_eq!(
+            report["counts"],
+            json!({ "removed": 0, "kept": 2, "failed": 0 })
+        );
+        assert_eq!(report["bytesFreed"], 0);
+        for entry in report["entries"].as_array().expect("entries") {
+            assert_eq!(entry["outcome"], "kept");
+            assert_eq!(entry["reason"], "Has local files (notes.md)");
+            assert_eq!(entry["bytes"], json!(null));
+        }
+        server.sh("cd $BASE/scratch; test -e old/notes.md; test -e gone/notes.md")?;
+    }
+    Ok(())
+}

@@ -1,0 +1,813 @@
+{
+ "name": "repositories_with_large_patches",
+ "setup": [
+  "printf 'one\\ntwo\\nthree\\n' > a.txt",
+  "mkdir dir && printf 'b\\n' > dir/b.txt",
+  "printf 'old name\\nwith some lines\\nto find it again\\n' > old.txt",
+  "printf '*.log\\nignored/\\n' > .gitignore",
+  "git add -A && git commit -qm base",
+  "git init -q ../one && printf 'one\\n' > ../one/file.txt && git -C ../one add -A && git -C ../one commit -qm first",
+  "git init -q ../two && printf 'one\\n' > ../two/file.txt && git -C ../two add -A && git -C ../two commit -qm first"
+ ],
+ "reaches": {
+  "folders": [
+   {
+    "name": "one",
+    "path": "one"
+   },
+   {
+    "name": "two",
+    "path": "two"
+   }
+  ]
+ },
+ "steps": [
+  {
+   "start": 1
+  },
+  {
+   "sh": [
+    "yes 'a line of the thread' | head -200000 > large.txt",
+    "yes 'a line of one of them' | head -300000 > ../one/large.txt",
+    "yes 'and of the other one' | head -300000 > ../two/large.txt && printf 'x\\n' > ../two/z.txt"
+   ]
+  },
+  {
+   "end": 1
+  },
+  {
+   "capture": 1
+  },
+  {
+   "diffs": [
+    {
+     "toTurnCount": 1
+    }
+   ]
+  }
+ ],
+ "answers": [
+  {
+   "start": 1,
+   "input": {
+    "scope": {
+     "id": "checkpoint-scope:thread:thread%3At:name:root",
+     "threadId": "thread:t",
+     "runId": "run:1",
+     "nodeId": "node:1",
+     "parentScopeId": null,
+     "providerThreadId": "provider-thread:p",
+     "kind": "root_run",
+     "ordinalWithinParent": 0,
+     "advancesAppRunCount": true,
+     "cwd": "$ROOT/repo",
+     "createdAt": "1970-01-01T00:00:02.000Z"
+    },
+    "ordinalWithinScope": 0
+   },
+   "error": null,
+   "files": "== head\nrefs/heads/main\nfc9b1540184d8c6c51342fc097c16b17044b3991\n== refs\nrefs/heads/main fc9b1540184d8c6c51342fc097c16b17044b3991\nrefs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/0 433106994fdb64b4e9df192dfc2f57f04ec20da7\n== commit refs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/0\ntree b2c3eb06f416f0ad263445ab9f2230b277130212\nparent fc9b1540184d8c6c51342fc097c16b17044b3991\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/0\n\nT3-Head-Moved-At: 1700000000 1\n100644 blob 7baf3a82b6efc6b97a0d6219e878045a8a51d98b\t.gitignore\n100644 blob 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402\ta.txt\n100644 blob 61780798228d17af2d34fce4cfbdf35556832472\tdir/b.txt\n100644 blob 5224490d7004251ff0ba4283f16f637e7eed1705\told.txt\n== status\n== index\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\nH 100644 5224490d7004251ff0ba4283f16f637e7eed1705 0\told.txt\n== files\n32b19f3f92910718  ./.gitignore\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\n6b62bbf8d575589c  ./old.txt\n== leftovers\n== fsck\n",
+   "repositories": {
+    "$ROOT/one": "\n== head\nrefs/heads/main\nd5f9d8e019dd4353014baf88e71383746006f128\n== refs\nrefs/heads/main d5f9d8e019dd4353014baf88e71383746006f128\n== status\n== index\nH 100644 5626abf0f72e58d7a153368ba57db4c673c0e171 0\tfile.txt\n== files\n2c8b08da5ce60398  ./file.txt\n== leftovers\n== fsck\n",
+    "$ROOT/two": "\n== head\nrefs/heads/main\nd5f9d8e019dd4353014baf88e71383746006f128\n== refs\nrefs/heads/main d5f9d8e019dd4353014baf88e71383746006f128\n== status\n== index\nH 100644 5626abf0f72e58d7a153368ba57db4c673c0e171 0\tfile.txt\n== files\n2c8b08da5ce60398  ./file.txt\n== leftovers\n== fsck\n"
+   }
+  },
+  {
+   "capture": 1,
+   "now": "1970-01-01T00:00:04.000Z",
+   "scopeId": "checkpoint-scope:thread:thread%3At:name:root",
+   "records": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:t",
+     "projectId": "project:p",
+     "title": "Thread thread:t",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:p",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:t"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:01.000Z",
+     "updatedAt": "1970-01-01T00:00:03.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:t",
+      "ordinal": 1,
+      "providerInstanceId": "codex",
+      "modelSelection": {
+       "instanceId": "codex",
+       "model": "gpt-5.4"
+      },
+      "providerThreadId": "provider-thread:p",
+      "userMessageId": "message:run:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": "attempt:1",
+      "status": "completed",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:02.000Z",
+      "startedAt": "1970-01-01T00:00:02.000Z",
+      "completedAt": "1970-01-01T00:00:03.000Z",
+      "checkpointId": null,
+      "contextHandoffId": null,
+      "delegatedCompletion": {
+       "disposition": "open",
+       "nextGeneration": 1,
+       "delivery": null
+      }
+     }
+    ],
+    "nodes": [
+     {
+      "id": "node:1",
+      "threadId": "thread:t",
+      "runId": "run:1",
+      "parentNodeId": null,
+      "rootNodeId": "node:1",
+      "kind": "root_turn",
+      "status": "completed",
+      "countsForRun": true,
+      "providerThreadId": "provider-thread:p",
+      "providerTurnId": "turn:p",
+      "nativeItemRef": null,
+      "runtimeRequestId": null,
+      "checkpointScopeId": "checkpoint-scope:thread:thread%3At:name:root",
+      "startedAt": "1970-01-01T00:00:02.000Z",
+      "completedAt": "1970-01-01T00:00:03.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:p",
+      "driver": "codex",
+      "providerInstanceId": "codex",
+      "providerSessionId": null,
+      "appThreadId": "thread:t",
+      "ownerNodeId": null,
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "contextUsage": null,
+      "nativeMetadata": null,
+      "goal": null,
+      "createdAt": "1970-01-01T00:00:01.000Z",
+      "updatedAt": "1970-01-01T00:00:01.000Z"
+     }
+    ],
+    "checkpointScopes": [
+     {
+      "id": "checkpoint-scope:thread:thread%3At:name:root",
+      "threadId": "thread:t",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "parentScopeId": null,
+      "providerThreadId": "provider-thread:p",
+      "kind": "root_run",
+      "ordinalWithinParent": 0,
+      "advancesAppRunCount": true,
+      "cwd": "$ROOT/repo",
+      "createdAt": "1970-01-01T00:00:02.000Z"
+     }
+    ]
+   },
+   "error": null,
+   "committed": {
+    "commandId": "command:effect:checkpoint.capture:run:1",
+    "threadId": "thread:t",
+    "commandType": "checkpoint.capture",
+    "acceptedAt": "1970-01-01T00:00:04.000Z",
+    "effects": [],
+    "events": [
+     {
+      "type": "checkpoint-scope.created",
+      "threadId": "thread:t",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "providerInstanceId": "codex",
+      "occurredAt": "1970-01-01T00:00:04.000Z",
+      "payload": {
+       "id": "checkpoint-scope:thread:thread%3At:name:repository%3A$ONCE%2Fone",
+       "threadId": "thread:t",
+       "runId": "run:1",
+       "nodeId": "node:1",
+       "parentScopeId": "checkpoint-scope:thread:thread%3At:name:root",
+       "providerThreadId": "provider-thread:p",
+       "kind": "manual",
+       "ordinalWithinParent": 1,
+       "advancesAppRunCount": false,
+       "cwd": "$ROOT/one",
+       "label": "one",
+       "repositoryPath": "$ROOT/one",
+       "createdAt": "1970-01-01T00:00:02.000Z"
+      }
+     },
+     {
+      "type": "checkpoint.captured",
+      "threadId": "thread:t",
+      "nodeId": "node:1",
+      "driver": "codex",
+      "providerInstanceId": "codex",
+      "occurredAt": "1970-01-01T00:00:04.000Z",
+      "payload": {
+       "id": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Arepository%253A$TWICE%252Fone:name:0",
+       "threadId": "thread:t",
+       "scopeId": "checkpoint-scope:thread:thread%3At:name:repository%3A$ONCE%2Fone",
+       "runId": null,
+       "nodeId": "node:1",
+       "parentCheckpointId": null,
+       "ordinalWithinScope": 0,
+       "appRunOrdinal": null,
+       "ref": "refs/t3/orchestration-v2/checkpoints/$KEY(one)/ordinal/0",
+       "status": "ready",
+       "files": [],
+       "capturedAt": "1970-01-01T00:00:02.000Z"
+      }
+     },
+     {
+      "type": "checkpoint.captured",
+      "threadId": "thread:t",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "driver": "codex",
+      "providerInstanceId": "codex",
+      "occurredAt": "1970-01-01T00:00:04.000Z",
+      "payload": {
+       "id": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Arepository%253A$TWICE%252Fone:name:1",
+       "threadId": "thread:t",
+       "scopeId": "checkpoint-scope:thread:thread%3At:name:repository%3A$ONCE%2Fone",
+       "runId": "run:1",
+       "nodeId": "node:1",
+       "parentCheckpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Arepository%253A$TWICE%252Fone:name:0",
+       "ordinalWithinScope": 1,
+       "appRunOrdinal": null,
+       "ref": "refs/t3/orchestration-v2/checkpoints/$KEY(one)/ordinal/1",
+       "status": "ready",
+       "files": [
+        {
+         "path": "large.txt",
+         "kind": "modified",
+         "additions": 300000,
+         "deletions": 0
+        }
+       ],
+       "capturedAt": "1970-01-01T00:00:04.000Z"
+      }
+     },
+     {
+      "type": "checkpoint-scope.created",
+      "threadId": "thread:t",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "providerInstanceId": "codex",
+      "occurredAt": "1970-01-01T00:00:04.000Z",
+      "payload": {
+       "id": "checkpoint-scope:thread:thread%3At:name:repository%3A$ONCE%2Ftwo",
+       "threadId": "thread:t",
+       "runId": "run:1",
+       "nodeId": "node:1",
+       "parentScopeId": "checkpoint-scope:thread:thread%3At:name:root",
+       "providerThreadId": "provider-thread:p",
+       "kind": "manual",
+       "ordinalWithinParent": 1,
+       "advancesAppRunCount": false,
+       "cwd": "$ROOT/two",
+       "label": "two",
+       "repositoryPath": "$ROOT/two",
+       "createdAt": "1970-01-01T00:00:02.000Z"
+      }
+     },
+     {
+      "type": "checkpoint.captured",
+      "threadId": "thread:t",
+      "nodeId": "node:1",
+      "driver": "codex",
+      "providerInstanceId": "codex",
+      "occurredAt": "1970-01-01T00:00:04.000Z",
+      "payload": {
+       "id": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Arepository%253A$TWICE%252Ftwo:name:0",
+       "threadId": "thread:t",
+       "scopeId": "checkpoint-scope:thread:thread%3At:name:repository%3A$ONCE%2Ftwo",
+       "runId": null,
+       "nodeId": "node:1",
+       "parentCheckpointId": null,
+       "ordinalWithinScope": 0,
+       "appRunOrdinal": null,
+       "ref": "refs/t3/orchestration-v2/checkpoints/$KEY(two)/ordinal/0",
+       "status": "ready",
+       "files": [],
+       "capturedAt": "1970-01-01T00:00:02.000Z"
+      }
+     },
+     {
+      "type": "checkpoint.captured",
+      "threadId": "thread:t",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "driver": "codex",
+      "providerInstanceId": "codex",
+      "occurredAt": "1970-01-01T00:00:04.000Z",
+      "payload": {
+       "id": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Arepository%253A$TWICE%252Ftwo:name:1",
+       "threadId": "thread:t",
+       "scopeId": "checkpoint-scope:thread:thread%3At:name:repository%3A$ONCE%2Ftwo",
+       "runId": "run:1",
+       "nodeId": "node:1",
+       "parentCheckpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Arepository%253A$TWICE%252Ftwo:name:0",
+       "ordinalWithinScope": 1,
+       "appRunOrdinal": null,
+       "ref": "refs/t3/orchestration-v2/checkpoints/$KEY(two)/ordinal/1",
+       "status": "ready",
+       "files": [
+        {
+         "path": "large.txt",
+         "kind": "modified",
+         "additions": 300000,
+         "deletions": 0
+        },
+        {
+         "path": "z.txt",
+         "kind": "modified",
+         "additions": 1,
+         "deletions": 0
+        }
+       ],
+       "capturedAt": "1970-01-01T00:00:04.000Z"
+      }
+     },
+     {
+      "type": "checkpoint.captured",
+      "threadId": "thread:t",
+      "nodeId": "node:1",
+      "driver": "codex",
+      "providerInstanceId": "codex",
+      "occurredAt": "1970-01-01T00:00:04.000Z",
+      "payload": {
+       "id": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:0",
+       "threadId": "thread:t",
+       "scopeId": "checkpoint-scope:thread:thread%3At:name:root",
+       "runId": null,
+       "nodeId": "node:1",
+       "parentCheckpointId": null,
+       "ordinalWithinScope": 0,
+       "appRunOrdinal": null,
+       "ref": "refs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/0",
+       "status": "ready",
+       "files": [],
+       "capturedAt": "1970-01-01T00:00:02.000Z"
+      }
+     },
+     {
+      "type": "checkpoint.captured",
+      "threadId": "thread:t",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "driver": "codex",
+      "providerInstanceId": "codex",
+      "occurredAt": "1970-01-01T00:00:04.000Z",
+      "payload": {
+       "id": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:1",
+       "threadId": "thread:t",
+       "scopeId": "checkpoint-scope:thread:thread%3At:name:root",
+       "runId": "run:1",
+       "nodeId": "node:1",
+       "parentCheckpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:0",
+       "ordinalWithinScope": 1,
+       "appRunOrdinal": 1,
+       "ref": "refs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/1",
+       "status": "ready",
+       "files": [
+        {
+         "path": "large.txt",
+         "kind": "modified",
+         "additions": 200000,
+         "deletions": 0
+        }
+       ],
+       "capturedAt": "1970-01-01T00:00:04.000Z"
+      }
+     },
+     {
+      "type": "turn-item.updated",
+      "threadId": "thread:t",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "driver": "codex",
+      "providerInstanceId": "codex",
+      "occurredAt": "1970-01-01T00:00:04.000Z",
+      "payload": {
+       "id": "turn-item:provider:codex:native-item:checkpoint%3Acheckpoint%3Ascope%3Acheckpoint-scope%253Athread%253Athread%25253At%253Aname%253Aroot%3Aname%3A1",
+       "threadId": "thread:t",
+       "runId": "run:1",
+       "nodeId": "node:1",
+       "providerThreadId": "provider-thread:p",
+       "providerTurnId": "turn:p",
+       "nativeItemRef": null,
+       "parentItemId": null,
+       "ordinal": 199,
+       "status": "completed",
+       "title": null,
+       "startedAt": "1970-01-01T00:00:04.000Z",
+       "completedAt": "1970-01-01T00:00:04.000Z",
+       "updatedAt": "1970-01-01T00:00:04.000Z",
+       "type": "checkpoint",
+       "checkpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:1",
+       "scopeId": "checkpoint-scope:thread:thread%3At:name:root",
+       "files": [
+        {
+         "path": "large.txt",
+         "kind": "modified",
+         "additions": 200000,
+         "deletions": 0
+        }
+       ]
+      }
+     },
+     {
+      "type": "run.updated",
+      "threadId": "thread:t",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "providerInstanceId": "codex",
+      "occurredAt": "1970-01-01T00:00:04.000Z",
+      "payload": {
+       "id": "run:1",
+       "threadId": "thread:t",
+       "ordinal": 1,
+       "providerInstanceId": "codex",
+       "modelSelection": {
+        "instanceId": "codex",
+        "model": "gpt-5.4"
+       },
+       "providerThreadId": "provider-thread:p",
+       "userMessageId": "message:run:1",
+       "rootNodeId": "node:1",
+       "activeAttemptId": "attempt:1",
+       "status": "completed",
+       "queuePosition": null,
+       "requestedAt": "1970-01-01T00:00:02.000Z",
+       "startedAt": "1970-01-01T00:00:02.000Z",
+       "completedAt": "1970-01-01T00:00:03.000Z",
+       "checkpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:1",
+       "contextHandoffId": null
+      }
+     }
+    ]
+   },
+   "files": "== head\nrefs/heads/main\nfc9b1540184d8c6c51342fc097c16b17044b3991\n== refs\nrefs/heads/main fc9b1540184d8c6c51342fc097c16b17044b3991\nrefs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/0 433106994fdb64b4e9df192dfc2f57f04ec20da7\nrefs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/1 6ac0b0adc3ba670ac0189d4a41a0d31a7c4408d4\n== commit refs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/0\ntree b2c3eb06f416f0ad263445ab9f2230b277130212\nparent fc9b1540184d8c6c51342fc097c16b17044b3991\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/0\n\nT3-Head-Moved-At: 1700000000 1\n100644 blob 7baf3a82b6efc6b97a0d6219e878045a8a51d98b\t.gitignore\n100644 blob 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402\ta.txt\n100644 blob 61780798228d17af2d34fce4cfbdf35556832472\tdir/b.txt\n100644 blob 5224490d7004251ff0ba4283f16f637e7eed1705\told.txt\n== commit refs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/1\ntree 2dbe3ea90a86eaea1fa02535a4dd1d6c298b20c5\nparent fc9b1540184d8c6c51342fc097c16b17044b3991\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/1\n\nT3-Head-Moved-At: 1700000000 1\n100644 blob 7baf3a82b6efc6b97a0d6219e878045a8a51d98b\t.gitignore\n100644 blob 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402\ta.txt\n100644 blob 61780798228d17af2d34fce4cfbdf35556832472\tdir/b.txt\n100644 blob 9dc657f3af1616500a1312b83bdb1f1be5ace52b\tlarge.txt\n100644 blob 5224490d7004251ff0ba4283f16f637e7eed1705\told.txt\n== status\n? large.txt\n== index\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\nH 100644 5224490d7004251ff0ba4283f16f637e7eed1705 0\told.txt\n== files\n32b19f3f92910718  ./.gitignore\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\nff558dd2cb89e597  ./large.txt\n6b62bbf8d575589c  ./old.txt\n== leftovers\n== fsck\n",
+   "repositories": {
+    "$ROOT/one": "\n== head\nrefs/heads/main\nd5f9d8e019dd4353014baf88e71383746006f128\n== refs\nrefs/heads/main d5f9d8e019dd4353014baf88e71383746006f128\nrefs/t3/orchestration-v2/checkpoints/$KEY(one)/ordinal/0 <refs/t3/orchestration-v2/checkpoints/$KEY(one)/ordinal/0>\nrefs/t3/orchestration-v2/checkpoints/$KEY(one)/ordinal/1 <refs/t3/orchestration-v2/checkpoints/$KEY(one)/ordinal/1>\n== commit refs/t3/orchestration-v2/checkpoints/$KEY(one)/ordinal/0\ntree 24aa3f9468291cd285dee244a2088d7e87bb08bd\nparent d5f9d8e019dd4353014baf88e71383746006f128\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 2 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/$KEY(one)/ordinal/0\n100644 blob 5626abf0f72e58d7a153368ba57db4c673c0e171\tfile.txt\n== commit refs/t3/orchestration-v2/checkpoints/$KEY(one)/ordinal/1\ntree 507b14ef0623ab19427efc3e0ee0b9060d6cade3\nparent d5f9d8e019dd4353014baf88e71383746006f128\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/$KEY(one)/ordinal/1\n\nT3-Head-Moved-At: 1700000000 1\n100644 blob 5626abf0f72e58d7a153368ba57db4c673c0e171\tfile.txt\n100644 blob 8bfaa3aaeeb2094c9947681ab3de1215a99aa32d\tlarge.txt\n== status\n? large.txt\n== index\nH 100644 5626abf0f72e58d7a153368ba57db4c673c0e171 0\tfile.txt\n== files\n2c8b08da5ce60398  ./file.txt\n6232f3aca9dc2ad3  ./large.txt\n== leftovers\n== fsck\n",
+    "$ROOT/two": "\n== head\nrefs/heads/main\nd5f9d8e019dd4353014baf88e71383746006f128\n== refs\nrefs/heads/main d5f9d8e019dd4353014baf88e71383746006f128\nrefs/t3/orchestration-v2/checkpoints/$KEY(two)/ordinal/0 <refs/t3/orchestration-v2/checkpoints/$KEY(two)/ordinal/0>\nrefs/t3/orchestration-v2/checkpoints/$KEY(two)/ordinal/1 <refs/t3/orchestration-v2/checkpoints/$KEY(two)/ordinal/1>\n== commit refs/t3/orchestration-v2/checkpoints/$KEY(two)/ordinal/0\ntree 24aa3f9468291cd285dee244a2088d7e87bb08bd\nparent d5f9d8e019dd4353014baf88e71383746006f128\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 2 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/$KEY(two)/ordinal/0\n100644 blob 5626abf0f72e58d7a153368ba57db4c673c0e171\tfile.txt\n== commit refs/t3/orchestration-v2/checkpoints/$KEY(two)/ordinal/1\ntree 9a4e891efac24606b1a231535e2c67f3a4fc22c0\nparent d5f9d8e019dd4353014baf88e71383746006f128\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/$KEY(two)/ordinal/1\n\nT3-Head-Moved-At: 1700000000 1\n100644 blob 5626abf0f72e58d7a153368ba57db4c673c0e171\tfile.txt\n100644 blob 688266933e1bc78e884c747fdbd178dc29f15600\tlarge.txt\n100644 blob 587be6b4c3f93f93c489c0111bba5596147a26cb\tz.txt\n== status\n? large.txt\n? z.txt\n== index\nH 100644 5626abf0f72e58d7a153368ba57db4c673c0e171 0\tfile.txt\n== files\n2c8b08da5ce60398  ./file.txt\n9f3766c306bf744e  ./large.txt\n73cb3858a687a849  ./z.txt\n== leftovers\n== fsck\n"
+   }
+  },
+  {
+   "diffs": [
+    {
+     "input": {
+      "threadId": "thread:t",
+      "toTurnCount": 1
+     },
+     "success": {
+      "threadId": "thread:t",
+      "fromTurnCount": 0,
+      "toTurnCount": 1,
+      "diff": {
+       "bytes": 4400130,
+       "end": "e of the thread\n+a line of the thread\n+a line of the thread\n",
+       "sha256": "cb36037c80fceb77e65de73993fcda50d02dc67aeec18f017d7ade5ed2618e92"
+      },
+      "repositories": [
+       {
+        "name": "one",
+        "repositoryPath": "$ROOT/one",
+        "relativePath": "../one",
+        "diff": {
+         "bytes": 5599870,
+         "end": "of one of them\n+a line of one of them\n+a line o\n\n[truncated]",
+         "sha256": "a114d3902be606a66234dc691190464442abed43f324376c4dc3977d5f41df75"
+        }
+       },
+       {
+        "name": "two",
+        "repositoryPath": "$ROOT/two",
+        "relativePath": "../two",
+        "diff": "\n\n[truncated]"
+       }
+      ]
+     }
+    }
+   ],
+   "records": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:t",
+     "projectId": "project:p",
+     "title": "Thread thread:t",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:p",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:t"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:01.000Z",
+     "updatedAt": "1970-01-01T00:00:04.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:t",
+      "ordinal": 1,
+      "providerInstanceId": "codex",
+      "modelSelection": {
+       "instanceId": "codex",
+       "model": "gpt-5.4"
+      },
+      "providerThreadId": "provider-thread:p",
+      "userMessageId": "message:run:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": "attempt:1",
+      "status": "completed",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:02.000Z",
+      "startedAt": "1970-01-01T00:00:02.000Z",
+      "completedAt": "1970-01-01T00:00:03.000Z",
+      "checkpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:1",
+      "contextHandoffId": null,
+      "delegatedCompletion": {
+       "disposition": "open",
+       "nextGeneration": 1,
+       "delivery": null
+      }
+     }
+    ],
+    "nodes": [
+     {
+      "id": "node:1",
+      "threadId": "thread:t",
+      "runId": "run:1",
+      "parentNodeId": null,
+      "rootNodeId": "node:1",
+      "kind": "root_turn",
+      "status": "completed",
+      "countsForRun": true,
+      "providerThreadId": "provider-thread:p",
+      "providerTurnId": "turn:p",
+      "nativeItemRef": null,
+      "runtimeRequestId": null,
+      "checkpointScopeId": "checkpoint-scope:thread:thread%3At:name:root",
+      "startedAt": "1970-01-01T00:00:02.000Z",
+      "completedAt": "1970-01-01T00:00:03.000Z"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:p",
+      "driver": "codex",
+      "providerInstanceId": "codex",
+      "providerSessionId": null,
+      "appThreadId": "thread:t",
+      "ownerNodeId": null,
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "contextUsage": null,
+      "nativeMetadata": null,
+      "goal": null,
+      "createdAt": "1970-01-01T00:00:01.000Z",
+      "updatedAt": "1970-01-01T00:00:01.000Z"
+     }
+    ],
+    "turnItems": [
+     {
+      "id": "turn-item:provider:codex:native-item:checkpoint%3Acheckpoint%3Ascope%3Acheckpoint-scope%253Athread%253Athread%25253At%253Aname%253Aroot%3Aname%3A1",
+      "threadId": "thread:t",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "providerThreadId": "provider-thread:p",
+      "providerTurnId": "turn:p",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000001,
+      "status": "completed",
+      "title": null,
+      "startedAt": "1970-01-01T00:00:04.000Z",
+      "completedAt": "1970-01-01T00:00:04.000Z",
+      "updatedAt": "1970-01-01T00:00:04.000Z",
+      "type": "checkpoint",
+      "checkpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:1",
+      "scopeId": "checkpoint-scope:thread:thread%3At:name:root",
+      "files": [
+       {
+        "path": "large.txt",
+        "kind": "modified",
+        "additions": 200000,
+        "deletions": 0
+       }
+      ]
+     }
+    ],
+    "checkpointScopes": [
+     {
+      "id": "checkpoint-scope:thread:thread%3At:name:root",
+      "threadId": "thread:t",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "parentScopeId": null,
+      "providerThreadId": "provider-thread:p",
+      "kind": "root_run",
+      "ordinalWithinParent": 0,
+      "advancesAppRunCount": true,
+      "cwd": "$ROOT/repo",
+      "createdAt": "1970-01-01T00:00:02.000Z"
+     },
+     {
+      "id": "checkpoint-scope:thread:thread%3At:name:repository%3A$ONCE%2Fone",
+      "threadId": "thread:t",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "parentScopeId": "checkpoint-scope:thread:thread%3At:name:root",
+      "providerThreadId": "provider-thread:p",
+      "kind": "manual",
+      "ordinalWithinParent": 1,
+      "advancesAppRunCount": false,
+      "cwd": "$ROOT/one",
+      "label": "one",
+      "repositoryPath": "$ROOT/one",
+      "createdAt": "1970-01-01T00:00:02.000Z"
+     },
+     {
+      "id": "checkpoint-scope:thread:thread%3At:name:repository%3A$ONCE%2Ftwo",
+      "threadId": "thread:t",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "parentScopeId": "checkpoint-scope:thread:thread%3At:name:root",
+      "providerThreadId": "provider-thread:p",
+      "kind": "manual",
+      "ordinalWithinParent": 1,
+      "advancesAppRunCount": false,
+      "cwd": "$ROOT/two",
+      "label": "two",
+      "repositoryPath": "$ROOT/two",
+      "createdAt": "1970-01-01T00:00:02.000Z"
+     }
+    ],
+    "checkpoints": [
+     {
+      "id": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Arepository%253A$TWICE%252Fone:name:0",
+      "threadId": "thread:t",
+      "scopeId": "checkpoint-scope:thread:thread%3At:name:repository%3A$ONCE%2Fone",
+      "runId": null,
+      "nodeId": "node:1",
+      "parentCheckpointId": null,
+      "ordinalWithinScope": 0,
+      "appRunOrdinal": null,
+      "ref": "refs/t3/orchestration-v2/checkpoints/$KEY(one)/ordinal/0",
+      "status": "ready",
+      "files": [],
+      "capturedAt": "1970-01-01T00:00:02.000Z"
+     },
+     {
+      "id": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Arepository%253A$TWICE%252Fone:name:1",
+      "threadId": "thread:t",
+      "scopeId": "checkpoint-scope:thread:thread%3At:name:repository%3A$ONCE%2Fone",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "parentCheckpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Arepository%253A$TWICE%252Fone:name:0",
+      "ordinalWithinScope": 1,
+      "appRunOrdinal": null,
+      "ref": "refs/t3/orchestration-v2/checkpoints/$KEY(one)/ordinal/1",
+      "status": "ready",
+      "files": [
+       {
+        "path": "large.txt",
+        "kind": "modified",
+        "additions": 300000,
+        "deletions": 0
+       }
+      ],
+      "capturedAt": "1970-01-01T00:00:04.000Z"
+     },
+     {
+      "id": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Arepository%253A$TWICE%252Ftwo:name:0",
+      "threadId": "thread:t",
+      "scopeId": "checkpoint-scope:thread:thread%3At:name:repository%3A$ONCE%2Ftwo",
+      "runId": null,
+      "nodeId": "node:1",
+      "parentCheckpointId": null,
+      "ordinalWithinScope": 0,
+      "appRunOrdinal": null,
+      "ref": "refs/t3/orchestration-v2/checkpoints/$KEY(two)/ordinal/0",
+      "status": "ready",
+      "files": [],
+      "capturedAt": "1970-01-01T00:00:02.000Z"
+     },
+     {
+      "id": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Arepository%253A$TWICE%252Ftwo:name:1",
+      "threadId": "thread:t",
+      "scopeId": "checkpoint-scope:thread:thread%3At:name:repository%3A$ONCE%2Ftwo",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "parentCheckpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Arepository%253A$TWICE%252Ftwo:name:0",
+      "ordinalWithinScope": 1,
+      "appRunOrdinal": null,
+      "ref": "refs/t3/orchestration-v2/checkpoints/$KEY(two)/ordinal/1",
+      "status": "ready",
+      "files": [
+       {
+        "path": "large.txt",
+        "kind": "modified",
+        "additions": 300000,
+        "deletions": 0
+       },
+       {
+        "path": "z.txt",
+        "kind": "modified",
+        "additions": 1,
+        "deletions": 0
+       }
+      ],
+      "capturedAt": "1970-01-01T00:00:04.000Z"
+     },
+     {
+      "id": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:0",
+      "threadId": "thread:t",
+      "scopeId": "checkpoint-scope:thread:thread%3At:name:root",
+      "runId": null,
+      "nodeId": "node:1",
+      "parentCheckpointId": null,
+      "ordinalWithinScope": 0,
+      "appRunOrdinal": null,
+      "ref": "refs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/0",
+      "status": "ready",
+      "files": [],
+      "capturedAt": "1970-01-01T00:00:02.000Z"
+     },
+     {
+      "id": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:1",
+      "threadId": "thread:t",
+      "scopeId": "checkpoint-scope:thread:thread%3At:name:root",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "parentCheckpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:0",
+      "ordinalWithinScope": 1,
+      "appRunOrdinal": 1,
+      "ref": "refs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/1",
+      "status": "ready",
+      "files": [
+       {
+        "path": "large.txt",
+        "kind": "modified",
+        "additions": 200000,
+        "deletions": 0
+       }
+      ],
+      "capturedAt": "1970-01-01T00:00:04.000Z"
+     }
+    ]
+   }
+  }
+ ]
+}

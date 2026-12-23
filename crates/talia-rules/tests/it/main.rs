@@ -2,6 +2,7 @@
 //! them; the groups here are the files of `tests/upstream/cases/`.
 
 mod background;
+mod background_compaction;
 mod commands;
 mod composer;
 mod context;
@@ -19,3 +20,4 @@ mod support;
 mod titles;
 mod usage;
 mod usage_windows;
+mod wakes;

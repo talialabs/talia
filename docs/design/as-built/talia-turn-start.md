@@ -58,6 +58,23 @@ thread's branch out again before anything else is read, runs the project's setup
 script there, and then starts from the beginning. `/compact` does not bring a
 worktree back. `talia-server/tests/it/launches.rs` compares this with upstream.
 
+## The folder while a turn starts
+
+From before the records are read until the run is stored as running, the start
+holds the folder (`FolderLeases::start_turn`, `talia-vcs`), so that no undo,
+switch, pull or commit works in it. The setup script of a restored worktree runs
+without the lease, since it opens a terminal, which waits for starts; then the
+start begins again (`Halt::NeedsSetUp`). It also begins again when the thread
+has moved while it waited (`Halt::Moved`). `tests/it/folders.rs` has these. The
+attempt is noted before the wait, so that a folder that cannot be read ends the
+run with a message on the last try and not in an endless "starting".
+
+A copy compacted beside the session (`compacted.rs`) is taken by the next run. The write that moves the
+thread onto it, and the choice to keep or delete the copy after it, run in a task of their own: a server
+that stops in between must not delete the copy the thread is on (`tests/it/compacted.rs`).
+
+`/compact` while the whole summary of a switch still waits for the agent ends with "Nothing to compact yet".
+
 A message `/logout` never reaches the agent of an instance whose sign-in takes it
 (Antigravity): `checks.rs` asks the kernel's `SignInGate::prompt_command`
 (`talia-sign-ins`), and the run ends with the card "Provider signed out". Only a
@@ -66,15 +83,8 @@ person's message does this, not an agent's or a schedule's.
 ## What is missing without an error
 
 - History always goes into the prompt; `inject_history` (Codex) is not used.
-- `T3CODE_CONTEXT_HANDOFF_TOKEN_CAP` is not read; the cap is upstream's default.
-- `/compact` while the whole summary still waits for a new session is not
-  refused ("Nothing to compact yet").
-- Prepared compactions are not used.
-- A start waits for an undo of files in its folder (`FolderLeases`), but not yet
-  for a branch switch, a pull or a commit there.
-- There are no launch slots for delegated tasks.
-- After a change of model the stored context usage has no window from the new
-  model (`getModelContextWindow`).
+- After a change of model the window of the new model is known for Claude only (`getModelContextWindow`);
+  OpenCode, pi and ACP agents report it with their first usage.
 - Codex only: message references, receipts for steers carried into a restart,
   and the check for rejected history.
 - Turn analytics.

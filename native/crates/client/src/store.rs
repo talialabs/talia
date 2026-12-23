@@ -1,13 +1,8 @@
 //! The sessions on disk: one file with every paired server, readable by its owner alone. All that
 //! keeps a token is here.
-//!
-//! In the app a person runs on a Mac ([`Store::of_user`]) the tokens are in the login Keychain and
-//! the file has an empty one in their place. A token is kept under the server's id and address, so
-//! that an address changed in the file finds none.
 
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -59,78 +54,9 @@ impl Sessions {
     }
 }
 
-/// Keeps tokens somewhere else than the file.
-trait Vault: std::fmt::Debug + Send + Sync {
-    /// None when nothing is kept under this name.
-    fn get(&self, account: &str) -> io::Result<Option<String>>;
-    fn set(&self, account: &str, token: &str) -> io::Result<()>;
-    /// Nothing to delete is no error.
-    fn delete(&self, account: &str) -> io::Result<()>;
-}
-
-/// The name a session's token is kept under.
-fn account(session: &Session) -> String {
-    format!("{} {}", session.environment_id, session.origin)
-}
-
-/// The login Keychain: one generic password a server.
-#[cfg(target_os = "macos")]
-mod keychain {
-    use std::io;
-
-    use security_framework::base::Error;
-    use security_framework::passwords::{
-        delete_generic_password, get_generic_password, set_generic_password,
-    };
-
-    const SERVICE: &str = "dev.talialabs.talia.native";
-    /// `errSecItemNotFound`.
-    const NOT_FOUND: i32 = -25_300;
-
-    #[derive(Debug)]
-    pub(super) struct Keychain;
-
-    fn found<T>(result: Result<T, Error>) -> io::Result<Option<T>> {
-        match result {
-            Ok(value) => Ok(Some(value)),
-            Err(error) if error.code() == NOT_FOUND => Ok(None),
-            Err(error) => Err(io::Error::other(format!("The Keychain: {error}"))),
-        }
-    }
-
-    impl super::Vault for Keychain {
-        fn get(&self, account: &str) -> io::Result<Option<String>> {
-            let bytes = found(get_generic_password(SERVICE, account))?;
-            bytes
-                .map(|bytes| String::from_utf8(bytes).map_err(io::Error::other))
-                .transpose()
-        }
-
-        fn set(&self, account: &str, token: &str) -> io::Result<()> {
-            found(set_generic_password(SERVICE, account, token.as_bytes())).map(drop)
-        }
-
-        fn delete(&self, account: &str) -> io::Result<()> {
-            found(delete_generic_password(SERVICE, account)).map(drop)
-        }
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn system_vault() -> Option<Arc<dyn Vault>> {
-    Some(Arc::new(keychain::Keychain))
-}
-
-#[cfg(not(target_os = "macos"))]
-fn system_vault() -> Option<Arc<dyn Vault>> {
-    None
-}
-
 #[derive(Clone, Debug)]
 pub struct Store {
     folder: PathBuf,
-    /// Where the tokens are, if not in the file.
-    vault: Option<Arc<dyn Vault>>,
 }
 
 impl Store {
@@ -138,7 +64,6 @@ impl Store {
     pub fn new(folder: impl Into<PathBuf>) -> Self {
         Self {
             folder: folder.into(),
-            vault: None,
         }
     }
 
@@ -150,17 +75,6 @@ impl Store {
         } else {
             home.join(".local/share/talia-desktop")
         })
-    }
-
-    /// The store of the app a person runs: [`Store::in_home`] with the tokens in the system's own
-    /// keeping where it has one that is used here, which is the Keychain of a Mac. Tests and pictures
-    /// use the others, so that they leave no trace there.
-    #[must_use]
-    pub fn of_user(home: &Path) -> Self {
-        Self {
-            vault: system_vault(),
-            ..Self::in_home(home)
-        }
     }
 
     /// Where this app keeps what is its own.
@@ -177,74 +91,106 @@ impl Store {
         self.folder.join("session.json")
     }
 
-    /// Fails only when a file is there and the system will not give it: writing then would lose the
-    /// sessions in it. A file that cannot be understood counts as none: pairing again is the way out.
     fn read(&self) -> io::Result<Sessions> {
-        match std::fs::read_to_string(self.file()) {
-            Ok(text) => Ok(serde_json::from_str(&text).unwrap_or_default()),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                let old = std::fs::read_to_string(self.old_file()).ok();
-                let old = old.and_then(|text| serde_json::from_str::<Session>(&text).ok());
-                Ok(old.map_or_else(Sessions::default, |session| Sessions {
-                    current: session.environment_id.clone(),
-                    sessions: vec![session],
-                }))
-            }
-            Err(error) => Err(error),
-        }
+        Ok(self.kept()?.all)
     }
 
-    /// Writes the file. A token that still lies in it, left by an older version of this app, is moved
-    /// to the vault; one the vault will not take stays, rather than be lost. Only what a person does
-    /// writes: a start alone never opens the Keychain for it (`scripts/mac-trial` starts the app with
-    /// an old file in a home of its own, where there is no Keychain).
-    fn write(&self, all: &mut Sessions) -> io::Result<()> {
-        if let Some(vault) = &self.vault {
-            for session in &mut all.sessions {
-                if !session.token.is_empty() && vault.set(&account(session), &session.token).is_ok()
-                {
-                    session.token.clear();
-                }
-            }
+    /// What is in the file: in this version's, else in the one an older version wrote. A file that
+    /// is there and cannot be read is an error, so that it is not taken for none and removed.
+    fn kept(&self) -> io::Result<Kept> {
+        let file = self.file();
+        if let Some(bytes) = bytes_of(&file)? {
+            return Ok(Kept::list(file, &bytes));
         }
-        if all.sessions.is_empty() {
-            remove(&self.file())?;
-            return remove(&self.old_file());
-        }
-        std::fs::create_dir_all(&self.folder)?;
-        let new = self.folder.join("sessions.json.new");
-        // Left by a write that was cut off; its mode would stay as it is.
-        remove(&new)?;
-        let mut options = std::fs::File::options();
-        options.write(true).create_new(true);
+        let old = self.old_file();
+        Ok(match bytes_of(&old)? {
+            Some(bytes) => Kept::single(old, &bytes),
+            None => Kept::default(),
+        })
+    }
+
+    /// The folder, which only its owner can look into, also where it was there before.
+    pub(crate) fn make_folder(&self) -> io::Result<()> {
+        let mut folder = std::fs::DirBuilder::new();
+        folder.recursive(true);
         #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let mut file = options.open(&new)?;
-        let value = serde_json::to_value(&*all)?;
-        file.write_all(talia_json::stringify(&value).as_bytes())?;
-        file.sync_all()?;
+        std::os::unix::fs::DirBuilderExt::mode(&mut folder, 0o700);
+        folder.create(&self.folder)?;
+        #[cfg(unix)]
+        std::fs::set_permissions(
+            &self.folder,
+            std::os::unix::fs::PermissionsExt::from_mode(0o700),
+        )?;
+        Ok(())
+    }
+
+    /// Writes the new file whole before the old one goes. `set_aside` keeps a copy of a file of
+    /// which not all could be understood.
+    fn write(&self, all: &Sessions, set_aside: bool) -> io::Result<()> {
+        // What an interrupted write of this or an older version left holds tokens.
+        let new = beside(&self.file(), "new");
+        remove(&new)?;
+        remove(&beside(&self.old_file(), "new"))?;
+        remove(&beside(&beside(&self.file(), "bad"), "new"))?;
+        let lossy = if set_aside { self.kept()?.lossy } else { None };
+        let empty = all.sessions.is_empty();
+        if !empty {
+            self.make_folder()?;
+            write_private(&new, &serde_json::to_value(all)?)?;
+        }
+        // A copy: the file stays where it is until the new one takes its place.
+        if let Some(file) = lossy {
+            let bad = beside(&file, "bad");
+            remove(&bad)?;
+            copy_private(&file, &bad)?;
+        }
+        if empty {
+            // The older file first: were it left alone, it would count again.
+            remove(&self.old_file())?;
+            return remove(&self.file());
+        }
         std::fs::rename(new, self.file())?;
         // Its token is in the new file now, or the server was removed.
         remove(&self.old_file())
     }
 
-    /// Puts the token in its place again. Without it the server answers that it needs a new pairing
-    /// link.
-    fn with_token(&self, mut session: Session) -> Session {
-        if session.token.is_empty()
-            && let Some(vault) = &self.vault
-            && let Ok(Some(token)) = vault.get(&account(&session))
-        {
-            session.token = token;
+    /// What could not be understood of other servers stays set aside; of this one, and of what
+    /// does not say whose it is, nothing.
+    fn set_aside_without(&self, environment_id: &str) -> io::Result<()> {
+        let bad = beside(&self.file(), "bad");
+        let old_bad = beside(&self.old_file(), "bad");
+        let mut others = Vec::new();
+        for file in [&bad, &old_bad, &self.file(), &self.old_file()] {
+            let Some(bytes) = bytes_of(file)? else {
+                continue;
+            };
+            others.extend(entries(&bytes).into_iter().filter(|entry| {
+                let of = entry["environmentId"].as_str();
+                of.is_some_and(|of| of != environment_id)
+                    && serde_json::from_value::<Session>(entry.clone()).is_err()
+            }));
         }
-        session
+        let mut seen = Vec::new();
+        others.retain(|entry| {
+            let new = !seen.contains(entry);
+            seen.push(entry.clone());
+            new
+        });
+        if others.is_empty() {
+            remove(&bad)?;
+        } else {
+            let new = beside(&bad, "new");
+            remove(&new)?;
+            write_private(&new, &serde_json::json!({ "sessions": others }))?;
+            std::fs::rename(new, &bad)?;
+        }
+        remove(&old_bad)
     }
 
     /// The session of the server that was shown last.
     #[must_use]
     pub fn load(&self) -> Option<Session> {
-        let all = self.read().ok()?;
-        Some(self.with_token(all.current().cloned()?))
+        self.read().ok()?.current().cloned()
     }
 
     /// Every paired server, in the order they were paired.
@@ -265,30 +211,16 @@ impl Store {
     /// Adds a server, or replaces what there was of it, and makes it the current one.
     ///
     /// # Errors
-    /// When the file cannot be read or written, or the vault does not take the token: then nothing
-    /// is kept.
+    /// When the file cannot be read or written.
     pub fn save(&self, session: &Session) -> io::Result<()> {
         let mut all = self.read()?;
-        let mut kept = session.clone();
-        if let Some(vault) = &self.vault {
-            vault.set(&account(session), &session.token)?;
-            kept.token.clear();
-        }
-        all.current.clone_from(&session.environment_id);
         let mut known = all.sessions.iter_mut();
         match known.find(|known| known.environment_id == session.environment_id) {
-            Some(known) => {
-                if let Some(vault) = &self.vault
-                    && account(known) != account(&kept)
-                {
-                    // The new token is kept; an old one left behind opens nothing new.
-                    let _ = vault.delete(&account(known));
-                }
-                *known = kept;
-            }
-            None => all.sessions.push(kept),
+            Some(known) => known.clone_from(session),
+            None => all.sessions.push(session.clone()),
         }
-        self.write(&mut all)
+        all.current.clone_from(&session.environment_id);
+        self.write(&all, true)
     }
 
     /// Makes a paired server the current one and gives its session.
@@ -303,30 +235,134 @@ impl Store {
         };
         let session = session.clone();
         all.current.clone_from(&session.environment_id);
-        self.write(&mut all)?;
-        Ok(Some(self.with_token(session)))
+        self.write(&all, true)?;
+        Ok(Some(session))
+    }
+
+    /// Where a server of this session's id is saved, when that is another address. Whoever answers
+    /// there can claim any id.
+    #[must_use]
+    pub fn elsewhere(&self, session: &Session) -> Option<String> {
+        let mut known = self.read().ok()?.sessions.into_iter();
+        let known = known.find(|known| known.environment_id == session.environment_id)?;
+        (known.origin != session.origin).then_some(known.origin)
     }
 
     /// Forgets a paired server and its token.
     ///
     /// # Errors
-    /// When the file cannot be read or written, or the vault does not give the token up: then the
-    /// server stays listed.
+    /// When the file cannot be read or written.
     pub fn remove(&self, environment_id: &str) -> io::Result<()> {
         let mut all = self.read()?;
-        if let Some(vault) = &self.vault {
-            let gone = all.sessions.iter();
-            for session in gone.filter(|session| session.environment_id == environment_id) {
-                vault.delete(&account(session))?;
-            }
-        }
         { &mut all.sessions }.retain(|session| session.environment_id != environment_id);
         if all.current == environment_id {
             let first = all.sessions.first();
             all.current = first.map_or_else(String::new, |session| session.environment_id.clone());
         }
-        self.write(&mut all)
+        // First, so that no copy with the token outlives the server in the list.
+        self.set_aside_without(environment_id)?;
+        self.write(&all, false)?;
+        // A filter left behind does no harm.
+        let _ = self.keep_project_scope(environment_id, &[]);
+        Ok(())
     }
+}
+
+/// What a file held.
+#[derive(Default)]
+struct Kept {
+    all: Sessions,
+    /// The file, when not all of it could be understood.
+    lossy: Option<PathBuf>,
+}
+
+impl Kept {
+    /// Of the file with every server: each entry by itself, so that one does not lose the others.
+    fn list(file: PathBuf, bytes: &[u8]) -> Self {
+        let mut value = serde_json::from_slice::<serde_json::Value>(bytes).unwrap_or_default();
+        let current = value["current"].as_str().unwrap_or_default().to_owned();
+        let Some(serde_json::Value::Array(entries)) =
+            value.get_mut("sessions").map(|list| list.take())
+        else {
+            return Self {
+                all: Sessions::default(),
+                lossy: Some(file),
+            };
+        };
+        let count = entries.len();
+        let sessions: Vec<Session> = { entries.into_iter() }
+            .filter_map(|entry| serde_json::from_value(entry).ok())
+            .collect();
+        Self {
+            lossy: (sessions.len() < count).then_some(file),
+            all: Sessions { current, sessions },
+        }
+    }
+
+    /// Of the older file, with one server.
+    fn single(file: PathBuf, bytes: &[u8]) -> Self {
+        match serde_json::from_slice::<Session>(bytes) {
+            Ok(session) => Self {
+                all: Sessions {
+                    current: session.environment_id.clone(),
+                    sessions: vec![session],
+                },
+                lossy: None,
+            },
+            Err(_) => Self {
+                all: Sessions::default(),
+                lossy: Some(file),
+            },
+        }
+    }
+}
+
+/// The entries of a file of either kind, as far as it can be taken apart.
+fn entries(bytes: &[u8]) -> Vec<serde_json::Value> {
+    let mut value = serde_json::from_slice::<serde_json::Value>(bytes).unwrap_or_default();
+    match value.get_mut("sessions").map(serde_json::Value::take) {
+        Some(serde_json::Value::Array(entries)) => entries,
+        _ => vec![value],
+    }
+}
+
+/// A new file that only its owner can read, on the disk when this returns.
+fn write_private(file: &Path, value: &serde_json::Value) -> io::Result<()> {
+    let mut to = private(file)?;
+    to.write_all(talia_json::stringify(value).as_bytes())?;
+    to.sync_all()
+}
+
+fn copy_private(file: &Path, copy: &Path) -> io::Result<()> {
+    let bytes = std::fs::read(file)?;
+    let mut to = private(copy)?;
+    to.write_all(&bytes)?;
+    to.sync_all()
+}
+
+fn private(file: &Path) -> io::Result<std::fs::File> {
+    let mut options = std::fs::File::options();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(file)
+}
+
+/// The file's content, or none when there is no file.
+fn bytes_of(file: &Path) -> io::Result<Option<Vec<u8>>> {
+    match std::fs::read(file) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// `sessions.json.new` for `sessions.json` and `new`.
+fn beside(file: &Path, what: &str) -> PathBuf {
+    let mut name = file.as_os_str().to_owned();
+    name.push(".");
+    name.push(what);
+    name.into()
 }
 
 /// Removes a file that may not be there.
@@ -339,10 +375,6 @@ fn remove(file: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-    use std::sync::Mutex;
-    use std::sync::atomic::{AtomicBool, Ordering};
-
     use super::*;
 
     fn session(name: &str) -> Session {
@@ -436,130 +468,145 @@ mod tests {
     }
 
     #[test]
-    fn a_file_that_cannot_be_understood_can_be_paired_over() {
+    fn nothing_an_interrupted_write_left_outlives_a_removal() {
         let home = tempfile::tempdir().unwrap();
         let store = Store::in_home(home.path());
-        std::fs::create_dir_all(&store.folder).unwrap();
-        std::fs::write(store.file(), "{").unwrap();
-        assert_eq!(store.load(), None);
         store.save(&session("a")).unwrap();
-        assert_eq!(store.load(), Some(session("a")));
-    }
-
-    /// A vault in memory, which can be told to take and give nothing.
-    #[derive(Debug, Default)]
-    struct Memory {
-        kept: Mutex<BTreeMap<String, String>>,
-        refuses: AtomicBool,
-    }
-
-    impl Memory {
-        fn open(&self) -> io::Result<std::sync::MutexGuard<'_, BTreeMap<String, String>>> {
-            if self.refuses.load(Ordering::Relaxed) {
-                return Err(io::Error::other("refused"));
-            }
-            Ok(self.kept.lock().unwrap())
+        for left in [
+            "sessions.json.new",
+            "session.json.new",
+            "sessions.json.bad.new",
+        ] {
+            std::fs::write(store.folder.join(left), "made-up token of a").unwrap();
         }
-
-        fn tokens(&self) -> Vec<String> {
-            self.kept.lock().unwrap().values().cloned().collect()
-        }
-    }
-
-    impl Vault for Memory {
-        fn get(&self, account: &str) -> io::Result<Option<String>> {
-            Ok(self.open()?.get(account).cloned())
-        }
-
-        fn set(&self, account: &str, token: &str) -> io::Result<()> {
-            self.open()?.insert(account.to_owned(), token.to_owned());
-            Ok(())
-        }
-
-        fn delete(&self, account: &str) -> io::Result<()> {
-            self.open()?.remove(account);
-            Ok(())
-        }
-    }
-
-    fn with_vault(home: &Path) -> (Store, Arc<Memory>) {
-        let vault = Arc::new(Memory::default());
-        let mut store = Store::in_home(home);
-        store.vault = Some(Arc::clone(&vault) as Arc<dyn Vault>);
-        (store, vault)
-    }
-
-    fn written(store: &Store) -> String {
-        std::fs::read_to_string(store.file()).unwrap()
+        store.remove("environment-a").unwrap();
+        assert_eq!(files(&store), Vec::<String>::new());
     }
 
     #[test]
-    fn with_a_vault_no_token_is_in_the_file() {
+    fn an_entry_that_cannot_be_read_does_not_lose_the_others() {
         let home = tempfile::tempdir().unwrap();
-        let (store, vault) = with_vault(home.path());
+        let store = Store::in_home(home.path());
         store.save(&session("a")).unwrap();
         store.save(&session("b")).unwrap();
-        assert!(!written(&store).contains("made-up"), "{}", written(&store));
+        let kept = std::fs::read_to_string(store.file()).unwrap();
+        let kept = kept.replace("\"Machine a\"", "7");
+        std::fs::write(store.file(), &kept).unwrap();
         assert_eq!(store.load(), Some(session("b")));
-        assert_eq!(store.switch("environment-a").unwrap(), Some(session("a")));
-        assert_eq!(vault.tokens().len(), 2);
-        // Another address for the same server: what was kept for the old one goes.
-        let mut moved = session("a");
-        moved.origin = "https://elsewhere.example".into();
-        moved.token = "a second made-up token".into();
-        store.save(&moved).unwrap();
-        assert_eq!(store.load(), Some(moved));
-        assert_eq!(
-            vault.tokens(),
-            ["a second made-up token", "made-up token of b"]
-        );
-        store.remove("environment-a").unwrap();
-        store.remove("environment-b").unwrap();
-        assert_eq!(vault.tokens(), Vec::<String>::new());
-    }
-
-    #[test]
-    fn a_token_is_not_found_for_an_address_changed_in_the_file() {
-        let home = tempfile::tempdir().unwrap();
-        let (store, _vault) = with_vault(home.path());
-        store.save(&session("a")).unwrap();
-        let changed = written(&store).replace("a.example", "elsewhere.example");
-        std::fs::write(store.file(), changed).unwrap();
-        assert_eq!(store.load().unwrap().token, "");
-    }
-
-    #[test]
-    fn a_token_left_in_a_file_moves_to_the_vault() {
-        let home = tempfile::tempdir().unwrap();
-        let (store, vault) = with_vault(home.path());
-        std::fs::create_dir_all(&store.folder).unwrap();
-        let old = serde_json::to_string(&session("a")).unwrap();
-        std::fs::write(store.old_file(), &old).unwrap();
-        // A start alone writes nothing.
-        assert_eq!(store.load(), Some(session("a")));
-        assert_eq!(files(&store), ["session.json"]);
-        // One that takes nothing loses nothing.
-        vault.refuses.store(true, Ordering::Relaxed);
-        store.switch("environment-a").unwrap();
-        assert!(written(&store).contains("made-up token of a"));
-        vault.refuses.store(false, Ordering::Relaxed);
-        assert_eq!(store.switch("environment-a").unwrap(), Some(session("a")));
-        assert!(!written(&store).contains("made-up"));
-        assert_eq!(files(&store), ["sessions.json"]);
-        assert_eq!(vault.tokens(), ["made-up token of a"]);
-    }
-
-    #[test]
-    fn a_vault_that_refuses_keeps_nothing_and_says_so() {
-        let home = tempfile::tempdir().unwrap();
-        let (store, vault) = with_vault(home.path());
-        store.save(&session("a")).unwrap();
-        vault.refuses.store(true, Ordering::Relaxed);
-        assert!(store.save(&session("b")).is_err());
-        assert!(store.remove("environment-a").is_err());
         assert_eq!(store.machines().len(), 1);
-        assert!(!written(&store).contains("made-up"));
-        // Listed, and without its token until the vault gives it again.
-        assert_eq!(store.load().unwrap().token, "");
+        // The next write keeps what it cannot understand beside.
+        store.save(&session("c")).unwrap();
+        assert_eq!(files(&store), ["sessions.json", "sessions.json.bad"]);
+        let aside = std::fs::read_to_string(beside(&store.file(), "bad")).unwrap();
+        assert_eq!(aside, kept);
+        // Removing another server keeps what was set aside of this one, and nothing of that one.
+        store.remove("environment-b").unwrap();
+        assert_eq!(files(&store), ["sessions.json", "sessions.json.bad"]);
+        let aside = std::fs::read_to_string(beside(&store.file(), "bad")).unwrap();
+        assert!(aside.contains("token of a"), "{aside}");
+        assert!(!aside.contains("token of b"), "{aside}");
+        assert!(!aside.contains("token of c"), "{aside}");
+        store.remove("environment-a").unwrap();
+        assert_eq!(files(&store), ["sessions.json"]);
+        let kept = std::fs::read_to_string(store.file()).unwrap();
+        assert!(!kept.contains("token of a"), "{kept}");
+    }
+
+    /// The test itself in a shell that lets no file grow, as on a full disk.
+    #[cfg(unix)]
+    #[test]
+    fn a_write_that_fails_leaves_the_file_as_it_was() {
+        const FOLDER: &str = "TALIA_TEST_FULL_DISK";
+        if let Some(folder) = std::env::var_os(FOLDER) {
+            assert!(Store::new(folder).save(&session("c")).is_err());
+            return;
+        }
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        store.save(&session("a")).unwrap();
+        store.save(&session("b")).unwrap();
+        let kept = std::fs::read_to_string(store.file()).unwrap();
+        // With an entry that cannot be read, a copy is set aside too.
+        let kept = kept.replace("\"Machine a\"", "7");
+        std::fs::write(store.file(), &kept).unwrap();
+        let name = "store::tests::a_write_that_fails_leaves_the_file_as_it_was";
+        let run = std::process::Command::new("sh")
+            .args(["-c", "trap '' XFSZ; ulimit -f 0; exec \"$@\"", "sh"])
+            .arg(std::env::current_exe().unwrap())
+            .args(["--exact", name])
+            .env(FOLDER, &store.folder)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&run.stdout);
+        assert!(run.status.success() && said.contains("1 passed"), "{said}");
+        assert_eq!(std::fs::read_to_string(store.file()).unwrap(), kept);
+        assert_eq!(store.load(), Some(session("b")));
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_understood_can_be_paired_over() {
+        // The second one is not even text.
+        for broken in [&b"{"[..], &b"\xff\xfe"[..]] {
+            for old in [false, true] {
+                let home = tempfile::tempdir().unwrap();
+                let store = Store::in_home(home.path());
+                std::fs::create_dir_all(&store.folder).unwrap();
+                let file = if old { store.old_file() } else { store.file() };
+                std::fs::write(&file, broken).unwrap();
+                assert_eq!(store.load(), None);
+                store.save(&session("a")).unwrap();
+                assert_eq!(store.load(), Some(session("a")));
+                assert_eq!(std::fs::read(beside(&file, "bad")).unwrap(), broken);
+                store.remove("environment-a").unwrap();
+                assert_eq!(files(&store), Vec::<String>::new());
+            }
+        }
+    }
+
+    #[test]
+    fn an_older_session_that_cannot_be_opened_is_not_removed() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        // A folder in its place: the system will not read it, whoever asks.
+        std::fs::create_dir_all(store.old_file()).unwrap();
+        assert!(store.save(&session("a")).is_err());
+        assert!(store.remove("environment-a").is_err());
+        assert_eq!(files(&store), ["session.json"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_folder_is_only_its_owners() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        let mode = |path: &Path| {
+            let found = std::fs::metadata(path).unwrap();
+            found.permissions().mode() & 0o777
+        };
+        let open = std::fs::Permissions::from_mode(0o755);
+        store.save(&session("a")).unwrap();
+        assert_eq!(mode(&store.folder), 0o700);
+        // One that was there before is closed too, and the copy of a file that was open.
+        std::fs::set_permissions(&store.folder, open.clone()).unwrap();
+        std::fs::write(store.file(), "{").unwrap();
+        std::fs::set_permissions(store.file(), open).unwrap();
+        store.save(&session("a")).unwrap();
+        assert_eq!(mode(&store.folder), 0o700);
+        assert_eq!(mode(&beside(&store.file(), "bad")), 0o600);
+    }
+
+    #[test]
+    fn a_saved_server_at_another_address_is_told() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        assert_eq!(store.elsewhere(&session("a")), None);
+        store.save(&session("a")).unwrap();
+        assert_eq!(store.elsewhere(&session("a")), None);
+        assert_eq!(store.elsewhere(&session("b")), None);
+        let mut moved = session("a");
+        moved.origin = "http://a.example".into();
+        assert_eq!(store.elsewhere(&moved), Some(session("a").origin));
     }
 }

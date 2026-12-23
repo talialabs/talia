@@ -489,6 +489,7 @@ impl Tasks {
                 environment_id: remote.environment_id.to_string(),
                 thread_id: remote.thread_id.clone(),
                 run_id: RunId::new(run).map_err(here)?,
+                shared: false,
             }),
             ..RecordFilter::default()
         };

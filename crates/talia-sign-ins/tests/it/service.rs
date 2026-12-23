@@ -446,6 +446,13 @@ async fn codex_accounts_are_told_apart_by_the_home_with_the_login() {
         "work": account("shadowHomePath", "~/.codex-work"),
         "linked": account("homePath", "~/.codex-linked"),
     }));
+    // What tasks for them wait on together.
+    let login = |instance: &str| world.sign_ins.credentials(&id(instance));
+    assert!(login("codex").is_some_and(|login| !login.kept_here));
+    assert_eq!(login("codex"), login("again"));
+    assert_eq!(login("codex"), login("linked"));
+    assert_ne!(login("codex"), login("work"));
+    assert_eq!(login("nobody"), None);
     let start = |instance: &str| world.call("start", json!({"instanceId": instance}));
     start("codex").await.unwrap();
     while world.released.0.lock().unwrap().len() < 3 {

@@ -22,6 +22,19 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const roots = JSON.parse(fs.readFileSync(path.join(here, "roots.json"), "utf8"));
 const readJson = (file) => JSON.parse(fs.readFileSync(path.join(schemaDir, file), "utf8"));
 const defs = readJson("contracts.schema.json").$defs;
+// Keys a newer upstream writes that the pinned one does not have. A decoder of
+// the pin drops them; talia writes one only when a client sent it.
+for (const { key, schema, after } of roots.additions) {
+  for (const [name, previous] of Object.entries(after)) {
+    const entries = Object.entries(defs[name]?.properties ?? {});
+    const at = entries.findIndex(([property]) => property === previous) + 1;
+    if (at === 0 || entries.some(([property]) => property === key)) {
+      throw new Error(`generate: ${key} cannot be added to ${name} after ${previous}`);
+    }
+    entries.splice(at, 0, [key, schema]);
+    defs[name].properties = Object.fromEntries(entries);
+  }
+}
 const rpc = readJson("rpc.json").methods;
 const builtinAliases = readJson("aliases.json").aliases;
 const upstreamInfo = readJson("upstream.json");

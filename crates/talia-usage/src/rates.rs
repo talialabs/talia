@@ -1,15 +1,15 @@
 //! What a model's tokens cost, from LiteLLM's public price list
 //! (`usage/usagePricing.ts`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use serde_json::{Map, Value};
 use talia_contracts::UsageModelPriceOverride;
 use talia_contracts_rpc::UsageCostSource;
 use talia_prims::js;
 
-use crate::records::{Record, Totals};
+use crate::records::{Record, Speed, Totals};
 
 /// Dollars a token.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -27,6 +27,7 @@ struct Rates {
 struct Speeds {
     standard: Rates,
     fast: Option<Rates>,
+    ultrafast: Option<Rates>,
 }
 
 /// A model's prices. A request whose prompt is longer than a tier's threshold
@@ -134,17 +135,32 @@ impl Speeds {
             Some(multiple) => Some(standard.scaled(multiple)),
             None => Rates::read(entry, &format!("{suffix}_priority"), Some(&standard)),
         };
-        Self { standard, fast }
+        let ultrafast = Rates::read(entry, &format!("{suffix}_ultrafast"), Some(&standard));
+        Self {
+            standard,
+            fast,
+            ultrafast,
+        }
+    }
+
+    fn of(&self, speed: Speed) -> Option<&Rates> {
+        match speed {
+            Speed::Standard => Some(&self.standard),
+            Speed::Fast => self.fast.as_ref(),
+            Speed::Ultrafast => self.ultrafast.as_ref(),
+        }
     }
 
     fn merged(&self, other: &Self) -> Option<Self> {
-        let fast = match (&self.fast, &other.fast) {
-            (Some(own), Some(other)) => Some(own.merged(other)?),
-            (own, other) => own.or(*other),
+        // Resellers often leave a speed out, which is not a disagreement.
+        let either = |own: &Option<Rates>, other: &Option<Rates>| match (own, other) {
+            (Some(own), Some(other)) => own.merged(other).map(Some),
+            (own, other) => Some(own.or(*other)),
         };
         Some(Self {
             standard: self.standard.merged(&other.standard)?,
-            fast,
+            fast: either(&self.fast, &other.fast)?,
+            ultrafast: either(&self.ultrafast, &other.ultrafast)?,
         })
     }
 }
@@ -200,20 +216,17 @@ impl Model {
 
     /// Tiers go by one request; a turn that sums several is judged by their
     /// average.
-    fn at(&self, fast: bool, totals: &Totals, calls: u64) -> &Rates {
+    fn at(&self, speed: Speed, totals: &Totals, calls: u64) -> &Rates {
         let prompt = float(totals.prompt()) / float(calls.max(1));
         let tier = self
             .tiers
             .iter()
             .find(|(threshold, _)| prompt > float(*threshold))
             .map(|(_, speeds)| speeds);
-        let speed = |speeds: &'_ Speeds| speeds.fast.is_some() && fast;
-        match (tier, &self.base) {
-            (Some(tier), _) if speed(tier) => tier.fast.as_ref().unwrap_or(&tier.standard),
-            (_, base) if speed(base) => base.fast.as_ref().unwrap_or(&base.standard),
-            (Some(tier), _) => &tier.standard,
-            (None, base) => &base.standard,
-        }
+        // A tier without the speed keeps what the base tier asks for it.
+        tier.and_then(|tier| tier.of(speed))
+            .or_else(|| self.base.of(speed))
+            .unwrap_or_else(|| &tier.unwrap_or(&self.base).standard)
     }
 }
 
@@ -224,6 +237,20 @@ fn bare(key: &str) -> &str {
 fn is_maker(key: &str) -> bool {
     key.split_once('/')
         .is_some_and(|(maker, _)| MAKERS.contains(&maker))
+}
+
+/// Whether the other names of `from` lead to `to`.
+fn reaches<'a>(
+    targets: &IndexMap<&str, IndexSet<&'a str>>,
+    from: &str,
+    to: &str,
+    seen: &mut HashSet<&'a str>,
+) -> bool {
+    targets
+        .get(from)
+        .into_iter()
+        .flatten()
+        .any(|target| *target == to || (seen.insert(target) && reaches(targets, target, to, seen)))
 }
 
 impl Table {
@@ -249,19 +276,15 @@ impl Table {
                 _ => {}
             }
         }
-        table.add_bare_names();
+        let resold = table.add_bare_names();
+        let corrected = table.correct_resold(&aliases, &resold);
+        table.0.extend(corrected);
         let resolved: Vec<_> = aliases
             .keys()
             .filter(|key| !table.0.contains_key(*key))
             .filter_map(|key| {
-                let mut target = aliases.get(key)?;
-                for _ in 0..=aliases.len() {
-                    if let Some(model) = table.0.get(target) {
-                        return Some((key.clone(), model.clone()));
-                    }
-                    target = aliases.get(target)?;
-                }
-                None
+                let target = table.alias_end(&aliases, key)?;
+                Some((key.clone(), table.0.get(target)?.clone()))
             })
             .collect();
         table.0.extend(resolved);
@@ -269,9 +292,83 @@ impl Table {
         table
     }
 
+    /// The listed name the other names of `key` lead to.
+    fn alias_end<'a>(&self, aliases: &'a IndexMap<String, String>, key: &str) -> Option<&'a str> {
+        let mut target = aliases.get(key)?;
+        // Bounded, so that names which lead in a circle end.
+        for _ in 0..=aliases.len() {
+            if self.0.contains_key(target) {
+                return Some(target);
+            }
+            target = aliases.get(target)?;
+        }
+        None
+    }
+
+    /// `correctResellerNames`: what a maker calls another name of one of its
+    /// models beats the price a reseller gave under that bare name. Names
+    /// that lead in a circle, or that makers disagree on, keep the
+    /// reseller's.
+    fn correct_resold(
+        &self,
+        aliases: &IndexMap<String, String>,
+        resold: &HashSet<String>,
+    ) -> Vec<(String, Model)> {
+        let mut targets: IndexMap<&str, IndexSet<&str>> = IndexMap::new();
+        for key in aliases.keys() {
+            let name = bare(key);
+            if self.0.contains_key(key) || !is_maker(key) || !resold.contains(name) {
+                continue;
+            }
+            if let Some(end) = self.alias_end(aliases, key) {
+                targets.entry(name).or_default().insert(end);
+            }
+        }
+        let mut corrections: IndexMap<String, Model> = IndexMap::new();
+        for name in targets.keys() {
+            if reaches(&targets, name, name, &mut HashSet::new())
+                && let Some(model) = self.0.get(*name)
+            {
+                corrections.insert((*name).to_owned(), model.clone());
+            }
+        }
+        for name in targets.keys() {
+            self.correct(&targets, &mut corrections, name);
+        }
+        corrections.into_iter().collect()
+    }
+
+    /// The price `name` should have, noting it where that is a correction.
+    fn correct(
+        &self,
+        targets: &IndexMap<&str, IndexSet<&str>>,
+        corrections: &mut IndexMap<String, Model>,
+        name: &str,
+    ) -> Option<Model> {
+        let Some(leads) = targets.get(name) else {
+            return self.0.get(name).cloned();
+        };
+        if let Some(settled) = corrections.get(name) {
+            return Some(settled.clone());
+        }
+        let mut merged: Option<Option<Model>> = None;
+        for target in leads {
+            let model = self.correct(targets, corrections, target);
+            merged = Some(match merged {
+                None => model,
+                Some(held) => held
+                    .zip(model)
+                    .and_then(|(held, model)| held.merged(&model)),
+            });
+        }
+        let model = merged.flatten().or_else(|| self.0.get(name).cloned())?;
+        corrections.insert(name.to_owned(), model.clone());
+        Some(model)
+    }
+
     /// A model goes by its name without the maker's or reseller's, if they all
-    /// ask the same for it.
-    fn add_bare_names(&mut self) {
+    /// ask the same for it. Answers with the names taken from a reseller.
+    fn add_bare_names(&mut self) -> HashSet<String> {
         let mut found: IndexMap<&str, (Option<Model>, bool)> = IndexMap::new();
         for (key, model) in &self.0 {
             let name = match key.contains('/') {
@@ -292,11 +389,19 @@ impl Table {
                 }
             }
         }
+        let mut resold = HashSet::new();
         let found: Vec<_> = found
             .into_iter()
-            .filter_map(|(name, (model, _))| Some((name.to_owned(), model?)))
+            .filter_map(|(name, (model, of_maker))| {
+                let model = model?;
+                if !of_maker {
+                    resold.insert(name.to_owned());
+                }
+                Some((name.to_owned(), model))
+            })
             .collect();
         self.0.extend(found);
+        resold
     }
 
     /// The prices the user set, by the model's name as it is.
@@ -320,6 +425,7 @@ impl Table {
                 let base = Speeds {
                     standard,
                     fast: None,
+                    ultrafast: None,
                 };
                 let tiers = Vec::new();
                 (js::trim(model).to_owned(), Model { base, tiers })
@@ -424,7 +530,7 @@ pub(crate) fn price(record: &Record, own: Option<&Model>, listed: Option<&Model>
         return unsplit(None);
     };
     let totals = &record.totals;
-    let rates = model.at(record.fast, totals, record.calls);
+    let rates = model.at(record.speed, totals, record.calls);
     let saved = rates
         .cached
         .map(|cached| float(totals.cached) * (rates.input - cached));
@@ -433,9 +539,9 @@ pub(crate) fn price(record: &Record, own: Option<&Model>, listed: Option<&Model>
     if reported.is_some() && list <= 0.0 {
         return unsplit(saved);
     }
-    let premium = match record.fast {
-        true => list - Split::of(totals, model.at(false, totals, record.calls)).sum(),
-        false => 0.0,
+    let premium = match record.speed {
+        Speed::Standard => 0.0,
+        _ => list - Split::of(totals, model.at(Speed::Standard, totals, record.calls)).sum(),
     };
     let scale = reported.map_or(1.0, |reported| reported / list);
     Price {

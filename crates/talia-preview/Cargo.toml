@@ -18,8 +18,9 @@ http-body-util.workspace = true
 hyper.workspace = true
 hyper-rustls.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
+nix.workspace = true
 regex.workspace = true
-rustix.workspace = true
+rustix = { workspace = true, features = ["fs"] }
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -33,6 +34,7 @@ talia-mcp = { path = "../talia-mcp" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
+talia-web = { path = "../talia-web" }
 thiserror.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true

@@ -47,6 +47,7 @@ node tools/contracts-export/expect.mjs "$TALIA_UPSTREAM" --answer-key <dir> --ou
 `roots.json` decides it:
 
 - `roots`: schemas exported besides everything the WebSocket RPC group reaches. To export a schema no RPC reaches, add its export name here. `schema/not-exported.txt` lists what is left out.
+- `additions`: optional keys of a newer upstream that the pinned one lacks, each with the key it follows in upstream's order. The exported schema stays the pin's; only the Rust has them.
 - `core`, `coreMethodPrefixes`: these types, the types of these methods and everything they reach go into `talia-contracts`. The rest goes into `talia-contracts-rpc`.
 
 ## The schema files

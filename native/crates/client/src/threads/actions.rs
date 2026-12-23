@@ -3,6 +3,105 @@
 
 use serde_json::{Value, json};
 
+use crate::shell::ThreadRow;
+
+/// An entry of the menu of a thread's row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowAction {
+    Pin,
+    Unpin,
+    Settle,
+    Unsettle,
+    MarkUnread,
+    Rename,
+    Archive,
+    /// Asked first; what it does is in [`delete`].
+    Delete,
+}
+
+impl RowAction {
+    /// As the web app's sidebar says it (`buildSidebarThreadMenuItems`).
+    #[must_use]
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::Pin => "Pin",
+            Self::Unpin => "Unpin",
+            Self::Settle => "Settle",
+            Self::Unsettle => "Un-settle",
+            Self::MarkUnread => "Mark unread",
+            Self::Rename => "Rename…",
+            Self::Archive => "Archive",
+            Self::Delete => "Delete…",
+        }
+    }
+
+    /// What the web app's toast says when the server refuses.
+    #[must_use]
+    pub fn failed(self) -> &'static str {
+        match self {
+            Self::Pin => "Failed to pin thread",
+            Self::Unpin => "Failed to unpin thread",
+            Self::Settle => "Failed to settle thread",
+            Self::Unsettle => "Failed to un-settle thread",
+            Self::MarkUnread => "Failed to mark thread unread",
+            Self::Rename => "Failed to rename thread",
+            Self::Archive => "Failed to archive thread",
+            Self::Delete => "Failed to delete thread",
+        }
+    }
+
+    /// The command that does it; a rename needs its title first, a deletion its question.
+    #[must_use]
+    pub fn command(self, command: &str, thread: &str) -> Option<Value> {
+        Some(match self {
+            Self::Pin => pin(command, thread),
+            Self::Unpin => unpin(command, thread),
+            Self::Settle => settle(command, thread),
+            Self::Unsettle => unsettle(command, thread),
+            Self::MarkUnread => mark_unread(command, thread),
+            Self::Archive => archive(command, thread),
+            Self::Rename | Self::Delete => return None,
+        })
+    }
+}
+
+/// One line of the menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Entry {
+    pub action: RowAction,
+    pub enabled: bool,
+    /// A line is drawn above it.
+    pub separated: bool,
+}
+
+/// The menu of a row, in the web app's order. What this app has not built is not listed.
+#[must_use]
+pub fn entries(row: &ThreadRow) -> Vec<Entry> {
+    let entry = |action, enabled, separated| Entry {
+        action,
+        enabled,
+        separated,
+    };
+    let pin = if row.pinned {
+        RowAction::Unpin
+    } else {
+        RowAction::Pin
+    };
+    let settle = if row.settled {
+        RowAction::Unsettle
+    } else {
+        RowAction::Settle
+    };
+    let mut all = vec![entry(pin, true, false), entry(settle, true, false)];
+    if row.can_mark_unread {
+        all.push(entry(RowAction::MarkUnread, true, false));
+    }
+    all.push(entry(RowAction::Rename, true, true));
+    all.push(entry(RowAction::Archive, row.can_archive, true));
+    all.push(entry(RowAction::Delete, true, false));
+    all
+}
+
 fn simple(kind: &str, command: &str, thread: &str) -> Value {
     json!({"type": kind, "commandId": command, "threadId": thread})
 }
@@ -89,6 +188,43 @@ mod tests {
     use talia_contracts_rpc::OrchestrationV2Command as Command;
 
     use super::*;
+
+    #[test]
+    fn the_menu_offers_what_the_row_can_take() {
+        use crate::shell::ThreadState;
+
+        let words = |row: &ThreadRow| {
+            let entries = entries(row).into_iter();
+            entries
+                .map(|entry| (entry.action.words(), entry.enabled))
+                .collect::<Vec<_>>()
+        };
+        let done = ThreadRow::sample("t", "Lamp", "Lighthouse", ThreadState::Completed, 0);
+        assert_eq!(
+            words(&done),
+            [
+                ("Pin", true),
+                ("Settle", true),
+                ("Mark unread", true),
+                ("Rename…", true),
+                ("Archive", true),
+                ("Delete…", true)
+            ]
+        );
+        let mut running =
+            ThreadRow::sample("t", "Lamp", "Lighthouse", ThreadState::Working, 0).settled();
+        running.pinned = true;
+        assert_eq!(
+            words(&running),
+            [
+                ("Unpin", true),
+                ("Un-settle", true),
+                ("Rename…", true),
+                ("Archive", false),
+                ("Delete…", true)
+            ]
+        );
+    }
 
     #[test]
     fn the_contract_reads_every_command() {

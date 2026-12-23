@@ -1,0 +1,41 @@
+[
+ {
+  "op": "createWorktree",
+  "ok": {
+   "path": "$ROOT/t3/worktrees/repo/kept-<hash>",
+   "refName": "kept"
+  }
+ },
+ {
+  "op": "createWorktree",
+  "ok": {
+   "path": "$ROOT/t3/worktrees/repo/removed-<hash>",
+   "refName": "removed"
+  }
+ },
+ {
+  "op": "removeWorktree",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.removeWorktree ($ROOT/repo): fatal: '$ROOT/t3/worktrees/repo/kept-<hash>' contains modified or untracked files, use --force to delete it"
+  }
+ },
+ {
+  "op": "removeWorktree",
+  "ok": null
+ },
+ {
+  "op": "removeWorktree",
+  "ok": null
+ },
+ {
+  "op": "listWorktreePaths",
+  "ok": [
+   "$ROOT/repo"
+  ]
+ },
+ {
+  "op": "worktreeSnapshot",
+  "ok": "== worktrees\nworktree $ROOT/repo\nHEAD 972da5afe230b8502e867bdccf2af467d67ef4e1\nbranch refs/heads/main\n\n== refs\nrefs/heads/feature/x 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/kept 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/main 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/removed 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/still-a-link 972da5afe230b8502e867bdccf2af467d67ef4e1 \n== config\n== folders\n../t3/worktrees/repo\n"
+ }
+]

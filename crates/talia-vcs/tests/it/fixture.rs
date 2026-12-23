@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -19,23 +20,24 @@ use talia_app::{
 use talia_contracts::ServerSettings;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
-    BranchHead, BranchPullRequest, BranchPullRequests, Env, ImportedWork, SettingsReader,
-    ThreadFolders, ThreadWorktrees, WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
+    BranchHead, BranchPullRequest, BranchPullRequests, Env, FolderLeases, ImportedWork,
+    SettingsReader, ThreadFolders, ThreadRepositories, ThreadWorktrees, WorktreeCleanup,
+    WorktreeLaunches, WorktreeRestore,
 };
 use talia_model::ThreadId;
 use talia_prims::clock::Sleep;
 use talia_prims::{Clock, SystemClock};
 use talia_store::{Options, Query, StateDir, Store};
 use talia_vcs::VcsFeature;
-use tokio::sync::watch;
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 /// What happens in the next pause between tries.
 type Meanwhile = Arc<Mutex<Option<BoxFuture<'static, ()>>>>;
 
 /// Pauses between tries end at once, and long waits (the next poll, a limit on
-/// a command) never do.
-struct Impatient(SystemClock, Meanwhile);
+/// a command) never do, unless the test steps them.
+struct Impatient(SystemClock, Meanwhile, Option<Stepped>);
 
 impl Clock for Impatient {
     fn now_millis(&self) -> i64 {
@@ -43,10 +45,24 @@ impl Clock for Impatient {
     }
 
     fn monotonic(&self) -> Duration {
-        self.0.monotonic()
+        let passed = self.2.as_ref().map(|it| it.passed.load(Ordering::SeqCst));
+        self.0.monotonic() + Duration::from_millis(passed.unwrap_or_default())
     }
 
     fn sleep(&self, duration: Duration) -> Sleep {
+        if let Some(stepped) = &self.2
+            && duration == stepped.every
+        {
+            let (end, ended) = oneshot::channel();
+            let _ = stepped.asleep.send(end);
+            let passed = Arc::clone(&stepped.passed);
+            return Box::pin(async move {
+                if ended.await.is_err() {
+                    std::future::pending::<()>().await;
+                }
+                passed.fetch_add(duration.as_millis() as u64, Ordering::SeqCst);
+            });
+        }
         if duration > Duration::from_secs(1) {
             return Box::pin(std::future::pending());
         }
@@ -54,6 +70,38 @@ impl Clock for Impatient {
             return Box::pin(meanwhile);
         }
         Box::pin(tokio::task::yield_now())
+    }
+}
+
+/// The sleeps of exactly `every`, which the test ends.
+struct Stepped {
+    every: Duration,
+    asleep: mpsc::UnboundedSender<oneshot::Sender<()>>,
+    passed: Arc<AtomicU64>,
+}
+
+/// The test's hold on those sleeps.
+pub struct Ticks {
+    asleep: mpsc::UnboundedReceiver<oneshot::Sender<()>>,
+    held: Vec<oneshot::Sender<()>>,
+}
+
+impl Ticks {
+    /// Waits until this many sleep.
+    pub async fn asleep(&mut self, sleepers: usize) {
+        while self.held.len() < sleepers {
+            self.held.push(self.asleep.recv().await.expect("a clock"));
+        }
+    }
+
+    /// Ends their sleeps, and waits until as many sleep again.
+    pub async fn tick(&mut self) {
+        let sleepers = self.held.len();
+        for sleeper in self.held.drain(..) {
+            // One that stopped waiting has gone.
+            let _ = sleeper.send(());
+        }
+        self.asleep(sleepers).await;
     }
 }
 
@@ -99,6 +147,7 @@ impl BranchPullRequests for PullRequests {
         BranchPullRequest {
             pr: unread.then(|| json!({ "state": "merged" })),
             shipped: unread || head.branch.starts_with("merged/"),
+            head_sha: None,
             failed: unread,
         }
     }
@@ -111,11 +160,14 @@ struct Around {
     options: ServerOptions,
     settings: Arc<ServerSettings>,
     meanwhile: Meanwhile,
+    stepped: Mutex<Option<Stepped>>,
     restores: OnceLock<Want<dyn WorktreeRestore>>,
     cleanups: OnceLock<Want<dyn WorktreeCleanup>>,
     folders: OnceLock<Want<dyn ThreadFolders>>,
+    repositories: OnceLock<Want<dyn ThreadRepositories>>,
     launches: OnceLock<Want<dyn WorktreeLaunches>>,
     handoffs: OnceLock<Want<dyn ThreadWorktrees>>,
+    leases: OnceLock<Want<dyn FolderLeases>>,
 }
 
 impl Feature for Around {
@@ -127,7 +179,11 @@ impl Feature for Around {
         app.provides::<Store>(Arc::new(self.store.clone()));
         app.provides::<ServerOptions>(Arc::new(self.options.clone()));
         app.provides::<Env>(Arc::new(Env {
-            clock: Arc::new(Impatient(SystemClock::new(), Arc::clone(&self.meanwhile))),
+            clock: Arc::new(Impatient(
+                SystemClock::new(),
+                Arc::clone(&self.meanwhile),
+                self.stepped.lock().expect("lock").take(),
+            )),
             uuids: Arc::new(CountingUuids::default()),
         }));
         app.provides::<dyn SettingsReader>(Arc::new(Settings(Arc::clone(&self.settings))));
@@ -137,8 +193,10 @@ impl Feature for Around {
         let _ = self.restores.set(app.wants());
         let _ = self.cleanups.set(app.wants());
         let _ = self.folders.set(app.wants());
+        let _ = self.repositories.set(app.wants());
         let _ = self.launches.set(app.wants());
         let _ = self.handoffs.set(app.wants());
+        let _ = self.leases.set(app.wants());
     }
 }
 
@@ -155,8 +213,10 @@ pub struct Server {
     pub restores: Arc<dyn WorktreeRestore>,
     pub cleanup: Arc<dyn WorktreeCleanup>,
     pub folders: Arc<dyn ThreadFolders>,
+    pub repositories: Arc<dyn ThreadRepositories>,
     pub launches: Arc<dyn WorktreeLaunches>,
     pub handoffs: Arc<dyn ThreadWorktrees>,
+    pub leases: Arc<dyn FolderLeases>,
     pub app: Arc<App>,
     environment: HashMap<OsString, OsString>,
 }
@@ -175,6 +235,35 @@ impl Server {
         settings: Value,
         variables: &[(&str, &str)],
         others: &[&dyn Feature],
+    ) -> Result<Self> {
+        Self::built(settings, variables, others, None).await
+    }
+
+    /// [`Self::beside`] with a clock whose sleeps of `every` the test ends.
+    pub async fn ticking(
+        settings: Value,
+        every: Duration,
+        others: &[&dyn Feature],
+    ) -> Result<(Self, Ticks)> {
+        let (asleep, sleepers) = mpsc::unbounded_channel();
+        let stepped = Stepped {
+            every,
+            asleep,
+            passed: Arc::default(),
+        };
+        let server = Self::built(settings, &[], others, Some(stepped)).await?;
+        let ticks = Ticks {
+            asleep: sleepers,
+            held: Vec::new(),
+        };
+        Ok((server, ticks))
+    }
+
+    async fn built(
+        settings: Value,
+        variables: &[(&str, &str)],
+        others: &[&dyn Feature],
+        stepped: Option<Stepped>,
     ) -> Result<Self> {
         let directory = tempfile::tempdir()?;
         let top = directory.path().canonicalize()?;
@@ -221,11 +310,14 @@ impl Server {
             },
             settings: Arc::new(serde_json::from_value(settings)?),
             meanwhile: Arc::clone(&meanwhile),
+            stepped: Mutex::new(stepped),
             restores: OnceLock::new(),
             cleanups: OnceLock::new(),
             folders: OnceLock::new(),
+            repositories: OnceLock::new(),
             launches: OnceLock::new(),
             handoffs: OnceLock::new(),
+            leases: OnceLock::new(),
         };
         let vcs = VcsFeature::new(environment.clone());
         let mut features: Vec<&dyn Feature> = vec![&around, &vcs];
@@ -234,8 +326,10 @@ impl Server {
         let restores = around.restores.get().and_then(|it| it.get().cloned());
         let cleanup = around.cleanups.get().and_then(|it| it.get().cloned());
         let folders = around.folders.get().and_then(|it| it.get().cloned());
+        let repositories = around.repositories.get().and_then(|it| it.get().cloned());
         let launches = around.launches.get().and_then(|it| it.get().cloned());
         let handoffs = around.handoffs.get().and_then(|it| it.get().cloned());
+        let leases = around.leases.get().and_then(|it| it.get().cloned());
         let text = |path: PathBuf| path.to_string_lossy().into_owned();
         Ok(Self {
             _directory: directory,
@@ -247,8 +341,10 @@ impl Server {
             restores: restores.context("nothing restores worktrees")?,
             cleanup: cleanup.context("nothing cleans worktrees up")?,
             folders: folders.context("nothing knows the threads' folders")?,
+            repositories: repositories.context("nothing knows the threads' repositories")?,
             launches: launches.context("nothing makes a launch's worktree")?,
             handoffs: handoffs.context("nothing moves a thread into a worktree")?,
+            leases: leases.context("nothing keeps the users of a folder apart")?,
             app: Arc::new(app),
             environment,
         })

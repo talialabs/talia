@@ -1,0 +1,20 @@
+[package]
+name = "talia-service"
+version = "0.0.0"
+description = "talia service: the server as a systemd user service, installed, looked at and removed"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+talia-json = { path = "../talia-json" }
+talia-prims = { path = "../talia-prims" }
+talia-store = { path = "../talia-store" }
+tempfile.workspace = true
+thiserror.workspace = true
+tokio.workspace = true

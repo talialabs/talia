@@ -19,11 +19,13 @@ pub mod item;
 pub mod js;
 pub mod mcp;
 pub mod model;
+mod opening;
 pub mod permission;
 pub mod policy;
 pub mod prompt;
 pub mod runtime;
 mod servers;
+pub use servers::remember_program;
 pub mod session;
 #[cfg(feature = "testing")]
 pub mod testing;

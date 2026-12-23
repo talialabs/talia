@@ -23,7 +23,16 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
 - `src/hooks.rs`: a route without sign-in; the URL's token is the key. It also takes a scheduled task's hook
   and hands it to `talia-schedules` (`TaskHooks`), which checks the token there.
 - `src/runs.rs`: deletes a run's waits, preview, pool places and journal when it ends.
+- `src/prune.rs`: deletes old skipped runs, with their steps, marks, references and journal.
+  Only runs that nothing invoked and that invoked nothing, ended an hour ago or more, past the
+  newest `workflowSkippedRunsKept` of their workflow, and only while the settings say workflows
+  are on. One transaction dates the runs (`engine_pruned_at`, which deletes nothing) and one per
+  workflow deletes, as upstream commits per workflow.
+- `src/triggers.rs`: deletes the next-time row of a trigger no file defines any more.
+- `src/pools.rs`: deletes one place row when a body leaves its `within`.
 - `src/signals.rs`: `expire_mail` deletes undelivered mail and signal receipts past their time.
+- `src/turns.rs`: starts and continues agents' threads and interrupts their turns. It reaches
+  nothing a definition could not already: the file runs as the server's user.
 
 ## What works
 
@@ -31,8 +40,11 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
   `workflows.subscribe`, `.counts`, `.get`, `.about`, `.getDefinition`, `.saveDefinition`,
   `.deleteDefinition`, `.resume`, `.cancel`.
 - The MCP tool `t3_workflow` (`src/agent.rs`, the kernel's `WorkflowRuns`): runs with filters and
-  paging, start, resume, cancel, hooks with their secret paths, and the key-value store (its table
-  is read and written).
+  paging, start, resume, cancel, signal, withdraw, hooks with their secret paths, and the key-value
+  store (its table is read and written). A signal from the tool is what upstream's passes: it
+  grants no pool place; on the wait of an `ask` it answers that question, checked as a person's
+  answer is, and names the outside client, or nobody for a thread. `withdraw` closes only a
+  question.
 - `POST /api/hooks/wf-<workflow>.<name>/<token>`: upstream's ids, answers, delivery keys,
   60 runs a minute, 1 MiB.
 - Between runs: `signal`, `signalAll`, `withdraw` (`src/signals.rs`: a signal nothing waits for
@@ -42,13 +54,34 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
   `workflows.answer`. A waiting body holds its call to the server open; the wait is a row and
   the time a sleep wakes at is journalled, so another pass goes on where it was (`src/waits.rs`).
   A timeout ends at its time, not at the next sweep as upstream's does.
+- Pools (`src/pools.rs`): `within` and a workflow's `concurrency`. A queued step is a wait only
+  the pool ends; a pause gives the places up and a resume takes them back ahead of the queue.
+- `every` and `daily` (`src/triggers.rs`, the next-time arithmetic of `talia-schedules`, the
+  server's clock), looked at with each sweep, every 15 seconds. A time missed while the server
+  was down runs once, however long ago; a daily time more than ten minutes late is skipped.
+- `issues.opened` and `pullRequests.opened` (`src/opened.rs`): each minute, with the server's
+  sign-ins, the project's listing; a run for each item opened since the trigger's mark, keyed by
+  its address. The first look only sets the mark; a look that could not read everything leaves it.
+- Old skipped runs are deleted by the sweep (`src/prune.rs`); their keys stay, so the same
+  issue or delivery starts no run again. An ended run's journal goes when it ends, all but the
+  row that says it began here, which every run that is not deleted keeps.
+- `agent` and `agent.try` (`src/turns.rs`, the rounds in `host/host.mjs`): a new thread in a
+  project (its default model, the fallback while that account is used up) or `thread` continued,
+  `returns` with two corrections, `quiet`, `timeout`, one retry of a turn that died, the pause.
+  The command, message and thread ids derive from the step's key, so a restart between launching
+  and recording starts no second agent. The watch of a turn is a wait with `watch_json`, taken up
+  again after a restart, following the run the server went on with. A cancel stops the turns the
+  run started, and no later one in the thread; one that was still starting is stopped once it is
+  recorded, and the sweep repeats a stop that did not get through.
 - Runs: `step` (retries) and `step.try`, `title`, `tags`, `subject` (a URL), `stop`, `skip`,
   `onEnd` (retried), a failed step pauses the run, resume by hand or after 5, 20, 80 minutes,
   cancel, replay after a restart.
 
 The host asks before anything that must happen once, and the server answers from the tables and
 `talia_workflow_journal` (upstream replays from Effect's `cluster_*` tables, which talia cannot
-read). A run another server began is held, not replayed.
+read). A run another server began is held, not replayed. On a database upstream's server used too,
+without the import, a run the sweep dated still has its rows in `cluster_messages` and
+`cluster_replies`, and upstream no longer clears them; they start nothing.
 
 ## The host's process
 
@@ -68,6 +101,7 @@ The tests of these run a real Node.js and pass without one, except where `CI` is
 ## What surprised
 
 Cancel ends the run at once but does not interrupt the step under way: the cleanup waits for it.
+An agent's turn is the exception: it is interrupted.
 Agent steps have no events of their own: they are ordinary threads and turns.
 
 ## Missing
@@ -75,21 +109,26 @@ Agent steps have no events of their own: they are ordinary threads and turns.
 - `workflow start` with the session it would make, so only a webhook or `t3_workflow` starts
   a run.
 - The events upstream sends of a question (`workflow.needs_input`, `workflow.input_resolved`).
-- In a definition: `agent`, `within`, `concurrency`; subjects other than a URL; the Issue and
-  PullRequest payload schemas. Each fails with "not built".
-- Skipped runs are never pruned.
+- In a definition: subjects other than a URL; the Issue and PullRequest payload schemas.
+- An agent step in a linked `environment` (the step fails and says so); its `issue` is not
+  linked to the thread; what the agent touched (pull requests it linked) is not noted on the
+  run; a continued thread whose worktree was removed is not given it back.
 - A store transaction is a lock in the host, so a write made through `t3_workflow` meanwhile is
   not held back.
-- Triggers `every`, `daily`, `issues.opened`, `pullRequests.opened`.
+- A daily trigger saved by upstream under an id that followed its spelling (`daily:9:00:all`)
+  is not matched to today's id, so it starts anew.
 - The `workflow` CLI.
 - No 403 for upstream's managed policy `webhookTasks`: talia has no managed policy.
-- For the rest: `talia-schedules` (next times),
-  `ServerLaunches` and `CommandIntake` for an agent step's thread, `run.output.submit`.
 
 ## Compared with upstream
 
 Parity scenarios `23-workflows` (lists, definitions), `24-workflow-runs` (webhook, ends,
 pause, resume, cancel, restart in a step; answers and tables) `26-workflow-asks`
-(questions, sleep, timeouts) and `27-workflow-parts` (signals, store, invoke, start, cancel). Walk steps "a workflow file", "a workflow run" and "a workflow's
+(questions, sleep, timeouts), `27-workflow-parts` (signals, store, invoke, start, cancel) and
+`28-workflow-pools`, `29-workflow-times`, `29-workflow-agents` (a scripted Codex; `returns` not
+compared: how it asks again is a matter of speed) and `29-workflow-opened` (`issues.opened`
+against the walk's scripted GitHub, a restart before each new issue; `pullRequests.opened` is
+not compared, its tests read listings written after `fireOpened` and `WorkflowForge.ts`).
+Pruning is not compared: it needs an hour to pass. Walk steps "a workflow file", "a workflow run" and "a workflow's
 question". Not compared: the route's 405, 413 and 429 answers.
 Not tried: a Node.js other than 26 and this machine's 22.21; macOS.

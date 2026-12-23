@@ -72,3 +72,20 @@ export function withoutRaces(side, racing) {
   const types = new Set(Object.keys(racing));
   return { ...side, records: records.map((record) => settled(record, types)) };
 }
+
+// Keys that talia writes and the pinned upstream does not have, on purpose. A
+// scenario names them with the reason, as it does with `racing`, and everything
+// else is compared as ever. Only a test in the crate says that the key is there.
+const stripped = (value, keys) => {
+  if (Array.isArray(value)) return value.map((item) => stripped(item, keys));
+  if (value === null || typeof value !== "object") return value;
+  const kept = Object.entries(value).filter(([key]) => !keys.has(key));
+  return Object.fromEntries(kept.map(([key, item]) => [key, stripped(item, keys)]));
+};
+
+/** talia's side without the keys it adds. */
+export function withoutAdded(side, adds) {
+  if (!adds) return side;
+  const keys = new Set(Object.keys(adds));
+  return { ...side, records: side.records.map((record) => ({ ...record, value: stripped(record.value, keys) })) };
+}

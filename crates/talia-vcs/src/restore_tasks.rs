@@ -11,6 +11,31 @@ use crate::feature::Services;
 use crate::restore::{RestoreError, exists_or, forget, holds_only_leftovers, submodules_mark};
 use crate::tasks::{Chosen, Folder, link_folder, remove_links, store};
 
+/// Who needs the checkouts that are gone.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Again {
+    ForTurn,
+    /// Only a branch that is there is checked out, and nothing is removed for it.
+    ForUndo,
+}
+
+/// Why git could not make a worktree there. Asked first: the prune before it
+/// drops the registration that a folder without its `.git` can be repaired with.
+async fn in_the_way(worktree: &Path) -> Option<String> {
+    match tokio::fs::symlink_metadata(worktree).await {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => Some(error.to_string()),
+        Ok(found) => {
+            let is_empty = found.is_dir()
+                && match tokio::fs::read_dir(worktree).await {
+                    Ok(mut entries) => matches!(entries.next_entry().await, Ok(None)),
+                    Err(_) => false,
+                };
+            (!is_empty).then(|| "something else is in its place".to_owned())
+        }
+    }
+}
+
 async fn is_removed(worktree: &str) -> bool {
     let worktree = Path::new(worktree);
     !exists_or(worktree, true).await || holds_only_leftovers(worktree).await
@@ -119,7 +144,8 @@ impl Services {
             }
             return Ok(false);
         }
-        let restored = self.restore_checkouts(folder, branch, git).await;
+        let restored = self.restore_checkouts(folder, branch, git, Again::ForTurn);
+        let restored = restored.await;
         // A failed repository leaves the thread's folder to set up. A plain
         // project folder has no `.git` of its own.
         let made = match folder.project_is_worktree {
@@ -132,11 +158,13 @@ impl Services {
         restored.map(|()| gone)
     }
 
-    async fn restore_checkouts(
+    /// Every checkout that is gone, and the links of a plain project folder.
+    pub(crate) async fn restore_checkouts(
         &self,
         folder: &Folder,
         branch: &str,
         git: &GitDriver,
+        again: Again,
     ) -> Result<(), RestoreError> {
         let failed = |path: &str, detail: String| RestoreError::Failed {
             branch: branch.to_owned(),
@@ -188,8 +216,28 @@ impl Services {
                 return Err(RestoreError::Blocked { folder: inside });
             }
             tracing::warn!(worktree, branch, "recreating a missing worktree");
-            self.check_out_again(Path::new(repository), at, branch, git)
-                .await?;
+            match again {
+                Again::ForTurn => {
+                    self.check_out_again(Path::new(repository), at, branch, git)
+                        .await?;
+                }
+                Again::ForUndo => {
+                    if let Some(why) = in_the_way(at).await {
+                        return Err(failed(worktree, why));
+                    }
+                    let made = async {
+                        let can = self.can_check_out(repository, worktree, branch, git);
+                        can.await?;
+                        let made = self.check_out_branch(repository, worktree, branch, git);
+                        made.await
+                    };
+                    made.await
+                        .map_err(|error| failed(worktree, error.to_string()))?;
+                }
+            }
+        }
+        if again == Again::ForUndo {
+            return Ok(());
         }
         // What an earlier attempt left without its submodules.
         for (repository, worktree) in checkouts(folder) {

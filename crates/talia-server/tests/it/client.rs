@@ -84,13 +84,37 @@ impl Client {
         Self::open_socket(server, &format!("&wsTicket={ticket}"), None).await
     }
 
+    /// With a ticket, as a proxy on this machine passes it on from `from`.
+    pub async fn connect_forwarded(server: &Server, ticket: &str, from: &str) -> Self {
+        let query = format!("&wsTicket={ticket}");
+        Self::open_socket_from(server, &query, None, Some(from)).await
+    }
+
+    /// With a bearer token, as `talia auth session issue` hands one out.
+    pub async fn connect_bearer(server: &Server, token: &str) -> Self {
+        Self::open_socket(server, "", Some(token)).await
+    }
+
     async fn open_socket(server: &Server, query: &str, secret: Option<&str>) -> Self {
+        Self::open_socket_from(server, query, secret, None).await
+    }
+
+    async fn open_socket_from(
+        server: &Server,
+        query: &str,
+        secret: Option<&str>,
+        forwarded: Option<&str>,
+    ) -> Self {
         let origin = server.origin.replacen("http", "ws", 1);
         let url = format!("{origin}/ws?{QUERY}{query}");
         let mut request = url.into_client_request().expect("a URL");
         if let Some(secret) = secret {
             let secret = format!("Bearer {secret}").parse().expect("a header");
             request.headers_mut().insert("authorization", secret);
+        }
+        if let Some(from) = forwarded {
+            let from = from.parse().expect("a header");
+            request.headers_mut().insert("x-forwarded-for", from);
         }
         let (socket, _) = tokio_tungstenite::connect_async(request)
             .await

@@ -1,0 +1,135 @@
+[
+ {
+  "plan": "# Move the signal\n\nStart it at once.",
+  "title": "Move the signal",
+  "shown": "Start it at once.",
+  "preview": "Start it at once.",
+  "filename": "move-the-signal.md"
+ },
+ {
+  "plan": "Move the signal without a heading.",
+  "title": null,
+  "shown": "Move the signal without a heading.",
+  "preview": "Move the signal without a heading.",
+  "filename": "plan.md"
+ },
+ {
+  "plan": "\n\n## Summary\n\nTwo steps.\n\n- one\n- two",
+  "title": "Summary",
+  "shown": "Two steps.\n\n- one\n- two",
+  "preview": "Two steps.\n\n- one\n- two",
+  "filename": "summary.md"
+ },
+ {
+  "plan": "# A `code` *title* with **strong** words ##\n\nBody",
+  "title": "A `code` *title* with **strong** words",
+  "shown": "Body",
+  "preview": "Body",
+  "filename": "a-code-title-with-strong-words.md"
+ },
+ {
+  "plan": "# [Link](https://example.com) and \\* stars &amp; more\n\nBody",
+  "title": "[Link](https://example.com) and * stars & more",
+  "shown": "Body",
+  "preview": "Body",
+  "filename": "linkhttps-examplecom-and-stars-more.md"
+ },
+ {
+  "plan": "Setext title\n============\n\nSummary\n-------\n\nBody text",
+  "title": "Setext title",
+  "shown": "Body text",
+  "preview": "Body text",
+  "filename": "setext-title.md"
+ },
+ {
+  "plan": "<!-- internal note -->\n\n# Titled\n\nBody",
+  "title": "Titled",
+  "shown": "Body",
+  "preview": "Body",
+  "filename": "titled.md"
+ },
+ {
+  "plan": "<!-- one --> kept words\n# Titled\nBody",
+  "title": "Titled",
+  "shown": "<!-- one --> kept words\n\nBody",
+  "preview": "<!-- one --> kept words\n\nBody",
+  "filename": "titled.md"
+ },
+ {
+  "plan": "Intro line.\n\n# The title\n\nThe body.",
+  "title": "The title",
+  "shown": "Intro line.\n\n[0]: <>\n\nThe body.",
+  "preview": "Intro line.\n\n[0]: <>\n\nThe body.",
+  "filename": "the-title.md"
+ },
+ {
+  "plan": "```md\n# not a title\n```\n\n# Real title\n\ntext",
+  "title": "Real title",
+  "shown": "```md\n# not a title\n```\n\n[0]: <>\n\ntext",
+  "preview": "```md\n# not a title\n```\n\n[0]: <>\n\ntext",
+  "filename": "real-title.md"
+ },
+ {
+  "plan": "# snake_case_name stays\n\nx",
+  "title": "snake_case_name stays",
+  "shown": "x",
+  "preview": "x",
+  "filename": "snake-case-name-stays.md"
+ },
+ {
+  "plan": "#\n\n## Second\n\nx",
+  "title": "Second",
+  "shown": "x",
+  "preview": "x",
+  "filename": "second.md"
+ },
+ {
+  "plan": "",
+  "title": null,
+  "shown": "",
+  "preview": "Plan preview unavailable.",
+  "filename": "plan.md"
+ },
+ {
+  "plan": "# A long plan\n\n## Summary\n\n1. Step 1\n2. Step 2\n3. Step 3\n4. Step 4\n5. Step 5\n6. Step 6\n7. Step 7\n8. Step 8\n9. Step 9\n10. Step 10\n11. Step 11\n12. Step 12\n13. Step 13\n14. Step 14\n15. Step 15\n16. Step 16\n17. Step 17\n18. Step 18\n19. Step 19\n20. Step 20\n21. Step 21\n22. Step 22\n23. Step 23\n24. Step 24\n25. Step 25\n26. Step 26\n27. Step 27\n28. Step 28\n29. Step 29\n30. Step 30\n",
+  "title": "A long plan",
+  "shown": "1. Step 1\n2. Step 2\n3. Step 3\n4. Step 4\n5. Step 5\n6. Step 6\n7. Step 7\n8. Step 8\n9. Step 9\n10. Step 10\n11. Step 11\n12. Step 12\n13. Step 13\n14. Step 14\n15. Step 15\n16. Step 16\n17. Step 17\n18. Step 18\n19. Step 19\n20. Step 20\n21. Step 21\n22. Step 22\n23. Step 23\n24. Step 24\n25. Step 25\n26. Step 26\n27. Step 27\n28. Step 28\n29. Step 29\n30. Step 30",
+  "preview": "1. Step 1\n2. Step 2\n3. Step 3\n4. Step 4\n5. Step 5\n6. Step 6\n7. Step 7\n8. Step 8\n9. Step 9\n10. Step 10\n\n...",
+  "filename": "a-long-plan.md"
+ },
+ {
+  "plan": "# Fenced\n\n```sh\necho 0\necho 1\necho 2\necho 3\necho 4\necho 5\necho 6\necho 7\necho 8\necho 9\necho 10\necho 11\necho 12\necho 13\necho 14\necho 15\necho 16\necho 17\necho 18\necho 19\n```\n\nDone",
+  "title": "Fenced",
+  "shown": "```sh\necho 0\necho 1\necho 2\necho 3\necho 4\necho 5\necho 6\necho 7\necho 8\necho 9\necho 10\necho 11\necho 12\necho 13\necho 14\necho 15\necho 16\necho 17\necho 18\necho 19\n```\n\nDone",
+  "preview": "```sh\necho 0\necho 1\necho 2\necho 3\necho 4\necho 5\necho 6\necho 7\necho 8\n```\n\n...",
+  "filename": "fenced.md"
+ },
+ {
+  "plan": "- item\n\n  ~~~\n  line 0\n  line 1\n  line 2\n  line 3\n  line 4\n  line 5\n  line 6\n  line 7\n  line 8\n  line 9\n  line 10\n  line 11\n  line 12\n  line 13\n  line 14\n  line 15\n  line 16\n  line 17\n  line 18\n  line 19\n  ~~~\n",
+  "title": null,
+  "shown": "- item\n\n  ~~~\n  line 0\n  line 1\n  line 2\n  line 3\n  line 4\n  line 5\n  line 6\n  line 7\n  line 8\n  line 9\n  line 10\n  line 11\n  line 12\n  line 13\n  line 14\n  line 15\n  line 16\n  line 17\n  line 18\n  line 19\n  ~~~",
+  "preview": "- item\n\n  ~~~\n  line 0\n  line 1\n  line 2\n  line 3\n  line 4\n  line 5\n  line 6\n  line 7\n  ~~~\n\n...",
+  "filename": "plan.md"
+ },
+ {
+  "plan": "# Äpfel & Öl: ça va?\n\nx",
+  "title": "Äpfel & Öl: ça va?",
+  "shown": "x",
+  "preview": "x",
+  "filename": "apfel-ol-ca-va.md"
+ },
+ {
+  "plan": "# CON\n\nx",
+  "title": "CON",
+  "shown": "x",
+  "preview": "x",
+  "filename": "con-plan.md"
+ },
+ {
+  "plan": "# long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long \n\nx",
+  "title": "long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long",
+  "shown": "x",
+  "preview": "x",
+  "filename": "long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long.md"
+ }
+]

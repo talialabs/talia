@@ -1,6 +1,8 @@
 //! Refreshing, settings changes and the config stream.
 
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -12,8 +14,11 @@ use talia_claude::catalog::Catalog;
 use talia_claude::models::Place;
 use talia_claude::online::ManifestSource;
 use talia_claude::settings::{Instance, Places, parse_instance, set};
+use talia_contracts::ProviderInstanceId;
+use talia_kernel::{Cause, DriverFactory, DriverList, ProviderStatus, WorktreeRestore, cause};
+use talia_model::Thread;
 use talia_prims::ManualClock;
-use talia_provider::McpSessions;
+use talia_provider::{McpSessions, ProviderAdapter};
 use talia_providers::{Config, Providers, REFRESH, Refresh, Source, Timeouts};
 
 use crate::machine::Machine;
@@ -41,9 +46,11 @@ pub(crate) async fn refresh(
 ) -> Result<Vec<Value>, RpcError> {
     let providers = Arc::clone(providers);
     let source: Source = Arc::new(move || Arc::clone(&providers));
-    let answer = Refresh(source)
-        .call(RpcRequest::local(REFRESH, payload))
-        .await?;
+    let refresh = Refresh {
+        providers: source,
+        checkpoints: Want::absent(),
+    };
+    let answer = refresh.call(RpcRequest::local(REFRESH, payload)).await?;
     Ok(answer["providers"]
         .as_array()
         .expect("the answer lists providers")
@@ -159,6 +166,68 @@ async fn a_folder_is_scanned_once() {
     let counted = runs();
     ask(json!({})).await.unwrap();
     assert_eq!(runs(), counted + 1);
+}
+
+/// Knows one worktree that may be gone, and the project's folder of it.
+struct Worktree {
+    folder: PathBuf,
+    project: PathBuf,
+}
+
+#[async_trait]
+impl WorktreeRestore for Worktree {
+    async fn removed(&self, _thread: &Thread) -> Option<String> {
+        None
+    }
+
+    async fn restore(&self, _thread: &Thread) -> Result<(), Cause> {
+        Ok(())
+    }
+
+    async fn set_up(&self, _thread: &Thread) -> Result<bool, Cause> {
+        Ok(false)
+    }
+
+    async fn scan_directory(&self, cwd: &str) -> String {
+        match !self.folder.exists() && Path::new(cwd) == self.folder {
+            true => self.project.display().to_string(),
+            false => cwd.to_owned(),
+        }
+    }
+}
+
+/// A worktree that is gone offers what the project's folder does, until it is
+/// back.
+#[tokio::test]
+async fn a_worktree_that_is_gone_is_scanned_as_its_project() {
+    let machine = Machine::new();
+    machine.configure(|instances| instances.retain(|_, entry| entry["driver"] != "claudeAgent"));
+    let providers = machine.providers(&Arc::new(ManualClock::at(NOW)), Timeouts::default());
+    providers.refresh(None).await;
+    let [folder, project] = ["gone", "project"].map(|name| machine.root.join(name));
+    let skill = project.join(".claude/skills/pack");
+    std::fs::create_dir_all(&skill).unwrap();
+    std::fs::write(skill.join("SKILL.md"), "---\ndescription: Packs\n---\n").unwrap();
+    providers.know_worktrees(Arc::new(Worktree {
+        folder: folder.clone(),
+        project: project.clone(),
+    }));
+    let ask = async || {
+        let payload = json!({"instanceId": "claudeAgent", "cwd": folder});
+        let list = refresh(&providers, payload).await.unwrap();
+        claude(&list)["workspaceSnapshots"][0].clone()
+    };
+
+    let found = ask().await;
+    assert_eq!(found["cwd"], json!(folder));
+    assert_eq!(found["fallbackCwd"], json!(project));
+    assert_eq!(found["skills"][0]["name"], "pack");
+
+    // The project's answer does not stand for the folder once it is there.
+    std::fs::create_dir(&folder).unwrap();
+    let found = ask().await;
+    assert_eq!(found["fallbackCwd"], Value::Null);
+    assert_eq!(found["skills"], json!([]));
 }
 
 /// A check that fails after one that succeeded keeps what was offered.
@@ -327,4 +396,299 @@ async fn a_new_model_is_offered_and_sent_the_id_the_cli_names() {
     let selection = serde_json::from_value(selection).unwrap();
     let sent = routed.expect("the CLI's ids apply").compile(&selection);
     assert_eq!(sent.api_model_id, "opus");
+}
+
+/// Answers the download with this build's manifest, where every Claude Code is
+/// broken.
+struct AllBroken;
+
+#[async_trait]
+impl ManifestSource for AllBroken {
+    async fn fetch(&self) -> Option<Vec<u8>> {
+        let bundled = include_str!("../../../talia-claude/data/model-manifest.json");
+        let mut manifest: Value = serde_json::from_str(bundled).unwrap();
+        manifest["updatedAt"] = "2027-01-02T00:00:00Z".into();
+        manifest["compatibility"] = json!([{
+            "driver": "claudeAgent",
+            "t3CodeRange": ">=0.0.1",
+            "recommendedRange": ">=9",
+            "ranges": [{"range": ">=0.0.1", "status": "broken"}],
+        }]);
+        Some(manifest.to_string().into_bytes())
+    }
+}
+
+/// A downloaded manifest rates what was checked before it came, and a program
+/// it rates broken is not run.
+#[tokio::test]
+async fn a_downloaded_manifest_warns_of_a_broken_version() {
+    let machine = Machine::new();
+    machine.configure(|instances| instances.retain(|_, entry| entry["driver"] != "claudeAgent"));
+    let clock = Arc::new(ManualClock::at(NOW));
+    let place = {
+        let clock = Arc::clone(&clock);
+        move || Place {
+            cache: None,
+            clock: Arc::clone(&clock) as _,
+            // Off, so that the check itself downloads nothing.
+            checks: Box::new(|| false),
+        }
+    };
+    let allowed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let place = {
+        let allowed = Arc::clone(&allowed);
+        move || Place {
+            checks: {
+                let allowed = Arc::clone(&allowed);
+                Box::new(move || allowed.load(std::sync::atomic::Ordering::Relaxed))
+            },
+            ..place()
+        }
+    };
+    let mut host = machine.host(Timeouts::default());
+    host.models = Arc::new(ClaudeModels::new(Arc::new(AllBroken), place));
+    let settings = Arc::clone(&machine.settings);
+    let providers = Providers::new(
+        host,
+        Arc::new(move || Arc::clone(&settings.lock().unwrap())),
+        Arc::new(talia_kernel::DriverList::default),
+        move || Arc::clone(&clock) as Arc<dyn talia_prims::Clock>,
+    );
+
+    let list = providers.refresh(None).await;
+    let version = claude(&list)["version"].as_str().unwrap().to_owned();
+    assert_ne!(claude(&list)["compatibilityAdvisory"]["status"], "broken");
+    assert_eq!(providers.refusal("claudeAgent").await, None);
+
+    allowed.store(true, std::sync::atomic::Ordering::Relaxed);
+    providers.reload_models().await;
+    let list = providers.current();
+    assert_eq!(claude(&list)["compatibilityAdvisory"]["status"], "broken");
+    let why = providers.refusal("claudeAgent").await.expect("refused");
+    assert_eq!(
+        why,
+        format!(
+            "Claude {version} does not work with this T3 Code release. Update Claude to >=9, then retry."
+        )
+    );
+    assert_eq!(
+        machine.version_runs("claudeAgent"),
+        2,
+        "the program is asked again before it is refused"
+    );
+    assert_eq!(providers.refusal("no_such").await, None);
+}
+
+/// A driver whose status leaves the flag out.
+struct Silent;
+
+#[async_trait]
+impl ProviderStatus for Silent {
+    fn pending(&self, _now: i64) -> Value {
+        json!({"enabled": true, "installed": false, "version": null, "status": "warning",
+            "auth": {"status": "unknown"}, "models": [], "slashCommands": [], "skills": []})
+    }
+    async fn check(&self, now: i64) -> Value {
+        self.pending(now)
+    }
+}
+
+struct SilentDriver;
+
+impl DriverFactory for SilentDriver {
+    fn driver(&self) -> &'static str {
+        "kiro"
+    }
+    fn adapter(
+        &self,
+        _instance: &ProviderInstanceId,
+        _config: &Value,
+    ) -> Result<Arc<dyn ProviderAdapter>, Cause> {
+        Err(cause(std::io::Error::other("no threads here")))
+    }
+    fn status(
+        &self,
+        _instance: &ProviderInstanceId,
+        _config: &Value,
+    ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
+        Ok(Some(Arc::new(Silent)))
+    }
+}
+
+/// The app takes an entry without the flag for one whose agent looks into the
+/// checkout itself, so a driver need not say that it does not.
+#[tokio::test]
+async fn every_entry_says_whether_its_agent_looks_into_the_checkout() {
+    let machine = Machine::new();
+    machine.configure(|instances| {
+        instances.retain(|_, entry| entry["driver"] != "claudeAgent");
+        instances.insert("kiro".to_owned(), json!({"driver": "kiro"}));
+    });
+    let settings = Arc::clone(&machine.settings);
+    let drivers = DriverList(vec![Arc::new(SilentDriver)]);
+    let providers = Providers::new(
+        machine.host(Timeouts::default()),
+        Arc::new(move || Arc::clone(&settings.lock().unwrap())),
+        Arc::new(move || drivers.clone()),
+        || Arc::new(ManualClock::at(NOW)) as Arc<dyn talia_prims::Clock>,
+    );
+    let flag = |list: &[Value], instance: &str| {
+        let entry = list.iter().find(|one| one["instanceId"] == instance);
+        entry.expect("listed")["investigatesCheckout"].clone()
+    };
+    for list in [providers.current(), providers.refresh(None).await] {
+        assert_eq!(flag(&list, "kiro"), false);
+        assert_eq!(flag(&list, "claudeAgent"), true);
+    }
+}
+
+/// A script links a skill into a folder: the answer is held until the folder is
+/// read again, and then the instance says so (`rescanWorkspace`).
+#[tokio::test]
+async fn a_folder_something_wrote_into_is_read_again() {
+    let machine = Machine::new();
+    machine.configure(|instances| instances.retain(|_, entry| entry["driver"] != "claudeAgent"));
+    let clock = Arc::new(ManualClock::at(NOW));
+    let providers = machine.providers(&clock, Timeouts::default());
+    providers.refresh(None).await;
+    let [tree, other] = ["tree", "other"].map(|name| machine.root.join(name));
+    let link = |folder: &Path, name: &str| {
+        let skill = folder.join(".claude/skills").join(name);
+        std::fs::create_dir_all(&skill).unwrap();
+        let text = format!("---\ndescription: {name}\n---\n");
+        std::fs::write(skill.join("SKILL.md"), text).unwrap();
+    };
+    let rescan = async |folder: &Path| {
+        providers.rescan_workspace(&folder.to_string_lossy()).await;
+    };
+    let ask = async || {
+        let payload = json!({"instanceId": "claudeAgent", "cwd": tree});
+        refresh(&providers, payload).await.unwrap()
+    };
+    let skills = |list: &[Value]| {
+        let skills = claude(list)["workspaceSnapshots"][0]["skills"].clone();
+        let mut names: Vec<String> = skills
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|skill| skill["name"].as_str().unwrap().to_owned())
+            .collect();
+        names.sort();
+        names
+    };
+
+    link(&tree, "own");
+    assert_eq!(skills(&ask().await), ["own"]);
+    link(&tree, "linked");
+    assert_eq!(skills(&ask().await), ["own"]);
+    rescan(&tree).await;
+    let list = ask().await;
+    assert_eq!(skills(&list), ["linked", "own"]);
+    let rescanned = claude(&list)["workspaceRescannedAt"].clone();
+    assert!(rescanned.is_string(), "{rescanned}");
+    // It stays through a check of the machine.
+    providers.refresh(None).await;
+    assert_eq!(
+        claude(&providers.current())["workspaceRescannedAt"],
+        rescanned
+    );
+
+    // Nothing is read where nobody has read, and nothing said where nothing
+    // changed.
+    clock.advance(FIVE_MINUTES).await;
+    link(&other, "unseen");
+    rescan(&other).await;
+    rescan(&tree).await;
+    let list = providers.current();
+    let folders = claude(&list)["workspaceSnapshots"].as_array().unwrap();
+    assert_eq!(folders.len(), 1);
+    assert_eq!(claude(&list)["workspaceRescannedAt"], rescanned);
+}
+
+/// A driver that learns its models in a session of its own.
+#[derive(Default)]
+struct Learner {
+    learnt: Mutex<Vec<Value>>,
+    fails: AtomicBool,
+}
+
+#[async_trait]
+impl ProviderStatus for Learner {
+    fn pending(&self, _now: i64) -> Value {
+        json!({"enabled": true, "installed": true, "version": null, "status": "ready",
+            "auth": {"status": "authenticated"}, "models": *self.learnt.lock().unwrap(),
+            "slashCommands": [], "skills": []})
+    }
+    async fn check(&self, now: i64) -> Value {
+        self.pending(now)
+    }
+    async fn refresh_models(&self) -> Option<Result<(), String>> {
+        if self.fails.load(Ordering::Relaxed) {
+            return Some(Err("Sign in first.".to_owned()));
+        }
+        let model = json!({"slug": "new", "name": "New", "isCustom": false});
+        self.learnt.lock().unwrap().push(model);
+        Some(Ok(()))
+    }
+}
+
+struct LearnerDriver(Arc<Learner>);
+
+impl DriverFactory for LearnerDriver {
+    fn driver(&self) -> &'static str {
+        "antigravity"
+    }
+    fn adapter(
+        &self,
+        _instance: &ProviderInstanceId,
+        _config: &Value,
+    ) -> Result<Arc<dyn ProviderAdapter>, Cause> {
+        Err(cause(std::io::Error::other("no threads here")))
+    }
+    fn status(
+        &self,
+        _instance: &ProviderInstanceId,
+        _config: &Value,
+    ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
+        Ok(Some(Arc::clone(&self.0) as Arc<dyn ProviderStatus>))
+    }
+}
+
+/// `ws.ts` and `refreshModels`: a refresh that asks for the models anew has
+/// the agent asked for them, and says when it could not.
+#[tokio::test]
+async fn models_asked_for_anew_are_learnt_before_the_answer() {
+    let machine = Machine::new();
+    machine.configure(|instances| {
+        instances.retain(|_, entry| entry["driver"] != "claudeAgent");
+        instances.insert("antigravity".to_owned(), json!({"driver": "antigravity"}));
+    });
+    let learner = Arc::new(Learner::default());
+    let drivers = DriverList(vec![Arc::new(LearnerDriver(Arc::clone(&learner)))]);
+    let settings = Arc::clone(&machine.settings);
+    let providers = Arc::new(Providers::new(
+        machine.host(Timeouts::default()),
+        Arc::new(move || Arc::clone(&settings.lock().unwrap())),
+        Arc::new(move || drivers.clone()),
+        || Arc::new(ManualClock::at(NOW)) as Arc<dyn talia_prims::Clock>,
+    ));
+    let models = |list: &[Value]| {
+        let entry = list.iter().find(|one| one["instanceId"] == "antigravity");
+        entry.expect("listed")["models"].as_array().unwrap().len()
+    };
+    providers.refresh(None).await;
+
+    let plain = json!({"instanceId": "antigravity"});
+    assert_eq!(models(&refresh(&providers, plain).await.unwrap()), 0);
+    let anew = json!({"instanceId": "antigravity", "refreshModels": true});
+    let list = refresh(&providers, anew.clone()).await.unwrap();
+    assert_eq!(models(&list), 1);
+
+    learner.fails.store(true, Ordering::Relaxed);
+    let Err(RpcError::Fail(error)) = refresh(&providers, anew).await else {
+        panic!("the refresh should fail");
+    };
+    let expected = json!({"_tag": "ProviderSetupError", "instanceId": "antigravity",
+        "operation": "refresh-models", "detail": "Sign in first."});
+    assert_eq!(error, expected);
 }

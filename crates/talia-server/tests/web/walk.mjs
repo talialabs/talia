@@ -217,6 +217,8 @@ try {
   sandbox = made ? importedSandbox(root) : createSandbox(root, "web", antigravity);
   // For the preview's browser: test machines forbid its sandbox.
   sandbox.env.T3CODE_SERVER_BROWSER_SANDBOX = "0";
+  // Agents have the tools that write widgets for the phone's Home Screen.
+  sandbox.env.T3CODE_FEATURE_FLAGS = "home_widgets";
   if (real) forgetClaude = useRealClaude(sandbox);
   const port = await freePort();
   server = await startServer({ command, upstream, sandbox, port });
@@ -312,8 +314,8 @@ try {
     kept: [], real, isUpstream, look: values.look, sandbox, origin, port, token: server.token,
     headlessShell: installedBrowser(),
     page: await open(), open, calls, settle, shoot: (...args) => shoot(...args), detail, running, commandRuns,
-    /** Another machine: the same program with a home of its own. */
-    another: async (name, { env = {}, settings = {}, prepare = () => {}, start = false } = {}) => {
+    /** Another machine: the same program with a home of its own, listening on `host`. */
+    another: async (name, { env = {}, settings = {}, prepare = () => {}, host = "127.0.0.1", start = false } = {}) => {
       const its = createSandbox(root, name.replaceAll(" ", "-"));
       Object.assign(its.env, env);
       const file = join(its.base, "userdata", "settings.json");
@@ -321,7 +323,8 @@ try {
       writeFileSync(file, JSON.stringify({ ...before, ...settings, environmentName: name }));
       prepare(its);
       // `start` is what a person types: unlike `serve` it takes up the folder it is started in.
-      const line = start ? command.replace(" serve ", " start --no-browser ") : command;
+      const typed = start ? command.replace(" serve ", " start --no-browser ") : command;
+      const line = typed.replace("--host 127.0.0.1", `--host ${host}`);
       const at = { command: line, upstream, sandbox: its, port: await freePort() };
       let other = await startServer(at);
       others.push(other);

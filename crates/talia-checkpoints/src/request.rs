@@ -8,7 +8,8 @@ use talia_contracts::{
     OrchestrationV2CommandCheckpointRollback as Rollback, TrimmedNonEmptyString,
 };
 use talia_kernel::{
-    CommandHandler, Decide, DispatchError, EffectRequest, Reads, RecordFilter, cause,
+    CommandHandler, Decide, DispatchError, EffectRequest, Reads, RecordFilter, ThreadTaskFolder,
+    cause,
 };
 use talia_model::*;
 use talia_rules::{CapabilityCheck, provider_turn_for_run};
@@ -16,6 +17,7 @@ use talia_rules::{CapabilityCheck, provider_turn_for_run};
 use crate::isolation::Isolation;
 use crate::rewind::{Rewind, Target, is_baseline_between_runs, is_inline, ordinal_of};
 use crate::rollback::RollbackServices;
+use crate::undo;
 
 pub(crate) const SHARED_WORKSPACE: &str = "File restore requires an isolated worktree. This workspace may contain changes from another thread or a side chat. Rewind the conversation without restoring files instead, or delete side chats you no longer need.";
 
@@ -88,7 +90,15 @@ impl RollbackCommands {
                 return Err(fail(why.to_owned()));
             }
         }
-        if !can_go_back_to(checkpoint, restores) {
+        let ordinal = ordinal_of(checkpoint);
+        let task = if restores {
+            let found = undo::task_folder(&self.services.repositories, thread).await;
+            found.map_err(|error| cx.fail(command, error))?
+        } else {
+            None
+        };
+        let repositories = undo::restores_repositories(task.as_ref(), &records, ordinal);
+        if !can_go_back_to(checkpoint, restores, repositories) {
             let status = checkpoint.status.as_str();
             return Err(fail(format!(
                 "Checkpoint {id} is {status} and cannot be restored."
@@ -112,12 +122,11 @@ impl RollbackCommands {
         }
         if restores {
             let isolation = self.isolation(cx.reads);
-            let holds = isolation.holds(thread, scope).await;
+            let holds = isolation.holds(thread, scope, task.as_ref()).await;
             if !holds.map_err(|error| cx.fail(command, error))? {
                 return Err(fail(SHARED_WORKSPACE.to_owned()));
             }
         }
-        let ordinal = ordinal_of(checkpoint);
         if !between_runs && ordinal > 0 {
             let run = records.runs.iter().find(|run| run.ordinal == ordinal);
             let run = run.filter(|run| run.status != RunStatus::RolledBack);
@@ -235,11 +244,18 @@ impl RollbackCommands {
     }
 }
 
-/// Without a snapshot only the conversation can go back.
-pub(crate) fn can_go_back_to(checkpoint: &Checkpoint, restores: bool) -> bool {
+/// The project's folder is no repository, so that it has no snapshots.
+pub(crate) fn is_linked(task: &ThreadTaskFolder) -> bool {
+    !task.project_is_worktree
+}
+
+/// Without a snapshot only the conversation can go back, and the repositories
+/// that have snapshots of their own.
+pub(crate) fn can_go_back_to(checkpoint: &Checkpoint, restores: bool, repositories: bool) -> bool {
     match checkpoint.status {
         Status::Ready => true,
-        Status::Missing | Status::Error => !restores,
+        Status::Missing => !restores || repositories,
+        Status::Error => !restores,
         Status::Stale => false,
     }
 }

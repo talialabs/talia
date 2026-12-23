@@ -104,6 +104,7 @@ impl Instance {
             args: &args,
             env: &env,
             cwd: Some(cwd),
+            marker: self.host.env.uuids.v4(),
         };
         Connection::spawn(&command, Arc::clone(&self.host.env.clock))
     }
@@ -252,6 +253,7 @@ impl Instance {
             args: &args,
             env: &env,
             cwd: None,
+            marker: self.host.env.uuids.v4(),
         };
         let output = timeout(&*self.host.env.clock, AUTH_TIMEOUT, rpc::run(&command)).await;
         let missing = output.and_then(Result::ok).is_some_and(|output| {
@@ -275,6 +277,7 @@ impl Instance {
             args: &args,
             env: &env,
             cwd: None,
+            marker: self.host.env.uuids.v4(),
         };
         let output = match timeout(&*self.host.env.clock, VERSION_TIMEOUT, rpc::run(&command)).await
         {
@@ -389,11 +392,8 @@ impl ProviderStatus for Status {
             return self.pending(now);
         }
         let found = self.0.find().await;
-        let (installed, version) = (found.installed, found.version.clone());
+        let version = found.version.clone();
         let mut snapshot = self.snapshot(found);
-        if installed {
-            snapshot["compatibilityAdvisory"] = version::advisory(version.as_deref());
-        }
         snapshot["versionAdvisory"] = json!({
             "status": "unknown",
             "currentVersion": version,

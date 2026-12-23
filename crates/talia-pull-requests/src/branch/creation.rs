@@ -239,6 +239,9 @@ fn opened(found: HeadPullRequest) -> OpenPullRequest {
 
 #[async_trait]
 impl PullRequestCreation for BranchLookup {
+    /// The lookups alone hold no listings to read again.
+    async fn pushed(&self, _project: &str) {}
+
     async fn published_head(
         &self,
         cwd: &str,

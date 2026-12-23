@@ -19,6 +19,8 @@ pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 pub const DEFAULT_MAX_OUTPUT_BYTES: usize = 1_000_000;
 pub const OUTPUT_TRUNCATED_MARKER: &str = "\n\n[truncated]";
 const CONCURRENCY: usize = 8;
+/// Characters of [`ExitError::said`].
+const SAID_LENGTH: usize = 300;
 
 pub const CHECKPOINT_CAPTURE_OPERATION: &str = "GitVcsDriver.checkpoints.captureCheckpoint";
 
@@ -237,6 +239,13 @@ impl VcsProcess {
         }
     }
 
+    /// With a limit of its own: what runs here neither waits for the other
+    /// commands nor holds them up.
+    pub(crate) fn apart(mut self) -> Self {
+        self.permits = Arc::new(Semaphore::new(CONCURRENCY));
+        self
+    }
+
     pub fn without_hooks(mut self) -> Self {
         let mut settings = (*self.settings).clone();
         let off = [("core.hooksPath", OsString::from("/dev/null"))];
@@ -424,6 +433,7 @@ impl VcsProcess {
                 at: *at(),
                 exit_code,
                 detail: detail.to_owned(),
+                said: output.stderr.chars().take(SAID_LENGTH).collect(),
                 failure_kind: Some(kind),
                 retryable: kind == FailureKind::CommandFailed
                     && (TRANSIENT_LOCK.is_match(&output.stderr)

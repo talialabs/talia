@@ -1,0 +1,30 @@
+# Written by `talia service install`, which writes all of it anew: put lines of
+# your own into `systemctl --user edit talia.service`.
+# `talia service uninstall` removes it.
+[Unit]
+Description=talia
+# After five ends in a quarter of an hour it stays down.
+StartLimitIntervalSec=900
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=%h
+EnvironmentFile=-HOME/.talia/service.env
+ExecStart="HOME/.local/share/talia-app/talia" "serve" "--service" "--base-dir" "HOME/.talia" "--port" "PORT" "--host" "127.0.0.1"
+Restart=always
+RestartSec=5
+# Another talia has the data folder.
+RestartPreventExitStatus=78
+# The server is asked to stop and ends its agents itself; what is left when it
+# has ended is killed.
+KillMode=mixed
+TimeoutStopSec=90
+# An agent that the kernel kills for its memory does not end the server.
+OOMPolicy=continue
+# The share of the processor when it is short. The server's agents are in here
+# too, and get no more than those of other apps that give theirs this weight.
+CPUWeight=10
+
+[Install]
+WantedBy=default.target

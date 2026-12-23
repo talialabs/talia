@@ -10,18 +10,24 @@ use serde_json::{Map, Value, json};
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{Env, WorkflowFilter};
 use talia_prims::ManualClock;
+use talia_prims::Zone;
 use talia_store::{Options, StateDir, Store};
 use tempfile::TempDir;
 use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
 
 use crate::definitions::Definitions;
-use crate::engine::{ASK_LIMIT, Engine, RunError};
+use crate::engine::{ASK_LIMIT, Engine, Outside, RunError};
 use crate::exec::{Exec, Folder};
 use crate::host::{Host, HostError};
 use crate::{runs, store};
 
+mod agent;
+mod opened;
+mod pools;
+mod prune;
 mod steps;
+mod triggers;
 mod waiting;
 
 /// A step that holds the whole host until the file `gate` is there.
@@ -72,6 +78,8 @@ struct World {
     host: Arc<Host>,
     definitions: Arc<Definitions>,
     engine: Arc<Engine>,
+    /// What the engine of the next restart reads and acts through.
+    outside: Outside,
 }
 
 /// One workflow `t` of `version` whose one step is `step`, loaded. `None`
@@ -111,7 +119,8 @@ async fn world_of(source: &str) -> Option<World> {
     let state = StateDir::new(home.path().join("userdata"));
     let store = Store::open(Options::new(state)).await.unwrap();
     runs::prepare(&store).await.unwrap();
-    let (host, definitions, engine) = serve(home.path(), &exec, &env, &store).await;
+    let served = serve(home.path(), &exec, &env, &store, Outside::default()).await;
+    let (host, definitions, engine) = served;
     Some(World {
         home,
         clock,
@@ -121,6 +130,7 @@ async fn world_of(source: &str) -> Option<World> {
         host,
         definitions,
         engine,
+        outside: Outside::default(),
     })
 }
 
@@ -130,6 +140,7 @@ async fn serve(
     exec: &Exec,
     env: &Arc<Env>,
     store: &Store,
+    outside: Outside,
 ) -> (Arc<Host>, Arc<Definitions>, Arc<Engine>) {
     let host = Arc::new(Host::new(exec.clone(), env.clone()));
     let folder = Folder::new(&home.join("workflows"));
@@ -140,6 +151,8 @@ async fn serve(
         host.clone(),
         definitions.clone(),
         broadcast::channel(256).0,
+        Zone::utc(),
+        outside,
     );
     definitions.reload().await;
     assert!(engine.registered().latest("t").is_some(), "t is not loaded");
@@ -150,8 +163,14 @@ impl World {
     /// The server stops and another takes over what it left.
     async fn restart(&mut self) {
         self.engine.stop().await;
-        let (host, definitions, engine) =
-            serve(self.home.path(), &self.exec, &self.env, &self.store).await;
+        let (host, definitions, engine) = serve(
+            self.home.path(),
+            &self.exec,
+            &self.env,
+            &self.store,
+            self.outside.clone(),
+        )
+        .await;
         self.host = host;
         self.definitions = definitions;
         self.engine = engine;

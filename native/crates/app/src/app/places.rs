@@ -4,10 +4,12 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use rune::image::ImageLimits;
-use rune::{Key, KeyEvent, Pixels, Tx};
+use rune::{Key, KeyEvent, Pixels, TextEdit, Tx};
 use serde_json::Value;
+use talia_native_client::attached::{Decoded, Source};
+use talia_native_client::places::clones::ProjectClone;
 use talia_native_client::places::files::{self, File, Kind as FileKind, LARGEST_FILE, Upload};
+use talia_native_client::places::projects::{self, Folder};
 use talia_native_client::places::{
     self, Abilities, Found, Kind, Offer, Pick, Project, Provided, Row, Trigger, detect, trigger,
 };
@@ -17,6 +19,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal};
 
 use super::Main;
+use super::conversation::decode;
 use crate::composer::FIELD;
 use crate::field::Menu;
 
@@ -27,6 +30,27 @@ const SCAN_LASTS: Millis = 5 * 60_000;
 pub struct State {
     pub(crate) mentions: Mentions,
     attached: Attaching,
+    /// The dialog that adds a project, while it is open.
+    pub adding: Option<Adding>,
+    /// The sidebar's menu of projects is open.
+    pub menu: bool,
+    pub editing: Option<super::project::Editing>,
+    /// The clones the server knows of.
+    pub(crate) clones: Vec<ProjectClone>,
+    /// A project that was added and whose new thread opens once the list has it.
+    added: Option<String>,
+}
+
+impl State {
+    /// The attached files of a screen this one takes the place of. What was still on its way to
+    /// the server is not any more.
+    pub(super) fn take_over(&mut self, old: Self) {
+        self.attached = old.attached;
+        let files = self.attached.files.values_mut().flatten();
+        for file in files.filter(|file| file.upload == Upload::UnderWay) {
+            file.upload = Upload::Failed("Upload failed.".to_owned());
+        }
+    }
 }
 
 /// The files and thumbnails of the messages being written.
@@ -347,8 +371,11 @@ impl Main {
             return;
         }
         let (text, caret) = places::apply(&self.draft.text, &now, &pick);
-        self.draft.replace_text(text.clone());
-        self.draft.set_caret(caret);
+        // Only the word changes: the chips beside it stay.
+        let after = text.len() - caret;
+        let end = self.draft.text.len() - after;
+        self.draft.set_selection(now.start, end);
+        self.draft.insert(&text[now.start..caret]);
         let mentions = &mut self.places.mentions;
         mentions.seen = text;
         mentions.open = None;
@@ -371,6 +398,10 @@ fn row_is_found(row: &Row) -> bool {
 
 /// The longer side of a thumbnail: twice the tile's, so that a wide picture stays sharp.
 const THUMBNAIL: u32 = 256;
+
+fn small(file: &[u8]) -> Option<Decoded> {
+    decode(file, THUMBNAIL, THUMBNAIL)
+}
 
 const TOO_MANY: &str = "You can attach up to 100 files per message.";
 
@@ -526,15 +557,22 @@ impl Main {
         *kept = files;
     }
 
+    /// Makes the small pixels of a picture's tile, beside the window.
     pub(crate) fn make_thumbnail(&mut self, picture: &Picture) {
-        let limits = ImageLimits::default();
-        let small =
-            rune::image::raster_rgba_contain(&picture.bytes, THUMBNAIL, THUMBNAIL, limits).ok();
-        let pixels = small.map(|(width, height, rgba)| Pixels::from_rgba(width, height, rgba));
+        let bytes = Arc::clone(&picture.bytes);
         let thumbnails = &mut self.places.attached.thumbnails;
         // Those of pictures that are gone.
         thumbnails.retain(|(bytes, _)| Arc::strong_count(bytes) > 1);
-        thumbnails.push((Arc::clone(&picture.bytes), pixels));
+        thumbnails.push((Arc::clone(&bytes), None));
+        let source = Source::File(Arc::clone(&bytes));
+        self.get_file(source, small, move |main, file| {
+            let made = file.ok().and_then(|file| file.decoded);
+            let pixels = made.map(|one| Pixels::from_rgba(one.size.0, one.size.1, one.rgba));
+            let mut thumbnails = main.places.attached.thumbnails.iter_mut();
+            if let Some(slot) = thumbnails.find(|(of, _)| Arc::ptr_eq(of, &bytes)) {
+                slot.1 = pixels;
+            }
+        });
     }
 
     #[must_use]
@@ -542,5 +580,399 @@ impl Main {
         let mut thumbnails = self.places.attached.thumbnails.iter();
         let found = thumbnails.find(|(bytes, _)| Arc::ptr_eq(bytes, &picture.bytes));
         found.and_then(|(_, pixels)| pixels.as_ref())
+    }
+}
+
+/// Where the dialog that adds a project is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Step {
+    /// Where the project comes from.
+    Source,
+    /// A folder of the server's machine.
+    Folder,
+    /// The address of a repository.
+    Address,
+    /// Where the clone of this address goes.
+    Destination(String),
+}
+
+/// The ways to get a project, in the order they are offered.
+pub const SOURCES: [(Step, &str, &str, &str); 2] = [
+    (
+        Step::Folder,
+        "source-folder",
+        "Local folder",
+        "Browse a folder on disk",
+    ),
+    (
+        Step::Address,
+        "source-url",
+        "Git URL",
+        "Clone from a remote URL",
+    ),
+];
+
+pub struct Adding {
+    pub step: Step,
+    /// The path or the address.
+    pub input: TextEdit,
+    /// The row the keys are on.
+    highlighted: Option<usize>,
+    /// The folder that was listed, and what is in it.
+    listed: Option<(String, Vec<Folder>)>,
+    listing: Option<String>,
+    /// What went wrong last.
+    pub error: Option<String>,
+    /// The server is at it.
+    pub busy: bool,
+    /// The folder the settings start from.
+    base: Option<String>,
+}
+
+impl Adding {
+    fn to(&mut self, step: Step, text: &str) {
+        self.step = step;
+        // Another `TextEdit` would lose the keyboard's focus.
+        self.input.replace_text(text.to_owned());
+        self.input.set_caret(text.len());
+        self.highlighted = None;
+        self.error = None;
+    }
+
+    /// The step's folders that answer what is typed.
+    #[must_use]
+    pub fn folders(&self) -> Vec<&Folder> {
+        let browsing = matches!(self.step, Step::Folder | Step::Destination(_));
+        let typed = &*self.input.text;
+        match &self.listed {
+            Some((folder, folders)) if browsing && folder == projects::folder_of(typed) => {
+                // A clone's own folder is at the end of its destination and narrows nothing.
+                let leaf = match self.step {
+                    Step::Folder => projects::leaf(typed),
+                    _ => "",
+                };
+                projects::narrowed(folders, leaf)
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// Whether the field can go up a folder.
+    #[must_use]
+    pub fn above(&self) -> Option<String> {
+        matches!(self.step, Step::Folder)
+            .then(|| projects::up(&self.input.text))
+            .flatten()
+    }
+
+    #[must_use]
+    pub fn highlighted(&self) -> Option<usize> {
+        self.highlighted
+    }
+
+    /// Whether the typed path is not there and will be made.
+    #[must_use]
+    pub fn creates(&self) -> bool {
+        let typed = &*self.input.text;
+        if !matches!(self.step, Step::Folder | Step::Destination(_)) || !projects::is_path(typed) {
+            return false;
+        }
+        let Some((folder, folders)) = &self.listed else {
+            return false;
+        };
+        let leaf = projects::leaf(typed);
+        folder == projects::folder_of(typed)
+            && !leaf.is_empty()
+            && !folders.iter().any(|one| one.name == leaf)
+    }
+
+    /// The word on the button that goes on.
+    #[must_use]
+    pub fn action(&self) -> &'static str {
+        match self.step {
+            Step::Source => "",
+            Step::Folder if self.creates() => "Create & Add",
+            Step::Folder => "Add",
+            Step::Address => "Continue",
+            Step::Destination(_) if self.creates() => "Create & Clone",
+            Step::Destination(_) => "Clone",
+        }
+    }
+}
+
+/// Adding a project.
+impl Main {
+    pub fn open_add_project(&mut self) {
+        self.places.adding = Some(Adding {
+            step: Step::Source,
+            input: TextEdit::new(""),
+            highlighted: Some(0),
+            listed: None,
+            listing: None,
+            error: None,
+            busy: false,
+            base: None,
+        });
+        // The settings say which folder to start in.
+        let call = Call::read("server.getConfig", serde_json::json!({}));
+        self.call(call, |main, answer| {
+            let base = answer.ok().and_then(|config| {
+                let base = config["settings"]["addProjectBaseDirectory"].as_str()?;
+                Some(base.to_owned())
+            });
+            if let Some(adding) = &mut main.places.adding {
+                adding.base = base;
+                if adding.step == Step::Folder && &*adding.input.text == "~/" {
+                    let start = projects::initial(adding.base.as_deref());
+                    adding.to(Step::Folder, &start);
+                    main.list_folder();
+                }
+            }
+        });
+    }
+
+    pub fn close_add_project(&mut self) {
+        self.places.adding = None;
+    }
+
+    /// From a source's step back to the sources, and from a destination to the address.
+    pub fn add_project_back(&mut self) {
+        let Some(adding) = &mut self.places.adding else {
+            return;
+        };
+        match adding.step.clone() {
+            Step::Source => self.places.adding = None,
+            Step::Folder | Step::Address => {
+                adding.to(Step::Source, "");
+                adding.highlighted = Some(0);
+            }
+            Step::Destination(address) => adding.to(Step::Address, &address),
+        }
+    }
+
+    pub fn choose_source(&mut self, step: Step) {
+        let Some(adding) = &mut self.places.adding else {
+            return;
+        };
+        let start = match step {
+            Step::Folder => projects::initial(adding.base.as_deref()),
+            _ => String::new(),
+        };
+        adding.to(step, &start);
+        self.list_folder();
+    }
+
+    /// The field's text changed.
+    pub fn typed_path(&mut self) {
+        if let Some(adding) = &mut self.places.adding {
+            let gone = adding.highlighted.is_some_and(|row| {
+                row >= adding.folders().len().max(1) && adding.step != Step::Source
+            });
+            if gone {
+                adding.highlighted = None;
+            }
+        }
+        self.list_folder();
+    }
+
+    /// Asks for the listing of the typed folder, if the dialog does not have it.
+    fn list_folder(&mut self) {
+        let Some(adding) = &mut self.places.adding else {
+            return;
+        };
+        if !matches!(adding.step, Step::Folder | Step::Destination(_)) {
+            return;
+        }
+        let typed = &*adding.input.text;
+        if !projects::is_path(typed) {
+            return;
+        }
+        let folder = projects::folder_of(typed).to_owned();
+        let have = adding.listed.as_ref().is_some_and(|one| one.0 == folder);
+        if have || adding.listing.is_some() {
+            return;
+        }
+        adding.listing = Some(folder.clone());
+        let call = projects::browse(&folder);
+        self.call(call, move |main, answer| {
+            let Some(adding) = &mut main.places.adding else {
+                return;
+            };
+            adding.listing = None;
+            // A folder that is not there has nothing in it; it can still be made.
+            let folders = answer.map(|answer| projects::folders(&answer));
+            adding.listed = Some((folder, folders.unwrap_or_default()));
+            main.list_folder();
+        });
+    }
+
+    /// Goes into a folder of the listing.
+    pub fn enter_folder(&mut self, name: &str) {
+        let Some(adding) = &mut self.places.adding else {
+            return;
+        };
+        let path = projects::into(&adding.input.text, name);
+        let step = adding.step.clone();
+        adding.to(step, &path);
+        self.list_folder();
+    }
+
+    pub fn leave_folder(&mut self) {
+        let Some(adding) = &mut self.places.adding else {
+            return;
+        };
+        if let Some(path) = adding.above() {
+            adding.to(Step::Folder, &path);
+            self.list_folder();
+        }
+    }
+
+    /// The keys of the dialog's field. True when it took this one.
+    pub fn add_project_key(&mut self, event: &KeyEvent, now: Millis) -> bool {
+        let Some(adding) = &mut self.places.adding else {
+            return false;
+        };
+        let rows = match adding.step {
+            Step::Source => SOURCES.len(),
+            _ => adding.folders().len(),
+        };
+        match event.key {
+            Key::Down if rows > 0 => {
+                let next = adding.highlighted.map_or(0, |row| (row + 1) % rows);
+                adding.highlighted = Some(next);
+                true
+            }
+            Key::Up if rows > 0 => {
+                let next = adding
+                    .highlighted
+                    .map_or(rows - 1, |row| (row + rows - 1) % rows);
+                adding.highlighted = Some(next);
+                true
+            }
+            Key::Enter => {
+                let highlighted = adding.highlighted.filter(|row| *row < rows);
+                // With Ctrl or ⌘ the typed path is taken, whatever row the keys are on.
+                match highlighted.filter(|_| !event.mods.cmd) {
+                    Some(row) if adding.step == Step::Source => {
+                        let step = SOURCES[row].0.clone();
+                        self.choose_source(step);
+                    }
+                    Some(row) => {
+                        let name = adding.folders().get(row).map(|one| one.name.clone());
+                        if let Some(name) = name {
+                            self.enter_folder(&name);
+                        }
+                    }
+                    None => self.submit_project(now),
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Goes on with what the field holds.
+    pub fn submit_project(&mut self, now: Millis) {
+        let Some(adding) = &mut self.places.adding else {
+            return;
+        };
+        let typed = adding.input.text.trim().to_owned();
+        if adding.busy || typed.is_empty() {
+            return;
+        }
+        match adding.step.clone() {
+            Step::Source => {}
+            Step::Folder => self.add_folder(&typed),
+            Step::Address => {
+                let start = projects::destination(adding.base.as_deref(), &typed);
+                adding.to(Step::Destination(typed), &start);
+                self.list_folder();
+            }
+            Step::Destination(address) => self.clone_project(&address, &typed, now),
+        }
+    }
+
+    /// The project whose folder is this one.
+    fn project_at(&self, path: &str) -> Option<String> {
+        let wanted = projects::normalized(path);
+        let mut all = self.view.shell.projects.iter();
+        let found = all.find(|one| projects::normalized(&one.workspace_root) == wanted);
+        found.map(|one| one.id.clone())
+    }
+
+    fn add_folder(&mut self, path: &str) {
+        if !projects::is_path(path) {
+            self.add_failed("Failed to add project", "Enter a project path.");
+            return;
+        }
+        if path.starts_with('.') {
+            self.add_failed(
+                "Failed to add project",
+                "Relative paths require an active project.",
+            );
+            return;
+        }
+        if let Some(existing) = self.project_at(path) {
+            self.places.adding = None;
+            self.new_thread_in(&existing);
+            return;
+        }
+        let project = self.new_id("project");
+        let command = self.new_id("command");
+        let call = projects::create(&command, &project, path);
+        self.busy_adding();
+        self.call(call, move |main, answer| match answer {
+            Ok(_) => main.project_added(project),
+            Err(refusal) => main.add_failed("Failed to add project", &refusal.text),
+        });
+    }
+
+    fn clone_project(&mut self, address: &str, path: &str, now: Millis) {
+        if !projects::is_path(path) || path.starts_with('.') {
+            self.add_failed("Clone failed", "Relative paths require an active project.");
+            return;
+        }
+        let project = self.new_id("project");
+        let call = projects::clone(&project, now, address, path);
+        self.busy_adding();
+        self.call(call, move |main, answer| match answer {
+            Ok(_) => main.project_added(project),
+            Err(refusal) => main.add_failed("Clone failed", &refusal.text),
+        });
+    }
+
+    fn busy_adding(&mut self) {
+        if let Some(adding) = &mut self.places.adding {
+            adding.busy = true;
+            adding.error = None;
+        }
+    }
+
+    fn add_failed(&mut self, title: &str, why: &str) {
+        match &mut self.places.adding {
+            Some(adding) => {
+                adding.busy = false;
+                adding.error = Some(format!("{title}: {why}"));
+            }
+            None => self.notice = Some(format!("{title}: {why}")),
+        }
+    }
+
+    fn project_added(&mut self, project: String) {
+        self.places.adding = None;
+        self.places.added = Some(project);
+        self.open_added_project();
+    }
+
+    /// Opens the new thread of the project that was just added, once the list has it.
+    pub(crate) fn open_added_project(&mut self) {
+        let Some(added) = &self.places.added else {
+            return;
+        };
+        if self.view.shell.projects.iter().any(|one| one.id == *added)
+            && let Some(added) = self.places.added.take()
+        {
+            self.new_thread_in(&added);
+        }
     }
 }

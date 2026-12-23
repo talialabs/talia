@@ -1,0 +1,85 @@
+[
+ {
+  "args": [
+   "usage",
+   "tokens",
+   "--since",
+   "2026-02-02",
+   "--until",
+   "2026-02-02"
+  ],
+  "code": 0,
+  "stdout": "{\"contractVersion\":6,\"readAt\":\"<time>\",\"timeZone\":\"UTC\",\"sinceDay\":\"2026-02-02\",\"untilDay\":\"2026-02-02\",\"buckets\":[{\"day\":\"2026-02-02\",\"provider\":\"claude\",\"model\":\"claude-haiku-4-5\",\"sourcePath\":\"<TOP>/home/.claude/projects\",\"totals\":{\"uncachedInputTokens\":107,\"cachedInputTokens\":1333,\"cacheCreationTokens\":10,\"outputTokens\":53,\"reasoningTokens\":0},\"costUsd\":0.0005178,\"cacheSavingsUsd\":0.0011997,\"pricedCachedInputTokens\":1333,\"categoryCostUsd\":{\"input\":0.000107,\"cacheRead\":0.000133,\"cacheWrite\":0.000013,\"output\":0.000265},\"costSource\":\"modelPriced\",\"records\":2,\"unpricedRecords\":0,\"unpricedTokens\":0,\"sessions\":1}],\"sources\":[{\"fingerprint\":{\"hostId\":\"<hostId>\",\"provider\":\"claude\",\"resolvedHomePath\":\"<TOP>/home/.claude/projects\",\"volumeId\":\"<volumeId>\"},\"status\":\"ok\",\"scannedFiles\":1,\"skippedFiles\":0,\"malformedRecords\":0,\"distinctSessions\":1,\"message\":null}],\"pricing\":{\"status\":\"cached\",\"source\":\"https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json\",\"fetchedAt\":\"<time>\",\"knownModels\":1},\"scanDurationMs\":0,\"accessRequests\":[{\"instanceId\":\"codex\",\"driver\":\"codex\",\"provider\":\"codex\",\"paths\":[\"<TOP>/home/.codex/sessions\",\"<TOP>/home/.codex/archived_sessions\",\"<TOP>/base/userdata/usage/codex-samples/636f646578\"]}],\"revision\":\"<revision>\",\"totals\":{\"uncachedInputTokens\":107,\"cachedInputTokens\":1333,\"cacheCreationTokens\":10,\"outputTokens\":53,\"reasoningTokens\":0},\"totalTokens\":1503}\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "usage",
+   "cost",
+   "--since",
+   "2026-02-01",
+   "--until",
+   "2026-02-03"
+  ],
+  "code": 0,
+  "stdout": "{\"contractVersion\":6,\"readAt\":\"<time>\",\"timeZone\":\"UTC\",\"sinceDay\":\"2026-02-01\",\"untilDay\":\"2026-02-03\",\"buckets\":[{\"day\":\"2026-02-02\",\"provider\":\"claude\",\"model\":\"claude-haiku-4-5\",\"sourcePath\":\"<TOP>/home/.claude/projects\",\"totals\":{\"uncachedInputTokens\":107,\"cachedInputTokens\":1333,\"cacheCreationTokens\":10,\"outputTokens\":53,\"reasoningTokens\":0},\"costUsd\":0.0005178,\"cacheSavingsUsd\":0.0011997,\"pricedCachedInputTokens\":1333,\"categoryCostUsd\":{\"input\":0.000107,\"cacheRead\":0.000133,\"cacheWrite\":0.000013,\"output\":0.000265},\"costSource\":\"modelPriced\",\"records\":2,\"unpricedRecords\":0,\"unpricedTokens\":0,\"sessions\":1}],\"sources\":[{\"fingerprint\":{\"hostId\":\"<hostId>\",\"provider\":\"claude\",\"resolvedHomePath\":\"<TOP>/home/.claude/projects\",\"volumeId\":\"<volumeId>\"},\"status\":\"ok\",\"scannedFiles\":1,\"skippedFiles\":0,\"malformedRecords\":0,\"distinctSessions\":1,\"message\":null}],\"pricing\":{\"status\":\"cached\",\"source\":\"https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json\",\"fetchedAt\":\"<time>\",\"knownModels\":1},\"scanDurationMs\":0,\"accessRequests\":[{\"instanceId\":\"codex\",\"driver\":\"codex\",\"provider\":\"codex\",\"paths\":[\"<TOP>/home/.codex/sessions\",\"<TOP>/home/.codex/archived_sessions\",\"<TOP>/base/userdata/usage/codex-samples/636f646578\"]}],\"revision\":\"<revision>\",\"costKind\":\"api-equivalent\",\"costUsd\":0.0005178,\"cacheSavingsUsd\":0.0011997,\"cacheSavingsStatus\":\"complete\",\"unpricedRecords\":0}\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "usage",
+   "cost",
+   "--since",
+   "2026-03-01",
+   "--until",
+   "2026-03-01"
+  ],
+  "code": 0,
+  "stdout": "{\"contractVersion\":6,\"readAt\":\"<time>\",\"timeZone\":\"UTC\",\"sinceDay\":\"2026-03-01\",\"untilDay\":\"2026-03-01\",\"buckets\":[],\"sources\":[{\"fingerprint\":{\"hostId\":\"<hostId>\",\"provider\":\"claude\",\"resolvedHomePath\":\"<TOP>/home/.claude/projects\",\"volumeId\":\"<volumeId>\"},\"status\":\"ok\",\"scannedFiles\":1,\"skippedFiles\":0,\"malformedRecords\":0,\"distinctSessions\":0,\"message\":null}],\"pricing\":{\"status\":\"cached\",\"source\":\"https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json\",\"fetchedAt\":\"<time>\",\"knownModels\":1},\"scanDurationMs\":0,\"accessRequests\":[{\"instanceId\":\"codex\",\"driver\":\"codex\",\"provider\":\"codex\",\"paths\":[\"<TOP>/home/.codex/sessions\",\"<TOP>/home/.codex/archived_sessions\",\"<TOP>/base/userdata/usage/codex-samples/636f646578\"]}],\"revision\":\"<revision>\",\"costKind\":\"api-equivalent\",\"costUsd\":0,\"cacheSavingsUsd\":0,\"cacheSavingsStatus\":\"unavailable\",\"unpricedRecords\":0}\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "usage",
+   "tokens",
+   "--since",
+   "2026-02-02",
+   "--until",
+   "2026-02-01"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "--since must not be after --until.\n"
+ },
+ {
+  "args": [
+   "usage",
+   "tokens",
+   "--since",
+   "2026-02-30"
+  ],
+  "code": 1,
+  "stdout": "<help>\n",
+  "stderr": "\nERROR\n  Invalid value for flag --since: \"2026-02-30\". Expected: Schema validation failed: Expected a valid calendar date (YYYY-MM-DD).\n"
+ },
+ {
+  "args": [
+   "usage",
+   "tokens",
+   "--until",
+   "2026-2-1"
+  ],
+  "code": 1,
+  "stdout": "<help>\n",
+  "stderr": "\nERROR\n  Invalid value for flag --until: \"2026-2-1\". Expected: Schema validation failed: Expected a string matching the RegExp ^\\d{4}-\\d{2}-\\d{2}$\n"
+ },
+ {
+  "args": [
+   "usage",
+   "limits"
+  ],
+  "code": 0,
+  "stdout": "{\"readAt\":\"<time>\",\"cached\":true,\"accounts\":[],\"quotaSources\":[],\"notices\":[]}\n",
+  "stderr": ""
+ }
+]

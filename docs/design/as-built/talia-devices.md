@@ -27,6 +27,8 @@ Upstream: `apps/server/src/device` and `packages/contracts/src/device.ts`.
   `ssh` forwards to loopback; reconnecting when `ssh` leaves or the hub stops answering.
   `tests/upstream/record-ssh.sh` records upstream's `ssh` arguments, script digests, errors and
   which hosts it takes for this machine.
+- When a client saves `deviceHosts`, the ones that are this machine are dropped before the
+  settings are written (`talia-kernel`'s `DeviceHostFilter`, which `talia-settings` asks).
 - Checking a credential before a host is saved: `device.easAccount` (`expo.rs`: a saved token,
   `EXPO_TOKEN` or the `eas login` session, then Expo's account query) and
   `device.simlockIdentity` (`accounts.rs`). `tests/upstream/record-accounts.sh` records them.
@@ -37,6 +39,20 @@ Upstream: `apps/server/src/device` and `packages/contracts/src/device.ts`.
   drops the hosts as the settings change. Its tests are upstream's, on a fake gateway and a
   scripted `agent-device`; `tests/it/simlock.rs` lists, opens and returns a lease by the calls.
   Its answers are not recorded from upstream.
+- An Expo account as a host (`src/eas/`, upstream's `EasDeviceHost.ts` and `easProjectId.ts`):
+  an iPhone and an Android simulator are listed, opening one starts a session that bills the
+  account under the host's project or the one the thread's app names, its screen and input go to
+  the session's preview host and agents to the session's daemon, and `device.shutdown`, removing
+  or changing the host, switching device support off and stopping the server end it. A server
+  that dies leaves a record (`<state>/device/eas/<host>.json`). As upstream, the next one stops
+  what it names at its first use of devices or at a normal stop, not at its start; until then
+  Expo's idle and run limits bound it, and the record of a host removed while no server ran is
+  never read. Also as upstream (known): switching device support off between an open's listing
+  and its create leaves a session nothing lists, until those limits or the server's stop.
+  `tests/upstream/record-eas.sh` records upstream's requests, what it makes of Expo's answers,
+  its errors and the project ids it finds; `eas/tests.rs` (upstream's tests and one for each way
+  a session ends) and `tests/it/eas.rs` (the panel's calls) run on a fake Expo on loopback.
+  Nothing has run against Expo.
 
 Which token goes to which gateway is decided in `accounts.rs` (`token_for`): a saved or this
 machine's token only to the address with its own origin, and a saved secret that cannot be read
@@ -47,6 +63,10 @@ the one the agents' launchers write for the lease (`<state>/device/hosts/<hash>.
 user's alone) go with the lease. Copies stay after a crash, and after a stop that runs out of its
 30 s while `agent-device close` hangs (the lease then ends at the gateway's limit, and the
 `DELETE` fallback may not have run).
+
+The Expo token is read, sent and cut out of errors in `expo.rs`, which sends it to Expo's API
+only; a session's preview host and daemon get the tokens Expo issued for them. Sessions are
+started and ended in `eas/sessions.rs` only, and `eas/ledger.rs` is the record it keeps of them.
 
 Who can reach a port or another machine is decided in `ssh/` (what is run where, and which
 ports are forwarded: nothing is sent to a forwarded port before `ssh` says it holds it, or
@@ -65,7 +85,8 @@ tool versions), `local.rs` (stops a hub or daemon a previous server left), `agen
 closed sessions, only below `<state>/device/targets`), `ssh/sshDevice.cjs` (installs, stops
 processes and writes tokens on the other machine, below its `~/.t3/device`), `configured.rs`
 (removes a dropped host's config file), `simlock/host.rs` (removes a returned lease's
-directory).
+directory), `eas/sessions.rs` (stops sessions at Expo and removes an ended session's config
+file).
 
 ## Where it differs
 
@@ -83,7 +104,14 @@ directory).
   could hold the stop for as long as an install.
 - No secret providers are read yet: a setting that names one is refused with upstream's
   message for a secret that cannot be read.
-- A Simlock gateway's redirect is not followed; upstream's `fetch` follows it.
+- A redirect of a Simlock gateway, Expo or a preview host is not followed; upstream's `fetch`
+  follows it.
+- A server that stops gives the sessions at Expo the same 30 s. One not confirmed stopped by
+  then is in the record for the next server.
+- The config file an agent's launcher has for an Expo session, with its daemon's token, is
+  removed with the session.
+- A project's config is read for its Expo id only if it is a plain file of at most 768 KiB.
+  Upstream reads whatever is there before it measures.
 - A hub that exited is 503, and one that takes more than 300 s to start an answer is 500.
 - Not changed from upstream: a WebRTC view goes straight from the browser to the hub once its
   offer is answered, so revoking the session does not end a view already set up; and a `dpop`
@@ -95,10 +123,9 @@ real `node`, and checks nothing without one).
 
 ## Missing
 
-- The EAS host itself (`EasDeviceHost.ts`, `easProjectId.ts`: its settings are kept and its
-  credential checked, but no sessions are started), so `easHosts` in the state is always empty.
-- A walk step with a host over SSH or a Simlock gateway: nothing has run against a real `ssh`,
-  a second machine or a gateway.
+- A walk step with a host over SSH, a Simlock gateway or Expo: nothing has run against a real
+  `ssh`, a second machine, a gateway or Expo, and the server has no way to be pointed at a
+  fake Expo.
 - No launcher for Windows.
 - A close that fails when a thread is deleted or archived is not tried again (upstream's effect
   worker retries it); the other sessions of the thread still close.

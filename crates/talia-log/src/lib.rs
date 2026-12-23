@@ -2,11 +2,14 @@
 //! appends events and updates the read tables, and its events are published
 //! after the commit, in commit order.
 
+mod delegates;
 mod error;
 mod events;
 mod fold;
 mod guards;
+mod maintain;
 mod outbox;
+mod prune;
 mod publish;
 mod purge;
 mod receipts;
@@ -22,6 +25,7 @@ use talia_model::Timestamp;
 use talia_store::Store;
 
 pub use fold::{FoldError, ReadTables, Tables};
+pub use prune::{PruneError, Pruned};
 pub use purge::PurgeError;
 
 use events::Prompts;
@@ -76,6 +80,13 @@ impl Log {
         }))
     }
 
+    /// The effects whose cancellation token is held: those claimed and not yet
+    /// over.
+    #[must_use]
+    pub fn armed_cancellations(&self) -> usize {
+        self.0.cancellations.count()
+    }
+
     fn store(&self) -> &Store {
         self.0.store.get()
     }
@@ -105,7 +116,7 @@ impl Feature for LogFeature {
         app.effect("thread-content.purge", Arc::new(purge::Purge(log.clone())));
         app.on_start(Phase::Background, move |stop| {
             let log = log.clone();
-            tokio::spawn(async move { log.sweep(stop).await });
+            tokio::spawn(async move { log.maintain(stop).await });
             async { Ok(()) }
         });
     }

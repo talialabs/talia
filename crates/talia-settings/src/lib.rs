@@ -35,19 +35,21 @@ use talia_app::{
 };
 use talia_contracts::{ProjectId, ServerSettings};
 use talia_kernel::{
-    Cause, ProjectSettings, ProjectSettingsChange, SettingsReader, SettingsWriter, SignInStore,
+    Cause, DeviceHostFilter, ProjectSettings, ProjectSettingsChange, SettingsReader,
+    SettingsWriter, SignInStore,
 };
 use talia_store::Store;
 
 use config_part::SettingsPart;
 use keybindings::{Keybindings, KeybindingsPart, Method};
 
+pub use atomic::write_atomically;
 pub use client::{SettingsClient, redact_url};
 pub use decode::FileFailure;
 pub use error::ServerSettingsError;
 pub use schema::MissingSchema;
 pub use secret_store::{SecretError, SecretFiles};
-pub use service::{SettingsError, SettingsService};
+pub use service::{SettingsError, SettingsService, file_failure};
 pub use slots::SECRET_REDACTED;
 
 /// Registers [`SettingsReader`] and [`ProjectSettings`] over
@@ -69,6 +71,8 @@ impl Feature for Settings {
             "environmentIcon",
             "secretSourceCheck",
             "agentMcpServerUpdates",
+            // A save of an edited generator must not bring a removed one back.
+            "textGeneratorUpdates",
         ]);
         let service = Arc::new(Lazy {
             options: app.needs::<ServerOptions>(),
@@ -123,9 +127,19 @@ impl Feature for Settings {
             }
         });
         let update = service.clone();
-        app.unary("server.updateSettings", move |request: RpcRequest| {
+        let device_hosts = app.wants::<dyn DeviceHostFilter>();
+        app.unary("server.updateSettings", move |mut request: RpcRequest| {
             let service = update.get().clone();
+            let device_hosts = device_hosts.get().cloned();
             async move {
+                // As upstream, before anything is saved.
+                let patch = request.payload.get_mut("patch");
+                if let Some(filter) = device_hosts
+                    && let Some(Value::Array(hosts)) =
+                        patch.and_then(|patch| patch.get_mut("deviceHosts"))
+                {
+                    *hosts = filter.remote_hosts(std::mem::take(hosts)).await;
+                }
                 let client = SettingsClient::from_query(&request.session.query);
                 service.update(&request.payload, client).await
             }
@@ -198,6 +212,10 @@ impl SettingsReader for Lazy {
 
     fn changes(&self) -> BoxStream<'static, ()> {
         self.get().changes()
+    }
+
+    fn values(&self) -> BoxStream<'static, Arc<ServerSettings>> {
+        self.get().values()
     }
 }
 

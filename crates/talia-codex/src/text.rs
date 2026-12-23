@@ -22,6 +22,8 @@ use crate::settings::Instance;
 use crate::status::{Catalog, family};
 
 const LIMIT: Duration = Duration::from_secs(180);
+/// `INVESTIGATION_TIMEOUT_MS`: reading a checkout takes longer.
+const INVESTIGATION_LIMIT: Duration = Duration::from_secs(15 * 60);
 const LIST_LIMIT: Duration = Duration::from_secs(10);
 /// `CODEX_NO_PLUGIN_ARGS`: plugins and apps bring MCP servers of their own.
 const NO_PLUGINS: [&str; 6] = [
@@ -151,6 +153,8 @@ fn thread_source(schema: &str) -> &'static str {
         "thread_title"
     } else if has("subject") {
         "commit_message"
+    } else if has("stops") {
+        "review_guide"
     } else if has("branch") {
         "branch_name"
     } else {
@@ -215,6 +219,18 @@ impl TextGenerator for CodexFactory {
     }
 
     async fn ask(&self, question: &TextQuestion) -> Result<Value, String> {
+        self.answer(question, LIMIT).await
+    }
+
+    /// Codex reads and runs what it likes in `read-only`, so only the time
+    /// differs.
+    async fn investigate(&self, question: &TextQuestion, _: &Path) -> Result<Value, String> {
+        self.answer(question, INVESTIGATION_LIMIT).await
+    }
+}
+
+impl CodexFactory {
+    async fn answer(&self, question: &TextQuestion, limit: Duration) -> Result<Value, String> {
         let id = &question.selection.instance_id;
         let instance = self.instance(id, &question.instance);
         let instance = instance.map_err(|error| error.to_string())?;
@@ -224,7 +240,7 @@ impl TextGenerator for CodexFactory {
         { instance.prepare().await }.map_err(|error| error.to_string())?;
         let catalog = self.catalog(id);
         let written = write(self.host(), &instance, &catalog, question);
-        let written = timeout(&*self.host().env.clock, LIMIT, written);
+        let written = timeout(&*self.host().env.clock, limit, written);
         let written = async {
             let written = written.await;
             written.unwrap_or_else(|| Err("Codex CLI request timed out.".to_owned()))

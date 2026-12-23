@@ -11,17 +11,16 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use talia_antigravity::spawner::Marked;
 use talia_antigravity::{on_path, version};
 use talia_claude_cli::executable::find_on_path;
-use talia_claude_cli::transport::{Connection, ProcessControl};
-use talia_claude_cli::{Command, Env, Spawner as _};
+use talia_claude_cli::transport::Connection;
+use talia_claude_cli::{Command, Env};
 use talia_prims::{Clock, UuidSource, clock};
-use tokio::io::{AsyncRead, AsyncReadExt as _};
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio_util::sync::CancellationToken;
 
 use crate::Error;
+use crate::run::{self, Kills, Said};
 use crate::state::{Cell, InstallState, Phase};
 
 const SCRIPT_TIMEOUT: Duration = Duration::from_secs(15 * 60);
@@ -181,20 +180,6 @@ fn version_in(text: &str) -> Option<String> {
     })
 }
 
-async fn read_some(from: impl AsyncRead + Unpin) -> String {
-    let mut out = Vec::new();
-    let mut from = from.take(OUTPUT_BYTES);
-    let _ = from.read_to_end(&mut out).await;
-    // The rest is read and dropped, so that the program is not held up.
-    let _ = tokio::io::copy(&mut from.into_inner(), &mut tokio::io::sink()).await;
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-struct Said {
-    printed: String,
-    errors: String,
-}
-
 /// Runs the programs of one [`Vendors`].
 struct Runner<'a> {
     env: &'a Env,
@@ -204,44 +189,22 @@ struct Runner<'a> {
 }
 
 impl Runner<'_> {
-    fn spawn(&self, program: &str, args: &[&str]) -> Option<Connection> {
-        let command = Command {
+    fn command(&self, program: &str, args: &[&str]) -> Command {
+        Command {
             program: program.to_owned(),
             args: args.iter().map(|it| (*it).to_owned()).collect(),
             env: self.env.clone(),
             cwd: Some(self.home.to_owned()),
-        };
-        // Marked, so that what moved to a process group of its own ends too.
-        match Marked(Arc::clone(self.uuids)).spawn(&command, None) {
-            Ok(connection) => Some(connection),
-            Err(error) => {
-                tracing::warn!(%error, program, "could not start a program");
-                None
-            }
         }
     }
 
     /// What `program args` prints and what it says of errors, if it ends well
     /// in `time`.
     async fn says(&self, program: &Path, args: &[&str], time: Duration) -> Option<Said> {
-        let connection = self.spawn(program.to_str()?, args)?;
-        let Connection {
-            stdin,
-            stdout,
-            control,
-        } = connection;
-        drop(stdin);
-        // Ends a program that is still running when nobody waits for it.
-        let _kills = Kills(Arc::clone(&control));
-        let work = async {
-            let (said, status) = tokio::join!(read_some(stdout), control.wait());
-            let errors = control.stderr_tail().await;
-            status.success().then_some(Said {
-                printed: said,
-                errors,
-            })
-        };
-        clock::timeout(self.clock, time, work).await.flatten()
+        let command = self.command(program.to_str()?, args);
+        run::says(&command, OUTPUT_BYTES, time, self.clock, self.uuids)
+            .await
+            .ok()
     }
 
     async fn find(&self, cli: Cli, check: &Check) -> Result<Found, Error> {
@@ -315,8 +278,8 @@ impl Runner<'_> {
     async fn script(&self, cli: Cli, cancel: &CancellationToken) -> Result<(), Ended> {
         let name = cli.name();
         let failed = |detail: String| Ended::Failed(Error::new("install", detail));
-        let connection = self
-            .spawn("/bin/sh", &["-c", cli.command()])
+        let command = self.command("/bin/sh", &["-c", cli.command()]);
+        let connection = run::spawn(&command, self.uuids)
             .ok_or_else(|| failed(format!("Could not run the {name} installer.")))?;
         let Connection {
             stdin,
@@ -361,15 +324,6 @@ impl Runner<'_> {
                 )))
             }
         }
-    }
-}
-
-/// Kills a program and what it started when it goes out of sight.
-struct Kills(Arc<dyn ProcessControl>);
-
-impl Drop for Kills {
-    fn drop(&mut self) {
-        self.0.kill();
     }
 }
 

@@ -1,0 +1,47 @@
+[package]
+name = "talia-cli"
+version = "0.0.0"
+description = "The commands for a terminal and scripts: thread, project, browser (upstream's cli/)"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+futures-util.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+qrcodegen.workspace = true
+regex.workspace = true
+rustix = { workspace = true, features = ["process"] }
+serde.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-auth = { path = "../talia-auth" }
+talia-contracts = { path = "../talia-contracts" }
+talia-contracts-rpc = { path = "../talia-contracts-rpc" }
+talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel" }
+talia-peers = { path = "../talia-peers" }
+talia-prims = { path = "../talia-prims" }
+talia-settings = { path = "../talia-settings" }
+talia-store = { path = "../talia-store" }
+talia-tailscale = { path = "../talia-tailscale" }
+talia-themes = { path = "../talia-themes" }
+talia-vcs = { path = "../talia-vcs" }
+talia-web = { path = "../talia-web" }
+thiserror.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+tower-service.workspace = true
+unicode-segmentation.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

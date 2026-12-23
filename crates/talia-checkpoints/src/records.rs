@@ -20,15 +20,6 @@ pub fn imported_ref_of(scope: &CheckpointScopeId, ordinal: u64) -> String {
     talia_git::checkpoint_ref(&format!("{scope}:imported"), ordinal)
 }
 
-/// How the folder was before a rewind, while one is under way. `name` is any
-/// checkpoint of the scope.
-pub fn pre_rewind_ref(name: &str) -> String {
-    let scope = name
-        .rsplit_once("ordinal/")
-        .map_or(name, |(scope, _)| scope);
-    format!("{scope}pre-rewind")
-}
-
 /// `makeRootRunScope`. Fails only when the folder's name is blank.
 pub fn root_scope(
     input: RootScopeInput,

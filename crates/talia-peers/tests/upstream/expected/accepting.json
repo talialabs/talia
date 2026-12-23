@@ -688,5 +688,405 @@
   "type": "application/json",
   "cache": "no-store",
   "body": "{\"_tag\":\"EnvironmentHttpForbiddenError\",\"message\":\"Only a full-access link may pair a client here.\"}"
+ },
+ {
+  "step": "agent: /.well-known/oauth-protected-resource",
+  "status": 200,
+  "type": "application/json",
+  "body": "{\"resource\":\"<origin>/mcp\",\"authorization_servers\":[\"<origin>\"],\"scopes_supported\":[\"orchestration:read\",\"orchestration:operate\"],\"bearer_methods_supported\":[\"header\"],\"resource_name\":\"T3 Code\"}"
+ },
+ {
+  "step": "agent: /.well-known/oauth-protected-resource/mcp",
+  "status": 200,
+  "type": "application/json",
+  "body": "{\"resource\":\"<origin>/mcp\",\"authorization_servers\":[\"<origin>\"],\"scopes_supported\":[\"orchestration:read\",\"orchestration:operate\"],\"bearer_methods_supported\":[\"header\"],\"resource_name\":\"T3 Code\"}"
+ },
+ {
+  "step": "agent: /.well-known/oauth-authorization-server",
+  "status": 200,
+  "type": "application/json",
+  "body": "{\"issuer\":\"<origin>\",\"authorization_endpoint\":\"<origin>/oauth/mcp/authorize\",\"token_endpoint\":\"<origin>/oauth/mcp/token\",\"registration_endpoint\":\"<origin>/oauth/mcp/register\",\"revocation_endpoint\":\"<origin>/oauth/mcp/revoke\",\"response_types_supported\":[\"code\"],\"grant_types_supported\":[\"authorization_code\"],\"code_challenge_methods_supported\":[\"S256\"],\"token_endpoint_auth_methods_supported\":[\"none\"],\"scopes_supported\":[\"orchestration:read\",\"orchestration:operate\"],\"authorization_response_iss_parameter_supported\":true}"
+ },
+ {
+  "step": "agent: register",
+  "status": 201,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"client_id\":\"<agent>\",\"client_name\":\"Claude Code (talia)\",\"redirect_uris\":[\"http://localhost:3118/callback\"],\"grant_types\":[\"authorization_code\"],\"response_types\":[\"code\"],\"token_endpoint_auth_method\":\"none\"}"
+ },
+ {
+  "step": "agent: authorize",
+  "status": 302,
+  "cache": "no-store",
+  "location": "/connect-agent?response_type=code&client_id=<agent>&redirect_uri=http%3A%2F%2Flocalhost%3A3118%2Fcallback&code_challenge=7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM&code_challenge_method=S256&state=there&resource=<origin>/mcp",
+  "body": ""
+ },
+ {
+  "step": "agent: authorize on another port",
+  "status": 302,
+  "cache": "no-store",
+  "location": "/connect-agent?response_type=code&client_id=<agent>&redirect_uri=http%3A%2F%2Flocalhost%3A9%2Fcallback&code_challenge=7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM&code_challenge_method=S256&state=there&resource=<origin>/mcp",
+  "body": ""
+ },
+ {
+  "step": "agent: authorize as an unknown client",
+  "status": 400,
+  "type": "text/html; charset=utf-8",
+  "cache": "no-store",
+  "body": "<!doctype html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"utf-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n    <meta name=\"color-scheme\" content=\"light dark\" />\n    <title>Sign-in failed</title>\n    <style>\n      :root {\n        color-scheme: light dark;\n        font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif;\n      }\n      body {\n        margin: 0;\n        min-height: 100vh;\n        display: grid;\n        place-items: center;\n        padding: 32px 16px;\n        background: #f6f7f9;\n        color: #17191f;\n      }\n      main {\n        width: min(100%, 440px);\n      }\n      h1 {\n        margin: 0 0 8px;\n        font-size: 20px;\n      }\n      p {\n        margin: 0 0 12px;\n        line-height: 1.5;\n        color: #4b5060;\n      }\n      @media (prefers-color-scheme: dark) {\n        body {\n          background: #0f1115;\n          color: #e6e8ee;\n        }\n        p {\n          color: #a0a6b4;\n        }\n      }\n    </style>\n  </head>\n  <body>\n    <main>\n      <h1>This sign-in cannot continue</h1>\n      <p>This T3 Code server doesn&#39;t recognize the app. If your agent runs on another computer, open this link on that computer.</p>\n      <p>Close this page and start the sign-in again from your agent.</p>\n    </main>\n  </body>\n</html>\n"
+ },
+ {
+  "step": "agent: authorize with a wrong redirect address",
+  "status": 400,
+  "type": "text/html; charset=utf-8",
+  "cache": "no-store",
+  "body": "<!doctype html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"utf-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n    <meta name=\"color-scheme\" content=\"light dark\" />\n    <title>Sign-in failed</title>\n    <style>\n      :root {\n        color-scheme: light dark;\n        font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif;\n      }\n      body {\n        margin: 0;\n        min-height: 100vh;\n        display: grid;\n        place-items: center;\n        padding: 32px 16px;\n        background: #f6f7f9;\n        color: #17191f;\n      }\n      main {\n        width: min(100%, 440px);\n      }\n      h1 {\n        margin: 0 0 8px;\n        font-size: 20px;\n      }\n      p {\n        margin: 0 0 12px;\n        line-height: 1.5;\n        color: #4b5060;\n      }\n      @media (prefers-color-scheme: dark) {\n        body {\n          background: #0f1115;\n          color: #e6e8ee;\n        }\n        p {\n          color: #a0a6b4;\n        }\n      }\n    </style>\n  </head>\n  <body>\n    <main>\n      <h1>This sign-in cannot continue</h1>\n      <p>This sign-in link sends you to an address the app did not register.</p>\n      <p>Close this page and start the sign-in again from your agent.</p>\n    </main>\n  </body>\n</html>\n"
+ },
+ {
+  "step": "agent: authorize without a redirect address",
+  "status": 400,
+  "type": "text/html; charset=utf-8",
+  "cache": "no-store",
+  "body": "<!doctype html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"utf-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n    <meta name=\"color-scheme\" content=\"light dark\" />\n    <title>Sign-in failed</title>\n    <style>\n      :root {\n        color-scheme: light dark;\n        font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif;\n      }\n      body {\n        margin: 0;\n        min-height: 100vh;\n        display: grid;\n        place-items: center;\n        padding: 32px 16px;\n        background: #f6f7f9;\n        color: #17191f;\n      }\n      main {\n        width: min(100%, 440px);\n      }\n      h1 {\n        margin: 0 0 8px;\n        font-size: 20px;\n      }\n      p {\n        margin: 0 0 12px;\n        line-height: 1.5;\n        color: #4b5060;\n      }\n      @media (prefers-color-scheme: dark) {\n        body {\n          background: #0f1115;\n          color: #e6e8ee;\n        }\n        p {\n          color: #a0a6b4;\n        }\n      }\n    </style>\n  </head>\n  <body>\n    <main>\n      <h1>This sign-in cannot continue</h1>\n      <p>This sign-in link sends you to an address the app did not register.</p>\n      <p>Close this page and start the sign-in again from your agent.</p>\n    </main>\n  </body>\n</html>\n"
+ },
+ {
+  "step": "agent: authorize without a challenge",
+  "status": 302,
+  "cache": "no-store",
+  "location": "http://localhost:3118/callback?error=invalid_request&error_description=PKCE+with+code_challenge_method%3DS256+is+required.&state=there&iss=http%3A%2F%2F127.0.0.1%3A<port>",
+  "body": ""
+ },
+ {
+  "step": "agent: authorize for tokens",
+  "status": 302,
+  "cache": "no-store",
+  "location": "http://localhost:3118/callback?error=unsupported_response_type&error_description=Only+response_type%3Dcode+is+supported.&state=there&iss=http%3A%2F%2F127.0.0.1%3A<port>",
+  "body": ""
+ },
+ {
+  "step": "agent: authorize for a server elsewhere",
+  "status": 302,
+  "cache": "no-store",
+  "location": "http://localhost:3118/callback?error=invalid_target&error_description=This+server+only+issues+tokens+for+http%3A%2F%2F127.0.0.1%3A<port>%2Fmcp.&state=there&iss=http%3A%2F%2F127.0.0.1%3A<port>",
+  "body": ""
+ },
+ {
+  "step": "agent: authorize with nothing",
+  "status": 400,
+  "type": "text/html; charset=utf-8",
+  "cache": "no-store",
+  "body": "<!doctype html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"utf-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n    <meta name=\"color-scheme\" content=\"light dark\" />\n    <title>Sign-in failed</title>\n    <style>\n      :root {\n        color-scheme: light dark;\n        font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif;\n      }\n      body {\n        margin: 0;\n        min-height: 100vh;\n        display: grid;\n        place-items: center;\n        padding: 32px 16px;\n        background: #f6f7f9;\n        color: #17191f;\n      }\n      main {\n        width: min(100%, 440px);\n      }\n      h1 {\n        margin: 0 0 8px;\n        font-size: 20px;\n      }\n      p {\n        margin: 0 0 12px;\n        line-height: 1.5;\n        color: #4b5060;\n      }\n      @media (prefers-color-scheme: dark) {\n        body {\n          background: #0f1115;\n          color: #e6e8ee;\n        }\n        p {\n          color: #a0a6b4;\n        }\n      }\n    </style>\n  </head>\n  <body>\n    <main>\n      <h1>This sign-in cannot continue</h1>\n      <p>This T3 Code server doesn&#39;t recognize the app. If your agent runs on another computer, open this link on that computer.</p>\n      <p>Close this page and start the sign-in again from your agent.</p>\n    </main>\n  </body>\n</html>\n"
+ },
+ {
+  "step": "agent: what is asked",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"clientName\":\"Claude Code (talia)\",\"redirectHost\":\"localhost:3118\",\"environmentHost\":\"127.0.0.1:<port>\"}"
+ },
+ {
+  "step": "agent: what is asked, signed in",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"clientName\":\"Claude Code (talia)\",\"redirectHost\":\"localhost:3118\",\"environmentHost\":\"127.0.0.1:<port>\",\"csrfToken\":\"<csrf>\",\"oneClickAccess\":[\"read-only\",\"approval-required\",\"auto-accept-edits\",\"auto\",\"full-access\"]}"
+ },
+ {
+  "step": "agent: what is asked, from another page",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"clientName\":\"Claude Code (talia)\",\"redirectHost\":\"localhost:3118\",\"environmentHost\":\"127.0.0.1:<port>\"}"
+ },
+ {
+  "step": "agent: what is asked with a wrong redirect address",
+  "status": 400,
+  "type": "application/json",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"This sign-in link sends you to an address the app did not register.\"}"
+ },
+ {
+  "step": "agent: what is asked for tokens",
+  "status": 200,
+  "type": "application/json",
+  "body": "{\"redirectTo\":\"http://localhost:3118/callback?error=unsupported_response_type&error_description=Only+response_type%3Dcode+is+supported.&state=there&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "agent: a browser with the standard scopes",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"authenticated\":true,\"scopes\":[\"orchestration:read\",\"orchestration:operate\",\"terminal:operate\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\"],\"permissions\":[\"orchestration:read\",\"orchestration:operate\",\"settings:write\",\"providers:manage\",\"environment:maintain\",\"preview:operate\",\"diagnostics:read\",\"terminal:read\",\"terminal:operate\",\"source-control:write\",\"filesystem:read\",\"filesystem:write\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\"],\"sessionMethod\":\"browser-session-cookie\",\"expiresAt\":\"<time>\"}"
+ },
+ {
+  "step": "agent: one click without a session",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"Your session cannot approve this request. Enter a pairing code instead.\"}"
+ },
+ {
+  "step": "agent: one click with a wrong token",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"Your session cannot approve this request. Enter a pairing code instead.\"}"
+ },
+ {
+  "step": "agent: one click from another page",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"Your session cannot approve this request. Enter a pairing code instead.\"}"
+ },
+ {
+  "step": "agent: one click for another request",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"Your session cannot approve this request. Enter a pairing code instead.\"}"
+ },
+ {
+  "step": "agent: deny",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"redirectTo\":\"http://localhost:3118/callback?error=access_denied&state=there&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "agent: one click",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"redirectTo\":\"http://localhost:3118/callback?code=<grant>&state=there&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "agent: exchange with the wrong verifier",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"invalid_grant\",\"error_description\":\"The authorization code is invalid or expired.\"}"
+ },
+ {
+  "step": "agent: exchange after the wrong verifier",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"invalid_grant\",\"error_description\":\"The authorization code is invalid or expired.\"}"
+ },
+ {
+  "step": "agent: a code for less",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"That pairing code cannot grant this access. It has not been used, so choose an access level it grants, or create a code with the standard scopes.\"}"
+ },
+ {
+  "step": "agent: a code of another level",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"That pairing code is unknown, expired, or already used.\"}"
+ },
+ {
+  "step": "agent: an approval code",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"redirectTo\":\"http://localhost:3118/callback?code=<second>&state=there&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "agent: the same approval code again",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"That pairing code is unknown, expired, or already used.\"}"
+ },
+ {
+  "step": "agent: exchange",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"access_token\":\"<agent_token>\",\"token_type\":\"Bearer\",\"expires_in\":0,\"scope\":\"orchestration:read orchestration:operate\"}"
+ },
+ {
+  "step": "agent: exchange the used code",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"invalid_grant\",\"error_description\":\"The authorization code is invalid or expired.\"}"
+ },
+ {
+  "step": "agent: what the token is",
+  "status": 200,
+  "type": "application/json",
+  "body": "{\"authenticated\":false,\"auth\":{\"policy\":\"loopback-browser\",\"bootstrapMethods\":[\"one-time-token\"],\"sessionMethods\":[\"browser-session-cookie\",\"bearer-access-token\",\"dpop-access-token\"],\"sessionCookieName\":\"<cookie>\",\"serverUpdateScope\":\"environment:maintain\"}}"
+ },
+ {
+  "step": "agent: the token makes no codes",
+  "status": 401,
+  "type": "application/json",
+  "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+ },
+ {
+  "step": "agent: the token opens no socket",
+  "status": 401,
+  "type": "application/json",
+  "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+ },
+ {
+  "step": "agent: the token asks for no client code",
+  "status": 403,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"EnvironmentHttpForbiddenError\",\"message\":\"Only a full-access link may pair a client here.\"}"
+ },
+ {
+  "step": "agent: a plain pairing code",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"redirectTo\":\"http://localhost:3118/callback?code=<third>&state=there&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "agent: the plain code again",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"That pairing code is unknown, expired, or already used.\"}"
+ },
+ {
+  "step": "agent: exchange what a plain code gave",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"access_token\":\"<token>\",\"token_type\":\"Bearer\",\"expires_in\":0,\"scope\":\"orchestration:read orchestration:operate settings:write source-control:write\"}"
+ },
+ {
+  "step": "agent: a code to read",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"redirectTo\":\"http://localhost:3118/callback?code=<fourth>&state=there&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "agent: exchange to read",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"access_token\":\"<reader_token>\",\"token_type\":\"Bearer\",\"expires_in\":0,\"scope\":\"orchestration:read\"}"
+ },
+ {
+  "step": "agent: a browser that may grant little",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"authenticated\":true,\"scopes\":[\"orchestration:read\",\"access:write\"],\"permissions\":[\"orchestration:read\",\"access:write\"],\"sessionMethod\":\"browser-session-cookie\",\"expiresAt\":\"<time>\"}"
+ },
+ {
+  "step": "agent: what such a browser is offered",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"clientName\":\"Claude Code (talia)\",\"redirectHost\":\"localhost:3118\",\"environmentHost\":\"127.0.0.1:<port>\",\"csrfToken\":\"<few_csrf>\",\"oneClickAccess\":[\"read-only\"]}"
+ },
+ {
+  "step": "agent: one click for more than it holds",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"Your session cannot approve this request. Enter a pairing code instead.\"}"
+ },
+ {
+  "step": "agent: one click for one step more",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"Your session cannot approve this request. Enter a pairing code instead.\"}"
+ },
+ {
+  "step": "agent: one click for what it holds",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"redirectTo\":\"http://localhost:3118/callback?code=<fifth>&state=there&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "agent: a code for more than it holds",
+  "status": 403,
+  "type": "application/json",
+  "body": "{\"_tag\":\"EnvironmentScopeRequiredError\",\"code\":\"insufficient_scope\",\"requiredScope\":\"orchestration:operate\",\"requiredPermission\":\"orchestration:operate\",\"traceId\":\"<trace>\"}"
+ },
+ {
+  "step": "agent: a browser that may not manage access",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"authenticated\":true,\"scopes\":[\"orchestration:read\",\"orchestration:operate\",\"access:read\"],\"permissions\":[\"orchestration:read\",\"orchestration:operate\",\"access:read\"],\"sessionMethod\":\"browser-session-cookie\",\"expiresAt\":\"<time>\"}"
+ },
+ {
+  "step": "agent: what it is offered",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"clientName\":\"Claude Code (talia)\",\"redirectHost\":\"localhost:3118\",\"environmentHost\":\"127.0.0.1:<port>\"}"
+ },
+ {
+  "step": "agent: the token is offered no click",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"clientName\":\"Claude Code (talia)\",\"redirectHost\":\"localhost:3118\",\"environmentHost\":\"127.0.0.1:<port>\"}"
+ },
+ {
+  "step": "agent: the token approves nothing",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"Your session cannot approve this request. Enter a pairing code instead.\"}"
+ },
+ {
+  "step": "agent: an approval code signs in no browser",
+  "status": 401,
+  "type": "application/json",
+  "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+ },
+ {
+  "step": "agent: nor for a token",
+  "status": 401,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+ },
+ {
+  "step": "agent: and is still good",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"redirectTo\":\"http://localhost:3118/callback?code=<sixth>&state=there&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "agent: the token reads no linked thread",
+  "status": 403,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"not_a_link_session\"}"
+ },
+ {
+  "step": "agent: revoke",
+  "status": 200,
+  "cache": "no-store",
+  "body": ""
+ },
+ {
+  "step": "agent: the revoked token",
+  "status": 200,
+  "type": "application/json",
+  "body": "{\"authenticated\":false,\"auth\":{\"policy\":\"loopback-browser\",\"bootstrapMethods\":[\"one-time-token\"],\"sessionMethods\":[\"browser-session-cookie\",\"bearer-access-token\",\"dpop-access-token\"],\"sessionCookieName\":\"<cookie>\",\"serverUpdateScope\":\"environment:maintain\"}}"
+ },
+ {
+  "step": "agent: revoke once more",
+  "status": 200,
+  "cache": "no-store",
+  "body": ""
  }
 ]

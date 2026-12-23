@@ -1,0 +1,495 @@
+{
+ "name": "retry-waiting",
+ "now": "1970-01-01T00:00:01.000Z",
+ "providers": {
+  "claudeAgent": {
+   "driver": "claudeAgent",
+   "capabilities": {
+    "sessions": {
+     "supportsMultipleProviderThreadsPerSession": false,
+     "supportsModelSwitchInSession": true,
+     "supportsProviderSwitchingViaHandoff": true,
+     "supportsRuntimeModeSwitchInSession": false,
+     "pendingRequestsSurviveRestart": false
+    },
+    "threads": {
+     "canCreateEmptyThread": true,
+     "canReadThreadSnapshot": false,
+     "canRollbackThread": true,
+     "canForkThread": true,
+     "canForkFromTurn": true,
+     "canForkWhileSourceRunning": true,
+     "canForkFromSubagentThread": false,
+     "exposesNativeThreadId": true
+    },
+    "turns": {
+     "exposesNativeTurnId": false,
+     "emitsTurnStarted": true,
+     "emitsTurnCompleted": true,
+     "supportsInterrupt": true,
+     "supportsNativeResume": true,
+     "supportsActiveSteering": true,
+     "activeSteeringInterruptsTools": false,
+     "activeSteeringDuringCompaction": true,
+     "supportsSteeringByInterruptRestart": false,
+     "supportsQueuedMessages": true,
+     "terminalStatusQuality": "strong"
+    },
+    "streaming": {
+     "streamsAssistantText": true,
+     "streamsReasoning": true,
+     "streamsToolOutput": false,
+     "streamsPlanText": false,
+     "emitsMessageCompleted": true
+    },
+    "tools": {
+     "exposesToolItemIds": true,
+     "emitsToolStarted": true,
+     "emitsToolCompleted": true,
+     "emitsToolOutput": true,
+     "supportsMcpTools": true,
+     "supportsDynamicToolCallbacks": true,
+     "supportsBackgroundWait": true
+    },
+    "approvals": {
+     "supportsCommandApproval": true,
+     "supportsFileReadApproval": true,
+     "supportsFileChangeApproval": true,
+     "supportsApplyPatchApproval": false,
+     "approvalsHaveNativeRequestIds": true,
+     "approvalCallbacksAreLiveOnly": true,
+     "approvalsCanOriginateFromSubagents": false
+    },
+    "planning": {
+     "emitsPlanUpdated": true,
+     "emitsTodoList": true,
+     "emitsProposedPlan": true,
+     "supportsStructuredQuestions": true,
+     "planDeltasHaveItemIds": false
+    },
+    "subagents": {
+     "supportsSubagents": true,
+     "exposesSubagentThreadIds": false,
+     "emitsSubagentLifecycle": true,
+     "canWaitForSubagents": false,
+     "canCloseSubagents": false,
+     "canForkSubagentThread": false
+    },
+    "context": {
+     "acceptsSystemContext": true,
+     "acceptsDeveloperContext": true,
+     "acceptsSyntheticUserContext": true,
+     "canGenerateSummaries": true,
+     "canConsumeHandoffSummaries": true,
+     "supportsDeltaHandoff": true,
+     "supportsFullThreadHandoff": true,
+     "maxRecommendedHandoffChars": null
+    },
+    "checkpointing": {
+     "appCanCheckpointFilesystem": true,
+     "supportsNestedCheckpointScopes": true,
+     "providerCanRollbackConversation": true,
+     "providerRollbackReturnsSnapshot": true,
+     "providerCanReadConversationSnapshot": false
+    },
+    "identity": {
+     "nativeThreadIds": "strong",
+     "nativeTurnIds": "weak",
+     "nativeItemIds": "strong",
+     "nativeRequestIds": "strong"
+    },
+    "runtimePolicy": {
+     "enforcement": "native"
+    }
+   }
+  }
+ },
+ "command": {
+  "type": "prepared-run.retry",
+  "commandId": "command:retry",
+  "threadId": "thread:example",
+  "runId": "run:thread:thread%3Aexample:ordinal:1"
+ },
+ "before": {
+  "sequence": 9,
+  "threads": {
+   "thread:example": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:example",
+     "projectId": "project:example",
+     "title": "Example",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-sonnet-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": "provider-thread:oDuG9eZzrcfFGlfrmte0__",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:example"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": "1969-12-31T23:59:59.999Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:thread:thread%3Aexample:ordinal:1",
+      "threadId": "thread:example",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-sonnet-5-5"
+      },
+      "providerThreadId": "provider-thread:oDuG9eZzrcfFGlfrmte0__",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:run:nO89HduUj5eJiNGYTHDJuT",
+      "activeAttemptId": "run-attempt:nO89HduUj5eJiNGYTHDJuT:1",
+      "status": "preparing",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.000Z",
+      "startedAt": null,
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null,
+      "workspacePreparation": {
+       "type": "root"
+      }
+     }
+    ],
+    "attempts": [
+     {
+      "id": "run-attempt:nO89HduUj5eJiNGYTHDJuT:1",
+      "runId": "run:thread:thread%3Aexample:ordinal:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:run:nO89HduUj5eJiNGYTHDJuT",
+      "providerInstanceId": "claudeAgent",
+      "providerThreadId": "provider-thread:oDuG9eZzrcfFGlfrmte0__",
+      "providerTurnId": null,
+      "reason": "initial",
+      "status": "pending",
+      "startedAt": null,
+      "completedAt": null
+     }
+    ],
+    "nodes": [
+     {
+      "id": "node:run:nO89HduUj5eJiNGYTHDJuT",
+      "threadId": "thread:example",
+      "runId": "run:thread:thread%3Aexample:ordinal:1",
+      "parentNodeId": null,
+      "rootNodeId": "node:run:nO89HduUj5eJiNGYTHDJuT",
+      "kind": "root_turn",
+      "status": "pending",
+      "countsForRun": true,
+      "providerThreadId": "provider-thread:oDuG9eZzrcfFGlfrmte0__",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "runtimeRequestId": null,
+      "checkpointScopeId": null,
+      "startedAt": null,
+      "completedAt": null
+     }
+    ],
+    "subagents": [],
+    "providerSessions": [],
+    "providerThreads": [
+     {
+      "id": "provider-thread:oDuG9eZzrcfFGlfrmte0__",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": "provider-session:provider-instance:claudeAgent:thread:thread%3Aexample:f2604e9d-55b7-45de-a716-838867faae7e",
+      "appThreadId": "thread:example",
+      "ownerNodeId": null,
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "not_loaded",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "contextUsage": null,
+      "nativeMetadata": null,
+      "goal": null,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+     }
+    ],
+    "providerTurns": [],
+    "runtimeRequests": [],
+    "messages": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "message:1",
+      "threadId": "thread:example",
+      "runId": "run:thread:thread%3Aexample:ordinal:1",
+      "nodeId": "node:run:nO89HduUj5eJiNGYTHDJuT",
+      "role": "user",
+      "text": "Hello",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+     }
+    ],
+    "plans": [],
+    "turnItems": [
+     {
+      "id": "turn-item:message:message%3A1",
+      "threadId": "thread:example",
+      "runId": "run:thread:thread%3Aexample:ordinal:1",
+      "nodeId": "node:run:nO89HduUj5eJiNGYTHDJuT",
+      "providerThreadId": "provider-thread:oDuG9eZzrcfFGlfrmte0__",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000001,
+      "status": "completed",
+      "title": null,
+      "startedAt": "1970-01-01T00:00:00.000Z",
+      "completedAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z",
+      "createdBy": "user",
+      "creationSource": "web",
+      "type": "user_message",
+      "messageId": "message:1",
+      "inputIntent": "turn_start",
+      "text": "Hello",
+      "attachments": []
+     },
+     {
+      "id": "turn-item:provider:claudeAgent:native-item:workspace-preparation%3Arun%3Athread%3Athread%253Aexample%3Aordinal%3A1",
+      "threadId": "thread:example",
+      "runId": "run:thread:thread%3Aexample:ordinal:1",
+      "nodeId": "node:run:nO89HduUj5eJiNGYTHDJuT",
+      "providerThreadId": "provider-thread:oDuG9eZzrcfFGlfrmte0__",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000002,
+      "status": "running",
+      "title": "Preparing workspace",
+      "startedAt": "1970-01-01T00:00:00.000Z",
+      "completedAt": null,
+      "updatedAt": "1970-01-01T00:00:00.000Z",
+      "type": "command_execution",
+      "input": "Preparing workspace"
+     }
+    ],
+    "checkpointScopes": [],
+    "checkpoints": [],
+    "contextHandoffs": [],
+    "contextTransfers": []
+   }
+  }
+ },
+ "reads": [
+  {
+   "method": "getThreadRecords",
+   "args": [
+    "thread:example",
+    [
+     "runs",
+     "attempts",
+     "nodes",
+     "providerThreads",
+     "turnItems"
+    ],
+    {
+     "turnItemTypes": [
+      "command_execution",
+      "error",
+      "run_interrupt_request",
+      "run_interrupt_result"
+     ],
+     "turnItemRunId": "run:thread:thread%3Aexample:ordinal:1"
+    }
+   ],
+   "result": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:example",
+     "projectId": "project:example",
+     "title": "Example",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-sonnet-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": "provider-thread:oDuG9eZzrcfFGlfrmte0__",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:example"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": "1969-12-31T23:59:59.999Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:thread:thread%3Aexample:ordinal:1",
+      "threadId": "thread:example",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-sonnet-5-5"
+      },
+      "providerThreadId": "provider-thread:oDuG9eZzrcfFGlfrmte0__",
+      "userMessageId": "message:1",
+      "rootNodeId": "node:run:nO89HduUj5eJiNGYTHDJuT",
+      "activeAttemptId": "run-attempt:nO89HduUj5eJiNGYTHDJuT:1",
+      "status": "preparing",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.000Z",
+      "startedAt": null,
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null,
+      "workspacePreparation": {
+       "type": "root"
+      }
+     }
+    ],
+    "attempts": [
+     {
+      "id": "run-attempt:nO89HduUj5eJiNGYTHDJuT:1",
+      "runId": "run:thread:thread%3Aexample:ordinal:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:run:nO89HduUj5eJiNGYTHDJuT",
+      "providerInstanceId": "claudeAgent",
+      "providerThreadId": "provider-thread:oDuG9eZzrcfFGlfrmte0__",
+      "providerTurnId": null,
+      "reason": "initial",
+      "status": "pending",
+      "startedAt": null,
+      "completedAt": null
+     }
+    ],
+    "nodes": [
+     {
+      "id": "node:run:nO89HduUj5eJiNGYTHDJuT",
+      "threadId": "thread:example",
+      "runId": "run:thread:thread%3Aexample:ordinal:1",
+      "parentNodeId": null,
+      "rootNodeId": "node:run:nO89HduUj5eJiNGYTHDJuT",
+      "kind": "root_turn",
+      "status": "pending",
+      "countsForRun": true,
+      "providerThreadId": "provider-thread:oDuG9eZzrcfFGlfrmte0__",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "runtimeRequestId": null,
+      "checkpointScopeId": null,
+      "startedAt": null,
+      "completedAt": null
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:oDuG9eZzrcfFGlfrmte0__",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": "provider-session:provider-instance:claudeAgent:thread:thread%3Aexample:f2604e9d-55b7-45de-a716-838867faae7e",
+      "appThreadId": "thread:example",
+      "ownerNodeId": null,
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "not_loaded",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "contextUsage": null,
+      "nativeMetadata": null,
+      "goal": null,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+     }
+    ],
+    "turnItems": [
+     {
+      "id": "turn-item:provider:claudeAgent:native-item:workspace-preparation%3Arun%3Athread%3Athread%253Aexample%3Aordinal%3A1",
+      "threadId": "thread:example",
+      "runId": "run:thread:thread%3Aexample:ordinal:1",
+      "nodeId": "node:run:nO89HduUj5eJiNGYTHDJuT",
+      "providerThreadId": "provider-thread:oDuG9eZzrcfFGlfrmte0__",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000002,
+      "status": "running",
+      "title": "Preparing workspace",
+      "startedAt": "1970-01-01T00:00:00.000Z",
+      "completedAt": null,
+      "updatedAt": "1970-01-01T00:00:00.000Z",
+      "type": "command_execution",
+      "input": "Preparing workspace"
+     }
+    ]
+   }
+  }
+ ],
+ "result": {
+  "error": {
+   "tag": "OrchestratorDispatchError",
+   "message": "Failed to dispatch orchestration command prepared-run.retry (command:retry).",
+   "cause": "Run run:thread:thread%3Aexample:ordinal:1 has no workspace preparation to retry.",
+   "fields": {
+    "commandId": "command:retry",
+    "commandType": "prepared-run.retry"
+   }
+  }
+ },
+ "plan": null,
+ "events": [],
+ "effects": [],
+ "cancelled": [],
+ "receipt": {
+  "command_id": "command:retry",
+  "aggregate_kind": "thread",
+  "aggregate_id": "thread:example",
+  "accepted_at": "1970-01-01T00:00:01.000Z",
+  "result_sequence": 9,
+  "status": "rejected",
+  "error": "Run run:thread:thread%3Aexample:ordinal:1 has no workspace preparation to retry.",
+  "command_type": "prepared-run.retry"
+ },
+ "later": {
+  "events": [],
+  "effects": []
+ }
+}

@@ -202,7 +202,7 @@ fn client_session(session: Verified, parts: &Parts) -> ClientSession {
     let mut query = request::query(parts);
     query.remove("wsTicket");
     query.remove("dpop");
-    ClientSession {
+    let mut client = ClientSession {
         session_id: session.id,
         client_id: String::new(),
         scopes: session
@@ -211,7 +211,9 @@ fn client_session(session: Verified, parts: &Parts) -> ClientSession {
             .map(|scope| scope.as_str().to_owned())
             .collect(),
         query,
-    }
+    };
+    client.set_route(talia_app::route_of(&parts.headers, request::peer(parts)));
+    client
 }
 
 #[async_trait]

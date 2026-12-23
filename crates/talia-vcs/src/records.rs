@@ -151,6 +151,35 @@ pub(crate) async fn folder_of_project(
     Ok(found.map(|Folder(folder)| folder))
 }
 
+/// The project of a thread with a branch that works in the folder.
+pub(crate) async fn project_of_worktree(
+    store: &Store,
+    path: &str,
+) -> talia_store::Result<Option<String>> {
+    struct Project(String);
+    impl FromRow for Project {
+        fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+            row.get(0).map(Self)
+        }
+    }
+    let path = path.to_owned();
+    let found: Option<Project> = store
+        .read(move |conn| {
+            conn.first(
+                "SELECT json_extract(payload_json, '$.projectId')
+                 FROM orchestration_v2_projection_threads
+                 WHERE deleted_at IS NULL
+                   AND CASE WHEN json_valid(payload_json) THEN
+                     json_extract(payload_json, '$.worktreePath') = ?1
+                     AND json_extract(payload_json, '$.branch') IS NOT NULL END
+                 LIMIT 1",
+                [path],
+            )
+        })
+        .await?;
+    Ok(found.map(|Project(project)| project))
+}
+
 /// The oldest active project in exactly this folder.
 pub(crate) async fn project_at(
     store: &Store,
@@ -282,6 +311,32 @@ pub(crate) async fn is_task_folder(store: &Store, path: &str) -> talia_store::Re
         })
         .await?;
     Ok(found.is_some_and(|Found(found)| found))
+}
+
+/// Whether a thread that had a place at `root` or below came in through a link,
+/// deleted ones too.
+pub(crate) async fn is_linked_in(store: &Store, root: &str) -> talia_store::Result<bool> {
+    struct Found(bool);
+    impl FromRow for Found {
+        fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+            row.get(0).map(Self)
+        }
+    }
+    let root = root.to_owned();
+    let found: Option<Found> = store
+        .read(move |conn| {
+            conn.first(
+                "SELECT EXISTS (SELECT 1 FROM orchestration_v2_projection_threads
+                 WHERE json_valid(payload_json)
+                   AND json_extract(payload_json, '$.linkOrigin') IS NOT NULL
+                   AND (json_extract(payload_json, '$.worktreePath') = ?1
+                     OR substr(json_extract(payload_json, '$.worktreePath'), 1, length(?1) + 1)
+                       = ?1 || '/'))",
+                [root],
+            )
+        })
+        .await?;
+    Ok(found.is_none_or(|Found(found)| found))
 }
 
 /// The worktree of every thread, deleted ones too.

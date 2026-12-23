@@ -15,13 +15,16 @@ async-trait.workspace = true
 futures-util.workspace = true
 indexmap.workspace = true
 regex.workspace = true
+rusqlite.workspace = true
 serde_json.workspace = true
+talia-agent-scope = { path = "../talia-agent-scope" }
 talia-app = { path = "../talia-app" }
 talia-contracts = { path = "../talia-contracts" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
+talia-rules = { path = "../talia-rules" }
 thiserror.workspace = true
 tokio.workspace = true
 tokio-util = { workspace = true, features = ["rt"] }

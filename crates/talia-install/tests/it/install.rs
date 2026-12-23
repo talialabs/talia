@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use talia_antigravity::managed::{self, Runtimes};
 use talia_install::antigravity::{Installer, Limits, Setup};
+use talia_install::codex::{self, Codex, release::LocalPin};
 use talia_install::release::Source;
 use talia_install::state::{InstallState, Phase};
 use talia_prims::{SystemRandom, clock::SystemClock, uuid::Uuids};
@@ -48,6 +49,25 @@ pub fn installer(base: &Base, releases: &Releases) -> (Arc<Installer>, Arc<Runti
         update_checks: Box::new(|| false),
     });
     (installer, runtimes)
+}
+
+/// A private Codex under `home` that looks for its releases where nothing
+/// that can be installed is.
+pub fn private_codex(home: &Path, releases: &Releases) -> Arc<Codex> {
+    let clock = Arc::new(SystemClock::new());
+    let pin = LocalPin {
+        version: "0.166.0".to_owned(),
+        sha256: "0".repeat(64),
+        bytes: 1,
+    };
+    Codex::new(codex::Setup {
+        managed: codex::directory(home),
+        source: codex::release::Source::local(&releases.base, "linux", "x64", pin).unwrap(),
+        env: talia_claude_cli::Env::new(),
+        clock: clock.clone(),
+        uuids: Arc::new(Uuids::new(Arc::new(SystemRandom), clock)),
+        update_checks: Box::new(|| false),
+    })
 }
 
 /// Starts an installation and returns every state it goes through.

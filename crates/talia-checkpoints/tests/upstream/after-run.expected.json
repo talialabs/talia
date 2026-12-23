@@ -1,0 +1,86 @@
+[
+  {
+    "name": "the thread's branch",
+    "calls": [
+      "files $CWD passive",
+      "local $CWD",
+      "pull request $CWD",
+      "repository of project:p"
+    ]
+  },
+  {
+    "name": "this run still the active one",
+    "calls": [
+      "files $CWD passive",
+      "local $CWD",
+      "pull request $CWD",
+      "repository of project:p"
+    ]
+  },
+  {
+    "name": "a newer run at work",
+    "calls": [
+      "files $CWD passive",
+      "local $CWD",
+      "repository of project:p"
+    ]
+  },
+  {
+    "name": "the default branch",
+    "calls": [
+      "files $CWD passive",
+      "local $CWD",
+      "repository of project:p"
+    ]
+  },
+  {
+    "name": "no branch checked out",
+    "calls": [
+      "files $CWD passive",
+      "local $CWD",
+      "repository of project:p"
+    ]
+  },
+  {
+    "name": "another branch than the thread's",
+    "calls": [
+      "files $CWD passive",
+      "local $CWD",
+      "repository of project:p"
+    ]
+  },
+  {
+    "name": "a thread without a branch",
+    "calls": [
+      "files $CWD passive",
+      "local $CWD",
+      "repository of project:p"
+    ]
+  },
+  {
+    "name": "no thread any more",
+    "calls": [
+      "files $CWD passive",
+      "local $CWD"
+    ]
+  },
+  {
+    "name": "git cannot be read",
+    "calls": [
+      "files $CWD passive",
+      "local $CWD",
+      "local $CWD/libs/a"
+    ]
+  },
+  {
+    "name": "tracked repositories",
+    "calls": [
+      "files $CWD passive",
+      "local $CWD",
+      "local $CWD/libs/a",
+      "local $CWD/tools/c",
+      "pull request $CWD",
+      "repository of project:p"
+    ]
+  }
+]

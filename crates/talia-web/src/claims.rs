@@ -21,6 +21,14 @@ fn text<'a>(attachment: &'a Value, key: &str) -> &'a str {
     attachment[key].as_str().unwrap_or_default()
 }
 
+/// The file's size. One over the usual cap travels as `sizeBytes` held at that
+/// cap, with its real size beside it.
+fn size_of(attachment: &Value) -> Option<u64> {
+    let size = attachment["fullSizeBytes"].as_u64();
+    size.filter(|_| attachment["type"] == "file")
+        .or_else(|| attachment["sizeBytes"].as_u64())
+}
+
 /// Whether it is still an upload that no thread took.
 #[must_use]
 pub fn is_pending(attachment: &Value) -> bool {
@@ -47,7 +55,7 @@ pub fn check_limits(attachments: &[Value]) -> Result<(), String> {
                     "image/gif" | "image/jpeg" | "image/png" | "image/webp"
                 )
         })
-        .filter_map(|attachment| attachment["sizeBytes"].as_u64())
+        .filter_map(size_of)
         .fold(0, u64::saturating_add);
     if image_bytes > MAX_TOTAL_IMAGE_BYTES {
         return Err("Images can total up to 80 MiB per message or question response. Use smaller images or send fewer at once.".to_owned());
@@ -130,7 +138,7 @@ async fn claim_one(
         .await
         .map_err(|_| cannot("attachment not found"))?
         .len();
-    if attachment["sizeBytes"].as_u64() != Some(size) {
+    if size_of(attachment) != Some(size) {
         return Err(cannot("stored size does not match"));
     }
     let mut normalized = attachment.clone();
@@ -220,5 +228,49 @@ pub fn remap_context(context: &mut Value, before: &[Value], after: &[Value]) {
         if let Some(id) = record["attachmentId"].as_str().and_then(|id| ids.get(id)) {
             record["attachmentId"] = json!(id);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use talia_contracts::ChatAttachment;
+    use talia_prims::UuidSource;
+
+    #[derive(Debug)]
+    struct Ids;
+
+    impl UuidSource for Ids {
+        fn v4(&self) -> String {
+            "0".to_owned()
+        }
+
+        fn v7(&self) -> String {
+            self.v4()
+        }
+    }
+
+    /// The command is written again as it came over the wire before its
+    /// uploads are claimed.
+    #[tokio::test]
+    async fn claims_a_file_over_the_usual_cap_by_its_real_size() {
+        let size = 50 * 1024 * 1024 + 1;
+        let id = "pending-1ca17f25-8a20-49f1-98d9-a04e79dc8025-bin";
+        let temp = tempfile::tempdir().expect("a folder");
+        let file = std::fs::File::create(temp.path().join(format!("{id}.bin"))).expect("a file");
+        file.set_len(size).expect("its size");
+        let sent: ChatAttachment = serde_json::from_value(json!({
+            "type": "file", "id": id, "name": "large.bin",
+            "mimeType": "application/octet-stream", "sizeBytes": size,
+        }))
+        .expect("an attachment");
+        let wire = json!(sent);
+        assert_ne!(wire["sizeBytes"], json!(size));
+
+        let claimed = super::claim(temp.path(), "thread", &[wire], &Ids)
+            .await
+            .expect("claimed");
+        assert_eq!(claimed.attachments[0]["fullSizeBytes"], json!(size));
+        assert_eq!(claimed.paths.len(), 1);
     }
 }

@@ -4,19 +4,23 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use talia_app::Need;
+use talia_agent_scope::AgentScopes;
+use talia_app::{Need, Want};
 use talia_contracts::{
+    OrchestrationV2AppThreadSettledOverride as SettledOverride,
     OrchestrationV2ExecutionNodeKind as NodeKind, OrchestrationV2NotificationSource as Source,
+    OrchestrationV2ProviderFailureClass as FailureClass,
     OrchestrationV2RuntimeRequestKind as RequestKind,
     OrchestrationV2RuntimeRequestKindVariant1 as OtherRequestKind,
     OrchestrationV2RuntimeRequestResponseCapability as ResponseCapability,
     OrchestrationV2RuntimeRequestStatus as RequestStatus,
-    OrchestrationV2SubagentOrigin as SubagentOrigin, OrchestrationV2TurnItemStatus as ItemStatus,
+    OrchestrationV2SubagentOrigin as SubagentOrigin,
+    OrchestrationV2SubagentStatus as SubagentStatus, OrchestrationV2TurnItemStatus as ItemStatus,
     ProviderOptionSelection, ProviderOptionSelectionValue as OptionValue, lit,
 };
 use talia_kernel::{
-    Cause, Dispatcher, Env, EventSink, Guard, ReadError, Reads, RecordFilter, SessionEventStore,
-    SinkError, Write, cause,
+    Cause, Dispatcher, Env, EventSink, Guard, HubResets, ProviderSnapshots, ReadError, Reads,
+    RecordFilter, SessionEventStore, SinkError, VcsStatusRefresh, Write, cause,
 };
 use talia_model::*;
 use talia_provider::failure::{FailurePlace, failure_item};
@@ -31,6 +35,11 @@ pub(crate) struct Ingestor {
     pub reads: Need<dyn Reads>,
     pub dispatcher: Need<dyn Dispatcher>,
     pub env: Need<Env>,
+    /// Without it nobody knows why an agent was killed.
+    pub scopes: Want<AgentScopes>,
+    pub snapshots: Want<dyn ProviderSnapshots>,
+    pub hub_resets: Want<dyn HubResets>,
+    pub vcs: Want<dyn VcsStatusRefresh>,
 }
 
 /// Whose turn the events belong to.
@@ -168,6 +177,24 @@ fn decoded(thread: &ProviderThread) -> Result<ProviderThread, serde_json::Error>
     serde_json::from_value(talia_contracts::stored::to_value(thread)?)
 }
 
+/// Whether the event ends a turn, or a native subagent's work, on a usage limit.
+fn ran_out(event: &AdapterEvent) -> bool {
+    match event {
+        AdapterEvent::TurnTerminal {
+            status: TerminalStatus::Failed(failed),
+            ..
+        } => failed.failure.class == FailureClass::UsageLimit,
+        // A native subagent's last failure comes without a turn of its own to end.
+        AdapterEvent::TurnItemUpdated {
+            item,
+            retry_model: Some(_),
+            ..
+        } => matches!(&**item, TurnItem::Error(item)
+            if item.failure.class == FailureClass::UsageLimit && item.status == ItemStatus::Failed),
+        _ => false,
+    }
+}
+
 pub(crate) fn end_of(status: &TerminalStatus) -> End {
     match status {
         TerminalStatus::Completed { .. } => End::Completed,
@@ -181,6 +208,149 @@ impl Ingestor {
     /// Stores what the event means and returns it. Empty when it meant nothing
     /// new, or when `condition` did not hold.
     pub async fn ingest(
+        &self,
+        origin: &Reporter<'_>,
+        event: &AdapterEvent,
+        condition: While,
+    ) -> Result<Vec<Arc<StoredEvent>>, IngestError> {
+        let mut stored = self.publish(origin, event, condition).await?;
+        if stored.is_empty() {
+            return Ok(stored);
+        }
+        match event {
+            AdapterEvent::SubagentUpdated { subagent, .. } => {
+                let written = self.unsettle_resumed(origin, subagent).await;
+                stored.extend(written.map_err(|cause| IngestError::Publish { count: 1, cause })?);
+            }
+            AdapterEvent::AppThreadCreated { thread, .. } => {
+                match self.recheck_branch(origin, &stored).await {
+                    Ok(synced) => stored.extend(synced),
+                    Err(error) => {
+                        tracing::warn!(thread = %thread.id, %error, "could not check the branch of a subagent's thread again");
+                    }
+                }
+            }
+            _ => {}
+        }
+        if ran_out(event)
+            && let Some(snapshots) = self.snapshots.get()
+        {
+            // At once: until the next check the list would show what it had.
+            let (snapshots, instance) = (Arc::clone(snapshots), origin.instance.clone());
+            tokio::spawn(async move { snapshots.refresh_usage(&instance).await });
+        }
+        Ok(stored)
+    }
+
+    /// A native subagent's thread has no runs, so no run's start takes it out of
+    /// the settled list when the parent takes the subagent up again
+    /// (`unsettleResumedSubagentThread`).
+    async fn unsettle_resumed(
+        &self,
+        origin: &Reporter<'_>,
+        subagent: &Subagent,
+    ) -> Result<Vec<Arc<StoredEvent>>, SinkError> {
+        let active = matches!(
+            subagent.status,
+            SubagentStatus::Pending | SubagentStatus::Running | SubagentStatus::Waiting
+        );
+        let (SubagentOrigin::ProviderNative, Some(child), Some(started), true) = (
+            &subagent.origin,
+            &subagent.child_thread_id,
+            subagent.started_at,
+            active,
+        ) else {
+            return Ok(Vec::new());
+        };
+        // Settled after the work started means the user settled it during the work.
+        let settled = async || {
+            let thread = self.reads.get().find_thread(child).await;
+            let thread = thread.map_err(|error| SinkError::Write {
+                event_count: 1,
+                cause: Some(cause(error)),
+            })?;
+            Ok::<_, SinkError>(thread.filter(|thread| {
+                thread.settled_override == Some(SettledOverride::Settled)
+                    && thread.settled_at.is_some_and(|at| at <= started)
+            }))
+        };
+        if settled().await?.is_none() {
+            return Ok(Vec::new());
+        }
+        let _lock = self.dispatcher.get().lock_thread(child).await;
+        let Some(thread) = settled().await? else {
+            return Ok(Vec::new());
+        };
+        let now = self.env.get().now();
+        let thread = Thread {
+            settled_override: None,
+            settled_at: None,
+            unsettled_at: Some(Some(now)),
+            updated_at: now,
+            ..thread
+        };
+        let body = EventBody::ThreadUnsettled(Box::new(thread));
+        self.append(origin, child, now, body).await
+    }
+
+    /// Git renames a branch before it looks for the threads on it. A thread
+    /// made meanwhile has the old name although `HEAD` has the new one.
+    async fn recheck_branch(
+        &self,
+        origin: &Reporter<'_>,
+        stored: &[Arc<StoredEvent>],
+    ) -> Result<Vec<Arc<StoredEvent>>, SinkError> {
+        let child = stored.iter().find_map(|stored| match &stored.event.body {
+            EventBody::ThreadCreated(thread) => Some(thread),
+            _ => None,
+        });
+        let (Some(child), Some(vcs)) = (child, self.vcs.get()) else {
+            return Ok(Vec::new());
+        };
+        let (Some(path), Some(branch)) = (&child.worktree_path, &child.branch) else {
+            return Ok(Vec::new());
+        };
+        let Some(head) = vcs.checked_out_branch(path).await else {
+            return Ok(Vec::new());
+        };
+        if head == **branch {
+            return Ok(Vec::new());
+        }
+        let now = self.env.get().now();
+        let thread = Thread {
+            branch: head.as_str().try_into().ok(),
+            updated_at: now,
+            ..(**child).clone()
+        };
+        let body = EventBody::ThreadMetadataUpdated(Box::new(thread));
+        self.append(origin, &child.id, now, body).await
+    }
+
+    /// Stores one event about a thread, outside the turn's guard.
+    async fn append(
+        &self,
+        origin: &Reporter<'_>,
+        thread: &ThreadId,
+        at: Timestamp,
+        body: EventBody,
+    ) -> Result<Vec<Arc<StoredEvent>>, SinkError> {
+        let turn = origin.turn;
+        let draft = EventDraft::new(thread.clone(), at, body).instance(origin.instance.clone());
+        let draft = EventDraft {
+            run_id: turn.map(|turn| turn.run.clone()),
+            node_id: turn.map(|turn| turn.node.clone()),
+            driver: Some(origin.driver.clone()),
+            ..draft
+        };
+        let write = Write {
+            events: vec![draft.with_id(self.env.get().event_id())],
+            ..Write::default()
+        };
+        let written = self.sink.get().write(write).await?;
+        Ok(written.events)
+    }
+
+    async fn publish(
         &self,
         origin: &Reporter<'_>,
         event: &AdapterEvent,
@@ -467,9 +637,10 @@ impl Ingestor {
                         provider_turn: turn.clone(),
                         ordinal: failed.item_ordinal.unsigned_abs(),
                     };
+                    let reported = self.reported(thread, &failed.failure).await?;
                     let item = failure_item(
                         place,
-                        failed.failure.clone(),
+                        self.with_hub_reset(origin, &reported).await,
                         failed.retry.clone(),
                         failed.retry_started_at,
                         at,
@@ -479,6 +650,23 @@ impl Ingestor {
                 events
             }
         })
+    }
+
+    /// The failure as the user reads it: an agent that the kernel killed for
+    /// its memory cannot say so itself (`ProviderEventIngestor.ts:864`).
+    async fn reported(
+        &self,
+        thread: &ThreadId,
+        failure: &ProviderFailure,
+    ) -> Result<ProviderFailure, Cause> {
+        let mut failure = failure.clone();
+        if let Some(scopes) = self.scopes.get()
+            && scopes.oom_killed(thread.as_str()).await
+        {
+            failure.message = "Killed: out of memory.".parse().map_err(cause)?;
+            failure.code = Some("oom_kill".parse().map_err(cause)?);
+        }
+        Ok(failure)
     }
 
     /// The runs the agent's own rewind took out of the conversation.

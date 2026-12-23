@@ -11,15 +11,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::poll;
-use talia_app::Need;
+use talia_app::{Need, Want};
 use talia_kernel::{
-    ClaimedEffect, EffectError, EffectRequest, EffectTable, Env, Lane, Outbox, SinkError,
+    ClaimedEffect, DelegateFilter, DelegateLaunches, EffectError, EffectRequest, EffectTable, Env,
+    Lane, LaunchSlot, Outbox, SinkError,
 };
 use talia_prims::timeout;
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
 use tokio_util::sync::CancellationToken;
 
 use crate::contained;
+use crate::places::{self, HeldSlot};
 use crate::tasks::Tasks;
 use crate::text::chain;
 
@@ -63,6 +65,7 @@ pub struct Services {
     pub env: Need<Env>,
     pub outbox: Need<dyn Outbox>,
     pub effects: Need<EffectTable>,
+    pub launches: Want<dyn DelegateLaunches>,
     pub tasks: Arc<Tasks>,
 }
 
@@ -78,6 +81,7 @@ pub fn start(services: &Services, stop: &CancellationToken) {
         let lane = LaneLoop {
             worker: Arc::clone(&worker),
             lane,
+            slot_count: limits.slots,
             slots: Arc::new(Semaphore::new(limits.slots)),
             room: Arc::new(Semaphore::new(limits.room)),
             slot_time: limits.slot_time,
@@ -96,6 +100,7 @@ struct Worker {
 struct LaneLoop {
     worker: Arc<Worker>,
     lane: Lane,
+    slot_count: usize,
     slots: Arc<Semaphore>,
     room: Arc<Semaphore>,
     slot_time: Duration,
@@ -121,13 +126,16 @@ impl LaneLoop {
                 return;
             };
             let worker = Arc::clone(&self.worker);
+            let (slot, room) = permits;
+            let slot = HeldSlot::new(slot);
+            let outbox = &worker.services.outbox;
+            let launch = places::launch_slot(&claimed, &slot, self.slot_count, outbox, &worker.id);
             let (slot_time, ended) = (self.slot_time, Arc::clone(&self.ended));
             self.worker.services.tasks.spawn(async move {
-                let (slot, room) = permits;
                 let clock = &worker.services.env.get().clock;
-                let mut attempt = pin!(worker.attempt(claimed));
+                let mut attempt = pin!(worker.attempt(claimed, launch));
                 let in_time = timeout(clock.as_ref(), slot_time, attempt.as_mut()).await;
-                drop(slot);
+                slot.release();
                 if in_time.is_none() {
                     attempt.await;
                 }
@@ -156,7 +164,9 @@ impl LaneLoop {
             let mut added = pin!(outbox.wait_available(self.lane));
             let look_again = poll!(added.as_mut()).is_ready();
             // Not raced with the stop: a claim that is dropped could still happen.
-            match outbox.claim_next(self.lane, &worker.id).await {
+            let filter = self.filter().await;
+            let claimed = outbox.claim_filtered(self.lane, &worker.id, &filter);
+            match claimed.await {
                 Ok(Some(claimed)) => return Some(claimed),
                 Ok(None) if look_again => {}
                 Ok(None) => {
@@ -177,9 +187,17 @@ impl LaneLoop {
         None
     }
 
+    /// Asked anew at every look. The caller holds one place of the room.
+    async fn filter(&self) -> DelegateFilter {
+        let free = self.room.available_permits() + 1;
+        places::filter(self.lane, free, &self.worker.services.launches).await
+    }
+
     async fn idle_time(&self) -> Duration {
         let services = &self.worker.services;
-        match services.outbox.get().next_due(self.lane).await {
+        let filter = self.filter().await;
+        let outbox = services.outbox.get();
+        match outbox.next_due_filtered(self.lane, &filter).await {
             Ok(None) => LIVENESS_POLL,
             Ok(Some(due)) => {
                 let left = due.epoch_millis() - services.env.get().clock.now_millis();
@@ -264,11 +282,12 @@ impl Worker {
 
     /// Runs one claimed effect and settles it. At the stop its row stays as it
     /// is: the next start decides about it (`reconcile_after_process_loss`).
-    async fn attempt(&self, claimed: ClaimedEffect) {
+    async fn attempt(&self, claimed: ClaimedEffect, slot: Option<LaunchSlot>) {
         let request = &claimed.effect.request;
         let kind = request.kind();
         let ending = if self.services.effects.get().get(kind).is_some() {
-            let Some(result) = self.execute(&claimed).await else {
+            let Some(result) = self.execute(&claimed, slot).await else {
+                self.clear_cancellation(&claimed);
                 return;
             };
             if let Err(error) = &result {
@@ -284,8 +303,19 @@ impl Worker {
         self.settle(&claimed, &ending).await;
     }
 
+    /// The outbox forgets the token of an effect that is settled; this is for
+    /// the others.
+    fn clear_cancellation(&self, claimed: &ClaimedEffect) {
+        let outbox = self.services.outbox.get();
+        outbox.clear_cancellation(&claimed.effect.id);
+    }
+
     /// `None` when it was cancelled or the server stops.
-    async fn execute(&self, claimed: &ClaimedEffect) -> Option<Result<(), EffectError>> {
+    async fn execute(
+        &self,
+        claimed: &ClaimedEffect,
+        slot: Option<LaunchSlot>,
+    ) -> Option<Result<(), EffectError>> {
         let (effect, cancelled) = (&claimed.effect, &claimed.cancelled);
         let handler = self.services.effects.get().get(effect.request.kind())?;
         let clock = &self.services.env.get().clock;
@@ -295,7 +325,17 @@ impl Worker {
         let will_retry = claimed.attempt < MAX_ATTEMPTS;
         let work = async {
             // The call itself is inside, so that its panic is caught too.
-            let work = async { handler.execute(effect, will_retry, cancelled.clone()).await };
+            let work = async {
+                let cancelled = cancelled.clone();
+                match slot {
+                    None => handler.execute(effect, will_retry, cancelled).await,
+                    Some(slot) => {
+                        handler
+                            .execute_in_slot(effect, will_retry, cancelled, slot)
+                            .await
+                    }
+                }
+            };
             match contained(work).await {
                 Ok(result) => result,
                 Err(panic) => Err(failure(format!("The effect broke: {panic}"))),
@@ -337,6 +377,7 @@ impl Worker {
                     if !claimed.cancelled.is_cancelled() {
                         tracing::warn!(id, kind, "the worker no longer owns the effect");
                     }
+                    self.clear_cancellation(claimed);
                     return;
                 }
                 Ok(Err(error)) => chain(&error),

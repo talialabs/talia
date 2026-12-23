@@ -1,0 +1,1223 @@
+{
+ "name": "complete-with-a-copy",
+ "now": "1970-01-01T00:00:01.000Z",
+ "providers": {
+  "claudeAgent": {
+   "driver": "claudeAgent",
+   "capabilities": {
+    "sessions": {
+     "supportsMultipleProviderThreadsPerSession": false,
+     "supportsModelSwitchInSession": true,
+     "supportsProviderSwitchingViaHandoff": true,
+     "supportsRuntimeModeSwitchInSession": false,
+     "pendingRequestsSurviveRestart": false
+    },
+    "threads": {
+     "canCreateEmptyThread": true,
+     "canReadThreadSnapshot": false,
+     "canRollbackThread": true,
+     "canForkThread": true,
+     "canForkFromTurn": true,
+     "canForkWhileSourceRunning": true,
+     "canForkFromSubagentThread": false,
+     "exposesNativeThreadId": true
+    },
+    "turns": {
+     "exposesNativeTurnId": false,
+     "emitsTurnStarted": true,
+     "emitsTurnCompleted": true,
+     "supportsInterrupt": true,
+     "supportsNativeResume": true,
+     "supportsActiveSteering": true,
+     "activeSteeringInterruptsTools": false,
+     "activeSteeringDuringCompaction": true,
+     "supportsSteeringByInterruptRestart": false,
+     "supportsQueuedMessages": true,
+     "terminalStatusQuality": "strong"
+    },
+    "streaming": {
+     "streamsAssistantText": true,
+     "streamsReasoning": true,
+     "streamsToolOutput": false,
+     "streamsPlanText": false,
+     "emitsMessageCompleted": true
+    },
+    "tools": {
+     "exposesToolItemIds": true,
+     "emitsToolStarted": true,
+     "emitsToolCompleted": true,
+     "emitsToolOutput": true,
+     "supportsMcpTools": true,
+     "supportsDynamicToolCallbacks": true,
+     "supportsBackgroundWait": true
+    },
+    "approvals": {
+     "supportsCommandApproval": true,
+     "supportsFileReadApproval": true,
+     "supportsFileChangeApproval": true,
+     "supportsApplyPatchApproval": false,
+     "approvalsHaveNativeRequestIds": true,
+     "approvalCallbacksAreLiveOnly": true,
+     "approvalsCanOriginateFromSubagents": false
+    },
+    "planning": {
+     "emitsPlanUpdated": true,
+     "emitsTodoList": true,
+     "emitsProposedPlan": true,
+     "supportsStructuredQuestions": true,
+     "planDeltasHaveItemIds": false
+    },
+    "subagents": {
+     "supportsSubagents": true,
+     "exposesSubagentThreadIds": false,
+     "emitsSubagentLifecycle": true,
+     "canWaitForSubagents": false,
+     "canCloseSubagents": false,
+     "canForkSubagentThread": false
+    },
+    "context": {
+     "acceptsSystemContext": true,
+     "acceptsDeveloperContext": true,
+     "acceptsSyntheticUserContext": true,
+     "canGenerateSummaries": true,
+     "canConsumeHandoffSummaries": true,
+     "supportsDeltaHandoff": true,
+     "supportsFullThreadHandoff": true,
+     "maxRecommendedHandoffChars": null
+    },
+    "checkpointing": {
+     "appCanCheckpointFilesystem": true,
+     "supportsNestedCheckpointScopes": true,
+     "providerCanRollbackConversation": true,
+     "providerRollbackReturnsSnapshot": true,
+     "providerCanReadConversationSnapshot": false
+    },
+    "identity": {
+     "nativeThreadIds": "strong",
+     "nativeTurnIds": "weak",
+     "nativeItemIds": "strong",
+     "nativeRequestIds": "strong"
+    },
+    "runtimePolicy": {
+     "enforcement": "native"
+    }
+   }
+  },
+  "codex": {
+   "driver": "codex",
+   "capabilities": {
+    "sessions": {
+     "supportsMultipleProviderThreadsPerSession": true,
+     "supportsModelSwitchInSession": true,
+     "supportsProviderSwitchingViaHandoff": true,
+     "supportsRuntimeModeSwitchInSession": true,
+     "pendingRequestsSurviveRestart": false
+    },
+    "threads": {
+     "canCreateEmptyThread": true,
+     "canReadThreadSnapshot": true,
+     "canRollbackThread": true,
+     "canForkThread": true,
+     "canForkFromTurn": true,
+     "canForkWhileSourceRunning": true,
+     "canForkFromSubagentThread": true,
+     "exposesNativeThreadId": true
+    },
+    "turns": {
+     "exposesNativeTurnId": true,
+     "emitsTurnStarted": true,
+     "emitsTurnCompleted": true,
+     "supportsInterrupt": true,
+     "supportsNativeResume": true,
+     "supportsActiveSteering": true,
+     "activeSteeringDuringCompaction": true,
+     "supportsSteeringByInterruptRestart": true,
+     "supportsQueuedMessages": true,
+     "terminalStatusQuality": "strong"
+    },
+    "streaming": {
+     "streamsAssistantText": true,
+     "streamsReasoning": true,
+     "streamsToolOutput": true,
+     "streamsPlanText": true,
+     "emitsMessageCompleted": true
+    },
+    "tools": {
+     "exposesToolItemIds": true,
+     "emitsToolStarted": true,
+     "emitsToolCompleted": true,
+     "emitsToolOutput": true,
+     "supportsMcpTools": true,
+     "supportsDynamicToolCallbacks": true
+    },
+    "approvals": {
+     "supportsCommandApproval": true,
+     "supportsFileReadApproval": true,
+     "supportsFileChangeApproval": true,
+     "supportsApplyPatchApproval": true,
+     "approvalsHaveNativeRequestIds": true,
+     "approvalCallbacksAreLiveOnly": true,
+     "approvalsCanOriginateFromSubagents": true
+    },
+    "planning": {
+     "emitsPlanUpdated": true,
+     "emitsTodoList": true,
+     "emitsProposedPlan": true,
+     "supportsStructuredQuestions": true,
+     "planDeltasHaveItemIds": true
+    },
+    "subagents": {
+     "supportsSubagents": true,
+     "exposesSubagentThreadIds": true,
+     "emitsSubagentLifecycle": true,
+     "canWaitForSubagents": true,
+     "canCloseSubagents": true,
+     "canForkSubagentThread": true
+    },
+    "context": {
+     "acceptsSystemContext": true,
+     "acceptsDeveloperContext": true,
+     "acceptsSyntheticUserContext": true,
+     "canGenerateSummaries": true,
+     "canConsumeHandoffSummaries": true,
+     "supportsDeltaHandoff": true,
+     "supportsFullThreadHandoff": true,
+     "maxRecommendedHandoffChars": null
+    },
+    "checkpointing": {
+     "appCanCheckpointFilesystem": true,
+     "supportsNestedCheckpointScopes": true,
+     "providerCanRollbackConversation": true,
+     "providerRollbackReturnsSnapshot": true,
+     "providerCanReadConversationSnapshot": true
+    },
+    "identity": {
+     "nativeThreadIds": "strong",
+     "nativeTurnIds": "strong",
+     "nativeItemIds": "strong",
+     "nativeRequestIds": "strong"
+    },
+    "runtimePolicy": {
+     "enforcement": "native"
+    }
+   }
+  }
+ },
+ "watch": [
+  {
+   "emit": [
+    "turnCompleted",
+    "thread:delegated-task:command%3Adelegate%3Aa"
+   ]
+  }
+ ],
+ "before": {
+  "sequence": 38,
+  "tables": {
+   "orchestration_v2_effect_outbox": [
+    {
+     "effect_id": "effect:command:message:1:provider-turn.start:run:thread:thread%3Aparent:ordinal:1",
+     "command_id": "command:message:1",
+     "thread_id": "thread:parent",
+     "effect_type": "provider-turn.start",
+     "payload_json": "{\"type\":\"provider-turn.start\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\"}",
+     "status": "succeeded",
+     "attempt_count": 1,
+     "available_at": "1970-01-01T00:00:00.000Z",
+     "lease_owner": null,
+     "lease_expires_at": null,
+     "created_at": "1970-01-01T00:00:00.000Z",
+     "updated_at": "1970-01-01T00:00:00.000Z",
+     "completed_at": "1970-01-01T00:00:00.000Z",
+     "last_error": null
+    },
+    {
+     "effect_id": "effect:command:delegate:a:provider-turn.start:run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+     "command_id": "command:delegate:a",
+     "thread_id": "thread:delegated-task:command%3Adelegate%3Aa",
+     "effect_type": "provider-turn.start",
+     "payload_json": "{\"type\":\"provider-turn.start\",\"runId\":\"run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1\"}",
+     "status": "succeeded",
+     "attempt_count": 1,
+     "available_at": "1970-01-01T00:00:00.000Z",
+     "lease_owner": null,
+     "lease_expires_at": null,
+     "created_at": "1970-01-01T00:00:00.000Z",
+     "updated_at": "1970-01-01T00:00:00.000Z",
+     "completed_at": "1970-01-01T00:00:00.000Z",
+     "last_error": null
+    }
+   ],
+   "orchestration_v2_projection_checkpoint_scopes": [
+    {
+     "scope_id": "checkpoint-scope:thread:thread%3Aparent:name:root",
+     "thread_id": "thread:parent",
+     "run_id": "run:thread:thread%3Aparent:ordinal:1",
+     "node_id": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "parent_scope_id": null,
+     "provider_thread_id": "provider-thread:2PUGBr1PKuUNESoSlTDYL2",
+     "kind": "root_run",
+     "ordinal_within_parent": 0,
+     "advances_app_run_count": 1,
+     "created_at": "1970-01-01T00:00:00.000Z",
+     "payload_json": "{\"id\":\"checkpoint-scope:thread:thread%3Aparent:name:root\",\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"nodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"parentScopeId\":null,\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"kind\":\"root_run\",\"ordinalWithinParent\":0,\"advancesAppRunCount\":true,\"cwd\":\"/workspace\",\"createdAt\":\"1970-01-01T00:00:00.000Z\"}"
+    },
+    {
+     "scope_id": "checkpoint-scope:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:name:root",
+     "thread_id": "thread:delegated-task:command%3Adelegate%3Aa",
+     "run_id": "run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+     "node_id": "node:run:-dMKaSi3Cg1vqYzoikZkEl",
+     "parent_scope_id": null,
+     "provider_thread_id": "provider-thread:wrkSxAB6Ei8rfcY38v5b7U",
+     "kind": "root_run",
+     "ordinal_within_parent": 0,
+     "advances_app_run_count": 1,
+     "created_at": "1970-01-01T00:00:00.000Z",
+     "payload_json": "{\"id\":\"checkpoint-scope:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:name:root\",\"threadId\":\"thread:delegated-task:command%3Adelegate%3Aa\",\"runId\":\"run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1\",\"nodeId\":\"node:run:-dMKaSi3Cg1vqYzoikZkEl\",\"parentScopeId\":null,\"providerThreadId\":\"provider-thread:wrkSxAB6Ei8rfcY38v5b7U\",\"kind\":\"root_run\",\"ordinalWithinParent\":0,\"advancesAppRunCount\":true,\"cwd\":\"/workspace\",\"createdAt\":\"1970-01-01T00:00:00.000Z\"}"
+    }
+   ],
+   "orchestration_v2_projection_context_transfers": [
+    {
+     "context_transfer_id": "context-transfer:type:subagent_spawn:source-thread:thread%3Aparent:target-thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+     "source_thread_id": "thread:parent",
+     "target_thread_id": "thread:delegated-task:command%3Adelegate%3Aa",
+     "target_run_id": "run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+     "type": "subagent_spawn",
+     "status": "consumed",
+     "source_provider": null,
+     "target_provider": null,
+     "updated_at": "1970-01-01T00:00:00.000Z",
+     "payload_json": "{\"id\":\"context-transfer:type:subagent_spawn:source-thread:thread%3Aparent:target-thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3\",\"type\":\"subagent_spawn\",\"sourceThreadId\":\"thread:parent\",\"targetThreadId\":\"thread:delegated-task:command%3Adelegate%3Aa\",\"sourcePoint\":{\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"turnItemId\":\"turn-item:delegated-task:command%3Adelegate%3Aa\",\"providerThreadRef\":{\"driver\":\"claudeAgent\",\"nativeId\":\"native:claudeAgent:thread:parent\",\"strength\":\"strong\"},\"providerTurnRef\":{\"driver\":\"claudeAgent\",\"nativeId\":\"native:run-attempt:9AH0NddrnidAh_7mYmbIjR:1\",\"strength\":\"strong\"}},\"basePoint\":null,\"sourceProviderInstanceId\":\"claudeAgent\",\"targetProviderInstanceId\":\"claudeAgent\",\"targetRunId\":\"run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1\",\"status\":\"consumed\",\"resolution\":null,\"createdBy\":\"agent\",\"error\":null,\"createdAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\",\"consumedAt\":\"1970-01-01T00:00:00.000Z\"}",
+     "source_provider_instance_id": null,
+     "target_provider_instance_id": null
+    }
+   ],
+   "orchestration_v2_projection_messages": [
+    {
+     "message_id": "message:1",
+     "thread_id": "thread:parent",
+     "run_id": "run:thread:thread%3Aparent:ordinal:1",
+     "node_id": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "role": "user",
+     "streaming": 0,
+     "created_at": "1970-01-01T00:00:00.000Z",
+     "updated_at": "1970-01-01T00:00:00.000Z",
+     "payload_json": "{\"createdBy\":\"user\",\"creationSource\":\"web\",\"id\":\"message:1\",\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"nodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"role\":\"user\",\"text\":\"Message 1\",\"attachments\":[],\"streaming\":false,\"createdAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\"}",
+     "search_text": null,
+     "cjk_bigrams": null
+    },
+    {
+     "message_id": "message:delegated-task:command%3Adelegate%3Aa",
+     "thread_id": "thread:delegated-task:command%3Adelegate%3Aa",
+     "run_id": "run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+     "node_id": "node:run:-dMKaSi3Cg1vqYzoikZkEl",
+     "role": "user",
+     "streaming": 0,
+     "created_at": "1970-01-01T00:00:00.000Z",
+     "updated_at": "1970-01-01T00:00:00.000Z",
+     "payload_json": "{\"createdBy\":\"agent\",\"creationSource\":\"mcp\",\"senderThreadId\":\"thread:parent\",\"id\":\"message:delegated-task:command%3Adelegate%3Aa\",\"threadId\":\"thread:delegated-task:command%3Adelegate%3Aa\",\"runId\":\"run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1\",\"nodeId\":\"node:run:-dMKaSi3Cg1vqYzoikZkEl\",\"role\":\"user\",\"text\":\"Do a\",\"attachments\":[],\"streaming\":false,\"createdAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\"}",
+     "search_text": null,
+     "cjk_bigrams": null
+    },
+    {
+     "message_id": "message:given:assistant:1",
+     "thread_id": "thread:delegated-task:command%3Adelegate%3Aa",
+     "run_id": "run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+     "node_id": "node:run:-dMKaSi3Cg1vqYzoikZkEl",
+     "role": "assistant",
+     "streaming": 0,
+     "created_at": "1970-01-01T00:00:00.000Z",
+     "updated_at": "1970-01-01T00:00:00.000Z",
+     "payload_json": "{\"createdBy\":\"agent\",\"creationSource\":\"provider\",\"id\":\"message:given:assistant:1\",\"threadId\":\"thread:delegated-task:command%3Adelegate%3Aa\",\"runId\":\"run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1\",\"nodeId\":\"node:run:-dMKaSi3Cg1vqYzoikZkEl\",\"role\":\"assistant\",\"text\":\"Did a\",\"attachments\":[],\"streaming\":false,\"createdAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\"}",
+     "search_text": null,
+     "cjk_bigrams": null
+    }
+   ],
+   "orchestration_v2_projection_metadata": [
+    {
+     "projection_name": "thread-projections",
+     "schema_version": 2,
+     "last_sequence": 38,
+     "updated_at": "1970-01-01T00:00:00.000Z"
+    }
+   ],
+   "orchestration_v2_projection_nodes": [
+    {
+     "node_id": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "thread_id": "thread:parent",
+     "run_id": "run:thread:thread%3Aparent:ordinal:1",
+     "parent_node_id": null,
+     "root_node_id": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "kind": "root_turn",
+     "status": "running",
+     "provider_thread_id": null,
+     "provider_turn_id": null,
+     "runtime_request_id": null,
+     "checkpoint_scope_id": null,
+     "started_at": "1970-01-01T00:00:00.000Z",
+     "completed_at": null,
+     "payload_json": "{\"id\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"parentNodeId\":null,\"rootNodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"kind\":\"root_turn\",\"status\":\"running\",\"countsForRun\":true,\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"providerTurnId\":null,\"nativeItemRef\":null,\"runtimeRequestId\":null,\"checkpointScopeId\":\"checkpoint-scope:thread:thread%3Aparent:name:root\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":null}"
+    },
+    {
+     "node_id": "node:delegated-task:command%3Adelegate%3Aa",
+     "thread_id": "thread:parent",
+     "run_id": "run:thread:thread%3Aparent:ordinal:1",
+     "parent_node_id": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "root_node_id": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "kind": "subagent",
+     "status": "running",
+     "provider_thread_id": null,
+     "provider_turn_id": null,
+     "runtime_request_id": null,
+     "checkpoint_scope_id": null,
+     "started_at": "1970-01-01T00:00:00.000Z",
+     "completed_at": null,
+     "payload_json": "{\"id\":\"node:delegated-task:command%3Adelegate%3Aa\",\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"parentNodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"rootNodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"kind\":\"subagent\",\"status\":\"running\",\"countsForRun\":false,\"providerThreadId\":null,\"providerTurnId\":null,\"nativeItemRef\":null,\"runtimeRequestId\":null,\"checkpointScopeId\":null,\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":null}"
+    },
+    {
+     "node_id": "node:run:-dMKaSi3Cg1vqYzoikZkEl",
+     "thread_id": "thread:delegated-task:command%3Adelegate%3Aa",
+     "run_id": "run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+     "parent_node_id": null,
+     "root_node_id": "node:run:-dMKaSi3Cg1vqYzoikZkEl",
+     "kind": "root_turn",
+     "status": "running",
+     "provider_thread_id": null,
+     "provider_turn_id": null,
+     "runtime_request_id": null,
+     "checkpoint_scope_id": null,
+     "started_at": "1970-01-01T00:00:00.000Z",
+     "completed_at": null,
+     "payload_json": "{\"id\":\"node:run:-dMKaSi3Cg1vqYzoikZkEl\",\"threadId\":\"thread:delegated-task:command%3Adelegate%3Aa\",\"runId\":\"run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1\",\"parentNodeId\":null,\"rootNodeId\":\"node:run:-dMKaSi3Cg1vqYzoikZkEl\",\"kind\":\"root_turn\",\"status\":\"running\",\"countsForRun\":true,\"providerThreadId\":\"provider-thread:wrkSxAB6Ei8rfcY38v5b7U\",\"providerTurnId\":null,\"nativeItemRef\":null,\"runtimeRequestId\":null,\"checkpointScopeId\":\"checkpoint-scope:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:name:root\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":null}"
+    }
+   ],
+   "orchestration_v2_projection_provider_session_bindings": [
+    {
+     "provider_session_id": "provider-session:provider-instance:claudeAgent:thread:thread%3Aparent:f2604e9d-55b7-45de-a716-838867faae7e",
+     "thread_id": "thread:parent"
+    },
+    {
+     "provider_session_id": "provider-session:provider-instance:claudeAgent:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "thread_id": "thread:delegated-task:command%3Adelegate%3Aa"
+    }
+   ],
+   "orchestration_v2_projection_provider_sessions": [
+    {
+     "provider_session_id": "provider-session:provider-instance:claudeAgent:thread:thread%3Aparent:f2604e9d-55b7-45de-a716-838867faae7e",
+     "thread_id": "thread:parent",
+     "provider": "claudeAgent",
+     "status": "ready",
+     "model": null,
+     "updated_at": "1970-01-01T00:00:00.000Z",
+     "payload_json": "{\"id\":\"provider-session:provider-instance:claudeAgent:thread:thread%3Aparent:f2604e9d-55b7-45de-a716-838867faae7e\",\"driver\":\"claudeAgent\",\"providerInstanceId\":\"claudeAgent\",\"status\":\"ready\",\"cwd\":\"/workspace\",\"model\":\"claude-opus-5-5\",\"capabilities\":{\"sessions\":{\"supportsMultipleProviderThreadsPerSession\":false,\"supportsModelSwitchInSession\":true,\"supportsProviderSwitchingViaHandoff\":true,\"supportsRuntimeModeSwitchInSession\":false,\"pendingRequestsSurviveRestart\":false},\"threads\":{\"canCreateEmptyThread\":true,\"canReadThreadSnapshot\":false,\"canRollbackThread\":true,\"canForkThread\":true,\"canForkFromTurn\":true,\"canForkWhileSourceRunning\":true,\"canForkFromSubagentThread\":false,\"exposesNativeThreadId\":true},\"turns\":{\"exposesNativeTurnId\":false,\"emitsTurnStarted\":true,\"emitsTurnCompleted\":true,\"supportsInterrupt\":true,\"supportsNativeResume\":true,\"supportsActiveSteering\":true,\"activeSteeringInterruptsTools\":false,\"activeSteeringDuringCompaction\":true,\"supportsSteeringByInterruptRestart\":false,\"supportsQueuedMessages\":true,\"terminalStatusQuality\":\"strong\"},\"streaming\":{\"streamsAssistantText\":true,\"streamsReasoning\":true,\"streamsToolOutput\":false,\"streamsPlanText\":false,\"emitsMessageCompleted\":true},\"tools\":{\"exposesToolItemIds\":true,\"emitsToolStarted\":true,\"emitsToolCompleted\":true,\"emitsToolOutput\":true,\"supportsMcpTools\":true,\"supportsDynamicToolCallbacks\":true,\"supportsBackgroundWait\":true},\"approvals\":{\"supportsCommandApproval\":true,\"supportsFileReadApproval\":true,\"supportsFileChangeApproval\":true,\"supportsApplyPatchApproval\":false,\"approvalsHaveNativeRequestIds\":true,\"approvalCallbacksAreLiveOnly\":true,\"approvalsCanOriginateFromSubagents\":false},\"planning\":{\"emitsPlanUpdated\":true,\"emitsTodoList\":true,\"emitsProposedPlan\":true,\"supportsStructuredQuestions\":true,\"planDeltasHaveItemIds\":false},\"subagents\":{\"supportsSubagents\":true,\"exposesSubagentThreadIds\":false,\"emitsSubagentLifecycle\":true,\"canWaitForSubagents\":false,\"canCloseSubagents\":false,\"canForkSubagentThread\":false},\"context\":{\"acceptsSystemContext\":true,\"acceptsDeveloperContext\":true,\"acceptsSyntheticUserContext\":true,\"canGenerateSummaries\":true,\"canConsumeHandoffSummaries\":true,\"supportsDeltaHandoff\":true,\"supportsFullThreadHandoff\":true,\"maxRecommendedHandoffChars\":null},\"checkpointing\":{\"appCanCheckpointFilesystem\":true,\"supportsNestedCheckpointScopes\":true,\"providerCanRollbackConversation\":true,\"providerRollbackReturnsSnapshot\":true,\"providerCanReadConversationSnapshot\":false},\"identity\":{\"nativeThreadIds\":\"strong\",\"nativeTurnIds\":\"weak\",\"nativeItemIds\":\"strong\",\"nativeRequestIds\":\"strong\"},\"runtimePolicy\":{\"enforcement\":\"native\"}},\"createdAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\",\"lastError\":null}",
+     "driver": "claudeAgent",
+     "provider_instance_id": "claudeAgent"
+    },
+    {
+     "provider_session_id": "provider-session:provider-instance:claudeAgent:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "thread_id": "thread:delegated-task:command%3Adelegate%3Aa",
+     "provider": "claudeAgent",
+     "status": "ready",
+     "model": null,
+     "updated_at": "1970-01-01T00:00:00.000Z",
+     "payload_json": "{\"id\":\"provider-session:provider-instance:claudeAgent:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7\",\"driver\":\"claudeAgent\",\"providerInstanceId\":\"claudeAgent\",\"status\":\"ready\",\"cwd\":\"/workspace\",\"model\":\"claude-opus-5-5\",\"capabilities\":{\"sessions\":{\"supportsMultipleProviderThreadsPerSession\":false,\"supportsModelSwitchInSession\":true,\"supportsProviderSwitchingViaHandoff\":true,\"supportsRuntimeModeSwitchInSession\":false,\"pendingRequestsSurviveRestart\":false},\"threads\":{\"canCreateEmptyThread\":true,\"canReadThreadSnapshot\":false,\"canRollbackThread\":true,\"canForkThread\":true,\"canForkFromTurn\":true,\"canForkWhileSourceRunning\":true,\"canForkFromSubagentThread\":false,\"exposesNativeThreadId\":true},\"turns\":{\"exposesNativeTurnId\":false,\"emitsTurnStarted\":true,\"emitsTurnCompleted\":true,\"supportsInterrupt\":true,\"supportsNativeResume\":true,\"supportsActiveSteering\":true,\"activeSteeringInterruptsTools\":false,\"activeSteeringDuringCompaction\":true,\"supportsSteeringByInterruptRestart\":false,\"supportsQueuedMessages\":true,\"terminalStatusQuality\":\"strong\"},\"streaming\":{\"streamsAssistantText\":true,\"streamsReasoning\":true,\"streamsToolOutput\":false,\"streamsPlanText\":false,\"emitsMessageCompleted\":true},\"tools\":{\"exposesToolItemIds\":true,\"emitsToolStarted\":true,\"emitsToolCompleted\":true,\"emitsToolOutput\":true,\"supportsMcpTools\":true,\"supportsDynamicToolCallbacks\":true,\"supportsBackgroundWait\":true},\"approvals\":{\"supportsCommandApproval\":true,\"supportsFileReadApproval\":true,\"supportsFileChangeApproval\":true,\"supportsApplyPatchApproval\":false,\"approvalsHaveNativeRequestIds\":true,\"approvalCallbacksAreLiveOnly\":true,\"approvalsCanOriginateFromSubagents\":false},\"planning\":{\"emitsPlanUpdated\":true,\"emitsTodoList\":true,\"emitsProposedPlan\":true,\"supportsStructuredQuestions\":true,\"planDeltasHaveItemIds\":false},\"subagents\":{\"supportsSubagents\":true,\"exposesSubagentThreadIds\":false,\"emitsSubagentLifecycle\":true,\"canWaitForSubagents\":false,\"canCloseSubagents\":false,\"canForkSubagentThread\":false},\"context\":{\"acceptsSystemContext\":true,\"acceptsDeveloperContext\":true,\"acceptsSyntheticUserContext\":true,\"canGenerateSummaries\":true,\"canConsumeHandoffSummaries\":true,\"supportsDeltaHandoff\":true,\"supportsFullThreadHandoff\":true,\"maxRecommendedHandoffChars\":null},\"checkpointing\":{\"appCanCheckpointFilesystem\":true,\"supportsNestedCheckpointScopes\":true,\"providerCanRollbackConversation\":true,\"providerRollbackReturnsSnapshot\":true,\"providerCanReadConversationSnapshot\":false},\"identity\":{\"nativeThreadIds\":\"strong\",\"nativeTurnIds\":\"weak\",\"nativeItemIds\":\"strong\",\"nativeRequestIds\":\"strong\"},\"runtimePolicy\":{\"enforcement\":\"native\"}},\"createdAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\",\"lastError\":null}",
+     "driver": "claudeAgent",
+     "provider_instance_id": "claudeAgent"
+    }
+   ],
+   "orchestration_v2_projection_provider_threads": [
+    {
+     "provider_thread_id": "provider-thread:2PUGBr1PKuUNESoSlTDYL2",
+     "thread_id": "thread:parent",
+     "owner_node_id": null,
+     "provider": "claudeAgent",
+     "provider_session_id": "provider-session:provider-instance:claudeAgent:thread:thread%3Aparent:f2604e9d-55b7-45de-a716-838867faae7e",
+     "status": "active",
+     "first_run_ordinal": 1,
+     "last_run_ordinal": 1,
+     "updated_at": "1970-01-01T00:00:00.000Z",
+     "payload_json": "{\"id\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"driver\":\"claudeAgent\",\"providerInstanceId\":\"claudeAgent\",\"providerSessionId\":\"provider-session:provider-instance:claudeAgent:thread:thread%3Aparent:f2604e9d-55b7-45de-a716-838867faae7e\",\"appThreadId\":\"thread:parent\",\"ownerNodeId\":null,\"nativeThreadRef\":{\"driver\":\"claudeAgent\",\"nativeId\":\"native:claudeAgent:thread:parent\",\"strength\":\"strong\"},\"nativeConversationHeadRef\":null,\"status\":\"active\",\"firstRunOrdinal\":1,\"lastRunOrdinal\":1,\"handoffIds\":[],\"forkedFrom\":null,\"contextUsage\":null,\"createdAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\"}",
+     "driver": "claudeAgent",
+     "provider_instance_id": "claudeAgent"
+    },
+    {
+     "provider_thread_id": "provider-thread:wrkSxAB6Ei8rfcY38v5b7U",
+     "thread_id": "thread:delegated-task:command%3Adelegate%3Aa",
+     "owner_node_id": null,
+     "provider": "claudeAgent",
+     "provider_session_id": "provider-session:provider-instance:claudeAgent:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "status": "active",
+     "first_run_ordinal": 1,
+     "last_run_ordinal": 1,
+     "updated_at": "1970-01-01T00:00:00.000Z",
+     "payload_json": "{\"id\":\"provider-thread:wrkSxAB6Ei8rfcY38v5b7U\",\"driver\":\"claudeAgent\",\"providerInstanceId\":\"claudeAgent\",\"providerSessionId\":\"provider-session:provider-instance:claudeAgent:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7\",\"appThreadId\":\"thread:delegated-task:command%3Adelegate%3Aa\",\"ownerNodeId\":null,\"nativeThreadRef\":{\"driver\":\"claudeAgent\",\"nativeId\":\"native:claudeAgent:thread:delegated-task:command%3Adelegate%3Aa\",\"strength\":\"strong\"},\"nativeConversationHeadRef\":null,\"status\":\"active\",\"firstRunOrdinal\":1,\"lastRunOrdinal\":1,\"handoffIds\":[],\"forkedFrom\":null,\"contextUsage\":null,\"createdAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\"}",
+     "driver": "claudeAgent",
+     "provider_instance_id": "claudeAgent"
+    }
+   ],
+   "orchestration_v2_projection_provider_turns": [
+    {
+     "provider_turn_id": "provider-turn:run-attempt:9AH0NddrnidAh_7mYmbIjR:1",
+     "thread_id": "thread:parent",
+     "provider_thread_id": "provider-thread:2PUGBr1PKuUNESoSlTDYL2",
+     "node_id": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "run_attempt_id": "run-attempt:9AH0NddrnidAh_7mYmbIjR:1",
+     "ordinal": 1,
+     "status": "running",
+     "started_at": "1970-01-01T00:00:00.000Z",
+     "completed_at": null,
+     "payload_json": "{\"id\":\"provider-turn:run-attempt:9AH0NddrnidAh_7mYmbIjR:1\",\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"nodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"runAttemptId\":\"run-attempt:9AH0NddrnidAh_7mYmbIjR:1\",\"nativeTurnRef\":{\"driver\":\"claudeAgent\",\"nativeId\":\"native:run-attempt:9AH0NddrnidAh_7mYmbIjR:1\",\"strength\":\"strong\"},\"ordinal\":1,\"status\":\"running\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":null}"
+    },
+    {
+     "provider_turn_id": "provider-turn:run-attempt:-dMKaSi3Cg1vqYzoikZkEl:1",
+     "thread_id": "thread:delegated-task:command%3Adelegate%3Aa",
+     "provider_thread_id": "provider-thread:wrkSxAB6Ei8rfcY38v5b7U",
+     "node_id": "node:run:-dMKaSi3Cg1vqYzoikZkEl",
+     "run_attempt_id": "run-attempt:-dMKaSi3Cg1vqYzoikZkEl:1",
+     "ordinal": 1,
+     "status": "running",
+     "started_at": "1970-01-01T00:00:00.000Z",
+     "completed_at": null,
+     "payload_json": "{\"id\":\"provider-turn:run-attempt:-dMKaSi3Cg1vqYzoikZkEl:1\",\"providerThreadId\":\"provider-thread:wrkSxAB6Ei8rfcY38v5b7U\",\"nodeId\":\"node:run:-dMKaSi3Cg1vqYzoikZkEl\",\"runAttemptId\":\"run-attempt:-dMKaSi3Cg1vqYzoikZkEl:1\",\"nativeTurnRef\":{\"driver\":\"claudeAgent\",\"nativeId\":\"native:run-attempt:-dMKaSi3Cg1vqYzoikZkEl:1\",\"strength\":\"strong\"},\"ordinal\":1,\"status\":\"running\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":null}"
+    }
+   ],
+   "orchestration_v2_projection_run_attempts": [
+    {
+     "attempt_id": "run-attempt:9AH0NddrnidAh_7mYmbIjR:1",
+     "thread_id": "thread:parent",
+     "run_id": "run:thread:thread%3Aparent:ordinal:1",
+     "attempt_ordinal": 1,
+     "root_node_id": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "provider": "claudeAgent",
+     "provider_thread_id": "provider-thread:2PUGBr1PKuUNESoSlTDYL2",
+     "provider_turn_id": null,
+     "status": "running",
+     "payload_json": "{\"id\":\"run-attempt:9AH0NddrnidAh_7mYmbIjR:1\",\"nativeThreadId\":\"native:claudeAgent:thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"attemptOrdinal\":1,\"rootNodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"providerInstanceId\":\"claudeAgent\",\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"providerTurnId\":null,\"reason\":\"initial\",\"status\":\"running\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":null,\"startedModes\":{\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\"}}",
+     "provider_instance_id": "claudeAgent"
+    },
+    {
+     "attempt_id": "run-attempt:-dMKaSi3Cg1vqYzoikZkEl:1",
+     "thread_id": "thread:delegated-task:command%3Adelegate%3Aa",
+     "run_id": "run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+     "attempt_ordinal": 1,
+     "root_node_id": "node:run:-dMKaSi3Cg1vqYzoikZkEl",
+     "provider": "claudeAgent",
+     "provider_thread_id": "provider-thread:wrkSxAB6Ei8rfcY38v5b7U",
+     "provider_turn_id": null,
+     "status": "running",
+     "payload_json": "{\"id\":\"run-attempt:-dMKaSi3Cg1vqYzoikZkEl:1\",\"nativeThreadId\":\"native:claudeAgent:thread:delegated-task:command%3Adelegate%3Aa\",\"runId\":\"run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1\",\"attemptOrdinal\":1,\"rootNodeId\":\"node:run:-dMKaSi3Cg1vqYzoikZkEl\",\"providerInstanceId\":\"claudeAgent\",\"providerThreadId\":\"provider-thread:wrkSxAB6Ei8rfcY38v5b7U\",\"providerTurnId\":null,\"reason\":\"initial\",\"status\":\"running\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":null,\"startedModes\":{\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\"}}",
+     "provider_instance_id": "claudeAgent"
+    }
+   ],
+   "orchestration_v2_projection_runs": [
+    {
+     "run_id": "run:thread:thread%3Aparent:ordinal:1",
+     "thread_id": "thread:parent",
+     "ordinal": 1,
+     "provider": "claudeAgent",
+     "provider_thread_id": "provider-thread:2PUGBr1PKuUNESoSlTDYL2",
+     "status": "running",
+     "requested_at": "1970-01-01T00:00:00.000Z",
+     "completed_at": null,
+     "payload_json": "{\"id\":\"run:thread:thread%3Aparent:ordinal:1\",\"threadId\":\"thread:parent\",\"ordinal\":1,\"providerInstanceId\":\"claudeAgent\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-opus-5-5\"},\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"userMessageId\":\"message:1\",\"rootNodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"activeAttemptId\":\"run-attempt:9AH0NddrnidAh_7mYmbIjR:1\",\"status\":\"running\",\"queuePosition\":null,\"requestedAt\":\"1970-01-01T00:00:00.000Z\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":null,\"checkpointId\":null,\"contextHandoffId\":null}",
+     "provider_instance_id": "claudeAgent",
+     "model_anchor": 0
+    },
+    {
+     "run_id": "run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+     "thread_id": "thread:delegated-task:command%3Adelegate%3Aa",
+     "ordinal": 1,
+     "provider": "claudeAgent",
+     "provider_thread_id": "provider-thread:wrkSxAB6Ei8rfcY38v5b7U",
+     "status": "running",
+     "requested_at": "1970-01-01T00:00:00.000Z",
+     "completed_at": null,
+     "payload_json": "{\"id\":\"run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1\",\"threadId\":\"thread:delegated-task:command%3Adelegate%3Aa\",\"ordinal\":1,\"providerInstanceId\":\"claudeAgent\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-opus-5-5\"},\"providerThreadId\":\"provider-thread:wrkSxAB6Ei8rfcY38v5b7U\",\"userMessageId\":\"message:delegated-task:command%3Adelegate%3Aa\",\"rootNodeId\":\"node:run:-dMKaSi3Cg1vqYzoikZkEl\",\"activeAttemptId\":\"run-attempt:-dMKaSi3Cg1vqYzoikZkEl:1\",\"status\":\"running\",\"queuePosition\":null,\"requestedAt\":\"1970-01-01T00:00:00.000Z\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":null,\"checkpointId\":null,\"contextHandoffId\":null}",
+     "provider_instance_id": "claudeAgent",
+     "model_anchor": 0
+    }
+   ],
+   "orchestration_v2_projection_subagents": [
+    {
+     "subagent_id": "node:delegated-task:command%3Adelegate%3Aa",
+     "thread_id": "thread:parent",
+     "run_id": "run:thread:thread%3Aparent:ordinal:1",
+     "parent_node_id": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "provider": "claudeAgent",
+     "provider_thread_id": null,
+     "child_thread_id": "thread:delegated-task:command%3Adelegate%3Aa",
+     "origin": "app_owned",
+     "status": "running",
+     "started_at": "1970-01-01T00:00:00.000Z",
+     "completed_at": null,
+     "updated_at": "1970-01-01T00:00:00.000Z",
+     "payload_json": "{\"id\":\"node:delegated-task:command%3Adelegate%3Aa\",\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"parentNodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"origin\":\"app_owned\",\"createdBy\":\"agent\",\"driver\":\"claudeAgent\",\"providerInstanceId\":\"claudeAgent\",\"providerThreadId\":null,\"childThreadId\":\"thread:delegated-task:command%3Adelegate%3Aa\",\"nativeTaskRef\":null,\"prompt\":\"Do a\",\"title\":null,\"model\":\"claude-opus-5-5\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-opus-5-5\"},\"status\":\"running\",\"result\":null,\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":null,\"updatedAt\":\"1970-01-01T00:00:00.000Z\"}",
+     "driver": "claudeAgent",
+     "provider_instance_id": "claudeAgent",
+     "completion_delivery_state": null
+    }
+   ],
+   "orchestration_v2_projection_thread_item_counts": [
+    {
+     "thread_id": "thread:delegated-task:command%3Adelegate%3Aa",
+     "item_count": 2
+    },
+    {
+     "thread_id": "thread:parent",
+     "item_count": 2
+    }
+   ],
+   "orchestration_v2_projection_threads": [
+    {
+     "thread_id": "thread:parent",
+     "project_id": "project:delegation",
+     "title": "Parent",
+     "default_provider": "claudeAgent",
+     "runtime_mode": "full-access",
+     "interaction_mode": "default",
+     "active_provider_thread_id": "provider-thread:2PUGBr1PKuUNESoSlTDYL2",
+     "created_at": "1970-01-01T00:00:00.000Z",
+     "updated_at": "1970-01-01T00:00:00.000Z",
+     "archived_at": null,
+     "deleted_at": null,
+     "payload_json": "{\"createdBy\":\"user\",\"creationSource\":\"web\",\"id\":\"thread:parent\",\"projectId\":\"project:delegation\",\"title\":\"Parent\",\"providerInstanceId\":\"claudeAgent\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-opus-5-5\"},\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"branch\":null,\"worktreePath\":null,\"pullRequests\":[],\"activeProviderThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"lineage\":{\"parentThreadId\":null,\"relationshipToParent\":null,\"rootThreadId\":\"thread:parent\"},\"forkedFrom\":null,\"createdAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\",\"archivedAt\":null,\"settledOverride\":null,\"settledAt\":null,\"snoozedUntil\":null,\"snoozedAt\":null,\"lastVisitedAt\":\"1969-12-31T23:59:59.999Z\",\"deletedAt\":null}",
+     "provider_instance_id": "claudeAgent",
+     "fork_run_ids_json": null
+    },
+    {
+     "thread_id": "thread:delegated-task:command%3Adelegate%3Aa",
+     "project_id": "project:delegation",
+     "title": "Do a",
+     "default_provider": "claudeAgent",
+     "runtime_mode": "full-access",
+     "interaction_mode": "default",
+     "active_provider_thread_id": "provider-thread:wrkSxAB6Ei8rfcY38v5b7U",
+     "created_at": "1970-01-01T00:00:00.000Z",
+     "updated_at": "1970-01-01T00:00:00.000Z",
+     "archived_at": null,
+     "deleted_at": null,
+     "payload_json": "{\"createdBy\":\"agent\",\"creationSource\":\"mcp\",\"id\":\"thread:delegated-task:command%3Adelegate%3Aa\",\"projectId\":\"project:delegation\",\"title\":\"Do a\",\"providerInstanceId\":\"claudeAgent\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-opus-5-5\"},\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"branch\":null,\"worktreePath\":null,\"linkedPullRequest\":null,\"pullRequests\":[],\"issues\":[],\"activeProviderThreadId\":\"provider-thread:wrkSxAB6Ei8rfcY38v5b7U\",\"lineage\":{\"parentThreadId\":\"thread:parent\",\"relationshipToParent\":\"subagent\",\"rootThreadId\":\"thread:parent\"},\"forkedFrom\":{\"type\":\"node\",\"nodeId\":\"node:delegated-task:command%3Adelegate%3Aa\"},\"createdAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\",\"archivedAt\":null,\"settledOverride\":null,\"settledAt\":null,\"snoozedUntil\":null,\"snoozedAt\":null,\"guestShare\":null,\"pinnedAt\":null,\"autoSettleDisabledAt\":null,\"pinOrderKey\":null,\"lastVisitedAt\":\"1969-12-31T23:59:59.999Z\",\"titleRegeneration\":null,\"titleRenamed\":false,\"deletedAt\":null}",
+     "provider_instance_id": "claudeAgent",
+     "fork_run_ids_json": null
+    }
+   ],
+   "orchestration_v2_projection_turn_item_counts": [
+    {
+     "thread_id": "thread:delegated-task:command%3Adelegate%3Aa",
+     "run_key": "run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+     "item_count": 2
+    },
+    {
+     "thread_id": "thread:parent",
+     "run_key": "run:thread:thread%3Aparent:ordinal:1",
+     "item_count": 2
+    }
+   ],
+   "orchestration_v2_projection_turn_item_ordinal_buckets": [
+    {
+     "thread_id": "thread:delegated-task:command%3Adelegate%3Aa",
+     "level": 1,
+     "bucket": 0,
+     "item_count": 2
+    },
+    {
+     "thread_id": "thread:delegated-task:command%3Adelegate%3Aa",
+     "level": 2,
+     "bucket": 976,
+     "item_count": 2
+    },
+    {
+     "thread_id": "thread:parent",
+     "level": 1,
+     "bucket": 0,
+     "item_count": 2
+    },
+    {
+     "thread_id": "thread:parent",
+     "level": 2,
+     "bucket": 976,
+     "item_count": 2
+    }
+   ],
+   "orchestration_v2_projection_turn_items": [
+    {
+     "turn_item_id": "turn-item:message:message%3A1",
+     "thread_id": "thread:parent",
+     "run_id": "run:thread:thread%3Aparent:ordinal:1",
+     "node_id": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "provider_thread_id": "provider-thread:2PUGBr1PKuUNESoSlTDYL2",
+     "provider_turn_id": null,
+     "parent_item_id": null,
+     "ordinal": 1000001,
+     "type": "user_message",
+     "status": "completed",
+     "updated_at": "1970-01-01T00:00:00.000Z",
+     "payload_json": "{\"id\":\"turn-item:message:message%3A1\",\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"nodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"providerTurnId\":null,\"nativeItemRef\":null,\"parentItemId\":null,\"ordinal\":1000001,\"status\":\"completed\",\"title\":null,\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\",\"createdBy\":\"user\",\"creationSource\":\"web\",\"type\":\"user_message\",\"messageId\":\"message:1\",\"inputIntent\":\"turn_start\",\"text\":\"Message 1\",\"attachments\":[]}",
+     "inline_work_output": 0
+    },
+    {
+     "turn_item_id": "turn-item:delegated-task:command%3Adelegate%3Aa",
+     "thread_id": "thread:parent",
+     "run_id": "run:thread:thread%3Aparent:ordinal:1",
+     "node_id": "node:delegated-task:command%3Adelegate%3Aa",
+     "provider_thread_id": "provider-thread:2PUGBr1PKuUNESoSlTDYL2",
+     "provider_turn_id": "provider-turn:run-attempt:9AH0NddrnidAh_7mYmbIjR:1",
+     "parent_item_id": null,
+     "ordinal": 1000002,
+     "type": "subagent",
+     "status": "running",
+     "updated_at": "1970-01-01T00:00:00.000Z",
+     "payload_json": "{\"id\":\"turn-item:delegated-task:command%3Adelegate%3Aa\",\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"nodeId\":\"node:delegated-task:command%3Adelegate%3Aa\",\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"providerTurnId\":\"provider-turn:run-attempt:9AH0NddrnidAh_7mYmbIjR:1\",\"nativeItemRef\":null,\"parentItemId\":null,\"ordinal\":1000002,\"status\":\"running\",\"title\":\"Do a\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":null,\"updatedAt\":\"1970-01-01T00:00:00.000Z\",\"type\":\"subagent\",\"subagentId\":\"node:delegated-task:command%3Adelegate%3Aa\",\"origin\":\"app_owned\",\"driver\":\"claudeAgent\",\"providerInstanceId\":\"claudeAgent\",\"childThreadId\":\"thread:delegated-task:command%3Adelegate%3Aa\",\"prompt\":\"Do a\",\"result\":null}",
+     "inline_work_output": 0
+    },
+    {
+     "turn_item_id": "turn-item:message:message%3Adelegated-task%3Acommand%253Adelegate%253Aa",
+     "thread_id": "thread:delegated-task:command%3Adelegate%3Aa",
+     "run_id": "run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+     "node_id": "node:run:-dMKaSi3Cg1vqYzoikZkEl",
+     "provider_thread_id": "provider-thread:wrkSxAB6Ei8rfcY38v5b7U",
+     "provider_turn_id": null,
+     "parent_item_id": null,
+     "ordinal": 1000001,
+     "type": "user_message",
+     "status": "completed",
+     "updated_at": "1970-01-01T00:00:00.000Z",
+     "payload_json": "{\"id\":\"turn-item:message:message%3Adelegated-task%3Acommand%253Adelegate%253Aa\",\"threadId\":\"thread:delegated-task:command%3Adelegate%3Aa\",\"runId\":\"run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1\",\"nodeId\":\"node:run:-dMKaSi3Cg1vqYzoikZkEl\",\"providerThreadId\":\"provider-thread:wrkSxAB6Ei8rfcY38v5b7U\",\"providerTurnId\":null,\"nativeItemRef\":null,\"parentItemId\":null,\"ordinal\":1000001,\"status\":\"completed\",\"title\":null,\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\",\"createdBy\":\"agent\",\"creationSource\":\"mcp\",\"type\":\"user_message\",\"messageId\":\"message:delegated-task:command%3Adelegate%3Aa\",\"senderThreadId\":\"thread:parent\",\"inputIntent\":\"turn_start\",\"text\":\"Do a\",\"attachments\":[]}",
+     "inline_work_output": 0
+    },
+    {
+     "turn_item_id": "item:message:given:assistant:1",
+     "thread_id": "thread:delegated-task:command%3Adelegate%3Aa",
+     "run_id": "run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+     "node_id": "node:run:-dMKaSi3Cg1vqYzoikZkEl",
+     "provider_thread_id": "provider-thread:wrkSxAB6Ei8rfcY38v5b7U",
+     "provider_turn_id": "provider-turn:run-attempt:-dMKaSi3Cg1vqYzoikZkEl:1",
+     "parent_item_id": null,
+     "ordinal": 1000002,
+     "type": "assistant_message",
+     "status": "completed",
+     "updated_at": "1970-01-01T00:00:00.000Z",
+     "payload_json": "{\"id\":\"item:message:given:assistant:1\",\"threadId\":\"thread:delegated-task:command%3Adelegate%3Aa\",\"runId\":\"run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1\",\"nodeId\":\"node:run:-dMKaSi3Cg1vqYzoikZkEl\",\"providerThreadId\":\"provider-thread:wrkSxAB6Ei8rfcY38v5b7U\",\"providerTurnId\":\"provider-turn:run-attempt:-dMKaSi3Cg1vqYzoikZkEl:1\",\"nativeItemRef\":null,\"parentItemId\":null,\"ordinal\":1000002,\"status\":\"completed\",\"title\":null,\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\",\"type\":\"assistant_message\",\"messageId\":\"message:given:assistant:1\",\"text\":\"Did a\",\"streaming\":false}",
+     "inline_work_output": 0
+    }
+   ],
+   "orchestration_v2_turn_item_positions": [
+    {
+     "thread_id": "thread:parent",
+     "turn_item_id": "turn-item:message:message%3A1",
+     "ordinal": 1000001
+    },
+    {
+     "thread_id": "thread:parent",
+     "turn_item_id": "turn-item:delegated-task:command%3Adelegate%3Aa",
+     "ordinal": 1000002
+    },
+    {
+     "thread_id": "thread:delegated-task:command%3Adelegate%3Aa",
+     "turn_item_id": "turn-item:message:message%3Adelegated-task%3Acommand%253Adelegate%253Aa",
+     "ordinal": 1000001
+    },
+    {
+     "thread_id": "thread:delegated-task:command%3Adelegate%3Aa",
+     "turn_item_id": "item:message:given:assistant:1",
+     "ordinal": 1000002
+    }
+   ],
+   "projection_projects": [
+    {
+     "project_id": "project:delegation",
+     "title": "project:delegation",
+     "workspace_root": "/workspace",
+     "scripts_json": "[]",
+     "created_at": "1970-01-01T00:00:00.000Z",
+     "updated_at": "1970-01-01T00:00:00.000Z",
+     "deleted_at": null,
+     "default_model_selection_json": null,
+     "default_thread_env_mode": null,
+     "favicon_path": null,
+     "auto_pull": 0,
+     "project_icon_json": null,
+     "pinned_at": null,
+     "archived_at": null,
+     "has_custom_title": 0,
+     "tracked_folders_json": "[]"
+    }
+   ]
+  }
+ },
+ "writes": [
+  {
+   "method": "write",
+   "readsBefore": 2,
+   "decoded": true,
+   "guardPendingRequestCancellations": true,
+   "events": [
+    {
+     "id": "event:00000000-03e8-7741-823e-d88bdd015c44",
+     "threadId": "thread:delegated-task:command%3Adelegate%3Aa",
+     "runId": "run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+     "nodeId": "node:run:-dMKaSi3Cg1vqYzoikZkEl",
+     "driver": "claudeAgent",
+     "providerInstanceId": "claudeAgent",
+     "occurredAt": "1970-01-01T00:00:01.000Z",
+     "type": "provider-turn.updated",
+     "payload": {
+      "id": "provider-turn:run-attempt:-dMKaSi3Cg1vqYzoikZkEl:1",
+      "providerThreadId": "provider-thread:wrkSxAB6Ei8rfcY38v5b7U",
+      "nodeId": "node:run:-dMKaSi3Cg1vqYzoikZkEl",
+      "runAttemptId": "run-attempt:-dMKaSi3Cg1vqYzoikZkEl:1",
+      "nativeTurnRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native:run-attempt:-dMKaSi3Cg1vqYzoikZkEl:1",
+       "strength": "strong"
+      },
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "1970-01-01T00:00:00.000Z",
+      "completedAt": "1970-01-01T00:00:01.000Z"
+     }
+    }
+   ]
+  },
+  {
+   "method": "writeIfRunCurrent",
+   "readsBefore": 3,
+   "threadId": "thread:delegated-task:command%3Adelegate%3Aa",
+   "runId": "run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+   "activeAttemptId": "run-attempt:-dMKaSi3Cg1vqYzoikZkEl:1",
+   "expectedStatus": "running",
+   "events": [
+    {
+     "id": "event:00000000-03e8-7741-823e-d88f7c1e331e",
+     "type": "run-attempt.updated",
+     "threadId": "thread:delegated-task:command%3Adelegate%3Aa",
+     "runId": "run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+     "nodeId": "node:run:-dMKaSi3Cg1vqYzoikZkEl",
+     "providerInstanceId": "claudeAgent",
+     "occurredAt": "1970-01-01T00:00:01.000Z",
+     "payload": {
+      "id": "run-attempt:-dMKaSi3Cg1vqYzoikZkEl:1",
+      "runId": "run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:run:-dMKaSi3Cg1vqYzoikZkEl",
+      "providerInstanceId": "claudeAgent",
+      "providerThreadId": "provider-thread:wrkSxAB6Ei8rfcY38v5b7U",
+      "providerTurnId": null,
+      "reason": "initial",
+      "status": "completed",
+      "startedAt": "1970-01-01T00:00:00.000Z",
+      "completedAt": "1970-01-01T00:00:01.000Z",
+      "nativeThreadId": "native:claudeAgent:thread:delegated-task:command%3Adelegate%3Aa",
+      "startedModes": {
+       "runtimeMode": "full-access",
+       "interactionMode": "default"
+      }
+     }
+    },
+    {
+     "id": "event:00000000-03e8-7741-823e-d88ce2700435",
+     "type": "run.updated",
+     "threadId": "thread:delegated-task:command%3Adelegate%3Aa",
+     "runId": "run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+     "nodeId": "node:run:-dMKaSi3Cg1vqYzoikZkEl",
+     "providerInstanceId": "claudeAgent",
+     "occurredAt": "1970-01-01T00:00:01.000Z",
+     "payload": {
+      "id": "run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+      "threadId": "thread:delegated-task:command%3Adelegate%3Aa",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:wrkSxAB6Ei8rfcY38v5b7U",
+      "userMessageId": "message:delegated-task:command%3Adelegate%3Aa",
+      "rootNodeId": "node:run:-dMKaSi3Cg1vqYzoikZkEl",
+      "activeAttemptId": "run-attempt:-dMKaSi3Cg1vqYzoikZkEl:1",
+      "status": "completed",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.000Z",
+      "startedAt": "1970-01-01T00:00:00.000Z",
+      "completedAt": "1970-01-01T00:00:01.000Z",
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    },
+    {
+     "id": "event:00000000-03e8-7741-823e-d88d175ea052",
+     "type": "node.updated",
+     "threadId": "thread:delegated-task:command%3Adelegate%3Aa",
+     "runId": "run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+     "nodeId": "node:run:-dMKaSi3Cg1vqYzoikZkEl",
+     "providerInstanceId": "claudeAgent",
+     "occurredAt": "1970-01-01T00:00:01.000Z",
+     "payload": {
+      "id": "node:run:-dMKaSi3Cg1vqYzoikZkEl",
+      "threadId": "thread:delegated-task:command%3Adelegate%3Aa",
+      "runId": "run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+      "parentNodeId": null,
+      "rootNodeId": "node:run:-dMKaSi3Cg1vqYzoikZkEl",
+      "kind": "root_turn",
+      "status": "completed",
+      "countsForRun": true,
+      "providerThreadId": "provider-thread:wrkSxAB6Ei8rfcY38v5b7U",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "runtimeRequestId": null,
+      "checkpointScopeId": "checkpoint-scope:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:name:root",
+      "startedAt": "1970-01-01T00:00:00.000Z",
+      "completedAt": "1970-01-01T00:00:01.000Z"
+     }
+    },
+    {
+     "id": "event:00000000-03e8-7741-823e-d88e6a09e9e2",
+     "type": "provider-thread.updated",
+     "threadId": "thread:delegated-task:command%3Adelegate%3Aa",
+     "providerInstanceId": "claudeAgent",
+     "occurredAt": "1970-01-01T00:00:01.000Z",
+     "payload": {
+      "id": "provider-thread:wrkSxAB6Ei8rfcY38v5b7U",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": "provider-session:provider-instance:claudeAgent:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "appThreadId": "thread:delegated-task:command%3Adelegate%3Aa",
+      "ownerNodeId": null,
+      "nativeThreadRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native:claudeAgent:thread:delegated-task:command%3Adelegate%3Aa",
+       "strength": "strong"
+      },
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:01.000Z",
+      "contextUsage": null
+     }
+    }
+   ],
+   "effects": [
+    {
+     "id": "effect:checkpoint.capture:run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+     "commandId": "command:effect:checkpoint.capture:run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+     "threadId": "thread:delegated-task:command%3Adelegate%3Aa",
+     "request": {
+      "type": "checkpoint.capture",
+      "runId": "run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+      "scopeId": "checkpoint-scope:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:name:root"
+     }
+    }
+   ],
+   "keepStoredContextUsage": true
+  },
+  {
+   "method": "writeWithEffects",
+   "readsBefore": 11,
+   "events": [
+    {
+     "type": "subagent.updated",
+     "threadId": "thread:parent",
+     "runId": "run:thread:thread%3Aparent:ordinal:1",
+     "nodeId": "node:delegated-task:command%3Adelegate%3Aa",
+     "driver": "claudeAgent",
+     "occurredAt": "1970-01-01T00:00:01.000Z",
+     "payload": {
+      "id": "node:delegated-task:command%3Adelegate%3Aa",
+      "threadId": "thread:parent",
+      "runId": "run:thread:thread%3Aparent:ordinal:1",
+      "parentNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+      "origin": "app_owned",
+      "createdBy": "agent",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerThreadId": "provider-thread:wrkSxAB6Ei8rfcY38v5b7U",
+      "childThreadId": "thread:delegated-task:command%3Adelegate%3Aa",
+      "nativeTaskRef": null,
+      "prompt": "Do a",
+      "title": null,
+      "model": "claude-opus-5-5",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "status": "completed",
+      "result": "Did a",
+      "startedAt": "1970-01-01T00:00:00.000Z",
+      "completedAt": "1970-01-01T00:00:01.000Z",
+      "updatedAt": "1970-01-01T00:00:01.000Z"
+     },
+     "id": "event:00000000-03e8-7741-823e-d890f49707d1"
+    },
+    {
+     "type": "node.updated",
+     "threadId": "thread:parent",
+     "runId": "run:thread:thread%3Aparent:ordinal:1",
+     "nodeId": "node:delegated-task:command%3Adelegate%3Aa",
+     "driver": "claudeAgent",
+     "occurredAt": "1970-01-01T00:00:01.000Z",
+     "payload": {
+      "id": "node:delegated-task:command%3Adelegate%3Aa",
+      "threadId": "thread:parent",
+      "runId": "run:thread:thread%3Aparent:ordinal:1",
+      "parentNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+      "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+      "kind": "subagent",
+      "status": "completed",
+      "countsForRun": false,
+      "providerThreadId": "provider-thread:wrkSxAB6Ei8rfcY38v5b7U",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "runtimeRequestId": null,
+      "checkpointScopeId": null,
+      "startedAt": "1970-01-01T00:00:00.000Z",
+      "completedAt": "1970-01-01T00:00:01.000Z"
+     },
+     "id": "event:00000000-03e8-7741-823e-d891f71036c0"
+    },
+    {
+     "type": "turn-item.updated",
+     "threadId": "thread:parent",
+     "runId": "run:thread:thread%3Aparent:ordinal:1",
+     "nodeId": "node:delegated-task:command%3Adelegate%3Aa",
+     "driver": "claudeAgent",
+     "occurredAt": "1970-01-01T00:00:01.000Z",
+     "payload": {
+      "id": "turn-item:delegated-task:command%3Adelegate%3Aa",
+      "threadId": "thread:parent",
+      "runId": "run:thread:thread%3Aparent:ordinal:1",
+      "nodeId": "node:delegated-task:command%3Adelegate%3Aa",
+      "providerThreadId": "provider-thread:2PUGBr1PKuUNESoSlTDYL2",
+      "providerTurnId": "provider-turn:run-attempt:9AH0NddrnidAh_7mYmbIjR:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000002,
+      "status": "completed",
+      "title": "Do a",
+      "startedAt": "1970-01-01T00:00:00.000Z",
+      "completedAt": "1970-01-01T00:00:01.000Z",
+      "updatedAt": "1970-01-01T00:00:01.000Z",
+      "type": "subagent",
+      "subagentId": "node:delegated-task:command%3Adelegate%3Aa",
+      "origin": "app_owned",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "childThreadId": "thread:delegated-task:command%3Adelegate%3Aa",
+      "prompt": "Do a",
+      "result": "Did a"
+     },
+     "id": "event:00000000-03e8-7741-823e-d8923d89c621"
+    },
+    {
+     "type": "context-transfer.created",
+     "threadId": "thread:parent",
+     "runId": "run:thread:thread%3Aparent:ordinal:1",
+     "providerInstanceId": "claudeAgent",
+     "occurredAt": "1970-01-01T00:00:01.000Z",
+     "payload": {
+      "id": "context-transfer:type:subagent_result:source-thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:target-thread:thread%3Aparent:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+      "type": "subagent_result",
+      "sourceThreadId": "thread:delegated-task:command%3Adelegate%3Aa",
+      "targetThreadId": "thread:parent",
+      "sourcePoint": {
+       "threadId": "thread:delegated-task:command%3Adelegate%3Aa",
+       "runId": "run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+       "providerThreadRef": {
+        "driver": "claudeAgent",
+        "nativeId": "native:claudeAgent:thread:delegated-task:command%3Adelegate%3Aa",
+        "strength": "strong"
+       },
+       "providerTurnRef": {
+        "driver": "claudeAgent",
+        "nativeId": "native:run-attempt:-dMKaSi3Cg1vqYzoikZkEl:1",
+        "strength": "strong"
+       },
+       "turnItemId": "item:message:given:assistant:1"
+      },
+      "basePoint": null,
+      "sourceProviderInstanceId": "claudeAgent",
+      "targetProviderInstanceId": "claudeAgent",
+      "targetRunId": "run:thread:thread%3Aparent:ordinal:1",
+      "status": "consumed",
+      "resolution": null,
+      "createdBy": "system",
+      "error": null,
+      "createdAt": "1970-01-01T00:00:01.000Z",
+      "updatedAt": "1970-01-01T00:00:01.000Z",
+      "consumedAt": "1970-01-01T00:00:01.000Z"
+     },
+     "id": "event:00000000-03e8-7741-823e-d8937270126b"
+    }
+   ],
+   "effects": [],
+   "updateDelegatedCompletionOnly": true
+  }
+ ],
+ "events": [
+  {
+   "sequence": 39,
+   "event_id": "event:00000000-03e8-7741-823e-d88bdd015c44",
+   "aggregate_kind": "thread",
+   "stream_id": "thread:delegated-task:command%3Adelegate%3Aa",
+   "stream_version": 19,
+   "event_type": "provider-turn.updated",
+   "occurred_at": "1970-01-01T00:00:01.000Z",
+   "command_id": null,
+   "causation_event_id": null,
+   "correlation_id": null,
+   "actor_kind": "server",
+   "payload_json": "{\"id\":\"provider-turn:run-attempt:-dMKaSi3Cg1vqYzoikZkEl:1\",\"providerThreadId\":\"provider-thread:wrkSxAB6Ei8rfcY38v5b7U\",\"nodeId\":\"node:run:-dMKaSi3Cg1vqYzoikZkEl\",\"runAttemptId\":\"run-attempt:-dMKaSi3Cg1vqYzoikZkEl:1\",\"nativeTurnRef\":{\"driver\":\"claudeAgent\",\"nativeId\":\"native:run-attempt:-dMKaSi3Cg1vqYzoikZkEl:1\",\"strength\":\"strong\"},\"ordinal\":1,\"status\":\"completed\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":\"1970-01-01T00:00:01.000Z\"}",
+   "metadata_json": "{\"runId\":\"run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1\",\"nodeId\":\"node:run:-dMKaSi3Cg1vqYzoikZkEl\",\"driver\":\"claudeAgent\",\"providerInstanceId\":\"claudeAgent\"}",
+   "application_event_version": 2
+  },
+  {
+   "sequence": 40,
+   "event_id": "event:00000000-03e8-7741-823e-d88f7c1e331e",
+   "aggregate_kind": "thread",
+   "stream_id": "thread:delegated-task:command%3Adelegate%3Aa",
+   "stream_version": 20,
+   "event_type": "run-attempt.updated",
+   "occurred_at": "1970-01-01T00:00:01.000Z",
+   "command_id": null,
+   "causation_event_id": null,
+   "correlation_id": null,
+   "actor_kind": "server",
+   "payload_json": "{\"id\":\"run-attempt:-dMKaSi3Cg1vqYzoikZkEl:1\",\"nativeThreadId\":\"native:claudeAgent:thread:delegated-task:command%3Adelegate%3Aa\",\"runId\":\"run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1\",\"attemptOrdinal\":1,\"rootNodeId\":\"node:run:-dMKaSi3Cg1vqYzoikZkEl\",\"providerInstanceId\":\"claudeAgent\",\"providerThreadId\":\"provider-thread:wrkSxAB6Ei8rfcY38v5b7U\",\"providerTurnId\":null,\"reason\":\"initial\",\"status\":\"completed\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":\"1970-01-01T00:00:01.000Z\",\"startedModes\":{\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\"}}",
+   "metadata_json": "{\"runId\":\"run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1\",\"nodeId\":\"node:run:-dMKaSi3Cg1vqYzoikZkEl\",\"providerInstanceId\":\"claudeAgent\"}",
+   "application_event_version": 2
+  },
+  {
+   "sequence": 41,
+   "event_id": "event:00000000-03e8-7741-823e-d88ce2700435",
+   "aggregate_kind": "thread",
+   "stream_id": "thread:delegated-task:command%3Adelegate%3Aa",
+   "stream_version": 21,
+   "event_type": "run.updated",
+   "occurred_at": "1970-01-01T00:00:01.000Z",
+   "command_id": null,
+   "causation_event_id": null,
+   "correlation_id": null,
+   "actor_kind": "server",
+   "payload_json": "{\"id\":\"run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1\",\"threadId\":\"thread:delegated-task:command%3Adelegate%3Aa\",\"ordinal\":1,\"providerInstanceId\":\"claudeAgent\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-opus-5-5\"},\"providerThreadId\":\"provider-thread:wrkSxAB6Ei8rfcY38v5b7U\",\"userMessageId\":\"message:delegated-task:command%3Adelegate%3Aa\",\"rootNodeId\":\"node:run:-dMKaSi3Cg1vqYzoikZkEl\",\"activeAttemptId\":\"run-attempt:-dMKaSi3Cg1vqYzoikZkEl:1\",\"status\":\"completed\",\"queuePosition\":null,\"requestedAt\":\"1970-01-01T00:00:00.000Z\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":\"1970-01-01T00:00:01.000Z\",\"checkpointId\":null,\"contextHandoffId\":null}",
+   "metadata_json": "{\"runId\":\"run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1\",\"nodeId\":\"node:run:-dMKaSi3Cg1vqYzoikZkEl\",\"providerInstanceId\":\"claudeAgent\"}",
+   "application_event_version": 2
+  },
+  {
+   "sequence": 42,
+   "event_id": "event:00000000-03e8-7741-823e-d88d175ea052",
+   "aggregate_kind": "thread",
+   "stream_id": "thread:delegated-task:command%3Adelegate%3Aa",
+   "stream_version": 22,
+   "event_type": "node.updated",
+   "occurred_at": "1970-01-01T00:00:01.000Z",
+   "command_id": null,
+   "causation_event_id": null,
+   "correlation_id": null,
+   "actor_kind": "server",
+   "payload_json": "{\"id\":\"node:run:-dMKaSi3Cg1vqYzoikZkEl\",\"threadId\":\"thread:delegated-task:command%3Adelegate%3Aa\",\"runId\":\"run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1\",\"parentNodeId\":null,\"rootNodeId\":\"node:run:-dMKaSi3Cg1vqYzoikZkEl\",\"kind\":\"root_turn\",\"status\":\"completed\",\"countsForRun\":true,\"providerThreadId\":\"provider-thread:wrkSxAB6Ei8rfcY38v5b7U\",\"providerTurnId\":null,\"nativeItemRef\":null,\"runtimeRequestId\":null,\"checkpointScopeId\":\"checkpoint-scope:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:name:root\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":\"1970-01-01T00:00:01.000Z\"}",
+   "metadata_json": "{\"runId\":\"run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1\",\"nodeId\":\"node:run:-dMKaSi3Cg1vqYzoikZkEl\",\"providerInstanceId\":\"claudeAgent\"}",
+   "application_event_version": 2
+  },
+  {
+   "sequence": 43,
+   "event_id": "event:00000000-03e8-7741-823e-d88e6a09e9e2",
+   "aggregate_kind": "thread",
+   "stream_id": "thread:delegated-task:command%3Adelegate%3Aa",
+   "stream_version": 23,
+   "event_type": "provider-thread.updated",
+   "occurred_at": "1970-01-01T00:00:01.000Z",
+   "command_id": null,
+   "causation_event_id": null,
+   "correlation_id": null,
+   "actor_kind": "server",
+   "payload_json": "{\"id\":\"provider-thread:wrkSxAB6Ei8rfcY38v5b7U\",\"driver\":\"claudeAgent\",\"providerInstanceId\":\"claudeAgent\",\"providerSessionId\":\"provider-session:provider-instance:claudeAgent:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7\",\"appThreadId\":\"thread:delegated-task:command%3Adelegate%3Aa\",\"ownerNodeId\":null,\"nativeThreadRef\":{\"driver\":\"claudeAgent\",\"nativeId\":\"native:claudeAgent:thread:delegated-task:command%3Adelegate%3Aa\",\"strength\":\"strong\"},\"nativeConversationHeadRef\":null,\"status\":\"idle\",\"firstRunOrdinal\":1,\"lastRunOrdinal\":1,\"handoffIds\":[],\"forkedFrom\":null,\"contextUsage\":null,\"createdAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:01.000Z\"}",
+   "metadata_json": "{\"providerInstanceId\":\"claudeAgent\"}",
+   "application_event_version": 2
+  },
+  {
+   "sequence": 44,
+   "event_id": "event:00000000-03e8-7741-823e-d890f49707d1",
+   "aggregate_kind": "thread",
+   "stream_id": "thread:parent",
+   "stream_version": 19,
+   "event_type": "subagent.updated",
+   "occurred_at": "1970-01-01T00:00:01.000Z",
+   "command_id": null,
+   "causation_event_id": null,
+   "correlation_id": null,
+   "actor_kind": "server",
+   "payload_json": "{\"id\":\"node:delegated-task:command%3Adelegate%3Aa\",\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"parentNodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"origin\":\"app_owned\",\"createdBy\":\"agent\",\"driver\":\"claudeAgent\",\"providerInstanceId\":\"claudeAgent\",\"providerThreadId\":\"provider-thread:wrkSxAB6Ei8rfcY38v5b7U\",\"childThreadId\":\"thread:delegated-task:command%3Adelegate%3Aa\",\"nativeTaskRef\":null,\"prompt\":\"\",\"title\":null,\"model\":\"claude-opus-5-5\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-opus-5-5\"},\"status\":\"completed\",\"result\":\"Did a\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":\"1970-01-01T00:00:01.000Z\",\"updatedAt\":\"1970-01-01T00:00:01.000Z\",\"promptSequence\":19}",
+   "metadata_json": "{\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"nodeId\":\"node:delegated-task:command%3Adelegate%3Aa\",\"driver\":\"claudeAgent\"}",
+   "application_event_version": 2
+  },
+  {
+   "sequence": 45,
+   "event_id": "event:00000000-03e8-7741-823e-d891f71036c0",
+   "aggregate_kind": "thread",
+   "stream_id": "thread:parent",
+   "stream_version": 20,
+   "event_type": "node.updated",
+   "occurred_at": "1970-01-01T00:00:01.000Z",
+   "command_id": null,
+   "causation_event_id": null,
+   "correlation_id": null,
+   "actor_kind": "server",
+   "payload_json": "{\"id\":\"node:delegated-task:command%3Adelegate%3Aa\",\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"parentNodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"rootNodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"kind\":\"subagent\",\"status\":\"completed\",\"countsForRun\":false,\"providerThreadId\":\"provider-thread:wrkSxAB6Ei8rfcY38v5b7U\",\"providerTurnId\":null,\"nativeItemRef\":null,\"runtimeRequestId\":null,\"checkpointScopeId\":null,\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":\"1970-01-01T00:00:01.000Z\"}",
+   "metadata_json": "{\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"nodeId\":\"node:delegated-task:command%3Adelegate%3Aa\",\"driver\":\"claudeAgent\"}",
+   "application_event_version": 2
+  },
+  {
+   "sequence": 46,
+   "event_id": "event:00000000-03e8-7741-823e-d8923d89c621",
+   "aggregate_kind": "thread",
+   "stream_id": "thread:parent",
+   "stream_version": 21,
+   "event_type": "turn-item.updated",
+   "occurred_at": "1970-01-01T00:00:01.000Z",
+   "command_id": null,
+   "causation_event_id": null,
+   "correlation_id": null,
+   "actor_kind": "server",
+   "payload_json": "{\"id\":\"turn-item:delegated-task:command%3Adelegate%3Aa\",\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"nodeId\":\"node:delegated-task:command%3Adelegate%3Aa\",\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"providerTurnId\":\"provider-turn:run-attempt:9AH0NddrnidAh_7mYmbIjR:1\",\"nativeItemRef\":null,\"parentItemId\":null,\"ordinal\":1000002,\"status\":\"completed\",\"title\":\"Do a\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":\"1970-01-01T00:00:01.000Z\",\"updatedAt\":\"1970-01-01T00:00:01.000Z\",\"type\":\"subagent\",\"subagentId\":\"node:delegated-task:command%3Adelegate%3Aa\",\"origin\":\"app_owned\",\"driver\":\"claudeAgent\",\"providerInstanceId\":\"claudeAgent\",\"childThreadId\":\"thread:delegated-task:command%3Adelegate%3Aa\",\"prompt\":\"\",\"result\":\"Did a\",\"promptSequence\":20}",
+   "metadata_json": "{\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"nodeId\":\"node:delegated-task:command%3Adelegate%3Aa\",\"driver\":\"claudeAgent\"}",
+   "application_event_version": 2
+  },
+  {
+   "sequence": 47,
+   "event_id": "event:00000000-03e8-7741-823e-d8937270126b",
+   "aggregate_kind": "thread",
+   "stream_id": "thread:parent",
+   "stream_version": 22,
+   "event_type": "context-transfer.created",
+   "occurred_at": "1970-01-01T00:00:01.000Z",
+   "command_id": null,
+   "causation_event_id": null,
+   "correlation_id": null,
+   "actor_kind": "server",
+   "payload_json": "{\"id\":\"context-transfer:type:subagent_result:source-thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:target-thread:thread%3Aparent:eb0c8710-ce93-4a66-a7a4-438c4bb1eece\",\"type\":\"subagent_result\",\"sourceThreadId\":\"thread:delegated-task:command%3Adelegate%3Aa\",\"targetThreadId\":\"thread:parent\",\"sourcePoint\":{\"threadId\":\"thread:delegated-task:command%3Adelegate%3Aa\",\"runId\":\"run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1\",\"turnItemId\":\"item:message:given:assistant:1\",\"providerThreadRef\":{\"driver\":\"claudeAgent\",\"nativeId\":\"native:claudeAgent:thread:delegated-task:command%3Adelegate%3Aa\",\"strength\":\"strong\"},\"providerTurnRef\":{\"driver\":\"claudeAgent\",\"nativeId\":\"native:run-attempt:-dMKaSi3Cg1vqYzoikZkEl:1\",\"strength\":\"strong\"}},\"basePoint\":null,\"sourceProviderInstanceId\":\"claudeAgent\",\"targetProviderInstanceId\":\"claudeAgent\",\"targetRunId\":\"run:thread:thread%3Aparent:ordinal:1\",\"status\":\"consumed\",\"resolution\":null,\"createdBy\":\"system\",\"error\":null,\"createdAt\":\"1970-01-01T00:00:01.000Z\",\"updatedAt\":\"1970-01-01T00:00:01.000Z\",\"consumedAt\":\"1970-01-01T00:00:01.000Z\"}",
+   "metadata_json": "{\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"providerInstanceId\":\"claudeAgent\"}",
+   "application_event_version": 2
+  }
+ ],
+ "effects": [
+  {
+   "effect_id": "effect:checkpoint.capture:run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+   "command_id": "command:effect:checkpoint.capture:run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1",
+   "thread_id": "thread:delegated-task:command%3Adelegate%3Aa",
+   "effect_type": "checkpoint.capture",
+   "payload_json": "{\"type\":\"checkpoint.capture\",\"runId\":\"run:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:ordinal:1\",\"scopeId\":\"checkpoint-scope:thread:thread%3Adelegated-task%3Acommand%253Adelegate%253Aa:name:root\"}",
+   "status": "pending",
+   "attempt_count": 0,
+   "available_at": "1970-01-01T00:00:01.000Z",
+   "lease_owner": null,
+   "lease_expires_at": null,
+   "created_at": "1970-01-01T00:00:01.000Z",
+   "updated_at": "1970-01-01T00:00:01.000Z",
+   "completed_at": null,
+   "last_error": null
+  }
+ ]
+}

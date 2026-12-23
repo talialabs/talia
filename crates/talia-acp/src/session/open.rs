@@ -7,7 +7,7 @@ use indexmap::IndexMap;
 use serde_json::{Value, json};
 use talia_model::*;
 use talia_provider::failure::UserFacing;
-use talia_provider::{AdapterError, OpenAdapterSession, OpenSession, RuntimePolicy};
+use talia_provider::{AdapterError, McpSession, OpenAdapterSession, OpenSession, RuntimePolicy};
 use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
 
@@ -70,6 +70,7 @@ pub(super) async fn open(
         open: false,
         runtime: None,
         restart: false,
+        launched: 0,
         active: None,
         loading: None,
         unprompted: None,
@@ -79,6 +80,8 @@ pub(super) async fn open(
         policy: policy_of(&input.runtime_policy),
         turn: None,
         background: Default::default(),
+        transcripts: Default::default(),
+        carried: Vec::new(),
         turn_over: CancellationToken::new(),
         usage: HashMap::new(),
         metadata: HashMap::new(),
@@ -86,6 +89,7 @@ pub(super) async fn open(
         plans: HashMap::new(),
         history: super::history::History::default(),
         told: HashMap::new(),
+        skipped_servers: HashMap::new(),
         requests: IndexMap::new(),
         grants: Grants::default(),
         elicitations: 0,
@@ -96,6 +100,7 @@ pub(super) async fn open(
         state: Mutex::new(state),
         transitions: tokio::sync::Mutex::new(()),
         looking: tokio::sync::Mutex::new(()),
+        draining: tokio::sync::Mutex::new(()),
         changed: Arc::new(Notify::new()),
         rewrite: Mutex::new(None),
         ended: CancellationToken::new(),
@@ -203,9 +208,16 @@ impl Shared {
     pub(super) async fn launch(self: &Arc<Self>) -> Result<(), AcpError> {
         let flavor = &self.adapter.flavor;
         let host = &self.adapter.host;
-        let start = flavor.start(&self.input, &self.cwd).await?;
+        let mut start = flavor.start(&self.input, &self.cwd).await?;
         let _keep = start.keep;
-        let mcp_servers = self.mcp_servers().await?;
+        let session = host.mcp.read(&self.input.thread_id);
+        let program = servers::program();
+        if let (Some(session), Some(program)) = (&session, &program) {
+            for (name, value) in servers::environment(session, program) {
+                talia_claude::settings::set(&mut start.command.env, name, value);
+            }
+        }
+        let (mcp_servers, bridges) = self.mcp_servers(session, program).await?;
         let workspace = self.input.runtime_policy.workspace.as_ref();
         let launch = Launch {
             command: start.command,
@@ -223,9 +235,16 @@ impl Shared {
         let ear = Arc::new(Ear(Arc::downgrade(self)));
         let clock = Arc::clone(&host.env.clock);
         *self.rewrite.lock().unwrap_or_else(PoisonError::into_inner) = flavor.rewrite();
+        let startup = flavor.startup(&launch.command);
+        // Before the process is there: what it starts is its own.
+        let launched = clock.now_millis();
         let runtime = Runtime::start(&*host.spawner, launch, clock, ear).await?;
         if !flavor.accepts_http_mcp() {
             runtime.require_advertised_http_mcp();
+        }
+        runtime.bridge_mcp(bridges, flavor.mcp_over_http());
+        if let Some(startup) = startup {
+            runtime.hold_first_prompt(startup);
         }
         {
             let mut state = self.lock();
@@ -234,6 +253,7 @@ impl Shared {
             if !self.ended.is_cancelled() {
                 state.runtime = Some(runtime);
                 state.restart = false;
+                state.launched = launched;
                 state.active = None;
                 state.unprompted = None;
                 state.configured = None;
@@ -272,18 +292,29 @@ impl Shared {
         Ok(())
     }
 
-    /// What the agent is told of the thread's MCP servers.
-    async fn mcp_servers(&self) -> Result<Vec<Value>, AcpError> {
+    /// What the agent is told of the thread's MCP servers, and what stands in
+    /// for those it cannot reach over HTTP.
+    async fn mcp_servers(
+        &self,
+        session: Option<Arc<McpSession>>,
+        program: Option<String>,
+    ) -> Result<(Vec<Value>, Vec<Value>), AcpError> {
         let flavor = &self.adapter.flavor;
-        let session = self.adapter.host.mcp.read(&self.input.thread_id);
         let given = servers::Given {
             exposure: flavor.tool_exposure(),
             loaded_already: flavor.loaded_mcp_servers().await,
             path: std::env::var("PATH").ok(),
+            program,
         };
-        tokio::task::spawn_blocking(move || servers::list(session.as_deref(), &given))
-            .await
-            .map_err(|_| AcpError::Ended)
+        tokio::task::spawn_blocking(move || {
+            let session = session.as_deref();
+            (
+                servers::list(session, &given),
+                servers::bridges(session, &given),
+            )
+        })
+        .await
+        .map_err(|_| AcpError::Ended)
     }
 
     /// Opens a native session, or a new one, and makes it the active one.

@@ -5,6 +5,7 @@
 pub mod files;
 pub mod rules;
 mod service;
+pub mod snapshots;
 mod sweep;
 pub mod threads;
 mod worktrees;
@@ -16,7 +17,23 @@ use talia_kernel::{Env, OrchestrationRegistry as _, SettingsReader};
 
 use crate::service::{Services, StorageCleanup};
 
-pub struct StorageFeature;
+/// Set to anything but 0, nothing is deleted: the log and the report say what
+/// would be.
+const DRY_RUN: &str = "TALIA_CLEANUP_DRY_RUN";
+
+pub struct StorageFeature {
+    /// Only say what would be deleted.
+    pub dry_run: bool,
+}
+
+impl StorageFeature {
+    #[must_use]
+    pub fn from_environment() -> Self {
+        Self {
+            dry_run: std::env::var_os(DRY_RUN).is_some_and(|value| value != "0"),
+        }
+    }
+}
 
 impl Feature for StorageFeature {
     fn name(&self) -> &'static str {
@@ -40,6 +57,9 @@ impl Feature for StorageFeature {
             sessions: app.wants(),
             terminals: app.wants(),
             holds: app.wants(),
+            dispatcher: app.wants(),
+            imported: app.wants(),
+            dry_run: self.dry_run,
         });
         app.stream("server.getStorageCleanupReport", cleanup.clone());
         let run = cleanup.clone();

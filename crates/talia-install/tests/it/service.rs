@@ -7,13 +7,14 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use talia_app::RpcError;
 use talia_contracts::ServerSettings;
+use talia_install::codex::Codex;
 use talia_install::vendor::Vendors;
 use talia_install::{Installs, Parts};
-use talia_kernel::SettingsReader;
+use talia_kernel::{AgentDownloads as _, SettingsReader};
 use talia_prims::{SystemRandom, clock::SystemClock, uuid::Uuids};
 use tokio_util::sync::CancellationToken;
 
-use crate::install::{Base, installer};
+use crate::install::{Base, installer, private_codex};
 use crate::releases::{Release, Releases};
 
 struct Settings(Arc<ServerSettings>);
@@ -34,6 +35,17 @@ async fn installs(base: &Base, releases: &Releases) -> Arc<Installs> {
 }
 
 async fn installs_of(base: &Base, releases: &Releases, instances: Value) -> Arc<Installs> {
+    let codex = private_codex(base.0.path(), releases);
+    installs_with(base, releases, instances, codex)
+}
+
+/// The service with that private Codex.
+pub fn installs_with(
+    base: &Base,
+    releases: &Releases,
+    instances: Value,
+    codex: Arc<Codex>,
+) -> Arc<Installs> {
     let settings = serde_json::from_value(json!({"providerInstances": instances}));
     let settings = Settings(Arc::new(settings.unwrap()));
     let (antigravity, _) = installer(base, releases);
@@ -42,6 +54,7 @@ async fn installs_of(base: &Base, releases: &Releases, instances: Value) -> Arc<
     let home = base.0.path().to_owned();
     Arc::new(Installs::new(Parts {
         antigravity,
+        codex,
         vendors: Vendors::new(home.clone(), clock, uuids),
         host: talia_claude_cli::Env::new(),
         home,
@@ -128,4 +141,20 @@ async fn a_runtime_that_an_instance_names_is_kept() {
         assert!(detail.contains("custom path inside"), "{binary}: {detail}");
         assert!(program.is_file(), "{binary}");
     }
+}
+
+/// A release that comes out after the last look is the one that the update of
+/// the provider's card installs, and the update ends when it has.
+#[tokio::test]
+async fn an_update_installs_a_release_that_came_out_since_the_last_look() {
+    let releases = Releases::serve(Release::new("1.6.1")).await;
+    let base = Base::new();
+    let instances = json!({"antigravity": {"driver": "antigravity"}});
+    let installs = installs_of(&base, &releases, instances).await;
+    let installed = |version: &str| (Some(version.to_owned()), Some(version.to_owned()));
+    installs.install("antigravity", &|_| {}).await.unwrap();
+    assert_eq!(installs.releases("antigravity").await, installed("1.6.1"));
+    releases.publish(Release::new("1.7.0"));
+    installs.install("antigravity", &|_| {}).await.unwrap();
+    assert_eq!(installs.releases("antigravity").await, installed("1.7.0"));
 }

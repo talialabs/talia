@@ -7,6 +7,7 @@
 //! steps.
 
 pub mod antigravity;
+pub mod codex;
 pub mod download;
 pub mod release;
 mod run;

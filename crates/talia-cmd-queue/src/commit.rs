@@ -124,6 +124,7 @@ impl Start<'_> {
             linked_sender: optional(&message.linked_sender),
             idle_compaction: optional(&message.idle_compaction),
             workflow_script: None,
+            retry_of_run_id: optional(&message.retry_of_run_id),
             fresh_context: None,
             input_intent: InputIntent::QueuedTurn,
             text: message.text.clone(),

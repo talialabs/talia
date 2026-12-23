@@ -5,9 +5,12 @@ use std::sync::{Arc, Weak};
 
 use futures_util::StreamExt as _;
 use futures_util::stream;
-use talia_contracts::{ServerSettings, SimlockDeviceHostConfig, SshDeviceHostConfig};
+use talia_contracts::{
+    EasDeviceHostConfig, ServerSettings, SimlockDeviceHostConfig, SshDeviceHostConfig,
+};
 
 use crate::agent_target::config_path;
+use crate::eas::{EasContext, EasHost};
 use crate::error::DeviceError;
 use crate::host::DeviceHost;
 use crate::model::{HostSummary, LOCAL_HOST_ID, Platform};
@@ -18,6 +21,7 @@ use crate::ssh::{LocalAddresses, OnStatus, SshContext, SshHost, is_this_machine,
 #[derive(Clone)]
 enum Config {
     Ssh(SshDeviceHostConfig),
+    Eas(EasDeviceHostConfig),
     Simlock(SimlockDeviceHostConfig),
 }
 
@@ -25,6 +29,7 @@ impl Config {
     fn id(&self) -> &str {
         match self {
             Self::Ssh(config) => config.id.as_ref(),
+            Self::Eas(config) => config.id.as_ref(),
             Self::Simlock(config) => config.id.as_ref(),
         }
     }
@@ -38,6 +43,7 @@ impl Config {
                     && now.port == before.port
                     && now.identity_file == before.identity_file
             }
+            (Self::Eas(now), Self::Eas(before)) => now == before,
             (Self::Simlock(now), Self::Simlock(before)) => now == before,
             _ => false,
         }
@@ -51,6 +57,7 @@ struct Configured {
 
 pub(crate) struct ConfiguredHosts {
     ssh: SshContext,
+    eas: EasContext,
     simlock: SimlockContext,
     here: LocalAddresses,
     /// In the order they were configured.
@@ -85,9 +92,15 @@ fn relisting(service: &Arc<DeviceService>, host_id: &str) -> OnLeaseEnded {
 }
 
 impl ConfiguredHosts {
-    pub(crate) fn new(ssh: SshContext, simlock: SimlockContext, here: LocalAddresses) -> Self {
+    pub(crate) fn new(
+        ssh: SshContext,
+        eas: EasContext,
+        simlock: SimlockContext,
+        here: LocalAddresses,
+    ) -> Self {
         Self {
             ssh,
+            eas,
             simlock,
             here,
             configured: tokio::sync::Mutex::new(Vec::new()),
@@ -95,7 +108,7 @@ impl ConfiguredHosts {
     }
 
     /// The remote hosts `settings` name: SSH ones that are not this machine,
-    /// then Simlock ones. Each id is the first's.
+    /// then Expo ones, then Simlock ones. Each id is the first's.
     async fn wanted(&self, settings: &ServerSettings) -> Vec<Config> {
         let hosts = &settings.device_hosts;
         // Owned futures: borrowing ones are not `Send` for every lifetime.
@@ -114,21 +127,17 @@ impl ConfiguredHosts {
             .zip(local)
             .filter(|(_, local)| !local)
             .map(|(host, _)| Config::Ssh(host.clone()));
-        // An Expo host's id stays its own, though none is run here yet.
-        let expo: Vec<&str> = settings
+        let eas = settings
             .eas_device_hosts
             .iter()
-            .map(|host| host.id.as_ref())
-            .collect();
+            .map(|host| Config::Eas(host.clone()));
         let simlock = settings
             .simlock_device_hosts
             .iter()
-            .filter(|host| {
-                settings.simlock_device_hosts_enabled && !expo.contains(&host.id.as_ref())
-            })
+            .filter(|_| settings.simlock_device_hosts_enabled)
             .map(|host| Config::Simlock(host.clone()));
         let mut next: Vec<Config> = Vec::new();
-        for config in ssh.chain(simlock) {
+        for config in ssh.chain(eas).chain(simlock) {
             // This machine's id stays its own.
             let taken =
                 config.id() == LOCAL_HOST_ID || next.iter().any(|one| one.id() == config.id());
@@ -183,6 +192,7 @@ impl ConfiguredHosts {
                     ssh.clone(),
                     status_of(service, config.id()),
                 )),
+                Config::Eas(eas) => Arc::new(EasHost::new(self.eas.clone(), eas.clone())),
                 Config::Simlock(simlock) => {
                     let host: Arc<dyn DeviceHost> = Arc::new(SimlockHost::new(
                         self.simlock.clone(),

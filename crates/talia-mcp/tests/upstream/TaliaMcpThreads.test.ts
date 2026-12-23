@@ -971,10 +971,12 @@ const providers = [
     skills: [],
   },
 ];
+/** What the provider list says. A recording with accounts of its own sets it. */
+let accounts: ReadonlyArray<unknown> = providers;
 const launchLayers = Layer.mergeAll(
   launchService,
   Layer.mock(ProviderRegistry)({
-    getProviders: Effect.succeed(providers as never),
+    getProviders: Effect.suspend(() => Effect.succeed(accounts as never)),
     refreshWorkspaceSnapshot: () => Effect.succeed(providers as never),
     refreshInstance: () => Effect.succeed(providers as never),
   }),
@@ -1074,6 +1076,30 @@ const workflowService = Layer.mock(Workflows.Workflows)({
   stored: (prefix) => ask(["stored", prefix], Effect.succeed([{ key: `${prefix}a`, value: 1 }])),
   storeSet: (key, value) => ask(["store", key, value], Effect.void),
   storeDelete: (key) => ask(["store", key, null], Effect.void),
+  signal: (address, value, options) =>
+    ask(
+      [
+        "signal",
+        address,
+        value,
+        /^[0-9a-f-]{36}$/.test(options.id) ? "<new>" : options.id,
+        options.answeredBy ?? null,
+      ],
+      Effect.succeed(
+        "channel" in address
+          ? ("buffered" as const)
+          : address.wait === "again"
+            ? ("already_delivered" as const)
+            : ("delivered" as const),
+      ),
+    ),
+  withdraw: (runId, wait, options) =>
+    ask(
+      ["withdraw", runId, wait, options.by, options.reason ?? null],
+      runId === "wf:none"
+        ? Effect.fail(new Workflows.WorkflowRunNotFoundError({ runId }))
+        : Effect.succeed(wait === "shut" ? ("not_open" as const) : ("withdrawn" as const)),
+    ),
 });
 
 const scratchFolders = Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
@@ -1082,9 +1108,41 @@ const scratchFolders = Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
   ),
 });
 
+// Upstream's test registry has no instance settings, so none of its instances is ever off.
+const registryWithOff = (
+  adapters: ReadonlyArray<ProviderAdapter.ProviderAdapter["Service"]>,
+  off: ReadonlyArray<string>,
+) => {
+  const get = (id: string) => {
+    const adapter = adapters.find((one) => one.instanceId === id);
+    return adapter === undefined
+      ? Effect.die(`no adapter ${id}`)
+      : Effect.succeed(adapter);
+  };
+  return Layer.succeed(
+    ProviderAdapterRegistry.ProviderAdapterRegistryV2,
+    ProviderAdapterRegistry.ProviderAdapterRegistryV2.of({
+      get,
+      list: () => Effect.succeed(adapters.map((one) => one.instanceId)),
+      getMetadata: (id) =>
+        Effect.gen(function* () {
+          const adapter = yield* get(id);
+          return {
+            driver: adapter.driver,
+            continuationKey: `${adapter.driver}:instance:${id}`,
+            enabled: !off.includes(id),
+            capabilities: CodexProviderCapabilities,
+          };
+        }),
+    }),
+  );
+};
+
 const services = (
   settings: Parameters<typeof ServerSettings.layerTest>[0] = {},
   adapters: ReadonlyArray<ProviderAdapter.ProviderAdapter["Service"]> = [stubAdapter],
+  /** Instances that are switched off. */
+  off: ReadonlyArray<string> = [],
 ) => {
   const layerDb = SqlitePersistence.layerMemory;
   const layerProjection = ProjectionStore.layer.pipe(
@@ -1093,7 +1151,9 @@ const services = (
   );
   const layerCore = ProviderReplayHarness.layerWithRegistry(
     { name: "talia-threads" },
-    ProviderAdapterRegistry.layerFromAdapters(adapters),
+    off.length === 0
+      ? ProviderAdapterRegistry.layerFromAdapters(adapters)
+      : registryWithOff(adapters, off),
     // The engine reads these settings; the layer below is for everything above it.
     { databaseLayer: layerDb, runEffectWorker: false, settings },
   );
@@ -1139,9 +1199,16 @@ const record = (
   }>,
   seeded: ReadonlyArray<OrchestrationV2DomainEvent> = seed,
   adapters?: ReadonlyArray<ProviderAdapter.ProviderAdapter["Service"]>,
+  /** Instances that are switched off, and rows the store holds beside the threads. */
+  extra: {
+    readonly off?: ReadonlyArray<string>;
+    readonly rows?: ReadonlyArray<string>;
+    /** What the provider list says, when it is not the usual one. */
+    readonly providers?: typeof providers;
+  } = {},
 ) =>
     Effect.gen(function* () {
-      const base = services(settings, adapters);
+      const base = services(settings, adapters, extra.off);
       // The theme tools get upstream's own service, over a folder of its own.
       const config = ServerConfig.layerTest(process.cwd(), { prefix: "talia-themes-" }).pipe(
         Layer.provide(NodeServices.layer),
@@ -1190,7 +1257,19 @@ const record = (
       );
       const mocked = yield* Layer.build(toolHandlerServices);
       // The real services win over the mocks of the same kind.
-      const context = Context.merge(mocked, real);
+      const merged = Context.merge(mocked, real);
+      const listed = extra.providers;
+      const context =
+        listed === undefined
+          ? merged
+          : Context.merge(
+              merged,
+              yield* Layer.build(
+                Layer.mock(ProviderRegistry)({
+                  getProviders: Effect.succeed(listed as never),
+                }),
+              ),
+            );
       if (file.startsWith("wire/attachment-")) {
         const folder = Context.get(context, ServerConfig.ServerConfig).attachmentsDir;
         NodeFS.mkdirSync(folder, { recursive: true });
@@ -1200,7 +1279,8 @@ const record = (
       for (const one of seeded) yield* projections.apply(one);
       // Search reads the project's name beside each thread's.
       const sql = Context.get(context, SqlClient.SqlClient);
-      for (const statement of PROJECTS) yield* sql.unsafe(statement);
+      const rows = [...PROJECTS, ...(extra.rows ?? [])];
+      for (const statement of rows) yield* sql.unsafe(statement);
 
       const registry = Layer.mock(McpSessionRegistry.McpSessionRegistry)({
         resolve: (presented) => Effect.succeed(presented === "tokentalia" ? caller : undefined),
@@ -1318,6 +1398,8 @@ const record = (
         ...(caller.client === undefined
           ? {}
           : { client: `${caller.client.linked ? "link" : "client"}-${caller.client.access}` }),
+        // These replay with the settings they were recorded with.
+        ...(file.startsWith("wire/thread-starts") ? { settings } : {}),
         ...(file.startsWith("wire/workflow-")
           ? {
               workflows: {
@@ -1328,9 +1410,10 @@ const record = (
               },
             }
           : {}),
-        providers,
+        providers: extra.providers ?? accounts,
         seed: seeded.map((one) => encode(one)),
-        projects: PROJECTS,
+        ...(extra.off === undefined ? {} : { off: extra.off }),
+        projects: rows,
         calls: recorded,
       });
     }).pipe(Effect.scoped, Effect.provide(NodeHttpServer.layerTest));
@@ -1549,6 +1632,8 @@ const changes = [
   workflow("hooks", { action: "hooks" }),
   workflow("keep a value", { action: "store_set", key: "flags/on", value: true }),
   workflow("cancel", { action: "cancel", runId: "wf:1" }),
+  workflow("signal", { action: "signal", runId: "wf:1", wait: "go", value: { choice: "yes" } }),
+  workflow("withdraw", { action: "withdraw", runId: "wf:1", wait: "go" }),
 ];
 const workflowCalls = [
   workflow("every run", { action: "list" }),
@@ -1590,6 +1675,33 @@ const workflowCalls = [
   }),
   workflow("a signal to half of one", { action: "signal", value: 1, runId: "wf:1" }),
   workflow("a signal to nobody", { action: "signal", value: 1 }),
+  workflow("a signal to a channel", {
+    action: "signal",
+    workflow: " nightly ",
+    channel: " push ",
+    value: null,
+    signalId: " one ",
+  }),
+  workflow("a signal sent again", {
+    action: "signal",
+    runId: " wf:1 ",
+    wait: "again",
+    value: true,
+    signalId: "one",
+  }),
+  workflow("a blank signal id", { action: "signal", runId: "wf:1", wait: "go", value: 1, signalId: " " }),
+  workflow("withdraw with a reason", {
+    action: "withdraw",
+    runId: "wf:1",
+    wait: " go ",
+    reason: "not needed",
+  }),
+  workflow("withdraw what is closed", { action: "withdraw", runId: "wf:1", wait: "shut" }),
+  workflow("withdraw from a run that is not there", {
+    action: "withdraw",
+    runId: "wf:none",
+    wait: "go",
+  }),
   workflow("withdraw from which run", { action: "withdraw", wait: "go" }),
   workflow("withdraw which question", { action: "withdraw", runId: "wf:1" }),
   workflow("keep a value without a key", { action: "store_set", value: 1 }),
@@ -1766,3 +1878,279 @@ it.live(
     ]),
   120_000,
 );
+
+// A client outside a thread names no model, so a new thread starts on the project's
+// default, or on the fallback while the default's account is used up.
+const account = (instanceId: string, driver: string, model: string, usedPercent: number) => ({
+  instanceId,
+  driver,
+  enabled: true,
+  installed: true,
+  version: null,
+  status: "ready",
+  auth: { status: "authenticated" },
+  checkedAt: "2026-01-01T00:00:00.000Z",
+  models: [{ slug: model, name: model, isCustom: false, capabilities: null }],
+  slashCommands: [],
+  skills: [],
+  usageLimits: {
+    checkedAt: "2026-01-01T00:00:00.000Z",
+    windows: [
+      {
+        id: "five_hour",
+        kind: "session",
+        label: "5h",
+        usedPercent,
+        resetsAt: "2099-01-01T00:00:00.000Z",
+      },
+    ],
+  },
+});
+const own = (instanceId: string) => ({ defaultModelSelection: { instanceId, model: "claude-x" } });
+const startingSettings = {
+  defaultModelSelection: { instanceId: "claudeAgent", model: "claude-x" },
+  fallbackModelSelection: { instanceId: "codex", model: "gpt-5.4" },
+  providerInstances: { claude_work: { driver: "claudeAgent" } },
+};
+const recordStarts = (
+  file: string,
+  codexUsed: number,
+  settings: Parameters<typeof ServerSettings.layerTest>[0],
+) =>
+  Effect.suspend(() => {
+    accounts = [
+      account("claudeAgent", "claudeAgent", "claude-x", 100),
+      account("claude_work", "claudeAgent", "claude-x", 20),
+      account("codex", "codex", "gpt-5.4", codexUsed),
+    ];
+    const starts = ["one", "two", "scratch"].map((name) =>
+      launch(`in project:${name}`, {
+        projectId: `project:${name}`,
+        message: "Look.",
+        clientRequestId: `start-${name}`,
+      }),
+    );
+    return record(file, settings, clientScope(environmentId, "full-access", false), starts);
+  }).pipe(Effect.ensuring(Effect.sync(() => (accounts = providers))));
+
+it.live(
+  "talia: starts with room on the fallback",
+  () =>
+    recordStarts("wire/thread-starts.json", 20, {
+      ...startingSettings,
+      projectSettingsOverrides: {
+        // Its own default has room.
+        "project:two": own("claude_work"),
+        // The fallback is off here.
+        "project:scratch": { providerInstances: { codex: { enabled: false } } },
+      },
+    } as never),
+  120_000,
+);
+it.live(
+  "talia: starts with the fallback used up",
+  () =>
+    recordStarts("wire/thread-starts-shut.json", 100, {
+      ...startingSettings,
+      providerModelPreferences: { claude_work: { hiddenModels: ["claude-x"], modelOrder: [] } },
+      projectSettingsOverrides: {
+        // A default that is hidden counts as none.
+        "project:two": own("claude_work"),
+        // So does one on a provider the project has off.
+        "project:scratch": {
+          ...own("claude_work"),
+          providerInstances: { claude_work: { enabled: false } },
+        },
+      },
+    } as never),
+  120_000,
+);
+
+// What stands between a caller and another provider for a thread. The threads
+// are of these recordings only.
+const fromRefusals = seed.length;
+const rewindCommand = "command:rewind";
+thread("t-narrow", 40, { runtimeMode: "approval-required", interactionMode: "plan" });
+run("t-narrow", 1, "running", 40);
+thread("t-narrow-idle", 41, { runtimeMode: "approval-required", interactionMode: "plan" });
+thread("t-narrow-code", 42, { runtimeMode: "approval-required" });
+// Holds a mode of its agent already, which its user picked.
+thread("t-narrow-held", 44, {
+  runtimeMode: "approval-required",
+  interactionMode: "plan",
+  modelSelection: { ...modelSelection, options: [{ id: "_t3/session-mode", value: "yolo" }] },
+});
+thread("t-rewinding", 43, { rollbackRequestId: rewindCommand });
+const ofRefusals = seed.splice(fromRefusals);
+const refusalSeed = [...seed, ...ofRefusals];
+const rewinding = `INSERT INTO orchestration_v2_effect_outbox
+  (effect_id, command_id, thread_id, effect_type, payload_json, status, available_at,
+   lease_owner, lease_expires_at, created_at, updated_at)
+  VALUES ('effect:rewind', '${rewindCommand}', 't-rewinding', 'provider-thread.rollback',
+    '{"type":"provider-thread.rollback","providerThreadId":"pt:rewind","checkpointId":"checkpoint:rewind","scopeId":"scope:rewind"}',
+    'running', '2026-01-01T00:00:00.000Z', 'another', '2099-01-01T00:00:00.000Z',
+    '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`;
+const elsewhere = { instanceId: "opencode", model: "mine" };
+
+// The other provider's model also says which of its options set its agent's own mode.
+const modes = [
+  {
+    type: "select",
+    id: "agent",
+    label: "Agent",
+    role: "mode",
+    options: [
+      { id: "build", label: "Build" },
+      { id: "yolo", label: "Yolo" },
+    ],
+  },
+  { type: "boolean", id: "auto", label: "Auto", role: "mode" },
+];
+const moded = providers.map((provider) =>
+  provider.instanceId !== "opencode"
+    ? provider
+    : {
+        ...provider,
+        models: provider.models.map((model) =>
+          model.slug !== "mine"
+            ? model
+            : {
+                ...model,
+                capabilities: {
+                  optionDescriptors: [...model.capabilities!.optionDescriptors!, ...modes],
+                },
+              },
+        ),
+      },
+) as typeof providers;
+const picking = (options: Record<string, unknown>) => ({
+  threadId: "t-narrow-idle",
+  modelSelection: { ...elsewhere, options },
+});
+
+const narrow: McpInvocationContext.McpThreadInvocationScope = {
+  ...scope,
+  thread: { ...scope.thread, threadId: ThreadId.make("t-narrow") },
+};
+
+it.live(
+  "talia: a caller with narrow modes and another provider",
+  () =>
+    record(
+      "wire/configure-narrow.json",
+      {},
+      narrow,
+      [
+        configure("a thread with a wider runtime mode", {
+          threadId: "t-done",
+          modelSelection: elsewhere,
+        }),
+        configure("a thread with a wider interaction mode", {
+          threadId: "t-narrow-code",
+          modelSelection: elsewhere,
+        }),
+        configure("an agent's own mode with it", {
+          threadId: "t-narrow-idle",
+          modelSelection: { ...elsewhere, options: { "_t3/session-mode": "yolo" } },
+        }),
+        configure("a mode option of the other provider", picking({ agent: "yolo" })),
+        configure("a mode switch of the other provider", picking({ auto: true })),
+        configure("a mode it holds, carried to another provider", {
+          threadId: "t-narrow-held",
+          modelSelection: { ...elsewhere, options: { "_t3/session-mode": "yolo" } },
+        }),
+        configure("a mode it holds, kept on its own provider", {
+          threadId: "t-narrow-held",
+          modelSelection: {
+            instanceId: "codex",
+            model: "gpt-5.4-mini",
+            options: { "_t3/session-mode": "yolo" },
+          },
+        }),
+        configure("its own thread while its turn runs", { modelSelection: elsewhere }),
+        configure("a thread no wider than itself", {
+          threadId: "t-narrow-idle",
+          modelSelection: elsewhere,
+        }),
+        configure("what the wider thread still runs with", { threadId: "t-done" }),
+      ],
+      refusalSeed,
+      [stubAdapter, { ...stubAdapter, instanceId: other }],
+      { providers: moded },
+    ),
+  120_000,
+);
+
+const offInstance = ProviderInstanceId.make("kimi");
+
+it.live(
+  "talia: a rewind that waits and an instance that is off",
+  () =>
+    record(
+      "wire/configure-refusals.json",
+      {},
+      scope,
+      [
+        configure("another provider while a rewind waits", {
+          threadId: "t-rewinding",
+          modelSelection: elsewhere,
+        }),
+        configure("another model of the same one while it waits", {
+          threadId: "t-rewinding",
+          modelSelection: { instanceId: "codex", model: "gpt-5.4-mini" },
+        }),
+        configure("an instance that is off", {
+          threadId: "t-done",
+          modelSelection: { instanceId: "kimi", model: "k" },
+        }),
+        configure("what the thread still runs with", { threadId: "t-done" }),
+      ],
+      refusalSeed,
+      [
+        stubAdapter,
+        { ...stubAdapter, instanceId: other },
+        { ...stubAdapter, instanceId: offInstance },
+      ],
+      { off: ["kimi"], rows: [rewinding] },
+    ),
+  120_000,
+);
+
+// A thread that reviews a pull request holds a link to it; nothing is checked out for it.
+const reviewing: McpInvocationContext.McpThreadInvocationScope = {
+  ...scope,
+  capabilities: new Set(["orchestration", "pull-requests"] as const),
+};
+const review = (label: string, key: string, url: string, over: Record<string, unknown> = {}) =>
+  launch(label, { message: "Review it.", reviewPullRequest: url, clientRequestId: key, ...over });
+
+it.live(
+  "talia: a thread that reviews a pull request",
+  () =>
+    record("wire/launch-review.json", {}, reviewing, [
+      review("a pull request of GitHub", "review-1", "https://github.com/Acme/Widgets/pull/7"),
+      review("the same again", "review-1", "https://github.com/Acme/Widgets/pull/7"),
+      review("a page within it", "review-2", "  https://github.com/acme/widgets/pull/7/files?w=1  "),
+      review("a merge request", "review-3", "https://gitlab.com/group/sub/widgets/-/merge_requests/3"),
+      review("another forge's", "review-4", "https://git.cafe/acme/widgets/pull/4"),
+      review("its page within", "review-10", "https://Git.Cafe/Acme/Widgets/pull/4/files?x=1"),
+      review("a page that is none", "review-5", "https://example.org/acme/widgets"),
+      review("an issue", "review-6", "https://github.com/acme/widgets/issues/7"),
+      review("no address", "review-7", "pull request 7"),
+      review("nothing", "review-8", ""),
+      review("in a scratch folder", "review-9", "https://github.com/acme/widgets/pull/8", {
+        scratch: true,
+      }),
+    ]),
+  120_000,
+);
+
+it.live(
+  "talia: a review without pull request access",
+  () =>
+    record("wire/launch-review-denied.json", {}, scope, [
+      review("without the access", "review-1", "https://github.com/acme/widgets/pull/7"),
+    ]),
+  120_000,
+);
+

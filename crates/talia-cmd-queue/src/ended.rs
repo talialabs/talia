@@ -1,19 +1,145 @@
 //! What follows when a run ends (`handleRunUpdate`,
-//! `Orchestrator.ts:20033-20146`).
+//! `Orchestrator.ts:20033-20146`), and what a sender hears of a steer it sent
+//! into the run.
 
 use async_trait::async_trait;
 use talia_contracts::{
-    OrchestrationV2Actor as Actor, OrchestrationV2TurnItemStatus as TurnItemStatus,
+    ChatAttachment, OrchestrationMessageContextRecordsItem as ContextRecord,
+    OrchestrationV2Actor as Actor, OrchestrationV2AppThreadTitleRegeneration as Regeneration,
+    OrchestrationV2CommandMessageDispatch as MessageCommand,
+    OrchestrationV2CommandMessageDispatchDispatchMode as DispatchMode,
+    OrchestrationV2CommandMessageDispatchDispatchModeQueueAfterActive as QueueAfterActive,
+    OrchestrationV2CreationSource as CreationSource, OrchestrationV2Notification as Notification,
+    OrchestrationV2NotificationSource as NotificationSource,
+    OrchestrationV2NotificationSourceMonitorPullRequestSectionOutcome as Outcome,
+    OrchestrationV2NotificationSourceSystem as SystemSource,
+    OrchestrationV2TurnItemStatus as TurnItemStatus,
+    OrchestrationV2UserMessageInputIntent as InputIntent, lit,
 };
 use talia_kernel::{
-    Cause, DispatchError, EffectRequest, PendingEffect, Reactor, RecordFilter, ThreadGuard, cause,
+    Cause, DispatchError, EffectRequest, PendingEffect, Reactor, ReadError, RecordFilter,
+    ThreadGuard, TitleKind, cause,
 };
 use talia_model::*;
+use talia_prims::js;
 use talia_rules::{self as rules, TurnItemFields};
 
 use crate::Queue;
 use crate::common::{capture_effect, is_held, projection, run_updated, value};
 use crate::start::Options;
+
+/// The id of an attachment that is a recording.
+fn voice_id(attachment: &ChatAttachment) -> Option<&str> {
+    let (id, name, mime, size) = match attachment {
+        ChatAttachment::ChatFileAttachment(file) => {
+            (&file.id, &file.name, &file.mime_type, file.size_bytes)
+        }
+        ChatAttachment::ChatUnknownAttachment(file) => {
+            (&file.id, &file.name, &file.mime_type, file.size_bytes)
+        }
+        // A picture's media type is never a recording's.
+        ChatAttachment::ChatImageAttachment(_) => return None,
+    };
+    rules::is_voice_message(name, mime, size).then_some(id.as_str())
+}
+
+/// Whether the message is recordings and nothing written beside them.
+fn is_spoken_only(message: &Message) -> bool {
+    let voices: Option<Vec<&str>> = message.attachments.iter().map(voice_id).collect();
+    let Some(voices) = voices.filter(|voices| !voices.is_empty()) else {
+        return false;
+    };
+    // The composer puts an inline chip for each recording in the text; only those
+    // count as empty.
+    let records = value(&message.context).map(|context| context.records.iter());
+    let chips: Vec<&str> = records
+        .into_iter()
+        .flatten()
+        .filter_map(|record| match record {
+            ContextRecord::FileContextRecord(file)
+                if voices.contains(&file.attachment_id.as_str()) =>
+            {
+                Some(file.context_id.as_str())
+            }
+            _ => None,
+        })
+        .collect();
+    let mut prose = String::new();
+    let mut read = 0;
+    for reference in rules::collect_composer_context_references(&message.text) {
+        prose.push_str(&message.text[read..reference.start]);
+        if reference.kind != "file" || !chips.contains(&reference.context_id) {
+            prose.push_str(reference.source);
+        }
+        read = reference.end;
+    }
+    prose.push_str(&message.text[read..]);
+    let prose = js::trim(&prose);
+    prose.is_empty() || rules::is_attachment_only_bootstrap_prompt(prose)
+}
+
+/// What the sender of a steer that may not have arrived is told.
+fn dropped_notice(
+    thread_id: &ThreadId,
+    message: &Message,
+    sender: &ThreadId,
+) -> Result<MessageCommand, DispatchError> {
+    let key = format!("{thread_id}:{}", message.id);
+    let command_id = CommandId::new(format!("server:dropped-steer:{key}"))
+        .map_err(|error| projection(sender, error))?;
+    let message_id = MessageId::new(format!("message:dropped-steer:{key}"))
+        .map_err(|error| projection(sender, error))?;
+    let summary = "Steer delivery not confirmed".to_owned().try_into();
+    let notification = Notification {
+        source: NotificationSource::System(SystemSource {
+            kind: lit::System,
+            launched_thread_id: None,
+        }),
+        source_run_id: None,
+        outcome: Outcome::Unknown,
+        summary: summary.map_err(|error| projection(sender, error))?,
+        detail: None,
+    };
+    let text = format!(
+        "Your steer to thread {thread_id} may not have been delivered: Stop ended its turn before the agent confirmed reading it, though the agent may already have acted on it. Read that thread with t3_thread_read before you send it again with t3_thread_send: \"{}\"",
+        message.text
+    );
+    Ok(MessageCommand {
+        r#type: lit::MessageDispatch,
+        command_id,
+        thread_id: sender.clone(),
+        message_id,
+        text,
+        attachments: Vec::new(),
+        notification: Some(Some(notification)),
+        dispatch_mode: DispatchMode::QueueAfterActive(QueueAfterActive {
+            r#type: lit::QueueAfterActive,
+        }),
+        created_by: Actor::Agent,
+        creation_source: CreationSource::Server,
+        context: None,
+        model_selection: None,
+        delegated_completion: None,
+        scheduled_task_id: None,
+        sender_thread_id: None,
+        linked_sender: None,
+        guest_message_id: None,
+        idle_compaction: None,
+        fresh_context: None,
+        output_schema: None,
+        title_seed: None,
+        source_plan_ref: None,
+        restart_continuation_of_run_id: None,
+        usage_limit_continuation_of_run_id: None,
+        manual_continuation_of_run_id: None,
+        retry_of_run_id: None,
+        steer_follow_up_of_run_id: None,
+        steer_follow_up_after_run_ordinal: None,
+        usage_limit_recovery_request_id: None,
+        delivery_intent: None,
+        explicit_queue: None,
+    })
+}
 
 fn is_over(run: &Run) -> bool {
     rules::delegated_task_terminal_status(run.status).is_some()
@@ -84,16 +210,32 @@ impl Queue {
         let thread_id = &run.thread_id;
         // Before the parent hears of the failure: a waiting continuation keeps its
         // task open.
-        if run.status == RunStatus::Failed
-            && rules::continued_run(run).is_some()
-            && let Err(error) = self.retry_continuation(run).await
-        {
-            tracing::warn!(
-                %thread_id,
-                run_id = %run.id,
-                error = &error as &dyn std::error::Error,
-                "failed to start a continuation again"
-            );
+        if let Some(source) = rules::continued_run(run) {
+            let retried = match run.status {
+                RunStatus::Failed => self.retry_continuation(run).await,
+                _ => Ok(false),
+            };
+            let retried = retried.unwrap_or_else(|error| {
+                tracing::warn!(
+                    %thread_id,
+                    run_id = %run.id,
+                    error = &error as &dyn std::error::Error,
+                    "failed to start a continuation again"
+                );
+                false
+            });
+            // The next try takes over what the load of this run kept at work.
+            if !retried
+                && matches!(run.status, RunStatus::Failed | RunStatus::Interrupted)
+                && let Err(error) = self.end_restart_load(run, source).await
+            {
+                tracing::warn!(
+                    %thread_id,
+                    run_id = %run.id,
+                    error = &error as &dyn std::error::Error,
+                    "failed to end a restart load"
+                );
+            }
         }
         if let Some(delegation) = self.services().delegation.get()
             && let Err(error) = delegation.run_ended(run).await
@@ -105,6 +247,29 @@ impl Queue {
                 "failed to settle the wake of delegated tasks"
             );
         }
+        if let Err(error) = self.retitle_voice_thread(run).await {
+            tracing::warn!(
+                %thread_id,
+                run_id = %run.id,
+                error = &error as &dyn std::error::Error,
+                "failed to retitle a voice thread"
+            );
+        }
+        let queued = self.go_on(run, after_failed_capture).await;
+        // Outside this thread's lock: the notice takes the sender's.
+        if let Err(error) = self.tell_dropped_senders(thread_id, &run.id).await {
+            tracing::warn!(
+                %thread_id,
+                error = &error as &dyn std::error::Error,
+                "failed to tell a sender its steer was dropped"
+            );
+        }
+        queued
+    }
+
+    /// What the thread itself does when the run ended.
+    async fn go_on(&self, run: &Run, after_failed_capture: bool) -> Result<(), DispatchError> {
+        let thread_id = &run.thread_id;
         let lock = { self.services().dispatcher.get() }
             .lock_thread(thread_id)
             .await;
@@ -135,9 +300,130 @@ impl Queue {
         self.start(&lock, options).await.map(drop)
     }
 
+    /// The title model cannot hear a voice message, so a thread opened by one is
+    /// named from metadata alone. Once the first reply shows what was asked, it
+    /// is titled again from the conversation (`retitleVoiceThread`,
+    /// `Orchestrator.ts:4080-4147`).
+    async fn retitle_voice_thread(&self, run: &Run) -> Result<(), DispatchError> {
+        if run.status != RunStatus::Completed || run.ordinal != 1 {
+            return Ok(());
+        }
+        let thread_id = &run.thread_id;
+        let _lock = { self.services().dispatcher.get() }
+            .lock_thread(thread_id)
+            .await;
+        let command_id = format!("command:voice-thread-title:{}", run.id);
+        let command_id = CommandId::new(command_id).expect("the id has a prefix");
+        let effect =
+            rules::thread_title_generation_effect(&command_id, thread_id, TitleKind::Regenerate);
+        let asked = { self.services().reads.get() }
+            .stored_effect(&effect.id)
+            .await;
+        if asked
+            .map_err(|error| projection(thread_id, error))?
+            .is_some()
+        {
+            return Ok(());
+        }
+        let filter = RecordFilter {
+            message_ids: Some(vec![run.user_message_id.clone()]),
+            ..Default::default()
+        };
+        let records = self
+            .read(thread_id, &[RecordField::Messages], filter)
+            .await?;
+        if !records.messages.first().is_some_and(is_spoken_only) {
+            return Ok(());
+        }
+        let mut thread = records.thread;
+        // `false`: title generation settled the seed; a pending request: one is
+        // on its way. Anything else was chosen by the user or a launch and stays.
+        if thread.title_renamed != Some(Some(false)) && value(&thread.title_regeneration).is_none()
+        {
+            return Ok(());
+        }
+        let now = self.now();
+        thread.title_regeneration = Some(Some(Regeneration {
+            request_id: command_id,
+            started_at: now,
+        }));
+        thread.updated_at = now;
+        let instance = thread.provider_instance_id.clone();
+        let draft = EventDraft::new(
+            thread_id.clone(),
+            now,
+            EventBody::ThreadMetadataUpdated(Box::new(thread)),
+        );
+        self.write(thread_id, vec![draft.instance(instance)], vec![effect])
+            .await
+    }
+
+    /// The thread that sent a steer was told "steered" and moved on, so it hears
+    /// when the run ended without confirming that it read the steer. Ids derive
+    /// from the message, so a repeated reaction sends one notice
+    /// (`notifyDroppedSteerSenders`, `Orchestrator.ts:19954-20003`).
+    async fn tell_dropped_senders(
+        &self,
+        thread_id: &ThreadId,
+        run_id: &RunId,
+    ) -> Result<(), DispatchError> {
+        let filter = RecordFilter {
+            turn_item_types: Some(vec!["user_message"]),
+            turn_item_statuses: Some(vec!["cancelled"]),
+            turn_item_run_ids: Some(vec![Some(run_id.clone())]),
+            ..Default::default()
+        };
+        let items = self.read(thread_id, &[RecordField::TurnItems], filter);
+        let dropped: Vec<MessageId> = (items.await?.turn_items.iter())
+            .filter_map(|item| match item {
+                TurnItem::UserMessage(item)
+                    if matches!(
+                        item.input_intent,
+                        InputIntent::Steer | InputIntent::PromotedQueuedToSteer
+                    ) =>
+                {
+                    Some(item.message_id.clone())
+                }
+                _ => None,
+            })
+            .collect();
+        if dropped.is_empty() {
+            return Ok(());
+        }
+        let filter = RecordFilter {
+            message_ids: Some(dropped),
+            ..Default::default()
+        };
+        let records = self
+            .read(thread_id, &[RecordField::Messages], filter)
+            .await?;
+        for message in records.messages {
+            let Some(sender) = value(&message.sender_thread_id).filter(|id| *id != thread_id)
+            else {
+                continue;
+            };
+            let reads = self.services().reads.get();
+            let fields = &[];
+            let shell = reads.thread_records(sender, fields, RecordFilter::default());
+            let shell = match shell.await {
+                Ok(records) => records.thread,
+                Err(ReadError::NotFound(_)) => continue,
+                Err(error) => return Err(projection(sender, error)),
+            };
+            if shell.archived_at.is_some() || shell.deleted_at.is_some() {
+                continue;
+            }
+            let notice = dropped_notice(thread_id, &message, sender)?;
+            let command = Command::from(ClientCommand::MessageDispatch(Box::new(notice)));
+            let dispatcher = self.services().dispatcher.get();
+            dispatcher.dispatch(command, Default::default()).await?;
+        }
+        Ok(())
+    }
+
     /// An agent under load can fail to start before it takes the prompt; the restart
     /// still owes the turn (`retryContinuationStart`, `Orchestrator.ts:3959-3996`).
-    async fn retry_continuation(&self, run: &Run) -> Result<(), DispatchError> {
+    async fn retry_continuation(&self, run: &Run) -> Result<bool, DispatchError> {
         let thread_id = &run.thread_id;
         let _lock = { self.services().dispatcher.get() }
             .lock_thread(thread_id)
@@ -153,7 +439,7 @@ impl Queue {
             .await?;
         let stopped = |item: &TurnItem| item.status() != TurnItemStatus::Cancelled;
         if stops.turn_items.iter().any(stopped) {
-            return Ok(());
+            return Ok(false);
         }
         let fields = &[
             RecordField::Runs,
@@ -163,10 +449,10 @@ impl Queue {
         let records = self.read(thread_id, fields, of_run(vec!["error"]));
         let records = records.await?;
         let Some(run) = records.runs.iter().find(|other| other.id == run.id) else {
-            return Ok(());
+            return Ok(false);
         };
         let Some(wait) = rules::continuation_start_retry(&records, run) else {
-            return Ok(());
+            return Ok(false);
         };
         let effect_of = |run_id: &RunId| format!("effect:restart-continuation:{run_id}");
         // This was no crash: the count of those stays as it is.
@@ -199,7 +485,37 @@ impl Queue {
                 self.now().epoch_millis().saturating_add(wait),
             ),
         };
-        self.write(thread_id, Vec::new(), vec![effect]).await
+        self.write(thread_id, Vec::new(), vec![effect]).await?;
+        Ok(true)
+    }
+
+    /// A continuation loads its conversation before its turn starts, and the
+    /// agent can keep work going for that turn. This stops it once the run is
+    /// over with no other try to come (`endRestartLoad`,
+    /// `Orchestrator.ts:4003-4031`).
+    async fn end_restart_load(&self, run: &Run, source: &RunId) -> Result<(), DispatchError> {
+        let Some(sessions) = self.services().sessions.get() else {
+            return Ok(());
+        };
+        let fields = &[RecordField::ProviderThreads];
+        let records = self
+            .read(&run.thread_id, fields, RecordFilter::default())
+            .await?;
+        let mut threads = records.provider_threads.iter();
+        let thread = threads.find(|thread| Some(&thread.id) == run.provider_thread_id.as_ref());
+        let Some(thread) = thread else {
+            return Ok(());
+        };
+        let Some(session) = &thread.provider_session_id else {
+            return Ok(());
+        };
+        if let Some(session) = sessions.get(session).await {
+            // A try that ended before its start left the load with the run it
+            // was to go on with.
+            session.retry_restart_load(thread, source, &run.id);
+            session.end_restart_load(thread, &run.id).await;
+        }
+        Ok(())
     }
 
     /// A hold waits for a person to look at what they queued. Nobody looks at

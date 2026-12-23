@@ -88,17 +88,19 @@ async fn the_folder_belongs_to_one_server_and_survives_it() {
     let written = std::fs::read_to_string(&runtime).unwrap();
     let written = talia_json::parse(&written).unwrap();
     assert_eq!(written["origin"], json!(server.origin));
+    // `testSession` is talia's own, and this server has one.
+    assert_eq!(written["testSession"], json!(true));
     let keys: Vec<&str> = written
         .as_object()
         .unwrap()
         .keys()
         .map(|key| &**key)
+        .filter(|key| *key != "testSession")
         .collect();
-    // `host` is written only when it was given. talia has no version of
-    // upstream's to name and no managed policy.
+    // `host` is written only when it was given. talia has no managed policy.
     let upstream_keys: Vec<&str> = texts(&recorded["runtimeState"]["keys"])
         .into_iter()
-        .filter(|key| !["host", "serverVersion", "managedPolicy"].contains(key))
+        .filter(|key| !["host", "managedPolicy"].contains(key))
         .collect();
     assert_eq!(keys, upstream_keys);
 
@@ -127,6 +129,8 @@ async fn the_folder_belongs_to_one_server_and_survives_it() {
         json!(!runtime.exists()),
         recorded["stop"]["runtimeStateRemoved"]
     );
+    // talia's own, for `talia service update`: that one was ready.
+    assert!(state.join("last-ready").is_file());
 
     let mut again = Server::start(&home).await;
     again.signal(Signal::INT);

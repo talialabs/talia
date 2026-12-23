@@ -2,9 +2,11 @@
 //! is on (`mcp/spawnGroup.ts`).
 
 use std::collections::{HashMap, HashSet};
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use serde_json::json;
+use serde_json::{Value, json};
 use talia_contracts::ThreadGroup;
 use talia_kernel::{DispatchError, Dispatched};
 use talia_model::{ClientCommand, Thread, ThreadId};
@@ -26,7 +28,21 @@ struct Batch {
     undoing: Option<watch::Receiver<()>>,
 }
 
-pub(super) struct SpawnGroups {
+/// Where the new thread is, and so who is asked to take the group.
+enum Child {
+    Here(ThreadId),
+    /// In a linked environment. A launch there cannot be told from a retry
+    /// here, so `once` names it: the parent's command runs one time per thread.
+    There {
+        once: String,
+        place: Box<dyn FnOnce(ThreadGroup) -> Placed + Send>,
+    },
+}
+
+/// Whether the thread there joined.
+type Placed = Pin<Box<dyn Future<Output = bool> + Send>>;
+
+pub(in crate::tools) struct SpawnGroups {
     services: Arc<Services>,
     batches: Mutex<HashMap<String, Batch>>,
 }
@@ -43,6 +59,42 @@ impl SpawnGroups {
     /// retry leaves the thread's group to the user. Nothing here fails the
     /// call, and a call that is cancelled still finishes it.
     pub async fn join(self: &Arc<Self>, caller: &Caller, parent: &ThreadId, child: ThreadId) {
+        self.joined(caller, parent, Child::Here(child)).await;
+    }
+
+    /// [`Self::join`] for a thread `parent` started in a linked environment,
+    /// which is asked to take the group. It refuses while its own Thread groups
+    /// is off.
+    pub async fn join_there(
+        self: &Arc<Self>,
+        caller: &Arc<Caller>,
+        parent: &ThreadId,
+        environment: &str,
+        thread: &str,
+    ) {
+        let once = format!("{environment}:{thread}");
+        let services = Arc::clone(&self.services);
+        let asking = Arc::clone(caller);
+        let (environment, thread) = (environment.to_owned(), thread.to_owned());
+        let place = move |group: ThreadGroup| -> Placed {
+            Box::pin(async move {
+                let mut arguments = serde_json::Map::new();
+                arguments.insert("threadId".to_owned(), Value::String(thread));
+                arguments.insert("action".to_owned(), json!("group"));
+                arguments.insert("group".to_owned(), json!(group));
+                let asked =
+                    services.call_there(&asking, &environment, "t3_thread_group", arguments);
+                asked.await.is_ok()
+            })
+        };
+        let child = Child::There {
+            once,
+            place: Box::new(place),
+        };
+        self.joined(caller, parent, child).await;
+    }
+
+    async fn joined(self: &Arc<Self>, caller: &Caller, parent: &ThreadId, child: Child) {
         if !caller.thread_groups {
             return;
         }
@@ -50,7 +102,7 @@ impl SpawnGroups {
         let parent = parent.clone();
         let task = tokio::spawn(async move {
             groups.batch(&parent, |batch| batch.launches += 1);
-            groups.group(&parent, &child).await;
+            groups.group(&parent, child).await;
             groups.leave(&parent).await;
         });
         if let Err(error) = task.await {
@@ -96,7 +148,7 @@ impl SpawnGroups {
         )
     }
 
-    async fn group(&self, parent_id: &ThreadId, child: &ThreadId) {
+    async fn group(&self, parent_id: &ThreadId, child: Child) {
         let undoing = self.batch(parent_id, |batch| batch.undoing.clone());
         if let Some(mut undoing) = undoing {
             // The sender is dropped when the undo is done.
@@ -118,10 +170,19 @@ impl SpawnGroups {
         let Some(mut group) = current.clone().or_else(new) else {
             return;
         };
-        if current.is_none() {
-            let command = format!("spawn-group:launch:{}", self.services.env.get().uuids.v4());
-            match self.set(command, parent_id, Some(&group), None).await {
+        let once = match &child {
+            Child::Here(_) => None,
+            Child::There { once, .. } => Some(once.clone()),
+        };
+        if current.is_none() || once.is_some() {
+            let launch = once.unwrap_or_else(|| self.services.env.get().uuids.v4().to_string());
+            let command = format!("spawn-group:launch:{launch}");
+            match self
+                .set(command, parent_id, Some(&group), current.as_ref())
+                .await
+            {
                 Some(Ok(dispatched)) if dispatched.replayed => return,
+                Some(Ok(_)) if current.is_some() => {}
                 Some(Ok(_)) => self.batch(parent_id, |batch| batch.made.push(group.clone())),
                 Some(Err(DispatchError::PreviouslyRejected { .. })) | None => return,
                 Some(Err(_)) => {
@@ -132,16 +193,26 @@ impl SpawnGroups {
                         .parent(parent_id)
                         .await
                         .and_then(|it| it.group.flatten());
-                    let Some(now) = now else {
+                    let Some(now) = now.filter(|now| current.as_ref() != Some(now)) else {
                         return;
                     };
                     group = now;
                 }
             }
         }
-        let command = format!("spawn-group:child:{child}");
-        if let Some(Ok(_)) = self.set(command, child, Some(&group), None).await {
-            let joined = group.id.as_str().to_owned();
+        let id = group.id.as_str().to_owned();
+        let taken = match child {
+            Child::Here(child) => {
+                let command = format!("spawn-group:child:{child}");
+                matches!(
+                    self.set(command, &child, Some(&group), None).await,
+                    Some(Ok(_))
+                )
+            }
+            Child::There { place, .. } => place(group).await,
+        };
+        if taken {
+            let joined = id;
             self.batch(parent_id, |batch| batch.joined.insert(joined));
         }
     }

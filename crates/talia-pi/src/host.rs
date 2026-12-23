@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use talia_kernel::SettingsReader;
 use talia_provider::{Continuations, McpSessions};
 
 use crate::launch::Env;
@@ -18,5 +19,8 @@ pub struct Host {
     pub state_dir: PathBuf,
     pub attachments_dir: PathBuf,
     pub mcp: Arc<McpSessions>,
+    /// The server's settings, read when they matter; without them nothing they
+    /// turn on happens.
+    pub settings: Option<Arc<dyn SettingsReader>>,
     pub continuations: Arc<Continuations>,
 }

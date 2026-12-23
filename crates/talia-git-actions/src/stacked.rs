@@ -171,21 +171,26 @@ impl Action {
 
     async fn in_checkout(&self) -> Result<(), RpcError> {
         let root = checkout_root(&self.git, WORKFLOW, self.input.cwd.as_str()).await?;
-        // No branch switch or pull until the action is over.
+        // No branch switch or pull until the action is over. A turn may start
+        // during a push.
         let _lease = match &self.host {
             Some(host) => Some(tokio::select! {
-                lease = host.hold_checkout(&root) => lease,
+                lease = host.hold_for_action(&root) => lease,
                 () = self.stop.cancelled() => return Err(RpcError::Interrupted),
             }),
             None => None,
         };
         let mut reached = Reached::default();
-        match self.steps(&mut reached).await {
+        match self.steps(&root, &mut reached).await {
             Ok(result) => {
                 let pr = result["pr"].clone();
+                let pushed = result["push"]["status"] == "pushed";
                 self.teller
                     .tell(json!({ "kind": "action_finished", "result": result }));
                 self.link(&pr).await;
+                if pushed {
+                    self.read_pull_requests_again().await;
+                }
                 Ok(())
             }
             Err(Failed {
@@ -204,6 +209,18 @@ impl Action {
                 self.teller.tell(event);
                 Err(failed.error)
             }
+        }
+    }
+
+    /// `refreshPushedPullRequests`: the push can have opened or moved one.
+    async fn read_pull_requests_again(&self) {
+        let Some(creation) = &self.creation else {
+            return;
+        };
+        let (thread, named) = (id(&self.input.thread_id), id(&self.input.project_id));
+        let cwd = self.input.cwd.as_str();
+        if let Some(project) = self.workspaces.project_of(thread, named, cwd).await {
+            creation.pushed(&project).await;
         }
     }
 
@@ -262,9 +279,17 @@ impl Action {
     }
 
     /// Everything between the lease and the last event; returns the result.
-    async fn steps(&self, reached: &mut Reached) -> Result<Value, Failed> {
+    async fn steps(&self, root: &str, reached: &mut Reached) -> Result<Value, Failed> {
         use GitStackedAction::{Commit, CommitPush, CommitPushPr, CreatePr, Push};
 
+        // Up to the push (`withLocalChanges`).
+        let local = match &self.host {
+            Some(host) => Some(tokio::select! {
+                local = host.hold_local_changes(root) => local,
+                () = self.stop.cancelled() => return Err(RpcError::Interrupted.into()),
+            }),
+            None => None,
+        };
         let action = self.input.action;
         let cwd = self.input.cwd.as_str();
         let wants_pr = matches!(action, CreatePr | CommitPushPr);
@@ -353,6 +378,8 @@ impl Action {
                 index_sync_failed: false,
             }
         };
+
+        drop(local);
 
         let pushed = if wants_push {
             self.teller.phase("push", "Pushing...", None);

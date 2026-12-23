@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use axum::body::{Body as AxumBody, Bytes, HttpBody as _};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
 use axum::response::Response;
+use futures_util::stream::BoxStream;
 use tokio::io::{AsyncReadExt as _, AsyncSeekExt as _};
 
 use crate::compress::{self, Algorithm};
@@ -33,6 +34,9 @@ pub(crate) enum Body {
         offset: u64,
         len: u64,
     },
+    /// Passed through as it arrives. Its length, if the answer names one, is
+    /// already among the headers.
+    Stream(BoxStream<'static, std::io::Result<Vec<u8>>>),
 }
 
 pub(crate) struct Reply {
@@ -76,7 +80,7 @@ impl Reply {
 
     fn len(&self) -> u64 {
         match &self.body {
-            Body::Empty => 0,
+            Body::Empty | Body::Stream(_) => 0,
             Body::Bytes(bytes) => bytes.len() as u64,
             Body::File { len, .. } | Body::Open { len, .. } => *len,
         }
@@ -87,7 +91,7 @@ impl Reply {
     fn negotiate(&mut self, accept_encoding: Option<&str>) -> Option<Algorithm> {
         if matches!(self.status.as_u16(), 0..200 | 204 | 206 | 304)
             || self.headers.contains_key(header::CONTENT_ENCODING)
-            || matches!(self.body, Body::Empty)
+            || matches!(self.body, Body::Empty | Body::Stream(_))
         {
             return None;
         }
@@ -133,7 +137,7 @@ impl Reply {
             }
         }
         let length = match self.body {
-            Body::Empty => None,
+            Body::Empty | Body::Stream(_) => None,
             _ => Some(self.len()),
         };
         if head {
@@ -142,6 +146,7 @@ impl Reply {
         let body = match std::mem::replace(&mut self.body, Body::Empty) {
             Body::Empty => AxumBody::empty(),
             Body::Bytes(bytes) => AxumBody::from(bytes),
+            Body::Stream(chunks) => AxumBody::from_stream(chunks),
             Body::File { path, offset, len } => match tokio::fs::File::open(path).await {
                 Ok(file) => match file_stream(file, offset, len).await {
                     Ok(body) => body,
@@ -170,7 +175,8 @@ impl Reply {
             return Ok(bytes.clone());
         }
         let plain = match std::mem::replace(&mut self.body, Body::Empty) {
-            Body::Empty => Bytes::new(),
+            // A stream is never negotiated for compression.
+            Body::Empty | Body::Stream(_) => Bytes::new(),
             Body::Bytes(bytes) => bytes,
             Body::File { path, offset, len } => {
                 read_part(tokio::fs::File::open(path).await?, offset, len).await?
@@ -224,7 +230,9 @@ pub(crate) async fn around(response: Response, method: &Method, request: &Header
             reply = Reply::empty(StatusCode::INTERNAL_SERVER_ERROR);
         }
     }
-    let response = reply.send(method, request, &Kept::default()).await;
+    let mut response = reply.send(method, request, &Kept::default()).await;
+    // A new response: what the route said beside the wire stays with it.
+    response.extensions_mut().extend(parts.extensions);
     if !streamed {
         return response;
     }

@@ -349,13 +349,137 @@ const summary = (number: number) => ({
   stackEntry: null,
 });
 
+/** A layer of a native stack. Its head is the pull request's own unless said. */
+interface Layer {
+  readonly number: number;
+  readonly state?: "closed" | "merged";
+  readonly draft?: boolean;
+  readonly head?: string | null;
+}
+const another = (number: number) => String(number).padStart(40, "a");
+const under = (...numbers: ReadonlyArray<number>): ReadonlyArray<Layer> =>
+  numbers.map((number) => ({ number }));
+/** The stacks GitHub holds, bottom first. Linking adds to them. */
+const stacks = new Map<number, { base: string; layers: ReadonlyArray<Layer> }>(
+  [
+    [10, [{ number: 100, state: "merged" }, { number: 101, head: another(101) }, ...under(102, 103)]],
+    [11, under(111, 112)],
+    [12, under(121, 122)],
+    [13, under(123, 124)],
+    [14, under(125, 126)],
+    [15, under(127, 128)],
+    [16, [{ number: 131 }, { number: 132, draft: true }, { number: 133 }]],
+    [17, [{ number: 141 }, { number: 142, state: "closed" }, { number: 143 }]],
+    [18, [{ number: 151, state: "merged" }, { number: 152, state: "merged" }]],
+    [19, [{ number: 161, head: null }, { number: 162 }]],
+    [20, [{ number: 163 }, { number: 164, head: "2".repeat(40) }]],
+    [21, under(171, 172)],
+    [70, under(190, 191)],
+    [71, under(193, 194)],
+  ].map(([number, layers]) => [
+    number as number,
+    { base: number === 21 ? "linear" : "main", layers: layers as ReadonlyArray<Layer> },
+  ]),
+);
+/** The pull request each one of a chain has as its base. */
+const below: Record<number, number> = {
+  182: 181,
+  186: 185,
+  192: 191,
+  195: 193,
+  ...Object.fromEntries(Array.from({ length: 40 }, (_, i) => [301 + i, 300 + i])),
+};
+
+const stackBody = (number: number) => {
+  const stack = stacks.get(number)!;
+  return {
+    id: 9000 + number,
+    number,
+    url: `https://api.github.com/repos/Acme/App/stacks/${number}`,
+    base: { ref: stack.base },
+    pull_requests: stack.layers.map((layer) => ({
+      number: layer.number,
+      title: `Change ${layer.number}`,
+      state: layer.state === undefined ? "open" : "closed",
+      draft: layer.draft === true,
+      merged_at: layer.state === "merged" ? at(4) : null,
+      head: {
+        ref: headBranch(layer.number),
+        ...(layer.head === null ? {} : { sha: layer.head ?? sha }),
+      },
+    })),
+  };
+};
+const holding = (number: number) =>
+  [...stacks].find(([, stack]) => stack.layers.some((layer) => layer.number === number))?.[0];
+const pullRef = (number: number) => ({
+  number,
+  head: { ref: headBranch(number) },
+  base: {
+    ref: below[number] === undefined ? "main" : headBranch(below[number]!),
+    repo: { default_branch: "main" },
+  },
+});
+/** What a merge of a stack is answered with, by the pull request it is asked of. */
+const merges: Record<number, unknown> = {
+  112: { status: "pending", details: { uuid: "u 112" } },
+  122: { status: "failed", details: { message: "Required status check is expected." } },
+  124: { status: "enqueued", details: {} },
+  126: { status: "odd", details: {} },
+  128: { status: "pending", details: {} },
+};
+
+const native = (path: string, method: string, body: any): Reply | null => {
+  const repository = /^\/repos\/acme\/app/i.exec(path)?.[0];
+  if (repository === undefined) return null;
+  const rest = path.slice(repository.length);
+  const asked = /^\/stacks\?pull_request=(\d+)$/.exec(rest);
+  if (asked) {
+    const number = Number(asked[1]);
+    // A host that has no stacks.
+    if (number === 196) return { status: 404, body: { message: "Not Found" } };
+    const found = holding(number);
+    return { body: found === undefined ? [] : [stackBody(found)] };
+  }
+  const read = /^\/stacks\/(\d+)$/.exec(rest);
+  if (read) return { body: stackBody(Number(read[1])) };
+  if (rest === "/stacks" && method === "POST") {
+    const numbers: ReadonlyArray<number> = body.pull_requests;
+    const number = 800 + numbers[0]!;
+    stacks.set(number, { base: "main", layers: under(...numbers) });
+    return { status: 201, body: stackBody(number) };
+  }
+  const grown = /^\/stacks\/(\d+)\/add$/.exec(rest);
+  if (grown) {
+    const number = Number(grown[1]);
+    const stack = stacks.get(number)!;
+    stacks.set(number, { ...stack, layers: [...stack.layers, ...under(...body.pull_requests)] });
+    return { body: stackBody(number) };
+  }
+  const merge = /^\/pulls\/(\d+)\/merge-async(\/.+)?$/.exec(rest);
+  if (merge) {
+    const number = Number(merge[1]);
+    return merge[2] === undefined
+      ? { status: 202, body: merges[number] ?? { status: "merged", details: {} } }
+      : { body: { status: "merged", details: {} } };
+  }
+  const based = /^\/pulls\?state=open&head=[^&]*%2F(\d+)&per_page=1$/i.exec(rest);
+  if (based) return { body: [pullRef(Number(based[1]))] };
+  const own = /^\/pulls\/(\d+)$/.exec(rest);
+  const number = Number(own?.[1]);
+  if (own && method === "GET" && (number === 43 || below[number] !== undefined)) {
+    return { body: pullRef(number) };
+  }
+  return null;
+};
+
 export const answer = (request: Seen): Reply => {
   const { path, method, body } = request;
   const name = named(body);
   const variables = body?.variables ?? {};
   const number: number = variables.number ?? variables._0_number ?? 0;
   if (path === "/user") return { body: { id: 1, login: "octo" } };
-  const ran = actions(path, method);
+  const ran = actions(path, method) ?? native(path, method, body);
   if (ran !== null) return ran;
   if (path.includes("status=action_required") || path.includes("/actions/runs")) {
     return { body: { total_count: 0, workflow_runs: [] } };
@@ -368,6 +492,28 @@ export const answer = (request: Seen): Reply => {
   }
   if (request.accept?.endsWith(".diff")) return { body: diff };
   switch (name) {
+    case "PullRequestBaseMergeRules":
+      return graphql({
+        repository: {
+          mergeCommitAllowed: true,
+          squashMergeAllowed: true,
+          rebaseMergeAllowed: false,
+          ref: {
+            refUpdateRule: { requiresLinearHistory: variables.ref === "refs/heads/linear" },
+            rules: { nodes: [], pageInfo: page() },
+          },
+        },
+      });
+    case "EnablePullRequestAutoMerge":
+      // A stack that can merge now, told apart by the method asked for.
+      return variables.input?.includeStack === true && variables.input.mergeMethod === "SQUASH"
+        ? {
+            body: {
+              data: null,
+              errors: [{ type: "UNPROCESSABLE", message: "Pull request is already mergeable" }],
+            },
+          }
+        : graphql({ enablePullRequestAutoMerge: null });
     case "PullRequestCore":
       return number === 99
         ? graphql({ repository: repositoryOf(null) })

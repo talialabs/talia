@@ -9,8 +9,9 @@
 //   PARITY SERVE   start a server that listens on a port in a process group of
 //                  its own, as a dev server a tool left running
 //   PARITY TOOL    ask permission to run a command, then report the answer
-//   PARITY WRITE   write parity.txt in the working directory; with `PARITY
-//                  HOLD` as well, then wait to be interrupted
+//   PARITY WRITE   write parity.txt in the working directory, or in a folder
+//                  of it (`PARITY WRITE in <folder>`); with `PARITY HOLD` as
+//                  well, then wait to be interrupted
 //   PARITY PLAN    write a two-step to-do list
 //   PARITY LOG     run a command that prints a long log
 //   PARITY DELEGATE <task>  hand the task to a child thread with the server's
@@ -25,7 +26,8 @@
 //                  in this prompt or its transcript, and its config folder
 //   PARITY COMPACT  compact the conversation before it answers; with `PARITY
 //                  REFUSED` as well, try to and fail
-//   PARITY AGENT   have a subagent of its own look around first
+//   PARITY AGENT   have a subagent of its own look around first; with `PARITY
+//                  HOLD` as well, the subagent works until it is told to stop
 //   PARITY WORKFLOW  run a workflow of its own in the background, two agents,
 //                  which goes on after the turn until it is told to stop; with
 //                  `PARITY HOLD` the turn too goes on until then
@@ -137,14 +139,33 @@ if (args[0] === "auth") {
 
 const send = (frame) => process.stdout.write(`${JSON.stringify(frame)}\n`);
 
-// One-shot structured output, which upstream uses to write titles and names.
+/** A review guide of the change that the prompt names, in the checkout it runs in. */
+function guideStops(asked) {
+  const base = /at commit ([0-9a-f]{40,64})/.exec(asked)?.[1];
+  const diff = spawnSync("git", ["diff", "--name-only", `${base}...HEAD`], { encoding: "utf8" });
+  const [first, ...rest] = diff.stdout.split("\n").filter(Boolean);
+  return [{
+    title: "Parity: where to start",
+    summary: "Parity: before and after.",
+    attention: { kind: "tradeoff", note: "Parity: the call to make" },
+    excerpts: [{ path: first, side: "new", start: 1, end: 3, caption: "Parity: the lines that matter" }],
+    files: rest.map((path) => ({ path, note: "Parity: what changed here" })),
+    notes: [{ path: first, line: 1, title: "Parity note", body: "Parity: why it is so." }],
+    questions: ["Parity: why this way?"],
+  }];
+}
+
+// One-shot structured output, which upstream uses to write titles, names and
+// review guides.
 if (flag("--output-format") === "json" && flag("--json-schema")) {
   const schema = JSON.parse(flag("--json-schema"));
   const output = {};
   for (const [name, property] of Object.entries(schema.properties ?? {})) {
     output[name] = property.type === "array" ? [] : property.type === "boolean" ? false : `Parity ${name}`;
   }
-  for await (const chunk of process.stdin) void chunk;
+  let asked = "";
+  for await (const chunk of process.stdin) asked += chunk;
+  if (schema.properties?.stops) output.stops = guideStops(asked);
   send({ type: "result", subtype: "success", is_error: false, structured_output: output });
   process.exit(0);
 }
@@ -537,7 +558,7 @@ async function turn(prompt) {
     await text(reply);
     await finish(reply);
   } else if (word === "AGENT") {
-    await runAgent();
+    await runAgent(/PARITY HOLD\b/.test(said));
   } else if (word === "BACKGROUND") {
     await runBackground();
   } else if (word === "MONITOR") {
@@ -613,7 +634,8 @@ async function turn(prompt) {
     await finish(reply);
   } else if (word === "WRITE") {
     const id = nextId("toolu");
-    const input = { file_path: join(process.cwd(), "parity.txt"), content: "parity\n" };
+    const folder = /PARITY WRITE in ([\w-]+)/.exec(said)?.[1] ?? "";
+    const input = { file_path: join(process.cwd(), folder, "parity.txt"), content: "parity\n" };
     await say({ type: "tool_use", id, name: "Write", input }, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use");
     writeFileSync(input.file_path, input.content);
     toolResult(id, "File created successfully", false);
@@ -768,14 +790,39 @@ async function runElicit() {
   await answered(reply);
 }
 
+/** The subagent that works until it is stopped, and what stops it. */
+let heldAgent;
+// How long after the notice of a stopped agent the stop is answered.
+const STOP_ANSWERED_MS = 500;
+
 /** A subagent the CLI runs itself: its lines name the call that started it. */
-async function runAgent() {
+async function runAgent(holds) {
   const id = nextId("toolu");
   const task = nextId("task");
-  const input = { description: "Look around", prompt: "Look at the files", subagent_type: "Explore" };
+  const input = { description: "Look around", prompt: "Look at the files", subagent_type: "Explore", ...(holds ? { run_in_background: true } : {}) };
   await say({ type: "tool_use", id, name: "Agent", input }, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use");
   system("task_started", { task_id: task, tool_use_id: id, description: input.description, task_type: "local_agent", subagent_type: input.subagent_type, prompt: input.prompt });
   await beat();
+  if (holds) {
+    // A held agent is one in the background: its launch is acknowledged at once, and
+    // only the notice of its end settles it.
+    const ack = "Async agent launched successfully.";
+    const launched = { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: [{ type: "text", text: ack }] }] };
+    remember("user", launched);
+    const held = new Promise((stop) => {
+      heldAgent = { task, stop };
+    });
+    envelope({ type: "user", message: launched, parent_tool_use_id: null, tool_use_result: { isAsync: true, status: "async_launched", agentId: task, description: input.description, prompt: input.prompt } });
+    await held;
+    heldAgent = undefined;
+    system("task_notification", { task_id: task, tool_use_id: id, status: "stopped", output_file: "", summary: input.description });
+    // Not before the server has done with the stop, which it does after the answer.
+    await delay(2 * STOP_ANSWERED_MS);
+    const reply = "The agent was stopped.";
+    await text(reply);
+    await finish(reply);
+    return;
+  }
   const found = "There is one file, a README.";
   const message = { model, id: nextId("msg"), type: "message", role: "assistant", content: [{ type: "text", text: found }], stop_reason: "end_turn", stop_sequence: null, usage };
   envelope({ type: "assistant", message, parent_tool_use_id: id });
@@ -956,10 +1003,18 @@ async function control(frame) {
   const users = Object.entries(given ?? {}).filter(([name]) => name !== "t3-code");
   if (given) userConfigs = Object.fromEntries(users);
   log({ control: subtype, ...(users.length > 0 ? { servers: userConfigs } : {}) });
-  const answer = refusal ? { subtype: "error", error: refusal } : { subtype: "success", response };
-  send({ type: "control_response", response: { ...answer, request_id: frame.request_id } });
+  const outcome = refusal ? { subtype: "error", error: refusal } : { subtype: "success", response };
+  const answer = () => send({ type: "control_response", response: { ...outcome, request_id: frame.request_id } });
+  // The answer to the stop of a held agent comes after the notice of its end, so
+  // that a server has stored what the notice says before it goes on.
+  const stopsAgent = subtype === "stop_task" && heldAgent?.task === frame.request.task_id;
+  if (!stopsAgent) answer();
   if (subtype === "stop_task" && workflow?.task === frame.request.task_id) {
     turns = turns.then(stopWorkflow).catch((error) => log({ error: String(error?.stack ?? error) }));
+  }
+  if (stopsAgent) {
+    heldAgent.stop();
+    delay(STOP_ANSWERED_MS).then(answer);
   }
   if (subtype === "interrupt" && held) {
     held = false;

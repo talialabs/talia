@@ -8,11 +8,22 @@
 // `AdapterError` is the size it is; every method of the interface returns it.
 #![allow(clippy::result_large_err)]
 
+/// A constant pattern, compiled once.
+macro_rules! regex {
+    ($name:ident, $pattern:expr) => {
+        static $name: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+            regex::Regex::new($pattern).expect("the pattern is a constant")
+        });
+    };
+}
+
 mod adapter;
 pub mod approvals;
 mod apps;
 pub mod catalog;
 mod chrome;
+pub mod compaction;
+pub mod compatibility;
 pub mod elicitation;
 mod exit;
 mod feature;
@@ -26,6 +37,7 @@ pub mod models;
 pub mod online;
 pub mod policy;
 pub mod prompt;
+pub mod provider_catalog;
 pub mod query_options;
 mod session;
 pub mod settings;

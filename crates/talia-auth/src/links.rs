@@ -1,7 +1,7 @@
-//! Sessions and codes of linked environments: another server signs in here
-//! once and calls `/mcp` and `/api/links/` from then on. `talia-peers` holds
-//! the sign-in itself (OAuth); what is a rule of access is here. `/mcp` also
-//! takes the session of a client that is no link, such as `t3 thread`'s.
+//! Sessions and codes of MCP clients: a linked environment signs in here once
+//! and calls `/mcp` and `/api/links/` from then on; an agent from outside (or
+//! `t3 thread`) calls `/mcp` alone. `talia-peers` holds the sign-in itself
+//! (OAuth); what is a rule of access is here.
 //! Upstream: `EnvironmentAuth.ts` 1475-1514, 1708-1830.
 
 use std::sync::Arc;
@@ -19,7 +19,7 @@ use talia_store::WriteTx;
 
 use crate::core::{AGENT_SUBJECT, APPROVAL_SUBJECT, Code, Core, PAIRING_SUBJECT, later, live};
 use crate::error::{AuthError, Result};
-use crate::rows::{self, DeviceType};
+use crate::rows::{self, Client, DeviceType};
 use crate::scopes;
 use crate::service::Service;
 use crate::{answer, request};
@@ -91,7 +91,14 @@ pub struct LinkCode {
     pub expires_at: DateTimeUtc,
 }
 
-/// The accepting side of links. `talia-auth` provides it.
+/// A person's session that may approve a sign-in: it manages access, and it
+/// may hand out only what it holds (`approvingSession`).
+pub struct Approver {
+    pub session_id: String,
+    pub scopes: Vec<Scope>,
+}
+
+/// The accepting side of links and agents. `talia-auth` provides it.
 #[async_trait]
 pub trait LinkSessions: Send + Sync {
     /// The linked environment a request comes from, by its bearer token alone:
@@ -130,7 +137,32 @@ pub trait LinkSessions: Send + Sync {
         revocations: u64,
     ) -> Result<LinkSession, LinkRefused>;
 
-    /// Ends the session of a link's token. A token that is none ends nothing.
+    /// The session a request from a browser carries, if it may approve.
+    async fn approver(&self, _parts: &Parts) -> Option<Approver> {
+        None
+    }
+
+    /// Spends a code for an agent's sign-in: an `AUTO-…` one made for exactly
+    /// this access, or a plain one whose scopes cover it
+    /// (`consumeMcpApprovalCode`).
+    async fn spend_approval_code(&self, _code: &str, _access: Access) -> Result<(), CodeRefused> {
+        Err(CodeRefused::Unknown)
+    }
+
+    /// Makes the session of an agent that is no link: it gets into `/mcp` and
+    /// nowhere else, and ends thirty days from now whether it is used or not.
+    async fn issue_agent(
+        &self,
+        _parts: &Parts,
+        _label: &str,
+        _access: Access,
+        _revocations: u64,
+    ) -> Result<LinkSession, LinkRefused> {
+        Err(LinkRefused::Credential)
+    }
+
+    /// Ends the session of an agent's or a link's token (`revokeMcpClientToken`).
+    /// A token that is none ends nothing.
     async fn revoke(&self, token: &str) -> Result<(), LinkRefused>;
 
     /// A code another environment can link with, made for `caller`.
@@ -242,7 +274,7 @@ impl Core {
         Ok(expires_at)
     }
 
-    /// Ends the session of `token`, if it is one of a link.
+    /// Ends the session of `token`, if it is one of an MCP client.
     fn unlink(self: &Arc<Self>, tx: &mut WriteTx<'_>, token: &str) -> Result<()> {
         let ended = |claims| self.check_claims(tx, &claims);
         let session = match self.signer.session(token).and_then(ended) {
@@ -252,6 +284,15 @@ impl Core {
         };
         if session.subject == AGENT_SUBJECT && session.method == Method::BearerAccessToken {
             self.end_session(tx, &session.id)?;
+        }
+        Ok(())
+    }
+
+    /// Refuses a sign-in approved before the last "revoke all others". Ask
+    /// inside the transaction that makes the session.
+    fn unless_revoked_since(&self, revocations: u64) -> Result<()> {
+        if self.revocations.load(Ordering::SeqCst) != revocations {
+            return Err(AuthError::Invalid("all other sessions were revoked"));
         }
         Ok(())
     }
@@ -278,7 +319,39 @@ fn refused(error: AuthError) -> LinkRefused {
     LinkRefused::Internal
 }
 
+/// The client of an MCP session, as the list of clients shows it.
+fn bot(parts: &Parts, label: &str) -> Client {
+    let mut client = request::client(parts);
+    client.label = Some(label.to_owned());
+    client.device_type = DeviceType::Bot;
+    client
+}
+
 impl Service {
+    /// Spends a code with every scope of `access` that is a plain one, or was
+    /// made for `subject`.
+    async fn spend(&self, code: &str, access: Access, subject: String) -> Result<(), CodeRefused> {
+        let code = talia_prims::js::trim(code).to_owned();
+        let spent = match self.auth() {
+            Ok(auth) => {
+                auth.write(move |core, tx| {
+                    core.consume_all(tx, &code, &scopes_of(access), &subject)
+                })
+                .await
+            }
+            Err(error) => Err(error),
+        };
+        match spent {
+            Ok(_) => Ok(()),
+            Err(AuthError::ScopeNotGranted) => Err(CodeRefused::InsufficientScope),
+            Err(error) if error.is_credential() => Err(CodeRefused::Unknown),
+            Err(error) => {
+                tracing::error!(%error, "could not check a sign-in's pairing code");
+                Err(CodeRefused::Internal)
+            }
+        }
+    }
+
     async fn link_write<T: Send + 'static>(
         &self,
         work: impl FnOnce(&Arc<Core>, &mut WriteTx<'_>) -> Result<T> + Send + 'static,
@@ -335,29 +408,46 @@ impl LinkSessions for Service {
     }
 
     async fn spend_code(&self, code: &str, access: Access) -> Result<(), CodeRefused> {
-        let code = talia_prims::js::trim(code).to_owned();
-        if crate::core::is_approval_code(&code) {
+        if crate::core::is_approval_code(code) {
             return Err(CodeRefused::ApprovalCode);
         }
-        let spent = match self.auth() {
-            Ok(auth) => {
-                auth.write(move |core, tx| {
-                    let subject = code_subject(access);
-                    core.consume_all(tx, &code, &scopes_of(access), &subject)
-                })
-                .await
-            }
-            Err(error) => Err(error),
-        };
-        match spent {
-            Ok(_) => Ok(()),
-            Err(AuthError::ScopeNotGranted) => Err(CodeRefused::InsufficientScope),
-            Err(error) if error.is_credential() => Err(CodeRefused::Unknown),
-            Err(error) => {
-                tracing::error!(%error, "could not check a link's pairing code");
-                Err(CodeRefused::Internal)
-            }
-        }
+        self.spend(code, access, code_subject(access)).await
+    }
+
+    async fn approver(&self, parts: &Parts) -> Option<Approver> {
+        let session = self.check(parts).await.ok()?;
+        let holds = |scope| session.scopes.contains(&scope);
+        let may = holds(Scope::AccessWrite) && holds(Scope::OrchestrationRead);
+        may.then_some(Approver {
+            session_id: session.id,
+            scopes: session.scopes,
+        })
+    }
+
+    async fn spend_approval_code(&self, code: &str, access: Access) -> Result<(), CodeRefused> {
+        let subject = format!("{APPROVAL_SUBJECT}{}", access.as_str());
+        self.spend(code, access, subject).await
+    }
+
+    async fn issue_agent(
+        &self,
+        parts: &Parts,
+        label: &str,
+        access: Access,
+        revocations: u64,
+    ) -> Result<LinkSession, LinkRefused> {
+        let client = bot(parts, label);
+        let (_, issued) = self
+            .link_write(move |core, tx| {
+                core.unless_revoked_since(revocations)?;
+                let scopes = scopes_of(access);
+                core.issue_bearer(tx, AGENT_SUBJECT, scopes, client, ceiling(access), None)
+            })
+            .await?;
+        Ok(LinkSession {
+            token: issued.token,
+            expires_at: issued.expires_at,
+        })
     }
 
     async fn issue(
@@ -367,14 +457,10 @@ impl LinkSessions for Service {
         access: Access,
         revocations: u64,
     ) -> Result<LinkSession, LinkRefused> {
-        let mut client = request::client(parts);
-        client.label = Some(label.to_owned());
-        client.device_type = DeviceType::Bot;
+        let client = bot(parts, label);
         let issued = self
             .link_write(move |core, tx| {
-                if core.revocations.load(Ordering::SeqCst) != revocations {
-                    return Err(AuthError::Invalid("all other sessions were revoked"));
-                }
+                core.unless_revoked_since(revocations)?;
                 core.issue_link(tx, scopes_of(access), client, ceiling(access))
             })
             .await?;
@@ -450,26 +536,32 @@ impl From<Code> for LinkCode {
     }
 }
 
-/// The body of a new link code (`AuthPairingCredentialResult`).
+/// The body of a new code with a level (`AuthPairingCredentialResult`).
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-struct LinkCodeAnswer {
+struct LevelCodeAnswer {
     id: String,
     credential: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     label: Option<String>,
     expires_at: DateTimeUtc,
-    purpose: &'static str,
+    /// `peer-link`, or none for a code that approves an agent's sign-in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    purpose: Option<&'static str>,
     access: Access,
 }
 
-pub(crate) fn code_answer(code: Code, access: Access) -> axum::response::Response {
-    answer::ok(&LinkCodeAnswer {
+pub(crate) fn code_answer(
+    code: Code,
+    access: Access,
+    purpose: Option<&'static str>,
+) -> axum::response::Response {
+    answer::ok(&LevelCodeAnswer {
         id: code.link.id,
         credential: code.credential,
         label: code.link.label,
         expires_at: code.link.expires_at,
-        purpose: "peer-link",
+        purpose,
         access,
     })
 }

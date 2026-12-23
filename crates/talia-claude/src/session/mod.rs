@@ -7,6 +7,7 @@
 
 mod apps;
 mod change;
+mod compaction;
 mod fork;
 mod history;
 mod offered;
@@ -37,6 +38,7 @@ use tokio::sync::{Notify, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::adapter::{Adapter, DRIVER, capabilities, protocol};
+use crate::catalog::Catalog;
 use crate::catalog::Selection;
 use crate::exit::{Exit, is_conversation_not_found};
 use crate::lookup::Files;
@@ -80,10 +82,14 @@ struct Live {
     opened_mode: String,
     initialized: bool,
     stopping: bool,
+    /// The messages of the conversation it emitted.
+    emitted: HashSet<String>,
     /// How many turns it said the result of.
     results: watch::Sender<u64>,
     /// Cancelled when it is gone and its lines are handled.
     closed: CancellationToken,
+    /// What a compaction in the background needs of it.
+    copies: compaction::Source,
 }
 
 struct State {
@@ -95,8 +101,6 @@ struct State {
     last_exit: Option<(ProcessId, Exit)>,
     /// Native threads whose transcript exists, so that a new CLI resumes them.
     opened: HashSet<String>,
-    /// Native threads Claude Code said it does not have.
-    missing: HashSet<String>,
     availability: Option<(Option<String>, Availability)>,
     /// Who waits for a person, in the order in which they asked.
     requests: IndexMap<RuntimeRequestId, (permissions::Card, permissions::Pending)>,
@@ -107,6 +111,9 @@ struct State {
     moving: HashSet<String>,
     /// What running commands print, by the node of the call.
     tails: HashMap<NodeId, Arc<tails::Running>>,
+    /// The models the latest turn began with (`currentTurn.modelCatalog`),
+    /// which a steer of it goes by although the manifest changed since.
+    turn_models: Option<(ProviderTurnId, Arc<Catalog>)>,
 }
 
 struct Shared {
@@ -121,6 +128,8 @@ struct Shared {
     turns: tokio::sync::Mutex<()>,
     /// The timer has to look again.
     changed: Arc<Notify>,
+    /// Told each time the state changed, for who waits for something in it.
+    moved: watch::Sender<()>,
     ended: CancellationToken,
 }
 
@@ -159,6 +168,7 @@ pub(crate) fn open(
         models: Arc::clone(&offered) as _,
         lookup: Arc::clone(&files) as _,
         random: Arc::clone(&adapter.host.random),
+        memory: adapter.memory.clone(),
     });
     let (out, mut waiting) = mpsc::unbounded_channel();
     // Upstream's queue has no limit; the forwarder gives the consumer its
@@ -183,15 +193,16 @@ pub(crate) fn open(
             live: None,
             last_exit: None,
             opened: HashSet::new(),
-            missing: HashSet::new(),
             availability: None,
             requests: IndexMap::new(),
             allowed_servers: HashSet::new(),
             moving: HashSet::new(),
             tails: HashMap::new(),
+            turn_models: None,
         }),
         turns: tokio::sync::Mutex::new(()),
         changed: Arc::new(Notify::new()),
+        moved: watch::Sender::new(()),
         ended: CancellationToken::new(),
         adapter,
     });
@@ -274,11 +285,17 @@ impl Shared {
         self: &Arc<Self>,
         change: impl FnOnce(&mut State, Timestamp) -> Result<(Step, T), E>,
     ) -> Result<T, E> {
+        let wanted = self.compacts_in_background();
+        let mut reads = Vec::new();
         let (actions, value) = {
             let mut state = self.lock();
             let now = self.adapter.host.env.now();
             let (step, value) = change(&mut state, now)?;
             for event in step.events {
+                let process = state.live.as_ref().map(|live| live.process);
+                if let Some(read) = state.note_usage(&event, wanted, &self.adapter) {
+                    reads.extend(process.map(|process| (process, read)));
+                }
                 if let AdapterEvent::TurnTerminal { turn, .. } = &event {
                     self.adapter.turn_ended(turn);
                 }
@@ -290,6 +307,10 @@ impl Shared {
             (step.actions, value)
         };
         self.changed.notify_one();
+        self.moved.send_replace(());
+        for (process, read) in reads {
+            self.read_threshold(process, read);
+        }
         for action in actions {
             self.act(action);
         }
@@ -364,7 +385,12 @@ impl Shared {
                 });
             }
             Action::SteerWaits { process } => self.move_calls_for_steer(process),
-            Action::TurnSettled { process, .. } => {
+            Action::TurnSettled {
+                process,
+                turn,
+                completed,
+            } => {
+                self.with_live(process, |live| live.copies.settled(&turn, completed));
                 let waits = self.lock().live.as_ref().is_some_and(|live| {
                     live.process == process && live.pending_selection.is_some()
                 });
@@ -564,7 +590,9 @@ impl Shared {
             if let Some(live) = state.live.take_if(|live| live.process == process)
                 && matches!(exit, Some(Exit::ConversationNotFound))
             {
-                state.missing.insert(live.native);
+                let missing = &self.adapter.missing;
+                let mut missing = missing.lock().unwrap_or_else(PoisonError::into_inner);
+                missing.insert(live.native);
             }
             let failure = exit.as_ref().map(Exit::failure);
             if let Some(exit) = exit {
@@ -589,6 +617,7 @@ impl Shared {
                 live.observe(message);
                 live.prompt_suggestions
             });
+            state.note_compaction(message, &self.adapter);
             match suggested {
                 Some(suggested) if asked && wanted => {
                     state
@@ -604,6 +633,13 @@ impl Shared {
 impl Live {
     fn observe(&mut self, message: &Message) {
         let text = |key: &str| message.raw.get(key).and_then(Value::as_str);
+        let own = message.raw.get("parent_tool_use_id") == Some(&Value::Null);
+        if own
+            && matches!(text("type"), Some("assistant" | "user"))
+            && let Some(uuid) = text("uuid")
+        {
+            self.emitted.insert(uuid.to_owned());
+        }
         let subtype = text("subtype");
         if text("type") != Some("system") || !matches!(subtype, Some("init" | "status")) {
             return;

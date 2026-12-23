@@ -9,6 +9,7 @@ use talia_contracts::{
     ThreadTokenUsageSnapshot as ContextUsage,
 };
 use talia_model::*;
+use talia_provider::SessionRuntime;
 
 /// `isDeliveredProviderTurn`
 pub(crate) fn is_delivered(turn: &ProviderTurn) -> bool {
@@ -424,6 +425,7 @@ pub(crate) fn known_usage(
     run: &Run,
     stored: &ProviderThread,
     loaded: &ProviderThread,
+    session: Option<&dyn SessionRuntime>,
 ) -> KnownUsage {
     let measured = measured_usage(records, stored);
     let previous_selection = match &measured {
@@ -440,6 +442,15 @@ pub(crate) fn known_usage(
     };
     let same_selection =
         previous_selection.is_none_or(|previous| selections_equal(previous, &run.model_selection));
+    // The window holds under the new selection, or the adapter knows the new one.
+    let reuses = same_selection
+        || previous_selection.is_some_and(|previous| {
+            session.is_some_and(|session| {
+                session.can_reuse_context_usage(previous, &run.model_selection)
+            })
+        });
+    let model_window =
+        session.and_then(|session| session.model_context_window(&run.model_selection));
     let of_thread = |thread: &ProviderThread| (*thread.context_usage).clone();
     let thread_usage = of_thread(loaded).or_else(|| of_thread(stored));
     let previous = match measured {
@@ -455,21 +466,26 @@ pub(crate) fn known_usage(
     };
     let both_native = loaded.native_thread_ref.is_some() == stored.native_thread_ref.is_some();
     let same_native = native_id(loaded) == native_id(stored) && both_native;
-    let window = previous
+    let reported = previous
         .as_ref()
         .and_then(|usage| usage.max_tokens.flatten());
     let usage = previous.filter(|_| same_native).map(|previous| {
         if same_selection {
             return previous;
         }
-        // The window of the model that ran before; the compaction threshold and
-        // the rest belong to that model.
+        // The count carries over; the compaction threshold and the rest belong
+        // to the model that ran before.
+        let reported = reported.filter(|max| *max > 0);
+        let window = match reuses {
+            true => reported,
+            false => model_window.or(reported),
+        };
         let mut usage = tokens(previous.used_tokens);
-        usage.max_tokens = previous.max_tokens.filter(Option::is_some);
+        usage.max_tokens = window.map(Some);
         usage
     });
     KnownUsage {
-        window: window.filter(|_| usage.is_some() || same_selection),
+        window: model_window.or_else(|| reported.filter(|_| usage.is_some() || reuses)),
         usage,
         same_native,
     }

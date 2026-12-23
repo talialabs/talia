@@ -24,6 +24,7 @@ regex.workspace = true
 rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+talia-acp-bridge = { path = "../talia-acp-bridge" }
 talia-claude = { path = "../talia-claude" }
 talia-claude-cli = { path = "../talia-claude-cli" }
 talia-contracts = { path = "../talia-contracts" }
@@ -33,6 +34,7 @@ talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
 talia-rules = { path = "../talia-rules" }
+talia-timeline = { path = "../talia-timeline" }
 thiserror.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true

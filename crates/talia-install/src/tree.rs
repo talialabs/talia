@@ -212,7 +212,10 @@ pub fn remove(directory: &Path, uuids: &dyn UuidSource) -> io::Result<()> {
     let Some(parent) = directory.parent() else {
         return Err(io::Error::other("there is nothing above this folder"));
     };
-    let aside = parent.join(format!(".remove-{}", uuids.v4()));
+    // It says whose it was, should a crash leave it.
+    let name = directory.file_name().and_then(|name| name.to_str());
+    let name = name.unwrap_or_default();
+    let aside = parent.join(format!(".remove-{name}-{}", uuids.v4()));
     match fs::rename(directory, &aside) {
         Ok(()) => {}
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
@@ -266,6 +269,47 @@ pub fn prune(lock: &Lock, managed: &Path, runtimes: &Runtimes, uuids: &dyn UuidS
             tracing::warn!(%error, "could not remove an old Antigravity release");
         }
     }
+}
+
+/// Every entry of `managed` whose name `is_old` says is one of a release that
+/// is no longer wanted. A link is removed, not what it leads to; a `managed`
+/// that is itself a link is left alone.
+pub fn remove_entries(
+    managed: &Path,
+    is_old: impl Fn(&str, &Path) -> bool,
+    uuids: &dyn UuidSource,
+) {
+    if is_symlink(managed) {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(managed) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        let path = managed.join(name);
+        if is_old(name, &path)
+            && let Err(error) = remove(&path, uuids)
+        {
+            tracing::warn!(%error, "could not remove an old release");
+        }
+    }
+}
+
+/// Whether `path` itself was last changed more than `age` before `now_ms`.
+#[must_use]
+pub fn is_older(path: &Path, now_ms: i64, age: Duration) -> bool {
+    let changed = path.symlink_metadata().and_then(|info| info.modified());
+    let changed = changed
+        .ok()
+        .and_then(|it| it.duration_since(UNIX_EPOCH).ok());
+    changed.is_some_and(|changed| {
+        let changed = i64::try_from(changed.as_millis()).unwrap_or(i64::MAX);
+        now_ms.saturating_sub(changed) >= i64::try_from(age.as_millis()).unwrap_or(i64::MAX)
+    })
 }
 
 /// A folder of the installer's own, removed when this is dropped.

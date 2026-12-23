@@ -25,7 +25,10 @@ use talia_app::RpcError;
 pub(crate) use create::{Created, Creation, left_out_detail, link_folder};
 pub(crate) use layout::{Asker, Commands};
 pub(crate) use plan::{Chosen, Plan, require_some_repository};
-pub(crate) use remove::{ELSEWHERE, lies_in, remove_links};
+pub(crate) use remove::{
+    ELSEWHERE, ONLY_HERE, Removal, Who, checkouts, holds_only, is_gone, is_only_links, lies_in,
+    remove_links, unregister_gone,
+};
 pub use repositories::{discover_folders, merge_project_folders, project_folders};
 
 /// Upstream's `TaskFolder`.

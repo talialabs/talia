@@ -4,7 +4,13 @@
 //! gives the row made up here, so that the message field, its pictures, its draft and its lists
 //! work for it as for every other thread.
 
-use rune::Tx;
+pub mod delete;
+pub mod menu;
+mod setup;
+
+use std::collections::HashSet;
+
+use rune::{PointerPress, Tx};
 use serde_json::{Value, json};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Picture;
@@ -27,13 +33,33 @@ pub struct State {
     pub menu: Option<Menu>,
     visits: Visits,
     /// The window is not the one the user is at.
-    away: bool,
+    pub(super) away: bool,
+    setup: Option<setup::Watch>,
+    row_menu: Option<(String, PointerPress)>,
+    rename: Option<menu::Rename>,
+    /// What a deletion is asking.
+    asking: Option<delete::Asking>,
+    /// The threads whose deletion is under way.
+    deleting: HashSet<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Menu {
     Mode,
     Base,
+}
+
+impl State {
+    /// The new threads of a screen this one takes the place of. A launch that was not answered is
+    /// sent again.
+    pub(super) fn take_over(&mut self, old: Self) {
+        self.drafts = old.drafts;
+        for draft in &mut self.drafts {
+            if let Some(launching) = &mut draft.launching {
+                launching.asked = false;
+            }
+        }
+    }
 }
 
 /// A thread that is being written.
@@ -50,6 +76,10 @@ pub struct Draft {
     pub stage: Stage,
     /// The launch that the server has not answered.
     launching: Option<Launching>,
+    /// The launch that waits for the server to have its pictures.
+    storing: Option<(Launch, Vec<Picture>)>,
+    /// A new worktree is made for it, which the server tells about as it goes.
+    prepares: bool,
 }
 
 struct Launching {
@@ -123,6 +153,11 @@ impl State {
         self.drafts.iter_mut().find(|draft| draft.row.id == id)
     }
 
+    fn prepares(&self, id: &str) -> bool {
+        self.find(id)
+            .is_some_and(|draft| draft.prepares && draft.stage != Stage::Writing)
+    }
+
     /// The row of a thread the list does not have.
     pub(super) fn row(&self, id: &str) -> Option<&ThreadRow> {
         self.find(id).map(|draft| &draft.row)
@@ -130,15 +165,21 @@ impl State {
 }
 
 impl Main {
+    #[must_use]
+    pub fn viewing(&self) -> bool {
+        !self.threads.away
+    }
+
     /// Whether the window has the user's eyes: nothing counts as seen while it has not.
     pub fn set_viewing(&mut self, viewing: bool) {
         self.threads.away = !viewing;
+        self.sync_devices();
     }
 
     /// Tells the server that the open thread has been seen. Returns when to be asked again.
     pub fn visit(&mut self, now: Millis) -> Option<Millis> {
         let connected = matches!(self.view.connection, Connection::Connected { .. });
-        if self.threads.away || !connected {
+        if self.threads.away || !connected || self.page().is_some() {
             return None;
         }
         let row = self.thread_id().and_then(|id| self.view.shell.thread(id));
@@ -188,18 +229,27 @@ impl Main {
             .retain(|draft| draft.stage != Stage::Started || shell.thread(&draft.row.id).is_none());
     }
 
+    /// What was being written for a project that is gone.
+    pub(super) fn drop_drafts_of(&mut self, project: &str) {
+        { &mut self.threads.drafts }.retain(|draft| draft.row.project_id != project);
+    }
+
     /// A new thread in the project of the open one, else of the newest, else the first there is.
     pub fn new_thread(&mut self) {
         let shell = &self.view.shell;
-        let project = { self.thread_row().map(|row| row.project_id.clone()) }
+        // A filter on one project starts the thread there (`resolveScopedNewThreadProjectRef`).
+        let only = match self.scoped_projects()[..] {
+            [one] => Some(one.id.clone()),
+            _ => None,
+        };
+        let project = only
+            .or_else(|| self.thread_row().map(|row| row.project_id.clone()))
             .or_else(|| shell.threads.first().map(|row| row.project_id.clone()))
             .filter(|id| shell.projects.iter().any(|project| project.id == *id))
             .or_else(|| shell.projects.first().map(|project| project.id.clone()));
         match project {
             Some(project) => self.new_thread_in(&project),
-            None => {
-                self.notice = Some("Add a project first, in the web app.".into());
-            }
+            None => self.open_add_project(),
         }
     }
 
@@ -223,6 +273,8 @@ impl Main {
                 refs: None,
                 stage: Stage::Writing,
                 launching: None,
+                storing: None,
+                prepares: false,
             };
             draft.aim(
                 &project,
@@ -369,7 +421,7 @@ impl Main {
             thread: id.clone(),
             message: self.new_id("message"),
             project,
-            text: self.draft.text.trim().to_owned(),
+            text: self.draft_words().trim().to_owned(),
             model,
             access: access.to_owned(),
             workspace,
@@ -382,7 +434,9 @@ impl Main {
         };
         if let Some(draft) = self.threads.find_mut(&id) {
             draft.stage = Stage::Sending(launch.text.clone());
+            draft.prepares = matches!(launch.workspace, Workspace::Worktree { .. });
         }
+        self.watch_setup();
         // Another `TextEdit` would lose the keyboard's focus.
         self.draft.replace_text("");
         self.notice = None;
@@ -391,6 +445,10 @@ impl Main {
         if pictures.is_empty() {
             self.send_launch(launch, pictures, json!([]));
             return;
+        }
+        // Kept in the draft too: the answer's handler does not outlive this screen.
+        if let Some(draft) = self.threads.find_mut(&id) {
+            draft.storing = Some((launch.clone(), pictures.clone()));
         }
         let payload = start::persist(&launch.thread, &launch.message, &pictures);
         let call = Call::change("assets.persistChatAttachments", payload);
@@ -405,6 +463,7 @@ impl Main {
         let payload = launch.payload(&self.new_id("command"), &title, attachments);
         let id = launch.thread.clone();
         if let Some(draft) = self.threads.find_mut(&id) {
+            draft.storing = None;
             draft.launching = Some(Launching {
                 launch,
                 pictures,
@@ -476,10 +535,35 @@ impl Main {
         }
     }
 
+    /// Nothing goes by itself to an address the user has not sent it to: a launch that was not
+    /// answered goes back into its field.
+    pub(super) fn hold_launches(&mut self) {
+        let waiting: Vec<Launching> = { self.threads.drafts.iter_mut() }
+            .filter_map(|draft| draft.launching.take())
+            .collect();
+        for one in waiting {
+            let reason = "The server has another address now.";
+            self.launch_failed(&one.launch, one.pictures, reason);
+        }
+    }
+
+    /// A new thread whose pictures were still on the way goes back into its field: what was to
+    /// send it is gone with the screen.
+    pub(super) fn return_unstored(&mut self) {
+        let waiting: Vec<(Launch, Vec<Picture>)> = { self.threads.drafts.iter_mut() }
+            .filter_map(|draft| draft.storing.take())
+            .collect();
+        for (launch, pictures) in waiting {
+            let reason = "Its pictures were still on the way.";
+            self.launch_failed(&launch, pictures, reason);
+        }
+    }
+
     /// Nothing was started: the message is the field's again.
     fn launch_failed(&mut self, launch: &Launch, pictures: Vec<Picture>, reason: &str) {
         if let Some(draft) = self.threads.find_mut(&launch.thread) {
             draft.stage = Stage::Writing;
+            draft.storing = None;
         }
         self.field.give_back(&launch.thread, pictures);
         self.give_files_back(&launch.thread, launch.files.clone());

@@ -1,0 +1,1154 @@
+{
+  "format": 1,
+  "upstreamCommit": "e6cb4d2b65827c6501f672e31905e6acb7667c6a",
+  "environmentId": "environment-talia-mcp",
+  "client": "client-full-access",
+  "settings": {
+    "defaultModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-x"
+    },
+    "fallbackModelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+    },
+    "providerInstances": {
+      "claude_work": {
+        "driver": "claudeAgent"
+      }
+    },
+    "providerModelPreferences": {
+      "claude_work": {
+        "hiddenModels": [
+          "claude-x"
+        ],
+        "modelOrder": []
+      }
+    },
+    "projectSettingsOverrides": {
+      "project:two": {
+        "defaultModelSelection": {
+          "instanceId": "claude_work",
+          "model": "claude-x"
+        }
+      },
+      "project:scratch": {
+        "defaultModelSelection": {
+          "instanceId": "claude_work",
+          "model": "claude-x"
+        },
+        "providerInstances": {
+          "claude_work": {
+            "enabled": false
+          }
+        }
+      }
+    }
+  },
+  "providers": [
+    {
+      "instanceId": "claudeAgent",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "version": null,
+      "status": "ready",
+      "auth": {
+        "status": "authenticated"
+      },
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "models": [
+        {
+          "slug": "claude-x",
+          "name": "claude-x",
+          "isCustom": false,
+          "capabilities": null
+        }
+      ],
+      "slashCommands": [],
+      "skills": [],
+      "usageLimits": {
+        "checkedAt": "2026-01-01T00:00:00.000Z",
+        "windows": [
+          {
+            "id": "five_hour",
+            "kind": "session",
+            "label": "5h",
+            "usedPercent": 100,
+            "resetsAt": "2099-01-01T00:00:00.000Z"
+          }
+        ]
+      }
+    },
+    {
+      "instanceId": "claude_work",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "version": null,
+      "status": "ready",
+      "auth": {
+        "status": "authenticated"
+      },
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "models": [
+        {
+          "slug": "claude-x",
+          "name": "claude-x",
+          "isCustom": false,
+          "capabilities": null
+        }
+      ],
+      "slashCommands": [],
+      "skills": [],
+      "usageLimits": {
+        "checkedAt": "2026-01-01T00:00:00.000Z",
+        "windows": [
+          {
+            "id": "five_hour",
+            "kind": "session",
+            "label": "5h",
+            "usedPercent": 20,
+            "resetsAt": "2099-01-01T00:00:00.000Z"
+          }
+        ]
+      }
+    },
+    {
+      "instanceId": "codex",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "version": null,
+      "status": "ready",
+      "auth": {
+        "status": "authenticated"
+      },
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "models": [
+        {
+          "slug": "gpt-5.4",
+          "name": "gpt-5.4",
+          "isCustom": false,
+          "capabilities": null
+        }
+      ],
+      "slashCommands": [],
+      "skills": [],
+      "usageLimits": {
+        "checkedAt": "2026-01-01T00:00:00.000Z",
+        "windows": [
+          {
+            "id": "five_hour",
+            "kind": "session",
+            "label": "5h",
+            "usedPercent": 100,
+            "resetsAt": "2099-01-01T00:00:00.000Z"
+          }
+        ]
+      }
+    }
+  ],
+  "seed": [
+    {
+      "id": "seed:1",
+      "threadId": "t-running",
+      "occurredAt": "2026-01-01T00:50:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-running",
+        "projectId": "project:one",
+        "title": "Thread t-running",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-running"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:50:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:2",
+      "threadId": "t-running",
+      "occurredAt": "2026-01-01T00:50:00.000Z",
+      "type": "run.created",
+      "payload": {
+        "id": "run:t-running:1",
+        "threadId": "t-running",
+        "ordinal": 1,
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "providerThreadId": null,
+        "userMessageId": "message:t-running:1",
+        "rootNodeId": "node:t-running:1",
+        "activeAttemptId": "attempt:t-running:1",
+        "status": "running",
+        "requestedAt": "2026-01-01T00:50:00.000Z",
+        "startedAt": "2026-01-01T00:50:00.000Z",
+        "completedAt": null,
+        "checkpointId": null,
+        "contextHandoffId": null
+      }
+    },
+    {
+      "id": "seed:3",
+      "threadId": "t-running",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "turn-item.updated",
+      "payload": {
+        "id": "item:t-running:1",
+        "threadId": "t-running",
+        "runId": "run:t-running:1",
+        "nodeId": "node:t-running:1",
+        "providerThreadId": null,
+        "providerTurnId": null,
+        "nativeItemRef": null,
+        "parentItemId": null,
+        "ordinal": 1,
+        "status": "completed",
+        "title": null,
+        "startedAt": "2026-01-01T00:01:00.000Z",
+        "completedAt": "2026-01-01T00:01:00.000Z",
+        "updatedAt": "2026-01-01T00:01:00.000Z",
+        "createdBy": "user",
+        "creationSource": "web",
+        "type": "user_message",
+        "messageId": "message:t-running:1",
+        "inputIntent": "turn_start",
+        "text": "List the threads.",
+        "attachments": []
+      }
+    },
+    {
+      "id": "seed:4",
+      "threadId": "t-done",
+      "occurredAt": "2026-01-01T00:40:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-done",
+        "projectId": "project:one",
+        "title": "Ärger with the flaky test",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-done"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:40:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:5",
+      "threadId": "t-done",
+      "occurredAt": "2026-01-01T00:10:00.000Z",
+      "type": "run.updated",
+      "payload": {
+        "id": "run:t-done:1",
+        "threadId": "t-done",
+        "ordinal": 1,
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "providerThreadId": null,
+        "userMessageId": "message:t-done:1",
+        "rootNodeId": "node:t-done:1",
+        "activeAttemptId": "attempt:t-done:1",
+        "status": "completed",
+        "requestedAt": "2026-01-01T00:10:00.000Z",
+        "startedAt": "2026-01-01T00:10:00.000Z",
+        "completedAt": "2026-01-01T00:11:00.000Z",
+        "checkpointId": null,
+        "contextHandoffId": null
+      }
+    },
+    {
+      "id": "seed:6",
+      "threadId": "t-done",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "turn-item.updated",
+      "payload": {
+        "id": "item:t-done:1",
+        "threadId": "t-done",
+        "runId": "run:t-done:1",
+        "nodeId": "node:t-done:1",
+        "providerThreadId": null,
+        "providerTurnId": null,
+        "nativeItemRef": null,
+        "parentItemId": null,
+        "ordinal": 1,
+        "status": "completed",
+        "title": null,
+        "startedAt": "2026-01-01T00:01:00.000Z",
+        "completedAt": "2026-01-01T00:01:00.000Z",
+        "updatedAt": "2026-01-01T00:01:00.000Z",
+        "createdBy": "user",
+        "creationSource": "web",
+        "type": "user_message",
+        "messageId": "message:t-done:1",
+        "inputIntent": "turn_start",
+        "text": "Fix the flaky test.",
+        "attachments": []
+      }
+    },
+    {
+      "id": "seed:7",
+      "threadId": "t-done",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "turn-item.updated",
+      "payload": {
+        "id": "item:t-done:2",
+        "threadId": "t-done",
+        "runId": "run:t-done:1",
+        "nodeId": "node:t-done:1",
+        "providerThreadId": null,
+        "providerTurnId": null,
+        "nativeItemRef": null,
+        "parentItemId": null,
+        "ordinal": 2,
+        "status": "completed",
+        "title": null,
+        "startedAt": "2026-01-01T00:02:00.000Z",
+        "completedAt": "2026-01-01T00:02:00.000Z",
+        "updatedAt": "2026-01-01T00:02:00.000Z",
+        "type": "command_execution",
+        "input": "npm test",
+        "output": "1 failed",
+        "exitCode": 0
+      }
+    },
+    {
+      "id": "seed:8",
+      "threadId": "t-done",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "turn-item.updated",
+      "payload": {
+        "id": "item:t-done:3",
+        "threadId": "t-done",
+        "runId": "run:t-done:1",
+        "nodeId": "node:t-done:1",
+        "providerThreadId": null,
+        "providerTurnId": null,
+        "nativeItemRef": null,
+        "parentItemId": null,
+        "ordinal": 3,
+        "status": "completed",
+        "title": null,
+        "startedAt": "2026-01-01T00:03:00.000Z",
+        "completedAt": "2026-01-01T00:03:00.000Z",
+        "updatedAt": "2026-01-01T00:03:00.000Z",
+        "type": "assistant_message",
+        "messageId": "message:t-done:3",
+        "text": "The test waited on a timer.",
+        "streaming": false
+      }
+    },
+    {
+      "id": "seed:9",
+      "threadId": "t-done",
+      "occurredAt": "2026-01-01T00:20:00.000Z",
+      "type": "run.updated",
+      "payload": {
+        "id": "run:t-done:2",
+        "threadId": "t-done",
+        "ordinal": 2,
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "providerThreadId": null,
+        "userMessageId": "message:t-done:2",
+        "rootNodeId": "node:t-done:2",
+        "activeAttemptId": "attempt:t-done:2",
+        "status": "completed",
+        "requestedAt": "2026-01-01T00:20:00.000Z",
+        "startedAt": "2026-01-01T00:20:00.000Z",
+        "completedAt": "2026-01-01T00:21:00.000Z",
+        "checkpointId": null,
+        "contextHandoffId": null
+      }
+    },
+    {
+      "id": "seed:10",
+      "threadId": "t-done",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "turn-item.updated",
+      "payload": {
+        "id": "item:t-done:4",
+        "threadId": "t-done",
+        "runId": "run:t-done:2",
+        "nodeId": "node:t-done:2",
+        "providerThreadId": null,
+        "providerTurnId": null,
+        "nativeItemRef": null,
+        "parentItemId": null,
+        "ordinal": 4,
+        "status": "completed",
+        "title": null,
+        "startedAt": "2026-01-01T00:04:00.000Z",
+        "completedAt": "2026-01-01T00:04:00.000Z",
+        "updatedAt": "2026-01-01T00:04:00.000Z",
+        "createdBy": "user",
+        "creationSource": "web",
+        "type": "user_message",
+        "messageId": "message:t-done:4",
+        "inputIntent": "turn_start",
+        "text": "Now push it. yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+        "attachments": []
+      }
+    },
+    {
+      "id": "seed:11",
+      "threadId": "t-done",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "turn-item.updated",
+      "payload": {
+        "id": "item:t-done:5",
+        "threadId": "t-done",
+        "runId": "run:t-done:2",
+        "nodeId": "node:t-done:2",
+        "providerThreadId": null,
+        "providerTurnId": null,
+        "nativeItemRef": null,
+        "parentItemId": null,
+        "ordinal": 5,
+        "status": "completed",
+        "title": null,
+        "startedAt": "2026-01-01T00:05:00.000Z",
+        "completedAt": "2026-01-01T00:05:00.000Z",
+        "updatedAt": "2026-01-01T00:05:00.000Z",
+        "type": "assistant_message",
+        "messageId": "message:t-done:5",
+        "text": "Pushed. éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+        "streaming": false
+      }
+    },
+    {
+      "id": "seed:12",
+      "threadId": "t-failed",
+      "occurredAt": "2026-01-01T00:30:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-failed",
+        "projectId": "project:one",
+        "title": "Thread t-failed",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "approval-required",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-failed"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:30:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:13",
+      "threadId": "t-failed",
+      "occurredAt": "2026-01-01T00:30:00.000Z",
+      "type": "run.updated",
+      "payload": {
+        "id": "run:t-failed:1",
+        "threadId": "t-failed",
+        "ordinal": 1,
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "providerThreadId": null,
+        "userMessageId": "message:t-failed:1",
+        "rootNodeId": "node:t-failed:1",
+        "activeAttemptId": "attempt:t-failed:1",
+        "status": "failed",
+        "requestedAt": "2026-01-01T00:30:00.000Z",
+        "startedAt": "2026-01-01T00:30:00.000Z",
+        "completedAt": "2026-01-01T00:31:00.000Z",
+        "checkpointId": null,
+        "contextHandoffId": null
+      }
+    },
+    {
+      "id": "seed:14",
+      "threadId": "t-idle",
+      "occurredAt": "2026-01-01T00:20:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-idle",
+        "projectId": "project:one",
+        "title": "Thread t-idle",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-idle"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:20:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:15",
+      "threadId": "t-settled",
+      "occurredAt": "2026-01-01T00:19:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-settled",
+        "projectId": "project:one",
+        "title": "Thread t-settled",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-settled"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:19:00.000Z",
+        "archivedAt": null,
+        "settledOverride": "settled",
+        "settledAt": "2026-01-01T00:19:00.000Z",
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:16",
+      "threadId": "t-snoozed",
+      "occurredAt": "2026-01-01T00:18:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-snoozed",
+        "projectId": "project:one",
+        "title": "Thread t-snoozed",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-snoozed"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:18:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "snoozedUntil": "2030-01-01T00:00:00.000Z",
+        "snoozedAt": "2026-01-01T00:18:00.000Z",
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:17",
+      "threadId": "t-archived",
+      "occurredAt": "2026-01-01T00:17:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-archived",
+        "projectId": "project:one",
+        "title": "Thread t-archived",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-archived"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:17:00.000Z",
+        "archivedAt": "2026-01-01T00:17:00.000Z",
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:18",
+      "threadId": "t-sub",
+      "occurredAt": "2026-01-01T00:16:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "agent",
+        "creationSource": "web",
+        "id": "t-sub",
+        "projectId": "project:one",
+        "title": "Thread t-sub",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": "t-running",
+          "relationshipToParent": "subagent",
+          "rootThreadId": "t-running"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:16:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:19",
+      "threadId": "t-side",
+      "occurredAt": "2026-01-01T00:15:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-side",
+        "projectId": "project:one",
+        "title": "Thread t-side",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": "t-running",
+          "relationshipToParent": "fork",
+          "rootThreadId": "t-running",
+          "sideChat": true
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:15:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:20",
+      "threadId": "t-elsewhere",
+      "occurredAt": "2026-01-01T00:14:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-elsewhere",
+        "projectId": "project:two",
+        "title": "Thread t-elsewhere",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-elsewhere"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:14:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:21",
+      "threadId": "t-deleted",
+      "occurredAt": "2026-01-01T00:13:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-deleted",
+        "projectId": "project:one",
+        "title": "Thread t-deleted",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-deleted"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:13:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": "2026-01-01T00:13:00.000Z"
+      }
+    },
+    {
+      "id": "seed:22",
+      "threadId": "t-worktree",
+      "occurredAt": "2026-01-01T00:12:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-worktree",
+        "projectId": "project:one",
+        "title": "Thread t-worktree",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": "fix/one",
+        "worktreePath": "/work/one",
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-worktree"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:12:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:23",
+      "threadId": "t-native",
+      "occurredAt": "2026-01-01T00:11:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "agent",
+        "creationSource": "provider",
+        "id": "t-native",
+        "projectId": "project:one",
+        "title": "Thread t-native",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": "t-running",
+          "relationshipToParent": "subagent",
+          "rootThreadId": "t-running"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:11:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:24",
+      "threadId": "t-delegating",
+      "occurredAt": "2026-01-01T00:09:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-delegating",
+        "projectId": "project:one",
+        "title": "Thread t-delegating",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-delegating"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:09:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:25",
+      "threadId": "t-delegating",
+      "occurredAt": "2026-01-01T00:08:00.000Z",
+      "type": "run.updated",
+      "payload": {
+        "id": "run:t-delegating:1",
+        "threadId": "t-delegating",
+        "ordinal": 1,
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "providerThreadId": null,
+        "userMessageId": "message:t-delegating:1",
+        "rootNodeId": "node:t-delegating:1",
+        "activeAttemptId": "attempt:t-delegating:1",
+        "status": "completed",
+        "requestedAt": "2026-01-01T00:08:00.000Z",
+        "startedAt": "2026-01-01T00:08:00.000Z",
+        "completedAt": "2026-01-01T00:09:00.000Z",
+        "checkpointId": null,
+        "contextHandoffId": null
+      }
+    },
+    {
+      "id": "seed:26",
+      "threadId": "t-delegating",
+      "occurredAt": "2026-01-01T00:08:00.000Z",
+      "type": "subagent.updated",
+      "payload": {
+        "id": "node:t-delegating:task",
+        "threadId": "t-delegating",
+        "runId": "run:t-delegating:1",
+        "parentNodeId": "node:t-delegating:1",
+        "origin": "app_owned",
+        "createdBy": "agent",
+        "driver": "codex",
+        "providerInstanceId": "codex",
+        "providerThreadId": null,
+        "childThreadId": "t-elsewhere",
+        "nativeTaskRef": null,
+        "prompt": "Look into it.",
+        "title": null,
+        "model": null,
+        "status": "running",
+        "result": null,
+        "startedAt": "2026-01-01T00:08:00.000Z",
+        "completedAt": null,
+        "updatedAt": "2026-01-01T00:08:00.000Z"
+      }
+    }
+  ],
+  "projects": [
+    "INSERT INTO projection_projects\n      (project_id, title, workspace_root, scripts_json, created_at, updated_at)\n    VALUES ('project:one', 'Project one', '/work', '[]',\n      '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')",
+    "INSERT INTO projection_projects\n      (project_id, title, workspace_root, scripts_json, created_at, updated_at)\n    VALUES ('project:two', 'Project two', '/work', '[]',\n      '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')"
+  ],
+  "calls": [
+    {
+      "tool": "t3_thread_launch",
+      "label": "in project:one",
+      "arguments": {
+        "title": "Fix it",
+        "projectId": "project:one",
+        "message": "Look.",
+        "clientRequestId": "start-one"
+      },
+      "launched": [
+        {
+          "commandId": "mcp:launch:b3835bbbb576e07d10bdb51e679eebb44fab40971cb7d2ab2f89f95a26196559",
+          "threadId": "mcp:launch:b3835bbbb576e07d10bdb51e679eebb44fab40971cb7d2ab2f89f95a26196559",
+          "projectId": "project:one",
+          "title": "Fix it",
+          "titleRenamed": true,
+          "modelSelection": {
+            "instanceId": "claudeAgent",
+            "model": "claude-x"
+          },
+          "runtimeMode": "full-access",
+          "interactionMode": "default",
+          "workspaceStrategy": {
+            "type": "root"
+          },
+          "initialMessage": {
+            "messageId": "mcp:launch:b3835bbbb576e07d10bdb51e679eebb44fab40971cb7d2ab2f89f95a26196559",
+            "text": "Look.",
+            "attachments": []
+          },
+          "createdBy": "agent",
+          "creationSource": "mcp"
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"threadId\":\"mcp:launch:b3835bbbb576e07d10bdb51e679eebb44fab40971cb7d2ab2f89f95a26196559\",\"link\":\"[Fix it](t3-thread://v2/environment-talia-mcp/mcp:launch:b3835bbbb576e07d10bdb51e679eebb44fab40971cb7d2ab2f89f95a26196559)\",\"projectId\":\"project:one\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-x\"},\"runId\":\"run:launched\",\"status\":\"preparing\"}"
+          }
+        ],
+        "structuredContent": {
+          "threadId": "mcp:launch:b3835bbbb576e07d10bdb51e679eebb44fab40971cb7d2ab2f89f95a26196559",
+          "link": "[Fix it](t3-thread://v2/environment-talia-mcp/mcp:launch:b3835bbbb576e07d10bdb51e679eebb44fab40971cb7d2ab2f89f95a26196559)",
+          "projectId": "project:one",
+          "modelSelection": {
+            "instanceId": "claudeAgent",
+            "model": "claude-x"
+          },
+          "runId": "run:launched",
+          "status": "preparing"
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_launch",
+      "label": "in project:two",
+      "arguments": {
+        "title": "Fix it",
+        "projectId": "project:two",
+        "message": "Look.",
+        "clientRequestId": "start-two"
+      },
+      "launched": [
+        {
+          "commandId": "mcp:launch:eceaa9060601f8eb6d2d907733d9da8bc73ff6cc7023e1ab762653271fd50b50",
+          "threadId": "mcp:launch:eceaa9060601f8eb6d2d907733d9da8bc73ff6cc7023e1ab762653271fd50b50",
+          "projectId": "project:two",
+          "title": "Fix it",
+          "titleRenamed": true,
+          "modelSelection": {
+            "instanceId": "claudeAgent",
+            "model": "claude-x"
+          },
+          "runtimeMode": "full-access",
+          "interactionMode": "default",
+          "workspaceStrategy": {
+            "type": "root"
+          },
+          "initialMessage": {
+            "messageId": "mcp:launch:eceaa9060601f8eb6d2d907733d9da8bc73ff6cc7023e1ab762653271fd50b50",
+            "text": "Look.",
+            "attachments": []
+          },
+          "createdBy": "agent",
+          "creationSource": "mcp"
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"threadId\":\"mcp:launch:eceaa9060601f8eb6d2d907733d9da8bc73ff6cc7023e1ab762653271fd50b50\",\"link\":\"[Fix it](t3-thread://v2/environment-talia-mcp/mcp:launch:eceaa9060601f8eb6d2d907733d9da8bc73ff6cc7023e1ab762653271fd50b50)\",\"projectId\":\"project:two\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-x\"},\"runId\":\"run:launched\",\"status\":\"preparing\"}"
+          }
+        ],
+        "structuredContent": {
+          "threadId": "mcp:launch:eceaa9060601f8eb6d2d907733d9da8bc73ff6cc7023e1ab762653271fd50b50",
+          "link": "[Fix it](t3-thread://v2/environment-talia-mcp/mcp:launch:eceaa9060601f8eb6d2d907733d9da8bc73ff6cc7023e1ab762653271fd50b50)",
+          "projectId": "project:two",
+          "modelSelection": {
+            "instanceId": "claudeAgent",
+            "model": "claude-x"
+          },
+          "runId": "run:launched",
+          "status": "preparing"
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_launch",
+      "label": "in project:scratch",
+      "arguments": {
+        "title": "Fix it",
+        "projectId": "project:scratch",
+        "message": "Look.",
+        "clientRequestId": "start-scratch"
+      },
+      "launched": [
+        {
+          "commandId": "mcp:launch:df892efbfac97683e3020e1420a8812b9973afc5b6740d47d3f277306f4d5f01",
+          "threadId": "mcp:launch:df892efbfac97683e3020e1420a8812b9973afc5b6740d47d3f277306f4d5f01",
+          "projectId": "project:scratch",
+          "title": "Fix it",
+          "titleRenamed": true,
+          "modelSelection": {
+            "instanceId": "claudeAgent",
+            "model": "claude-x"
+          },
+          "runtimeMode": "full-access",
+          "interactionMode": "default",
+          "workspaceStrategy": {
+            "type": "root"
+          },
+          "initialMessage": {
+            "messageId": "mcp:launch:df892efbfac97683e3020e1420a8812b9973afc5b6740d47d3f277306f4d5f01",
+            "text": "Look.",
+            "attachments": []
+          },
+          "createdBy": "agent",
+          "creationSource": "mcp"
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"threadId\":\"mcp:launch:df892efbfac97683e3020e1420a8812b9973afc5b6740d47d3f277306f4d5f01\",\"link\":\"[Fix it](t3-thread://v2/environment-talia-mcp/mcp:launch:df892efbfac97683e3020e1420a8812b9973afc5b6740d47d3f277306f4d5f01)\",\"projectId\":\"project:scratch\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-x\"},\"runId\":\"run:launched\",\"status\":\"preparing\"}"
+          }
+        ],
+        "structuredContent": {
+          "threadId": "mcp:launch:df892efbfac97683e3020e1420a8812b9973afc5b6740d47d3f277306f4d5f01",
+          "link": "[Fix it](t3-thread://v2/environment-talia-mcp/mcp:launch:df892efbfac97683e3020e1420a8812b9973afc5b6740d47d3f277306f4d5f01)",
+          "projectId": "project:scratch",
+          "modelSelection": {
+            "instanceId": "claudeAgent",
+            "model": "claude-x"
+          },
+          "runId": "run:launched",
+          "status": "preparing"
+        },
+        "isError": false
+      }
+    }
+  ]
+}

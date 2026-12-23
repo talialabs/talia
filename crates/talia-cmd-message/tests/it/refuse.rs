@@ -88,10 +88,6 @@ async fn messages_of_other_features_are_refused() {
             "Sending a guest's message",
         ),
         (json!({ "sourcePlanRef": plan }), "Implementing a plan"),
-        (
-            json!({ "idleCompaction": "beforeCacheExpires" }),
-            "Compacting an idle thread by itself",
-        ),
     ];
     for (change, what) in cases {
         not_built("second", change, what).await;
@@ -169,10 +165,73 @@ async fn a_message_waits_behind_a_rewind() {
     );
 }
 
+/// Resume of the stopped run before it waits there too, shown as a notice.
+#[tokio::test]
+async fn a_resume_waits_behind_a_rewind() {
+    let answer = with(
+        "queue-held-idle",
+        json!({
+            "text": "Continue",
+            "manualContinuationOfRunId": "run:thread:thread%3Amessage:ordinal:1",
+            "dispatchMode": { "type": "start_immediately" },
+        }),
+    );
+    let waiting = id("run:thread:thread%3Amessage:ordinal:2");
+    let rewinding = Services {
+        queue: Want::ready(Arc::new(Rewinding(waiting))),
+        ..services(&answer)
+    };
+    let plan = decide(&answer, rewinding).await.outcome.unwrap();
+    assert!(plan.effects.is_empty(), "{:?}", plan.effects);
+    let payload = |kind: &str| {
+        let event = { plan.events.iter() }.find(|event| event.body.kind() == kind);
+        event.unwrap().body.payload_json().unwrap()
+    };
+    assert_eq!(payload("run.created")["status"], "queued");
+    let message = payload("message.updated");
+    assert_eq!(
+        (&message["text"], &message["notification"]["summary"]),
+        (&json!(""), &json!("Resumed thread"))
+    );
+}
+
 #[test]
 fn the_command_is_registered() {
     let mut app = Registry::new();
     app.add(&CmdMessage);
     let commands = app.slot::<CommandTable>();
     assert!(commands.get("message.dispatch").is_some());
+}
+
+/// A newer client says which run its message retries, and reads that back to
+/// show the message once. The pinned upstream drops the key, so everything else
+/// is as it answers.
+#[tokio::test]
+async fn a_retry_is_recorded_on_the_message_and_its_card() {
+    for (name, cards) in [("second", 2), ("queue", 1), ("steer-explicit", 2)] {
+        let plain = payloads(&answer(name)).await;
+        let retried = with(name, json!({ "retryOfRunId": "run:before" }));
+        let mut retried = payloads(&retried).await;
+        let mut marked = 0;
+        for (kind, payload) in &mut retried {
+            let of_the_user = payload["role"] == "user" || payload["type"] == "user_message";
+            let removed = payload.as_object_mut().unwrap().remove("retryOfRunId");
+            assert_eq!(removed.is_some(), of_the_user, "{name}: {kind}");
+            if let Some(run) = removed {
+                assert_eq!(run, "run:before", "{name}: {kind}");
+                marked += 1;
+            }
+        }
+        assert_eq!(marked, cards, "{name}");
+        assert_eq!(retried, plain, "{name}");
+    }
+}
+
+/// What a command would store.
+async fn payloads(answer: &Value) -> Vec<(&'static str, Value)> {
+    let plan = decide(answer, services(answer)).await.outcome.unwrap();
+    let events = plan.events.iter();
+    events
+        .map(|event| (event.body.kind(), event.body.payload_json().unwrap()))
+        .collect()
 }

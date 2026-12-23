@@ -12,6 +12,7 @@ pub mod claims;
 mod cleanup;
 mod compress;
 mod environment;
+mod host_media;
 mod images;
 mod input;
 mod intake;
@@ -20,6 +21,7 @@ mod mime;
 mod pending;
 mod persist;
 mod reply;
+mod room;
 mod serve;
 mod signer;
 mod static_files;
@@ -30,29 +32,34 @@ mod upload;
 mod upstream_cases;
 
 use std::collections::HashSet;
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
 use axum::body::{Body, HttpBody as _};
-use axum::extract::Request;
+use axum::extract::{ConnectInfo, Request};
 use axum::http::{Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::Response;
 use serde_json::{Value, json};
 use talia_app::{
-    Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcRequest,
-    ServerOptions, Want,
+    BodyDeadline, Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcRequest,
+    ServerOptions, Want, route_of,
 };
 use talia_auth::SessionCheck;
 use talia_documents::DocumentText;
-use talia_kernel::{AttachmentTexts, Env, FileAssets, ProjectFavicons, Reads, SettingsReader};
+use talia_kernel::{
+    AttachmentTexts, Env, FileAssets, HostMedia, ProjectFavicons, Reads, SettingsReader,
+};
 use talia_model::ChatAttachment;
 use talia_prims::{Random, SystemRandom};
 use tokio::sync::OnceCell;
 
-pub use environment::{HostFacts, SERVER_VERSION};
+pub use assets::content_disposition;
+pub use environment::{HostFacts, SERVER_VERSION, environment_beside};
 pub use intake::IntakeFeature;
+pub use room::FreeDisk;
 
 use crate::environment::Descriptor;
 use crate::reply::{Kept, Reply};
@@ -65,6 +72,7 @@ pub struct WebFeature {
     /// For the key that signs URLs.
     random: Arc<dyn Random>,
     host: Option<HostFacts>,
+    free_disk: FreeDisk,
 }
 
 impl Default for WebFeature {
@@ -72,6 +80,7 @@ impl Default for WebFeature {
         Self {
             random: Arc::new(SystemRandom),
             host: None,
+            free_disk: room::of_this_machine(),
         }
     }
 }
@@ -88,7 +97,15 @@ impl WebFeature {
         Self {
             random,
             host: Some(host),
+            free_disk: room::of_this_machine(),
         }
+    }
+
+    /// With made-up free disk space, for tests.
+    #[must_use]
+    pub fn free_disk(mut self, free: FreeDisk) -> Self {
+        self.free_disk = free;
+        self
     }
 }
 
@@ -125,8 +142,12 @@ struct Web {
     favicons: Want<dyn ProjectFavicons>,
     files: Want<dyn FileAssets>,
     reads: Want<dyn Reads>,
+    host_media: Want<dyn HostMedia>,
     auth: Want<dyn SessionCheck>,
     documents: std::sync::OnceLock<DocumentText>,
+    /// What large uploads in progress hold of the disk.
+    room: room::Room,
+    uploads: upload::Uploads,
 }
 
 impl Web {
@@ -194,7 +215,7 @@ impl Web {
             return reply::preflight();
         }
         if parts.method == Method::POST && parts.uri.path() == traces::PATH {
-            return traces::receive(self.auth.get(), &parts).await;
+            return traces::receive(self.auth.get(), &parts, body).await;
         }
         let reply = self.route(&parts, body).await;
         reply.send(&parts.method, &parts.headers, &self.kept).await
@@ -222,7 +243,12 @@ impl Web {
         }
         if parts.method == Method::POST && raw.starts_with(upload::ROUTE) {
             let token = pathname.get(upload::ROUTE.len()..).unwrap_or_default();
-            return upload::receive(self, token, &parts.headers, body).await;
+            let peer = parts.extensions.get::<ConnectInfo<SocketAddr>>();
+            let incoming = upload::Incoming {
+                route: route_of(&parts.headers, peer.map(|connected| connected.0.ip())),
+                deadline: parts.extensions.get::<BodyDeadline>(),
+            };
+            return upload::receive(self, token, &parts.headers, incoming, body).await;
         }
         if !read {
             return Reply::empty(StatusCode::NOT_FOUND);
@@ -320,8 +346,20 @@ impl Feature for WebFeature {
             favicons: app.wants::<dyn ProjectFavicons>(),
             files: app.wants::<dyn FileAssets>(),
             reads: app.wants::<dyn Reads>(),
+            host_media: app.wants::<dyn HostMedia>(),
             auth: app.wants::<dyn SessionCheck>(),
             documents: std::sync::OnceLock::new(),
+            room: room::Room::new(self.free_disk.clone()),
+            uploads: upload::Uploads::default(),
+        });
+
+        let stopping = web.clone();
+        app.on_stop(move || {
+            let web = stopping.clone();
+            async move {
+                web.uploads.stop(web.env.get().clock.as_ref()).await;
+                Ok(())
+            }
         });
 
         let handler = web.clone();

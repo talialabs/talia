@@ -14,6 +14,7 @@ mod git;
 mod host;
 mod internal_paths;
 mod known;
+mod media_sizes;
 mod metadata;
 mod mime;
 mod nested;
@@ -25,11 +26,12 @@ mod write;
 
 use std::sync::{Arc, Mutex, OnceLock};
 
+use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::{
     EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest, ServerOptions, Want,
 };
-use talia_kernel::{Env, FileAssets, ProjectFavicons, SettingsReader};
+use talia_kernel::{Env, FileAssets, FileIndex, MediaSizes, ProjectFavicons, SettingsReader};
 use talia_store::Store;
 use tokio::sync::Semaphore;
 
@@ -56,6 +58,8 @@ pub struct Files {
     /// The HTML pages opened in the app, to tell an edited one.
     previews: Arc<Mutex<assets::Previews>>,
     preview_process: OnceLock<String>,
+    /// Where each project's icon was found.
+    icons: favicon::Kept,
 }
 
 impl Files {
@@ -71,6 +75,7 @@ impl Files {
         Arc::new(Self {
             git: Git::new(env.clone(), options.clone()),
             indexes: Indexes::default(),
+            icons: favicon::Kept::default(),
             store,
             settings,
             previews: Arc::default(),
@@ -295,6 +300,13 @@ fn text(payload: &Value, name: &str) -> Result<String, RpcError> {
         .ok_or_else(|| RpcError::Die(format!("Missing string field '{name}'")))
 }
 
+#[async_trait]
+impl FileIndex for Files {
+    async fn refresh_after_run(&self, cwd: &str) {
+        self.refresh(cwd, true).await;
+    }
+}
+
 /// The files and folders of projects.
 pub struct FilesFeature;
 
@@ -317,7 +329,10 @@ impl Feature for FilesFeature {
                 .unwrap_or_else(|_| "/".to_owned()),
         );
         app.provides::<dyn ProjectFavicons>(files.favicons());
+        app.provides::<dyn FileIndex>(Arc::clone(&files) as _);
         app.provides::<dyn FileAssets>(files.assets());
+        let sizes = media_sizes::Sizes(app.needs());
+        app.provides::<dyn MediaSizes>(Arc::new(sizes));
         // The app offers to copy ignored files to another machine only with these.
         app.slot::<EnvironmentCapabilities>()
             .announce(&["ignoredFileListing", "ignoredFileSearch"]);

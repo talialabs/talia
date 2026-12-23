@@ -36,11 +36,13 @@ fn is_rotated(name: &OsStr) -> bool {
 /// Removes what was last written before `before` (milliseconds), for as long as
 /// `goes_on`. `root` has to be a folder of its own really inside `home`; links
 /// are neither removed nor followed. What was removed counts even when it fails.
+/// A dry run only counts.
 pub fn remove_old(
     home: &Path,
     root: &Path,
     which: Files,
     before: i64,
+    dry_run: bool,
     goes_on: &dyn Fn() -> bool,
     removed: &mut Removed,
 ) -> io::Result<()> {
@@ -55,13 +57,14 @@ pub fn remove_old(
         return Ok(());
     }
     let before = UNIX_EPOCH + Duration::from_millis(u64::try_from(before).unwrap_or(0));
-    visit(&real, which, before, goes_on, removed)
+    visit(&real, which, before, dry_run, goes_on, removed)
 }
 
 fn visit(
     folder: &Path,
     which: Files,
     before: SystemTime,
+    dry_run: bool,
     goes_on: &dyn Fn() -> bool,
     removed: &mut Removed,
 ) -> io::Result<()> {
@@ -74,7 +77,7 @@ fn visit(
             found => found?,
         };
         if found.is_dir() && which == Files::RotatedLogs {
-            visit(&entry.path(), which, before, goes_on, removed)?;
+            visit(&entry.path(), which, before, dry_run, goes_on, removed)?;
             continue;
         }
         let is_one = which == Files::All || is_rotated(&entry.file_name());
@@ -84,7 +87,9 @@ fn visit(
         if !goes_on() {
             return Ok(());
         }
-        std::fs::remove_file(entry.path())?;
+        if !dry_run {
+            std::fs::remove_file(entry.path())?;
+        }
         removed.files += 1;
         if found.nlink() == 1 {
             removed.bytes += found.blocks() * 512;

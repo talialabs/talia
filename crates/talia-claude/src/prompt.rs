@@ -29,7 +29,7 @@ pub struct Budget {
 }
 
 const MAX_BYTES: u64 = 28 * 1024 * 1024;
-const MAX_PAGES: u64 = 100;
+pub(crate) const MAX_PAGES: u64 = 100;
 const MAX_PDF_BYTES: u64 = 20 * 1024 * 1024;
 
 impl Budget {
@@ -176,6 +176,7 @@ fn dispatch(draft: &Draft<'_>, text: &str) -> Option<Dispatch> {
     skills::plan(text, skills, from)
 }
 
+/// A command of Claude's own, such as `/compact`.
 pub fn resume_message() -> UserMessage {
     message(json!([text_block(RESUME_PROMPT)]))
 }
@@ -498,7 +499,7 @@ fn saved_path(dir: &Path, id: &str, extension: &str) -> Option<PathBuf> {
 
 /// `estimateClaudePdfPages`: the page count of a PDF that states it in the
 /// open, `None` for any other. Nothing is decompressed to find out.
-fn pdf_pages(bytes: &[u8]) -> Option<u64> {
+pub(crate) fn pdf_pages(bytes: &[u8]) -> Option<u64> {
     let find = |needle: &[u8], from: usize| {
         bytes
             .get(from..)?

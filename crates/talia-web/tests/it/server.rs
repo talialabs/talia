@@ -2,11 +2,14 @@
 //! step against the recording of upstream's server.
 
 use std::collections::{BTreeMap, HashMap};
+use std::io::Write as _;
+use std::sync::Arc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 use talia_app::{RpcError, RpcRequest};
+use talia_prims::{SeededRandom, Uuids};
 
 use crate::support::{Answer, Server, facts};
 
@@ -235,6 +238,84 @@ async fn spans_are_taken_only_from_a_client_that_may_operate() {
 }
 
 #[tokio::test]
+async fn a_batch_of_spans_is_answered_as_upstream_answers_it() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    let server = Server::start(None).await;
+    let gzip = |text: &[u8]| {
+        let level = flate2::Compression::new(6);
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), level);
+        encoder.write_all(text).expect("written");
+        encoder.finish().expect("compressed")
+    };
+    let deflate = |text: &[u8]| {
+        let level = flate2::Compression::new(6);
+        let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), level);
+        encoder.write_all(text).expect("written");
+        encoder.finish().expect("compressed")
+    };
+    let spans = br#"{"resourceSpans":[]}"#.to_vec();
+    let long = [vec![b' '; 2 * 1024 * 1024], spans.clone()].concat();
+    let deep = [vec![b'['; 5000], vec![b']'; 5000]].concat();
+    let cut = gzip(&spans)[..12].to_vec();
+    let cases: [(&str, &str, Vec<u8>, u16); 13] = [
+        ("a gzip batch", "gzip", gzip(&spans), 204),
+        ("a deflate batch", "deflate", deflate(&spans), 204),
+        ("two codings", "gzip, deflate", deflate(&gzip(&spans)), 204),
+        ("a bomb inside", "gzip, deflate", deflate(&gzip(&long)), 413),
+        ("a batch cut off", "gzip", cut, 400),
+        ("nested beyond any parser's depth", "", deep, 204),
+        ("nothing", "identity", Vec::new(), 204),
+        ("more than one read", "", long.clone(), 204),
+        ("an unknown coding", "br", spans.clone(), 415),
+        ("no gzip in it", "gzip", spans.clone(), 400),
+        ("no JSON in it", "", b"{".to_vec(), 400),
+        ("too much once unpacked", "gzip", gzip(&long), 413),
+        ("too much as sent", "", vec![b' '; 5 * 1024 * 1024], 413),
+    ];
+    for (name, coding, body, status) in cases {
+        let headers = [
+            ("authorization".to_owned(), "Bearer operator".to_owned()),
+            ("content-encoding".to_owned(), coding.to_owned()),
+        ];
+        let answer = server
+            .send(
+                "POST",
+                "/api/observability/v1/traces",
+                &headers,
+                body,
+                false,
+            )
+            .await;
+        assert_eq!(answer.status, status, "{name}");
+    }
+    // Who asks is asked before the body is read: this one never comes.
+    let mut client = tokio::net::TcpStream::connect(server.address)
+        .await
+        .expect("connected");
+    let head = "POST /api/observability/v1/traces HTTP/1.1\r\nHost: x\r\n\
+                Content-Length: 1000\r\n\r\n";
+    client.write_all(head.as_bytes()).await.expect("sent");
+    let mut status = [0; 12];
+    client.read_exact(&mut status).await.expect("an answer");
+    assert_eq!(&status, b"HTTP/1.1 401");
+    // The coding is refused before the client is asked who it is.
+    for (coding, status) in [("br", 415), ("gzip", 401)] {
+        let headers = [("content-encoding".to_owned(), coding.to_owned())];
+        let answer = server
+            .send(
+                "POST",
+                "/api/observability/v1/traces",
+                &headers,
+                spans.clone(),
+                false,
+            )
+            .await;
+        assert_eq!(answer.status, status, "{coding}");
+    }
+}
+
+#[tokio::test]
 async fn the_descriptor_names_this_server() {
     let server = Server::start(None).await;
     let answer = server.get("/.well-known/t3/environment").await;
@@ -270,6 +351,46 @@ fn variables_say_what_the_machine_is() {
     host.machine_override = Some("toaster".to_owned());
     assert_eq!(host.label("cwd"), "test-host");
     assert_eq!(host.machine(), Some("server"));
+}
+
+#[tokio::test]
+async fn a_large_file_is_taken_over_a_direct_route_only() {
+    let server = Server::start(None).await;
+    let size: usize = 50 * 1024 * 1024 + 1;
+    let input = json!({
+        "type": "file",
+        "name": "a.bin",
+        "mimeType": "application/x-a",
+        "sizeBytes": size,
+    });
+    let issued = call(&server, "attachments.createUploadUrl", input).await;
+    let url = issued["value"]["relativeUrl"].as_str().expect("a URL");
+    let body = vec![7; size];
+    // A tunnel has a body limit of its own.
+    let tunnel = [("cf-ray".to_owned(), "1".to_owned())];
+    let refused = server.send("POST", url, &tunnel, body.clone(), false).await;
+    assert_eq!(refused.status, 413);
+    assert_eq!(refused.body, b"This connection accepts files up to 50 MB.");
+    let taken = server.send("POST", url, &[], body, false).await;
+    assert_eq!(taken.status, 204);
+    let id = issued["value"]["attachmentId"].as_str().expect("an id");
+    let stored = std::fs::read_dir(server.state_dir.join("attachments"))
+        .expect("the folder")
+        .map(|entry| entry.expect("an entry"))
+        .find(|entry| entry.file_name().to_string_lossy().starts_with(id))
+        .expect("the file");
+    assert_eq!(stored.metadata().expect("its size").len(), size as u64);
+
+    // A command names such a file with the old cap and its real size beside it.
+    let attachment = json!({
+        "type": "file", "id": id, "name": "a.bin", "mimeType": "application/x-a",
+        "sizeBytes": size - 1, "fullSizeBytes": size,
+    });
+    let random = Arc::new(SeededRandom::from_text("claim"));
+    let uuids = Uuids::new(random, Arc::new(server.clock.clone()));
+    let folder = server.state_dir.join("attachments");
+    let claimed = talia_web::claims::claim(&folder, "thread:t", &[attachment], &uuids).await;
+    assert_eq!(claimed.expect("claimed").paths.len(), 1);
 }
 
 #[tokio::test]

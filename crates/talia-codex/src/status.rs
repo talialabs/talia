@@ -9,12 +9,14 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
+use talia_claude::provider_catalog;
 use talia_codex_client::{Client, Error, Handler, RequestError};
-use talia_kernel::{FolderCatalog, ProviderStatus};
+use talia_kernel::{FolderCatalog, ProviderStatus, RunningProgram};
 use talia_model::ProviderInstanceId;
 use talia_prims::clock::timeout;
 use talia_prims::js;
 
+use crate::adapter::DRIVER;
 use crate::host::Host;
 use crate::session::initialize_params;
 use crate::settings::{Instance, NOT_YET};
@@ -56,6 +58,9 @@ pub(crate) struct Status {
     pub host: Host,
     pub instance: Instance,
     pub models: Models,
+    /// The program of the last check, of an account whose login the server
+    /// keeps: the settings name none.
+    pub ran: RwLock<Option<RunningProgram>>,
 }
 
 struct Found {
@@ -109,6 +114,11 @@ impl Handler for Deaf {
 
 #[async_trait]
 impl ProviderStatus for Status {
+    fn program(&self) -> Option<RunningProgram> {
+        let ran = self.ran.read().unwrap_or_else(PoisonError::into_inner);
+        ran.clone()
+    }
+
     fn pending(&self, _now: i64) -> Value {
         let message = "Codex provider status has not been checked in this session yet.";
         let mut snapshot =
@@ -120,30 +130,16 @@ impl ProviderStatus for Status {
     }
 
     async fn check(&self, now: i64) -> Value {
-        if !self.instance.settings.enabled {
-            return self.pending(now);
-        }
-        let is_managed = self.instance.settings.managed;
-        let mut snapshot = match self.host.managed.as_ref().filter(|_| is_managed) {
-            Some(managed) => self.check_managed(managed, now).await,
-            None => self.snapshot(self.probe(&iso(now)).await),
-        };
-        let listed = snapshot["models"].as_array().cloned().unwrap_or_default();
-        *self.models.write().unwrap_or_else(PoisonError::into_inner) = Catalog {
-            models: Arc::new(listed),
-            version: snapshot["version"].as_str().map(str::to_owned),
-        };
-        snapshot["versionAdvisory"] = json!({
-            "status": "unknown",
-            "currentVersion": snapshot["version"],
-            "latestVersion": null,
-            "updateCommand": null,
-            "canUpdate": false,
-            "canInstallVersion": false,
-            "checkedAt": iso(now),
-            "message": null,
-        });
-        snapshot
+        self.checked(now, false).await
+    }
+
+    async fn check_deferring(&self, now: i64) -> Value {
+        self.checked(now, true).await
+    }
+
+    fn checks_on_interval(&self, shown: &Value) -> bool {
+        // Upstream gives a managed Codex no rule of its own.
+        self.instance.settings.managed || checks_on_interval(shown)
     }
 
     async fn limits(&self, now: i64) -> Option<Value> {
@@ -198,12 +194,55 @@ impl ProviderStatus for Status {
     }
 }
 
+/// Upstream's `shouldRefreshCodexProviderOnInterval`: what a restart of Codex
+/// would not change is left until the user asks.
+fn checks_on_interval(shown: &Value) -> bool {
+    shown["auth"]["status"] != "unauthenticated"
+        && (shown["status"] != "ready"
+            || shown["usageLimits"]["unavailable"]["reason"] == "probeFailed")
+}
+
 fn iso(now: i64) -> String {
     let at = talia_prims::datetime::DateTimeUtc::from_millis(now);
     at.map(|at| at.format_iso()).unwrap_or_default()
 }
 
 impl Status {
+    /// `defer`: see [`ProviderStatus::check_deferring`].
+    async fn checked(&self, now: i64, defer: bool) -> Value {
+        if !self.instance.settings.enabled {
+            return self.pending(now);
+        }
+        let is_managed = self.instance.settings.managed;
+        let mut snapshot = match self.host.managed.as_ref().filter(|_| is_managed) {
+            Some(managed) => self.check_managed(managed, now).await,
+            None => self.snapshot(self.probe(&iso(now)).await),
+        };
+        let listed = snapshot["models"].as_array().cloned().unwrap_or_default();
+        // A failure that is not shown leaves what the adapter reads alone.
+        if !(defer
+            && snapshot["status"] == "error"
+            && snapshot["auth"]["status"] != "unauthenticated")
+        {
+            *self.models.write().unwrap_or_else(PoisonError::into_inner) = Catalog {
+                models: Arc::new(listed),
+                version: snapshot["version"].as_str().map(str::to_owned),
+            };
+        }
+        // What is known of newer releases is the list's to say (`talia-maintenance`).
+        snapshot["versionAdvisory"] = json!({
+            "status": "unknown",
+            "currentVersion": snapshot["version"],
+            "latestVersion": null,
+            "updateCommand": null,
+            "canUpdate": false,
+            "canInstallVersion": false,
+            "checkedAt": iso(now),
+            "message": null,
+        });
+        snapshot
+    }
+
     /// Whether the server keeps the login and has a Codex for it.
     fn runs_managed(&self) -> bool {
         self.instance.settings.managed && self.host.managed.is_some()
@@ -219,8 +258,9 @@ impl Status {
         let own = (!settings.managed).then_some(&settings.custom_models[..]);
         let models = with_custom(found.models, own.unwrap_or_default());
         let mut models = with_defaults(models, found.config.as_ref(), found.without_cyber);
-        catalog::classify(&mut models);
-        let missing = catalog::needing_update(found.version.as_deref(), &models);
+        let known = self.host.manifest.provider_catalog(DRIVER);
+        provider_catalog::classify(&mut models, known.as_ref(), |slug| family(slug).to_owned());
+        let missing = catalog::needing_update(found.version.as_deref(), known.as_ref(), &models);
         let mut out = json!({
             "displayName": "Codex",
             "continuation": { "groupKey": self.instance.continuation_key() },
@@ -257,9 +297,6 @@ impl Status {
         }
         if !missing.is_empty() {
             out["updateRequiredModels"] = missing.into();
-        }
-        if settings.enabled && found.installed {
-            out["compatibilityAdvisory"] = catalog::compatibility(out["version"].as_str());
         }
         if let Some(usage) = found.usage {
             out["usageLimits"] = usage;
@@ -580,12 +617,24 @@ fn own_folder() -> PathBuf {
     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"))
 }
 
-/// `CODEX_SLASH_COMMANDS`, without what is not built.
+/// `CODEX_SLASH_COMMANDS`
 fn commands() -> Value {
-    json!([{
-        "name": "compact",
-        "description": "Summarize the conversation and reduce context usage",
-    }])
+    json!([
+        {
+            "name": "compact",
+            "description": "Summarize the conversation and reduce context usage",
+        },
+        {
+            "name": "goal",
+            "description": "Set a goal Codex keeps working toward until it is done",
+            "input": { "hint": "Objective, or pause, resume, clear" },
+        },
+        {
+            "name": "feedback",
+            "description": "Send this thread and Codex logs to OpenAI",
+            "input": { "hint": "Describe the issue (optional)" },
+        },
+    ])
 }
 
 /// Upstream would have removed them.
@@ -630,7 +679,7 @@ fn auth(account: &Value, usage: Option<&Value>) -> Value {
 }
 
 /// `codexPlanLabel`.
-fn plan_label(plan: &str) -> Option<&'static str> {
+pub fn plan_label(plan: &str) -> Option<&'static str> {
     Some(match plan {
         "free" => "ChatGPT Free Subscription",
         "go" => "ChatGPT Go Subscription",
@@ -991,4 +1040,19 @@ fn modes(answer: &Value) -> Option<Vec<&'static str>> {
     .map(|(mode, _)| mode)
     .collect();
     Some(modes).filter(|modes| !modes.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_periodic_check_is_wanted_where_upstream_wants_it() {
+        let recorded: Value =
+            serde_json::from_str(include_str!("../tests/fixtures/interval.json")).unwrap();
+        for case in recorded.as_array().unwrap() {
+            let entry = &case["entry"];
+            assert_eq!(checks_on_interval(entry), case["checks"] == true, "{entry}");
+        }
+    }
 }

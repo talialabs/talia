@@ -3,13 +3,16 @@
 
 #![allow(clippy::unwrap_used, clippy::result_large_err)]
 
+mod compaction;
 mod elicitation;
 #[path = "../../../talia-claude-events/tests/it/encode.rs"]
 mod encode;
 mod imported;
 mod launch;
 mod manifest;
+mod ratings;
 mod routes;
+mod scope;
 mod selections;
 mod session;
 mod sign_in;

@@ -4,7 +4,11 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use talia_git::{Error, NewWorktree, WorktreeEvent, WorktreeProgress, WorktreeSettings};
+use futures_util::future::BoxFuture;
+use talia_git::{
+    CountToo, Error, NewWorktree, RemoveWorktree, Unasked, WorktreeEvent, WorktreeProgress,
+    WorktreeSettings,
+};
 use tokio_util::sync::CancellationToken;
 
 use crate::support::{driver, env};
@@ -112,4 +116,66 @@ async fn cancel_removes_what_was_half_made() {
         .map(|entries| entries.count())
         .unwrap_or(0);
     assert_eq!(left, 0);
+}
+
+/// Who removes what nobody asked for looks once more when git's checks are done.
+#[tokio::test]
+async fn a_last_look_keeps_the_folder() {
+    let top = tempfile::tempdir().unwrap();
+    let root = top.path().canonicalize().unwrap();
+    let env = repository(&root);
+    let git = driver(env);
+    let (request, settings) = (request(&root, "mine"), settings(&root));
+    let made = git.create_worktree(&request, &settings, None).await;
+    let path = std::path::PathBuf::from(made.unwrap().path);
+    let removal = RemoveWorktree {
+        cwd: root.join("repo"),
+        path: path.clone(),
+        ..RemoveWorktree::default()
+    };
+    for (reason, stays) in [(Some("a program came"), true), (None, false)] {
+        let last_look = |_| -> BoxFuture<'_, Option<String>> {
+            Box::pin(async move { reason.map(str::to_owned) })
+        };
+        let unasked = Unasked {
+            submodules: Some(CountToo {
+                ignored: false,
+                snapshots: true,
+            }),
+            last_look: &last_look,
+        };
+        let removed = git.remove_unasked(&removal, unasked).await;
+        assert_eq!(removed.is_err(), stays, "{removed:?}");
+        assert_eq!(path.join("a.txt").exists(), stays);
+    }
+}
+
+/// No file of a new worktree is as new as its index, so git does not read each
+/// of them again on every status. The last step is left to the background and
+/// waits for the next second.
+#[tokio::test]
+async fn the_index_of_a_new_worktree_ends_up_newer_than_its_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let env = repository(&root);
+    let git = driver(env.clone());
+    let made = git
+        .create_worktree(&request(&root, "fresh"), &settings(&root), None)
+        .await
+        .unwrap();
+    let worktree = Path::new(&made.path);
+    git.index_refreshed(worktree).await;
+
+    let index = shell(&env, worktree, "git rev-parse --git-path index");
+    let second = |path: &Path| {
+        let modified = std::fs::metadata(path).unwrap().modified().unwrap();
+        modified
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+    };
+    let index = Path::new(index.trim());
+    assert!(second(index) > second(&worktree.join("a.txt")));
+    assert!(!index.with_extension("talia-refresh").exists());
+    assert!(!index.with_extension("lock").exists());
 }

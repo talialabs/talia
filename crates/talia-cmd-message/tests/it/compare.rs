@@ -125,6 +125,29 @@ async fn forks_side_chats_and_merges() {
     assert!(count > 30);
 }
 
+/// A turn that declares a result: who owes it, also after a restart cut the run
+/// off, and what is handed in.
+#[tokio::test]
+async fn declared_results() {
+    for name in [
+        "output-asked",
+        "output-asked-busy",
+        "output-asked-steer",
+        "output-asked-command",
+        "output-asked-bad-schema",
+        "output-resumed",
+        "output-restart-continued",
+        "output-submit",
+        "output-submit-owed",
+        "output-submit-not-asked",
+        "output-submit-queued",
+        "output-submit-stopped",
+        "output-submit-interrupted",
+    ] {
+        check(name).await;
+    }
+}
+
 macro_rules! cases {
     ($($test:ident: $name:literal),* $(,)?) => {$(
         #[tokio::test]
@@ -193,6 +216,14 @@ cases! {
     snoozed: "snoozed",
     settled: "settled",
     unsettled_by_hand: "unsettled-by-hand",
+    idle_compact: "idle-compact",
+    idle_compact_cold: "idle-compact-cold",
+    idle_compact_small: "idle-compact-small",
+    idle_compact_busy: "idle-compact-busy",
+    idle_compact_settled: "idle-compact-settled",
+    idle_compact_snoozed: "idle-compact-snoozed",
+    idle_compact_archived: "idle-compact-archived",
+    idle_compact_result_owed: "idle-compact-result-owed",
     after_compact: "after-compact",
     compact_first: "compact-first",
     fresh_context: "fresh-context",
@@ -200,6 +231,7 @@ cases! {
     defer_start: "defer-start",
     resume_interrupted: "resume-interrupted",
     resume_completed: "resume-completed",
+    resume_after_stopped_setup: "resume-after-stopped-setup",
     scheduled: "scheduled",
     from_agent: "from-agent",
     goal: "goal",

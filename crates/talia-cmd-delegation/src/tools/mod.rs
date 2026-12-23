@@ -19,6 +19,7 @@ mod cancel;
 mod capabilities;
 mod create;
 mod delegate;
+mod folder;
 mod launch;
 mod modes;
 mod provider;

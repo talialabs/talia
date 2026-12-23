@@ -381,11 +381,17 @@ pub struct Behaviour {
     /// background.
     pub process_works: bool,
     pub threads_work: bool,
+    /// What the agents say runs them, instead of Codex.
+    pub driver: Option<&'static str>,
     /// The threads whose agent has a server that listens.
     pub servers: Vec<ThreadId>,
+    /// The threads somebody looks at.
+    pub viewed: Vec<ThreadId>,
     pub refuse_archive: bool,
     pub unload_hangs: bool,
     pub idle_timeout_ms: Option<u64>,
+    /// The instance's settings entry, `None` for a catalog without settings.
+    pub settings: Option<Value>,
     /// What the agents were asked, as tests/upstream/runner.ts notes it.
     pub calls: Vec<String>,
 }
@@ -398,6 +404,15 @@ impl AgentServers for Servers {
     async fn listening(&self, threads: &[ThreadId]) -> bool {
         let behaviour = locked(&self.0);
         behaviour.servers.iter().any(|one| threads.contains(one))
+    }
+}
+
+/// Who looks at the threads of [`Behaviour::viewed`].
+struct Viewed(Arc<Mutex<Behaviour>>);
+
+impl ThreadViewers for Viewed {
+    fn is_viewed(&self, thread_id: &ThreadId) -> bool {
+        locked(&self.0).viewed.contains(thread_id)
     }
 }
 
@@ -464,6 +479,25 @@ impl SessionRuntime for Agent {
     }
     fn idle_timeout_ms(&self) -> Option<u64> {
         locked(&self.behaviour).idle_timeout_ms
+    }
+    /// Every agent here can copy a session and compact the copy.
+    async fn prepare_compaction(
+        &self,
+        _thread: &ProviderThread,
+        _selection: &ModelSelection,
+    ) -> Result<Option<PreparedCompaction>, AdapterError> {
+        Ok(Some(PreparedCompaction {
+            native_thread_id: "copy".to_owned(),
+            source_native_thread_id: "source".to_owned(),
+            cut_point: "cut".to_owned(),
+            after_token_count: None,
+            tokens_at_cut: None,
+        }))
+    }
+    async fn discard_prepared_compaction(&self, _prepared: &PreparedCompaction) {}
+    /// Upstream's fake adapter has Codex's policy.
+    fn viewed_idle_timeout_ms(&self) -> Option<u64> {
+        Some(8 * 60 * 1000)
     }
     async fn has_background_work(&self, thread: Option<&ProviderThread>) -> bool {
         let behaviour = locked(&self.behaviour);
@@ -588,6 +622,9 @@ impl ProviderAdapter for Adapter {
             gate.cancelled().await;
         }
         let mut session = session(&input.provider_session_id, exclusive);
+        if let Some(driver) = locked(&self.behaviour).driver {
+            session.driver = id(driver);
+        }
         let thread_id = input.thread_id.clone();
         locked(&self.opened).push(input);
         let now = talia_prims::Clock::now_millis(&self.clock);
@@ -611,7 +648,7 @@ impl ProviderAdapter for Adapter {
     }
 }
 
-fn parsed<T: serde::de::DeserializeOwned>(value: Value) -> T {
+pub fn parsed<T: serde::de::DeserializeOwned>(value: Value) -> T {
     serde_json::from_value(value).expect("a record")
 }
 
@@ -831,6 +868,14 @@ pub struct World {
 
 pub struct Catalog(pub Arc<Adapter>);
 
+struct Settings(ServerSettings);
+
+impl SettingsReader for Settings {
+    fn current(&self) -> Arc<ServerSettings> {
+        Arc::new(self.0.clone())
+    }
+}
+
 #[async_trait]
 impl AdapterCatalog for Catalog {
     async fn get(&self, instance: &ProviderInstanceId) -> Option<Arc<dyn ProviderAdapter>> {
@@ -839,6 +884,10 @@ impl AdapterCatalog for Catalog {
     }
     async fn list(&self) -> Vec<ProviderInstanceId> {
         vec![self.0.instance.clone()]
+    }
+    async fn instance_settings(&self, instance: &ProviderInstanceId) -> Option<Value> {
+        let settings = locked(&self.0.behaviour).settings.clone();
+        settings.filter(|_| *instance == self.0.instance)
     }
 }
 
@@ -869,6 +918,32 @@ impl World {
 
     /// With another store than [`Store`], which is then unused.
     pub fn with(clock: ManualClock, sink: Arc<dyn EventSink>, reads: Arc<dyn Reads>) -> Self {
+        Self::built(clock, sink, reads, Want::absent())
+    }
+
+    /// Like [`World::new`], with these settings.
+    pub fn with_settings(settings: Value) -> Self {
+        let store: Arc<Store> = Arc::default();
+        let (sink, reads) = (Arc::clone(&store) as _, Arc::clone(&store) as _);
+        let settings = Want::ready(Arc::new(Settings(parsed(settings))) as _);
+        let world = Self {
+            store,
+            ..Self::built(ManualClock::at(0), sink, reads, settings)
+        };
+        for name in ["thread:1", "thread:2"] {
+            world
+                .store
+                .seed(event(name, "thread.created", &thread(name)));
+        }
+        world
+    }
+
+    fn built(
+        clock: ManualClock,
+        sink: Arc<dyn EventSink>,
+        reads: Arc<dyn Reads>,
+        settings: Want<dyn SettingsReader>,
+    ) -> Self {
         let commands = Arc::new(Commands::default());
         let session_events = Arc::new(SessionEvents::default());
         let adapter = Adapter::new(clock.clone());
@@ -885,13 +960,16 @@ impl World {
             sink: Need::ready(sink),
             reads: Need::ready(reads),
             dispatcher: Need::ready(Arc::clone(&commands) as _),
-            settings: Want::absent(),
+            settings,
             session_events: Want::ready(Arc::clone(&session_events) as _),
             command_output: Want::ready(Arc::clone(&command_output) as _),
             sign_ins: Want::ready(Arc::clone(&sign_ins) as _),
+            broken: Want::absent(),
             attachment_texts: Want::absent(),
+            scopes: Want::absent(),
             mcp: Want::ready(Arc::clone(&credentials) as _),
             agent_servers: Want::ready(Arc::new(Servers(Arc::clone(&adapter.behaviour))) as _),
+            viewers: Want::ready(Arc::new(Viewed(Arc::clone(&adapter.behaviour))) as _),
         });
         Self {
             clock,

@@ -1,9 +1,11 @@
 //! All that is run: `tar`, to look into the archive and take the program out of
-//! it, and the downloaded program itself, to see that it is what was asked for.
+//! it, and the programs themselves, to see that they are what was asked for.
 
+use std::io;
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_acp::error::{AcpError, METHOD_NOT_FOUND};
@@ -13,10 +15,16 @@ use talia_acp::wire::Later;
 use talia_antigravity::flavor::client_info;
 use talia_antigravity::launch::Instance;
 use talia_antigravity::spawner::Marked;
-use talia_prims::{Clock, UuidSource};
-use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use talia_claude_cli::transport::{Connection, ProcessControl};
+use talia_claude_cli::{Command, Spawner as _};
+use talia_prims::{Clock, UuidSource, clock};
+use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWriteExt as _};
+use tokio_util::sync::CancellationToken;
 
 use crate::Error;
+
+/// Of what `tar` lists no more is kept.
+const LISTING_BYTES: u64 = 16 * 1024 * 1024;
 
 const EXTRACT: &str = "Could not extract the Antigravity executable.";
 const UNFIT: &str =
@@ -96,6 +104,128 @@ pub(crate) async fn unpack(archive: &Path, name: &str, to: &Path, limit: u64) ->
         return Err(Error::new("extract", EXTRACT));
     }
     Ok(())
+}
+
+/// Why a program did not say what was asked of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Unrun {
+    NotStarted,
+    /// It ended badly.
+    Failed,
+    TimedOut,
+}
+
+/// What a program that ended well printed.
+pub(crate) struct Said {
+    /// The first of its output, as much as was asked to be kept.
+    pub printed: String,
+    pub errors: String,
+    /// Whether that was all of it.
+    pub whole: bool,
+}
+
+/// The first `keep` bytes of the output, and whether that was all of it. The
+/// rest is read and dropped, so that the program is not held up.
+async fn read_some(from: impl AsyncRead + Unpin, keep: u64) -> (String, bool) {
+    let mut out = Vec::new();
+    let mut from = from.take(keep);
+    let _ = from.read_to_end(&mut out).await;
+    let rest = tokio::io::copy(&mut from.into_inner(), &mut tokio::io::sink()).await;
+    let whole = rest.is_ok_and(|rest| rest == 0);
+    (String::from_utf8_lossy(&out).into_owned(), whole)
+}
+
+/// Kills a program and what it started when it goes out of sight.
+pub(crate) struct Kills(pub Arc<dyn ProcessControl>);
+
+impl Drop for Kills {
+    fn drop(&mut self) {
+        self.0.kill();
+    }
+}
+
+/// Starts `command`, its descendants marked so that what moved to a process
+/// group of its own ends too.
+pub(crate) fn spawn(command: &Command, uuids: &Arc<dyn UuidSource>) -> Option<Connection> {
+    match Marked(Arc::clone(uuids)).spawn(command, None) {
+        Ok(connection) => Some(connection),
+        Err(error) => {
+            tracing::warn!(%error, program = command.program, "could not start a program");
+            None
+        }
+    }
+}
+
+/// What `command` prints and what it says of errors, if it ends well in `time`.
+/// It is gone when this returns, and when the caller stops waiting.
+pub(crate) async fn says(
+    command: &Command,
+    keep: u64,
+    time: Duration,
+    clock: &dyn Clock,
+    uuids: &Arc<dyn UuidSource>,
+) -> Result<Said, Unrun> {
+    let Connection {
+        stdin,
+        stdout,
+        control,
+    } = spawn(command, uuids).ok_or(Unrun::NotStarted)?;
+    drop(stdin);
+    let _kills = Kills(Arc::clone(&control));
+    let work = async {
+        let ((printed, whole), status) = tokio::join!(read_some(stdout, keep), control.wait());
+        let errors = control.stderr_tail().await;
+        if !status.success() {
+            return Err(Unrun::Failed);
+        }
+        Ok(Said {
+            printed,
+            errors,
+            whole,
+        })
+    };
+    clock::timeout(clock, time, work)
+        .await
+        .unwrap_or(Err(Unrun::TimedOut))
+}
+
+/// What `tar` lists of `archive`, one entry a line, with `flags` as `-tzf` or
+/// `-tvzf`. `None` when `tar` cannot or says more than is kept.
+pub(crate) async fn list(flags: &str, archive: &Path) -> io::Result<Option<String>> {
+    let mut command = tar(&[flags]);
+    command.arg(archive).stdout(Stdio::piped());
+    let mut child = command.spawn()?;
+    let Some(output) = child.stdout.take() else {
+        return Ok(None);
+    };
+    let (text, whole) = read_some(output, LISTING_BYTES).await;
+    let status = child.wait().await?;
+    Ok((status.success() && whole).then_some(text))
+}
+
+/// Unpacks all of `archive` into the folder `into`; `false` when `tar` cannot.
+/// A cancelled one leaves no `tar` behind.
+pub(crate) async fn extract(
+    archive: &Path,
+    into: &Path,
+    cancel: &CancellationToken,
+) -> io::Result<Option<bool>> {
+    let mut command = tar(&["-xzf"]);
+    command
+        .arg(archive)
+        .arg("-C")
+        .arg(into)
+        .stdout(Stdio::null());
+    let mut child = command.spawn()?;
+    let ended = tokio::select! {
+        biased;
+        () = cancel.cancelled() => None,
+        status = child.wait() => Some(status?.success()),
+    };
+    if ended.is_none() {
+        child.kill().await?;
+    }
+    Ok(ended)
 }
 
 /// Hears nothing of an agent that is only asked who it is.

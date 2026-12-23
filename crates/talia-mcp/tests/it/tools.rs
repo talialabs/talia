@@ -5,8 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::response::Response;
+use axum::response::{IntoResponse as _, Response};
 use serde_json::{Map, Value, json};
 use talia_app::{ClientSession, Feature, Registry, RpcError};
 use talia_auth::{Connection, SessionCheck, TicketUse};
@@ -172,6 +173,19 @@ impl SessionCheck for NoSessions {
     async fn authenticate(&self, _: &Parts) -> Result<ClientSession, Response> {
         unreachable!("no HTTP request is made")
     }
+    async fn authenticate_for(
+        &self,
+        parts: &Parts,
+        scope: talia_contracts::AuthEnvironmentScope,
+    ) -> Result<ClientSession, Response> {
+        let session = self.authenticate(parts).await?;
+        if session.has_scope(scope.as_str()) {
+            Ok(session)
+        } else {
+            Err(StatusCode::FORBIDDEN.into_response())
+        }
+    }
+
     async fn authenticate_upgrade(
         &self,
         _: &Parts,
@@ -219,6 +233,21 @@ impl Server {
         Self {
             world: World::with_tools(directory.path(), &around),
             tasks: around.tasks,
+            directory,
+        }
+    }
+
+    /// [`Self::new`] without tasks, with another feature of the server.
+    pub async fn beside(more: &dyn Feature) -> Self {
+        let directory = tempfile::tempdir().unwrap();
+        std::fs::write(directory.path().join("environment-id"), "here\n").unwrap();
+        let around = Around {
+            store: Arc::new(filled(&directory).await),
+            tasks: None,
+        };
+        Self {
+            world: World::with_more(directory.path(), &around, more),
+            tasks: None,
             directory,
         }
     }
@@ -310,7 +339,12 @@ async fn the_session_says_which_tools_are_not_offered() {
     }
     let world = World::new();
     let (session, _lease) = world.sign_in("thread-claude").await;
-    assert!(session.missing_tools.is_empty());
+    // Everything but what a flag turns on.
+    let missing: Vec<&str> = session.missing_tools.iter().copied().collect();
+    assert_eq!(
+        missing,
+        ["t3_widget_delete", "t3_widget_list", "t3_widget_set"]
+    );
 }
 
 #[tokio::test]

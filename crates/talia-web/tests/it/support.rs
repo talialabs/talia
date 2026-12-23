@@ -68,6 +68,19 @@ impl SessionCheck for Cookies {
         })
     }
 
+    async fn authenticate_for(
+        &self,
+        parts: &Parts,
+        scope: talia_contracts::AuthEnvironmentScope,
+    ) -> Result<ClientSession, Response> {
+        let session = self.authenticate(parts).await?;
+        if session.has_scope(scope.as_str()) {
+            Ok(session)
+        } else {
+            Err(StatusCode::FORBIDDEN.into_response())
+        }
+    }
+
     async fn authenticate_upgrade(
         &self,
         parts: &Parts,
@@ -89,7 +102,7 @@ pub struct Server {
     pub app: App,
     pub clock: ManualClock,
     pub state_dir: PathBuf,
-    address: SocketAddr,
+    pub address: SocketAddr,
     serving: tokio::task::JoinHandle<()>,
     _home: Option<tempfile::TempDir>,
 }
@@ -129,6 +142,24 @@ impl Server {
         static_dir: Option<PathBuf>,
         others: &[&dyn Feature],
     ) -> Self {
+        Self::start_on(base_dir, static_dir, others, None).await
+    }
+
+    /// On a machine with `free` bytes of disk.
+    pub async fn start_with_disk(free: u64) -> Self {
+        let home = tempfile::tempdir().expect("a temporary folder");
+        let free: talia_web::FreeDisk = Arc::new(move |_| free);
+        let mut server = Self::start_on(home.path(), None, &[], Some(free)).await;
+        server._home = Some(home);
+        server
+    }
+
+    async fn start_on(
+        base_dir: &std::path::Path,
+        static_dir: Option<PathBuf>,
+        others: &[&dyn Feature],
+        free_disk: Option<talia_web::FreeDisk>,
+    ) -> Self {
         let state_dir = base_dir.join("userdata");
         let clock = ManualClock::at(NOW);
         let base = Base {
@@ -144,7 +175,10 @@ impl Server {
             },
             clock: clock.clone(),
         };
-        let web = WebFeature::with(Arc::new(SeededRandom::from_text("key")), facts());
+        let mut web = WebFeature::with(Arc::new(SeededRandom::from_text("key")), facts());
+        if let Some(free) = free_disk {
+            web = web.free_disk(free);
+        }
         let mut features: Vec<&dyn Feature> = vec![&base, &web];
         features.extend(others);
         let app = talia_app::assemble(&features).expect("the features fit");
@@ -153,6 +187,7 @@ impl Server {
         let router =
             Router::new().fallback_service(app.fallback.clone().expect("the web fallback"));
         let serving = tokio::spawn(async move {
+            let router = router.into_make_service_with_connect_info::<SocketAddr>();
             axum::serve(listener, router).await.expect("serving");
         });
         Self {
@@ -225,6 +260,10 @@ impl Server {
             headers: kept,
             body,
         }
+    }
+
+    pub fn address(&self) -> SocketAddr {
+        self.address
     }
 
     pub async fn get(&self, target: &str) -> Answer {

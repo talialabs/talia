@@ -33,12 +33,14 @@ pub fn built_in() -> &'static Value {
 }
 
 /// The built-in that is set as "no default".
-pub(crate) fn stock() -> &'static str {
+#[must_use]
+pub fn stock() -> &'static str {
     DATA["stock"].as_str().unwrap_or_default()
 }
 
 /// `EnvironmentThemeId`.
-pub(crate) fn is_id(id: &str) -> bool {
+#[must_use]
+pub fn is_id(id: &str) -> bool {
     let inner = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit();
     let bytes = id.as_bytes();
     !matches!(id, "system" | "light" | "dark")
@@ -48,7 +50,8 @@ pub(crate) fn is_id(id: &str) -> bool {
 }
 
 /// Whether a file may be published under this id.
-pub(crate) fn is_publishable(id: &str) -> bool {
+#[must_use]
+pub fn is_publishable(id: &str) -> bool {
     let taken = DATA["unpublishable"].as_array();
     !taken.is_some_and(|taken| taken.iter().any(|it| it == id))
 }
@@ -120,7 +123,8 @@ pub fn theme_file(value: &Value) -> Option<Map<String, Value>> {
 }
 
 /// `environmentThemeFileHasColors`.
-pub(crate) fn has_colors(file: &Map<String, Value>) -> bool {
+#[must_use]
+pub fn has_colors(file: &Map<String, Value>) -> bool {
     (file.contains_key("canvas") && file.contains_key("accent"))
         || file
             .get("colors")

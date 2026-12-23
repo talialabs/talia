@@ -2,11 +2,14 @@
 //! records made of it.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use indexmap::IndexMap;
 use serde_json::{Value, json};
+use talia_contracts::OrchestrationV2TurnItemStatus as ItemStatus;
 use talia_model::*;
-use talia_provider::StartTurn;
+use talia_provider::failure::{FailurePlace, retry_item};
+use talia_provider::{AdapterEvent, McpSessions, StartTurn};
 use tokio_util::sync::CancellationToken;
 
 use super::background::Held;
@@ -76,10 +79,14 @@ pub(crate) struct Turn {
     echoed: Option<String>,
     pub tools: IndexMap<String, ToolCall>,
     pub subagents: IndexMap<String, Subagent>,
+    /// Its subagents work on after it (`Flavor::subagents_outlive_turns`).
+    pub subagents_outlive: bool,
     /// The calls that are shown as the subagent they are about.
     subagent_calls: HashSet<String>,
     /// How the agent says that a call was cancelled.
     pub cancel_check: Option<CancelCheck>,
+    /// Where `html_render` left what it showed.
+    pub pages: Option<Arc<McpSessions>>,
     /// The calls it said so of while the turn was being stopped.
     stopped_calls: HashSet<String>,
     tool_started: HashMap<String, Timestamp>,
@@ -99,6 +106,19 @@ pub(crate) struct Turn {
     pub completed_step: Option<Option<String>>,
     /// Finished messages, for the snapshot of the thread.
     pub messages: Vec<Message>,
+    /// The request the agent says it is making again.
+    pub retry: Option<Retry>,
+    /// The native thread cannot take another turn.
+    pub broken: bool,
+    /// The model that did the work, by the agent's record.
+    pub executed_model: Option<String>,
+}
+
+#[derive(Clone)]
+pub(crate) struct Retry {
+    pub failure: ProviderFailure,
+    pub retry: ProviderRetry,
+    pub started: Timestamp,
 }
 
 /// `TOOL_UPDATE_PERSIST_EVERY`
@@ -124,6 +144,42 @@ impl Turn {
         self.echoed.as_deref() == Some(message_id)
     }
 
+    /// `emitProviderRetry`: the row while the agent tries again, and after.
+    pub fn show_retry(&mut self, emit: &mut Emit<'_>, status: ItemStatus) {
+        let Some(state) = self.retry.clone() else {
+            return;
+        };
+        let ordinal = self.ordinal(&format!("terminal-failure:{}", self.id));
+        let place = FailurePlace {
+            id: None,
+            driver: emit.names.driver.clone(),
+            thread: self.input.thread_id.clone(),
+            run: Some(self.input.run_id.clone()),
+            node: Some(self.input.root_node_id.clone()),
+            provider_thread: self.input.provider_thread.id.clone(),
+            provider_turn: self.id.clone(),
+            ordinal: u64::try_from(ordinal).unwrap_or(0),
+        };
+        let now = emit.now;
+        let item = retry_item(
+            place,
+            state.failure,
+            state.retry,
+            status,
+            state.started,
+            now,
+        );
+        emit.out.push(AdapterEvent::TurnItemUpdated {
+            item: Box::new(item),
+            rate_limited: None,
+            retry_model: None,
+            session_scoped: false,
+        });
+        if status != ItemStatus::Running {
+            self.retry = None;
+        }
+    }
+
     pub fn new(
         input: StartTurn,
         id: ProviderTurnId,
@@ -143,8 +199,10 @@ impl Turn {
             echoed: None,
             tools: IndexMap::new(),
             subagents: IndexMap::new(),
+            subagents_outlive: false,
             subagent_calls: HashSet::new(),
             cancel_check: None,
+            pages: None,
             stopped_calls: HashSet::new(),
             tool_started: HashMap::new(),
             skipped: HashMap::new(),
@@ -158,6 +216,9 @@ impl Turn {
             boundary,
             completed_step: None,
             messages: Vec::new(),
+            retry: None,
+            broken: false,
+            executed_model: None,
         }
     }
 
@@ -263,7 +324,9 @@ impl Turn {
         let fields = if call.id.starts_with("acp-compaction:") {
             self.compaction_fields(emit, &call, status, usage)
         } else if let Some(identity) = mcp_identity(&call) {
-            item::mcp_fields(&call, &identity)
+            let mut fields = item::mcp_fields(&call, &identity);
+            self.keep_page(&mut fields, &call, previous.as_ref(), status);
+            fields
         } else {
             let cwd = self.input.runtime_policy.cwd.clone().unwrap_or_default();
             item::fields(&call, status, |path| {
@@ -274,6 +337,39 @@ impl Turn {
             item.extend(fields);
         }
         emit.item(item);
+    }
+
+    /// The item of a `/compact` turn whose agent told nothing of compacting.
+    /// `false` when it told.
+    pub fn compacted(&mut self, emit: &mut Emit<'_>) -> bool {
+        if self
+            .tools
+            .keys()
+            .any(|id| id.starts_with("acp-compaction:"))
+        {
+            return false;
+        }
+        let native = format!("{}:compaction", self.native);
+        let ordinal = self.ordinal(&native);
+        emit.item(json!({
+            "id": emit.names.item(&native),
+            "threadId": self.input.thread_id,
+            "runId": self.input.run_id,
+            "nodeId": self.input.root_node_id,
+            "providerThreadId": self.input.provider_thread.id,
+            "providerTurnId": self.id,
+            "nativeItemRef": emit.names.native(&native, "weak"),
+            "parentItemId": null,
+            "ordinal": ordinal,
+            "type": "compaction",
+            "driver": emit.names.driver,
+            "status": "completed",
+            "title": "Context compacted",
+            "startedAt": self.started,
+            "completedAt": emit.now,
+            "updatedAt": emit.now,
+        }));
+        true
     }
 
     fn compaction_fields(
@@ -304,7 +400,7 @@ impl Turn {
     }
 
     /// Whether an update changes what is seen (`shouldPersistToolUpdate`).
-    fn shows(
+    pub(super) fn shows(
         &mut self,
         previous: Option<&ToolCall>,
         next: &ToolCall,
@@ -551,6 +647,10 @@ impl Turn {
             let partial = ending != Ending::Completed || self.counted_prompts < self.prompts;
             let subagents = !self.subagents.is_empty();
             turn["turnTokenUsage"] = token_usage(self.usage.as_ref(), subagents, partial, gemini);
+            if let Some(model) = &self.executed_model {
+                turn["model"] = json!(model);
+                turn["turnTokenUsage"]["models"] = json!([model]);
+            }
         }
         turn
     }

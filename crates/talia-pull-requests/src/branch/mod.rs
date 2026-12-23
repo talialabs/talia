@@ -647,6 +647,7 @@ impl BranchPullRequests for BranchLookup {
         BranchPullRequest {
             pr,
             shipped,
+            head_sha,
             failed,
         }
     }

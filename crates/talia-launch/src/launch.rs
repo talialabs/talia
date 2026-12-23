@@ -434,6 +434,7 @@ impl Launcher {
                 for (field, value) in [
                     ("linkOrigin", &link.origin),
                     ("delegatedFrom", &link.delegated_from),
+                    ("workflowRun", &link.workflow_run),
                 ] {
                     if let Some(value) = value {
                         command[field] = value.clone();
@@ -444,8 +445,17 @@ impl Launcher {
             if server.as_ref().is_some_and(|server| server.title_renamed) {
                 command["titleRenamed"] = json!(true);
             }
+            if let Some(origin) = server.as_ref().and_then(|it| it.workflow_run.as_ref()) {
+                command["workflowRun"] = origin.clone();
+            }
             if let Some(overrides) = server.as_ref().and_then(|it| it.tool_overrides.as_ref()) {
                 command["toolOverrides"] = overrides.clone();
+            }
+            if let Some(review) = server
+                .as_ref()
+                .and_then(|it| it.review_pull_request.as_ref())
+            {
+                command["reviewPullRequest"] = review.clone();
             }
             if let Some(group) = input.group.clone().flatten() {
                 command["group"] = json!(group);
@@ -471,6 +481,21 @@ impl Launcher {
                 || candidate.clone(),
                 |stored| stored.event.thread_id.clone(),
             );
+        // Of an old claim the log keeps the thread's creation and the receipt, but
+        // not the run's: the thread itself says whether its message was sent.
+        let sent = match &input.initial_message {
+            Some(Some(message)) if claimed.replayed && run_created(&claimed).is_none() => {
+                match message.message_id.clone().flatten() {
+                    // Which of a reused thread's runs it was, nothing says.
+                    None if reuse => None,
+                    id => self
+                        .run_of_message(&thread_id, id.as_ref())
+                        .await
+                        .map_err(failed("resolve-project"))?,
+                }
+            }
+            _ => None,
+        };
         let includes_message = run_created(&claimed).is_some();
         // Only a fresh claim carrying the message owns this attempt's copies.
         let verify_step = if includes_message && !claimed.replayed {
@@ -501,22 +526,27 @@ impl Launcher {
                     .await
                     .map_err(failed("read-receipt"))?
                     .is_some();
-                let mut command = Value::Object(message);
-                command["type"] = json!("message.dispatch");
-                command["commandId"] = json!(message_command);
-                command["threadId"] = json!(thread_id);
-                command["modelSelection"] = json!(input.model_selection);
-                command["dispatchMode"] =
-                    json!({ "type": "defer_start", "workspaceStrategy": strategy_json });
-                command["createdBy"] = created_by.clone();
-                command["creationSource"] = creation_source;
-                self.dispatch(command)
-                    .await
-                    .map_err(failed("dispatch-message"))?
+                if !already_accepted && sent.is_some() {
+                    // It came with the claim.
+                    claimed.clone()
+                } else {
+                    let mut command = Value::Object(message);
+                    command["type"] = json!("message.dispatch");
+                    command["commandId"] = json!(message_command);
+                    command["threadId"] = json!(thread_id);
+                    command["modelSelection"] = json!(input.model_selection);
+                    command["dispatchMode"] =
+                        json!({ "type": "defer_start", "workspaceStrategy": strategy_json });
+                    command["createdBy"] = created_by.clone();
+                    command["creationSource"] = creation_source;
+                    self.dispatch(command)
+                        .await
+                        .map_err(failed("dispatch-message"))?
+                }
             };
             already_accepted |= accepted.replayed;
             sequence = Some(accepted.sequence);
-            run_id = run_created(&accepted);
+            run_id = run_created(&accepted).or(sent);
             if run_id.is_none() {
                 return Err(failed("dispatch-message")(Underlying::Text(
                     "Initial message was accepted without a durable run.",
@@ -627,6 +657,18 @@ impl Launcher {
         preparation.message = message;
         self.schedule(preparation, sequence);
         Ok(())
+    }
+
+    /// The run that `message` began; without an id the thread's first.
+    async fn run_of_message(
+        &self,
+        thread_id: &ThreadId,
+        message: Option<&MessageId>,
+    ) -> Result<Option<RunId>, Underlying> {
+        let runs = self.records(thread_id, &[RecordField::Runs]).await?.runs;
+        let of_message = |run: &&Run| message.is_none_or(|id| run.user_message_id == *id);
+        let first = runs.iter().filter(of_message).min_by_key(|run| run.ordinal);
+        Ok(first.map(|run| run.id.clone()))
     }
 
     async fn user_message(

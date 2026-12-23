@@ -6,6 +6,7 @@ use std::sync::Arc;
 use axum::extract::{ConnectInfo, FromRequestParts, Request};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, get};
+use talia_app::SocketClosedHook;
 use talia_auth::{SessionCheck, TicketUse};
 use talia_kernel::Env;
 use talia_rpc::{ConnectionContext, Router, RpcUpgrade, close_code};
@@ -20,6 +21,8 @@ pub struct Socket {
     pub stopping: CancellationToken,
     /// The sockets that are open.
     pub open: TaskTracker,
+    /// What the features do when one closed.
+    pub closed: Vec<SocketClosedHook>,
 }
 
 pub fn route(socket: Socket) -> MethodRouter {
@@ -69,7 +72,78 @@ async fn connect(server: Arc<Socket>, request: Request) -> Response {
                 )
                 .await;
             tracing::debug!(client = %session.client_id, "socket closed");
+            for closed in &task.closed {
+                closed(&session);
+            }
             drop(connection);
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use talia_app::{Feature as _, Registry};
+    use talia_prims::{Clock, SystemClock, SystemRandom, Uuids};
+    use tokio::net::TcpListener;
+    use tokio::sync::mpsc;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
+
+    use super::*;
+    use crate::test_session::TestSession;
+
+    #[tokio::test]
+    async fn a_closed_socket_is_told_with_its_session() -> anyhow::Result<()> {
+        let mut registry = Registry::new();
+        TestSession("secret".to_owned()).register(&mut registry);
+        let sessions = Arc::new(std::sync::OnceLock::new());
+        struct Probe(Arc<std::sync::OnceLock<talia_app::Need<dyn SessionCheck>>>);
+        impl talia_app::Feature for Probe {
+            fn name(&self) -> &'static str {
+                "probe"
+            }
+            fn register(&self, app: &mut Registry) {
+                let _ = self.0.set(app.needs::<dyn SessionCheck>());
+            }
+        }
+        registry.add(&Probe(Arc::clone(&sessions)));
+        registry.finish()?;
+        let sessions = sessions.get().map(|need| Arc::clone(need.get()));
+
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
+        let (told, mut closed) = mpsc::unbounded_channel();
+        let hook: SocketClosedHook = Arc::new(move |session| {
+            let _ = told.send((session.session_id.clone(), session.client_id.clone()));
+        });
+        let socket = Socket {
+            methods: Arc::new(Router::new()),
+            sessions: sessions.ok_or_else(|| anyhow::anyhow!("no sessions"))?,
+            env: Env {
+                uuids: Arc::new(Uuids::new(Arc::new(SystemRandom), Arc::clone(&clock))),
+                clock,
+            },
+            stopping: CancellationToken::new(),
+            open: TaskTracker::new(),
+            closed: vec![hook],
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let url = format!("ws://{}/ws?orchestrationProtocol=2", listener.local_addr()?);
+        let app = axum::Router::new().route("/ws", route(socket));
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        let mut request = url.into_client_request()?;
+        request
+            .headers_mut()
+            .insert("authorization", "Bearer secret".parse()?);
+        let (client, _) = tokio_tungstenite::connect_async(request).await?;
+        assert!(closed.try_recv().is_err());
+
+        drop(client);
+        let (session, connection) = tokio::time::timeout(Duration::from_secs(20), closed.recv())
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("never told"))?;
+        assert_eq!(session, "test-session");
+        assert!(!connection.is_empty());
+        Ok(())
+    }
 }

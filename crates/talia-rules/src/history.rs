@@ -3,6 +3,7 @@
 
 use std::borrow::Cow;
 use std::collections::HashSet;
+use std::sync::LazyLock;
 
 use serde_json::{Value, json};
 use talia_contracts::{
@@ -16,8 +17,9 @@ use crate::composer_context::collect_composer_context_references;
 use crate::mailbox::{Sender, with_message_sender_note};
 use crate::messages::IDLE_COMPACTION_TEXT;
 
-/// `DEFAULT_HANDOFF_TOKEN_CAP`, four bytes a token.
-pub const BYTE_CAP: i64 = 16_000 * 4;
+/// `DEFAULT_HANDOFF_TOKEN_CAP`, four bytes a token. A setting can only lower it.
+const BYTE_CAP: i64 = 16_000 * 4;
+const TOKEN_CAP_SETTING: &str = "T3CODE_CONTEXT_HANDOFF_TOKEN_CAP";
 const OUTPUT_UNITS: usize = 2_000;
 const LISTED_OMITTED: usize = 20;
 /// `HANDOFF_HISTORY_ITEM_TYPES`: the items [`historical_message`] can say.
@@ -32,6 +34,37 @@ pub const ITEM_TYPES: [&str; 9] = [
     "file_change",
     "proposed_plan",
 ];
+
+/// The most bytes of history that are handed over (`handoffByteCap` of
+/// `handoffTokenCapConfig`), from this process's environment.
+#[must_use]
+pub fn byte_cap() -> i64 {
+    static CAP: LazyLock<i64> =
+        LazyLock::new(|| byte_cap_of(std::env::var(TOKEN_CAP_SETTING).ok().as_deref()));
+    *CAP
+}
+
+/// [`byte_cap`] for one value of the setting. What is not a whole number is
+/// ignored.
+fn byte_cap_of(setting: Option<&str>) -> i64 {
+    // `Config.Int` takes a sign, digits, a fraction and an exponent.
+    let number = |text: &&str| {
+        let bytes = text.as_bytes();
+        let digit_at = |at: usize| bytes.get(at).is_some_and(u8::is_ascii_digit);
+        bytes.iter().enumerate().all(|(at, byte)| match byte {
+            b'.' => digit_at(at + 1),
+            byte => byte.is_ascii_digit() || b"+-eE".contains(byte),
+        })
+    };
+    const SAFE: f64 = 9_007_199_254_740_991.0;
+    let tokens = setting
+        .filter(number)
+        .and_then(|text| text.parse::<f64>().ok())
+        .filter(|tokens| tokens.fract() == 0.0 && tokens.abs() <= SAFE);
+    tokens.map_or(BYTE_CAP, |tokens| {
+        (tokens.clamp(1_024.0, (BYTE_CAP / 4) as f64) as i64) * 4
+    })
+}
 
 /// Without the image's size, 8k tokens; anything else counts 4k.
 #[must_use]
@@ -84,7 +117,7 @@ pub fn budget(room: Room, user_text: &str, attachments: &[ChatAttachment]) -> i6
         0
     };
     let reserve = quarter.max(16_000).min(window.div_ceil(2));
-    (window as i64 - native - current - reserve as i64).clamp(0, BYTE_CAP)
+    (window as i64 - native - current - reserve as i64).clamp(0, byte_cap())
 }
 
 /// Verdicts are at the end of a command's output, and it must not crowd out
@@ -533,4 +566,20 @@ pub fn coverage(
         ),
     ]
     .join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::Value;
+
+    #[test]
+    fn the_setting_lowers_the_cap_as_upstreams_does() {
+        let cases: Value = serde_json::from_str(include_str!("../tests/data/handoff_cap.json"))
+            .expect("recorded cases");
+        for case in cases.as_array().expect("a list") {
+            let setting = case["setting"].as_str();
+            let bytes = super::byte_cap_of(setting);
+            assert_eq!(Some(bytes), case["bytes"].as_i64(), "{setting:?}");
+        }
+    }
 }

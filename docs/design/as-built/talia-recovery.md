@@ -49,8 +49,6 @@ The rules about such runs are in `talia-rules::restart`. `work.rs` still has its
 
 - `cause: "provider_exit"`: upstream also goes on when only the agent's process ended
   (`ProviderSessionManager.ts:1688`). The handler knows the cause, nothing stores it.
-- `outputSchema` is not taken over into the run that goes on.
-- The usage-limit check of delegated tasks at the start.
 - `Summary::retired_effects` leaves out threads where only effects were cancelled. It is for the log.
 - `prepare_for_shutdown` looks at the threads of `threads_to_recover`, more than upstream's query for it
   returns; the same runs are chosen.

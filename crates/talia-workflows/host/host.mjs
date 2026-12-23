@@ -282,6 +282,7 @@ const waitClaimed = (run, kind, name, options) => {
       schema: jsonSchemaOf(options.returns),
       request: options.request,
       channel: options.channel,
+      pool: options.pool,
       timeoutMs:
         timeout === undefined || !Duration.isFinite(timeout)
           ? undefined
@@ -858,8 +859,66 @@ const skip = (reason) => Effect.fail(new WorkflowStop(reason, true));
 
 // ---- what a workflow file is handed (`api.ts`)
 
-const notYet = (name) => () => {
-  throw new Error(`T3.${name} is not built on this server yet.`);
+/** The pools the code running here holds a place in, and what took each. */
+const PoolsHeld = Context.Reference("t3/workflows/workflow/PoolsHeld", {
+  defaultValue: () => new Map(),
+});
+
+/**
+ * Holds a place in `pool` while `body` runs, waiting first in line for one when it is full. With
+ * `untilRunEnds` the place is kept past `body`, through `onEnd`, until the run ends or pauses.
+ */
+const holding = (name, pool, limit, body, untilRunEnds = false) =>
+  Effect.gen(function* () {
+    // Waiting for a place in a pool while holding one in it is a run that can wait for itself.
+    const around = yield* PoolsHeld;
+    if (around.has(pool)) {
+      const outer = around.get(pool) === "concurrency";
+      const workflowName = (yield* RunContext).workflow;
+      return yield* Effect.die(
+        new Error(
+          `within("${pool}") in workflow ${workflowName} is called inside ${
+            outer ? `its concurrency, which is the pool "${pool}"` : `within("${pool}")`
+          }. A run cannot wait for a place in a pool it already holds one in: it could wait for itself. Take the inner one out, or name it another pool.`,
+        ),
+      );
+    }
+    const run = yield* claim(name, true);
+    yield* Effect.orDie(
+      waitClaimed(run, "queue", name, { returns: Schema.Null, pool: { name: pool, size: limit } }),
+    );
+    const inside = Effect.provideService(
+      body,
+      PoolsHeld,
+      new Map(around).set(pool, untilRunEnds ? "concurrency" : "within"),
+    );
+    if (untilRunEnds) return yield* inside;
+    // A run that pauses or ends inside gives its place back there; this is the body finishing,
+    // or failing in a way its caller may catch and carry on from.
+    const leave = Effect.orDie(ask(run, "place.left", { name }));
+    const value = yield* inside.pipe(
+      Effect.tapError((error) => (error?._tag === "StepFailed" ? Effect.void : leave)),
+    );
+    yield* leave;
+    return value;
+  });
+
+/** A place of `limit` in the pool, shared by every run on the server, held while `body` runs. */
+const within = (pool, options, body) => {
+  if (typeof pool !== "string" || pool.trim() === "") {
+    throw new Error(
+      'within takes the pool\'s name first, as in within("builders", { limit: 4 }, …).',
+    );
+  }
+  V.checkOptions(`within("${pool}")`, options, ["limit"]);
+  checkLimit(`within("${pool}")`, options?.limit);
+  return Effect.flatMap(RunContext, (current) => {
+    // Numbered by how many came before in the body, which a replay walks the same way.
+    let n = 1;
+    const named = (index) => `${PLACE_PREFIX}${pool}${index === 1 ? "" : `#${index}`}`;
+    while (current.names.has(named(n))) n++;
+    return holding(named(n), pool, options.limit, body);
+  });
 };
 
 const checkLimit = (what, limit) => {
@@ -931,6 +990,286 @@ const defineWorkflow = (name, options, body) => {
   };
 };
 
+// ---- an agent at work (`workflowAgent.ts`); the server starts, watches and stops
+// the turns, and keeps what each action of the step found
+
+const CORRECTIONS = 2;
+const AGENT_OPTIONS = [
+  "brief",
+  "returns",
+  "model",
+  "project",
+  "environment",
+  "thread",
+  "issue",
+  "timeout",
+  "quiet",
+  "title",
+  "workspace",
+  "runtimeMode",
+  "interactionMode",
+];
+// What only shapes a new thread: a continued one keeps its project, machine, model and modes.
+const NEW_THREAD_OPTIONS = [
+  "project",
+  "environment",
+  "model",
+  "title",
+  "workspace",
+  "runtimeMode",
+  "interactionMode",
+];
+
+/** A kept action of an agent step. A failure pauses the run at the step, as a step's does. */
+const agentAction = (run, name, action, execute) =>
+  activity(
+    run,
+    action,
+    execute.pipe(
+      Effect.catchCause((cause) =>
+        Cause.hasInterruptsOnly(cause)
+          ? Effect.failCause(cause)
+          : Effect.fail(new StepFailed(name, text(Cause.squash(cause)))),
+      ),
+      Effect.tapError((error) => ask(run, "step.failed", { name, reason: error.reason })),
+    ),
+  ).pipe(Effect.ensuring(Effect.sync(() => endIfCancelled(run))));
+
+/** Pauses the run the first time it is reached; resuming reaches it again, and goes on. */
+const pausedOnce = (run, name, action, mark, reason) =>
+  activity(
+    run,
+    action,
+    ask(run, "agent.once", { name, action, mark, reason }).pipe(
+      Effect.flatMap(({ paused }) =>
+        paused ? Effect.fail(new StepFailed(name, reason)) : Effect.void,
+      ),
+    ),
+  );
+
+const agentAttempt = (name, options, onFailure) => {
+  V.checkOptions(`agent("${name}")`, options, AGENT_OPTIONS);
+  if (options.thread !== undefined) {
+    const shaping = NEW_THREAD_OPTIONS.filter((key) => options[key] !== undefined);
+    if (shaping.length > 0) {
+      return Effect.die(
+        new Error(
+          `agent("${name}") continues \`thread\`, which keeps how it started. Drop ${shaping.map((key) => `\`${key}\``).join(", ")}.`,
+        ),
+      );
+    }
+  }
+  return Effect.gen(function* () {
+    const run = yield* claim(name);
+    const outputSchema =
+      options.returns === undefined ? undefined : jsonSchemaOf(options.returns, true);
+    const decodeOutput =
+      options.returns === undefined
+        ? undefined
+        : Schema.decodeEffect(Schema.toCodecJson(options.returns));
+    const millisOf = (duration) => {
+      if (duration === undefined) return undefined;
+      const millis = Duration.toMillis(Duration.fromInputUnsafe(duration));
+      return Number.isFinite(millis) ? millis : undefined;
+    };
+    // Only a turn asked for a result can owe one from a later turn.
+    const quietMs = outputSchema === undefined ? undefined : millisOf(options.quiet);
+    const timeoutMs = millisOf(options.timeout);
+    const threadOf = (turn) => ({
+      threadId: turn.threadId,
+      ...(turn.environment === undefined ? {} : { environment: turn.environment }),
+    });
+    const start = (action, key, prompt, thread) =>
+      ask(run, "agent.start", {
+        action,
+        name,
+        key,
+        onFailure,
+        workflow: run.workflow,
+        title: options.title ?? `${run.workflow}: ${name}`,
+        prompt,
+        outputSchema,
+        model: options.model,
+        project: options.project,
+        environment: thread === undefined ? options.environment : thread.environment,
+        thread: thread?.threadId,
+        // Only the step's own `thread` is refused these; a correction on the thread it made is not.
+        ...(thread === undefined || thread === options.thread
+          ? {
+              workspace: options.workspace,
+              runtimeMode: options.runtimeMode,
+              interactionMode: options.interactionMode,
+            }
+          : {}),
+      }).pipe(
+        // No machine, no project, no thread: a step that takes failure as an answer has it.
+        Effect.flatMap((turn) =>
+          turn.failed !== undefined && onFailure === "pause"
+            ? Effect.die(new Error(turn.failed))
+            : Effect.succeed(turn),
+        ),
+      );
+    /** The turn's result. The server watches the turn and ends this wait once it ends. */
+    const ended = (turn, startedAt, round, correction) =>
+      Effect.gen(function* () {
+        const watch = {
+          step: name,
+          turn: { ...threadOf(turn), turnId: turn.turnId },
+          startedAt,
+          timeoutMs,
+          quietMs,
+          owesOutput: outputSchema !== undefined,
+          onFailure,
+        };
+        const first = `agent/${name}/${round}/result/${correction}`;
+        for (let lost = 0; ; lost++) {
+          const action = lost === 0 ? first : `${first}/again/${lost}`;
+          const end = yield* agentAction(
+            run,
+            name,
+            action,
+            ask(run, "agent.await", { name, action, watch }),
+          );
+          if (end.result !== undefined) return end.result;
+          yield* pausedOnce(run, name, `${action}/lost`, `${action}/lost`, end.lost);
+        }
+      });
+    const done = (round, produced, said) => {
+      const action = `agent/${name}/${round}/done`;
+      return activity(
+        run,
+        action,
+        ask(run, "agent.done", { name, action, value: produced, said }),
+      );
+    };
+
+    for (let round = 0; ; round++) {
+      const started = `agent/${name}/${round}/start`;
+      let turn = yield* agentAction(
+        run,
+        name,
+        started,
+        Effect.andThen(
+          ask(run, "agent.begin", { name }),
+          start(started, `${round}`, options.brief, options.thread),
+        ),
+      );
+      // Counted from the step's first turn, so corrections do not buy more time.
+      const startedAt = turn.startedAt;
+      let problem =
+        turn.failed === undefined ? "" : `the agent could not be started: ${turn.failed}`;
+      let stopped = false;
+      let died = false;
+      for (let correction = 0; turn.failed === undefined; correction++) {
+        const result = yield* ended(turn, startedAt, round, correction);
+        if (result.ending !== "completed") {
+          stopped = result.ending === "stopped";
+          died = result.ending === "failed";
+          problem = `the agent's turn was ${stopped ? "stopped" : "cut short"}: ${result.detail}`;
+          break;
+        }
+        if (decodeOutput === undefined) {
+          yield* done(round, result.reply);
+          return { outcome: "done", value: result.reply, thread: threadOf(turn) };
+        }
+        // What the submitted result got wrong; undefined when nothing was submitted.
+        let misfit;
+        if (result.output !== undefined) {
+          const decoded = yield* Effect.exit(decodeOutput(result.output));
+          if (decoded._tag === "Success") {
+            yield* done(round, result.output, result.reply);
+            return { outcome: "done", value: decoded.value, thread: threadOf(turn) };
+          }
+          misfit = text(Cause.squash(decoded.cause));
+        }
+        problem =
+          misfit === undefined
+            ? "the agent did not return a result: its turn ended with none accepted"
+            : `the agent's result did not fit: ${misfit}`;
+        if (correction >= CORRECTIONS) break;
+        // Back to the same thread: it has the context and only owes the result.
+        const action = `agent/${name}/${round}/correct/${correction}`;
+        const corrected = yield* agentAction(
+          run,
+          name,
+          action,
+          start(
+            action,
+            `${round}/correct/${correction}`,
+            misfit === undefined
+              ? "Your turn ended without an accepted result. Do not redo the work: call `t3_submit_output` now with the result of what you did."
+              : `The result you submitted does not fit: ${misfit}\nDo not redo the work: call \`t3_submit_output\` again with a corrected result.`,
+            threadOf(turn),
+          ),
+        );
+        if (corrected.failed !== undefined) {
+          problem = `${problem}, and it could not be asked again: ${corrected.failed}`;
+          break;
+        }
+        turn = corrected;
+      }
+      // The turn may only be out of sight, not dead: it is stopped before another does its work
+      // again. A stop that does not get through pauses the run, or gives up a step that returns.
+      let lingers = false;
+      if (died && turn.failed === undefined) {
+        const action = `agent/${name}/${round}/stop`;
+        lingers = !(yield* agentAction(
+          run,
+          name,
+          action,
+          ask(run, "agent.stop", {
+            action,
+            onFailure,
+            threadId: turn.threadId,
+            turnId: turn.turnId,
+          }).pipe(
+            Effect.flatMap((reply) =>
+              reply.failed === undefined
+                ? Effect.succeed(reply.stopped)
+                : Effect.die(new Error(reply.failed)),
+            ),
+          ),
+        ));
+        if (lingers) problem = `${problem}; its turn could not be stopped`;
+      }
+      // A turn that died is not the job's fault the first time: once more. Anything else is not
+      // tried again behind a person's back: one they stopped, one that never started, or one
+      // that did its work and would not give its result, which may have acted.
+      if (round % 2 === 0 && died && !lingers) continue;
+      if (onFailure === "return") {
+        const action = `agent/${name}/${round}/failed`;
+        yield* activity(
+          run,
+          action,
+          ask(run, "agent.failed", { name, action, reason: problem }),
+        );
+        return {
+          outcome: "failed",
+          reason: problem,
+          ...(turn.failed === undefined ? { thread: threadOf(turn) } : {}),
+        };
+      }
+      // Resuming starts the agent's job again from the top, which is a person's call.
+      yield* pausedOnce(
+        run,
+        name,
+        `agent/${name}/${round}/pause`,
+        `${name}/pause/${round}`,
+        problem,
+      );
+    }
+  });
+};
+
+/** An agent doing one job in a thread a person can open. */
+const agent = Object.assign(
+  (name, options) =>
+    Effect.orDie(agentAttempt(name, options, "pause")).pipe(
+      Effect.map(({ value, thread }) => ({ value, thread })),
+    ),
+  { try: (name, options) => Effect.orDie(agentAttempt(name, options, "return")) },
+);
+
 const t3 = {
   daily: V.daily,
   every: V.every,
@@ -947,13 +1286,13 @@ const t3 = {
   sleep,
   wait,
   invoke,
-  within: notYet("within"),
+  within,
   stop,
   skip,
   title,
   tags,
   subject,
-  agent: notYet("agent"),
+  agent,
   ask: askPerson,
   signal,
   signalAll,
@@ -1202,10 +1541,18 @@ const bodyOf = (definition, runId, input) =>
     const payload = yield* Effect.orDie(
       Schema.decodeEffect(Schema.toCodecJson(definition.payload))(input),
     );
-    if (definition.concurrency !== undefined) {
-      return yield* Effect.die(new Error("concurrency is not built on this server yet."));
-    }
-    return yield* Effect.suspend(() => definition.body(payload, { id: runId })).pipe(
+    const body = Effect.suspend(() => definition.body(payload, { id: runId }));
+    return yield* (
+      definition.concurrency === undefined
+        ? body
+        : holding(
+            `${PLACE_PREFIX}${definition.name}`,
+            definition.name,
+            definition.concurrency,
+            body,
+            true,
+          )
+    ).pipe(
       Effect.flatMap((value) =>
         definition.returns === ANY_JSON
           ? untypedResult(value)

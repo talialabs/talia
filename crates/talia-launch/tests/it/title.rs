@@ -14,7 +14,7 @@ use talia_claude::settings::Places;
 use talia_contracts::OrchestrationProjectShell;
 use talia_kernel::{
     Cause, DispatchError, DispatchOptions, Dispatched, Dispatcher, ProjectFolders, ReadError,
-    Reads, RecordFilter, SettingsReader, ThreadGuard, TitleKind,
+    Reads, RecordFilter, SettingsReader, TextGenerator as _, TextQuestion, ThreadGuard, TitleKind,
 };
 use talia_launch::names::{self, NameRequest, Naming};
 use talia_launch::title::context::{self, Role};
@@ -142,11 +142,16 @@ fn claude(base: &Path, environment: &[(&str, &Path)]) -> ClaudeTitles {
         },
         base.join("userdata/attachments"),
         base.join("caches/claude-title"),
-        Arc::new(|marker| {
-            Arc::new(talia_claude_cli::ProcessSpawner {
-                marker: Some(marker),
-                ..talia_claude_cli::ProcessSpawner::default()
-            })
+        // Once a CLI ends, whatever carries its marker is killed, and the ids
+        // here are the same in every test: the folder keeps the tests apart.
+        Arc::new({
+            let folder = base.display().to_string();
+            move |marker| {
+                Arc::new(talia_claude_cli::ProcessSpawner {
+                    marker: Some(format!("{folder} {marker}")),
+                    ..talia_claude_cli::ProcessSpawner::default()
+                })
+            }
         }),
         Arc::new(Ids(Mutex::default())),
     )
@@ -476,4 +481,122 @@ async fn a_title_is_asked_for_and_written_as_upstream_does() {
         let written = lock(&commands.0).first().cloned();
         assert_eq!(written.unwrap_or(Value::Null), case["command"], "{name}");
     }
+}
+
+/// A review guide's question, over a made-up checkout and project: the run of
+/// `name`, with the user's settings it names.
+struct Investigation {
+    _folder: tempfile::TempDir,
+    log: PathBuf,
+    plan: PathBuf,
+    project: PathBuf,
+    titles: ClaudeTitles,
+    question: TextQuestion,
+}
+
+fn investigation(run: &Value) -> Investigation {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().canonicalize().unwrap();
+    let [log, plan, checkout, project] = ["log", "plan", "checkout", "project"].map(|name| {
+        let made = root.join(name);
+        std::fs::create_dir_all(&made).unwrap();
+        made
+    });
+    for (path, content) in run["files"].as_object().into_iter().flatten() {
+        let at = root.join(path);
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::fs::write(at, content.to_string()).unwrap();
+    }
+    for (n, step) in list(&run["plan"]).iter().enumerate() {
+        for part in ["stdout", "stderr", "code"] {
+            if let Some(value) = step.get(part) {
+                let value = value
+                    .as_str()
+                    .map_or_else(|| value.to_string(), str::to_owned);
+                std::fs::write(plan.join(format!("{n}.{part}")), value).unwrap();
+            }
+        }
+    }
+    let mut config = run["config"].as_object().cloned().unwrap_or_default();
+    if let Some(home) = config.get("homePath").and_then(Value::as_str) {
+        let home = root.join(home).display().to_string();
+        config.insert("homePath".into(), home.into());
+    }
+    let program = fake_claude().display().to_string();
+    config.insert("binaryPath".into(), program.into());
+    let argv = list(&run["starts"][0]["argv"]);
+    let schema = argv.iter().position(|it| it == "--json-schema").unwrap();
+    let titles = claude(&root, &[("FAKE_LOG", &log), ("FAKE_PLAN", &plan)]);
+    let question = TextQuestion {
+        instance: json!({ "driver": "claudeAgent", "config": config }),
+        selection: parse(&json!({ "instanceId": "claudeAgent", "model": "claude-haiku-5-5" })),
+        project: None,
+        cwd: checkout.display().to_string(),
+        prompt: "Write the guide.".to_owned(),
+        attachments: Vec::new(),
+        schema: text(&argv[schema + 1]).to_owned().leak(),
+        for_title: false,
+    };
+    Investigation {
+        _folder: folder,
+        log,
+        plan,
+        project,
+        titles,
+        question,
+    }
+}
+
+/// The command line of the first start, and the settings file it names.
+fn started(log: &Path) -> (Vec<String>, PathBuf) {
+    let argv = std::fs::read_to_string(log.join("0/argv")).unwrap();
+    let mut argv: Vec<String> = argv.split_terminator('\0').map(str::to_owned).collect();
+    let at = argv.iter().position(|it| it == "--settings").unwrap() + 1;
+    let file = PathBuf::from(std::mem::replace(&mut argv[at], "$SETTINGS".to_owned()));
+    (argv, file)
+}
+
+/// What the CLI may do there, and what of the settings goes along, is all
+/// upstream's.
+#[tokio::test]
+async fn an_investigation_is_limited_as_upstream_limits_it() {
+    for run in list(&recorded()["investigations"]) {
+        let name = text(&run["name"]);
+        let case = investigation(run);
+        let answer = case.titles.investigate(&case.question, &case.project).await;
+        match answer {
+            Ok(guide) => assert_eq!(guide, run["result"]["guide"], "{name}"),
+            Err(detail) => assert_eq!(detail, text(&run["result"]["error"]), "{name}"),
+        }
+        let (argv, file) = started(&case.log);
+        assert_eq!(json!(argv), run["starts"][0]["argv"], "{name}");
+        let held = std::fs::read_to_string(case.log.join("0/settings")).unwrap();
+        let held: Value = serde_json::from_str(&held).unwrap();
+        assert_eq!(held, run["starts"][0]["settings"], "{name}");
+        let mode = std::fs::read_to_string(case.log.join("0/settings-mode")).unwrap();
+        assert_eq!(mode.trim(), "600", "{name}");
+        assert!(!file.exists(), "{name}: the settings file stays");
+        assert!(!case.log.join("1").exists(), "{name}: one start too many");
+    }
+}
+
+#[tokio::test]
+async fn an_investigation_that_is_given_up_leaves_no_settings_file() {
+    let case = investigation(&recorded()["investigations"][0]);
+    let pipe = case.plan.join("0.hang");
+    let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+    assert!(made.unwrap().success());
+    let file = {
+        let heard = tokio::task::spawn_blocking(move || std::fs::read(pipe));
+        let asked = case.titles.investigate(&case.question, &case.project);
+        tokio::pin!(asked);
+        tokio::select! {
+            answer = &mut asked => panic!("it ended: {answer:?}"),
+            read = heard => drop(read.unwrap().unwrap()),
+        }
+        let (_, file) = started(&case.log);
+        assert!(file.exists());
+        file
+    };
+    assert!(!file.exists());
 }

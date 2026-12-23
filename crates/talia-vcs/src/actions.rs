@@ -7,19 +7,27 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use talia_app::RpcError;
 use talia_git::WorktreeSettings;
+use talia_kernel::FolderLease;
 use talia_model::{ProjectId, ThreadId};
 
 use crate::feature::Shared;
 use crate::guard;
 use crate::launches::SetupOf;
-use crate::leases::CheckoutLease;
 use crate::records;
 
 #[async_trait]
 pub trait GitActionHost: Send + Sync {
-    /// Holds the checkout whose top folder is `root`, a real path, until the
-    /// lease is dropped: no branch switch or pull meanwhile.
-    async fn hold_checkout(&self, root: &str) -> CheckoutLease;
+    /// Holds the checkout whose top folder is `root` until the lease is dropped,
+    /// to switch its branch: nobody else changes it and no turn starts there.
+    async fn hold_checkout(&self, root: &str) -> FolderLease;
+
+    /// The same for an action that commits or pushes: no branch switch or pull
+    /// meanwhile, but turns may start.
+    async fn hold_for_action(&self, root: &str) -> FolderLease;
+
+    /// For the steps of an action that change files or the branch, while it holds
+    /// [`Self::hold_for_action`]: no turn starts there either.
+    async fn hold_local_changes(&self, root: &str) -> FolderLease;
 
     /// `assertCheckoutIdle`: refuses while a run works in the checkout of `cwd`.
     async fn assert_checkout_idle(&self, operation: &str, cwd: &str) -> Result<(), RpcError>;
@@ -42,8 +50,16 @@ pub trait GitActionHost: Send + Sync {
 
 #[async_trait]
 impl GitActionHost for Shared {
-    async fn hold_checkout(&self, root: &str) -> CheckoutLease {
+    async fn hold_checkout(&self, root: &str) -> FolderLease {
         self.get().leases.checkout(root).await
+    }
+
+    async fn hold_for_action(&self, root: &str) -> FolderLease {
+        self.get().leases.action(root).await
+    }
+
+    async fn hold_local_changes(&self, root: &str) -> FolderLease {
+        self.get().leases.local_changes(root).await
     }
 
     async fn assert_checkout_idle(&self, operation: &str, cwd: &str) -> Result<(), RpcError> {

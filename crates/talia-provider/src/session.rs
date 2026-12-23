@@ -5,6 +5,7 @@ use talia_model::*;
 use tokio::sync::mpsc;
 
 use crate::apps::McpApps;
+use crate::compaction::PreparedCompaction;
 use crate::error::AdapterError;
 use crate::event::AdapterEvent;
 use crate::input::*;
@@ -24,6 +25,9 @@ pub struct SessionFeatures {
     pub stop_subagent: bool,
     pub unload_thread: bool,
     pub await_background_tasks: bool,
+    /// The thread stays at work while such a task is waited for, so it cannot
+    /// show that the wait needs the user (`holdsTurnForBackgroundWait`).
+    pub holds_turn_for_background_wait: bool,
     /// Upstream's `backgroundTasksEndWithProcess`.
     pub background_tasks_end_with_process: bool,
     pub reports_steer_acceptance: bool,
@@ -82,6 +86,29 @@ pub trait SessionRuntime: Send + Sync {
     fn idle_timeout_ms(&self) -> Option<u64> {
         None
     }
+    /// How long a thread that somebody looks at stays loaded in a process that
+    /// several threads share (`viewedIdlePolicy`); `None` when a viewer changes
+    /// nothing.
+    fn viewed_idle_timeout_ms(&self) -> Option<u64> {
+        None
+    }
+    /// Whether the account's login is still the one the session was opened
+    /// with (`isUsageLoginCurrent`); `None` when the session cannot tell.
+    /// `retry` is the login the account is known to have now, by email and
+    /// workspace, for a retry that is still running.
+    fn is_usage_login_current(&self, _retry: Option<(&str, &str)>) -> Option<bool> {
+        None
+    }
+    /// The context window of a selection, when the adapter knows it before the
+    /// agent has answered with it (`getModelContextWindow`).
+    fn model_context_window(&self, _selection: &ModelSelection) -> Option<u64> {
+        None
+    }
+    /// Whether the window reported under `previous` holds under `next`
+    /// (`canReuseContextUsage`).
+    fn can_reuse_context_usage(&self, _previous: &ModelSelection, _next: &ModelSelection) -> bool {
+        false
+    }
     /// None when the agent cannot serve MCP apps.
     fn mcp_apps(&self) -> Option<&dyn McpApps> {
         None
@@ -131,6 +158,47 @@ pub trait SessionRuntime: Send + Sync {
     async fn compact_thread(&self, _input: StartTurn) -> Result<(), AdapterError> {
         Err(self.unsupported("compact"))
     }
+    /// Whether the session can compact a copy of a thread while the thread
+    /// goes on (upstream: `prepareCompaction` is there). The four calls below
+    /// only mean something then.
+    fn prepares_compaction(&self) -> bool {
+        false
+    }
+    /// A pinned head of a provider thread means a rewind for this agent; for
+    /// others the head advances after every turn.
+    fn compaction_requires_unpinned_head(&self) -> bool {
+        false
+    }
+    /// Where the agent compacts this native thread by itself, when it knows
+    /// and the token usage does not say.
+    async fn compaction_threshold(&self, _native_thread_id: &str) -> Option<u64> {
+        None
+    }
+    /// Copies the native thread at its latest completed point and compacts the
+    /// copy, without touching the live thread or its turn. `Ok(None)`: there
+    /// is no usable cut yet. A call whose future is dropped, or which fails,
+    /// removes what it made.
+    async fn prepare_compaction(
+        &self,
+        _thread: &ProviderThread,
+        _selection: &ModelSelection,
+    ) -> Result<Option<PreparedCompaction>, AdapterError> {
+        Err(self.unsupported("prepare compaction"))
+    }
+    /// Called only while no turn runs on the thread. Adds what the thread got
+    /// after the cut to the copy and returns the same provider thread on the
+    /// copy. `Ok(None)`: the thread moved on, and the caller goes on as if
+    /// there were no copy. `selection` is the one the copy was made with.
+    async fn apply_prepared_compaction(
+        &self,
+        _thread: &ProviderThread,
+        _prepared: &PreparedCompaction,
+        _selection: &ModelSelection,
+    ) -> Result<Option<ProviderThread>, AdapterError> {
+        Ok(None)
+    }
+    /// Removes a copy that will not be used, as far as it can be.
+    async fn discard_prepared_compaction(&self, _prepared: &PreparedCompaction) {}
     /// False when the agent refused the history and the caller sends it as text.
     async fn inject_history(
         &self,
@@ -185,6 +253,13 @@ pub trait SessionRuntime: Send + Sync {
     fn is_thread_archived(&self, _thread: &ProviderThread) -> bool {
         false
     }
+
+    /// Stops what a load for a restart keeps at work for `run`, once that run
+    /// ended for good before its turn began. A load for another run stays.
+    async fn end_restart_load(&self, _thread: &ProviderThread, _run: &RunId) {}
+
+    /// Hands the load of `run` to `retry`, the run that tries it again.
+    fn retry_restart_load(&self, _thread: &ProviderThread, _run: &RunId, _retry: &RunId) {}
 
     /// Sends the logs of a thread to those who make the agent, and answers with
     /// what they call it. `None`: this agent has no such thing.
@@ -253,6 +328,12 @@ pub trait AdapterCatalog: Send + Sync {
     /// `None` when no such instance is configured.
     async fn get(&self, instance: &ProviderInstanceId) -> Option<Arc<dyn ProviderAdapter>>;
     async fn list(&self) -> Vec<ProviderInstanceId>;
+    /// The instance's settings entry, secrets filled in, for telling later
+    /// whether a process was started with others. `None` when no such
+    /// instance is configured, or the registry has no settings.
+    async fn instance_settings(&self, _instance: &ProviderInstanceId) -> Option<serde_json::Value> {
+        None
+    }
     /// What a provider switch asks about an instance (`getMetadata`). `None`
     /// when no such instance is configured. The default is upstream's for a
     /// registry without instance settings.

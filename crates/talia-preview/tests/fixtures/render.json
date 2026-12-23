@@ -1,0 +1,378 @@
+{
+ "widths": [
+  320,
+  500,
+  728
+ ],
+ "cases": [
+  {
+   "name": "a box that reflows",
+   "html": "<!doctype html><style>html,body{margin:0}</style><style>div{height:120px}@media(max-width:500px){div{height:240px}}</style><div></div>",
+   "width": 728,
+   "light": false,
+   "fragment": "",
+   "picture": [
+    728,
+    120
+   ],
+   "contentHeight": 120,
+   "capturedHeight": 120,
+   "consoleMessages": [],
+   "heights": [
+    [
+     320,
+     240
+    ],
+    [
+     500,
+     240
+    ],
+    [
+     728,
+     120
+    ]
+   ]
+  },
+  {
+   "name": "taller than a picture",
+   "html": "<!doctype html><style>html,body{margin:0}</style><div style=\"height:9000px\"></div>",
+   "width": 300,
+   "light": false,
+   "fragment": "",
+   "picture": [
+    300,
+    4000
+   ],
+   "contentHeight": 9000,
+   "capturedHeight": 4000,
+   "consoleMessages": [],
+   "heights": [
+    [
+     320,
+     9000
+    ],
+    [
+     500,
+     9000
+    ],
+    [
+     728,
+     9000
+    ]
+   ]
+  },
+  {
+   "name": "nothing at all",
+   "html": "<!doctype html><style>html,body{margin:0}</style>",
+   "width": 1600,
+   "light": false,
+   "fragment": "",
+   "picture": [
+    1600,
+    1
+   ],
+   "contentHeight": 0,
+   "capturedHeight": 1,
+   "consoleMessages": [],
+   "heights": [
+    [
+     320,
+     0
+    ],
+    [
+     500,
+     0
+    ],
+    [
+     728,
+     0
+    ]
+   ]
+  },
+  {
+   "name": "what the console says",
+   "html": "<!doctype html><style>html,body{margin:0}</style><div style=\"height:100px\"></div><script>console.log(\"a\", 1, true, null, undefined, {a: 1}, [2], -0, NaN, 12n, Symbol(\"s\"));\n       console.debug(\"d\"); console.info(\"i\"); console.warn(\"w\"); console.error(\"e\");\n       console.assert(false, \"asserted\"); console.trace(\"t\"); console.table([1]); console.dir(\"r\");\n       console.group(\"g\"); console.count(\"c\"); console.log(\"%s=%d\", \"n\", 5);</script>",
+   "width": 400,
+   "light": false,
+   "fragment": "",
+   "picture": [
+    400,
+    100
+   ],
+   "contentHeight": 100,
+   "capturedHeight": 100,
+   "consoleMessages": [
+    {
+     "level": "log",
+     "text": "a 1 true null undefined Object Array(1) -0 NaN 12n Symbol(s)"
+    },
+    {
+     "level": "log",
+     "text": "d"
+    },
+    {
+     "level": "info",
+     "text": "i"
+    },
+    {
+     "level": "warning",
+     "text": "w"
+    },
+    {
+     "level": "error",
+     "text": "e"
+    },
+    {
+     "level": "error",
+     "text": "asserted"
+    },
+    {
+     "level": "log",
+     "text": "t"
+    },
+    {
+     "level": "log",
+     "text": "Array(1)"
+    },
+    {
+     "level": "log",
+     "text": "r"
+    },
+    {
+     "level": "log",
+     "text": "%s=%d n 5"
+    }
+   ],
+   "heights": [
+    [
+     320,
+     100
+    ],
+    [
+     500,
+     100
+    ],
+    [
+     728,
+     100
+    ]
+   ]
+  },
+  {
+   "name": "what goes wrong",
+   "html": "<!doctype html><style>html,body{margin:0}</style><div style=\"height:100px\"></div><script>throw new Error('boom')</script>",
+   "width": 400,
+   "light": false,
+   "fragment": "",
+   "picture": [
+    400,
+    100
+   ],
+   "contentHeight": 100,
+   "capturedHeight": 100,
+   "consoleMessages": [
+    {
+     "level": "error",
+     "text": "Error: boom\n    at page.html:1:96"
+    }
+   ],
+   "heights": [
+    [
+     320,
+     100
+    ],
+    [
+     500,
+     100
+    ],
+    [
+     728,
+     100
+    ]
+   ]
+  },
+  {
+   "name": "a long line and a long list",
+   "html": "<!doctype html><style>html,body{margin:0}</style><div style=\"height:100px\"></div><script>console.log(\"x\".repeat(600)); for (let n = 0; n < 30; n++) console.log(\"line \" + n);</script>",
+   "width": 400,
+   "light": false,
+   "fragment": "",
+   "picture": [
+    400,
+    100
+   ],
+   "contentHeight": 100,
+   "capturedHeight": 100,
+   "consoleMessages": [
+    {
+     "level": "log",
+     "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+    },
+    {
+     "level": "log",
+     "text": "line 0"
+    },
+    {
+     "level": "log",
+     "text": "line 1"
+    },
+    {
+     "level": "log",
+     "text": "line 2"
+    },
+    {
+     "level": "log",
+     "text": "line 3"
+    },
+    {
+     "level": "log",
+     "text": "line 4"
+    },
+    {
+     "level": "log",
+     "text": "line 5"
+    },
+    {
+     "level": "log",
+     "text": "line 6"
+    },
+    {
+     "level": "log",
+     "text": "line 7"
+    },
+    {
+     "level": "log",
+     "text": "line 8"
+    },
+    {
+     "level": "log",
+     "text": "line 9"
+    },
+    {
+     "level": "log",
+     "text": "line 10"
+    },
+    {
+     "level": "log",
+     "text": "line 11"
+    },
+    {
+     "level": "log",
+     "text": "line 12"
+    },
+    {
+     "level": "log",
+     "text": "line 13"
+    },
+    {
+     "level": "log",
+     "text": "line 14"
+    },
+    {
+     "level": "log",
+     "text": "line 15"
+    },
+    {
+     "level": "log",
+     "text": "line 16"
+    },
+    {
+     "level": "log",
+     "text": "line 17"
+    },
+    {
+     "level": "log",
+     "text": "line 18"
+    },
+    {
+     "level": "warning",
+     "text": "11 more console messages were omitted."
+    }
+   ],
+   "heights": [
+    [
+     320,
+     100
+    ],
+    [
+     500,
+     100
+    ],
+    [
+     728,
+     100
+    ]
+   ]
+  },
+  {
+   "name": "what the page is told",
+   "html": "<!doctype html><style>html,body{margin:0}</style><div style=\"height:100px\"></div><script>console.log(location.href, matchMedia(\"(prefers-color-scheme: light)\").matches, innerWidth, innerHeight,\n         devicePixelRatio, typeof RTCPeerConnection, isSecureContext, navigator.onLine);</script>",
+   "width": 520,
+   "light": true,
+   "fragment": "#t3-theme=x",
+   "picture": [
+    520,
+    100
+   ],
+   "contentHeight": 100,
+   "capturedHeight": 100,
+   "consoleMessages": [
+    {
+     "level": "log",
+     "text": "page.html#t3-theme=x true 520 800 1 undefined true true"
+    }
+   ],
+   "heights": [
+    [
+     320,
+     100
+    ],
+    [
+     500,
+     100
+    ],
+    [
+     728,
+     100
+    ]
+   ]
+  },
+  {
+   "name": "what is not to be had",
+   "html": "<!doctype html><style>html,body{margin:0}</style><div style=\"height:50px\"></div><img style=\"display:block\" src=\"file:///no/such.png\" width=\"0\" height=\"0\"><img style=\"display:block\" src=\"http://t3-page.localhost/other.png\" width=\"0\" height=\"0\">",
+   "width": 400,
+   "light": false,
+   "fragment": "",
+   "picture": [
+    400,
+    50
+   ],
+   "contentHeight": 50,
+   "capturedHeight": 50,
+   "consoleMessages": [
+    {
+     "level": "error",
+     "text": "Not allowed to load local resource: file:///no/such.png page.html"
+    },
+    {
+     "level": "error",
+     "text": "Failed to load resource: net::ERR_ACCESS_DENIED http://t3-page.localhost/other.png"
+    }
+   ],
+   "heights": [
+    [
+     320,
+     50
+    ],
+    [
+     500,
+     50
+    ],
+    [
+     728,
+     50
+    ]
+   ]
+  }
+ ]
+}

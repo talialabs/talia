@@ -14,7 +14,7 @@ homepage = "https://talialabs.dev"
 [workspace.dependencies]
 anyhow = "1.0.105"
 async-trait = "0.1.92"
-axum = { version = "0.8.9", features = ["ws"] }
+axum = { version = "0.8.9", features = ["multipart", "ws"] }
 base64 = "0.22.1"
 # Static files are compressed with what upstream offers: zstd and brotli here,
 # gzip and deflate from flate2.
@@ -57,6 +57,8 @@ jsonc-parser = { version = "0.34.2", features = ["serde"] }
 # glibc's allocator settings (talia-memory).
 libc = "0.2.192"
 neo_frizbee = { version = "=0.13.3", features = ["match_end_col"] }
+# The network interfaces and the user's name, which Node's `os` tells upstream (talia-config).
+nix = { version = "0.32.0", default-features = false, features = ["net", "user"] }
 # Tells talia-vcs when HEAD or the index of a repository moves. Held back: fff-search 0.11.0 only builds with this one.
 # Tells when HEAD or the index of a repository moves, and holds the version
 # fff-search builds against: 0.11.0 does not compile with a later one.
@@ -66,6 +68,8 @@ portable-pty = "0.9.0"
 process-wrap = { version = "11.1.0", default-features = false, features = ["tokio1", "process-session"] }
 psl = "2.1.276"
 pulldown-cmark = { version = "0.13.6", default-features = false }
+# The same author's library as upstream's `qrCode.ts`, so the codes are equal.
+qrcodegen = "1.8.0"
 regex = "1.13.2"
 # JavaScript regular expressions: the patterns of upstream's schemas use
 # lookaheads and Unicode property classes.
@@ -76,7 +80,7 @@ rustls = { version = "0.23.48", default-features = false, features = ["ring", "s
 rusqlite = { version = "0.43.0", features = ["backup", "bundled"] }
 # `Number.prototype.toString` as ECMAScript specifies it.
 ryu-js = "1.0.2"
-rustix = { version = "1.1.6", features = ["process"] }
+rustix = { version = "1.1.6", features = ["fs", "process"] }
 serde = { version = "1.0.229", features = ["derive"] }
 # preserve_order: free-form JSON that passes through talia keeps the key order
 # upstream wrote it in, on the wire and in the database.

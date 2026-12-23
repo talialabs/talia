@@ -1,11 +1,12 @@
 //! The state of one adapter session and the calls of the process side.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use indexmap::{IndexMap, IndexSet};
 use serde_json::Value;
 use talia_claude_cli::Message;
+use talia_contracts::OrchestrationV2ProviderGoalStatus;
 use talia_contracts::OrchestrationV2ProviderThreadStatus as ThreadStatus;
 use talia_contracts::{
     OrchestrationV2ProviderThreadNativeMetadataClaudeAttachmentBudget, TrimmedNonEmptyString,
@@ -71,6 +72,27 @@ struct Budget {
     compacting: Option<(u64, u64)>,
 }
 
+/// What upstream keeps for the whole adapter, so that it outlives a session,
+/// which closes when its thread is idle. Every session of one adapter gets a
+/// clone of the same one.
+#[derive(Clone, Default)]
+pub struct Memory(Arc<Mutex<Remembered>>);
+
+#[derive(Default)]
+struct Remembered {
+    /// Claude Code's counts per model, by native thread.
+    ledgers: HashMap<String, Ledger>,
+    windows: HashMap<String, u64>,
+    announced_auto: IndexSet<String>,
+    announced_bypass: IndexSet<ThreadId>,
+}
+
+impl Memory {
+    fn lock(&self) -> MutexGuard<'_, Remembered> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 /// One adapter session as a state machine. See the crate's description for who
 /// calls what.
 pub struct ClaudeEvents {
@@ -93,10 +115,6 @@ pub struct ClaudeEvents {
     delivered: HashMap<String, IndexMap<String, String>>,
     /// Old native thread ids and what they became.
     moved: HashMap<String, String>,
-    ledgers: HashMap<String, Ledger>,
-    windows: HashMap<String, u64>,
-    announced_auto: IndexSet<String>,
-    announced_bypass: IndexSet<ThreadId>,
     pub(crate) overage_included: Option<String>,
     pub(crate) reasoning: Coalescer,
     pub(crate) text: Coalescer,
@@ -147,10 +165,6 @@ impl ClaudeEvents {
             budgets: HashMap::new(),
             delivered: HashMap::new(),
             moved: HashMap::new(),
-            ledgers: HashMap::new(),
-            windows: HashMap::new(),
-            announced_auto: IndexSet::new(),
-            announced_bypass: IndexSet::new(),
             overage_included: None,
             reasoning: Coalescer::default(),
             text: Coalescer::default(),
@@ -208,7 +222,12 @@ impl ClaudeEvents {
         self.process = Some(Process {
             id,
             ledger: if opened.resumed {
-                self.ledgers.get(&opened.native_thread_id).cloned()
+                self.config
+                    .memory
+                    .lock()
+                    .ledgers
+                    .get(&opened.native_thread_id)
+                    .cloned()
             } else {
                 Some(Ledger::new())
             },
@@ -354,7 +373,10 @@ impl ClaudeEvents {
         }
         if state.turn.bypass_downgraded
             && !is_continuation(state.input())
-            && announce(&mut self.announced_bypass, state.input().thread_id.clone())
+            && announce(
+                &mut self.config.memory.lock().announced_bypass,
+                state.input().thread_id.clone(),
+            )
         {
             let native_item = format!("bypass-policy-downgrade:{}", state.id);
             self.notice(
@@ -800,6 +822,17 @@ impl ClaudeEvents {
         }
     }
 
+    /// The thread of the live CLI, while a goal keeps Claude going there.
+    #[must_use]
+    pub fn goal_thread(&self) -> Option<ThreadId> {
+        let native = &self.process.as_ref()?.native_thread_id;
+        let goal = self.goals.get(native)?.as_ref()?;
+        if goal.status != OrchestrationV2ProviderGoalStatus::Active {
+            return None;
+        }
+        self.known_thread(native)?.app_thread_id.clone()
+    }
+
     pub(crate) fn known_thread(&self, native_thread_id: &str) -> Option<&ProviderThread> {
         self.threads.get(native_thread_id)
     }
@@ -961,6 +994,13 @@ impl ClaudeEvents {
         }
     }
 
+    /// The last message of the thread's last turn, when that completed.
+    #[must_use]
+    pub fn settled_cursor(&self, native_thread_id: &str) -> Option<&str> {
+        let native = self.native_thread_id(native_thread_id);
+        self.settled(native)?.cursor.as_deref()
+    }
+
     pub(crate) fn settled(&self, native_thread_id: &str) -> Option<&TurnState> {
         self.ended
             .get(native_thread_id)
@@ -1045,16 +1085,17 @@ impl ClaudeEvents {
             } else {
                 ledger
             };
+            let mut memory = self.config.memory.lock();
             if !live.stopping {
                 match &live.ledger {
-                    Some(ledger) => self
+                    Some(ledger) => memory
                         .ledgers
                         .insert(live.native_thread_id.clone(), ledger.clone()),
-                    None => self.ledgers.remove(&live.native_thread_id),
+                    None => memory.ledgers.remove(&live.native_thread_id),
                 };
             }
             for (model, window) in usage::reported_windows(model_usage) {
-                if self.windows.insert(model, window) != Some(window) {
+                if memory.windows.insert(model, window) != Some(window) {
                     frame.new_window = true;
                 }
             }
@@ -1063,12 +1104,14 @@ impl ClaudeEvents {
     }
 
     /// `claudeContextWindow`: the catalog's, else the one the CLI reported.
-    pub(crate) fn context_window(&self, selection: &ModelSelection) -> Option<u64> {
+    pub fn context_window(&self, selection: &ModelSelection) -> Option<u64> {
         self.config.models.context_window(selection).or_else(|| {
             let model = self.config.models.api_model_id(selection);
-            self.windows
+            let memory = self.config.memory.lock();
+            memory
+                .windows
                 .get(&model)
-                .or_else(|| self.windows.get(usage::without_1m_suffix(&model)))
+                .or_else(|| memory.windows.get(usage::without_1m_suffix(&model)))
                 .copied()
         })
     }
@@ -1094,7 +1137,7 @@ impl ClaudeEvents {
         move_key(&mut self.delivered, &from, to);
         move_key(&mut self.goals, &from, to);
         move_key(&mut self.titles, &from, to);
-        move_key(&mut self.ledgers, &from, to);
+        move_key(&mut self.config.memory.lock().ledgers, &from, to);
         move_key(&mut self.task_lists, &from, to);
         self.background.adopt(&from, to);
         self.act(Action::NativeThreadMoved {
@@ -1119,7 +1162,10 @@ impl ClaudeEvents {
             || turn.native_thread_id != process.native_thread_id
             || is_continuation(turn.input())
             || !turn.turn.wants_auto_mode
-            || !announce(&mut self.announced_auto, process.native_thread_id.clone())
+            || !announce(
+                &mut self.config.memory.lock().announced_auto,
+                process.native_thread_id.clone(),
+            )
         {
             return;
         }

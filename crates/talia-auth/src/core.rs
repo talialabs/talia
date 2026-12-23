@@ -10,7 +10,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use rusqlite::Connection;
 use serde::Serialize;
 use talia_contracts::{
-    AuthEnvironmentScope as Scope, RuntimeMode, ServerAuthSessionMethod as Method,
+    AuthEnvironmentScope as Scope, AuthMcpClientAccess as Access, RuntimeMode,
+    ServerAuthSessionMethod as Method,
 };
 use talia_kernel::Env;
 use talia_prims::{DateTimeUtc, Random, js};
@@ -34,10 +35,22 @@ pub(crate) const CODE_ALPHABET: &[u8; 32] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const CODE_LENGTH: usize = 12;
 const APPROVAL_CODES: [&str; 5] = ["READ", "SUPERVISED", "EDITS", "AUTO", "FULL"];
 
+/// What a code for this level starts with (`MCP_APPROVAL_CODE_PREFIXES`).
+fn approval_prefix(access: Access) -> &'static str {
+    let [read, supervised, edits, auto, full] = APPROVAL_CODES;
+    match access {
+        Access::ReadOnly => read,
+        Access::ApprovalRequired => supervised,
+        Access::AutoAcceptEdits => edits,
+        Access::Auto => auto,
+        Access::FullAccess => full,
+    }
+}
+
 const STARTUP_SUBJECT: &str = "administrative-bootstrap";
 pub(crate) const PAIRING_SUBJECT: &str = "one-time-token";
-/// Codes with one purpose: `mcp-approval:<access>` lets an agent sign in (talia
-/// makes none; upstream may have), `mcp-approval:peer-link:<access>` a link.
+/// Codes with one purpose: `mcp-approval:<access>` lets an agent sign in,
+/// `mcp-approval:peer-link:<access>` a link.
 pub(crate) const APPROVAL_SUBJECT: &str = "mcp-approval:";
 /// Sessions of agents and links, which are only good for the MCP endpoint.
 pub(crate) const AGENT_SUBJECT: &str = "mcp-client";
@@ -90,6 +103,17 @@ pub(crate) struct Issued {
 pub(crate) struct Code {
     pub link: Link,
     pub credential: String,
+}
+
+/// What sets a session apart from a browser's.
+#[derive(Default)]
+struct IssueKind {
+    /// Of a linked environment, which keeps it by using it.
+    link: bool,
+    /// The most its agents may do.
+    ceiling: Option<RuntimeMode>,
+    /// Instead of thirty days, in millis.
+    lifetime: Option<i64>,
 }
 
 pub(crate) fn later(time: DateTimeUtc, millis: i64) -> DateTimeUtc {
@@ -272,7 +296,8 @@ impl Core {
         client: Client,
         replaces: Option<&str>,
     ) -> Result<Issued> {
-        self.issue_as(tx, method, subject, scopes, client, replaces, None)
+        let kind = IssueKind::default();
+        self.issue_as(tx, method, subject, scopes, client, replaces, kind)
     }
 
     /// The session of a link, whose agents go as far as `ceiling`.
@@ -285,7 +310,35 @@ impl Core {
     ) -> Result<Issued> {
         let subject = AGENT_SUBJECT.to_owned();
         let method = Method::BearerAccessToken;
-        self.issue_as(tx, method, subject, scopes, client, None, Some(ceiling))
+        let kind = IssueKind {
+            link: true,
+            ceiling,
+            lifetime: None,
+        };
+        self.issue_as(tx, method, subject, scopes, client, None, kind)
+    }
+
+    /// A session that is neither of a browser nor of a link: an agent's (subject
+    /// [`AGENT_SUBJECT`]) as far as `ceiling`, or one of `lifetime` millis.
+    pub(crate) fn issue_bearer(
+        self: &Arc<Self>,
+        tx: &mut WriteTx<'_>,
+        subject: &str,
+        scopes: Vec<Scope>,
+        client: Client,
+        ceiling: Option<RuntimeMode>,
+        lifetime: Option<i64>,
+    ) -> Result<(String, Issued)> {
+        let method = Method::BearerAccessToken;
+        let kind = IssueKind {
+            link: false,
+            ceiling,
+            lifetime,
+        };
+        let subject = subject.to_owned();
+        let issued = self.issue_as(tx, method, subject, scopes, client, None, kind)?;
+        let id = self.signer.session(&issued.token)?.sid.as_str().to_owned();
+        Ok((id, issued))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -297,7 +350,7 @@ impl Core {
         scopes: Vec<Scope>,
         client: Client,
         replaces: Option<&str>,
-        link: Option<Option<RuntimeMode>>,
+        kind: IssueKind,
     ) -> Result<Issued> {
         let now = self.now();
         let session = Session {
@@ -307,7 +360,7 @@ impl Core {
             method,
             client,
             issued_at: now,
-            expires_at: later(now, SESSION_TTL),
+            expires_at: later(now, kind.lifetime.unwrap_or(SESSION_TTL)),
             last_connected_at: None,
             revoked_at: None,
         };
@@ -320,8 +373,8 @@ impl Core {
             scopes: session.scopes.clone(),
             method,
             jkt: None,
-            plk: link.map(|_| 1),
-            rtc: link.flatten(),
+            plk: kind.link.then_some(1),
+            rtc: kind.ceiling,
             iat: claim(now),
             exp: claim(session.expires_at),
         })?;
@@ -498,8 +551,36 @@ impl Core {
         label: Option<String>,
         ttl: Option<i64>,
     ) -> Result<Code> {
-        let id = self.env.uuids.v4();
         let credential = self.random_code();
+        self.insert_code(tx, credential, subject, scopes, label, ttl)
+    }
+
+    /// A code that approves one agent's sign-in at `access` and nothing else,
+    /// such as `AUTO-…`. `caller` is checked again, as for a pairing code.
+    pub(crate) fn create_approval_code(
+        self: &Arc<Self>,
+        tx: &mut WriteTx<'_>,
+        caller: &str,
+        access: Access,
+        label: Option<String>,
+    ) -> Result<Code> {
+        live(tx, caller, self.now())?;
+        let credential = format!("{}-{}", approval_prefix(access), self.random_code());
+        let subject = format!("{APPROVAL_SUBJECT}{}", access.as_str());
+        let scopes = crate::links::scopes_of(access);
+        self.insert_code(tx, credential, &subject, scopes, label, None)
+    }
+
+    fn insert_code(
+        self: &Arc<Self>,
+        tx: &mut WriteTx<'_>,
+        credential: String,
+        subject: &str,
+        scopes: Vec<Scope>,
+        label: Option<String>,
+        ttl: Option<i64>,
+    ) -> Result<Code> {
+        let id = self.env.uuids.v4();
         let now = self.now();
         let link = Link {
             id,

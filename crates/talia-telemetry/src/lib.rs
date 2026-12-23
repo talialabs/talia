@@ -19,9 +19,9 @@ mod signal;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::{Value, json};
-use talia_app::{EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest};
+use talia_app::{EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest, Want};
 use talia_contracts_rpc::ClientActivityReportInput;
-use talia_kernel::{AgentServers, Env, ModelApis, SettingsReader};
+use talia_kernel::{AgentServers, BackgroundWork, Env, ModelApis, SettingsReader, WorktreeRestore};
 
 use activity::{Leases, Policy};
 use generators::{Generators, Writing};
@@ -41,6 +41,7 @@ fn die(error: impl std::fmt::Display) -> RpcError {
 async fn mode_limits(
     settings: &Need<dyn SettingsReader>,
     places: Arc<ClaudePlaces>,
+    worktrees: &Want<dyn WorktreeRestore>,
     request: RpcRequest,
 ) -> Result<Value, RpcError> {
     let field = |name: &str| {
@@ -49,7 +50,11 @@ async fn mode_limits(
             .map(str::to_owned)
             .ok_or_else(|| die(format!("no {name}")))
     };
-    let (instance, cwd) = (field("instanceId")?, field("cwd")?);
+    let (instance, mut cwd) = (field("instanceId")?, field("cwd")?);
+    // A thread's worktree that is gone is read as its project's folder.
+    if let Some(worktrees) = worktrees.get() {
+        cwd = worktrees.scan_directory(&cwd).await;
+    }
     let settings = settings.get().current();
     let read = move || limits::read(&places, &settings, &instance, &cwd);
     tokio::task::spawn_blocking(read).await.map_err(die)
@@ -209,6 +214,7 @@ impl Feature for TelemetryFeature {
             env: env.clone(),
             settings: settings.clone(),
         };
+        app.provides::<dyn BackgroundWork>(Arc::new(policy.clone()));
         let sampler: Box<dyn Sampler> = match machine.linux {
             true => Box::new(ProcSampler {
                 proc: machine.proc.clone(),
@@ -221,10 +227,13 @@ impl Feature for TelemetryFeature {
         let releases = Releases::new(machine.programs.clone(), machine.registry.clone());
         register_checks(app, &env, &settings, releases);
         register_generators(app, &env, &settings);
-        let servers = LocalServers::new(env.clone(), app.wants(), policy, machine);
+        let (terminals, stops) = (app.wants(), app.wants());
+        let servers = LocalServers::new(env.clone(), terminals, stops, policy, machine);
         // A session that ends would take the servers of its agent with it.
         app.provides::<dyn AgentServers>(servers.clone());
 
+        let gone = Arc::clone(&leases);
+        app.on_socket_closed(move |session| gone.remove(&session.session_id, &session.client_id));
         app.unary("server.reportClientActivity", move |request: RpcRequest| {
             let (leases, env) = (Arc::clone(&leases), env.clone());
             async move {
@@ -237,9 +246,11 @@ impl Feature for TelemetryFeature {
             }
         });
         let claude = Arc::new(claude);
+        let worktrees = app.wants::<dyn WorktreeRestore>();
         app.unary("server.getProviderRuntimeModeLimits", move |request| {
             let (settings, claude) = (settings.clone(), Arc::clone(&claude));
-            async move { mode_limits(&settings, claude, request).await }
+            let worktrees = worktrees.clone();
+            async move { mode_limits(&settings, claude, &worktrees, request).await }
         });
         app.stream(
             "subscribeDiscoveredLocalServers",

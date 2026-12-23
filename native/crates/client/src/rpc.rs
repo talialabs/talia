@@ -80,8 +80,8 @@ struct Exit {
 pub struct Conversation {
     next: RequestId,
     window: u32,
-    /// Open streams: chunks since the last `Ack`.
-    streams: HashMap<RequestId, u32>,
+    /// Open streams: chunks since the last `Ack`, and how many one `Ack` stands for.
+    streams: HashMap<RequestId, (u32, u32)>,
     parts: String,
 }
 
@@ -100,7 +100,13 @@ impl Conversation {
     pub fn request(&mut self, method: &str, payload: &Value) -> (RequestId, String) {
         let id = self.next;
         self.next += 1;
-        self.streams.insert(id, 0);
+        // The server holds a terminal's output back by bytes and takes one `Ack` for one chunk
+        // whatever was agreed on (`SOCKET_BYTE_WINDOWED_STREAMS`).
+        let window = match method {
+            "terminal.attach" | "terminal.observe" => 1,
+            _ => self.window,
+        };
+        self.streams.insert(id, (0, window));
         let text = talia_json::stringify(&json!({
             "_tag": "Request", "id": id.to_string(), "tag": method, "payload": payload,
             "headers": [],
@@ -146,11 +152,11 @@ impl Conversation {
         let mut received = Received::default();
         match (envelope.tag.as_str(), id) {
             ("Chunk", Some(id)) => {
-                let Some(chunks) = self.streams.get_mut(&id) else {
+                let Some((chunks, window)) = self.streams.get_mut(&id) else {
                     return Ok(received);
                 };
                 *chunks += 1;
-                if *chunks >= self.window {
+                if *chunks >= *window {
                     *chunks = 0;
                     received.reply = Some(talia_json::stringify(
                         &json!({"_tag": "Ack", "requestId": id.to_string()}),
@@ -206,6 +212,17 @@ mod tests {
 
     fn reply(conversation: &mut Conversation, frame: &str) -> Option<String> {
         conversation.receive(frame).unwrap().reply
+    }
+
+    #[test]
+    fn every_chunk_of_a_terminal_gets_its_ack() {
+        let mut conversation = Conversation::new(Some(4));
+        let (id, _) = conversation.request("terminal.attach", &json!({}));
+        let chunk = format!(r#"{{"_tag":"Chunk","requestId":"{id}","values":[1]}}"#);
+        for _ in 0..3 {
+            let received = conversation.receive(&chunk).expect("a frame");
+            assert!(received.reply.is_some());
+        }
     }
 
     #[test]

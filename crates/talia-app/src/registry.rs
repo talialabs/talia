@@ -8,7 +8,7 @@ use axum::routing::MethodRouter;
 use tokio_util::sync::CancellationToken;
 
 use crate::lifecycle::{HookError, HookFuture, Phase, StartHook, StopHook};
-use crate::rpc::{MethodKind, Placeholder, RpcTable, Streaming, Unary};
+use crate::rpc::{ClientSession, MethodKind, Placeholder, RpcTable, Streaming, Unary};
 
 /// One feature crate's entry point.
 pub trait Feature: Send + Sync {
@@ -103,6 +103,8 @@ pub struct HttpRoute {
     pub handler: MethodRouter,
 }
 
+pub type SocketClosedHook = Arc<dyn Fn(&ClientSession) + Send + Sync>;
+
 type Services = HashMap<TypeId, Box<dyn Any + Send + Sync>>;
 
 struct Request {
@@ -143,6 +145,7 @@ pub struct Registry {
     fallback: Option<MethodRouter>,
     start: Vec<(Phase, &'static str, StartHook)>,
     stop: Vec<(&'static str, StopHook)>,
+    socket_closed: Vec<SocketClosedHook>,
     problems: Vec<Problem>,
 }
 
@@ -283,6 +286,11 @@ impl Registry {
         ));
     }
 
+    /// Runs after a client's socket closed, however it ended.
+    pub fn on_socket_closed(&mut self, hook: impl Fn(&ClientSession) + Send + Sync + 'static) {
+        self.socket_closed.push(Arc::new(hook));
+    }
+
     /// Runs at shutdown, in reverse feature order, before the start hooks' token
     /// is cancelled.
     pub fn on_stop<F, Fut>(&mut self, hook: F)
@@ -328,6 +336,7 @@ impl Registry {
             fallback: self.fallback,
             start: self.start,
             stop: self.stop,
+            socket_closed: self.socket_closed,
         })
     }
 }
@@ -339,6 +348,8 @@ pub struct App {
     pub fallback: Option<MethodRouter>,
     pub start: Vec<(Phase, &'static str, StartHook)>,
     pub stop: Vec<(&'static str, StopHook)>,
+    /// Told after a client's socket closed.
+    pub socket_closed: Vec<SocketClosedHook>,
 }
 
 impl fmt::Debug for App {

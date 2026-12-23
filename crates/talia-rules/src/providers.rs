@@ -2,6 +2,7 @@
 //! (`contracts/settings.ts`).
 
 use serde_json::Value;
+use talia_contracts::{IdleCompactionMode, ServerSettingsFullWireCompactIdleThreads as Legacy};
 use talia_model::ServerSettings;
 
 /// The drivers that are off until someone turns them on.
@@ -47,6 +48,29 @@ fn project_override(
         .as_ref()?
         .get(instance_id)?
         .enabled
+}
+
+/// `resolveIdleCompaction`: when idle threads of this instance are compacted.
+/// The instance's own choice counts, else the environment's, which older
+/// servers kept in the switch `compactIdleThreads`.
+#[must_use]
+pub fn resolve_idle_compaction(settings: &ServerSettings, instance_id: &str) -> IdleCompactionMode {
+    let own = settings
+        .provider_instances
+        .get(instance_id)
+        .and_then(|instance| instance.config.as_ref()?.get("idleCompaction")?.as_str());
+    match own {
+        Some("onReturn") => IdleCompactionMode::OnReturn,
+        Some("beforeCacheExpires") => IdleCompactionMode::BeforeCacheExpires,
+        Some("off") => IdleCompactionMode::Off,
+        _ => settings
+            .idle_compaction
+            .unwrap_or(match settings.compact_idle_threads {
+                Legacy::IdleCompactionMode(mode) => mode,
+                Legacy::Bool(true) => IdleCompactionMode::BeforeCacheExpires,
+                Legacy::Bool(false) => IdleCompactionMode::OnReturn,
+            }),
+    }
 }
 
 /// `resolveProjectProviderInstanceEnabled`.

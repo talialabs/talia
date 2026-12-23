@@ -230,12 +230,16 @@ struct Side {
     /// request says.
     wakes: Vec<(String, u64)>,
     offers: Vec<Value>,
+    stops: Vec<String>,
 }
 
 impl Side {
     fn take(&mut self, step: Step, now: Timestamp) {
         self.events.extend(step.events.iter().map(encode::event));
         for action in step.actions {
+            if let Action::StopTask { ref task_id, .. } = action {
+                self.stops.push(task_id.clone());
+            }
             if let Action::CloseProcess(process) | Action::StopTurn { process, .. } = action {
                 self.exited(process, ProcessExit::default(), now);
             } else if let Action::OfferWake {
@@ -307,11 +311,13 @@ fn play(name: &str) -> Vec<(Value, Vec<Value>)> {
                 config: dir.clone(),
             }),
             random: Arc::new(SeededRandom::from_text("claude events")),
+            memory: Default::default(),
         }),
         processes: Vec::new(),
         events: Vec::new(),
         wakes: Vec::new(),
         offers: Vec::new(),
+        stops: Vec::new(),
     };
     let mut current = None;
     let mut played = Vec::new();
@@ -433,6 +439,9 @@ fn play(name: &str) -> Vec<(Value, Vec<Value>)> {
                 side.exited(process, ProcessExit { failure }, now);
             }
         }
+        let stops = std::mem::take(&mut side.stops);
+        let recorded = step.get("stops").cloned().unwrap_or_else(|| json!([]));
+        assert_eq!(json!(stops), recorded, "{name}: {step}");
         let offers = std::mem::take(&mut side.offers);
         let recorded = step.get("offers").cloned().unwrap_or_else(|| json!([]));
         let mut unlike = Vec::new();
@@ -592,6 +601,34 @@ macro_rules! recordings {
 
 recordings! {
     a_long_command_ends
+    organization_restricts_the_model
+    gateway_503_cooldown
+    gateway_503_overloaded
+    gateway_429_beside_an_earlier_reset
+    gateway_429_short_retry_after
+    gateway_429_retry_before_last_error
+    gateway_429_nested_retry
+    gateway_429_without_cooldown
+    mod_pane_that_wants_focus
+    mod_pane_beside
+    late_progress_names_the_call_before
+    late_progress_names_the_call_between
+    frames_before_the_subagent_starts
+    workflow_after_root_api_error
+    workflow_after_root_aborted_streaming
+    goal_at_the_stop_hook_block_cap
+    blocking_limit_allowed
+    blocking_limit_rejected
+    completed_without_starting
+    empty_wake_result_then_the_wake
+    limit_then_answer_then_api_error
+    limit_then_api_error
+    rejected_wake_limit
+    retries_go_silent
+    retries_outlast_the_budget
+    two_notices_the_second_later
+    two_notices_together
+    wakeup_that_came_early
     a_wake_with_subagents
     abandoned_attempts
     abandoned_tool

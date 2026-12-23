@@ -21,8 +21,8 @@ use talia_mcp::{AgentToolsFeature, DEFINITIONS, McpFeature, ToolCall, ToolError,
 use talia_model::{ProviderInstanceId, ServerSettings, Thread, ThreadId, ThreadRecords};
 use talia_prims::{ManualClock, SeededRandom};
 use talia_provider::{
-    AdapterCatalog, AdapterError, McpSession, McpSessions, OpenAdapterSession, OpenSession,
-    ProviderAdapter, SelectionTransition,
+    AdapterCatalog, AdapterError, InstanceMetadata, McpSession, McpSessions, OpenAdapterSession,
+    OpenSession, ProviderAdapter, SelectionTransition,
 };
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
@@ -96,7 +96,7 @@ impl ProviderAdapter for Adapter {
 
 /// The provider instances there is an adapter for: Claude's, Codex's and
 /// those a test adds, which speak Codex.
-pub struct Catalog(Arc<Mutex<Vec<String>>>);
+pub struct Catalog(Arc<Mutex<Vec<String>>>, Arc<Mutex<Vec<String>>>);
 
 impl Catalog {
     fn driver(&self, instance: &str) -> Option<&'static str> {
@@ -116,6 +116,15 @@ impl AdapterCatalog for Catalog {
             instance: instance.clone(),
             driver: id(driver),
         }))
+    }
+    async fn metadata(&self, instance: &ProviderInstanceId) -> Option<InstanceMetadata> {
+        let adapter = self.get(instance).await?;
+        let off = self.1.lock().unwrap();
+        Some(InstanceMetadata {
+            driver: adapter.driver().clone(),
+            continuation_key: adapter.continuation_key(),
+            enabled: !off.iter().any(|one| one == instance.as_str()),
+        })
     }
     async fn list(&self) -> Vec<ProviderInstanceId> {
         let added = self.0.lock().unwrap();
@@ -184,6 +193,8 @@ struct Surroundings {
     state_dir: PathBuf,
     /// More instances with an adapter.
     adapters: Arc<Mutex<Vec<String>>>,
+    /// Instances that are switched off.
+    off: Arc<Mutex<Vec<String>>>,
 }
 
 struct Needs {
@@ -252,7 +263,10 @@ impl Feature for Surroundings {
         if !self.stored {
             app.provides::<dyn Reads>(Arc::new(reads));
         }
-        app.provides::<dyn AdapterCatalog>(Arc::new(Catalog(Arc::clone(&self.adapters))));
+        app.provides::<dyn AdapterCatalog>(Arc::new(Catalog(
+            Arc::clone(&self.adapters),
+            Arc::clone(&self.off),
+        )));
         if !self.own_settings {
             app.provides::<dyn SettingsReader>(self.settings.clone());
             app.provides::<dyn SettingsWriter>(self.settings.clone());
@@ -269,14 +283,15 @@ impl Feature for Surroundings {
         add_tool(app, "t3_background_wait", background_wait);
         for definition in DEFINITIONS.iter() {
             let name = definition.name.as_str();
-            // Those of the endpoint itself.
-            if ![
-                "send_to_user",
-                "t3_background_wait",
-                "tool_search",
-                "tool_call",
-            ]
-            .contains(&name)
+            // Those of the endpoint itself, and those behind a flag.
+            if !name.starts_with("t3_widget_")
+                && ![
+                    "send_to_user",
+                    "t3_background_wait",
+                    "tool_search",
+                    "tool_call",
+                ]
+                .contains(&name)
             {
                 add_tool(app, name, |_: ToolCall| async {
                     Err(ToolError::Internal("not faked".to_owned()))
@@ -289,6 +304,8 @@ impl Feature for Surroundings {
 pub struct World {
     /// Add an instance here to give it an adapter.
     pub adapters: Arc<Mutex<Vec<String>>>,
+    /// Add one of them here to switch it off.
+    pub off: Arc<Mutex<Vec<String>>>,
     pub clock: ManualClock,
     pub settings: Arc<Settings>,
     pub credentials: Arc<dyn McpCredentials>,
@@ -323,6 +340,12 @@ impl World {
             false,
             &[services, &AgentToolsFeature],
         )
+    }
+
+    /// [`Self::with_tools`] with `more` beside the services.
+    pub fn with_more(state_dir: &Path, services: &dyn Feature, more: &dyn Feature) -> Self {
+        let tools = &[services, more, &AgentToolsFeature];
+        Self::of(true, false, state_dir, false, tools)
     }
 
     /// [`Self::with_tools`] with `services` bringing the settings too.
@@ -364,6 +387,7 @@ impl World {
             own_settings,
             state_dir: state_dir.to_owned(),
             adapters: Arc::default(),
+            off: Arc::default(),
         };
         let feature = McpFeature {
             random: Arc::new(SeededRandom::from_number(1)),
@@ -380,6 +404,7 @@ impl World {
         let needs = around.needs.lock().unwrap().take().unwrap();
         Self {
             adapters: Arc::clone(&around.adapters),
+            off: Arc::clone(&around.off),
             clock: around.clock,
             settings: around.settings,
             credentials: Arc::clone(needs.credentials.get()),

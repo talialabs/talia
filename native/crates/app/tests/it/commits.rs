@@ -1,1 +1,531 @@
 //! Commit, push, pull requests and opening things in an editor.
+
+use std::path::Path;
+
+use rune::{Env, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::right::Surface;
+use talia_native::app::{App, Server};
+use talia_native::{SIZE, host_with};
+use talia_native_client::{Action, Event, News, Refusal, Store};
+use talia_native_testing::Home;
+
+use crate::server::{now, until};
+use crate::{FRAME, enter, scene, settle};
+
+fn actions(runtime: &Runtime<App>) -> &[Action] {
+    match &runtime.state.main().expect("the main screen").server {
+        Server::Scripted(actions) => actions,
+        Server::Live(_) => panic!("a scene has no server"),
+    }
+}
+
+/// The number and the payload of the last action of the git that was started.
+fn started(runtime: &Runtime<App>) -> (u64, Value) {
+    let found = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Follow { number, follow } if follow.method == "git.runStackedAction" => {
+                Some((*number, follow.payload.clone()))
+            }
+            _ => None,
+        });
+    found.expect("an action of git")
+}
+
+fn click(runtime: &mut Runtime<App>, key: &str) {
+    assert!(runtime.find(key).is_some(), "no {key}");
+    runtime.click(key);
+    settle(runtime);
+}
+
+fn says(runtime: &Runtime<App>, words: &str) -> bool {
+    let elements = runtime.elements();
+    elements
+        .iter()
+        .any(|one| one.label.as_deref() == Some(words) || one.text.as_deref() == Some(words))
+}
+
+fn hear(runtime: &mut Runtime<App>, number: u64, news: News) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Streamed { number, news });
+    });
+    settle(runtime);
+}
+
+/// The server says what the checkout is like now.
+fn status(runtime: &mut Runtime<App>, event: Value) {
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").heard_git(&event);
+    });
+    settle(runtime);
+}
+
+fn on_main(changes: bool, ahead: u64) -> Value {
+    let files = if changes {
+        json!([{"path": "a.rs", "insertions": 1, "deletions": 0}])
+    } else {
+        json!([])
+    };
+    json!({"_tag": "snapshot",
+        "local": {"isRepo": true, "refName": "main", "isDefaultRef": true,
+            "hasPrimaryRemote": true, "hasWorkingTreeChanges": changes,
+            "workingTree": {"files": files}},
+        "remote": {"hasUpstream": true, "aheadCount": ahead, "behindCount": 0}})
+}
+
+#[test]
+fn a_folder_has_the_buttons_of_git_only_once_it_is_known_to_be_a_repository() {
+    assert!(scene("tools").find("git-options").is_none());
+    let mut runtime = scene("git");
+    assert!(runtime.find("git-options").is_some());
+    status(
+        &mut runtime,
+        json!({"_tag": "localUpdated", "local": {"isRepo": false}}),
+    );
+    assert!(runtime.find("git-options").is_none());
+    click(&mut runtime, "git-init");
+    let asked = actions(&runtime).iter().any(|action| {
+        matches!(action, Action::Call { call, .. }
+            if call.method == "vcs.init" && call.payload["cwd"] == "/work/lighthouse")
+    });
+    assert!(asked);
+}
+
+#[test]
+fn the_list_says_what_can_be_done() {
+    let mut runtime = scene("git-menu");
+    for row in [
+        "git-commit",
+        "git-commit-push",
+        "git-push",
+        "git-pull",
+        "git-create",
+        "git-sync",
+    ] {
+        assert!(runtime.find(row).is_some(), "no {row}");
+    }
+    assert!(says(&runtime, "2 files"));
+    // Nothing to push: the row is there and does nothing.
+    let before = actions(&runtime).len();
+    runtime.click("git-push");
+    settle(&mut runtime);
+    assert_eq!(actions(&runtime).len(), before);
+}
+
+#[test]
+fn a_commit_takes_the_message_and_the_chosen_files() {
+    let mut runtime = scene("git-menu");
+    click(&mut runtime, "git-commit");
+    assert!(says(&runtime, "2 of 2 files"));
+    click(&mut runtime, "file:docs/signal.md/include");
+    assert!(says(&runtime, "1 of 2 files") && says(&runtime, "1 excluded"));
+    click(&mut runtime, "commit-message");
+    for letter in "Start the horn".chars() {
+        runtime.key(rune::KeyEvent::from(rune::Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    click(&mut runtime, "commit-submit");
+    assert!(runtime.find("commit-submit").is_none());
+    let (number, payload) = started(&runtime);
+    let thread = "t1";
+    assert_eq!(
+        payload,
+        json!({"actionId": payload["actionId"], "cwd": "/work/lighthouse", "action": "commit",
+            "commitMessage": "Start the horn", "filePaths": ["src/signal/horn.rs"],
+            "expectedBranch": "feat/fog-signal", "threadId": thread})
+    );
+    assert!(says(&runtime, "Starting source control action..."));
+    let phase = json!({"kind": "phase_started", "phase": "commit", "label": "Committing..."});
+    hear(&mut runtime, number, News::Values(vec![phase]));
+    assert!(says(&runtime, "Committing..."));
+    let done = json!({"kind": "action_finished", "result": {
+        "commit": {"status": "created"}, "branch": {"status": "skipped_not_requested"},
+        "pr": {"status": "skipped_not_requested"},
+        "toast": {"title": "Committed abc1234", "description": "Start the horn"}}});
+    hear(&mut runtime, number, News::Values(vec![done]));
+    hear(&mut runtime, number, News::Ended(None));
+    assert!(says(&runtime, "Committed abc1234. Start the horn"));
+}
+
+#[test]
+fn a_failed_commit_says_why_and_keeps_its_message() {
+    let mut runtime = scene("commit");
+    click(&mut runtime, "commit-message");
+    runtime.key(rune::KeyEvent::from(rune::Key::Text("Horn".to_owned())));
+    settle(&mut runtime);
+    click(&mut runtime, "commit-submit");
+    let (number, _) = started(&runtime);
+    let refusal = Refusal {
+        tag: "GitCommandError".to_owned(),
+        text: r#"{"detail":"A hook said no."}"#.to_owned(),
+    };
+    hear(&mut runtime, number, News::Ended(Some(refusal)));
+    assert!(says(&runtime, "Commit failed. A hook said no."));
+    assert!(runtime.find("git-progress").is_none());
+    click(&mut runtime, "git-options");
+    click(&mut runtime, "git-commit");
+    let main = runtime.state.main().expect("the main screen");
+    let dialog = main.commits.dialog.as_ref().expect("the dialog");
+    assert_eq!(dialog.message.text, "Horn");
+}
+
+#[test]
+fn a_push_of_the_default_branch_asks_first() {
+    let mut runtime = scene("git");
+    status(&mut runtime, on_main(false, 2));
+    click(&mut runtime, "git-push-button");
+    assert!(says(&runtime, "Push to default ref?"));
+    // Without changes there is nothing to name a branch after.
+    let before = actions(&runtime).len();
+    runtime.click("question-branch");
+    settle(&mut runtime);
+    assert_eq!(actions(&runtime).len(), before);
+    click(&mut runtime, "question-continue");
+    let (_, payload) = started(&runtime);
+    assert_eq!(payload["action"], "push");
+    assert_eq!(payload["expectedBranch"], "main");
+    assert_eq!(payload.get("featureBranch"), None);
+}
+
+#[test]
+fn a_commit_and_push_can_go_to_a_branch_of_its_own() {
+    let mut runtime = scene("git");
+    status(&mut runtime, on_main(true, 0));
+    click(&mut runtime, "git-options");
+    click(&mut runtime, "git-commit-push");
+    assert!(says(&runtime, "Commit & push to default ref?"));
+    click(&mut runtime, "question-branch");
+    let (_, payload) = started(&runtime);
+    assert_eq!(payload["action"], "commit_push");
+    assert_eq!(payload["featureBranch"], true);
+}
+
+/// The payload of the last request to open something in an editor.
+fn opened(runtime: &Runtime<App>) -> Value {
+    let found = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Call { call, .. } if call.method == "shell.openInEditor" => {
+                Some(call.payload.clone())
+            }
+            _ => None,
+        });
+    found.expect("something to open")
+}
+
+#[test]
+fn the_folder_and_a_changed_file_open_in_an_editor() {
+    let mut runtime = scene("git");
+    // A server with no editor offers nothing to press.
+    assert!(runtime.find("environment").is_none());
+    runtime.update(|app, _| {
+        let config = json!({"availableEditors": ["vscode", "file-manager"]});
+        app.main_mut().expect("the main screen").set_config(&config);
+    });
+    settle(&mut runtime);
+    click(&mut runtime, "environment");
+    click(&mut runtime, "open-in:vscode");
+    assert!(runtime.find("open-in:vscode").is_none());
+    assert_eq!(
+        opened(&runtime),
+        json!({"cwd": "/work/lighthouse", "editor": "vscode", "position": {}})
+    );
+    click(&mut runtime, "git-options");
+    click(&mut runtime, "git-commit");
+    click(&mut runtime, "file:docs/signal.md/open");
+    assert_eq!(opened(&runtime)["cwd"], "/work/lighthouse/docs/signal.md");
+    assert_eq!(opened(&runtime)["editor"], "vscode");
+}
+
+/// The payload of the last request with this method.
+fn asked(runtime: &Runtime<App>, method: &str) -> Option<Value> {
+    actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Call { call, .. } if call.method == method => Some(call.payload.clone()),
+            _ => None,
+        })
+}
+
+#[test]
+fn the_card_names_the_pull_request_and_its_page_shows_what_was_read() {
+    let mut runtime = scene("pull");
+    assert_eq!(
+        asked(&runtime, "pullRequests.detail"),
+        Some(
+            json!({"projectId": "p1", "repository": "keeper/lighthouse", "number": 12,
+            "allowStale": false})
+        )
+    );
+    for words in [
+        "Start the fog signal at once",
+        "No conflicts with main",
+        "1 of 2 running",
+        "Conversation",
+    ] {
+        assert!(says(&runtime, words), "no {words}");
+    }
+    // The page is there again without asking twice.
+    let before = actions(&runtime).len();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.close_surface("pull-request:keeper/lighthouse#12");
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("pull-page").is_none());
+    assert!(says(&runtime, "#12: Start the fog signal at once"));
+    click(&mut runtime, "thread-pull");
+    assert!(runtime.find("pull-checks").is_some());
+    assert_eq!(actions(&runtime).len(), before);
+}
+
+fn calls(runtime: &Runtime<App>, method: &str) -> Vec<u64> {
+    actions(runtime)
+        .iter()
+        .filter_map(|action| match action {
+            Action::Call { number, call } if call.method == method => Some(*number),
+            _ => None,
+        })
+        .collect()
+}
+
+fn answer_call(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal>) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered { number, answer });
+    });
+    settle(runtime);
+}
+
+/// Answers the last call of `method`.
+fn answer(runtime: &mut Runtime<App>, method: &str, answer: Result<Value, Refusal>) {
+    let number = calls(runtime, method).pop().expect(method);
+    answer_call(runtime, number, answer);
+}
+
+fn refusal(tag: &str, text: &str) -> Refusal {
+    Refusal {
+        tag: tag.to_owned(),
+        text: text.to_owned(),
+    }
+}
+
+/// The scene's pull request as the server answers it, with `changes` over it.
+fn pull_detail(changes: Value) -> Value {
+    let mut detail = json!({
+        "title": "Start the fog signal at once", "body": "", "number": 12,
+        "url": "https://github.com/keeper/lighthouse/pull/12",
+        "author": {"login": "keeper"}, "state": "open", "isDraft": false,
+        "mergeability": "mergeable", "additions": 4, "deletions": 1, "changedFiles": 1,
+        "headBranch": "feat/fog-signal", "headSha": "abc123", "baseBranch": "main",
+        "checks": [{"name": "build", "status": "success"},
+            {"name": "test", "status": "pending"}],
+        "capabilities": {"actions": ["merge"], "mergeMethods": ["merge", "squash"]},
+        "viewerPermissions": {"actions": ["merge"]},
+        "mergeCapabilities": {"merge": true, "squash": true},
+    });
+    for (key, value) in changes.as_object().expect("an object") {
+        detail[key] = value.clone();
+    }
+    detail
+}
+
+/// Lets a read that goes past what the server keeps be answered.
+fn answer_read(runtime: &mut Runtime<App>, detail: Result<Value, Refusal>) {
+    answer(runtime, "pullRequests.invalidate", Ok(Value::Null));
+    answer(runtime, "pullRequests.detail", detail);
+}
+
+#[test]
+fn only_the_last_read_of_a_page_is_shown_and_its_failure_above_it() {
+    let mut runtime = scene("pull");
+    assert!(runtime.find("pull-merge").is_none());
+    click(&mut runtime, "pull-refresh");
+    let sent = asked(&runtime, "pullRequests.invalidate").expect("forgotten");
+    assert_eq!(sent["reference"]["number"], 12);
+    answer(&mut runtime, "pullRequests.invalidate", Ok(Value::Null));
+    let read = asked(&runtime, "pullRequests.detail").expect("read again");
+    assert_eq!(read["allowStale"], false);
+    let earlier = calls(&runtime, "pullRequests.detail")
+        .pop()
+        .expect("a read");
+    click(&mut runtime, "pull-refresh");
+    answer_read(
+        &mut runtime,
+        Ok(pull_detail(json!({"title": "As it is now"}))),
+    );
+    answer_call(
+        &mut runtime,
+        earlier,
+        Ok(pull_detail(json!({"title": "As it was"}))),
+    );
+    assert!(says(&runtime, "As it is now"));
+    assert!(!says(&runtime, "As it was"));
+
+    click(&mut runtime, "pull-refresh");
+    let lost = refusal(talia_native_client::NOT_REACHED, "The connection broke.");
+    answer_read(&mut runtime, Err(lost));
+    assert!(says(&runtime, "The connection broke."));
+    assert!(says(&runtime, "As it is now"));
+
+    click(&mut runtime, "pull-refresh");
+    let queued = json!({"mergeQueue": {"state": "queued", "position": 3}});
+    answer_read(&mut runtime, Ok(pull_detail(queued)));
+    assert!(!says(&runtime, "The connection broke."));
+    assert!(says(&runtime, "Queued (#3, waiting)"));
+}
+
+#[test]
+fn the_server_understands_the_read_of_a_pull_request() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let user = home.path().join("home");
+    let (server, link) = tokio.block_on(async {
+        let server = talia_native_testing::Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&user);
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread_row().is_some())
+    });
+    // This server can neither link a pull request nor make one without a forge: the page is
+    // opened by hand.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(Surface::PullRequest {
+            host: None,
+            repository: "keeper/lamp".to_owned(),
+            number: 7,
+        });
+    });
+    runtime.frame(FRAME);
+    // The project has no forge, so the server says why it cannot read it; it says so only to a
+    // request it understood.
+    until(&mut runtime, "the server's answer", |runtime| {
+        let main = runtime.state.main().expect("the main screen");
+        main.pull_page().is_some_and(|page| page.error.is_some())
+    });
+    let main = runtime.state.main().expect("the main screen");
+    let error = main.pull_page().and_then(|page| page.error.clone());
+    let error = error.unwrap_or_default();
+    assert!(!error.contains("Expected"), "not understood: {error}");
+    eprintln!("the server's words: {error}");
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// Runs git in `folder` with the temporary home and returns what it prints.
+fn git(home: &Path, folder: &Path, args: &[&str]) -> String {
+    let output = std::process::Command::new("git")
+        .args(args)
+        .current_dir(folder)
+        .env("HOME", home)
+        .output()
+        .expect("git");
+    assert!(output.status.success(), "git {args:?}");
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+fn type_in(runtime: &mut Runtime<App>, key: &str, words: &str) {
+    runtime.click(key);
+    for letter in words.chars() {
+        runtime.key(rune::KeyEvent::from(rune::Key::Text(letter.to_string())));
+    }
+}
+
+#[test]
+fn a_commit_and_a_push_against_the_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let user = home.path().join("home");
+    let folder = home.path().join("project");
+    let remote = home.path().join("remote.git");
+    std::fs::create_dir_all(&folder).expect("the project's folder");
+    std::fs::create_dir_all(&user).expect("the home");
+    let identity = "[user]\n\tname = Keeper\n\temail = keeper@example.invalid\n";
+    std::fs::write(user.join(".gitconfig"), identity).expect("who commits");
+    let run = |folder: &Path, args: &[&str]| git(&user, folder, args);
+    run(&folder, &["init", "--quiet", "--initial-branch=main"]);
+    std::fs::write(folder.join("lamp.txt"), "off\n").expect("a file");
+    run(&folder, &["add", "-A"]);
+    run(&folder, &["commit", "--quiet", "--message=start"]);
+    let bare = remote.to_str().expect("a path");
+    run(home.path(), &["init", "--quiet", "--bare", bare]);
+    run(&folder, &["remote", "add", "origin", bare]);
+    run(
+        &folder,
+        &["push", "--quiet", "--set-upstream", "origin", "main"],
+    );
+    std::fs::write(folder.join("lamp.txt"), "on\n").expect("a change");
+
+    let (server, link) = tokio.block_on(async {
+        let server = talia_native_testing::Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&user);
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the status of the checkout", |runtime| {
+        let main = runtime.state.main();
+        main.and_then(|main| main.git())
+            .is_some_and(|status| status.has_changes && status.files.len() == 1)
+            && runtime.find("git-options").is_some()
+    });
+
+    runtime.click("git-options");
+    runtime.frame(FRAME);
+    runtime.click("git-commit");
+    runtime.frame(FRAME);
+    type_in(&mut runtime, "commit-message", "Light the lamp");
+    runtime.click("commit-submit");
+    until(&mut runtime, "the commit", |runtime| {
+        let main = runtime.state.main().expect("the main screen");
+        assert_eq!(main.notice, None);
+        main.git_success()
+            .is_some_and(|success| success.title.starts_with("Committed "))
+    });
+    assert_eq!(
+        run(&folder, &["log", "-1", "--format=%s"]),
+        "Light the lamp"
+    );
+
+    until(&mut runtime, "a commit to push", |runtime| {
+        let main = runtime.state.main();
+        main.and_then(|main| main.git())
+            .is_some_and(|status| status.ahead == 1 && !status.has_changes)
+    });
+    runtime.click("git-push-button");
+    runtime.frame(FRAME);
+    runtime.click("question-continue");
+    until(&mut runtime, "the push", |runtime| {
+        let main = runtime.state.main().expect("the main screen");
+        assert_eq!(main.notice, None);
+        !main.git_busy() && main.git().is_some_and(|status| status.ahead == 0)
+    });
+    let pushed = run(&remote, &["log", "-1", "--format=%s", "main"]);
+    assert_eq!(pushed, "Light the lamp");
+    drop(runtime);
+    tokio.block_on(server.kill());
+}

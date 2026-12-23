@@ -21,6 +21,7 @@ use talia_prims::js;
 use talia_provider::AdapterEvent;
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::api::ProcessId;
 use crate::frames::{self, collapse_whitespace, str_of};
 use crate::items::{Common, Status, Strong, driver, item, item_id, native_ref, non_blank};
 use crate::present::first_text;
@@ -53,6 +54,8 @@ struct Child {
     result_ordinal: Option<u64>,
     last_text: Option<String>,
     last_message: Option<String>,
+    /// The CLI, or its end, said how it ended (`confirmedOutcome`).
+    confirmed: bool,
 }
 
 impl Child {
@@ -254,6 +257,34 @@ impl Subagents {
         })
     }
 
+    /// Of a subagent shown in `thread`: when it started, and how it ended where
+    /// the CLI has said so.
+    pub fn known_end(
+        &self,
+        thread: &ThreadId,
+        task: &str,
+    ) -> Option<(Option<Timestamp>, Option<SubagentEnd>)> {
+        let child = self.by_task.get(task)?;
+        if child.task.thread_id != *thread {
+            return None;
+        }
+        let status = match child.task.status {
+            OrchestrationV2SubagentStatus::Completed => Some("completed"),
+            OrchestrationV2SubagentStatus::Failed => Some("failed"),
+            OrchestrationV2SubagentStatus::Cancelled => Some("cancelled"),
+            _ => None,
+        };
+        let end = status
+            .zip(child.task.completed_at)
+            .filter(|_| child.confirmed);
+        let end = end.map(|(status, completed_at)| SubagentEnd {
+            status,
+            completed_at,
+            result: child.task.result.clone(),
+        });
+        Some((child.task.started_at, end))
+    }
+
     pub fn thread_of(&self, task: &str) -> Option<ThreadId> {
         Some(self.by_task.get(task)?.child_thread.clone())
     }
@@ -345,6 +376,40 @@ impl Subagents {
     }
 }
 
+/// How a subagent ended, as the CLI said it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubagentEnd {
+    /// `completed`, `failed` or `cancelled`.
+    pub status: &'static str,
+    pub completed_at: Timestamp,
+    pub result: Option<String>,
+}
+
+/// What a Stop of one subagent finds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubagentToStop {
+    pub started_at: Option<Timestamp>,
+    pub end: Option<SubagentEnd>,
+    /// The CLI that runs it, where one still can be told.
+    pub process: Option<ProcessId>,
+}
+
+impl ClaudeEvents {
+    /// The subagent shown in `thread` that `claude` knows as `task`
+    /// (`stopSubagent`).
+    #[must_use]
+    pub fn subagent_to_stop(&self, thread: &ThreadId, task: &str) -> Option<SubagentToStop> {
+        let (started_at, end) = self.subagents.known_end(thread, task)?;
+        let live = self.process.as_ref().filter(|live| !live.stopping);
+        let process = live.filter(|live| !live.earlier_subagents.contains(task));
+        Some(SubagentToStop {
+            started_at,
+            end,
+            process: process.map(|live| live.id),
+        })
+    }
+}
+
 /// A change of one subagent (`updateClaudeSubagentNode`'s input).
 pub(crate) struct Change<'a> {
     pub task: &'a str,
@@ -364,6 +429,8 @@ pub(crate) struct Change<'a> {
     pub only_if_running_in: Option<Option<RunId>>,
     /// The line that reports on a workflow.
     pub workflow_frame: Option<&'a Value>,
+    /// The change is the CLI's word, or its end's, of how the subagent ended.
+    pub native_outcome: bool,
     pub workflow_name: Option<String>,
     pub run_handles: Option<OrchestrationV2WorkflowRunHandles>,
 }
@@ -385,6 +452,7 @@ impl<'a> Change<'a> {
             native_run: None,
             only_if_running_in: None,
             workflow_frame: None,
+            native_outcome: false,
             workflow_name: None,
             run_handles: None,
         }
@@ -609,6 +677,7 @@ impl ClaudeEvents {
             result_ordinal: None,
             last_text: None,
             last_message: None,
+            confirmed: false,
         }
     }
 
@@ -796,6 +865,11 @@ impl ClaudeEvents {
             task.completed_at.or(Some(now))
         };
         task.updated_at = now;
+        if change.native_outcome {
+            child.confirmed = true;
+        } else if reopens {
+            child.confirmed = false;
+        }
 
         if open_calls_end {
             let (ending, kept): (IndexMap<_, _>, IndexMap<_, _>) =
@@ -1041,6 +1115,7 @@ impl ClaudeEvents {
             sender_thread_id: sender.clone(),
             linked_sender: None,
             idle_compaction: None,
+            retry_of_run_id: None,
             workflow_script,
             id: message_id.clone(),
             thread_id: thread.clone(),
@@ -1069,6 +1144,7 @@ impl ClaudeEvents {
                 sender_thread_id: sender,
                 linked_sender: None,
                 idle_compaction: None,
+                retry_of_run_id: None,
                 workflow_script: workflow_script,
                 fresh_context: None,
                 input_intent: OrchestrationV2UserMessageInputIntent::TurnStart,
@@ -1225,6 +1301,8 @@ impl ClaudeEvents {
                 only_if_running_in: self.subagents.run_of(task),
                 result: raw.and_then(|raw| self.notification_result(task, raw)),
                 workflow_frame: raw,
+                // The process is gone, and with it what could still say otherwise.
+                native_outcome: true,
                 ..Change::new(task, raw.map_or(status, crate::handle::task_outcome))
             };
             self.update_subagent(&mut turn, change);

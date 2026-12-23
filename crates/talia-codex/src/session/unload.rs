@@ -38,7 +38,12 @@ impl Shared {
         await_closed: bool,
     ) -> Result<(), Failed> {
         let native = required_native_id(thread)?;
-        self.lock().allowed.remove(native);
+        {
+            let mut state = self.lock();
+            state.allowed.remove(native);
+            // Another writer can take the thread, and its goal with it.
+            state.events.goal_load_over(native);
+        }
         let closing = self.unsubscribe(native).await?;
         if await_closed {
             tokio::select! {
@@ -47,6 +52,9 @@ impl Shared {
                 () = self.ended.cancelled() => {}
             }
         }
+        self.lock().events.abandon_starting(native);
+        self.while_open(|state| !state.events.is_abandoned(native))
+            .await;
         // Codex reports no end of a turn in a thread that is gone.
         self.update(|state, now| state.events.unloaded(&thread.id, native, now));
         Ok(())

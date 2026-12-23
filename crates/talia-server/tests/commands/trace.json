@@ -1,0 +1,11 @@
+[
+  {"args": ["trace", "summary"]},
+  {"args": ["trace", "summary", "--limit", "2"]},
+  {"args": ["trace", "summary", "--since", "30m"]},
+  {"args": ["trace", "summary", "--since", "520w"]},
+  {"args": ["trace", "summary", "--since", "15 minutes"]},
+  {"args": ["trace", "summary", "--limit", "0"]},
+  {"args": ["trace", "summary", "--limit", "abc"]},
+  {"args": ["trace", "summary", "--since", "soon"]},
+  {"args": ["trace", "summary", "--since", "10"]}
+]

@@ -22,7 +22,7 @@ use crate::error::AcpError;
 use crate::js::Object;
 use crate::model::ToolCall;
 use crate::policy::{Disposition, Policy};
-use crate::runtime::{Runtime, model_option, offers};
+use crate::runtime::{Runtime, Startup, model_option, offers};
 
 /// What a tool call says about a subagent the agent started
 /// (`AcpAdapterSubagentUpdate`).
@@ -107,7 +107,9 @@ pub trait SteerBoundary: Send {
     /// `answered`: the last reply says something and is not final yet.
     fn queued(&mut self, prompt_settled: bool, pending_steers: bool, answered: bool) -> Queued;
     fn update(&mut self, params: &Object, state: BoundaryState) -> Boundary;
-    fn permission(&mut self, _state: BoundaryState) -> Boundary {
+    /// The agent asks for something: `request` is its permission request, and
+    /// none a question of its own.
+    fn permission(&mut self, _request: Option<&Object>, _state: BoundaryState) -> Boundary {
         Boundary::Ignore
     }
     /// The agent goes on with a reply that looked over (`onReplyResumed`).
@@ -125,6 +127,57 @@ pub trait Rewrite: Send {
     }
     /// The next prompt is about to be sent.
     fn prompted(&mut self) {}
+    /// A notification of the agent's own (`registerExtensions`). Returns the
+    /// subagent it says is over (`finishSubagent`).
+    fn notified(&mut self, _method: &str, _params: &Value) -> Option<SubagentEnd> {
+        None
+    }
+}
+
+/// A subagent the agent says is over, apart from any tool call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SubagentEnd {
+    /// The subagent's own session.
+    pub session: String,
+    pub status: SubagentStatus,
+    pub result: Option<String>,
+}
+
+/// What the agent's record says became of a prompt (`AcpPromptOutcomeCheck`).
+#[derive(Debug, Clone)]
+pub enum PromptOutcome {
+    /// The reply is complete, though the prompt was never answered.
+    Completed,
+    Failed(Box<PromptFault>),
+}
+
+/// A turn that failed behind an answer that said nothing of it.
+#[derive(Debug, Clone)]
+pub struct PromptFault {
+    pub failure: ProviderFailure,
+    /// The native thread cannot take another turn.
+    pub broken: bool,
+    /// What to send to have the turn go on.
+    pub resume_with: Option<&'static str>,
+}
+
+/// Looks in the agent's record at what a prompt added to it.
+#[async_trait]
+pub trait OutcomeCheck: std::fmt::Debug + Send + Sync {
+    /// `now` is absent for a prompt that is given up long after it went
+    /// silent, where a time from now on means nothing.
+    async fn check(&self, stop_reason: &str, now: Option<i64>) -> Option<PromptOutcome>;
+    /// For the agent's check of a later prompt of the same turn.
+    fn as_any(&self) -> &dyn Any;
+}
+
+/// Work that goes on beside a silent prompt (`AcpPromptBackgroundActivity`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackgroundActivity {
+    /// The prompt is not given up, though nothing is new.
+    pub holds_deadline: bool,
+    /// What is new among them since the last look puts the deadline off.
+    pub progress: Vec<String>,
 }
 
 /// How long a command is waited for in silence once the prompt is answered.
@@ -172,6 +225,69 @@ pub struct ChildrenAtWork {
 /// Whether the parameters of a `session/update` say that the call was cancelled.
 pub type CancelCheck = fn(&Object) -> bool;
 
+/// What a subagent's own record is asked for by (`readSubagentTranscript`).
+#[derive(Debug, Clone)]
+pub struct TranscriptQuery {
+    /// The native session that started it.
+    pub session: String,
+    /// The call that started it.
+    pub task: String,
+    /// Its own native session, where the agent said one.
+    pub child_session: Option<String>,
+    pub title: Option<String>,
+    pub prompt: String,
+    /// The provider instance the agent runs as.
+    pub instance: ProviderInstanceId,
+    /// The session's other subagents, whose launches it must not be taken for.
+    pub siblings: Vec<SiblingLaunch>,
+    /// It is over, so whatever still runs in the record was cut off.
+    pub finalize: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct SiblingLaunch {
+    pub task: String,
+    pub title: Option<String>,
+    pub prompt: String,
+}
+
+/// What a subagent said and did, as far as its record tells.
+#[derive(Debug, Clone, Default)]
+pub struct SubagentTranscript {
+    /// In the order they are read. One with a known id replaces what it said.
+    pub entries: Vec<TranscriptEntry>,
+    /// The model it runs on, as the agent names it.
+    pub model: Option<String>,
+    /// The same as a choice of the catalogue, where the name alone is not one.
+    pub model_selection: Option<ModelSelection>,
+}
+
+#[derive(Debug, Clone)]
+pub struct TranscriptEntry {
+    pub id: String,
+    /// Which transcript it is from, where one call runs several subagents.
+    pub child: Option<String>,
+    pub created_at: Option<Timestamp>,
+    pub content: EntryContent,
+}
+
+#[derive(Debug, Clone)]
+pub enum EntryContent {
+    Reasoning {
+        title: String,
+        text: String,
+        running: bool,
+    },
+    Assistant(String),
+    User(String),
+    Error(String),
+    Tool {
+        call: Box<ToolCall>,
+        /// It was cut off, which the protocol has no status for.
+        interrupted: bool,
+    },
+}
+
 #[async_trait]
 pub trait Flavor: Send + Sync {
     fn driver(&self) -> &'static str;
@@ -192,6 +308,13 @@ pub trait Flavor: Send + Sync {
     }
     /// Whether the agent takes MCP servers over HTTP without saying so.
     fn accepts_http_mcp(&self) -> bool {
+        false
+    }
+    /// Whether this server's tools are offered over HTTP to an agent that says
+    /// it takes that (`mcpOverHttp`). The others reach them through
+    /// `acp-mcp-bridge`, a command on standard input, which every agent takes:
+    /// some say they take HTTP servers and drop them.
+    fn mcp_over_http(&self) -> bool {
         false
     }
     /// Why the session `native` must not be reopened for work in `cwd`.
@@ -231,6 +354,11 @@ pub trait Flavor: Send + Sync {
     fn holds_as_command(&self, _call: &ToolCall) -> bool {
         false
     }
+    /// Whether the agent can say which of those commands it waits for
+    /// (`awaitBackgroundTasks`). A turn is held for the others no longer.
+    fn awaits_background_tasks(&self) -> bool {
+        false
+    }
     /// Which of the subagents that may outlive the prompt still work.
     async fn children_at_work(&self, _query: ChildrenQuery) -> ChildrenAtWork {
         ChildrenAtWork::default()
@@ -245,6 +373,35 @@ pub trait Flavor: Send + Sync {
     async fn has_pending_reply(&self, _native: &str) -> bool {
         false
     }
+    /// A prompt of which nothing is heard this long is given up
+    /// (`promptInactivityTimeout`).
+    fn inactivity_timeout(&self) -> Option<Duration> {
+        None
+    }
+    /// How long after a reply ended an unanswered prompt is checked against
+    /// the record (`unsettledReplyVerifyGrace`).
+    fn reply_verify_grace(&self) -> Option<Duration> {
+        None
+    }
+    /// Takes down where the prompt that is about to be sent begins
+    /// (`watchPromptOutcome`). `turn` is the check of the turn's first prompt.
+    async fn watch_prompt(
+        &self,
+        _native: &str,
+        _turn: Option<&dyn OutcomeCheck>,
+    ) -> Option<Arc<dyn OutcomeCheck>> {
+        None
+    }
+    /// `readPromptBackgroundActivity`. `since` is when the agent's process
+    /// started.
+    async fn background_activity(&self, _native: &str, _since: i64) -> Option<BackgroundActivity> {
+        None
+    }
+    /// The model that did the turn's work, by the agent's record
+    /// (`executedModel`).
+    async fn executed_model(&self, _native: &str) -> Option<String> {
+        None
+    }
     /// The `_meta` of a request that opens a session.
     fn session_meta(&self, _initialized: &Value) -> Option<Value> {
         None
@@ -252,6 +409,14 @@ pub trait Flavor: Send + Sync {
 
     /// A session is open, and says what the account offers.
     fn opened(&self, _runtime: &Runtime) {}
+    /// What the first prompt of the process started by `command` goes through.
+    fn startup(&self, _command: &Command) -> Option<Arc<dyn Startup>> {
+        None
+    }
+    /// Why the release that greeted is not to be used, where it is not.
+    fn refusal(&self, _initialized: &Value, _command: &Command) -> Option<String> {
+        None
+    }
     /// The agent changed what its session offers: a config option, its mode or
     /// its commands. `update` is the `update` of its notification.
     fn reconfigured(&self, _runtime: &Runtime, _update: &Value) {}
@@ -270,6 +435,16 @@ pub trait Flavor: Send + Sync {
     }
     /// Whether the agent shortens its history when it gets `/compact`.
     fn compacts(&self) -> bool {
+        self.compacts_by_command()
+    }
+    /// Whether `/compact` is a prompt that only a session which lists the
+    /// command `compact` understands (`compactViaAdvertisedCommand`).
+    fn compacts_by_command(&self) -> bool {
+        false
+    }
+    /// Whether commands in the background end with the agent's process. Then
+    /// a release of its session ends them, and they keep it from idling out.
+    fn background_tasks_end_with_process(&self) -> bool {
         false
     }
     /// Whether Stop starts the agent anew before the next turn.
@@ -380,6 +555,21 @@ pub trait Flavor: Send + Sync {
     fn tool_exposure(&self) -> Option<&'static str> {
         None
     }
+    /// A notification of the agent's own that says it is making a request
+    /// again (`reportProviderRetry`): the native session and what went wrong.
+    fn retry_notice(&self, _method: &str, _params: &Value) -> Option<(String, ProviderFailure)> {
+        None
+    }
+    /// The row of a turn whose prompt the agent refused, when it says more
+    /// than that the turn failed (`promptFailure`).
+    fn prompt_failure(&self, _error: &AcpError) -> Option<ProviderFailure> {
+        None
+    }
+    /// Whether a prompt failed so that only a new process can take the next
+    /// one (`restartRuntimeAfterPromptError`).
+    fn restarts_after(&self, _error: &AcpError) -> bool {
+        false
+    }
     /// Names of the MCP servers the agent loads from its own configuration,
     /// which a session is therefore not given.
     async fn loaded_mcp_servers(&self) -> BTreeSet<String> {
@@ -405,6 +595,21 @@ pub trait Flavor: Send + Sync {
     fn subagent(&self, _call: &ToolCall) -> Option<SubagentReport> {
         None
     }
+    /// Whether the agent keeps records of its subagents that their threads
+    /// are written from.
+    fn follows_subagents(&self) -> bool {
+        false
+    }
+    /// What such a record holds now. Nothing where it cannot be read.
+    async fn subagent_transcript(&self, _query: TranscriptQuery) -> SubagentTranscript {
+        SubagentTranscript::default()
+    }
+    /// Whether a subagent that still works when a turn completes works on, and
+    /// is kept until the agent says it is over. Agents with
+    /// `subagentsIdleOnTurnCompletion` leave it idle instead.
+    fn subagents_outlive_turns(&self) -> bool {
+        false
+    }
     /// Whether every reply ends with `usage_update`
     /// (`replyEndsWithUsageUpdate`).
     fn reply_ends_with_usage(&self) -> bool {
@@ -421,8 +626,17 @@ pub trait Flavor: Send + Sync {
         None
     }
 
+    /// The way to sign in of [`crate::runtime::Listener::sign_in_method`].
+    fn sign_in_method(&self, configured: &str, _initialized: &Value) -> String {
+        configured.to_owned()
+    }
+
     /// A failure in words for the user.
     fn failure(&self, _error: &AcpError) -> Option<String> {
+        None
+    }
+    /// The code of such a failure, and whether trying again can help.
+    fn failure_code(&self, _error: &AcpError) -> Option<(&'static str, bool)> {
         None
     }
     fn requires_sign_in(&self, error: &AcpError) -> bool {

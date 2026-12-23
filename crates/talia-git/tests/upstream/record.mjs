@@ -252,6 +252,9 @@ async function record(test) {
       case "copyCheckpointRef":
         answer = await run(ops.copyCheckpointRef({ cwd, ...input }));
         break;
+      case "prepareCheckpoint":
+        answer = await run(ops.prepareCheckpoint(cwd));
+        break;
       case "resolveCleanHead":
         answer = await run(ops.resolveCleanHead(cwd));
         break;

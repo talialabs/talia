@@ -32,13 +32,15 @@ pub(super) struct LatestFailure {
 pub(super) struct Retry {
     pub message: String,
     pub code: Option<String>,
-    pub details: String,
+    pub details: Option<String>,
     pub info: Value,
     pub retry: ProviderRetry,
     pub failure: ProviderFailure,
     pub started_at: Timestamp,
     pub ordinal: i64,
     pub id: Option<TurnItemId>,
+    /// The row of a run that was tried again stays with the turn that failed.
+    pub place: Option<FailurePlace>,
 }
 
 /// `codexErrorInfoCode`: a name, or an object whose only key is the name.
@@ -290,19 +292,24 @@ pub(super) fn retry(
         },
         error,
     );
-    let (id, started_at, ordinal) = match previous {
-        Some(before) => (before.id, before.started_at, before.ordinal),
+    let (id, started_at, ordinal, place) = match previous {
+        Some(before) => (before.id, before.started_at, before.ordinal, before.place),
         None => {
             let key = failure_key(turn);
-            (failure_item_id(turn), now, turn.position(&key, now).ordinal)
+            (
+                failure_item_id(turn),
+                now,
+                turn.position(&key, now).ordinal,
+                None,
+            )
         }
     };
     Some(Retry {
         message: message.to_owned(),
         code: code.map(str::to_owned),
         details: match details {
-            Some(_) => error["additionalDetails"].as_str()?.to_owned(),
-            None => message.to_owned(),
+            Some(_) => error["additionalDetails"].as_str().map(str::to_owned),
+            None => Some(message.to_owned()),
         },
         info: info.clone(),
         retry: ProviderRetry {
@@ -315,6 +322,7 @@ pub(super) fn retry(
         started_at,
         ordinal,
         id,
+        place,
     })
 }
 
@@ -325,8 +333,9 @@ pub(super) fn retry_row(
     status: TurnItemStatus,
     now: Timestamp,
 ) -> TurnItem {
+    let own = || place(turn, retry.id.clone(), retry.ordinal);
     retry_item(
-        place(turn, retry.id.clone(), retry.ordinal),
+        retry.place.clone().unwrap_or_else(own),
         retry.failure.clone(),
         retry.retry.clone(),
         status,

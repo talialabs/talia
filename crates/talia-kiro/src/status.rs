@@ -263,6 +263,24 @@ impl Status {
         found
     }
 
+    /// `defer`: see [`ProviderStatus::check_deferring`].
+    async fn checked(&self, now: i64, defer: bool) -> Value {
+        if !self.instance.enabled {
+            return self.pending(now);
+        }
+        let found = self.found().await;
+        let snapshot = self.snapshot(found, now);
+        // A failure that is not shown leaves the default model alone.
+        if !(defer
+            && snapshot["status"] == "error"
+            && snapshot["auth"]["status"] != "unauthenticated")
+        {
+            let offered = snapshot["models"].as_array().map_or(&[][..], Vec::as_slice);
+            self.defaults.set(&self.id, models::default_id(offered));
+        }
+        snapshot
+    }
+
     fn snapshot(&self, found: Found, now: i64) -> Value {
         let listed = found.listed.unwrap_or_else(models::built_in);
         let offered = models::offered(listed, &self.instance.custom_models, found.agents.as_ref());
@@ -313,13 +331,10 @@ impl ProviderStatus for Status {
     }
 
     async fn check(&self, now: i64) -> Value {
-        if !self.instance.enabled {
-            return self.pending(now);
-        }
-        let found = self.found().await;
-        let snapshot = self.snapshot(found, now);
-        let offered = snapshot["models"].as_array().map_or(&[][..], Vec::as_slice);
-        self.defaults.set(&self.id, models::default_id(offered));
-        snapshot
+        self.checked(now, false).await
+    }
+
+    async fn check_deferring(&self, now: i64) -> Value {
+        self.checked(now, true).await
     }
 }

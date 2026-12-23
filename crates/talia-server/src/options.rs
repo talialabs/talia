@@ -10,6 +10,8 @@ use talia_import::Import;
 use talia_store::StateDir;
 use tracing::Level;
 
+use crate::tracefile::Recorder;
+
 /// Not upstream's 3773: a talia beside an installed T3 Code would take the port
 /// that app starts on, and its clients would reach the wrong server.
 pub const DEFAULT_PORT: u16 = 4773;
@@ -30,16 +32,41 @@ pub const TEST_SESSION: &str = "TALIA_TEST_SESSION";
 
 pub const USAGE: &str = "\
 Usage: talia [start|serve] [options] [cwd]
+       talia pair [--tailscale] [--ttl <time>] [--label <name>] [--base-dir <dir>]
+       talia auth pairing create|list|revoke
+       talia auth session issue|list|revoke
+       talia <command> --help   for project, thread, browser, trace, mcp, theme,
+                                environment, usage and doctor
        talia import [--from <dir>] [--to <dir>] [--replace]
        talia methods [--missing] [--placeholder]
+       talia service install [--port <port>] [--host <host>] [--lan]
+                             [--static-dir <dir>] [--base-dir <dir>]
+                             [--log-level <level>]
+       talia service status|restart|stop|uninstall
+       talia service update <package>
+       talia up [--lan|--no-lan] [--yes] [--base-dir <dir>]
+       talia status [--json] [--base-dir <dir>]
+       talia tunnel setup --token-file <file> --address https://<host>
+       talia tunnel status|remove
 
   start  (default) opens a browser; `serve` does not, and creates no project
+  pair   prints a link and a QR code that let a phone or another computer in to
+         the running server
+  auth   makes, lists and revokes pairing codes and signed-in clients
 
   --base-dir <dir>   data directory; state is stored under userdata. Default:
                      ~/.talia. T3CODE_HOME is not read and ~/.t3 refused
   --port <port>      port to listen on (T3CODE_PORT). Default: 4773 or, when it
                      is taken, a free one; 0 always takes a free one
   --host <host>      address to listen on (T3CODE_HOST). Default: 127.0.0.1
+  --lan              listen on every address, but serve only connections from
+                     this machine, the local network and the tailnet
+                     (T3CODE_LAN). A --host of your own goes before it
+  --tailscale-serve  publish this server over https on your tailnet with
+                     `tailscale serve` (T3CODE_TAILSCALE_SERVE)
+  --tailscale-serve-port <port>
+                     the https port of that address. Default: 443
+                     (T3CODE_TAILSCALE_SERVE_PORT)
   --static-dir <dir> the built web app. Default: the folder `web` beside the
                      program; without either only the API is served
   --no-browser       do not open a browser (T3CODE_NO_BROWSER)
@@ -47,6 +74,9 @@ Usage: talia [start|serve] [options] [cwd]
                      create a project for cwd when missing. On by default
                      (T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD)
   --log-level <level>  T3CODE_LOG_LEVEL. Default: info
+  --service          how `talia service` starts it: prints no pairing link, logs
+                     only to the file, and waits for an address of --host that
+                     the machine does not have yet
   -h, --help
   --version          the commit and web app this package was built from
 
@@ -56,10 +86,30 @@ Usage: talia [start|serve] [options] [cwd]
     --to <dir>       the new data directory. Default: ~/.talia
     --replace        keep what is in it as a backup, and import over it
 
+  service runs the installed talia as a service of systemd, for your user: it
+  starts with the machine and comes back after a crash. The options are those
+  of `serve`; install again to change them. update installs a package that
+  `scripts/package.sh` made and restarts with it; when that does not start, the
+  version from before runs again. restart takes what is installed.
+
+  up lets the devices of the local network and the tailnet reach the service, or
+  no longer; it installs the service if there is none and asks what is not said.
+    --yes            ask nothing, and keep what is not named
+  status shows the service and who can reach it; --json is for scripts.
+
+  tunnel lets you reach talia from anywhere through a Cloudflare tunnel of your
+  own, which leads https://<host> to http://127.0.0.1:4773 (talia's port). talia
+  keeps a copy of the tunnel's run token and holds the tunnel open itself, now
+  and whenever it runs. remove ends that and forgets the token.
+    --token-file <file>  has the run token, and is not needed afterwards
+    --address <url>      the public address, as it is set at Cloudflare
+    --base-dir <dir>     as above
+
   methods lists the calls of the web app as built, placeholder (a fixed, empty
   or refusing answer) or missing.
 
-Boolean options also take =true and =false.
+A boolean option may be followed by true or false, and --no-<option> is false.
+A variable that is empty counts as not set.
 ";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,11 +127,18 @@ pub struct Options {
     pub port: Port,
     /// Started with `serve`.
     pub headless: bool,
+    /// Started by systemd, with nobody at its output.
+    pub service: bool,
+    /// `--lan`: connections from outside the private network are closed.
+    pub private_network_only: bool,
+    /// `--tailscale-serve`: the https port under which Tailscale Serve
+    /// publishes this server.
+    pub tailscale_serve: Option<u16>,
     pub log_level: Level,
     /// The secret of [`TEST_SESSION`].
     pub test_session: Option<String>,
-    /// A variable that asks for telemetry, which is not sent.
-    pub unheeded: Option<&'static str>,
+    /// Where the log's warnings go for the diagnostics page.
+    pub recorder: Recorder,
 }
 
 #[derive(Debug)]
@@ -89,6 +146,9 @@ pub enum Command {
     Run(Box<Options>),
     Import(Import),
     Methods(crate::listing::Show),
+    Service(talia_service::Command),
+    /// With the state directory of the server it is for.
+    Tunnel(talia_tunnel::command::Command, PathBuf),
     Help,
     Version,
 }
@@ -108,25 +168,14 @@ pub struct Surroundings<'a> {
 
 /// Options of upstream that would change what the server does and are not
 /// built. Ignoring one would be worse than refusing it.
-const UNBUILT: &[&str] = &[
-    "dev-url",
-    "bootstrap-fd",
-    "tailscale-serve",
-    "tailscale-serve-port",
-    "lan",
-    "log-websocket-events",
-    "log-ws-events",
-];
+const UNBUILT: &[&str] = &["dev-url", "bootstrap-fd"];
+/// Upstream's switches for what is not built. Off, they ask for nothing.
+const UNBUILT_OPTION_SWITCHES: &[&str] = &["log-websocket-events", "log-ws-events"];
 
 /// Their variables, and upstream's others that ask for what is not built. A
 /// switch that is off asks for nothing, nor does a variable that is blank.
-const UNBUILT_SWITCHES: &[&str] = &[
-    "T3CODE_LAN",
-    "T3CODE_TAILSCALE_SERVE",
-    "T3CODE_LOG_WS_EVENTS",
-];
+const UNBUILT_SWITCHES: &[&str] = &["T3CODE_LOG_WS_EVENTS"];
 const UNBUILT_VARIABLES: &[&str] = &[
-    "T3CODE_TAILSCALE_SERVE_PORT",
     "T3CODE_BOOTSTRAP_FD",
     "VITE_DEV_SERVER_URL",
     "T3CODE_DEV_AUTH_TOKEN",
@@ -137,32 +186,25 @@ const UNBUILT_VARIABLES: &[&str] = &[
     "T3CODE_TRACE_MAX_BYTES",
     "T3CODE_TRACE_MAX_FILES",
     "T3CODE_TRACE_BATCH_WINDOW_MS",
-    "T3CODE_OTLP_TRACES_URL",
-    "T3CODE_OTLP_METRICS_URL",
-    "T3CODE_OTLP_LOGS_URL",
-    "T3CODE_OTLP_EXPORT_INTERVAL_MS",
-    "T3CODE_OTLP_HEADERS",
-    "T3CODE_OTLP_PROTOCOL",
 ];
 /// The flags of `T3CODE_FEATURE_FLAGS` that turn on what is not built.
-const UNBUILT_FLAGS: &[&str] = &["secret_providers", "home_widgets"];
+const UNBUILT_FLAGS: &[&str] = &["secret_providers"];
 
-/// Where OpenTelemetry's own variables send to. Other programs set them too,
-/// so they are only mentioned.
-const TELEMETRY_VARIABLES: &[&str] = &[
-    "OTEL_EXPORTER_OTLP_ENDPOINT",
-    "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
-    "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
-    "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT",
-];
+/// The words of Effect's `Config.Boolean`.
+fn truth(word: &str) -> Option<bool> {
+    match word {
+        "true" | "yes" | "on" | "1" | "y" => Some(true),
+        "false" | "no" | "off" | "0" | "n" => Some(false),
+        _ => None,
+    }
+}
 
 fn boolean(name: &str, value: &str) -> Result<bool, UsageError> {
-    // The words of Effect's `Config.Boolean`.
-    match value {
-        "true" | "yes" | "on" | "1" | "y" => Ok(true),
-        "false" | "no" | "off" | "0" | "n" => Ok(false),
-        _ => Err(UsageError(format!("{name}: {value} is not true or false"))),
-    }
+    truth(value).ok_or_else(|| UsageError(format!("{name}: {value} is not true or false")))
+}
+
+fn unbuilt(what: &str) -> UsageError {
+    UsageError(format!("{what} is not available on this server yet"))
 }
 
 fn port(name: &str, value: &str) -> Result<Port, UsageError> {
@@ -187,11 +229,7 @@ fn level(name: &str, value: &str) -> Result<Level, UsageError> {
 /// `T3CODE_LAN` believes that connections are filtered.
 fn refuse_unbuilt(env: &dyn Fn(&str) -> Option<String>) -> Result<(), UsageError> {
     let set = |name: &str| env(name).filter(|value| !value.trim().is_empty());
-    let refused = |what: &str| {
-        Err(UsageError(format!(
-            "{what} is not available on this server yet"
-        )))
-    };
+    let refused = |what: &str| Err(unbuilt(what));
     for name in UNBUILT_SWITCHES {
         if let Some(value) = set(name)
             && boolean(name, value.trim())?
@@ -264,8 +302,15 @@ impl Flags {
             "static-dir",
             "log-level",
             "mode",
+            "tailscale-serve-port",
         ];
-        const SWITCHES: &[&str] = &["no-browser", "auto-bootstrap-project-from-cwd"];
+        const SWITCHES: &[&str] = &[
+            "no-browser",
+            "auto-bootstrap-project-from-cwd",
+            "lan",
+            "tailscale-serve",
+            "service",
+        ];
         let mut flags = Self {
             command: None,
             cwd: None,
@@ -273,11 +318,24 @@ impl Flags {
             version: false,
             values: Vec::new(),
         };
-        let mut arguments = arguments.into_iter().map(|argument| {
-            argument
-                .into_string()
-                .map_err(|raw| UsageError(format!("{} is not UTF-8", raw.display())))
-        });
+        let mut arguments = arguments
+            .into_iter()
+            .map(|argument| {
+                argument
+                    .into_string()
+                    .map_err(|raw| UsageError(format!("{} is not UTF-8", raw.display())))
+            })
+            .peekable();
+        // The switch a name stands for, and whether it is its negation.
+        let switch = |name: &str| {
+            let known = |name: &str| {
+                let all = SWITCHES.iter().chain(UNBUILT_OPTION_SWITCHES);
+                all.copied().find(|known| *known == name)
+            };
+            known(name)
+                .map(|name| (name, false))
+                .or_else(|| Some((known(name.strip_prefix("no-")?)?, true)))
+        };
         let mut only_cwd = false;
         while let Some(argument) = arguments.next().transpose()? {
             let option = argument.strip_prefix("--").filter(|_| !only_cwd);
@@ -309,19 +367,33 @@ impl Flags {
                         .ok_or_else(|| UsageError(format!("--{name} needs a value")))?,
                 };
                 flags.values.push((name, value));
-            } else if let Some(name) = SWITCHES.iter().find(|known| **known == name) {
-                let value = inline.unwrap_or_else(|| "true".to_owned());
-                flags.values.push((name, value));
+            } else if let Some((name, negated)) = switch(name) {
+                let word = match inline {
+                    Some(word) => Some(word),
+                    // As upstream: a word that reads as a boolean belongs to
+                    // the switch, not to what follows it.
+                    None => arguments
+                        .next_if(|next| matches!(next, Ok(word) if truth(word).is_some()))
+                        .transpose()?,
+                };
+                let value = match word {
+                    Some(word) if negated => {
+                        return Err(UsageError(format!("--no-{name} takes no value: {word}")));
+                    }
+                    Some(word) => word,
+                    None => (!negated).to_string(),
+                };
+                if !UNBUILT_OPTION_SWITCHES.contains(&name) {
+                    flags.values.push((name, value));
+                } else if boolean(&format!("--{name}"), &value)? {
+                    return Err(unbuilt(&format!("--{name}")));
+                }
             } else {
                 match name {
                     "" => only_cwd = true,
                     "help" => flags.help = true,
                     "version" => flags.version = true,
-                    _ if UNBUILT.contains(&name) => {
-                        return Err(UsageError(format!(
-                            "--{name} is not available on this server yet"
-                        )));
-                    }
+                    _ if UNBUILT.contains(&name) => return Err(unbuilt(&format!("--{name}"))),
                     _ => return Err(UsageError(format!("unknown option --{name}"))),
                 }
             }
@@ -346,6 +418,27 @@ impl Surroundings<'_> {
             _ => self.cwd.join(value),
         };
         absolute(expanded).map_err(|error| UsageError(format!("{value}: {error}")))
+    }
+
+    /// The data directory a `--base-dir`, or none, stands for.
+    pub fn base_dir(&self, named: Option<&str>) -> Result<PathBuf, UsageError> {
+        // Upstream falls back to T3CODE_HOME and ~/.t3. A shell of an agent
+        // that T3 Code runs has the first set to the home of that live server,
+        // and talia is not ready to work on the data of either.
+        let base_dir = match (
+            named.map(str::trim).filter(|value| !value.is_empty()),
+            &self.home,
+        ) {
+            (Some(named), _) => self.path(named)?,
+            (None, Some(home)) if home.is_absolute() => home.join(DEFAULT_BASE_DIR),
+            (None, _) => {
+                return Err(UsageError(
+                    "--base-dir is needed: there is no home directory to keep data in".to_owned(),
+                ));
+            }
+        };
+        self.refuse_the_other_home(&base_dir)?;
+        Ok(base_dir)
     }
 
     /// Two servers on one database lose data, and T3 Code's own may not even
@@ -414,6 +507,213 @@ fn import(
     }))
 }
 
+/// The arguments after `service`.
+fn service(
+    mut arguments: impl Iterator<Item = OsString>,
+    around: &Surroundings<'_>,
+) -> Result<Command, UsageError> {
+    const TAKEN: &[&str] = &["base-dir", "port", "host", "lan", "static-dir", "log-level"];
+    let what = arguments.next().unwrap_or_default();
+    let arguments: Vec<OsString> = arguments.collect();
+    let command = match what.to_string_lossy().as_ref() {
+        "install" => None,
+        "status" => Some(talia_service::Command::Status),
+        "restart" => Some(talia_service::Command::Restart),
+        "stop" => Some(talia_service::Command::Stop),
+        "uninstall" => Some(talia_service::Command::Uninstall),
+        "update" => return update(&arguments, around),
+        "" | "-h" | "--help" => return Ok(Command::Help),
+        other => return Err(UsageError(format!("there is no `talia service {other}`"))),
+    };
+    let flags = Flags::read(arguments.iter().cloned())?;
+    if flags.help {
+        return Ok(Command::Help);
+    }
+    let unknown = flags.values.iter().find(|(name, _)| match command {
+        Some(_) => true,
+        None => !TAKEN.contains(name),
+    });
+    if let Some((name, _)) = unknown {
+        let what = what.to_string_lossy();
+        return Err(UsageError(format!("service {what} does not take --{name}")));
+    }
+    if let Some(argument) = flags.command.iter().chain(&flags.cwd).next() {
+        return Err(UsageError(format!("unexpected argument {argument}")));
+    }
+    if let Some(command) = command {
+        return Ok(Command::Service(command));
+    }
+    Ok(Command::Service(talia_service::Command::Install(
+        install_options(arguments, &flags, around)?,
+    )))
+}
+
+/// The arguments after `service update`.
+fn update(arguments: &[OsString], around: &Surroundings<'_>) -> Result<Command, UsageError> {
+    let words: Vec<_> = arguments
+        .iter()
+        .map(|word| word.to_string_lossy())
+        .collect();
+    match words.as_slice() {
+        [] => Err(UsageError(
+            "service update needs the folder of a package: talia cannot fetch new versions by \
+             itself yet. `scripts/package.sh` in a checkout makes one, in target/package"
+                .to_owned(),
+        )),
+        [word] if ["-h", "--help"].contains(&word.as_ref()) => Ok(Command::Help),
+        [option, ..] if option.starts_with('-') => {
+            Err(UsageError(format!("service update does not take {option}")))
+        }
+        [package] => Ok(Command::Service(talia_service::Command::Update(
+            around.path(package)?,
+        ))),
+        [_, more, ..] => Err(UsageError(format!("unexpected argument {more}"))),
+    }
+}
+
+/// What a service is installed with, by `arguments`, which `flags` has read.
+fn install_options(
+    arguments: Vec<OsString>,
+    flags: &Flags,
+    around: &Surroundings<'_>,
+) -> Result<talia_service::Install, UsageError> {
+    // Read as the server will read them, which sees none of these variables.
+    let alone = Surroundings {
+        env: &|_| None,
+        home: around.home.clone(),
+        cwd: around.cwd.clone(),
+        program: None,
+    };
+    let serve = std::iter::once(OsString::from("serve")).chain(arguments);
+    let Command::Run(options) = parse(serve, &alone)? else {
+        return Err(UsageError("these are not options of a server".to_owned()));
+    };
+    let port = match options.port {
+        Port::Automatic => DEFAULT_PORT,
+        Port::Fixed(0) => {
+            return Err(UsageError(
+                "--port: a service needs one port, so that its address stays the same".to_owned(),
+            ));
+        }
+        Port::Fixed(port) => port,
+    };
+    let static_dir = flags.get("static-dir").map(|named| around.path(named));
+    Ok(talia_service::Install {
+        base_dir: options.server.base_dir,
+        host: options
+            .server
+            .host
+            .unwrap_or_else(|| Ipv4Addr::LOCALHOST.to_string()),
+        lan: options.private_network_only,
+        port,
+        static_dir: static_dir.transpose()?,
+        log_level: flags.get("log-level").map(str::to_owned),
+    })
+}
+
+/// The arguments after `up` or `status`.
+fn access(
+    up: bool,
+    arguments: impl Iterator<Item = OsString>,
+    around: &Surroundings<'_>,
+) -> Result<Command, UsageError> {
+    let (what, own, taken): (_, _, &[&str]) = match up {
+        true => ("up", "--yes", &["base-dir", "lan"]),
+        false => ("status", "--json", &["base-dir"]),
+    };
+    let (own, arguments): (Vec<_>, Vec<_>) = arguments.partition(|argument| argument == own);
+    let flags = Flags::read(arguments)?;
+    if flags.help {
+        return Ok(Command::Help);
+    }
+    if let Some((name, _)) = flags.values.iter().find(|(name, _)| !taken.contains(name)) {
+        return Err(UsageError(format!("{what} does not take --{name}")));
+    }
+    if let Some(argument) = flags.command.iter().chain(&flags.cwd).next() {
+        return Err(UsageError(format!("unexpected argument {argument}")));
+    }
+    // Not the choice, which `lan` below says.
+    let folder = flags.get("base-dir").into_iter();
+    let folder = folder.flat_map(|folder| ["--base-dir".into(), folder.into()]);
+    let fresh = install_options(folder.collect(), &flags, around)?;
+    let said = !own.is_empty();
+    Ok(Command::Service(match up {
+        true => talia_service::Command::Up(talia_service::Up {
+            fresh,
+            lan: flags
+                .get("lan")
+                .map(|value| boolean("--lan", value))
+                .transpose()?,
+            yes: said,
+        }),
+        false => talia_service::Command::Overview {
+            base_dir: fresh.base_dir,
+            json: said,
+        },
+    }))
+}
+
+/// The arguments after `tunnel`.
+fn tunnel(
+    mut arguments: impl Iterator<Item = OsString>,
+    around: &Surroundings<'_>,
+) -> Result<Command, UsageError> {
+    use talia_tunnel::command::{Command as Tunnel, host_of};
+
+    let (mut what, mut token_file, mut address, mut base_dir) = (None, None, None, None);
+    while let Some(argument) = arguments.next() {
+        let argument = argument.to_string_lossy().into_owned();
+        let (name, inline) = match argument.split_once('=') {
+            Some((name, value)) if name.starts_with("--") => (name, Some(OsString::from(value))),
+            _ => (argument.as_str(), None),
+        };
+        let value = match name {
+            "--token-file" => &mut token_file,
+            "--address" => &mut address,
+            "--base-dir" => &mut base_dir,
+            "-h" | "--help" => return Ok(Command::Help),
+            "setup" | "status" | "remove" if what.is_none() => {
+                what = Some(argument);
+                continue;
+            }
+            _ => return Err(UsageError(format!("tunnel does not take {name}"))),
+        };
+        let given = inline.or_else(|| arguments.next());
+        let given = given.and_then(|value| value.into_string().ok());
+        let given = given.filter(|value| !value.trim().is_empty());
+        *value = Some(given.ok_or_else(|| UsageError(format!("{name} needs a value")))?);
+    }
+    let base_dir = around.base_dir(base_dir.as_deref())?;
+    let command = match what.as_deref() {
+        Some("setup") => Tunnel::Setup {
+            host: address
+                .as_deref()
+                .map(host_of)
+                .unwrap_or_else(|| Err("tunnel setup needs --address https://<host>".to_owned()))
+                .map_err(UsageError)?,
+            token_file: match token_file {
+                Some(file) => around.path(&file)?,
+                None => {
+                    return Err(UsageError(
+                        "tunnel setup needs --token-file, a file with the run token: on the \
+                         command line others on this machine could read it"
+                            .to_owned(),
+                    ));
+                }
+            },
+        },
+        _ if token_file.is_some() || address.is_some() => {
+            return Err(UsageError(
+                "--token-file and --address are for tunnel setup".to_owned(),
+            ));
+        }
+        Some("status") => Tunnel::Status,
+        Some("remove") => Tunnel::Remove,
+        _ => return Err(UsageError("tunnel setup, status or remove?".to_owned())),
+    };
+    Ok(Command::Tunnel(command, base_dir.join("userdata")))
+}
+
 pub fn parse(
     arguments: impl IntoIterator<Item = OsString>,
     around: &Surroundings<'_>,
@@ -421,6 +721,15 @@ pub fn parse(
     let mut arguments = arguments.into_iter().peekable();
     if arguments.next_if(|first| first == "import").is_some() {
         return import(arguments, around);
+    }
+    if arguments.next_if(|first| first == "service").is_some() {
+        return service(arguments, around);
+    }
+    if let Some(what) = arguments.next_if(|first| first == "up" || first == "status") {
+        return access(what == "up", arguments, around);
+    }
+    if arguments.next_if(|first| first == "tunnel").is_some() {
+        return tunnel(arguments, around);
     }
     if arguments.next_if(|first| first == "methods").is_some() {
         let show = crate::listing::flags(arguments).map_err(UsageError)?;
@@ -435,11 +744,16 @@ pub fn parse(
     }
     refuse_unbuilt(around.env)?;
     // The option, else the variable, and the name to blame for a bad value.
+    // An empty variable is not set, as upstream reads it; an empty option is
+    // what it says (`--host ""` is every address).
     let given = |option: &str, variable: &str| {
         flags
             .get(option)
             .map(|value| (format!("--{option}"), value.to_owned()))
-            .or_else(|| Some((variable.to_owned(), (around.env)(variable)?)))
+            .or_else(|| {
+                let value = (around.env)(variable).filter(|value| !value.is_empty())?;
+                Some((variable.to_owned(), value))
+            })
     };
     let path = |value: &str| around.path(value);
 
@@ -450,20 +764,7 @@ pub fn parse(
             "{name}: {mode} is not available on this server yet"
         )));
     }
-    // Upstream falls back to T3CODE_HOME and ~/.t3. A shell of an agent that
-    // T3 Code runs has the first set to the home of that live server, and talia
-    // is not ready to work on the data of either.
-    let named = flags.get("base-dir").map(str::trim);
-    let base_dir = match (named.filter(|value| !value.is_empty()), &around.home) {
-        (Some(named), _) => path(named)?,
-        (None, Some(home)) if home.is_absolute() => home.join(DEFAULT_BASE_DIR),
-        (None, _) => {
-            return Err(UsageError(
-                "--base-dir is needed: there is no home directory to keep data in".to_owned(),
-            ));
-        }
-    };
-    around.refuse_the_other_home(&base_dir)?;
+    let base_dir = around.base_dir(flags.get("base-dir"))?;
     // Looked up once: a `talia-app` link that `scripts/install` switches later
     // must not change the files of a server that runs.
     let real = |folder: PathBuf| folder.canonicalize().unwrap_or(folder);
@@ -477,6 +778,9 @@ pub fn parse(
         Some((name, value)) => boolean(&name, &value),
         None => Ok(default),
     };
+    let service = flags
+        .get("service")
+        .map_or(Ok(false), |value| boolean("--service", value))?;
     let no_browser = switch("no-browser", "T3CODE_NO_BROWSER", false)? || headless;
     let auto_bootstrap_project_from_cwd = switch(
         "auto-bootstrap-project-from-cwd",
@@ -484,11 +788,27 @@ pub fn parse(
         true,
     )? && !headless;
 
-    let host = given("host", "T3CODE_HOST").map(|(_, value)| host(&value));
+    let explicit = given("host", "T3CODE_HOST").map(|(_, value)| host(&value));
+    // As upstream: an address of one's own choosing is not filtered.
+    let private_network_only = switch("lan", "T3CODE_LAN", false)? && explicit.is_none();
+    let host = explicit.or_else(|| private_network_only.then(|| "0.0.0.0".to_owned()));
+    // As upstream, the port is read and checked whether or not Serve is on.
+    let serve_port = match given("tailscale-serve-port", "T3CODE_TAILSCALE_SERVE_PORT") {
+        Some((name, value)) => match value.parse() {
+            Ok(port) if port > 0 => port,
+            _ => return Err(UsageError(format!("{name}: {value} is not a port"))),
+        },
+        None => talia_tailscale::DEFAULT_SERVE_PORT,
+    };
+    let tailscale_serve =
+        switch("tailscale-serve", "T3CODE_TAILSCALE_SERVE", false)?.then_some(serve_port);
+
     let test_session = (around.env)(TEST_SESSION).filter(|secret| !secret.is_empty());
-    if test_session.is_some() && !is_loopback(host.as_deref()) {
+    // Tailscale Serve makes a loopback server reachable from the tailnet.
+    if test_session.is_some() && (!is_loopback(host.as_deref()) || tailscale_serve.is_some()) {
         return Err(UsageError(format!(
-            "{TEST_SESSION} is for tests and works only on a loopback host"
+            "{TEST_SESSION} is for tests and works only on a loopback host, without \
+             --tailscale-serve"
         )));
     }
 
@@ -514,15 +834,15 @@ pub fn parse(
             None => Port::Automatic,
         },
         headless,
+        service,
+        private_network_only,
+        tailscale_serve,
+        recorder: Recorder::default(),
         log_level: match given("log-level", "T3CODE_LOG_LEVEL") {
             Some((name, value)) => level(&name, &value)?,
             None => Level::INFO,
         },
         test_session,
-        unheeded: TELEMETRY_VARIABLES
-            .iter()
-            .copied()
-            .find(|name| (around.env)(name).is_some_and(|value| !value.trim().is_empty())),
     })))
 }
 
@@ -564,6 +884,8 @@ mod tests {
             Ok(Command::Version) => Err("version".to_owned()),
             Ok(Command::Import(_)) => Err("import".to_owned()),
             Ok(Command::Methods(_)) => Err("methods".to_owned()),
+            Ok(Command::Service(_)) => Err("service".to_owned()),
+            Ok(Command::Tunnel(..)) => Err("tunnel".to_owned()),
             Err(error) => Err(error.to_string()),
         }
     }
@@ -744,6 +1066,173 @@ mod tests {
     }
 
     #[test]
+    fn lan_listens_everywhere_unless_an_address_is_named() {
+        let lan = |arguments: &str, env: &[(&str, &str)]| {
+            let options = read(&format!("--base-dir t {arguments}"), env).unwrap();
+            (options.server.host, options.private_network_only)
+        };
+        let everywhere = (Some("0.0.0.0".to_owned()), true);
+        assert_eq!(lan("--lan", &[]), everywhere);
+        assert_eq!(lan("", &[("T3CODE_LAN", "1")]), everywhere);
+        assert_eq!(lan("", &[]), (None, false));
+        assert_eq!(lan("--lan=false", &[("T3CODE_LAN", "1")]), (None, false));
+        let named = (Some("10.0.0.2".to_owned()), false);
+        assert_eq!(lan("--lan --host 10.0.0.2", &[]), named);
+        assert_eq!(lan("--lan", &[("T3CODE_HOST", "10.0.0.2")]), named);
+        let test = [(TEST_SESSION, "secret")];
+        assert!(read("--base-dir t --lan", &test).is_err());
+
+        // A switch takes a boolean word after it, and only such a word.
+        assert_eq!(lan("--lan false", &[("T3CODE_LAN", "1")]), (None, false));
+        assert_eq!(lan("--lan on", &[]), everywhere);
+        assert_eq!(lan("--no-lan", &[("T3CODE_LAN", "1")]), (None, false));
+        let served = read("--base-dir t --lan serve", &[]).unwrap();
+        assert!(served.headless && served.private_network_only);
+        assert_eq!(
+            read("--base-dir t --no-lan false", &[]).unwrap_err(),
+            "--no-lan takes no value: false"
+        );
+        assert!(read("--base-dir t --no-lan=true", &[]).is_err());
+
+        // An address of one's own, the empty one too, is not filtered.
+        let every = (Some("0.0.0.0".to_owned()), false);
+        assert_eq!(lan("--lan --host 0.0.0.0", &[]), every);
+        assert_eq!(lan("--lan --host=", &[]), (Some(String::new()), false));
+        assert_eq!(lan("--host=", &[]), (Some(String::new()), false));
+    }
+
+    #[test]
+    fn an_empty_variable_is_not_set() {
+        let empty = [
+            ("T3CODE_HOST", ""),
+            ("T3CODE_PORT", ""),
+            ("T3CODE_LOG_LEVEL", ""),
+            ("T3CODE_MODE", ""),
+            ("T3CODE_NO_BROWSER", ""),
+            ("T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD", ""),
+            ("T3CODE_LAN", ""),
+        ];
+        let options = read("--base-dir t", &empty).unwrap();
+        assert_eq!(options.server.host, None);
+        assert!(!options.private_network_only && !options.server.no_browser);
+        assert!(options.server.auto_bootstrap_project_from_cwd);
+        assert_eq!(options.port, Port::Automatic);
+        // An empty host does not overrule `--lan`, which would open every
+        // address without the filter.
+        let options = read("--base-dir t --lan", &empty).unwrap();
+        assert_eq!(options.server.host.as_deref(), Some("0.0.0.0"));
+        assert!(options.private_network_only);
+        let maybe = read("--base-dir t", &[("T3CODE_LAN", "maybe")]).unwrap_err();
+        assert_eq!(maybe, "T3CODE_LAN: maybe is not true or false");
+    }
+
+    #[test]
+    fn tailscale_serve_takes_a_port() {
+        let served = |arguments: &str, env: &[(&str, &str)]| {
+            let options = read(&format!("--base-dir t {arguments}"), env);
+            options.map(|options| options.tailscale_serve)
+        };
+        assert_eq!(served("", &[]), Ok(None));
+        assert_eq!(served("--tailscale-serve", &[]), Ok(Some(443)));
+        assert_eq!(
+            served("--tailscale-serve --tailscale-serve-port 8443", &[]),
+            Ok(Some(8443))
+        );
+        let env = [
+            ("T3CODE_TAILSCALE_SERVE", "1"),
+            ("T3CODE_TAILSCALE_SERVE_PORT", "10000"),
+        ];
+        assert_eq!(served("", &env), Ok(Some(10000)));
+        assert_eq!(served("--no-tailscale-serve", &env), Ok(None));
+        assert_eq!(served("--tailscale-serve-port=8443", &env), Ok(Some(8443)));
+        // A session that anybody with its secret gets stays on this machine.
+        let test = [(TEST_SESSION, "secret")];
+        assert!(served("", &test).is_ok());
+        let refused = served("--tailscale-serve", &test).unwrap_err();
+        assert!(refused.contains("without --tailscale-serve"), "{refused}");
+        // A port alone publishes nothing.
+        assert_eq!(served("--tailscale-serve-port 8443", &[]), Ok(None));
+        assert_eq!(
+            served("--tailscale-serve-port 0", &[]),
+            Err("--tailscale-serve-port: 0 is not a port".to_owned())
+        );
+        assert!(served("", &[("T3CODE_TAILSCALE_SERVE_PORT", "x")]).is_err());
+    }
+
+    #[test]
+    fn switches_of_what_is_not_built_may_be_off() {
+        for name in UNBUILT_OPTION_SWITCHES {
+            for off in [format!("--no-{name}"), format!("--{name} false")] {
+                assert!(read(&format!("--base-dir t {off}"), &[]).is_ok(), "{off}");
+            }
+            assert_eq!(
+                read(&format!("--base-dir t --{name}"), &[]).unwrap_err(),
+                format!("--{name} is not available on this server yet")
+            );
+        }
+    }
+
+    #[test]
+    fn a_tunnel_is_set_up_with_an_address_and_a_file() {
+        use talia_tunnel::command::Command as Tunnel;
+
+        let read = |arguments: &str| {
+            let around = Surroundings {
+                env: &|_| None,
+                home: Some("/home/u".into()),
+                cwd: "/work".into(),
+                program: None,
+            };
+            match parse(arguments.split_whitespace().map(OsString::from), &around) {
+                Ok(Command::Tunnel(command, state)) => Ok((command, state)),
+                Ok(_) => Err("another command".to_owned()),
+                Err(error) => Err(error.to_string()),
+            }
+        };
+        let state = PathBuf::from("/home/u/.talia/userdata");
+        let setup = Tunnel::Setup {
+            host: "talia.example.org".parse().unwrap(),
+            token_file: "/work/key".into(),
+        };
+        for arguments in [
+            "tunnel setup --token-file key --address https://Talia.example.org/",
+            "tunnel setup --address=talia.example.org --token-file=key",
+        ] {
+            assert_eq!(read(arguments), Ok((setup.clone(), state.clone())));
+        }
+        assert_eq!(
+            read("tunnel --base-dir t status"),
+            Ok((Tunnel::Status, "/work/t/userdata".into()))
+        );
+        assert_eq!(read("tunnel remove"), Ok((Tunnel::Remove, state)));
+        for (arguments, why) in [
+            ("tunnel", "setup, status or remove?"),
+            ("tunnel setup --token-file key", "needs --address"),
+            ("tunnel setup --address a.example.org", "needs --token-file"),
+            ("tunnel setup --token eyJh", "does not take --token"),
+            ("tunnel setup --token=eyJh", "does not take --token"),
+            (
+                "tunnel status --address a.example.org",
+                "are for tunnel setup",
+            ),
+            ("tunnel status remove", "does not take remove"),
+            ("tunnel status --base-dir ~/.t3", "the data of T3 Code"),
+            (
+                "tunnel setup --token-file key --address http://a.example.org",
+                "https://",
+            ),
+            (
+                "tunnel setup --token-file key --address https://a.example.org/x",
+                "not a host name",
+            ),
+        ] {
+            let error = read(arguments).unwrap_err();
+            assert!(error.contains(why), "{arguments}: {error}");
+            assert!(!error.contains("eyJh"), "{error}");
+        }
+    }
+
+    #[test]
     fn hosts() {
         let host = |value| read(&format!("--base-dir t --host {value}"), &[]).unwrap();
         assert_eq!(host("localhost").server.host.as_deref(), Some("127.0.0.1"));
@@ -771,10 +1260,8 @@ mod tests {
             flags("github_app_client_id=x, secret_providers").unwrap_err(),
             "T3CODE_FEATURE_FLAGS: secret_providers is not available on this server yet"
         );
-        assert!(flags("home_widgets=true").is_err());
-        assert!(flags("home_widgets,home_widgets=false,github_app_client_id=x").is_ok());
-        let telemetry = read("OTEL_EXPORTER_OTLP_ENDPOINT", "http://x").unwrap();
-        assert_eq!(telemetry.unheeded, Some("OTEL_EXPORTER_OTLP_ENDPOINT"));
+        assert!(flags("home_widgets=true").is_ok());
+        assert!(flags("secret_providers,secret_providers=false,github_app_client_id=x").is_ok());
     }
 
     #[test]
@@ -784,12 +1271,99 @@ mod tests {
         assert_eq!(error("--base-dir t --port x"), "--port: x is not a port");
         assert_eq!(error("--nope"), "unknown option --nope");
         assert_eq!(
-            error("--base-dir t --lan"),
-            "--lan is not available on this server yet"
+            error("--base-dir t --dev-url=http://x"),
+            "--dev-url is not available on this server yet"
         );
         assert_eq!(error("a b"), "unexpected argument b");
         let test = [(TEST_SESSION, "secret")];
         assert!(read("--base-dir t --host 0.0.0.0", &test).is_err());
         assert!(read("--base-dir t", &test).unwrap().test_session.is_some());
+    }
+
+    #[test]
+    fn a_service_is_installed_with_the_options_of_serve() {
+        let read = |arguments: &str| {
+            let around = Surroundings {
+                // A service sees nothing of the shell it is installed from.
+                env: &|name| (name == "T3CODE_PORT").then(|| "9".to_owned()),
+                home: Some("/home/u".into()),
+                cwd: "/work".into(),
+                program: None,
+            };
+            match parse(arguments.split_whitespace().map(OsString::from), &around) {
+                Ok(Command::Service(command)) => Ok(command),
+                Ok(other) => panic!("{arguments}: {other:?}"),
+                Err(error) => Err(error.to_string()),
+            }
+        };
+        let plain = talia_service::Install {
+            base_dir: "/home/u/.talia".into(),
+            host: "127.0.0.1".to_owned(),
+            lan: false,
+            port: DEFAULT_PORT,
+            static_dir: None,
+            log_level: None,
+        };
+        let install = talia_service::Command::Install;
+        assert_eq!(read("service install"), Ok(install(plain.clone())));
+        assert_eq!(
+            read("service install --port 5 --host localhost --static-dir ~/web --log-level debug"),
+            Ok(install(talia_service::Install {
+                port: 5,
+                static_dir: Some("/home/u/web".into()),
+                log_level: Some("debug".to_owned()),
+                ..plain.clone()
+            }))
+        );
+        assert_eq!(
+            read("service install --lan"),
+            Ok(install(talia_service::Install {
+                host: "0.0.0.0".to_owned(),
+                lan: true,
+                ..plain.clone()
+            }))
+        );
+        assert_eq!(read("service status"), Ok(talia_service::Command::Status));
+        assert_eq!(
+            read("service update target/package"),
+            Ok(talia_service::Command::Update(
+                "/work/target/package".into()
+            ))
+        );
+        let up = |lan, yes| {
+            Ok(talia_service::Command::Up(talia_service::Up {
+                fresh: plain.clone(),
+                lan,
+                yes,
+            }))
+        };
+        assert_eq!(read("up"), up(None, false));
+        assert_eq!(read("up --yes --lan"), up(Some(true), true));
+        assert_eq!(read("up --no-lan"), up(Some(false), false));
+        assert_eq!(
+            read("status --json --base-dir ~/other"),
+            Ok(talia_service::Command::Overview {
+                base_dir: "/home/u/other".into(),
+                json: true
+            })
+        );
+        for (wrong, why) in [
+            ("service begin", "no `talia service begin`"),
+            ("service update", "needs the folder of a package"),
+            ("service update --port 5", "does not take --port"),
+            ("service update a b", "unexpected argument b"),
+            ("up --port 5", "up does not take --port"),
+            ("status --yes", "unknown option --yes"),
+            ("status here", "unexpected argument here"),
+            ("service install --port 0", "needs one port"),
+            ("service install --port x", "is not a port"),
+            ("service install --base-dir ~/.t3", "is the data of T3 Code"),
+            ("service install --no-browser", "does not take --no-browser"),
+            ("service install /work", "unexpected argument /work"),
+            ("service restart --port 5", "does not take --port"),
+        ] {
+            let refused = read(wrong).unwrap_err();
+            assert!(refused.contains(why), "{wrong}: {refused}");
+        }
     }
 }

@@ -55,13 +55,13 @@ Runs commands, the effects they ask for, and the reactors. Upstream:
 
 ## What is missing
 
-- Metrics and analytics; launch slots and the filter for delegated starts
-  (`DelegateLaunches`).
+- Metrics and analytics.
 - The runtime-mode ceiling. `assertDispatchTargetEnabled` and attachment claims
   are in `talia-web`'s `CommandIntake`; without it a command with an uploaded
   file is refused.
-- Usage-limit recovery when a command is repeated, `endRestartLoad` and
-  worktree retries on Stop, `awaitLatestRunCapture`.
+- Usage-limit recovery when a command is repeated, `endRestartLoad` on a Stop
+  between two tries of a continuation, worktree retries on Stop,
+  `awaitLatestRunCapture`.
 - A Stop during a pending restart may change nothing whatever its type
   (`pendingRestartStop`, `Orchestrator.ts:19470`); here only the listed types may.
 - The advice sentences for SQLite failures and policy refusals in

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use talia_claude_cli::Env;
-use talia_prims::js;
+use talia_prims::{app_image, js};
 
 use crate::launch;
 
@@ -133,13 +133,14 @@ pub struct Instance {
 /// server's own run, then what the driver sets, then the instance's variables.
 pub fn agent_env(host: &Env, own: &[(&str, &str)], variables: &[Variable], home: &Path) -> Env {
     let mut env = host.clone();
-    for name in HOST_SESSION {
+    for name in HOST_SESSION.into_iter().chain([talia_agent_scope::SWITCH]) {
         env.remove(std::ffi::OsStr::new(name));
     }
     for (name, value) in own {
         set(&mut env, name, *value);
     }
-    strip_app_image(&mut env);
+    // Programs the agent starts must not find an AppImage's libraries.
+    app_image::strip(&mut env);
     for variable in variables {
         match &variable.value {
             None => {
@@ -272,6 +273,25 @@ impl Instance {
                 .and_then(Value::as_str)
                 .and_then(valid)
         })
+    }
+
+    /// Whether the user's settings turn Claude's precomputed compaction off; a
+    /// copy is not compacted for them then either.
+    pub fn refuses_precompute(
+        &self,
+        cwd: Option<&str>,
+        launch: Option<&Map<String, Value>>,
+    ) -> bool {
+        let snapshot = self.snapshot(cwd, launch);
+        let preference = launch
+            .into_iter()
+            .chain(&snapshot.files)
+            .find_map(|settings| {
+                settings
+                    .get("precomputeCompactionEnabled")
+                    .and_then(Value::as_bool)
+            });
+        preference == Some(false)
     }
 
     /// `resolveAutoCompactWindow`: the tokens Claude compacts at, or `""`.
@@ -681,60 +701,6 @@ fn add_install_path(env: &mut Env, home: &Path) {
     }
 }
 
-/// `stripAppImageRuntimeEnv`: programs the agent starts must not find the
-/// libraries of an AppImage the server runs from.
-fn strip_app_image(env: &mut Env) {
-    let app_dir = var(env, "APPDIR").map(str::to_owned);
-    if app_dir.is_none() && var(env, "APPIMAGE").is_none() {
-        return;
-    }
-    for name in ["APPIMAGE", "APPDIR", "ARGV0", "OWD"] {
-        env.remove(std::ffi::OsStr::new(name));
-    }
-    let parts = |path: &str| -> Vec<String> {
-        path.split('/')
-            .filter(|part| !part.is_empty() && *part != ".")
-            .map(str::to_owned)
-            .collect()
-    };
-    let Some(app_dir) = app_dir else { return };
-    let app_parts = parts(&app_dir);
-    if app_parts.is_empty() {
-        return;
-    }
-    let inside = |entry: &str| {
-        let entry_parts = parts(entry);
-        entry.starts_with('/') == app_dir.starts_with('/')
-            && !entry_parts.iter().any(|part| part == "..")
-            && entry_parts.starts_with(&app_parts)
-    };
-    for name in [
-        "PATH",
-        "LD_LIBRARY_PATH",
-        "XDG_DATA_DIRS",
-        "GSETTINGS_SCHEMA_DIR",
-    ] {
-        let Some(value) = var(env, name).map(str::to_owned) else {
-            continue;
-        };
-        let separators: &[char] = if name == "LD_LIBRARY_PATH" {
-            &[':', ';']
-        } else {
-            &[':']
-        };
-        let all: Vec<&str> = value.split(separators).collect();
-        let kept: Vec<&str> = all.iter().copied().filter(|entry| !inside(entry)).collect();
-        match kept.as_slice() {
-            kept if kept.len() == all.len() => {}
-            [] => {
-                env.remove(std::ffi::OsStr::new(name));
-            }
-            [""] => set(env, name, ":"),
-            kept => set(env, name, kept.join(":")),
-        }
-    }
-}
-
 /// `claudeToolSearchOverride`: Claude's automatic tool search sends every MCP
 /// schema while they fit, which is replaced by always searching.
 fn forces_tool_search(value: &str) -> bool {
@@ -798,4 +764,21 @@ fn token_count(value: &str) -> Option<f64> {
         .parse::<f64>()
         .ok()
         .map(|count| count * multiplier)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A talia that an agent starts, for example to test it, has scopes off.
+    #[test]
+    fn agents_do_not_get_the_switch_of_the_scopes() {
+        let mut host = Env::new();
+        set(&mut host, talia_agent_scope::SWITCH, "1");
+        set(&mut host, "KEPT", "1");
+        // Also Codex, OpenCode, Pi and Muse.
+        let env = agent_env(&host, &[], &[], Path::new("/home/someone"));
+        assert_eq!(var(&env, talia_agent_scope::SWITCH), None);
+        assert_eq!(var(&env, "KEPT"), Some("1"));
+    }
 }

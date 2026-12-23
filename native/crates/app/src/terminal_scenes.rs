@@ -1,0 +1,58 @@
+//! Made-up data for pictures of a terminal.
+
+use serde_json::json;
+use talia_native_client::{Action, Event, News};
+
+use crate::app::right::Surface;
+use crate::app::{App, Main, Server};
+use crate::scenes;
+
+/// What a shell has printed: a prompt, a listing in colours, a test run.
+const PRINTED: &str = concat!(
+    "\x1b[32mkeeper@lighthouse\x1b[0m:\x1b[34m~/beacon\x1b[0m$ ls\r\n",
+    "\x1b[34;1mdocs\x1b[0m  \x1b[34;1msrc\x1b[0m  \x1b[32;1mlight.sh\x1b[0m  Cargo.toml  README.md\r\n",
+    "\x1b[32mkeeper@lighthouse\x1b[0m:\x1b[34m~/beacon\x1b[0m$ cargo test\r\n",
+    "\x1b[1m\x1b[32m   Compiling\x1b[0m beacon v0.1.0\r\n",
+    "\x1b[1m\x1b[32m     Running\x1b[0m unittests src/lib.rs\r\n",
+    "\r\nrunning 3 tests\r\n",
+    "test signal::starts_at_once ... \x1b[32mok\x1b[0m\r\n",
+    "test signal::keeps_the_beat ... \x1b[32mok\x1b[0m\r\n",
+    "test signal::stops_at_dawn ... \x1b[31mFAILED\x1b[0m\r\n",
+    "\r\n\x1b[7m 256 \x1b[0m \x1b[38;5;208morange\x1b[0m \x1b[48;2;40;80;120m\x1b[97m blue \x1b[0m ",
+    "\x1b[4munderlined\x1b[0m \x1b[2mdim\x1b[0m\r\n",
+    "\x1b[32mkeeper@lighthouse\x1b[0m:\x1b[34m~/beacon\x1b[0m$ ",
+);
+
+/// The number of the last call, and of the last stream.
+fn last(main: &Main, stream: bool) -> Option<u64> {
+    let Server::Scripted(actions) = &main.server else {
+        return None;
+    };
+    actions.iter().rev().find_map(|action| match action {
+        Action::Call { number, .. } if !stream => Some(*number),
+        Action::Follow { number, .. } if stream => Some(*number),
+        _ => None,
+    })
+}
+
+/// A thread with a terminal in the panel, its shell having printed `history`.
+pub fn open(app: &mut App, dark: bool, history: &str) {
+    scenes::tools(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.open_surface(Surface::Terminal("term-1".to_owned()));
+    main.terminal_measured("term-1", 60, 30);
+    if let Some(number) = last(main, false) {
+        let answer = Ok(json!({}));
+        main.heard(Event::Answered { number, answer });
+    }
+    if let Some(number) = last(main, true) {
+        let news = News::Values(vec![json!({"type": "snapshot", "snapshot": {
+            "history": history, "status": "running",
+        }})]);
+        main.heard(Event::Streamed { number, news });
+    }
+}
+
+pub fn terminal(app: &mut App, dark: bool) {
+    open(app, dark, PRINTED);
+}

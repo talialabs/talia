@@ -13,6 +13,7 @@ use talia_kernel::{Decide, DispatchError, RecordFilter, SettledSubagents};
 use talia_model::*;
 
 use crate::plan::{cohort, delivery_state, in_state, outstanding};
+use crate::share;
 use crate::support::{Scope, value};
 use crate::wake::cancel_queued;
 
@@ -57,7 +58,8 @@ pub(crate) async fn parent_stopped(
             if let Some((parent_run, tasks)) = &wake
                 && *parent_run != interrupt.run_id
             {
-                dispose(cx, thread_id, parent_run, Some(tasks)).await?;
+                let stopped = Some((tasks.as_slice(), &interrupt.run_id));
+                dispose(cx, thread_id, parent_run, stopped).await?;
                 runs = Runs::default();
             }
             runs.add(&interrupt.run_id);
@@ -139,14 +141,15 @@ async fn run(
     Ok(found.runs.into_iter().find(|it| it.id == *id))
 }
 
-/// Drops what the tasks of one run have not delivered. With `carried`, the
-/// tasks of a stopped wake, only those: while others are out, the run still
-/// waits, and the wake's end makes their wake.
+/// Drops what the tasks of one run have not delivered. With `wake`, the tasks a
+/// stopped wake carried and the run that Stop is aimed at, only what those
+/// carried: while others are out, the run still waits, and the wake's end makes
+/// their wake. An answer that a task shares moves on to that task.
 async fn dispose(
     cx: &mut Decide<'_>,
     thread_id: &ThreadId,
     run_id: &RunId,
-    carried: Option<&[NodeId]>,
+    wake: Option<(&[NodeId], &RunId)>,
 ) -> Result<(), DispatchError> {
     let now = cx.now();
     let Some(parent_run) = run(cx, thread_id, run_id).await? else {
@@ -168,12 +171,20 @@ async fn dispose(
         return Ok(());
     }
     let is_open = { waiting.as_ref() }.is_some_and(|it| it.disposition == Disposition::Open);
-    let stays = |task: &Subagent| {
-        is_open
-            && carried.is_some_and(|carried| !carried.contains(&task.id))
-            && may_still_be_delivered(task)
+    let handed_on = match wake {
+        Some((carried, stopped)) if is_open => {
+            share::hand_on(cx, run_id, &tasks, carried, Some(stopped)).await?
+        }
+        _ => Vec::new(),
     };
-    let stays_open = tasks.iter().any(stays);
+    let stays = |task: &Subagent| {
+        handed_on.contains(&task.id)
+            || is_open
+                && wake.is_some_and(|(carried, _)| !carried.contains(&task.id))
+                && may_still_be_delivered(task)
+    };
+    // A task that takes an answer over was disposed of, and need not be read.
+    let stays_open = !handed_on.is_empty() || tasks.iter().any(stays);
     let mut updated = parent_run.clone();
     if !stays_open {
         let was_disposed =

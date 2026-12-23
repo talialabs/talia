@@ -1,0 +1,500 @@
+//! The scheduled tasks of the settings: the list, the switch, the menu and the question.
+
+use rune::{Env, Key, KeyEvent, Runtime, TextEdit};
+use serde_json::{Value, json};
+use talia_native::app::App;
+use talia_native::app::schedule_form::Field;
+use talia_native::app::settings::Page;
+use talia_native::scheduled_scenes::list;
+use talia_native::{SIZE, host_with};
+use talia_native_client::scheduled::Schedule;
+use talia_native_client::{Action, Event, NOT_REACHED, News, Refusal, Store};
+use talia_native_testing::{Home, PROJECT, Server, call};
+
+use crate::server::{now, until};
+use crate::window::{actions, main_of};
+use crate::{FRAME, enter, scene, settle};
+
+const SUBSCRIBE: &str = "scheduledTasks.subscribe";
+
+fn click(runtime: &mut Runtime<App>, key: &str) {
+    runtime.click(key);
+    settle(runtime);
+}
+
+fn follows(runtime: &Runtime<App>) -> Vec<u64> {
+    (actions(runtime).iter())
+        .filter_map(|action| match action {
+            Action::Follow { number, follow } if follow.method == SUBSCRIBE => Some(*number),
+            _ => None,
+        })
+        .collect()
+}
+
+fn unfollowed(runtime: &Runtime<App>, wanted: u64) -> bool {
+    (actions(runtime).iter())
+        .any(|action| matches!(action, Action::Unfollow { number } if *number == wanted))
+}
+
+/// Every call of the scheduled tasks, in order.
+fn asked(runtime: &Runtime<App>) -> Vec<(u64, &'static str, Value)> {
+    (actions(runtime).iter())
+        .filter_map(|action| match action {
+            Action::Call { number, call } if call.method.starts_with("scheduledTasks.") => {
+                Some((*number, call.method, call.payload.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn heard(runtime: &mut Runtime<App>, event: Event) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(event);
+    settle(runtime);
+}
+
+fn told(runtime: &mut Runtime<App>, value: Value) {
+    let number = *follows(runtime).last().expect("followed");
+    let news = News::Values(vec![value]);
+    heard(runtime, Event::Streamed { number, news });
+}
+
+fn said(runtime: &Runtime<App>) -> String {
+    let words = (runtime.elements().into_iter())
+        .filter_map(|element| element.text.or(element.accessible_name));
+    words.collect::<Vec<_>>().join("\n")
+}
+
+/// The scene's page with a stream the server has spoken on.
+fn shown() -> Runtime<App> {
+    let mut runtime = scene("scheduled");
+    told(&mut runtime, list());
+    runtime
+}
+
+#[test]
+fn the_list_is_followed_only_while_its_page_is_shown() {
+    let mut runtime = scene("settings");
+    assert!(follows(&runtime).is_empty());
+    click(&mut runtime, "nav-scheduled");
+    let [first] = follows(&runtime)[..] else {
+        panic!("followed once");
+    };
+    assert!(said(&runtime).contains("Loading scheduled tasks…"));
+    told(&mut runtime, list());
+    assert!(runtime.find("task-triage").is_some());
+
+    click(&mut runtime, "nav-threads");
+    assert!(unfollowed(&runtime, first));
+    click(&mut runtime, "nav-scheduled");
+    let [_, second] = follows(&runtime)[..] else {
+        panic!("followed again");
+    };
+    click(&mut runtime, "close-settings");
+    assert!(unfollowed(&runtime, second));
+    assert_eq!(main_of(&runtime).settings_page(), None);
+}
+
+#[test]
+fn the_page_says_when_there_is_nothing_or_no_list() {
+    let mut runtime = shown();
+    told(&mut runtime, json!({"tasks": [], "timeZone": "Etc/UTC"}));
+    assert!(said(&runtime).contains("No scheduled tasks yet"));
+
+    let mut runtime = scene("settings");
+    click(&mut runtime, "nav-scheduled");
+    let number = follows(&runtime)[0];
+    let refusal = Refusal {
+        tag: "Unavailable".to_owned(),
+        text: "The scheduler is off.".to_owned(),
+    };
+    let news = News::Ended(Some(refusal));
+    heard(&mut runtime, Event::Streamed { number, news });
+    let said = said(&runtime);
+    assert!(said.contains("Could not load scheduled tasks"), "{said}");
+    assert!(said.contains("The scheduler is off."), "{said}");
+}
+
+#[test]
+fn a_switch_sends_once_and_says_a_refusal() {
+    let mut runtime = shown();
+    click(&mut runtime, "task-switch-triage");
+    // A second press while the first is under way sends nothing.
+    click(&mut runtime, "task-switch-triage");
+    let [(number, method, payload)] = &asked(&runtime)[..] else {
+        panic!("one call: {:?}", asked(&runtime));
+    };
+    assert_eq!(
+        (*method, payload),
+        (
+            "scheduledTasks.setEnabled",
+            &json!({"id": "triage", "enabled": false})
+        )
+    );
+    let answer = Err(Refusal {
+        tag: "ScheduledTaskError".to_owned(),
+        text: "The task is gone.".to_owned(),
+    });
+    let number = *number;
+    heard(&mut runtime, Event::Answered { number, answer });
+    assert!(said(&runtime).contains("Could not update scheduled task: The task is gone."));
+    // The switch can be pressed again, and the paused task is switched on.
+    click(&mut runtime, "task-switch-flaky");
+    assert_eq!(
+        asked(&runtime)[1].2,
+        json!({"id": "flaky", "enabled": true})
+    );
+}
+
+#[test]
+fn the_menu_runs_a_task_and_deletes_only_after_the_question() {
+    let mut runtime = shown();
+    click(&mut runtime, "task-menu-triage-trigger");
+    click(&mut runtime, "task-run");
+    assert_eq!(asked(&runtime)[0].1, "scheduledTasks.runNow");
+    assert_eq!(asked(&runtime)[0].2, json!({"id": "triage"}));
+
+    click(&mut runtime, "task-menu-flaky-trigger");
+    click(&mut runtime, "task-delete");
+    assert!(said(&runtime).contains("Delete \"Nightly flaky test run\"?"));
+    click(&mut runtime, "task-delete-no");
+    assert_eq!(asked(&runtime).len(), 1);
+    assert!(runtime.find("delete-task").is_none());
+
+    click(&mut runtime, "task-menu-flaky-trigger");
+    click(&mut runtime, "task-delete");
+    click(&mut runtime, "task-delete-yes");
+    assert_eq!(asked(&runtime)[1].1, "scheduledTasks.delete");
+    assert_eq!(asked(&runtime)[1].2, json!({"id": "flaky"}));
+}
+
+#[test]
+fn a_refusal_after_the_page_closed_is_a_notice_with_the_tasks_title() {
+    let mut runtime = shown();
+    click(&mut runtime, "task-menu-flaky-trigger");
+    click(&mut runtime, "task-delete");
+    click(&mut runtime, "task-delete-yes");
+    let number = asked(&runtime)[0].0;
+    click(&mut runtime, "close-settings");
+    let answer = Err(Refusal {
+        tag: "ScheduledTaskError".to_owned(),
+        text: "The task is running.".to_owned(),
+    });
+    heard(&mut runtime, Event::Answered { number, answer });
+    assert_eq!(
+        main_of(&runtime).notice.as_deref(),
+        Some("\"Nightly flaky test run\": Could not update scheduled task: The task is running.")
+    );
+}
+
+#[test]
+fn a_change_without_an_answer_may_have_been_made() {
+    let mut runtime = shown();
+    click(&mut runtime, "task-menu-triage-trigger");
+    click(&mut runtime, "task-run");
+    let number = asked(&runtime)[0].0;
+    let answer = Err(Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection closed.".to_owned(),
+    });
+    heard(&mut runtime, Event::Answered { number, answer });
+    let said = said(&runtime);
+    assert!(
+        said.contains("No answer came; it may have been done"),
+        "{said}"
+    );
+    assert!(!said.contains("Could not update"), "{said}");
+}
+
+#[test]
+fn a_list_that_is_no_longer_followed_says_so_over_the_old_one() {
+    let mut runtime = shown();
+    let number = *follows(&runtime).last().expect("followed");
+    let refusal = Refusal {
+        tag: "Unavailable".to_owned(),
+        text: "The scheduler is off.".to_owned(),
+    };
+    let news = News::Ended(Some(refusal));
+    heard(&mut runtime, Event::Streamed { number, news });
+    let said = said(&runtime);
+    assert!(
+        said.contains("Could not load scheduled tasks: The scheduler is off."),
+        "{said}"
+    );
+    assert!(runtime.find("task-triage").is_some());
+}
+
+#[test]
+fn a_task_that_is_gone_takes_its_question_with_it() {
+    let mut runtime = shown();
+    click(&mut runtime, "task-menu-flaky-trigger");
+    click(&mut runtime, "task-delete");
+    let mut left = list();
+    left["tasks"]
+        .as_array_mut()
+        .expect("tasks")
+        .retain(|task| task["id"] != "flaky");
+    told(&mut runtime, left);
+    assert!(runtime.find("delete-task").is_none());
+    assert!(runtime.find("task-flaky").is_none());
+}
+
+#[test]
+fn a_webhook_task_has_no_run_now() {
+    let mut runtime = shown();
+    click(&mut runtime, "task-menu-deploy-trigger");
+    assert!(runtime.find("task-delete").is_some());
+    assert!(runtime.find("task-run").is_none());
+}
+
+#[test]
+fn a_tasks_thread_opens_from_its_row() {
+    let mut runtime = shown();
+    let mut bound = list();
+    bound["tasks"][0]["threadId"] = "t2".into();
+    bound["tasks"][0]["threadMode"] = "continue".into();
+    told(&mut runtime, bound);
+    click(&mut runtime, "task-thread-dependencies");
+    assert_eq!(main_of(&runtime).settings_page(), None);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t2"));
+}
+
+/// Clicks a field and types into it.
+fn write(runtime: &mut Runtime<App>, key: &str, words: &str) {
+    click(runtime, key);
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+/// Puts other text where a field has some.
+fn put(runtime: &mut Runtime<App>, field: Field, words: &str) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let editor = main.task_editor_mut().expect("the dialog");
+    *editor.field_mut(field) = TextEdit::new(words);
+    settle(runtime);
+}
+
+fn disabled(runtime: &Runtime<App>, key: &str) -> Option<bool> {
+    let found =
+        { runtime.elements().into_iter() }.find(|element| element.key.as_deref() == Some(key));
+    found.map(|element| element.disabled)
+}
+
+#[test]
+fn a_new_task_is_saved_once_and_closes_when_the_server_took_it() {
+    let mut runtime = shown();
+    click(&mut runtime, "new-task");
+    click(&mut runtime, "task-form-save");
+    assert!(said(&runtime).contains("Add a title, prompt, project, and model."));
+    assert!(asked(&runtime).is_empty());
+
+    write(&mut runtime, "task-form-title", "Count");
+    write(&mut runtime, "task-form-prompt", "Count the lamps.");
+    click(&mut runtime, "task-form-interval");
+    put(&mut runtime, Field::Minutes, "30");
+    click(&mut runtime, "task-form-checkout");
+    click(&mut runtime, "task-form-save");
+    click(&mut runtime, "task-form-save");
+    let [(number, method, payload)] = &asked(&runtime)[..] else {
+        panic!("one call: {:?}", asked(&runtime));
+    };
+    assert_eq!(*method, "scheduledTasks.upsert");
+    assert_eq!(payload["title"], "Count");
+    assert_eq!(payload["prompt"], "Count the lamps.");
+    assert_eq!(
+        payload["schedule"],
+        json!({"type": "interval", "everyMs": 1_800_000})
+    );
+    assert_eq!(payload["workspaceStrategy"], json!({"type": "root"}));
+    assert_eq!(payload["projectId"], "p1");
+    assert!(payload.get("id").is_none());
+    let number = *number;
+    let answer = Ok(json!({"task": {}}));
+    heard(&mut runtime, Event::Answered { number, answer });
+    assert!(runtime.find("task-form").is_none());
+}
+
+#[test]
+fn an_edit_keeps_the_dialog_when_the_server_refuses() {
+    let mut runtime = shown();
+    click(&mut runtime, "task-menu-triage-trigger");
+    click(&mut runtime, "task-edit");
+    put(&mut runtime, Field::Title, "Triage");
+    click(&mut runtime, "task-form-enabled");
+    click(&mut runtime, "task-form-save");
+    let [(number, _, payload)] = &asked(&runtime)[..] else {
+        panic!("one call: {:?}", asked(&runtime));
+    };
+    assert_eq!(payload["id"], "triage");
+    assert_eq!(payload["requireExisting"], true);
+    assert_eq!(payload["title"], "Triage");
+    assert_eq!(payload["enabled"], false);
+    let number = *number;
+    let answer = Err(Refusal {
+        tag: "ScheduledTaskError".to_owned(),
+        text: "No such model.".to_owned(),
+    });
+    heard(&mut runtime, Event::Answered { number, answer });
+    assert!(said(&runtime).contains("Could not save scheduled task: No such model."));
+    assert_eq!(disabled(&runtime, "task-form-save"), Some(false));
+
+    // The task goes away meanwhile.
+    let mut left = list();
+    left["tasks"]
+        .as_array_mut()
+        .expect("tasks")
+        .retain(|task| task["id"] != "triage");
+    told(&mut runtime, left);
+    assert!(said(&runtime).contains("This scheduled task no longer exists."));
+    assert_eq!(disabled(&runtime, "task-form-save"), Some(true));
+    click(&mut runtime, "task-form-cancel");
+    assert!(runtime.find("task-form").is_none());
+}
+
+#[test]
+fn a_webhook_task_is_not_edited_here() {
+    let mut runtime = shown();
+    click(&mut runtime, "task-menu-deploy-trigger");
+    assert!(runtime.find("task-edit").is_none());
+}
+
+#[test]
+fn a_real_server_takes_a_new_task_and_its_edit() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let host = host_with(Store::in_home(&home.path().join("home")), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the project", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| !main.view.shell.projects.is_empty())
+            && main.is_some_and(|main| main.server_config().loaded())
+    });
+    let main = runtime.state.main_mut().expect("connected");
+    main.open_settings(Page::Scheduled);
+    let first = |runtime: &Runtime<App>| {
+        let list = runtime.state.main()?.scheduled()?;
+        list.tasks.first().cloned()
+    };
+    press(&mut runtime, "new-task");
+    until(&mut runtime, "the dialog", |runtime| {
+        runtime.find("task-form-title").is_some()
+    });
+    write(&mut runtime, "task-form-title", "Count");
+    write(&mut runtime, "task-form-prompt", "Count the lamps.");
+    press(&mut runtime, "task-form-checkout");
+    press(&mut runtime, "task-form-save");
+    until(&mut runtime, "the task", |runtime| first(runtime).is_some());
+    until(&mut runtime, "the dialog closing", |runtime| {
+        runtime.find("task-form").is_none()
+    });
+    assert!(
+        said(&runtime).contains("Weekdays at 9:00 AM"),
+        "{}",
+        said(&runtime)
+    );
+
+    let id = first(&runtime).expect("just seen").id;
+    press(&mut runtime, &format!("task-menu-{id}-trigger"));
+    press(&mut runtime, "task-edit");
+    press(&mut runtime, "task-form-interval");
+    put(&mut runtime, Field::Minutes, "30");
+    press(&mut runtime, "task-form-save");
+    until(&mut runtime, "the edit", |runtime| {
+        runtime.find("task-form").is_none()
+            && first(runtime).is_some_and(|task| {
+                task.schedule
+                    == Schedule::Interval {
+                        every_ms: 1_800_000,
+                    }
+            })
+    });
+    drop(server);
+}
+
+/// Presses a control once the screen shows that it can be pressed.
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    until(runtime, key, |runtime| {
+        disabled(runtime, key) == Some(false)
+    });
+    runtime.click(key);
+    runtime.frame(FRAME);
+}
+
+#[test]
+fn a_real_server_runs_pauses_and_deletes_a_task() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        let task = json!({
+            "title": "Count the lamps", "prompt": "Count the lamps.", "enabled": true,
+            "schedule": {"type": "fixed_time", "timeOfDay": "09:00"}, "projectId": PROJECT,
+            "threadMode": "new_thread", "workspaceStrategy": {"type": "root"},
+            "modelSelection": {"instanceId": "claudeAgent", "model": "claude-opus-5-5"},
+            "runtimeMode": "full-access", "interactionMode": "default",
+        });
+        call(&session, "scheduledTasks.upsert", &task).await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let host = host_with(Store::in_home(&home.path().join("home")), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the connection", |runtime| {
+        runtime.find("open-settings").is_some()
+    });
+    runtime
+        .state
+        .main_mut()
+        .expect("connected")
+        .open_settings(Page::Scheduled);
+    let task = |runtime: &Runtime<App>| {
+        let list = runtime.state.main()?.scheduled()?;
+        list.tasks.first().cloned()
+    };
+    until(&mut runtime, "the task", |runtime| task(runtime).is_some());
+    let id = task(&runtime).expect("just seen").id;
+    let words = said(&runtime);
+    assert!(words.contains("Count the lamps"), "{words}");
+    assert!(words.contains("Daily at 9:00 AM"), "{words}");
+
+    press(&mut runtime, &format!("task-menu-{id}-trigger"));
+    press(&mut runtime, "task-run");
+    until(&mut runtime, "the run", |runtime| {
+        task(runtime).is_some_and(|task| task.run.label().is_some())
+    });
+    press(&mut runtime, &format!("task-switch-{id}"));
+    until(&mut runtime, "the pause", |runtime| {
+        task(runtime).is_some_and(|task| !task.enabled)
+    });
+    press(&mut runtime, &format!("task-menu-{id}-trigger"));
+    press(&mut runtime, "task-delete");
+    press(&mut runtime, "task-delete-yes");
+    until(&mut runtime, "the deletion", |runtime| {
+        let main = runtime.state.main();
+        let list = main.and_then(|main| main.scheduled());
+        list.is_some_and(|list| list.tasks.is_empty())
+    });
+    assert_eq!(
+        runtime.state.main().expect("connected").scheduled_problem(),
+        None
+    );
+    drop(server);
+}

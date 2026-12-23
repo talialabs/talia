@@ -1,4 +1,844 @@
-//! Terminals one can type in: the state, and what changes it.
+//! Terminals one can type in: the state, and what changes it. A terminal is a tab of the panel
+//! ([`Surface::Terminal`]); its shell is the server's and starts when the tab is first drawn, when
+//! it is known how large it is. It is followed until the tab is closed, whichever tab or thread is
+//! shown meanwhile.
+
+use std::collections::{HashMap, VecDeque};
+use std::rc::Rc;
+
+use rune::{Key, KeyEvent};
+use serde_json::{Value, json};
+use talia_native_client::connection::State as Connection;
+use talia_native_client::terminal::{
+    self as wire, Heard, Input, Listed, Mods, Place, Pointer, Screen, Select, Size, Status, Vt,
+};
+use talia_native_client::{Call, Follow, NOT_REACHED, News, Refusal};
+
+use super::Main;
+use super::right::Surface;
+
+/// A terminal's id is its own only within its thread.
+type Id = (String, String);
+
+/// One shell and what it shows.
+pub struct Term {
+    vt: Vt,
+    /// What is drawn: made anew after each change.
+    pub screen: Rc<Screen>,
+    /// Why there is no shell, or why it stopped answering.
+    pub problem: Option<String>,
+    stream: Option<u64>,
+    /// The size the server was last told.
+    told: Size,
+    /// The connection is a new one, and it has asked for the size of the first.
+    again: bool,
+    /// The shell is open on the server, so closing its tab ends something.
+    opened: bool,
+    /// Parts of long inputs that wait for the one before.
+    queue: VecDeque<Value>,
+    sending: bool,
+    /// Where a drag that selects or reports started.
+    drag: Option<Gesture>,
+    /// What is left of a scroll that was less than a line.
+    wheel: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Gesture {
+    /// The program gets the pointer, at this cell last.
+    Program(u16, u16),
+    /// The pointer selects, from this cell.
+    Select { col: u16, row: u16, moved: bool },
+}
 
 #[derive(Default)]
-pub struct State {}
+pub struct State {
+    terms: HashMap<Id, Term>,
+    /// The server's terminals, of all threads.
+    listed: Vec<Listed>,
+    /// The server has sent its list.
+    known: bool,
+    metadata: Option<u64>,
+    /// The terminal whose closing is asked about.
+    pub closing: Option<Id>,
+    /// How wide a letter is, once the view has measured it.
+    cell: Option<f32>,
+    /// The room a drawn terminal has for its letters, and how high a line is.
+    areas: HashMap<Id, (f32, f32, f32)>,
+}
+
+impl State {
+    #[must_use]
+    pub fn cell_width(&self) -> Option<f32> {
+        self.cell
+    }
+}
+
+/// What a key meant.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Pressed {
+    /// Not the terminal's: the app's.
+    No,
+    Done,
+    /// Put this on the clipboard.
+    Copy(String),
+    /// Read the clipboard and give it to [`Main::terminal_paste`].
+    Paste,
+}
+
+impl Term {
+    fn new(size: Size) -> Self {
+        let vt = Vt::new(size);
+        Self {
+            screen: Rc::new(vt.screen()),
+            vt,
+            problem: None,
+            stream: None,
+            told: size,
+            again: false,
+            opened: false,
+            queue: VecDeque::new(),
+            sending: false,
+            drag: None,
+            wheel: 0.0,
+        }
+    }
+
+    fn redraw(&mut self) {
+        self.screen = Rc::new(self.vt.screen());
+    }
+}
+
+/// The text a key typed, if it is one a program takes.
+fn translate(key: &Key) -> Option<wire::Key<'_>> {
+    Some(match key {
+        Key::Text(text) => wire::Key::Text(text),
+        Key::Enter => wire::Key::Enter,
+        Key::Backspace => wire::Key::Backspace,
+        Key::Delete => wire::Key::Delete,
+        Key::Left => wire::Key::Left,
+        Key::Right => wire::Key::Right,
+        Key::Up => wire::Key::Up,
+        Key::Down => wire::Key::Down,
+        Key::Home => wire::Key::Home,
+        Key::End => wire::Key::End,
+        Key::PageUp => wire::Key::PageUp,
+        Key::PageDown => wire::Key::PageDown,
+        Key::Insert => wire::Key::Insert,
+        Key::Escape => wire::Key::Escape,
+        Key::Tab => wire::Key::Tab,
+        Key::Function(n @ 1..=12) => wire::Key::Function(*n),
+        _ => return None,
+    })
+}
+
+impl Main {
+    fn term_id(&self, terminal: &str) -> Option<Id> {
+        Some((self.thread_id()?.to_owned(), terminal.to_owned()))
+    }
+
+    /// The open thread's terminal of this id, once it has been drawn.
+    #[must_use]
+    pub fn terminal(&self, terminal: &str) -> Option<&Term> {
+        self.terminal.terms.get(&self.term_id(terminal)?)
+    }
+
+    fn term_mut(&mut self, id: &Id) -> Option<&mut Term> {
+        self.terminal.terms.get_mut(id)
+    }
+
+    /// Where a shell of the open thread starts.
+    #[must_use]
+    pub fn terminal_place(&self) -> Option<Place> {
+        let thread = self.thread_row()?;
+        (!thread.cwd.is_empty()).then(|| Place {
+            cwd: thread.cwd.clone(),
+            root: thread.root.clone(),
+            worktree: thread.worktree,
+        })
+    }
+
+    /// What a terminal's tab says: the program that runs in it, or its number.
+    #[must_use]
+    pub fn terminal_title(&self, terminal: &str) -> String {
+        self.title_of(self.thread_id().unwrap_or_default(), terminal)
+    }
+
+    /// What the terminal that the question is about is called. It can be of another thread than
+    /// the open one.
+    #[must_use]
+    pub fn closing_title(&self) -> Option<String> {
+        let (thread, terminal) = self.terminal.closing.as_ref()?;
+        Some(self.title_of(thread, terminal))
+    }
+
+    fn title_of(&self, thread: &str, terminal: &str) -> String {
+        let listed = { self.terminal.listed.iter() }
+            .find(|one| one.thread_id == thread && one.terminal_id == terminal);
+        wire::label(terminal, listed)
+    }
+
+    /// Follows the server's list of terminals, once.
+    fn follow_terminals(&mut self) {
+        if self.terminal.metadata.is_some() {
+            return;
+        }
+        let follow = Follow::always("subscribeTerminalMetadata", json!({}));
+        let number = self.follow(follow, |main, news| match news {
+            News::Values(values) => {
+                for value in values {
+                    wire::list(&mut main.terminal.listed, &value);
+                }
+                main.terminal.known = true;
+            }
+            News::Again => main.terminal.known = false,
+            News::Ended(_) => main.terminal.metadata = None,
+        });
+        self.terminal.metadata = Some(number);
+    }
+
+    /// A new terminal of the open thread, in a tab of its own.
+    pub fn new_terminal(&mut self) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        self.follow_terminals();
+        let suffix = (!self.terminal.known).then(|| self.uuid());
+        let open = self.tabs_of_thread().iter().filter_map(|tab| match tab {
+            Surface::Terminal(id) => Some(id.as_str()),
+            _ => None,
+        });
+        let listed = { self.terminal.listed.iter() }
+            .filter(|one| one.thread_id == thread)
+            .map(|one| one.terminal_id.as_str());
+        let held = { self.terminal.terms.keys() }
+            .filter(|(of, _)| *of == thread)
+            .map(|(_, id)| id.as_str());
+        let id = wire::next_id(open.chain(listed).chain(held), suffix.as_deref());
+        self.open_surface(Surface::Terminal(id));
+    }
+
+    /// Random, in the form of a UUID, which is what may follow a terminal's number.
+    fn uuid(&mut self) -> String {
+        let id = self.new_id("terminal");
+        let hex = id.rsplit(':').next().unwrap_or_default();
+        let hex: String = { hex.chars() }.filter(char::is_ascii_hexdigit).collect();
+        let hex = format!("{hex:0>32}");
+        let part = |from: usize, to: usize| hex.get(from..to).unwrap_or_default();
+        format!(
+            "{}-{}-{}-{}-{}",
+            part(0, 8),
+            part(8, 12),
+            part(12, 16),
+            part(16, 20),
+            part(20, 32)
+        )
+    }
+
+    /// The view has measured a letter.
+    pub fn terminal_cell(&mut self, terminal: &str, wide: f32) {
+        if wide <= 0.0 {
+            return;
+        }
+        self.terminal.cell = Some(wide);
+        self.fit_terminal(terminal);
+    }
+
+    /// The view has measured the room for the letters.
+    pub fn terminal_area(&mut self, terminal: &str, wide: f32, high: f32, line: f32) {
+        if let Some(id) = self.term_id(terminal) {
+            self.terminal.areas.insert(id, (wide, high, line));
+            self.fit_terminal(terminal);
+        }
+    }
+
+    fn fit_terminal(&mut self, terminal: &str) {
+        let Some(id) = self.term_id(terminal) else {
+            return;
+        };
+        let (Some(cell), Some(&(wide, high, line))) =
+            (self.terminal.cell, self.terminal.areas.get(&id))
+        else {
+            return;
+        };
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a grid"
+        )]
+        let (cols, rows) = ((wide / cell) as u16, (high / line) as u16);
+        if cols >= 2 && rows >= 1 {
+            self.terminal_measured(terminal, cols, rows);
+        }
+    }
+
+    /// The view has measured how many letters fit: the shell starts, or is told its new size.
+    pub fn terminal_measured(&mut self, terminal: &str, cols: u16, rows: u16) {
+        let Some(id) = self.term_id(terminal) else {
+            return;
+        };
+        let size = Size::new(cols, rows);
+        let Some(term) = self.terminal.terms.get_mut(&id) else {
+            self.start_terminal(id, size);
+            return;
+        };
+        if size == term.told {
+            return;
+        }
+        term.told = size;
+        term.vt.resize(size);
+        term.redraw();
+        if term.opened {
+            self.resize_shell(&id, size);
+        }
+    }
+
+    fn start_terminal(&mut self, id: Id, size: Size) {
+        let Some(place) = self.terminal_place() else {
+            return;
+        };
+        self.follow_terminals();
+        self.terminal.terms.insert(id.clone(), Term::new(size));
+        // Opened first: only that brings back a terminal of an id that was closed before.
+        let payload = wire::open(&id.0, &id.1, &place, size);
+        self.call(Call::read("terminal.open", payload), move |main, answer| {
+            let Some(term) = main.term_mut(&id) else {
+                // Its tab was closed meanwhile.
+                if answer.is_ok() {
+                    main.end_shell(&id);
+                }
+                return;
+            };
+            if let Err(refusal) = answer {
+                term.problem = Some(refusal.text);
+                return;
+            }
+            term.opened = true;
+            let size = term.told;
+            main.attach_terminal(id, &place, size);
+        });
+    }
+
+    fn attach_terminal(&mut self, id: Id, place: &Place, size: Size) {
+        let payload = wire::attach(&id.0, &id.1, place, size);
+        let follow = Follow::always("terminal.attach", payload);
+        let of = id.clone();
+        let number = self.follow(follow, move |main, news| match news {
+            News::Values(values) => {
+                for value in values {
+                    if let Some(heard) = wire::heard(&value) {
+                        main.terminal_heard(&of, heard);
+                    }
+                }
+            }
+            // The snapshot that follows says it all again.
+            News::Again => {
+                if let Some(term) = main.term_mut(&of) {
+                    term.again = true;
+                }
+            }
+            News::Ended(Some(refusal)) => main.terminal_failed(&of, &refusal),
+            // The server does not open again what was closed.
+            News::Ended(None) => main.terminal_gone(&of),
+        });
+        if let Some(term) = self.term_mut(&id) {
+            term.stream = Some(number);
+        }
+    }
+
+    /// The server closed the shell itself, as it does when a thread is settled. It keeps the
+    /// history then, so it is not told to close it.
+    fn terminal_gone(&mut self, id: &Id) {
+        if let Some(term) = self.term_mut(id) {
+            term.opened = false;
+        }
+        self.drop_surface(&id.0, &Surface::Terminal(id.1.clone()).id());
+    }
+
+    fn terminal_failed(&mut self, id: &Id, refusal: &Refusal) {
+        if let Some(term) = self.term_mut(id) {
+            term.problem = Some(refusal.text.clone());
+        }
+    }
+
+    fn terminal_heard(&mut self, id: &Id, heard: Heard) {
+        let Some(term) = self.term_mut(id) else {
+            return;
+        };
+        let mut reply = String::new();
+        let mut resize = None;
+        match heard {
+            Heard::Snapshot {
+                history,
+                size,
+                status,
+                error,
+            } => {
+                let stale = std::mem::take(&mut term.again) && size != Some(term.told);
+                if let Some(size) = size {
+                    term.vt.resize(size);
+                }
+                term.vt.restart(&history);
+                if stale {
+                    term.vt.resize(term.told);
+                    resize = Some(term.told);
+                }
+                term.problem = match status {
+                    Status::Error => error,
+                    _ => None,
+                };
+                if status == Status::Exited {
+                    self.drop_surface(&id.0, &Surface::Terminal(id.1.clone()).id());
+                    return;
+                }
+            }
+            Heard::Output(data) => reply = term.vt.feed(&data),
+            Heard::Cleared(pending) => term.vt.restart(&pending),
+            Heard::Closed => {
+                self.terminal_gone(id);
+                return;
+            }
+            // As in the web app, the tab of a shell that ended goes.
+            Heard::Exited => {
+                self.drop_surface(&id.0, &Surface::Terminal(id.1.clone()).id());
+                return;
+            }
+            Heard::Error(message) => term.problem = Some(message),
+            Heard::Size(size) => {
+                term.vt.resize(size);
+            }
+        }
+        term.redraw();
+        if !reply.is_empty() {
+            self.send_input(id, Input::Reply(reply));
+        }
+        if let Some(size) = resize {
+            self.resize_shell(id, size);
+        }
+    }
+
+    fn resize_shell(&mut self, id: &Id, size: Size) {
+        let payload = wire::resize(&id.0, &id.1, size);
+        self.call(Call::read("terminal.resize", payload), |_, _| {});
+    }
+
+    /// Sends what goes to the program, one part after the other when there are several.
+    fn send_input(&mut self, id: &Id, input: Input) {
+        let Some(term) = self.term_mut(id) else {
+            return;
+        };
+        if !term.opened {
+            return;
+        }
+        let parts = wire::writes(&id.0, &id.1, &input);
+        // Ctrl+C and Ctrl+D do not wait behind a long paste; they end it.
+        let interrupts = matches!(&input, Input::Typed(data) if data == "\x03" || data == "\x04");
+        if interrupts && !term.queue.is_empty() {
+            let bracketed = term
+                .queue
+                .iter()
+                .any(|one| !one["bracketedPaste"].is_null());
+            term.queue.clear();
+            let abort = if bracketed {
+                json!({"threadId": id.0, "terminalId": id.1, "data": "\x1b[201~",
+                    "bracketedPaste": "abort"})
+            } else {
+                json!({"threadId": id.0, "terminalId": id.1, "data": "", "plainWrite": "abort"})
+            };
+            self.write(id.clone(), abort);
+        }
+        let Some(term) = self.term_mut(id) else {
+            return;
+        };
+        let waits = !interrupts && (term.sending || parts.len() > 1);
+        if waits {
+            term.queue.extend(parts);
+            self.send_next(id.clone());
+        } else {
+            for part in parts {
+                self.write(id.clone(), part);
+            }
+        }
+    }
+
+    fn write(&mut self, id: Id, payload: Value) {
+        let call = Call::change("terminal.write", payload);
+        self.call(call, move |main, answer| main.written(&id, answer));
+    }
+
+    fn send_next(&mut self, id: Id) {
+        let Some(term) = self.term_mut(&id) else {
+            return;
+        };
+        if term.sending {
+            return;
+        }
+        let Some(part) = term.queue.pop_front() else {
+            return;
+        };
+        term.sending = true;
+        let call = Call::change("terminal.write", part);
+        self.call(call, move |main, answer| {
+            if let Some(term) = main.term_mut(&id) {
+                term.sending = false;
+                if answer.is_err() {
+                    term.queue.clear();
+                }
+            }
+            main.written(&id, answer);
+            main.send_next(id);
+        });
+    }
+
+    /// A write that failed is said in the terminal, as the web app says it.
+    fn written(&mut self, id: &Id, answer: Result<Value, Refusal>) {
+        let Err(refusal) = answer else { return };
+        if let Some(term) = self.term_mut(id) {
+            let _ = term
+                .vt
+                .feed(&format!("\r\n[terminal] {}\r\n", refusal.text));
+            term.redraw();
+        }
+    }
+
+    /// Typed or pasted: the screen goes to its end and nothing stays selected.
+    fn terminal_input(&mut self, id: &Id, data: String) {
+        let Some(term) = self.term_mut(id) else {
+            return;
+        };
+        term.vt.scroll_to_end();
+        term.vt.clear_selection();
+        term.redraw();
+        self.send_input(id, Input::Typed(data));
+    }
+
+    /// A key while the terminal has the keyboard. All keys are the program's, also those the app
+    /// uses elsewhere; with ⌘ they stay the app's, but for copy, paste and the web app's editing
+    /// keys.
+    pub fn terminal_key(&mut self, terminal: &str, event: &KeyEvent) -> Pressed {
+        let Some(id) = self.term_id(terminal) else {
+            return Pressed::No;
+        };
+        let Some(term) = self.term_mut(&id) else {
+            return Pressed::No;
+        };
+        let held = event.mods;
+        // Off macOS `cmd` comes with Control; alone it is ⌘.
+        let command = held.logo || (held.cmd && !held.ctrl);
+        let letter = match &event.key {
+            Key::Command(c) => Some(c.to_ascii_lowercase()),
+            Key::Text(text) if command || held.ctrl => {
+                let mut chars = text.chars();
+                chars
+                    .next()
+                    .filter(|_| chars.next().is_none())
+                    .map(|c| c.to_ascii_lowercase())
+            }
+            _ => None,
+        };
+        let copy = |term: &Term| term.vt.selected().map_or(Pressed::Done, Pressed::Copy);
+        let send = if command {
+            match (&event.key, letter) {
+                (_, Some('c')) if term.vt.selected().is_some() => return copy(term),
+                (_, Some('v')) => return Pressed::Paste,
+                (_, Some('k')) => "\x0c",
+                (Key::Backspace, _) => "\x15",
+                (Key::Left, _) if !term.vt.full_screen() => "\x01",
+                (Key::Right, _) if !term.vt.full_screen() => "\x05",
+                _ => return Pressed::No,
+            }
+            .to_owned()
+        } else if held.ctrl && held.shift && letter.is_some_and(|c| c.is_ascii_alphabetic()) {
+            return match letter {
+                Some('c') => copy(term),
+                Some('v') => Pressed::Paste,
+                _ => Pressed::No,
+            };
+        } else if held.shift && !held.ctrl && event.key == Key::Insert {
+            return Pressed::Paste;
+        } else if held.shift
+            && matches!(event.key, Key::PageUp | Key::PageDown)
+            && !term.vt.full_screen()
+        {
+            let page = i32::from(term.vt.size().rows.saturating_sub(1).max(1));
+            let up = event.key == Key::PageUp;
+            term.vt.scroll(if up { page } else { -page });
+            term.redraw();
+            return Pressed::Done;
+        } else if held.ctrl && event.key == Key::Tab {
+            return Pressed::No;
+        } else if held.alt
+            && !held.ctrl
+            && matches!(event.key, Key::Left | Key::Right)
+            && !term.vt.full_screen()
+        {
+            let back = event.key == Key::Left;
+            (if back { "\x1bb" } else { "\x1bf" }).to_owned()
+        } else {
+            let mut mods = Mods {
+                ctrl: held.ctrl,
+                alt: held.alt,
+                shift: held.shift,
+            };
+            let text;
+            let key = if let Key::Command(c) = event.key {
+                text = c.to_string();
+                wire::Key::Text(&text)
+            } else {
+                let Some(key) = translate(&event.key) else {
+                    return Pressed::No;
+                };
+                key
+            };
+            // What Option typed on a Mac is the letter itself.
+            if matches!(key, wire::Key::Text(text) if !text.is_ascii()) {
+                mods.alt = false;
+            }
+            match term.vt.key(key, mods) {
+                Some(data) => data,
+                None => return Pressed::Done,
+            }
+        };
+        self.terminal_input(&id, send);
+        Pressed::Done
+    }
+
+    /// Text from the clipboard.
+    pub fn terminal_paste(&mut self, terminal: &str, text: &str) {
+        let Some(id) = self.term_id(terminal) else {
+            return;
+        };
+        let Some(term) = self.term_mut(&id) else {
+            return;
+        };
+        if text.is_empty() {
+            return;
+        }
+        let data = term.vt.paste(text);
+        self.terminal_input(&id, data);
+    }
+
+    /// The wheel over a cell, `lines` up when positive; parts of a line are kept for later.
+    pub fn terminal_wheel(&mut self, terminal: &str, lines: f32, col: u16, row: u16) {
+        let Some(id) = self.term_id(terminal) else {
+            return;
+        };
+        let Some(term) = self.term_mut(&id) else {
+            return;
+        };
+        term.wheel += lines;
+        #[expect(clippy::cast_possible_truncation, reason = "a few lines")]
+        let whole = term.wheel.trunc() as i32;
+        if whole == 0 {
+            return;
+        }
+        #[expect(clippy::cast_precision_loss, reason = "a few lines")]
+        let used = whole as f32;
+        term.wheel -= used;
+        let data = term.vt.wheel(whole, col, row);
+        term.redraw();
+        if let Some(data) = data {
+            self.send_input(&id, Input::Typed(data));
+        }
+    }
+
+    /// The pointer goes down on a cell. `clicks` counts a run of them; `right` is the cell's right
+    /// half; `shift` selects even in a program that takes the mouse.
+    pub fn terminal_press(
+        &mut self,
+        terminal: &str,
+        (col, row, right): (u16, u16, bool),
+        clicks: u32,
+        shift: bool,
+    ) {
+        let Some(id) = self.term_id(terminal) else {
+            return;
+        };
+        let Some(term) = self.term_mut(&id) else {
+            return;
+        };
+        if term.vt.takes_mouse() && !shift {
+            term.drag = Some(Gesture::Program(col, row));
+            if let Some(data) = term.vt.mouse(Pointer::Press, 0, col, row) {
+                self.send_input(&id, Input::Typed(data));
+            }
+            return;
+        }
+        let unit = match clicks {
+            0 | 1 => Select::Letters,
+            2 => Select::Words,
+            _ => Select::Lines,
+        };
+        term.vt.select(col, row, right, unit);
+        term.drag = Some(Gesture::Select {
+            col,
+            row,
+            moved: unit != Select::Letters,
+        });
+        term.redraw();
+    }
+
+    /// The pointer moves while it is down. `past` is above the grid when positive, under it when
+    /// negative: a selection scrolls on there.
+    pub fn terminal_drag(
+        &mut self,
+        terminal: &str,
+        (col, row, right): (u16, u16, bool),
+        past: i32,
+    ) {
+        let Some(id) = self.term_id(terminal) else {
+            return;
+        };
+        let Some(term) = self.term_mut(&id) else {
+            return;
+        };
+        match term.drag {
+            Some(Gesture::Program(at_col, at_row)) if (at_col, at_row) != (col, row) => {
+                term.drag = Some(Gesture::Program(col, row));
+                if let Some(data) = term.vt.mouse(Pointer::Drag, 0, col, row) {
+                    self.send_input(&id, Input::Typed(data));
+                }
+            }
+            Some(Gesture::Select {
+                col: from_col,
+                row: from_row,
+                moved,
+            }) => {
+                term.vt.scroll(past);
+                term.vt.select_to(col, row, right);
+                term.drag = Some(Gesture::Select {
+                    col: from_col,
+                    row: from_row,
+                    moved: moved || (from_col, from_row) != (col, row),
+                });
+                term.redraw();
+            }
+            _ => {}
+        }
+    }
+
+    pub fn terminal_release(&mut self, terminal: &str, (col, row, _): (u16, u16, bool)) {
+        let Some(id) = self.term_id(terminal) else {
+            return;
+        };
+        let Some(term) = self.term_mut(&id) else {
+            return;
+        };
+        match term.drag.take() {
+            Some(Gesture::Program(..)) => {
+                if let Some(data) = term.vt.mouse(Pointer::Release, 0, col, row) {
+                    self.send_input(&id, Input::Typed(data));
+                }
+            }
+            // A click without a drag selects nothing.
+            Some(Gesture::Select { moved: false, .. }) => {
+                term.vt.clear_selection();
+                term.redraw();
+            }
+            _ => {}
+        }
+    }
+
+    /// ⌘J: the thread's terminal is shown or put away; there is one afterwards. Returns the
+    /// terminal that has the keyboard now.
+    pub fn toggle_terminal(&mut self) -> Option<String> {
+        if let Some(Surface::Terminal(_)) = self.surface() {
+            self.toggle_panel();
+            return None;
+        }
+        self.terminal_place()?;
+        let tabs = self.tabs_of_thread().iter().find_map(|tab| match tab {
+            Surface::Terminal(id) => Some(id.clone()),
+            _ => None,
+        });
+        match tabs {
+            Some(id) => self.open_surface(Surface::Terminal(id)),
+            None => self.new_terminal(),
+        }
+        match self.surface() {
+            Some(Surface::Terminal(id)) => Some(id.clone()),
+            _ => None,
+        }
+    }
+
+    /// The colours a program is told when it asks for them.
+    pub fn terminal_dark(&mut self, terminal: &str, dark: bool) {
+        if let Some(id) = self.term_id(terminal)
+            && let Some(term) = self.term_mut(&id)
+        {
+            term.vt.dark = dark;
+        }
+    }
+
+    /// Closing this tab of the panel would end a shell, or one that is being opened, and clear its
+    /// history: it is asked first. Without a connection it is refused, as the shell could not be
+    /// ended and the tab is the way back to it. True when the tab is to stay.
+    pub(super) fn keeps_tab(&mut self, thread: &str, surface: &str) -> bool {
+        let mut held = self.terminal.terms.iter();
+        let open = held.find(|((of, id), term)| {
+            let ends = term.opened || term.problem.is_none();
+            of == thread && ends && Surface::Terminal(id.clone()).id() == surface
+        });
+        let Some((id, _)) = open else {
+            return false;
+        };
+        let id = id.clone();
+        if !self.refuses_close() {
+            self.terminal.closing = Some(id);
+        }
+        true
+    }
+
+    /// Says why, when a shell cannot be ended now.
+    fn refuses_close(&mut self) -> bool {
+        let connected = matches!(self.view.connection, Connection::Connected { .. });
+        if !connected {
+            self.notice = Some(
+                "Not connected: the terminal stays open until its shell can be ended.".to_owned(),
+            );
+        }
+        !connected
+    }
+
+    /// "Confirm" of the question whether to close a terminal.
+    pub fn confirm_close_terminal(&mut self) {
+        if let Some((thread, terminal)) = self.terminal.closing.take()
+            && !self.refuses_close()
+        {
+            self.drop_surface(&thread, &Surface::Terminal(terminal).id());
+        }
+    }
+
+    /// The tab of a terminal has gone: the shell ends and its history is deleted.
+    pub(super) fn closed_terminal(&mut self, thread: &str, terminal: &str) {
+        let id = (thread.to_owned(), terminal.to_owned());
+        if self.terminal.closing.as_ref() == Some(&id) {
+            self.terminal.closing = None;
+        }
+        self.terminal.areas.remove(&id);
+        let Some(term) = self.terminal.terms.remove(&id) else {
+            return;
+        };
+        if let Some(stream) = term.stream {
+            self.unfollow(stream);
+        }
+        if term.opened {
+            self.end_shell(&id);
+        }
+    }
+
+    fn end_shell(&mut self, id: &Id) {
+        let payload = wire::close(&id.0, &id.1);
+        // Never sent twice: by then the id can be another client's new shell.
+        self.call(Call::change("terminal.close", payload), |main, answer| {
+            if let Err(refusal) = answer {
+                main.notice = Some(if refusal.tag == NOT_REACHED {
+                    "The server did not answer: the terminal's shell may still be running."
+                        .to_owned()
+                } else {
+                    refusal.text
+                });
+            }
+        });
+    }
+}

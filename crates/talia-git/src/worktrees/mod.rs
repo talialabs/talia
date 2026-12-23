@@ -7,11 +7,13 @@
 
 mod base;
 mod branches;
+mod index_refresh;
 mod inspect;
 mod list;
 mod recreate;
 mod remote;
 mod remove;
+mod submodule_work;
 mod submodules;
 mod unsaved;
 
@@ -20,7 +22,7 @@ pub(crate) use remote::{fetch_failure_detail, is_ref_lock_failure, parse_remote_
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, LazyLock};
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::Duration;
 
 use regex::Regex;
 use sha2::{Digest, Sha256};
@@ -34,13 +36,19 @@ use crate::text::ascii_trim;
 use talia_prims::js::trim as js_trim;
 
 pub use base::WorktreeStart;
+pub(crate) use index_refresh::IndexRefreshes;
 pub use inspect::{ShippedRef, WorktreeState};
 pub use remote::{BaseCommit, RemoteBranch};
-pub use remove::RemoveWorktree;
+pub use remove::{
+    Aside, RemoveWorktree, Removing, Unasked, drop_aside, empty_aside, is_aside, look_aside,
+    put_back, written_since,
+};
+pub use submodule_work::{CountToo, SubmoduleWork};
 pub use unsaved::UnsavedWork;
 
 const PROJECT_FILE_NAME: &str = "t3.json";
-const INDEX_REFRESH_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+/// Of the hash in a worktree's folder name.
+const HASH_BYTES: usize = 8;
 /// UTF-8 bytes of the branch kept in a folder name.
 const FOLDER_PREFIX_MAX_BYTES: usize = 23;
 const MACOS_CHECKOUT_WORKERS_CAP: usize = 6;
@@ -179,6 +187,28 @@ pub fn worktrees_directory(settings: &WorktreeSettings) -> Option<PathBuf> {
     resolved.parent().is_some().then_some(resolved)
 }
 
+/// Whether the server's home lies in a linked worktree. Its data is then a copy,
+/// made for developing (`resolveWorktreeT3Home`), and names the real worktrees
+/// and the threads of the repository that both share. Upstream looks only
+/// beside the home.
+#[must_use]
+pub fn is_home_in_worktree(home: &Path) -> bool {
+    let real = std::fs::canonicalize(home).unwrap_or_else(|_| home.to_owned());
+    [home, &real]
+        .iter()
+        .flat_map(|home| home.ancestors().skip(1))
+        .any(|around| around.join(".git").is_file())
+}
+
+/// Whether a folder has a name as [`default_worktree_path`] gives.
+#[must_use]
+pub fn is_own_worktree_name(name: &str) -> bool {
+    name.rsplit_once('-').is_some_and(|(_, hash)| {
+        let is_hex = |c: u8| c.is_ascii_digit() || (b'a'..=b'f').contains(&c);
+        hash.len() == HASH_BYTES * 2 && hash.bytes().all(is_hex)
+    })
+}
+
 /// `<folder>/<repository>/<branch prefix>-<hash of repository and branch>`.
 fn default_worktree_path(parent: &Path, cwd: &Path, common: &str, branch: &str) -> PathBuf {
     let repository = resolve_path(cwd, "");
@@ -191,7 +221,11 @@ fn default_worktree_path(parent: &Path, cwd: &Path, common: &str, branch: &str) 
         prefix.push(c);
     }
     let digest = Sha256::digest(format!("{common}\0{branch}").as_bytes());
-    let hash: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
+    let hash: String = digest
+        .iter()
+        .take(HASH_BYTES)
+        .map(|b| format!("{b:02x}"))
+        .collect();
     let mut path = parent.to_owned();
     if let Some(name) = repository.file_name() {
         path.push(name);
@@ -831,48 +865,6 @@ impl GitDriver {
             lines.finish();
         }
         result.map(|_| ())
-    }
-
-    /// A checkout stamps files in the second it writes the index, and git then
-    /// re-reads each of them on every status. Refreshing once in a later second
-    /// stops that.
-    async fn refresh_new_index(&self, worktree: &Path, wait: bool) -> Result<()> {
-        let exec = Exec::new(
-            "GitVcsDriver.createWorktree.indexPath",
-            worktree,
-            ["rev-parse", "--git-path", "index"],
-        );
-        let index = resolve_path(worktree, js_trim(&self.stdout(exec).await?));
-        let modified = async || {
-            let metadata = tokio::fs::metadata(&index).await.ok()?;
-            metadata.modified().ok()?.duration_since(UNIX_EPOCH).ok()
-        };
-        let refresh = async || {
-            let exec = Exec::new(
-                "GitVcsDriver.createWorktree.refreshIndex",
-                worktree,
-                ["update-index", "-q", "--refresh", "--force-write-index"],
-            )
-            .timeout(INDEX_REFRESH_TIMEOUT);
-            self.run_git(exec).await.map(|_| ())
-        };
-        let checkout = modified().await;
-        refresh().await?;
-        let (Some(checkout), Some(refreshed)) = (checkout, modified().await) else {
-            return Ok(());
-        };
-        if !wait || refreshed.as_secs() > checkout.as_secs() {
-            return Ok(());
-        }
-        // The new index's own stamp stands for "now": file times come from the
-        // filesystem's clock, which need not be this machine's.
-        let next_second = Duration::from_secs(checkout.as_secs() + 1) + Duration::from_millis(50);
-        let delay = next_second.saturating_sub(refreshed);
-        if delay >= Duration::from_secs(2) {
-            return Ok(());
-        }
-        tokio::time::sleep(delay).await;
-        refresh().await
     }
 }
 

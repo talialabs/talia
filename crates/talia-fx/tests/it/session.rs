@@ -7,7 +7,7 @@ use talia_acp::testing::{Agent, Reply, Session, open_input, soon, usual};
 use talia_fx::flavor::Fx;
 use talia_fx::settings::Instance;
 use talia_prims::ManualClock;
-use talia_provider::{AdapterEvent, SteerTurn, TerminalStatus};
+use talia_provider::{AdapterEvent, ForkThread, SteerTurn, TerminalStatus};
 
 fn fx() -> Fx {
     // Never a real `fx`: "Default" is asked for where there is none.
@@ -49,7 +49,10 @@ fn agent(modes: &'static [&'static str], refuses: Option<&'static str>) -> Agent
                 Reply::Result(result)
             }
             Reply::Result(mut result)
-                if matches!(method, "session/new" | "session/load" | "session/resume") =>
+                if matches!(
+                    method,
+                    "session/new" | "session/load" | "session/resume" | "session/fork"
+                ) =>
             {
                 for (key, value) in opened(modes).as_object().into_iter().flatten() {
                     result[key] = value.clone();
@@ -94,6 +97,33 @@ async fn a_new_session_has_its_mode_written_also_when_it_reports_it() {
         json!({"elicitation": {"form": {}}})
     );
     assert_eq!(greeted.params()["clientCapabilities"]["terminal"], false);
+}
+
+/// A fork reports `ask` too while fx enforces the user's saved default.
+#[tokio::test]
+async fn a_fork_has_its_mode_written_also_when_it_reports_it() {
+    let agent = agent(MODES, None);
+    let mut session = Session::open(&agent, fx(), open_input("approval-required", None))
+        .await
+        .expect("the session opens");
+    let fork = session.runtime.fork_thread(ForkThread {
+        source: session.thread.clone(),
+        source_turns: Vec::new(),
+        turn: None,
+        message: None,
+        target_thread: session
+            .thread
+            .app_thread_id
+            .clone()
+            .expect("a thread of its own"),
+        owner_node: None,
+        model_selection: None,
+        runtime_policy: None,
+    });
+    session.thread = soon("the fork", fork).await.expect("the fork is made");
+    let turn = session.next_turn("go on");
+    session.start(turn).await;
+    assert_eq!(modes_written(&agent).await, ["ask", "ask"]);
 }
 
 #[tokio::test]

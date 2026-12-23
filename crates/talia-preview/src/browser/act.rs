@@ -213,6 +213,35 @@ fn too_late(message: String, ms: u64) -> HostError {
     HostError::timed_out(message, ms)
 }
 
+/// What `FILE_INPUT` asks of the input for these paths.
+async fn input_kind(paths: &[String]) -> Result<[Value; 2], HostError> {
+    // The browser would attach an empty file for one that is not there.
+    let (mut files, mut directories) = (0, 0);
+    for path in paths {
+        let Ok(found) = tokio::fs::metadata(path).await else {
+            return Err(HostError::execution(format!(
+                "ENOENT: no such file or directory, stat '{path}'"
+            )));
+        };
+        if found.is_dir() {
+            directories += 1;
+        } else {
+            files += 1;
+        }
+    }
+    if directories > 1 {
+        return Err(HostError::execution(
+            "Multiple directories are not supported",
+        ));
+    }
+    if directories > 0 && files > 0 {
+        return Err(HostError::execution(
+            "File paths must be all files or a single directory",
+        ));
+    }
+    Ok([(files > 1).into(), (directories > 0).into()])
+}
+
 /// What the page or its engine threw, as the agent reads it
 /// (`toOperationError`).
 fn refused(error: CdpError) -> HostError {
@@ -1033,50 +1062,53 @@ impl Tab {
             )));
         }
         let Some(target) = self.target(asked(input)).await? else {
-            return Err(HostError::execution(
-                "No file picker is open. Click the page's upload control first, or pass the file input's locator.",
-            ));
+            return self.upload_to_chooser(&input.paths).await;
         };
-        // The browser would attach an empty file for one that is not there.
-        let (mut files, mut directories) = (0, 0);
-        for path in &input.paths {
-            let Ok(found) = tokio::fs::metadata(path).await else {
-                return Err(HostError::execution(format!(
-                    "ENOENT: no such file or directory, stat '{path}'"
-                )));
-            };
-            if found.is_dir() {
-                directories += 1;
-            } else {
-                files += 1;
-            }
-        }
-        if directories > 1 {
-            return Err(HostError::execution(
-                "Multiple directories are not supported",
-            ));
-        }
-        if directories > 0 && files > 0 {
-            return Err(HostError::execution(
-                "File paths must be all files or a single directory",
-            ));
-        }
-        let kind = [(files > 1).into(), (directories > 0).into()];
+        let kind = input_kind(&input.paths).await?;
         loop {
             let (engine, object) = self.ready("setInputFiles", &target, &[], deadline).await?;
-            let set = async {
-                let input_element = self.hold_about(&engine, FILE_INPUT, &object, &kind).await?;
-                let params = json!({ "files": input.paths, "objectId": input_element });
-                self.call("DOM.setFileInputFiles", params).await
-            };
-            match set.await {
-                Ok(_) => return Ok(()),
+            match self.set_paths(&engine, &object, &kind, &input.paths).await {
+                Ok(()) => return Ok(()),
                 Err(error) if gone(&error) => {
                     self.again("setInputFiles", &target, "", deadline).await?;
                 }
                 Err(error) => return Err(refused(error)),
             }
         }
+    }
+
+    /// The agent's answer to the open file picker (`uploadFiles`); no paths
+    /// cancels it.
+    async fn upload_to_chooser(&self, paths: &[String]) -> Result<(), HostError> {
+        let Some(open) = self.chooser() else {
+            return Err(HostError::execution(
+                "No file picker is open. Click the page's upload control first, or pass the file input's locator.",
+            ));
+        };
+        if paths.len() > 1 && !open.multiple {
+            return Err(HostError::execution("This file picker accepts one file."));
+        }
+        if !paths.is_empty() {
+            let kind = input_kind(paths).await?;
+            self.set_paths(&open.engine, &open.input, &kind, paths)
+                .await
+                .map_err(refused)?;
+        }
+        self.close_answered(open.number);
+        Ok(())
+    }
+
+    /// Gives a file input the server's files, after Playwright's checks of it.
+    async fn set_paths(
+        &self,
+        engine: &Engine,
+        node: &str,
+        kind: &[Value],
+        paths: &[String],
+    ) -> Result<(), CdpError> {
+        let input = self.hold_about(engine, FILE_INPUT, node, kind).await?;
+        let params = json!({ "files": paths, "objectId": input });
+        self.call("DOM.setFileInputFiles", params).await.map(drop)
     }
 
     async fn drag(&self, input: &Input, deadline: Deadline) -> Result<(), HostError> {

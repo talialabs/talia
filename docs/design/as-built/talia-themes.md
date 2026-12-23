@@ -10,5 +10,5 @@ The themes this environment publishes and the theme, mode and sidebar row layout
 
 ## Not built
 
-- Background images are not served (`environment-theme-background`), so clients are not told of them; `t3_theme_read` says a theme has one.
+- A published theme names its background image's revision; `talia-web` serves the image (`background_image`).
 - No lock against another process that publishes (upstream's `proper-lockfile`): talia has no `theme` command.

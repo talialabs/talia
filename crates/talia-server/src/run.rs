@@ -5,11 +5,14 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
-use talia_app::{App, Feature, Phase, Problems, Registry, ServerOptions, StartHook};
+use talia_app::{App, Feature, Phase, Problems, PublicHost, Registry, ServerOptions, StartHook};
 use talia_auth::{SessionCheck, StartupPairing};
+use talia_host::Exports;
 use talia_kernel::Env;
 use talia_prims::{Clock, SystemClock, SystemRandom, Uuids, timeout};
 use talia_store::{StateDir, Store};
+use talia_tailscale::serve::Publication;
+use talia_tailscale::{Serving, Tailscale};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
@@ -20,9 +23,11 @@ use crate::core::Core;
 use crate::front::{self, Stage, StageSender};
 use crate::methods::{self, MethodLog};
 use crate::options::{DEFAULT_PORT, Options, Port, create_folders};
+use crate::private_network::{self, Rule};
 use crate::runtime_state::Published;
+use crate::serving;
 use crate::test_session::TestSession;
-use crate::tracefile::Traces;
+use crate::tracefile::{Recorder, Traces};
 use crate::ws::{self, Socket};
 use crate::{features::features, watch as intervals};
 
@@ -53,6 +58,8 @@ pub enum Error {
          use this data directory. Stop any other server that uses it, then start this one again."
     )]
     OwnershipLost,
+    #[error("Could not write server-runtime.json, which says that the server is ready: {0}")]
+    Publish(std::io::Error),
     #[error(transparent)]
     Folders(#[from] anyhow::Error),
 }
@@ -67,15 +74,21 @@ impl Error {
 }
 
 /// What assembling the features needs besides [`Core`].
-struct Assembled {
-    app: App,
-    sessions: Arc<dyn SessionCheck>,
+pub(crate) struct Assembled {
+    pub app: App,
+    pub sessions: Arc<dyn SessionCheck>,
     /// None with a test session.
     pairing: Option<Arc<dyn StartupPairing>>,
+    pub public: Arc<dyn PublicHost>,
+    /// Takes what the trace file gets.
+    exports: Exports,
 }
 
 /// Connects `features`. Fails with everything that is wrong at once.
-fn assemble(features: &[Box<dyn Feature>], test_session: bool) -> Result<Assembled, Error> {
+pub(crate) fn assemble(
+    features: &[Box<dyn Feature>],
+    test_session: bool,
+) -> Result<Assembled, Error> {
     struct Transport;
     impl Feature for Transport {
         fn name(&self) -> &'static str {
@@ -90,6 +103,8 @@ fn assemble(features: &[Box<dyn Feature>], test_session: bool) -> Result<Assembl
     registry.add(&Transport);
     let sessions = registry.needs::<dyn SessionCheck>();
     let pairing = (!test_session).then(|| registry.needs::<dyn StartupPairing>());
+    let public = registry.needs::<dyn PublicHost>();
+    let exports = registry.slot::<Exports>().clone();
     let app = registry.finish()?;
     let misfits = app.rpc.misfits();
     if !misfits.is_empty() {
@@ -99,6 +114,8 @@ fn assemble(features: &[Box<dyn Feature>], test_session: bool) -> Result<Assembl
         app,
         sessions: Arc::clone(sessions.get()),
         pairing: pairing.map(|pairing| Arc::clone(pairing.get())),
+        public: Arc::clone(public.get()),
+        exports,
     })
 }
 
@@ -119,7 +136,11 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
 
     let (stage, stages) = watch::channel(Stage::Opening(None));
     let stage: StageSender = Arc::new(stage);
-    let opening = tokio::spawn(open_store(options.server.clone(), Arc::clone(&stage)));
+    let opening = tokio::spawn(open_store(
+        options.server.clone(),
+        Arc::clone(&stage),
+        Owner::Server,
+    ));
     let mut opening = std::pin::pin!(opening);
 
     // The first migration, or the open database, shows that this server owns
@@ -130,7 +151,26 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
         store = &mut opening => opened = Some(joined(store)?),
         _ = migrating.changed() => {}
     }
-    let listener = match listen(options.server.host.as_deref(), options.port).await {
+    let host = options.server.host.as_deref();
+    let listening = async {
+        if options.service {
+            listen_when_there(&*env.clock, host, options.port).await
+        } else {
+            listen(host, options.port).await
+        }
+    };
+    let listener = tokio::select! {
+        listener = listening => listener,
+        () = shutdown.as_mut() => {
+            let store = match opened {
+                Some(store) => store,
+                None => joined(opening.await)?,
+            };
+            store.close().await;
+            return Ok(());
+        }
+    };
+    let listener = match listener {
         Ok(listener) => listener,
         Err(error) => {
             if let Some(store) = opened {
@@ -139,12 +179,21 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
             return Err(error);
         }
     };
+    let publication = options.tailscale_serve.map(|serve_port| Publication {
+        url_host: loopback_url_host(listener.address),
+        local_port: listener.port,
+        serve_port,
+    });
     let mut server = options.server;
     server.port = listener.port;
     let origin = front::origin(server.host.as_deref(), server.port);
-    let service = front::service(stages, Arc::clone(&env.clock))
-        .into_make_service_with_connect_info::<SocketAddr>();
-    let http = tokio::spawn(async move { axum::serve(listener.socket, service).await });
+    let private = options.private_network_only;
+    let http = serving::start(
+        listener.socket,
+        private.then_some(private_network::accepts as Rule),
+        front::service(stages, Arc::clone(&env.clock)),
+        Arc::clone(&env.clock),
+    );
     tracing::info!("listening on {origin}");
     if server.static_dir.is_none() {
         tracing::info!(
@@ -159,6 +208,7 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
         None => joined(opening.await)?,
     };
     let running = Running {
+        recorder: options.recorder,
         server: Arc::new(server),
         store,
         env,
@@ -168,6 +218,9 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
         sockets: TaskTracker::new(),
         log: Arc::new(MethodLog::default()),
         headless: options.headless,
+        service: options.service,
+        private_network_only: private,
+        publication,
     };
     let result = running
         .serve(options.test_session, &origin, shutdown.as_mut())
@@ -181,6 +234,13 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
     result
 }
 
+/// Who opens the data.
+#[derive(Clone, Copy)]
+pub(crate) enum Owner {
+    Server,
+    Command,
+}
+
 fn joined(
     opened: Result<talia_store::Result<Store>, tokio::task::JoinError>,
 ) -> Result<Store, Error> {
@@ -190,14 +250,20 @@ fn joined(
     }
 }
 
-async fn open_store(server: ServerOptions, stage: StageSender) -> talia_store::Result<Store> {
+pub(crate) async fn open_store(
+    server: ServerOptions,
+    stage: StageSender,
+    owner: Owner,
+) -> talia_store::Result<Store> {
     let mut store = talia_store::Options::new(StateDir::new(&server.state_dir));
-    store.hostname = Some(
+    // Only a server records this machine as the data's: a command holds it
+    // briefly, and others of a shared home would take it for a server.
+    store.hostname = matches!(owner, Owner::Server).then(|| {
         rustix::system::uname()
             .nodename()
             .to_string_lossy()
-            .into_owned(),
-    );
+            .into_owned()
+    });
     let copying = Arc::clone(&stage);
     store.backup = Some(Box::new(move |what| {
         tracing::info!("{what}");
@@ -212,7 +278,18 @@ async fn open_store(server: ServerOptions, stage: StageSender) -> talia_store::R
 
 struct Listener {
     socket: TcpListener,
+    address: IpAddr,
     port: u16,
+}
+
+/// `loopbackUrlHostForAddress`: how this machine reaches what it listens on,
+/// as a URL names it.
+fn loopback_url_host(address: IpAddr) -> String {
+    match address {
+        address if address.is_unspecified() => Ipv4Addr::LOCALHOST.to_string(),
+        IpAddr::V4(address) => address.to_string(),
+        IpAddr::V6(address) => format!("[{address}]"),
+    }
 }
 
 async fn listen(host: Option<&str>, port: Port) -> Result<Listener, Error> {
@@ -228,7 +305,11 @@ async fn listen(host: Option<&str>, port: Port) -> Result<Listener, Error> {
     let bind = async |port| -> std::io::Result<Listener> {
         let socket = TcpListener::bind((address, port)).await?;
         let port = socket.local_addr()?.port();
-        Ok(Listener { socket, port })
+        Ok(Listener {
+            socket,
+            address,
+            port,
+        })
     };
     let (first, second) = match port {
         Port::Fixed(port) => (port, None),
@@ -244,6 +325,36 @@ async fn listen(host: Option<&str>, port: Port) -> Result<Listener, Error> {
         address: SocketAddr::from((address, first)).to_string(),
         source,
     })
+}
+
+/// [`listen`] for a server that starts with the machine, maybe before the
+/// network that `host` belongs to, as with a VPN, or before its name is known.
+async fn listen_when_there(
+    clock: &dyn Clock,
+    host: Option<&str>,
+    port: Port,
+) -> Result<Listener, Error> {
+    const AGAIN: Duration = Duration::from_secs(2);
+    let mut told = false;
+    loop {
+        match listen(host, port).await {
+            Err(Error::Listen { address, source })
+                if source.kind() == std::io::ErrorKind::AddrNotAvailable
+                    // What the system says of a name it cannot look up has no
+                    // number, unlike what it says of an address.
+                    || source.raw_os_error().is_none() =>
+            {
+                if !told {
+                    tracing::warn!(
+                        "waiting for the address {address}: this machine has it not yet"
+                    );
+                    told = true;
+                }
+                clock.sleep(AGAIN).await;
+            }
+            listened => return listened,
+        }
+    }
 }
 
 async fn resolve(host: &str) -> Result<IpAddr, Error> {
@@ -270,6 +381,12 @@ struct Running {
     sockets: TaskTracker,
     log: Arc<MethodLog>,
     headless: bool,
+    service: bool,
+    private_network_only: bool,
+    /// `--tailscale-serve`.
+    publication: Option<Publication>,
+    /// The log's way into the trace file.
+    recorder: Recorder,
 }
 
 type Start = (Phase, &'static str, StartHook);
@@ -286,35 +403,45 @@ impl Running {
             store: self.store.clone(),
             env: self.env.clone(),
         };
-        let mut features = features();
+        let mut features = features(self.private_network_only);
         let is_test = test_session.is_some();
         if let Some(secret) = test_session {
             tracing::warn!("this server has a test session instead of sign-in");
             TestSession(secret).replace_sign_in(&mut features);
         }
         features.insert(0, Box::new(core));
+        let serving = self.serving().await?;
+        if let Some(serving) = &serving {
+            features.push(Box::new(serving.clone()));
+        }
         let Assembled {
             mut app,
             sessions,
             pairing,
+            public,
+            exports,
         } = assemble(&features, is_test)?;
         let start = std::mem::take(&mut app.start);
         let rpc = std::mem::take(&mut app.rpc);
         let traces = Traces::open(&self.server.state_dir, self.env.clone())
             .inspect_err(|error| tracing::warn!(%error, "could not open the trace file"))
             .ok()
-            .map(Arc::new);
+            .map(|traces| Arc::new(traces.exporting(exports)));
+        if let Some(traces) = &traces {
+            self.recorder.attach(traces);
+        }
         let socket = Socket {
             methods: Arc::new(
                 methods::router(rpc, Arc::clone(&sessions), Arc::clone(&self.log), traces)
                     .map_err(Error::Methods)?,
             ),
-            sessions,
+            sessions: Arc::clone(&sessions),
             env: self.env.clone(),
             stopping: self.sockets_stop.clone(),
             open: self.sockets.clone(),
+            closed: std::mem::take(&mut app.socket_closed),
         };
-        let routes = front::routes(&mut app, ws::route(socket));
+        let routes = front::routes(&mut app, ws::route(socket), &sessions, Arc::clone(&public));
         self.stage.send_replace(Stage::Starting);
 
         let clock = Arc::clone(&self.env.clock);
@@ -330,22 +457,53 @@ impl Running {
         ));
 
         let mut published = None;
+        // Its own token: the route comes down while the port is still ours.
+        let serve_stop = CancellationToken::new();
+        let mut served = None;
         let work = async {
             let (late, early): (Vec<Start>, Vec<Start>) = start
                 .into_iter()
                 .partition(|(phase, ..)| *phase >= Phase::Background);
             self.start(early).await?;
-            self.stage.send_replace(Stage::Ready(Box::new(routes)));
+            // Before anybody can use it: whoever reads the file has to know then
+            // that this version was in use (`talia service update`).
             let started_at = self.env.now().to_string();
-            match Published::write(&self.server, started_at, self.env.uuids.v4()) {
+            let owner = self.env.uuids.v4();
+            let serve_port = self
+                .publication
+                .as_ref()
+                .map(|publication| publication.serve_port);
+            let private = self.private_network_only;
+            let file = Published::write(
+                &self.server,
+                private,
+                serve_port,
+                is_test,
+                started_at,
+                owner,
+            );
+            match file {
                 Ok(file) => published = Some(file),
+                Err(error) if self.service => return Err(Error::Publish(error)),
                 Err(error) => tracing::warn!(%error, "could not publish the runtime state"),
             }
+            self.stage.send_replace(Stage::Ready(Box::new(routes)));
             tracing::info!("ready on {origin}");
-            if let Some(pairing) = pairing {
-                self.show_the_way_in(&*pairing, origin).await?;
-            }
-            self.start(late).await?;
+            served = serving
+                .as_ref()
+                .map(|serving| serving.start(serve_stop.clone()));
+            // The way in waits for Tailscale Serve; the late hooks do not.
+            let way_in = async {
+                // Nobody reads a service's output but the system's journal.
+                match pairing.as_ref().filter(|_| !self.service) {
+                    Some(pairing) => {
+                        self.show_the_way_in(&**pairing, origin, serving.as_ref(), &*public)
+                            .await
+                    }
+                    None => Ok(()),
+                }
+            };
+            tokio::try_join!(way_in, self.start(late))?;
             std::future::pending::<Result<(), Error>>().await
         };
         let result = tokio::select! {
@@ -353,28 +511,58 @@ impl Running {
             () = shutdown.as_mut() => Ok(()),
             true = &mut lost => Err(Error::OwnershipLost),
         };
+        serve_stop.cancel();
         self.stop(&app).await;
+        if let Some(served) = served
+            && let Err(error) = served.await
+        {
+            tracing::warn!(%error, "Tailscale Serve did not end");
+        }
         if let Some(published) = published {
             published.clear();
         }
         result
     }
 
+    async fn serving(&self) -> Result<Option<Serving>, Error> {
+        let Some(publication) = self.publication.clone() else {
+            return Ok(None);
+        };
+        let failed = |source: talia_app::HookError| Error::Start {
+            feature: "tailscale",
+            source,
+        };
+        let state_dir = self.server.state_dir.clone();
+        let uuids = Arc::clone(&self.env.uuids);
+        let id =
+            tokio::task::spawn_blocking(move || talia_auth::environment_id(&state_dir, &*uuids))
+                .await
+                .map_err(|error| failed(error.into()))?
+                .map_err(|error| failed(error.into()))?;
+        let tailscale = Tailscale::new(Arc::clone(&self.env.clock));
+        Ok(Some(Serving::new(tailscale, publication, id)))
+    }
+
     async fn show_the_way_in(
         &self,
         pairing: &dyn StartupPairing,
         origin: &str,
+        serving: Option<&Serving>,
+        public: &dyn PublicHost,
     ) -> Result<(), Error> {
+        let reach = access::Reach::of(self.server.host.as_deref(), self.private_network_only);
         let shown = if self.headless {
-            access::print_details(pairing, self.server.host.as_deref(), self.server.port).await
+            let served = match serving {
+                Some(serving) => serving.origin().await,
+                None => None,
+            };
+            access::print_details(pairing, reach, self.server.port, served).await
         } else {
-            access::open(
-                pairing,
-                self.server.host.as_deref(),
-                origin,
-                !self.server.no_browser,
-            )
-            .await
+            access::open(pairing, reach, origin, !self.server.no_browser).await
+        };
+        let shown = match (shown, public.configured()) {
+            (Ok(()), Some(host)) => access::print_public(pairing, &host).await,
+            (shown, _) => shown,
         };
         shown.map_err(|source| Error::Start {
             feature: "auth",
@@ -412,7 +600,13 @@ impl Running {
 
 #[cfg(test)]
 mod tests {
+    use axum::body::Body;
+    use axum::extract::Request;
+    use axum::handler::Handler as _;
+    use axum::http::StatusCode;
+
     use super::*;
+    use crate::tunnel;
 
     #[test]
     fn a_start_without_a_needed_feature_names_it() {
@@ -426,12 +620,11 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn the_features_fit_together() {
-        let home = tempfile::tempdir().unwrap();
+    /// The server's own features before they start, with a session for tests
+    /// in place of the sign-in if `one_session`.
+    async fn every_feature(home: &tempfile::TempDir, one_session: bool) -> (Assembled, Store) {
         let state = StateDir::new(home.path().join("userdata"));
         let store = Store::open(talia_store::Options::new(state)).await.unwrap();
-        let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
         let core = Core {
             options: Arc::new(ServerOptions {
                 host: None,
@@ -444,17 +637,72 @@ mod tests {
                 auto_bootstrap_project_from_cwd: false,
             }),
             store: store.clone(),
-            env: Env {
-                uuids: Arc::new(Uuids::new(Arc::new(SystemRandom), Arc::clone(&clock))),
-                clock,
-            },
+            env: system_env(),
         };
-        let mut features = features();
-        TestSession("secret".to_owned()).replace_sign_in(&mut features);
-        features.push(Box::new(core));
-        if let Err(error) = assemble(&features, true) {
-            panic!("{error}");
+        let mut features = features(false);
+        if one_session {
+            TestSession("secret".to_owned()).replace_sign_in(&mut features);
         }
+        features.push(Box::new(core));
+        match assemble(&features, true) {
+            Ok(assembled) => (assembled, store),
+            Err(error) => panic!("{error}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn the_features_fit_together() {
+        let home = tempfile::tempdir().unwrap();
+        let (_, store) = every_feature(&home, true).await;
         store.close().await;
+    }
+
+    struct Example;
+
+    impl PublicHost for Example {
+        fn configured(&self) -> Option<String> {
+            Some("talia.example.org".to_owned())
+        }
+        fn serving(&self) -> Option<String> {
+            None
+        }
+    }
+
+    #[tokio::test]
+    async fn every_route_is_closed_to_the_internet_unless_it_is_listed() {
+        // The sign-in's routes count too, but it answers nothing before it has
+        // started: what the gate asks is the session of another assembly.
+        let (home, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (Assembled { mut app, .. }, store) = every_feature(&home, false).await;
+        let (Assembled { sessions, .. }, others) = every_feature(&other, true).await;
+        let known: Vec<_> = app
+            .http
+            .iter()
+            .map(|route| (route.method.clone(), route.path.clone()))
+            .collect();
+        for open in tunnel::OPEN {
+            assert!(known.iter().any(|(_, path)| path == open), "{open}");
+        }
+        let socket = axum::routing::get(|| async {});
+        let routes = front::routes(&mut app, socket, &sessions, Arc::new(Example));
+        let mut closed = 0;
+        for (method, path) in known {
+            if tunnel::OPEN.contains(&path.as_str()) {
+                continue;
+            }
+            let request = Request::builder()
+                .method(method)
+                .uri(path.replace(['{', '}', '*'], ""))
+                .header("host", "talia.example.org")
+                .body(Body::empty())
+                .unwrap();
+            // Before the handler: none of them has been started.
+            let answer = routes.clone().call(request, ()).await;
+            assert_eq!(answer.status(), StatusCode::UNAUTHORIZED, "{path}");
+            closed += 1;
+        }
+        assert!(closed > 20, "{closed}");
+        store.close().await;
+        others.close().await;
     }
 }

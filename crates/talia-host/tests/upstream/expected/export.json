@@ -1,0 +1,412 @@
+{
+ "environments": {
+  "nothing": {
+   "signals": {
+    "traces": null,
+    "metrics": null,
+    "logs": null
+   },
+   "warnings": [],
+   "attributes": {}
+  },
+  "generic": {
+   "signals": {
+    "traces": {
+     "url": "http://collector.test:4318/v1/traces",
+     "protocol": "http/protobuf",
+     "headers": {},
+     "exportIntervalMs": 10000,
+     "source": "environment",
+     "variable": "OTEL_EXPORTER_OTLP_ENDPOINT"
+    },
+    "metrics": {
+     "url": "http://collector.test:4318/v1/metrics",
+     "protocol": "http/protobuf",
+     "headers": {},
+     "exportIntervalMs": 10000,
+     "source": "environment",
+     "variable": "OTEL_EXPORTER_OTLP_ENDPOINT"
+    },
+    "logs": {
+     "url": "http://collector.test:4318/v1/logs",
+     "protocol": "http/protobuf",
+     "headers": {},
+     "exportIntervalMs": 10000,
+     "source": "environment",
+     "variable": "OTEL_EXPORTER_OTLP_ENDPOINT"
+    }
+   },
+   "warnings": [],
+   "attributes": {}
+  },
+  "generic with a path and a query": {
+   "signals": {
+    "traces": {
+     "url": "http://collector.test:4318/intake/v1/traces?key=abc",
+     "protocol": "http/json",
+     "headers": {},
+     "exportIntervalMs": 10000,
+     "source": "environment",
+     "variable": "OTEL_EXPORTER_OTLP_ENDPOINT"
+    },
+    "metrics": {
+     "url": "http://collector.test:4318/intake/v1/metrics?key=abc",
+     "protocol": "http/json",
+     "headers": {},
+     "exportIntervalMs": 10000,
+     "source": "environment",
+     "variable": "OTEL_EXPORTER_OTLP_ENDPOINT"
+    },
+    "logs": {
+     "url": "http://collector.test:4318/intake/v1/logs?key=abc",
+     "protocol": "http/json",
+     "headers": {},
+     "exportIntervalMs": 10000,
+     "source": "environment",
+     "variable": "OTEL_EXPORTER_OTLP_ENDPOINT"
+    }
+   },
+   "warnings": [],
+   "attributes": {}
+  },
+  "own claims the signal": {
+   "signals": {
+    "traces": {
+     "url": "https://traces.test/x",
+     "protocol": "http/protobuf",
+     "headers": {
+      "authorization": "Bearer t"
+     },
+     "exportIntervalMs": 10000,
+     "source": "environment",
+     "variable": "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"
+    },
+    "metrics": {
+     "url": "http://collector.test:4318/v1/metrics",
+     "protocol": "http/protobuf",
+     "headers": {
+      "a": "1",
+      "b": "two words"
+     },
+     "exportIntervalMs": 10000,
+     "source": "environment",
+     "variable": "OTEL_EXPORTER_OTLP_ENDPOINT"
+    },
+    "logs": {
+     "url": "http://collector.test:4318/v1/logs",
+     "protocol": "http/protobuf",
+     "headers": {
+      "a": "1",
+      "b": "two words"
+     },
+     "exportIntervalMs": 10000,
+     "source": "environment",
+     "variable": "OTEL_EXPORTER_OTLP_ENDPOINT"
+    }
+   },
+   "warnings": [],
+   "attributes": {}
+  },
+  "own not a url": {
+   "signals": {
+    "traces": {
+     "url": "http://collector.test:4318/v1/traces",
+     "protocol": "http/protobuf",
+     "headers": {},
+     "exportIntervalMs": 10000,
+     "source": "environment",
+     "variable": "OTEL_EXPORTER_OTLP_ENDPOINT"
+    },
+    "metrics": {
+     "url": "http://collector.test:4318/v1/metrics",
+     "protocol": "http/protobuf",
+     "headers": {},
+     "exportIntervalMs": 10000,
+     "source": "environment",
+     "variable": "OTEL_EXPORTER_OTLP_ENDPOINT"
+    },
+    "logs": null
+   },
+   "warnings": [
+    "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT is not an http or https URL, so the signals it configures are not exported"
+   ],
+   "attributes": {}
+  },
+  "bad protocol": {
+   "signals": {
+    "traces": null,
+    "metrics": null,
+    "logs": null
+   },
+   "warnings": [
+    "OTEL_EXPORTER_OTLP_PROTOCOL is not http/protobuf or http/json, so the signals it configures are not exported"
+   ],
+   "attributes": {}
+  },
+  "bad headers": {
+   "signals": {
+    "traces": {
+     "url": "http://collector.test:4318/v1/traces",
+     "protocol": "http/protobuf",
+     "headers": {},
+     "exportIntervalMs": 10000,
+     "source": "environment",
+     "variable": "OTEL_EXPORTER_OTLP_ENDPOINT"
+    },
+    "metrics": null,
+    "logs": {
+     "url": "http://collector.test:4318/v1/logs",
+     "protocol": "http/protobuf",
+     "headers": {},
+     "exportIntervalMs": 10000,
+     "source": "environment",
+     "variable": "OTEL_EXPORTER_OTLP_ENDPOINT"
+    }
+   },
+   "warnings": [
+    "OTEL_EXPORTER_OTLP_METRICS_HEADERS is not a list of key=value pairs with percent-encoded values, so the signals it configures are not exported"
+   ],
+   "attributes": {}
+  },
+  "broken escape": {
+   "signals": {
+    "traces": null,
+    "metrics": null,
+    "logs": null
+   },
+   "warnings": [
+    "OTEL_EXPORTER_OTLP_HEADERS is not a list of key=value pairs with percent-encoded values, so the signals it configures are not exported"
+   ],
+   "attributes": {}
+  },
+  "exporters": {
+   "signals": {
+    "traces": null,
+    "metrics": {
+     "url": "http://collector.test:4318/v1/metrics",
+     "protocol": "http/protobuf",
+     "headers": {},
+     "exportIntervalMs": 10000,
+     "source": "environment",
+     "variable": "OTEL_EXPORTER_OTLP_ENDPOINT"
+    },
+    "logs": {
+     "url": "http://collector.test:4318/v1/logs",
+     "protocol": "http/protobuf",
+     "headers": {},
+     "exportIntervalMs": 10000,
+     "source": "environment",
+     "variable": "OTEL_EXPORTER_OTLP_ENDPOINT"
+    }
+   },
+   "warnings": [
+    "OTEL_METRICS_EXPORTER names prometheus, zipkin, which T3 Code does not export to, so they were ignored",
+    "OTEL_LOGS_EXPORTER names console, which T3 Code does not export to, so it was ignored"
+   ],
+   "attributes": {}
+  },
+  "disabled": {
+   "signals": {
+    "traces": null,
+    "metrics": null,
+    "logs": null
+   },
+   "warnings": [
+    "OTEL_SDK_DISABLED is set, so no telemetry is exported, whatever configured it; set T3CODE_OTEL_SDK_DISABLED=false to export anyway"
+   ],
+   "attributes": {}
+  },
+  "disabled ours": {
+   "signals": {
+    "traces": null,
+    "metrics": null,
+    "logs": null
+   },
+   "warnings": [
+    "T3CODE_OTEL_SDK_DISABLED is set, so no telemetry is exported, whatever configured it"
+   ],
+   "attributes": {}
+  },
+  "enabled over the spec": {
+   "signals": {
+    "traces": {
+     "url": "http://collector.test:4318/v1/traces",
+     "protocol": "http/protobuf",
+     "headers": {},
+     "exportIntervalMs": 10000,
+     "source": "environment",
+     "variable": "OTEL_EXPORTER_OTLP_ENDPOINT"
+    },
+    "metrics": {
+     "url": "http://collector.test:4318/v1/metrics",
+     "protocol": "http/protobuf",
+     "headers": {},
+     "exportIntervalMs": 10000,
+     "source": "environment",
+     "variable": "OTEL_EXPORTER_OTLP_ENDPOINT"
+    },
+    "logs": {
+     "url": "http://collector.test:4318/v1/logs",
+     "protocol": "http/protobuf",
+     "headers": {},
+     "exportIntervalMs": 10000,
+     "source": "environment",
+     "variable": "OTEL_EXPORTER_OTLP_ENDPOINT"
+    }
+   },
+   "warnings": [],
+   "attributes": {}
+  },
+  "odd switches": {
+   "signals": {
+    "traces": null,
+    "metrics": null,
+    "logs": null
+   },
+   "warnings": [
+    "T3CODE_OTEL_SDK_DISABLED=maybe is not a yes or a no and was ignored",
+    "OTEL_SDK_DISABLED=yes was read as false; the OpenTelemetry specification recognizes only the string true, so use OTEL_SDK_DISABLED=true or T3CODE_OTEL_SDK_DISABLED to say it any other way"
+   ],
+   "attributes": {}
+  },
+  "ours wins": {
+   "signals": {
+    "traces": {
+     "url": "http://ours.test/t",
+     "protocol": "http/protobuf",
+     "headers": {
+      "x-team": "1"
+     },
+     "exportIntervalMs": 2000,
+     "source": "environment",
+     "variable": "T3CODE_OTLP_TRACES_URL"
+    },
+    "metrics": {
+     "url": "http://collector.test:4318/v1/metrics",
+     "protocol": "http/protobuf",
+     "headers": {},
+     "exportIntervalMs": 2000,
+     "source": "environment",
+     "variable": "OTEL_EXPORTER_OTLP_ENDPOINT"
+    },
+    "logs": {
+     "url": "http://collector.test:4318/v1/logs",
+     "protocol": "http/protobuf",
+     "headers": {},
+     "exportIntervalMs": 2000,
+     "source": "environment",
+     "variable": "OTEL_EXPORTER_OTLP_ENDPOINT"
+    }
+   },
+   "warnings": [],
+   "attributes": {}
+  },
+  "saved": {
+   "signals": {
+    "traces": {
+     "url": "http://saved.test/v1/traces",
+     "protocol": "http/json",
+     "headers": {},
+     "exportIntervalMs": 10000,
+     "source": "settings",
+     "variable": null
+    },
+    "metrics": null,
+    "logs": {
+     "url": "http://saved.test/v1/logs",
+     "protocol": "http/json",
+     "headers": {},
+     "exportIntervalMs": 10000,
+     "source": "settings",
+     "variable": null
+    }
+   },
+   "warnings": [],
+   "attributes": {}
+  },
+  "saved and environment": {
+   "signals": {
+    "traces": {
+     "url": "https://traces.test/x",
+     "protocol": "http/protobuf",
+     "headers": {},
+     "exportIntervalMs": 10000,
+     "source": "environment",
+     "variable": "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"
+    },
+    "metrics": {
+     "url": "http://saved.test/v1/metrics",
+     "protocol": "http/json",
+     "headers": {},
+     "exportIntervalMs": 10000,
+     "source": "settings",
+     "variable": null
+    },
+    "logs": null
+   },
+   "warnings": [],
+   "attributes": {}
+  },
+  "attributes": {
+   "signals": {
+    "traces": null,
+    "metrics": null,
+    "logs": null
+   },
+   "warnings": [],
+   "attributes": {
+    "a": "1",
+    "b": "two,",
+    "host.name": "box"
+   }
+  },
+  "bad attributes": {
+   "signals": {
+    "traces": null,
+    "metrics": null,
+    "logs": null
+   },
+   "warnings": [],
+   "attributes": {
+    "a": "1"
+   }
+  },
+  "odd attributes": {
+   "signals": {
+    "traces": null,
+    "metrics": null,
+    "logs": null
+   },
+   "warnings": [],
+   "attributes": {
+    "a": "1",
+    "b": "2=3"
+   }
+  },
+  "broken attribute escape": {
+   "signals": {
+    "traces": null,
+    "metrics": null,
+    "logs": null
+   },
+   "warnings": [
+    "OTEL_RESOURCE_ATTRIBUTES is not a list of percent-encoded key=value pairs and was ignored"
+   ],
+   "attributes": {}
+  },
+  "only a word": {
+   "signals": {
+    "traces": null,
+    "metrics": null,
+    "logs": null
+   },
+   "warnings": [],
+   "attributes": {}
+  }
+ },
+ "protobuf": {
+  "traces": "0af7020a7f0a130a0c736572766963652e6e616d6512030a01740a070a016e120218030a120a036e6567120b18feffffffffffffffff010a100a0362696712091881808080808080100a0e0a0164120921000000000000f83f0a070a0162120210000a0b0a05656d70747912020a000a130a046c697374120b2a090a030a01780a02180012f3010a0a0a0574616c696112013112ac010a100af7651916cd43dd8448eb211c80319c1208b7ad6b7169203331220800f067aa0ba902b72a1777732e7270632e7365727665722e676574436f6e66696730013900002a36fe9c97174180b21045fe9c97174a200a0a7270632e6d6574686f6412120a107365727665722e676574436f6e6669675a2b0900e11f3cfe9c9717120568656c6c6f1a190a0f6566666563742e6c6f674c6576656c12060a045741524e7a081204626f6f6d180212360a100af7651916cd43dd8448eb211c80319c1208b7ad6b71692033312a0030013900002a36fe9c97174180b21045fe9c97177a021800",
+  "logs": "0af9010a7f0a130a0c736572766963652e6e616d6512030a01740a070a016e120218030a120a036e6567120b18feffffffffffffffff010a100a0362696712091881808080808080100a0e0a0164120921000000000000f83f0a070a0162120210000a0b0a05656d70747912020a000a130a046c697374120b2a090a030a01780a02180012760a0a0a0574616c696112013112250900002a36fe9c9717100d1a045761726e2a090a076361726566756c5901002a36fe9c971712410900002a36fe9c9717100d1a045761726e2a090a076361726566756c4a100af7651916cd43dd8448eb211c80319c5208b7ad6b71692033315901002a36fe9c9717",
+  "metrics": "0aaf030a7f0a130a0c736572766963652e6e616d6512030a01740a070a016e120218030a120a036e6567120b18feffffffffffffffff010a100a0362696712091881808080808080100a0e0a0164120921000000000000f83f0a070a0162120210000a0b0a05656d70747912020a000a130a046c697374120b2a090a030a01780a02180012ab020a030a017412400a016312096120636f756e7465723a300a2a1100002a36fe9c97171900e4358a009d97173107000000000000003a0d0a066d6574686f6412030a01611002180112610a01671a0242792a580a2a1100002a36fe9c97171900e4358a009d97172100000000000029403a0d0a066d6574686f6412030a01610a2a1100002a36fe9c97171900e4358a009d97172100000000000000003a0d0a066d6574686f6412030a0161127f0a01681a026d734a760a721100002a36fe9c97171900e4358a009d971721030000000000000029000000000020594031010000000000000031000000000000000031020000000000000039000000000000f03f3900000000000000404a0d0a066d6574686f6412030a016159000000000000e03f6100000000008056401002"
+ }
+}

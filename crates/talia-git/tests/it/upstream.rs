@@ -30,7 +30,7 @@ fn lines(value: &Value) -> Vec<&str> {
         .unwrap_or_default()
 }
 
-fn sh(env: &Env, cwd: &Path, script: &str) -> String {
+pub(crate) fn sh(env: &Env, cwd: &Path, script: &str) -> String {
     let output = Command::new("sh")
         .args(["-c", script])
         .current_dir(cwd)
@@ -121,6 +121,10 @@ async fn answer(
                 .collect(),
         ),
         "filterIgnoredPaths" => json!(git.filter_ignored_paths(cwd, &list(input, "paths")).await?),
+        "prepareCheckpoint" => {
+            git.prepare_checkpoint(cwd).await;
+            Value::Null
+        }
         "captureCheckpoint" => {
             let capture = Capture {
                 cwd: cwd.to_owned(),
@@ -147,8 +151,10 @@ async fn answer(
                 checkpoint_ref: target("checkpointRef"),
                 fallback_to_head: input["fallbackToHead"] == true,
                 exclude_paths: list(input, "excludePaths"),
+                ..Restore::default()
             })
             .await?
+            .is_some()
         ),
         "diffCheckpoints" => json!(git.diff_checkpoints(&diff_of(cwd, input)).await?),
         "patch" => json!(collapse_binary_format_patches(
@@ -322,6 +328,7 @@ cases!(
     untracked_and_ignored,
     no_commits,
     detached_head,
+    prepared_draft,
     renames,
     non_ascii_names,
     large_and_binary,
@@ -350,6 +357,7 @@ cases!(
     worktree_sparse,
     worktree_remote,
     worktree_remove,
+    worktree_annexed,
     worktree_force_remove,
     worktree_submodules,
     worktree_branches,

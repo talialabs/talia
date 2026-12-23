@@ -15,6 +15,7 @@ export const Stream = await load("node_modules/effect/dist/Stream.js");
 export const Queue = await load("node_modules/effect/dist/Queue.js");
 export const Option = await load("node_modules/effect/dist/Option.js");
 export const DateTime = await load("node_modules/effect/dist/DateTime.js");
+export const Deferred = await load("node_modules/effect/dist/Deferred.js");
 export const References = await load("node_modules/effect/dist/References.js");
 export const Statement = await load("node_modules/effect/dist/sql/Statement.js");
 export const SqlClient = await load("node_modules/effect/dist/sql/SqlClient.js");

@@ -3482,5 +3482,3774 @@
    },
    "error": null
   }
+ ],
+ "guides": [
+  {
+   "name": "ready",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "error": null
+  },
+  {
+   "name": "ready, nobody else",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "error": null
+  },
+  {
+   "name": "ready, asked to take over",
+   "settings": {
+    "providerInstances": {
+     "work": {
+      "driver": "claudeAgent"
+     }
+    }
+   },
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    },
+    {
+     "instanceId": "work",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "not checked yet",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": false,
+     "version": null,
+     "status": "warning",
+     "auth": {
+      "status": "unknown"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "error": null
+  },
+  {
+   "name": "not checked yet, nobody else",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": false,
+     "version": null,
+     "status": "warning",
+     "auth": {
+      "status": "unknown"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "error": null
+  },
+  {
+   "name": "not checked yet, asked to take over",
+   "settings": {
+    "providerInstances": {
+     "work": {
+      "driver": "claudeAgent"
+     }
+    }
+   },
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": false,
+     "version": null,
+     "status": "warning",
+     "auth": {
+      "status": "unknown"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    },
+    {
+     "instanceId": "work",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "work",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "not installed",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": false,
+     "version": null,
+     "status": "error",
+     "auth": {
+      "status": "unknown"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "not installed, nobody else",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": false,
+     "version": null,
+     "status": "error",
+     "auth": {
+      "status": "unknown"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "error": null
+  },
+  {
+   "name": "not installed, asked to take over",
+   "settings": {
+    "providerInstances": {
+     "work": {
+      "driver": "claudeAgent"
+     }
+    }
+   },
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": false,
+     "version": null,
+     "status": "error",
+     "auth": {
+      "status": "unknown"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    },
+    {
+     "instanceId": "work",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "work",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "signed out",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "error",
+     "auth": {
+      "status": "unauthenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "signed out, nobody else",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "error",
+     "auth": {
+      "status": "unauthenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "error": null
+  },
+  {
+   "name": "signed out, asked to take over",
+   "settings": {
+    "providerInstances": {
+     "work": {
+      "driver": "claudeAgent"
+     }
+    }
+   },
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "error",
+     "auth": {
+      "status": "unauthenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    },
+    {
+     "instanceId": "work",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "work",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "signed out, but no error",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "unauthenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "error": null
+  },
+  {
+   "name": "signed out, but no error, nobody else",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "unauthenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "error": null
+  },
+  {
+   "name": "signed out, but no error, asked to take over",
+   "settings": {
+    "providerInstances": {
+     "work": {
+      "driver": "claudeAgent"
+     }
+    }
+   },
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "unauthenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    },
+    {
+     "instanceId": "work",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "work",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "an error of its own",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "error",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "error": null
+  },
+  {
+   "name": "an error of its own, nobody else",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "error",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "error": null
+  },
+  {
+   "name": "an error of its own, asked to take over",
+   "settings": {
+    "providerInstances": {
+     "work": {
+      "driver": "claudeAgent"
+     }
+    }
+   },
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "error",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    },
+    {
+     "instanceId": "work",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "work",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "used up",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "used up, nobody else",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    }
+   ],
+   "asked": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "error": null
+  },
+  {
+   "name": "used up, asked to take over",
+   "settings": {
+    "providerInstances": {
+     "work": {
+      "driver": "claudeAgent"
+     }
+    }
+   },
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "work",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "work",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "only credits used up",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "individual",
+        "kind": "other",
+        "label": "individual",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "only credits used up, nobody else",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "individual",
+        "kind": "other",
+        "label": "individual",
+        "usedPercent": 100
+       }
+      ]
+     }
+    }
+   ],
+   "asked": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "error": null
+  },
+  {
+   "name": "only credits used up, asked to take over",
+   "settings": {
+    "providerInstances": {
+     "work": {
+      "driver": "claudeAgent"
+     }
+    }
+   },
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "individual",
+        "kind": "other",
+        "label": "individual",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "work",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "work",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "opens again later",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "a",
+        "usedPercent": 100,
+        "resetsAt": "2026-01-01T12:00:01Z"
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "opens again later, nobody else",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "a",
+        "usedPercent": 100,
+        "resetsAt": "2026-01-01T12:00:01Z"
+       }
+      ]
+     }
+    }
+   ],
+   "asked": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "error": null
+  },
+  {
+   "name": "opens again later, asked to take over",
+   "settings": {
+    "providerInstances": {
+     "work": {
+      "driver": "claudeAgent"
+     }
+    }
+   },
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "a",
+        "usedPercent": 100,
+        "resetsAt": "2026-01-01T12:00:01Z"
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "work",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "work",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "open again",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "a",
+        "usedPercent": 100,
+        "resetsAt": "2026-01-01T12:00:00Z"
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "error": null
+  },
+  {
+   "name": "open again, nobody else",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "a",
+        "usedPercent": 100,
+        "resetsAt": "2026-01-01T12:00:00Z"
+       }
+      ]
+     }
+    }
+   ],
+   "asked": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "error": null
+  },
+  {
+   "name": "open again, asked to take over",
+   "settings": {
+    "providerInstances": {
+     "work": {
+      "driver": "claudeAgent"
+     }
+    }
+   },
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "a",
+        "usedPercent": 100,
+        "resetsAt": "2026-01-01T12:00:00Z"
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "work",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "off",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": false,
+     "installed": true,
+     "version": null,
+     "status": "disabled",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "off, nobody else",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": false,
+     "installed": true,
+     "version": null,
+     "status": "disabled",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": null,
+   "error": "No text generation provider is available. Enable a provider that can generate text in Settings → Providers."
+  },
+  {
+   "name": "off, asked to take over",
+   "settings": {
+    "providerInstances": {
+     "work": {
+      "driver": "claudeAgent"
+     }
+    }
+   },
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": false,
+     "installed": true,
+     "version": null,
+     "status": "disabled",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    },
+    {
+     "instanceId": "work",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "work",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "writes no texts",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "supportsTextGeneration": false
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "writes no texts, nobody else",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "supportsTextGeneration": false
+    }
+   ],
+   "asked": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "error": null
+  },
+  {
+   "name": "writes no texts, asked to take over",
+   "settings": {
+    "providerInstances": {
+     "work": {
+      "driver": "claudeAgent"
+     }
+    }
+   },
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "supportsTextGeneration": false
+    },
+    {
+     "instanceId": "work",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "work",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "this model writes no texts",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [
+      {
+       "slug": "gpt-6-luna",
+       "name": "gpt-6-luna",
+       "isCustom": false,
+       "capabilities": null,
+       "supportsTextGeneration": false
+      }
+     ],
+     "slashCommands": [],
+     "skills": []
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "this model writes no texts, nobody else",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [
+      {
+       "slug": "gpt-6-luna",
+       "name": "gpt-6-luna",
+       "isCustom": false,
+       "capabilities": null,
+       "supportsTextGeneration": false
+      }
+     ],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "error": null
+  },
+  {
+   "name": "this model writes no texts, asked to take over",
+   "settings": {
+    "providerInstances": {
+     "work": {
+      "driver": "claudeAgent"
+     }
+    }
+   },
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [
+      {
+       "slug": "gpt-6-luna",
+       "name": "gpt-6-luna",
+       "isCustom": false,
+       "capabilities": null,
+       "supportsTextGeneration": false
+      }
+     ],
+     "slashCommands": [],
+     "skills": []
+    },
+    {
+     "instanceId": "work",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "the default of new threads",
+   "settings": {
+    "providerInstances": {
+     "codex": {
+      "driver": "codex",
+      "config": {
+       "customModels": [
+        "mine"
+       ]
+      }
+     },
+     "work": {
+      "driver": "claudeAgent",
+      "config": {
+       "customModels": [
+        "glm",
+        {
+         "slug": "glm-2"
+        }
+       ]
+      }
+     }
+    },
+    "defaultModelSelection": {
+     "instanceId": "work",
+     "model": "glm-2"
+    }
+   },
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "work",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "work",
+    "model": "glm-2"
+   },
+   "error": null
+  },
+  {
+   "name": "a default that is not the user's own",
+   "settings": {
+    "providerInstances": {
+     "codex": {
+      "driver": "codex",
+      "config": {
+       "customModels": [
+        "mine"
+       ]
+      }
+     },
+     "work": {
+      "driver": "claudeAgent",
+      "config": {
+       "customModels": [
+        "glm",
+        {
+         "slug": "glm-2"
+        }
+       ]
+      }
+     }
+    },
+    "defaultModelSelection": {
+     "instanceId": "work",
+     "model": "claude-opus-5-5"
+    }
+   },
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "work",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "work",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "a default that writes no texts",
+   "settings": {
+    "providerInstances": {
+     "codex": {
+      "driver": "codex",
+      "config": {
+       "customModels": [
+        "mine"
+       ]
+      }
+     },
+     "work": {
+      "driver": "claudeAgent",
+      "config": {
+       "customModels": [
+        "glm",
+        {
+         "slug": "glm-2"
+        }
+       ]
+      }
+     }
+    },
+    "defaultModelSelection": {
+     "instanceId": "work",
+     "model": "glm"
+    }
+   },
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "work",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [
+      {
+       "slug": "glm",
+       "name": "glm",
+       "isCustom": false,
+       "capabilities": null,
+       "supportsTextGeneration": false
+      }
+     ],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "work",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "another model of the same instance",
+   "settings": {
+    "providerInstances": {
+     "codex": {
+      "driver": "codex",
+      "config": {
+       "customModels": [
+        "mine"
+       ]
+      }
+     },
+     "work": {
+      "driver": "claudeAgent",
+      "config": {
+       "customModels": [
+        "glm",
+        {
+         "slug": "glm-2"
+        }
+       ]
+      }
+     }
+    },
+    "defaultModelSelection": {
+     "instanceId": "codex",
+     "model": "mine"
+    }
+   },
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "x",
+        "kind": "other",
+        "label": "x",
+        "usedPercent": 100,
+        "modelIds": [
+         "gpt-6-luna"
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "asked": {
+    "instanceId": "codex",
+    "model": "mine"
+   },
+   "error": null
+  },
+  {
+   "name": "the default model of the same instance",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-astra"
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    }
+   ],
+   "asked": {
+    "instanceId": "codex",
+    "model": "gpt-6-astra"
+   },
+   "error": null
+  },
+  {
+   "name": "one model of Claude used up",
+   "settings": {},
+   "selection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-opus-5-5"
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "seven_day_opus",
+        "kind": "other",
+        "label": "seven_day_opus",
+        "usedPercent": 100
+       }
+      ]
+     }
+    }
+   ],
+   "asked": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "off, with another model",
+   "settings": {
+    "providerInstances": {
+     "codex": {
+      "driver": "codex",
+      "config": {
+       "customModels": [
+        "mine"
+       ]
+      }
+     },
+     "work": {
+      "driver": "claudeAgent",
+      "config": {
+       "customModels": [
+        "glm",
+        {
+         "slug": "glm-2"
+        }
+       ]
+      }
+     }
+    },
+    "defaultModelSelection": {
+     "instanceId": "codex",
+     "model": "mine"
+    }
+   },
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": false,
+     "installed": true,
+     "version": null,
+     "status": "disabled",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": null,
+   "error": "No text generation provider is available. Enable a provider that can generate text in Settings → Providers."
+  },
+  {
+   "name": "off in this project",
+   "settings": {
+    "projectSettingsOverrides": {
+     "p": {
+      "providerInstances": {
+       "claudeAgent": {
+        "enabled": false
+       }
+      }
+     }
+    }
+   },
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "error": null
+  },
+  {
+   "name": "off in another project",
+   "settings": {
+    "projectSettingsOverrides": {
+     "p": {
+      "providerInstances": {
+       "claudeAgent": {
+        "enabled": false
+       }
+      }
+     }
+    }
+   },
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "q",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "an instance named like another driver",
+   "settings": {
+    "providerInstances": {
+     "claudeAgent": {
+      "driver": "codex"
+     },
+     "work": {
+      "driver": "claudeAgent"
+     }
+    }
+   },
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    },
+    {
+     "instanceId": "work",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "claudeAgent",
+    "model": "gpt-6-luna"
+   },
+   "error": null
+  },
+  {
+   "name": "an added agent is not asked",
+   "settings": {
+    "providerInstances": {
+     "mine": {
+      "driver": "acpRegistry"
+     }
+    }
+   },
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "mine",
+     "driver": "acpRegistry",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "error": null
+  },
+  {
+   "name": "Antigravity before an added instance",
+   "settings": {
+    "providerInstances": {
+     "work": {
+      "driver": "claudeAgent"
+     },
+     "antigravity": {
+      "driver": "antigravity",
+      "enabled": true
+     }
+    }
+   },
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "work",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    },
+    {
+     "instanceId": "antigravity",
+     "driver": "antigravity",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "work",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "not available",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "availability": "unavailable"
+    }
+   ],
+   "asked": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "error": null
+  },
+  {
+   "name": "an added agent set for guides",
+   "settings": {
+    "providerInstances": {
+     "mine": {
+      "driver": "acpRegistry"
+     }
+    }
+   },
+   "selection": {
+    "instanceId": "mine",
+    "model": "default"
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "mine",
+     "driver": "acpRegistry",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "an added agent set, nobody can read",
+   "settings": {
+    "providerInstances": {
+     "mine": {
+      "driver": "acpRegistry"
+     }
+    }
+   },
+   "selection": {
+    "instanceId": "mine",
+    "model": "default"
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "mine",
+     "driver": "acpRegistry",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": null,
+   "error": "Review guides need a coding agent that can read the checkout. None is ready. Pick Codex or Claude as the review guide model in Settings → Source control & issues."
+  },
+  {
+   "name": "Cursor set for guides",
+   "settings": {},
+   "selection": {
+    "instanceId": "cursor",
+    "model": "composer-2.5"
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "cursor",
+     "driver": "cursor",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    },
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "Cursor set, nobody can read",
+   "settings": {},
+   "selection": {
+    "instanceId": "cursor",
+    "model": "composer-2.5"
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "cursor",
+     "driver": "cursor",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": null,
+   "error": "Review guides need a coding agent that can read the checkout. None is ready. Pick Codex or Claude as the review guide model in Settings → Source control & issues."
+  },
+  {
+   "name": "Cursor is not taken over by Cursor",
+   "settings": {},
+   "selection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "windows": [
+       {
+        "id": "primary",
+        "kind": "other",
+        "label": "primary",
+        "usedPercent": 100
+       }
+      ]
+     }
+    },
+    {
+     "instanceId": "cursor",
+     "driver": "cursor",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "error": null
+  },
+  {
+   "name": "a model API set for guides",
+   "settings": {
+    "textGenerators": {
+     "key": {
+      "kind": "openaiCompatible",
+      "baseUrl": "http://127.0.0.1:1/v1"
+     }
+    }
+   },
+   "selection": {
+    "instanceId": "key",
+    "model": "some-model"
+   },
+   "project": "p",
+   "providers": [
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "enabled": true,
+     "installed": true,
+     "version": null,
+     "status": "ready",
+     "auth": {
+      "status": "authenticated"
+     },
+     "checkedAt": "2026-01-01T00:00:00.000Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": []
+    }
+   ],
+   "asked": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5"
+   },
+   "error": null
+  },
+  {
+   "name": "a model API set, nobody can read",
+   "settings": {
+    "textGenerators": {
+     "key": {
+      "kind": "openaiCompatible",
+      "baseUrl": "http://127.0.0.1:1/v1"
+     }
+    }
+   },
+   "selection": {
+    "instanceId": "key",
+    "model": "some-model"
+   },
+   "project": "p",
+   "providers": [],
+   "asked": null,
+   "error": "Review guides need a coding agent that can read the checkout. None is ready. Pick Codex or Claude as the review guide model in Settings → Source control & issues."
+  }
  ]
 }

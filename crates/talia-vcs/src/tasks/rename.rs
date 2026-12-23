@@ -34,7 +34,7 @@ impl Services {
                 format!("Could not rename the branch: {error}"),
             )
         };
-        let _one = self.restores.hold(Path::new(&folder.project_path)).await;
+        let _one = self.leases.folder(Path::new(&folder.project_path)).await;
         // Read again: an add or a removal may have landed while this waited.
         let found = store::find_containing(&self.store, &folder.root).await?;
         let folder = found.ok_or_else(|| {

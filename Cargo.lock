@@ -76,13 +76,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
+name = "autocfg"
+version = "1.5.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
+
+[[package]]
 name = "axum"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "31b698c5f9a010f6573133b09e0de5408834d0c82f8d7475a89fc1867a71cd90"
 dependencies = [
  "axum-core",
- "base64",
+ "base64 0.22.1",
  "bytes",
  "form_urlencoded",
  "futures-util",
@@ -95,6 +101,7 @@ dependencies = [
  "matchit",
  "memchr",
  "mime",
+ "multer",
  "percent-encoding",
  "pin-project-lite",
  "serde_core",
@@ -135,6 +142,12 @@ name = "base64"
 version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
+
+[[package]]
+name = "base64"
+version = "0.23.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
 name = "bincode"
@@ -1008,6 +1021,7 @@ version = "0.1.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94af64f0498600fb68aac31ebe9a148489f3f12b989fc22072be2b82368e268a"
 dependencies = [
+ "base64 0.23.1",
  "bytes",
  "futures-channel",
  "futures-util",
@@ -1015,7 +1029,9 @@ dependencies = [
  "http-body",
  "httparse",
  "hyper",
+ "ipnet",
  "libc",
+ "percent-encoding",
  "pin-project-lite",
  "socket2",
  "sync_wrapper",
@@ -1226,6 +1242,12 @@ checksum = "c033f80b2c113cdf91ab7a33faa9cbc014726dcad99880c8609af2a370edf37d"
 dependencies = [
  "libc",
 ]
+
+[[package]]
+name = "ipnet"
+version = "2.12.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
 
 [[package]]
 name = "itoa"
@@ -1460,6 +1482,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "memoffset"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "488016bfae457b036d996092f6cb448677611ce4449e970ceaf42695203f218a"
+dependencies = [
+ "autocfg",
+]
+
+[[package]]
 name = "mime"
 version = "0.3.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1475,6 +1506,23 @@ dependencies = [
  "log",
  "wasi",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "multer"
+version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "83e87776546dc87511aa5ee218730c92b666d7264ab6ed41f9d215af9cd5224b"
+dependencies = [
+ "bytes",
+ "encoding_rs",
+ "futures-util",
+ "http",
+ "httparse",
+ "memchr",
+ "mime",
+ "spin",
+ "version_check",
 ]
 
 [[package]]
@@ -1514,6 +1562,7 @@ dependencies = [
  "cfg-if",
  "cfg_aliases 0.2.2",
  "libc",
+ "memoffset",
 ]
 
 [[package]]
@@ -1823,6 +1872,12 @@ dependencies = [
  "memchr",
  "unicase",
 ]
+
+[[package]]
+name = "qrcodegen"
+version = "1.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4339fc7a1021c9c1621d87f5e3505f2805c8c105420ba2f2a4df86814590c142"
 
 [[package]]
 name = "quote"
@@ -2324,6 +2379,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "spin"
+version = "0.9.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3763264f6b73151db08c50ff20d7d8a0b8796e021cdea7ceedad07b80155fa0e"
+
+[[package]]
 name = "sqlite-wasm-rs"
 version = "0.6.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2418,13 +2479,14 @@ name = "talia-acp"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "base64",
+ "base64 0.22.1",
  "indexmap",
  "regex",
  "rustix",
  "serde",
  "serde_json",
  "talia-acp",
+ "talia-acp-bridge",
  "talia-claude",
  "talia-claude-cli",
  "talia-contracts",
@@ -2434,12 +2496,28 @@ dependencies = [
  "talia-prims",
  "talia-provider",
  "talia-rules",
+ "talia-timeline",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
  "tracing",
  "url",
+]
+
+[[package]]
+name = "talia-acp-bridge"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "serde_json",
+ "talia-json",
+ "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]
@@ -2460,6 +2538,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "talia-acp",
+ "talia-agent-scope",
  "talia-app",
  "talia-claude",
  "talia-claude-cli",
@@ -2480,11 +2559,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-agent-scope"
+version = "0.1.0"
+dependencies = [
+ "indexmap",
+ "serde",
+ "serde_json",
+ "sha2",
+ "talia-app",
+ "talia-json",
+ "talia-kernel",
+ "talia-prims",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "talia-antigravity"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "base64",
+ "base64 0.22.1",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "indexmap",
  "rusqlite",
  "rustix",
@@ -2492,6 +2592,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "talia-acp",
+ "talia-agent-scope",
  "talia-app",
  "talia-claude",
  "talia-claude-cli",
@@ -2504,8 +2605,10 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
  "tracing",
  "url",
+ "yaml-rust2",
 ]
 
 [[package]]
@@ -2527,7 +2630,7 @@ version = "0.0.0"
 dependencies = [
  "async-trait",
  "axum",
- "base64",
+ "base64 0.22.1",
  "futures-util",
  "hmac",
  "http-body-util",
@@ -2555,6 +2658,7 @@ name = "talia-checkpoints"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "futures-util",
  "serde",
  "serde_json",
  "sha2",
@@ -2579,7 +2683,7 @@ name = "talia-claude"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "base64",
+ "base64 0.22.1",
  "http-body-util",
  "hyper",
  "hyper-rustls",
@@ -2591,6 +2695,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "talia-agent-scope",
  "talia-app",
  "talia-claude-cli",
  "talia-claude-events",
@@ -2659,12 +2764,50 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-cli"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "qrcodegen",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-auth",
+ "talia-contracts",
+ "talia-contracts-rpc",
+ "talia-json",
+ "talia-kernel",
+ "talia-peers",
+ "talia-prims",
+ "talia-settings",
+ "talia-store",
+ "talia-tailscale",
+ "talia-themes",
+ "talia-vcs",
+ "talia-web",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite",
+ "tower-service",
+ "unicode-segmentation",
+ "url",
+]
+
+[[package]]
 name = "talia-cmd-control"
 version = "0.0.0"
 dependencies = [
  "async-trait",
  "serde",
  "serde_json",
+ "talia-agent-scope",
  "talia-app",
  "talia-cmd-message",
  "talia-contracts",
@@ -2816,6 +2959,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "talia-agent-scope",
  "talia-app",
  "talia-claude",
  "talia-claude-cli",
@@ -2860,6 +3004,7 @@ version = "0.0.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "nix 0.32.0",
  "serde_json",
  "talia-app",
  "talia-contracts",
@@ -2902,13 +3047,14 @@ dependencies = [
  "anyhow",
  "async-trait",
  "axum",
- "base64",
+ "base64 0.22.1",
  "futures-util",
  "http-body-util",
  "hyper",
  "hyper-rustls",
  "hyper-util",
  "regex",
+ "regress",
  "rustix",
  "rustls",
  "serde",
@@ -3026,9 +3172,10 @@ name = "talia-files"
 version = "0.0.0"
 dependencies = [
  "async-trait",
- "base64",
+ "base64 0.22.1",
  "fff-search",
  "notify",
+ "pulldown-cmark",
  "regex",
  "rustix",
  "serde",
@@ -3039,11 +3186,13 @@ dependencies = [
  "talia-git",
  "talia-kernel",
  "talia-prims",
+ "talia-rules",
  "talia-store",
  "tempfile",
  "tokio",
  "tokio-util",
  "tracing",
+ "url",
 ]
 
 [[package]]
@@ -3093,7 +3242,8 @@ dependencies = [
 name = "talia-git"
 version = "0.0.0"
 dependencies = [
- "base64",
+ "base64 0.22.1",
+ "encoding_rs",
  "futures-util",
  "icu_normalizer",
  "regex",
@@ -3183,24 +3333,36 @@ name = "talia-host"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
  "jsonc-parser",
  "regex",
  "rustix",
+ "rustls",
  "serde",
  "serde_json",
  "talia-app",
  "talia-claude",
+ "talia-claude-cli",
+ "talia-codex-client",
  "talia-contracts",
  "talia-contracts-rpc",
  "talia-json",
  "talia-kernel",
+ "talia-model",
  "talia-prims",
  "talia-providers",
+ "talia-settings",
  "talia-store",
  "tempfile",
  "tokio",
+ "tokio-util",
  "toml",
  "tracing",
+ "url",
 ]
 
 [[package]]
@@ -3249,6 +3411,7 @@ dependencies = [
  "talia-app",
  "talia-claude",
  "talia-claude-cli",
+ "talia-codex",
  "talia-contracts",
  "talia-json",
  "talia-kernel",
@@ -3270,7 +3433,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "axum",
- "base64",
+ "base64 0.22.1",
  "futures-util",
  "hyper",
  "indexmap",
@@ -3356,7 +3519,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
- "base64",
+ "base64 0.22.1",
  "futures-util",
  "regex",
  "serde",
@@ -3364,14 +3527,22 @@ dependencies = [
  "talia-app",
  "talia-claude",
  "talia-claude-cli",
+ "talia-cmd-message",
+ "talia-cmd-thread",
  "talia-contracts",
+ "talia-engine",
+ "talia-fold",
  "talia-git",
  "talia-json",
  "talia-kernel",
+ "talia-log",
  "talia-model",
  "talia-prims",
+ "talia-provider",
+ "talia-reads",
  "talia-rules",
  "talia-shell",
+ "talia-store",
  "talia-web",
  "tempfile",
  "thiserror 2.0.21",
@@ -3379,6 +3550,62 @@ dependencies = [
  "tokio-util",
  "tracing",
  "unicode-segmentation",
+ "url",
+]
+
+[[package]]
+name = "talia-launch-slots"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "indexmap",
+ "regex",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "talia-rules",
+ "talia-store",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
+name = "talia-limit-sources"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
+ "regex",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-codex",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-prims",
+ "talia-providers",
+ "tempfile",
+ "tokio",
+ "tokio-rustls",
+ "tokio-util",
+ "tracing",
  "url",
 ]
 
@@ -3433,7 +3660,7 @@ version = "0.0.0"
 dependencies = [
  "async-trait",
  "axum",
- "base64",
+ "base64 0.22.1",
  "futures-util",
  "hmac",
  "http-body-util",
@@ -3477,6 +3704,7 @@ dependencies = [
  "talia-reads",
  "talia-rules",
  "talia-run-output",
+ "talia-schema",
  "talia-search",
  "talia-settings",
  "talia-settlement",
@@ -3485,6 +3713,7 @@ dependencies = [
  "talia-themes",
  "talia-timeline",
  "talia-web",
+ "talia-widgets",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3515,11 +3744,44 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-muse"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "indexmap",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "talia-acp",
+ "talia-acp-registry",
+ "talia-app",
+ "talia-claude",
+ "talia-claude-events",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "talia-rules",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "talia-opencode"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "base64",
+ "axum",
+ "base64 0.22.1",
+ "futures-util",
  "getrandom 0.4.4",
  "http-body-util",
  "hyper",
@@ -3558,7 +3820,7 @@ version = "0.0.0"
 dependencies = [
  "async-trait",
  "axum",
- "base64",
+ "base64 0.22.1",
  "futures-util",
  "hmac",
  "http-body-util",
@@ -3589,6 +3851,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
+ "tower-service",
  "tracing",
  "tracing-subscriber",
  "url",
@@ -3599,7 +3862,7 @@ name = "talia-pi"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "base64",
+ "base64 0.22.1",
  "indexmap",
  "regex",
  "rustix",
@@ -3608,6 +3871,7 @@ dependencies = [
  "talia-acp-registry",
  "talia-app",
  "talia-claude",
+ "talia-claude-cli",
  "talia-claude-events",
  "talia-contracts",
  "talia-json",
@@ -3645,7 +3909,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "axum",
- "base64",
+ "base64 0.22.1",
  "command-fds",
  "flate2",
  "futures-util",
@@ -3653,6 +3917,7 @@ dependencies = [
  "hyper",
  "hyper-rustls",
  "hyper-util",
+ "nix 0.32.0",
  "regex",
  "rustix",
  "rustls",
@@ -3669,6 +3934,7 @@ dependencies = [
  "talia-prims",
  "talia-provider",
  "talia-store",
+ "talia-web",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3682,7 +3948,7 @@ dependencies = [
 name = "talia-prims"
 version = "0.1.0"
 dependencies = [
- "base64",
+ "base64 0.22.1",
  "getrandom 0.4.4",
  "icu_collator",
  "jiff",
@@ -3738,6 +4004,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "sha2",
  "talia-contracts",
  "talia-model",
  "talia-prims",
@@ -3808,6 +4075,7 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-rules",
+ "talia-schema",
  "talia-settlement",
  "talia-shell",
  "talia-store",
@@ -3870,7 +4138,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
- "base64",
+ "base64 0.22.1",
  "flate2",
  "futures-util",
  "hyper",
@@ -3900,6 +4168,7 @@ dependencies = [
  "talia-kernel",
  "talia-model",
  "talia-prims",
+ "talia-provider",
  "thiserror 2.0.21",
  "unicode-segmentation",
  "url",
@@ -3913,14 +4182,17 @@ dependencies = [
  "futures-util",
  "indexmap",
  "regex",
+ "rusqlite",
  "serde",
  "serde_json",
+ "talia-agent-scope",
  "talia-app",
  "talia-contracts",
  "talia-kernel",
  "talia-model",
  "talia-prims",
  "talia-provider",
+ "talia-rules",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
@@ -3940,7 +4212,7 @@ name = "talia-schedules"
 version = "0.0.0"
 dependencies = [
  "async-trait",
- "base64",
+ "base64 0.22.1",
  "futures-util",
  "hmac",
  "regex",
@@ -4018,22 +4290,28 @@ dependencies = [
  "anyhow",
  "async-trait",
  "axum",
- "base64",
+ "base64 0.22.1",
  "flate2",
  "futures-util",
  "hyper",
+ "hyper-util",
+ "nix 0.32.0",
  "regex",
  "rustix",
  "serde",
  "serde_json",
  "subtle",
+ "sysinfo",
+ "talia-acp-bridge",
  "talia-acp-registry",
+ "talia-agent-scope",
  "talia-antigravity",
  "talia-app",
  "talia-auth",
  "talia-checkpoints",
  "talia-claude",
  "talia-claude-cli",
+ "talia-cli",
  "talia-cmd-control",
  "talia-cmd-delegation",
  "talia-cmd-fork",
@@ -4061,9 +4339,12 @@ dependencies = [
  "talia-kernel",
  "talia-kiro",
  "talia-launch",
+ "talia-launch-slots",
+ "talia-limit-sources",
  "talia-log",
  "talia-mcp",
  "talia-memory",
+ "talia-muse",
  "talia-opencode",
  "talia-peers",
  "talia-pi",
@@ -4080,6 +4361,7 @@ dependencies = [
  "talia-schedules",
  "talia-schema",
  "talia-search",
+ "talia-service",
  "talia-session-effects",
  "talia-sessions",
  "talia-settings",
@@ -4089,11 +4371,13 @@ dependencies = [
  "talia-speech",
  "talia-storage",
  "talia-store",
+ "talia-tailscale",
  "talia-telemetry",
  "talia-terminal",
  "talia-themes",
  "talia-thread-stream",
  "talia-triage",
+ "talia-tunnel",
  "talia-turn-start",
  "talia-usage",
  "talia-vcs",
@@ -4108,6 +4392,19 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+]
+
+[[package]]
+name = "talia-service"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "talia-json",
+ "talia-prims",
+ "talia-store",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]
@@ -4140,6 +4437,7 @@ dependencies = [
  "indexmap",
  "serde",
  "serde_json",
+ "talia-agent-scope",
  "talia-app",
  "talia-cmd-control",
  "talia-cmd-message",
@@ -4169,7 +4467,7 @@ name = "talia-settings"
 version = "0.0.0"
 dependencies = [
  "async-trait",
- "base64",
+ "base64 0.22.1",
  "futures-util",
  "serde",
  "serde_json",
@@ -4203,6 +4501,7 @@ dependencies = [
  "talia-kernel",
  "talia-model",
  "talia-prims",
+ "talia-provider",
  "talia-rules",
  "talia-store",
  "tempfile",
@@ -4219,7 +4518,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "axum",
- "base64",
+ "base64 0.22.1",
  "futures-util",
  "serde",
  "serde_json",
@@ -4227,6 +4526,7 @@ dependencies = [
  "talia-app",
  "talia-auth",
  "talia-contracts",
+ "talia-fold",
  "talia-json",
  "talia-kernel",
  "talia-model",
@@ -4236,7 +4536,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
- "url",
 ]
 
 [[package]]
@@ -4244,7 +4543,7 @@ name = "talia-sign-ins"
 version = "0.0.0"
 dependencies = [
  "async-trait",
- "base64",
+ "base64 0.22.1",
  "futures-util",
  "http-body-util",
  "hyper",
@@ -4285,13 +4584,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-source-rules"
+version = "0.0.0"
+
+[[package]]
 name = "talia-speech"
 version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
  "axum",
- "base64",
+ "base64 0.22.1",
  "futures-util",
  "http-body-util",
  "hyper",
@@ -4326,11 +4629,16 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "base64 0.22.1",
+ "flate2",
  "futures-util",
+ "serde",
  "serde_json",
  "talia-app",
  "talia-contracts",
  "talia-contracts-rpc",
+ "talia-git",
+ "talia-json",
  "talia-kernel",
  "talia-model",
  "talia-prims",
@@ -4341,6 +4649,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -4358,6 +4667,32 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "url",
+]
+
+[[package]]
+name = "talia-tailscale"
+version = "0.0.0"
+dependencies = [
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
+ "regex",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-json",
+ "talia-prims",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
  "url",
 ]
 
@@ -4383,6 +4718,7 @@ dependencies = [
  "talia-contracts-rpc",
  "talia-json",
  "talia-kernel",
+ "talia-model",
  "talia-prims",
  "talia-settings",
  "tempfile",
@@ -4399,7 +4735,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
- "base64",
+ "base64 0.22.1",
  "futures-util",
  "portable-pty",
  "rustix",
@@ -4407,6 +4743,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "talia-acp-registry",
+ "talia-agent-scope",
  "talia-app",
  "talia-contracts",
  "talia-contracts-rpc",
@@ -4479,7 +4816,7 @@ name = "talia-timeline"
 version = "0.0.0"
 dependencies = [
  "anyhow",
- "base64",
+ "base64 0.22.1",
  "regex",
  "serde",
  "serde_json",
@@ -4511,6 +4848,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-tunnel"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "talia-app",
+ "talia-install",
+ "talia-json",
+ "talia-kernel",
+ "talia-opencode",
+ "talia-prims",
+ "talia-store",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "talia-turn-start"
 version = "0.0.0"
 dependencies = [
@@ -4528,6 +4889,7 @@ dependencies = [
  "talia-prims",
  "talia-provider",
  "talia-rules",
+ "talia-vcs",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
@@ -4542,7 +4904,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
- "base64",
+ "base64 0.22.1",
  "http-body-util",
  "hyper",
  "hyper-rustls",
@@ -4562,7 +4924,10 @@ dependencies = [
  "talia-kernel",
  "talia-prims",
  "talia-rules",
+ "talia-settings",
+ "talia-store",
  "tempfile",
+ "thiserror 2.0.21",
  "tokio",
  "tracing",
  "zstd",
@@ -4606,7 +4971,7 @@ version = "0.0.0"
 dependencies = [
  "async-trait",
  "axum",
- "base64",
+ "base64 0.22.1",
  "brotli",
  "flate2",
  "futures-util",
@@ -4615,6 +4980,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "regex",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",
@@ -4629,6 +4995,7 @@ dependencies = [
  "talia-prims",
  "talia-rules",
  "talia-store",
+ "talia-themes",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -4664,7 +5031,7 @@ version = "0.0.0"
 dependencies = [
  "async-trait",
  "axum",
- "base64",
+ "base64 0.22.1",
  "futures-util",
  "indexmap",
  "notify",
@@ -4675,13 +5042,18 @@ dependencies = [
  "subtle",
  "talia-app",
  "talia-auth",
+ "talia-cmd-delegation",
+ "talia-contracts",
  "talia-contracts-rpc",
  "talia-fold",
  "talia-json",
  "talia-kernel",
  "talia-model",
  "talia-prims",
+ "talia-rules",
  "talia-run-output",
+ "talia-schedules",
+ "talia-shell",
  "talia-store",
  "talia-timeline",
  "tempfile",

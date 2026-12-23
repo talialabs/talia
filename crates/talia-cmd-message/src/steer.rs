@@ -485,6 +485,7 @@ impl<'a> Steer<'a, '_> {
             linked_sender: message.linked_sender.clone(),
             idle_compaction: message.idle_compaction,
             workflow_script: None,
+            retry_of_run_id: message.retry_of_run_id.clone(),
             fresh_context: None,
             input_intent: if self.promoted {
                 InputIntent::PromotedQueuedToSteer

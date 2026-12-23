@@ -262,12 +262,16 @@ impl CreateThreads {
                     .thread_records(&thread_id, &fields, RecordFilter::default());
             records.await.map_err(failed)
         };
-        let selection = load().await?.thread.model_selection;
-        // A replayed creation that carried no prompt has no run yet.
+        let records = load().await?;
+        let selection = records.thread.model_selection;
+        // A replayed creation that carried no prompt has no run yet. Of an old one
+        // the log keeps the receipt but not the run's event; the run is there.
+        let sent = request.id("message", None, index);
         let started = created
             .events
             .iter()
-            .any(|stored| matches!(stored.event.body, EventBody::RunCreated(_)));
+            .any(|stored| matches!(stored.event.body, EventBody::RunCreated(_)))
+            || { records.runs.iter() }.any(|run| run.user_message_id.as_str() == sent);
         if let Some(mut message) = message.filter(|_| !started) {
             let current = ThreadId::new(request.agent.thread_id.as_str());
             let current = current.map_err(unavailable)?;

@@ -116,23 +116,11 @@ impl State {
             return;
         };
         let settled = thread.turn.is_none();
-        let taken = if settled {
-            thread.settled.take()
-        } else {
-            thread.turn.take()
-        };
-        let Some(mut turn) = taken else {
-            return;
-        };
-        let native = format!("{kind}:{}:{}", turn.id, turn.next_ordinal);
-        self.notice(&mut turn, &native, message, level, settled);
-        if let Some(thread) = self.thread.as_mut() {
-            if settled {
-                thread.settled = Some(turn);
-            } else {
-                thread.turn = Some(turn);
-            }
-        }
+        let origin = thread.settled.clone().filter(|_| settled);
+        self.on_turn(origin.as_ref(), |state, turn| {
+            let native = format!("{kind}:{}:{}", turn.id, turn.next_ordinal);
+            state.notice(turn, &native, message, level, settled);
+        });
     }
 
     /// `updateExtensionStatus`: the lines extensions keep on screen.
@@ -257,7 +245,12 @@ impl Shared {
         state.released = None;
     }
 
-    async fn dispatch(self: &Arc<Self>, state: &mut State, kind: &str, event: &Value) {
+    pub(super) async fn dispatch(self: &Arc<Self>, state: &mut State, kind: &str, event: &Value) {
+        let status = kind == "extension_ui_request" && text(event, "method") == Some("setStatus");
+        // A status line belongs to the session at once.
+        if !status && self.buffer(state, kind, event) {
+            return;
+        }
         match kind {
             "extension_ui_request" if text(event, "method") == Some("setStatus") => {
                 // Pi's own extension for background compaction, which is not here.
@@ -266,7 +259,7 @@ impl Shared {
                 }
             }
             "extension_ui_request" => self.ui_request(state, event),
-            "agent_start" => self.agent_start(state).await,
+            "agent_start" => self.agent_start(state, event).await,
             "message_start" => Self::message_start(state, event),
             "message_update" => self.message_update(state, event),
             "message_end" => Self::message_end(state, event),
@@ -276,14 +269,16 @@ impl Shared {
                     "tool_execution_update" => Phase::Update,
                     _ => Phase::End,
                 };
-                let Some(mut turn) = state.take_turn() else {
-                    return;
-                };
-                if phase == Phase::Start {
-                    turn.saw_activity = true;
-                }
-                state.tool_item(&mut turn, event, phase);
-                state.put_turn(turn);
+                // A call that runs goes on in the turn it began in.
+                let origin = state
+                    .origin_of(&event["toolCallId"])
+                    .filter(|_| phase != Phase::Start);
+                state.on_turn(origin.as_ref(), |state, turn| {
+                    if phase == Phase::Start {
+                        turn.saw_activity = true;
+                    }
+                    state.tool_item(turn, event, phase);
+                });
             }
             "compaction_start" => Self::compaction_start(state),
             "compaction_end" => self.compaction_end(state, event),
@@ -315,13 +310,17 @@ impl Shared {
             "t3.settle_probe" => self.settle_probe(state, event).await,
             _ => {}
         }
+        self.time_wake_holds(state);
     }
 
-    async fn agent_start(&self, state: &mut State) {
+    async fn agent_start(self: &Arc<Self>, state: &mut State, event: &Value) {
         if let Some(turn) = state.turn_mut() {
             turn.saw_activity = true;
             turn.native_aborted = false;
             turn.settle_generation += 1;
+            return;
+        }
+        if self.begin_wake(state, event).await {
             return;
         }
         state.unsolicited = true;
@@ -411,7 +410,7 @@ impl Shared {
 
     /// The arguments of a call as the model writes them: the path or command is
     /// shown as soon as it is whole.
-    fn call_delta(state: &State, turn: &mut Turn, index: u64, delta: &Value) {
+    fn call_delta(state: &mut State, turn: &mut Turn, index: u64, delta: &Value) {
         let Some((call, name, json_so_far)) = turn.stream_blocks.get_mut(&index) else {
             return;
         };
@@ -745,6 +744,12 @@ impl Shared {
         turn.native_aborted = event["aborted"] == true;
         turn.settle_when_idle = true;
         turn.settle_generation += 1;
+        let (adopted, id) = (turn.adopted_wake, turn.id.clone());
+        // The work that ended may be what Pi had started before the prompt.
+        let unread = |it: &Prompt| it.turn == id && it.kind == Kind::TurnStart;
+        if adopted && state.awaiting.iter().any(unread) {
+            return;
+        }
         if let Some(turn) = state.turn() {
             self.probe(turn, true, 1, None);
         }
@@ -859,6 +864,19 @@ impl Shared {
         }
         let disposition = text(&event["data"], "disposition");
         let kind = prompt.as_ref().map(|it| it.kind);
+        // A wake runs without the turn's input, and an extension can answer a
+        // prompt itself.
+        if succeeded
+            && ours
+            && disposition != Some("handled")
+            && let Some(turn) = state.turn_mut()
+        {
+            turn.has_model_prompt = true;
+            let steer = prompt.as_ref().and_then(|it| it.steer.as_ref());
+            if let Some(steer) = turn.steers.iter().find(|it| Some(&it.message_id) == steer) {
+                turn.last_steer = Some(steer.clone());
+            }
+        }
         if succeeded
             && ours
             && disposition == Some("handled")
@@ -873,6 +891,12 @@ impl Shared {
                 (turn.settle_when_idle || (turn.may_be_command_only && !turn.saw_activity))
                     && !state.awaiting.iter().any(|it| it.turn == turn.id)
             });
+        // A prompt that took over Pi's own work is over with it, or at once.
+        let taken_over = ours
+            && kind == Some(Kind::TurnStart)
+            && state.turn().is_some_and(|turn| {
+                turn.adopted_wake && (turn.settle_when_idle || turn.may_be_command_only)
+            });
         if succeeded {
             let steer = prompt.and_then(|it| it.steer);
             if let Some(message) = steer
@@ -886,8 +910,10 @@ impl Shared {
                     state.steer(turn, message, SteerStatus::Pending, false);
                 }
             }
-            if consumed && let Some(turn) = state.turn() {
-                self.probe(turn, turn.settle_when_idle, 1, None);
+            if (consumed || taken_over)
+                && let Some(turn) = state.turn()
+            {
+                self.probe(turn, turn.adopted_wake || turn.settle_when_idle, 1, None);
             }
             return;
         }
@@ -906,7 +932,17 @@ impl Shared {
             (command == "prompt" && kind == Some(Kind::TurnStart) && ours) || command == "parse";
         if ends && let Some(turn) = state.turn_mut() {
             let said = said.unwrap_or("Pi rejected the prompt.");
-            turn.failure = Some(error_text(said, FailureClass::ProviderError, None));
+            let failure = error_text(said, FailureClass::ProviderError, None);
+            // Pi's own work goes on in the turn, which fails when that is over.
+            if turn.adopted_wake && command == "prompt" {
+                turn.rejected = Some(failure);
+                turn.settle_when_idle = true;
+                if let Some(turn) = state.turn() {
+                    self.probe(turn, true, 1, None);
+                }
+                return;
+            }
+            turn.failure = Some(failure);
             self.finalize(state, true).await;
         }
     }
@@ -956,7 +992,7 @@ impl Shared {
     }
 
     /// Pi is gone.
-    async fn failed(&self, generation: u64, error: RpcError) {
+    async fn failed(self: &Arc<Self>, generation: u64, error: RpcError) {
         // A start or a switch of session that fails may replace this Pi.
         drop(self.lifecycle.lock().await);
         let mut activating = self.activating.subscribe();
@@ -967,11 +1003,17 @@ impl Shared {
         }
         // Pi ending with nothing in flight is an idle exit, not a failure.
         let idle = state.turn().is_none()
+            && state.wake.is_none()
+            && state.open_tools.is_empty()
+            && state.subagents.idle()
             && state.prompts.is_empty()
             && !state.compacting
             && state.awaiting.is_empty();
         state.closed = true;
         state.barrier = None;
+        state.open_tools.clear();
+        state.subagents = Default::default();
+        self.drop_wake(&mut state);
         let interrupted = state.turn().is_some_and(|turn| turn.interrupted);
         if let Some(turn) = state.turn_mut() {
             turn.failure = (!interrupted).then(|| {

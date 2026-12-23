@@ -1,10 +1,16 @@
 //! The list of threads: upstream's `state/shellReducer.ts`, and the rows of the sidebar.
 
+mod asking;
+
+pub use self::asking::Asking;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use crate::alerts::Facts;
+use crate::forks::lineage::Kin;
 use crate::time::{Millis, optional};
 use crate::wire::{Location, ModelSelection, Project, ShellItem, ShellSnapshot, Thread};
 
@@ -16,6 +22,8 @@ pub struct ShellView {
     pub threads: Vec<Arc<ThreadRow>>,
     /// The whole list has arrived.
     pub loaded: bool,
+    /// How far into the server's events this is.
+    pub sequence: Option<i64>,
 }
 
 impl ShellView {
@@ -96,6 +104,8 @@ pub struct ThreadRow {
     /// `claudeAgent`, `codex`, … or the name of another account.
     pub provider: String,
     pub access: Access,
+    /// The thread is in plan mode.
+    pub plan_mode: bool,
     /// What the next turn would run with.
     pub selection: ModelSelection,
     pub branch: Option<String>,
@@ -104,10 +114,21 @@ pub struct ThreadRow {
     /// It works in a worktree of its own, not in the project's folder.
     pub worktree: bool,
     pub project_id: String,
+    /// What it is to other threads.
+    pub kin: Kin,
+    /// The lists show it: not a subagent, a side chat or a workflow's step.
+    pub listed: bool,
+    /// The thread that started it, for a subagent run by its provider's own program. Such a one
+    /// takes no messages (`isProviderNativeSubagentThread`).
+    pub runs_under: Option<String>,
+    /// A subagent or a side chat of it waits for the user.
+    pub asking: Option<Asking>,
     /// The project's folder.
     pub root: String,
     /// The project's actions.
     pub actions: Arc<Vec<ProjectAction>>,
+    /// The issues it is linked to.
+    pub issues: Arc<Vec<crate::issues::Link>>,
     pub state: ThreadState,
     /// Why its last run failed (`lastError`).
     pub error: Option<String>,
@@ -117,6 +138,20 @@ pub struct ThreadRow {
     /// When the running turn began.
     pub since: Option<Millis>,
     pub marks: Watermarks,
+    /// What decides whether it is worth telling (`alerts.rs`).
+    pub facts: Facts,
+    /// The pull request its card names.
+    pub pull: Option<crate::commits::pulls::PullRef>,
+    /// Listed first, apart from how it is doing.
+    pub pinned: bool,
+    /// The user has it settled (`settledOverride`), so that it offers "Un-settle".
+    pub settled: bool,
+    /// No turn is being started or run (`threadRuntimeCanArchive`).
+    pub can_archive: bool,
+    /// Its newest run ended with something to see (`canMarkLatestRunUnread`).
+    pub can_mark_unread: bool,
+    /// Its place among the pinned ones; those without one come after, newest first.
+    pin_key: Option<String>,
     /// What its section is sorted by, newest first.
     order: Millis,
 }
@@ -132,6 +167,7 @@ impl ThreadRow {
             model: "Opus 5.5".to_owned(),
             provider: "claudeAgent".to_owned(),
             access: Access::Full,
+            plan_mode: false,
             selection: ModelSelection {
                 instance_id: "claudeAgent".to_owned(),
                 model: "claude-opus-5-5".to_owned(),
@@ -141,21 +177,46 @@ impl ThreadRow {
             cwd: String::new(),
             worktree: false,
             project_id: "p".to_owned(),
+            kin: Kin::default(),
+            listed: true,
+            runs_under: None,
+            asking: None,
             root: String::new(),
             actions: Arc::default(),
+            issues: Arc::default(),
             state,
             error: None,
-            section: Section::of(state, false),
+            section: Section::of(state, false, false),
             at,
             since: (state == ThreadState::Working).then_some(at),
             marks: Watermarks::default(),
+            facts: Facts::default(),
+            pull: None,
+            pinned: false,
+            settled: false,
+            can_archive: !matches!(state, ThreadState::Working | ThreadState::Starting),
+            can_mark_unread: matches!(state, ThreadState::Completed | ThreadState::Failed),
+            pin_key: None,
             order: at,
+        }
+    }
+
+    /// What the lists say of it: a subagent that asks counts as the thread asking
+    /// (`resolveThreadStatusPill`).
+    #[must_use]
+    pub fn shown_state(&self) -> ThreadState {
+        let asked = self.asking.as_ref().map(|asking| asking.approval);
+        match (self.state, asked) {
+            (ThreadState::NeedsApproval, _) | (_, Some(true)) => ThreadState::NeedsApproval,
+            (ThreadState::NeedsInput, _) | (_, Some(false)) => ThreadState::NeedsInput,
+            (state, None) => state,
         }
     }
 
     #[must_use]
     pub fn settled(mut self) -> Self {
         self.section = Section::Settled;
+        self.settled = true;
         self
     }
 }
@@ -175,12 +236,15 @@ pub enum Section {
     /// A run goes on and needs nothing from the user.
     Working,
     Settled,
+    /// In no list: it is shown inside another thread's view. Not while it waits for the user.
+    Unlisted,
 }
 
 impl Section {
-    fn of(state: ThreadState, settled: bool) -> Self {
+    fn of(state: ThreadState, settled: bool, pinned: bool) -> Self {
         match state {
             _ if settled => Self::Settled,
+            _ if pinned => Self::Active,
             ThreadState::Working | ThreadState::Starting => Self::Working,
             _ => Self::Active,
         }
@@ -248,7 +312,15 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
     let state = state(thread);
     let settled = thread.settled_override.as_deref() == Some("settled")
         || (thread.settled_at.is_some() && thread.settled_override.is_none());
-    let section = Section::of(state, settled);
+    let pinned = thread.pinned_at.is_some() && !settled;
+    // A workflow's step has no thread above that would say it asks, so it has a row while it does.
+    let waits = matches!(state, ThreadState::NeedsApproval | ThreadState::NeedsInput);
+    let step = thread.lineage.workflow_step == Some(true);
+    let section = if thread.lineage.is_listed() || (waits && step) {
+        Section::of(state, settled, pinned)
+    } else {
+        Section::Unlisted
+    };
     let created = crate::time::millis(&thread.created_at);
     let requested = optional(thread.latest_run_requested_at.as_ref());
     let started = optional(thread.latest_run_started_at.as_ref());
@@ -263,6 +335,7 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         .unwrap_or_default();
     // `sortInboxThreadsByReturn`, `sortWorkingThreadsBySend` and `sortSettledThreads`.
     let order = match section {
+        _ if pinned => created.unwrap_or_default(),
         Section::Active => [
             created,
             optional(thread.unsettled_at.as_ref()),
@@ -277,8 +350,15 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             .max(optional(thread.latest_user_authored_message_at.as_ref()).or(requested))
             .unwrap_or_default(),
         Section::Settled => optional(thread.settled_at.as_ref()).unwrap_or(at),
+        Section::Unlisted => at,
     };
+    let pull = crate::commits::pulls::of_thread(
+        &thread.pull_requests,
+        thread.linked_pull_request.as_ref(),
+        thread.branch_pull_request.as_ref(),
+    );
     ThreadRow {
+        pull,
         id: thread.id.clone(),
         title: thread.title.clone(),
         project: project.map_or_else(String::new, |project| project.title.clone()),
@@ -290,13 +370,21 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             "auto-accept-edits" => Access::Edits,
             _ => Access::Supervised,
         },
+        plan_mode: thread.interaction_mode == "plan",
         selection: thread.model_selection.clone(),
         branch: thread.branch.clone(),
         cwd: thread.worktree_path.clone().unwrap_or_else(|| {
             project.map_or_else(String::new, |project| project.workspace_root.clone())
         }),
         worktree: thread.worktree_path.is_some(),
+        listed: thread.lineage.is_listed(),
+        runs_under: (thread.lineage.relationship_to_parent.as_deref() == Some("subagent")
+            && thread.creation_source.as_deref() == Some("provider"))
+        .then(|| thread.lineage.parent_thread_id.clone())
+        .flatten(),
+        asking: None,
         project_id: thread.project_id.clone(),
+        kin: Kin::of(thread),
         root: project.map_or_else(String::new, |project| project.workspace_root.clone()),
         actions: project.map_or_else(Arc::default, |project| {
             Arc::new(
@@ -305,6 +393,7 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
                     .collect(),
             )
         }),
+        issues: Arc::new(thread.issues.clone()),
         state,
         error: thread.last_error.clone().filter(|error| !error.is_empty()),
         section,
@@ -317,6 +406,20 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             visited: thread.last_visited_at.clone(),
             completed: thread.latest_run_completed_at.clone(),
         },
+        facts: Facts::of(thread),
+        pinned,
+        settled: thread.settled_override.as_deref() == Some("settled"),
+        can_archive: match thread.status.as_str() {
+            "queued" => thread.active_run_id.is_none(),
+            status => !matches!(status, "preparing" | "starting" | "running"),
+        },
+        can_mark_unread: thread.latest_run_completed_at.is_some()
+            && !matches!(
+                thread.status.as_str(),
+                "preparing" | "starting" | "running" | "waiting" | "queued"
+            )
+            && !matches!(thread.status.as_str(), "interrupted" | "cancelled"),
+        pin_key: thread.pin_order_key.clone().filter(|_| pinned),
         order,
     }
 }
@@ -342,6 +445,8 @@ fn model_name(model: &str) -> String {
 #[derive(Default)]
 pub struct ShellFold {
     sequence: Option<i64>,
+    /// The sequence before the first item that could not be read, since the last snapshot.
+    unread: Option<i64>,
     projects: Vec<Arc<Project>>,
     threads: HashMap<String, Thread>,
     rows: HashMap<String, Arc<ThreadRow>>,
@@ -411,6 +516,21 @@ impl ShellFold {
         }
     }
 
+    /// An item of the stream could not be read: what comes after it may be incomplete. True for
+    /// the first one since the last snapshot, on which the list is asked for anew.
+    pub fn unread(&mut self) -> bool {
+        let first = self.unread.is_none();
+        self.unread.get_or_insert(self.sequence.unwrap_or(0));
+        first
+    }
+
+    /// Where a new subscription goes on from. A list with a hole in it is asked for whole, so
+    /// that a snapshot mends it.
+    #[must_use]
+    pub fn resume_after(&self) -> Option<i64> {
+        self.sequence.filter(|_| self.unread.is_none())
+    }
+
     fn is_new(&mut self, sequence: i64) -> bool {
         let new = self.sequence.is_none_or(|known| sequence > known);
         if new {
@@ -421,6 +541,7 @@ impl ShellFold {
 
     fn restore(&mut self, snapshot: ShellSnapshot) {
         self.sequence = Some(snapshot.snapshot_sequence);
+        self.unread = None;
         self.projects = snapshot.projects.into_iter().map(Arc::new).collect();
         self.threads = snapshot
             .threads
@@ -464,13 +585,33 @@ impl ShellFold {
 
     #[must_use]
     pub fn view(&self) -> ShellView {
-        let mut threads: Vec<Arc<ThreadRow>> = self.rows.values().cloned().collect();
-        threads
-            .sort_unstable_by(|a, b| (a.section, b.order, &a.id).cmp(&(b.section, a.order, &b.id)));
+        let asking = asking::rolled_up(&self.threads);
+        let marked = |row: &Arc<ThreadRow>| {
+            let Some(one) = asking.get(&row.id) else {
+                return Arc::clone(row);
+            };
+            let mut row = ThreadRow::clone(row);
+            row.asking = Some(one.clone());
+            // What waits for the user is not among those that only work.
+            if row.section == Section::Working {
+                row.section = Section::Active;
+            }
+            Arc::new(row)
+        };
+        let mut threads: Vec<Arc<ThreadRow>> = self.rows.values().map(marked).collect();
+        threads.sort_unstable_by(|a, b| {
+            let place = |row: &ThreadRow| {
+                let pin = row.pin_key.clone();
+                (row.section, !row.pinned, pin.is_none(), pin)
+            };
+            (place(a), b.order, &a.id).cmp(&(place(b), a.order, &b.id))
+        });
         ShellView {
             projects: self.projects.clone(),
             threads,
             loaded: self.sequence.is_some(),
+            // As far as everything is known: the server then refuses to delete what was not.
+            sequence: self.unread.or(self.sequence),
         }
     }
 }
@@ -506,6 +647,96 @@ mod tests {
             "latestUserMessageAt": format!("2026-12-21T10:{minute:02}:00.000Z"),
             "latestRunRequestedAt": format!("2026-12-21T10:{minute:02}:00.000Z"),
         })
+    }
+
+    #[test]
+    fn side_chats_and_subagents_are_in_no_list() {
+        let child = |id: &str, lineage: serde_json::Value| {
+            let mut child = thread(id, 1, "running");
+            child["lineage"] = lineage;
+            child
+        };
+        let mut fold = ShellFold::default();
+        assert!(fold.apply(item(json!({"kind": "snapshot", "snapshot": {
+            "schemaVersion": 1, "snapshotSequence": 1, "archivedThreads": [],
+            "projects": [{"id": "p", "title": "A project"}],
+            "threads": [
+                child("agent", json!({"parentThreadId": "a", "relationshipToParent": "subagent"})),
+                child("aside", json!({"parentThreadId": "a", "relationshipToParent": "fork",
+                    "sideChat": true})),
+                child("step", json!({"workflowStep": true})),
+                child("fork", json!({"parentThreadId": "a", "relationshipToParent": "fork"})),
+                thread("a", 2, "idle"),
+            ],
+        }}))));
+        let view = fold.view();
+        let sections: Vec<(&str, Section)> = { view.threads.iter() }
+            .map(|row| (row.id.as_str(), row.section))
+            .collect();
+        let of = |id: &str| sections.iter().find(|(one, _)| *one == id).unwrap().1;
+        for id in ["agent", "aside", "step"] {
+            assert_eq!(of(id), Section::Unlisted, "{id}");
+        }
+        assert_eq!(of("fork"), Section::Working);
+        assert_eq!(of("a"), Section::Active);
+    }
+
+    #[test]
+    fn a_side_chat_that_waits_marks_the_thread_above_instead_of_having_a_row() {
+        let aside = |waits: Option<&str>| {
+            let mut aside = thread("aside", 1, "running");
+            aside["lineage"] = json!({"parentThreadId": "a", "sideChat": true});
+            if let Some(kind) = waits {
+                aside["pendingRuntimeRequest"] = json!({"kind": kind});
+            }
+            serde_json::from_value::<Thread>(aside).expect("a thread")
+        };
+        let mut fold = ShellFold::default();
+        fold.keep(serde_json::from_value(thread("a", 2, "idle")).expect("a thread"));
+        for (waits, shown) in [
+            (None, ThreadState::Idle),
+            (Some("command"), ThreadState::NeedsApproval),
+            (Some("user_input"), ThreadState::NeedsInput),
+            (None, ThreadState::Idle),
+        ] {
+            fold.keep(aside(waits));
+            let view = fold.view();
+            let row = |id| view.thread(id).expect("a row");
+            assert_eq!(row("aside").section, Section::Unlisted, "{waits:?}");
+            assert_eq!(row("a").shown_state(), shown, "{waits:?}");
+            // Its own thread is not at work, so nothing there is offered to be stopped.
+            assert_eq!(row("a").state, ThreadState::Idle);
+        }
+    }
+
+    #[test]
+    fn what_could_not_be_read_is_not_counted_as_seen() {
+        let snapshot = |sequence| {
+            item(json!({"kind": "snapshot", "snapshot": {
+                "schemaVersion": 1, "snapshotSequence": sequence, "archivedThreads": [],
+                "projects": [], "threads": [],
+            }}))
+        };
+        let update = |sequence| {
+            item(
+                json!({"kind": "thread.updated", "sequence": sequence, "location": "active",
+                "thread": thread("one", 1, "idle")}),
+            )
+        };
+        let mut fold = ShellFold::default();
+        fold.apply(snapshot(10));
+        assert_eq!(fold.resume_after(), Some(10));
+        // Asked for anew once, and from the start.
+        assert!(fold.unread());
+        assert_eq!(fold.resume_after(), None);
+        assert!(fold.apply(update(12)));
+        assert!(!fold.unread());
+        // The list goes on from 12, and vouches only for what came before the gap.
+        assert_eq!(fold.sequence(), Some(12));
+        assert_eq!(fold.view().sequence, Some(10));
+        fold.apply(snapshot(20));
+        assert_eq!(fold.view().sequence, Some(20));
+        assert_eq!(fold.resume_after(), Some(20));
     }
 
     #[test]
@@ -550,5 +781,31 @@ mod tests {
         assert!(fold.apply(item(removed)));
         assert_eq!(ids(&fold.view()), ["one"]);
         assert!(!fold.apply(item(json!({"kind": "from the future"}))));
+    }
+
+    #[test]
+    fn pinned_threads_come_first_in_their_own_order() {
+        let thread = |id: &str, created: &str, pinned: bool, key: Option<&str>| {
+            let mut thread = json!({"id": id, "projectId": "p", "title": id, "status": "idle",
+                "createdAt": created, "updatedAt": created});
+            if pinned {
+                thread["pinnedAt"] = created.into();
+                thread["pinOrderKey"] = json!(key);
+            }
+            serde_json::from_value::<Thread>(thread).expect("a thread")
+        };
+        let mut fold = ShellFold::default();
+        for one in [
+            thread("new", "2026-12-20T10:00:00.000Z", false, None),
+            thread("loose-old", "2026-12-01T10:00:00.000Z", true, None),
+            thread("second", "2026-12-02T10:00:00.000Z", true, Some("b")),
+            thread("loose-new", "2026-12-03T10:00:00.000Z", true, None),
+            thread("first", "2026-12-01T09:00:00.000Z", true, Some("a")),
+        ] {
+            fold.keep(one);
+        }
+        let view = fold.view();
+        let order: Vec<&str> = view.threads.iter().map(|row| row.id.as_str()).collect();
+        assert_eq!(order, ["first", "second", "loose-new", "loose-old", "new"]);
     }
 }

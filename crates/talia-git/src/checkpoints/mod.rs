@@ -7,15 +7,17 @@
 
 mod authored;
 mod capture;
+mod prepared;
 mod restore;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ffi::OsString;
 use std::future::Future;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
@@ -27,6 +29,8 @@ use crate::error::{Error, Result};
 use crate::patch_path;
 use crate::process::Env;
 use crate::vcs::{CHECKPOINT_CAPTURE_OPERATION, Done, Invoke, git_config_entries};
+
+pub(crate) use prepared::PreparedIndex;
 
 pub const CHECKPOINT_REFS_PREFIX: &str = "refs/t3/orchestration-v2/checkpoints";
 pub const CHECKPOINT_DIFF_MAX_OUTPUT_BYTES: usize = 10_000_000;
@@ -105,6 +109,36 @@ pub fn checkpoint_ref(scope_id: &str, ordinal: u64) -> String {
     format!("{CHECKPOINT_REFS_PREFIX}/{key}/ordinal/{ordinal}")
 }
 
+/// How a folder was before a rewind, while one is under way. `name` is any
+/// checkpoint of the scope. When a rewind left one, the next adds `-2` and so on.
+/// The names of everything that a rewind keeps begin with this.
+pub fn pre_rewind_ref(name: &str) -> String {
+    let scope = name
+        .rsplit_once("ordinal/")
+        .map_or(name, |(scope, _)| scope);
+    format!("{scope}pre-rewind")
+}
+
+/// There once the files are back that the rewind `request` asked for, until it is
+/// recorded.
+pub fn rewound_ref(name: &str, request: &str) -> String {
+    let request: String = Sha256::digest(request.as_bytes())
+        .iter()
+        .take(8)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("{}-done-{request}", pre_rewind_ref(name))
+}
+
+/// Whether `name` is a [`rewound_ref`] of the scope of the checkpoint `of`.
+pub fn is_rewound_ref(of: &str, name: &str) -> bool {
+    let request = name.strip_prefix(&pre_rewind_ref(of));
+    let is_hex = |byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte);
+    request
+        .and_then(|rest| rest.strip_prefix("-done-"))
+        .is_some_and(|request| request.len() == 16 && request.bytes().all(is_hex))
+}
+
 /// Where a turn started, when that differs from the previous completion.
 pub fn turn_start_ref(checkpoint_ref: &str) -> String {
     format!("{checkpoint_ref}-start")
@@ -141,8 +175,54 @@ pub struct CheckpointRange {
 pub struct Restore {
     pub cwd: PathBuf,
     pub checkpoint_ref: String,
+    pub submodules: Submodules,
     pub fallback_to_head: bool,
     pub exclude_paths: Vec<String>,
+}
+
+/// The submodules that a restore changes too, if they have the checkpoint.
+#[derive(Clone, Debug, Default)]
+pub enum Submodules {
+    /// Those that git lists afterwards.
+    #[default]
+    Listed,
+    /// The same, for who saved the files of these before
+    /// ([`GitDriver::save_files`]). Another is not touched and counts as failed:
+    /// what is in it would be lost. What git ignored when they were saved is not
+    /// in the snapshot, so it stays, also where the checkpoint does not ignore
+    /// it: see [`RestoredFiles::exposed`].
+    Saved(Vec<SavedFolder>),
+    /// These, whatever git lists: for the way back.
+    These(Vec<PathBuf>),
+}
+
+/// A folder or submodule whose files were saved before a restore.
+#[derive(Clone, Debug)]
+pub struct SavedFolder {
+    pub cwd: PathBuf,
+    /// What git ignores in it, as `ls-files` names it: a folder ends with `/`.
+    ignored: HashSet<Vec<u8>>,
+}
+
+impl SavedFolder {
+    fn ignores(&self, path: &[u8]) -> bool {
+        let folders = path.iter().enumerate().filter(|(_, byte)| **byte == b'/');
+        self.ignored.contains(path) || self.ignored.contains(b"./".as_slice()) || { folders }
+            .any(|(at, _)| self.ignored.contains(&path[..=at]))
+    }
+}
+
+/// What a restore came to.
+#[derive(Debug, Default)]
+pub struct RestoredFiles {
+    /// The submodules that were restored too: those that have the checkpoint.
+    pub submodules: Vec<PathBuf>,
+    /// Why submodules failed: they can be partly restored.
+    pub failed: Vec<Error>,
+    /// Files that git ignored before and does not ignore now, for example since
+    /// a `.gitignore` of the turn is gone. No snapshot has them. They go with
+    /// [`GitDriver::remove_exposed`], once nothing can bring the old state back.
+    pub exposed: Vec<PathBuf>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -449,16 +529,35 @@ fn lfs_objects(root: &Path) -> io::Result<Vec<PathBuf>> {
 
 type CaptureFuture<'a> = Pin<Box<dyn Future<Output = Result<Option<CheckpointRange>>> + Send + 'a>>;
 type Unit<'a> = Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>;
-type Restored<'a> = Pin<Box<dyn Future<Output = Result<bool>> + Send + 'a>>;
+type Saved<'a> = Pin<Box<dyn Future<Output = Result<Vec<SavedFolder>>> + Send + 'a>>;
+type Restored<'a> = Pin<Box<dyn Future<Output = Result<Option<RestoredFiles>>> + Send + 'a>>;
 
 /// What a capture's commands share.
 struct Staging<'a> {
     cwd: &'a Path,
+    /// What `config` said of what decides the blobs of unchanged files.
+    config: &'a str,
     /// Environment of every command on the scratch index.
     env: Env,
     index: PathBuf,
     sparse: bool,
     workspace_ignored: bool,
+    /// Fail when git cannot read a file, instead of leaving it out.
+    whole: bool,
+}
+
+/// For a snapshot from which a restore is taken back: everything that the restore
+/// can change has to be in it.
+struct BeforeRestore {
+    target: Option<String>,
+}
+
+/// What [`GitDriver::capture_alone`] found on its way.
+struct Alone {
+    range: Option<CheckpointRange>,
+    top_level: Option<PathBuf>,
+    /// Only for [`BeforeRestore`].
+    ignored: HashSet<Vec<u8>>,
 }
 
 struct Previous {
@@ -760,6 +859,38 @@ impl GitDriver {
         Ok(())
     }
 
+    /// The refs below `refs/` whose names start with `prefix`.
+    pub async fn list_checkpoint_refs(&self, cwd: &Path, prefix: &str) -> Result<Vec<String>> {
+        let pattern = format!("{prefix}*");
+        let command = args([&["for-each-ref", "--format=%(refname)", &pattern]]);
+        let done = self.git(RESTORE, cwd, command).await?;
+        Ok(done.stdout.lines().map(str::to_owned).collect())
+    }
+
+    /// Names the commit of the checkpoint `from` `to` too.
+    pub async fn mark_checkpoint(&self, cwd: &Path, from: &str, to: &str) -> Result<()> {
+        let update = args([DURABLE_WRITE, &["update-ref", to, from]]);
+        self.git(RESTORE, cwd, update).await?;
+        Ok(())
+    }
+
+    /// Names the commit of the checkpoint `from` `to` too, in the submodules that
+    /// have it as well. One that is there stays.
+    pub async fn keep_checkpoint(&self, cwd: &Path, from: &str, to: &str) -> Result<()> {
+        let mut folders = vec![cwd.to_owned()];
+        let submodules = self.list_submodules(cwd).await;
+        folders.extend(submodules.or_else(ignore_unless_cancelled)?);
+        for folder in folders {
+            let commit = self.resolve_checkpoint_commit(&folder, from).await?;
+            let there = self.has_checkpoint_ref(&folder, to).await?;
+            if let (Some(commit), false) = (commit, there) {
+                let update = args([DURABLE_WRITE, &["update-ref", to, &commit, ""]]);
+                self.git(RESTORE, &folder, update).await?;
+            }
+        }
+        Ok(())
+    }
+
     pub async fn has_checkpoint_ref(&self, cwd: &Path, checkpoint_ref: &str) -> Result<bool> {
         Ok(self
             .resolve_checkpoint_commit(cwd, checkpoint_ref)
@@ -786,6 +917,23 @@ impl GitDriver {
                 None => Err(error),
             },
         }
+    }
+
+    /// Names `commit`, a checkpoint that `checkpoint_ref` turned out to equal,
+    /// `checkpoint_ref` too: it keeps the time at which the folder was like
+    /// that. Not with submodules, which hold refs of the same name.
+    pub async fn reuse_checkpoint(
+        &self,
+        cwd: &Path,
+        checkpoint_ref: &str,
+        commit: &str,
+    ) -> Result<()> {
+        if !self.list_submodules(cwd).await?.is_empty() {
+            return Ok(());
+        }
+        let update = args([DURABLE_WRITE, &["update-ref", checkpoint_ref, commit]]);
+        self.git(CAPTURE, cwd, update).await?;
+        Ok(())
     }
 
     /// Deletes checkpoint refs here and in submodules.

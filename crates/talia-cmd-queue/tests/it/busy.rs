@@ -1,4 +1,4 @@
-//! Agent processes that still have background work.
+//! Agent processes, some of which still have background work.
 
 use std::sync::Arc;
 
@@ -14,19 +14,22 @@ use crate::stored::parse;
 pub struct Busy(Vec<Arc<FakeSession>>);
 
 impl Busy {
-    /// The sessions of the answer's threads whose agents have some.
+    /// What became of the loads before a turn.
+    pub fn restart_loads(&self) -> Vec<String> {
+        self.0.iter().flat_map(|it| it.restart_loads()).collect()
+    }
+
+    /// The sessions of the answer's threads.
     pub fn before(answer: &Value) -> Self {
         let threads = answer["before"]["threads"].as_object().unwrap().values();
         let mut sessions = Vec::new();
         for thread in threads {
             for session in thread["providerSessions"].as_array().unwrap() {
                 let agent = session["providerInstanceId"].as_str().unwrap();
-                if answer["providers"][agent]["backgroundWork"] != true {
-                    continue;
-                }
+                let busy = answer["providers"][agent]["backgroundWork"] == true;
                 let provider_thread = parse(&thread["providerThreads"][0]);
                 let (session, _, _) = FakeSession::new(parse(session), provider_thread);
-                sessions.push(Arc::new(session.with_background_work(true)));
+                sessions.push(Arc::new(session.with_background_work(busy)));
             }
         }
         Self(sessions)

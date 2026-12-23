@@ -2,9 +2,10 @@
 //! which upstream leaves at its 300 seconds, so that a client that stops
 //! half-way does not hold its connection for good.
 //!
-//! Upstream exempts one kind of request, an upload over 50 MB on a direct
-//! connection (`allowLongUpload`, `httpResponseErrorGuard.ts`). talia takes no
-//! upload that large, so nothing is exempt.
+//! One kind of request is exempt, as upstream's: an upload over 50 MB that was
+//! taken on a direct connection (`allowLongUpload`,
+//! `httpResponseErrorGuard.ts`). Whoever takes it lifts the request's
+//! [`BodyDeadline`]; its own limit is then on how long nothing arrives.
 
 use std::pin::Pin;
 use std::sync::Arc;
@@ -17,6 +18,7 @@ use axum::extract::Request;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use hyper::body::{Frame, SizeHint};
+use talia_app::BodyDeadline;
 use talia_prims::Clock;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
@@ -26,6 +28,7 @@ struct Timed {
     body: Body,
     /// The clock's sleep; `None` once it has run out.
     deadline: Option<Pin<Box<dyn Future<Output = ()> + Send>>>,
+    switch: BodyDeadline,
     late: Arc<AtomicBool>,
 }
 
@@ -38,7 +41,7 @@ impl HttpBody for Timed {
         cx: &mut Context<'_>,
     ) -> Poll<Option<Result<Frame<Bytes>, axum::Error>>> {
         let this = self.get_mut();
-        if !this.body.is_end_stream() {
+        if !this.body.is_end_stream() && !this.switch.lifted() {
             let Some(deadline) = this.deadline.as_mut() else {
                 return Poll::Ready(None);
             };
@@ -73,10 +76,14 @@ where
         return answer(request).await;
     }
     let late = Arc::new(AtomicBool::new(false));
+    let switch = BodyDeadline::default();
+    let mut request = request;
+    request.extensions_mut().insert(switch.clone());
     let request = request.map(|body| {
         Body::new(Timed {
             body,
             deadline: Some(clock.sleep(REQUEST_TIMEOUT)),
+            switch,
             late: Arc::clone(&late),
         })
     });

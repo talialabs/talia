@@ -95,6 +95,7 @@ fn a_shell_gets_the_servers_environment_without_what_is_the_servers_alone() {
         ("PORT", "3773"),
         ("t3code_home", "/x"),
         ("VITE_DEV", "1"),
+        ("TALIA_AGENT_SCOPES", "1"),
         ("TMUX", "1"),
         ("TERM_PROGRAM", "Apple_Terminal"),
         ("SECRET", "s"),
@@ -116,6 +117,7 @@ fn a_shell_gets_the_servers_environment_without_what_is_the_servers_alone() {
         home: Path::new("/home/someone"),
         thread_id: "thread-1",
         server_version: "1.2.3",
+        browser: None,
     });
     let got: Vec<(&str, &str)> = env
         .iter()
@@ -148,6 +150,40 @@ fn a_client_that_sets_no_colors_gets_none() {
         home: Path::new("/"),
         thread_id: "t",
         server_version: "0",
+        browser: None,
     });
     assert_eq!(env.get(std::ffi::OsStr::new("COLORTERM")), Some(&"".into()));
+}
+
+#[test]
+fn terminals_open_links_in_the_app_unless_someone_chose_a_browser() {
+    let browser = Path::new("/data/userdata/bin/talia-browser");
+    let none = BTreeSet::new();
+    let removed = BTreeSet::from(["BROWSER".to_owned()]);
+    let chosen = BTreeMap::from([("BROWSER".to_owned(), String::new())]);
+    let mine = Environment::from([("BROWSER".into(), "firefox".into())]);
+    let cases = [
+        (
+            &Environment::new(),
+            &BTreeMap::new(),
+            &none,
+            Some(browser.as_os_str()),
+        ),
+        (&mine, &BTreeMap::new(), &none, Some("firefox".as_ref())),
+        (&Environment::new(), &chosen, &none, Some("".as_ref())),
+        (&mine, &BTreeMap::new(), &removed, None),
+    ];
+    for (base, runtime, unset, expected) in cases {
+        let env = environment(EnvironmentInput {
+            base,
+            runtime,
+            unset,
+            home: Path::new("/"),
+            thread_id: "t",
+            server_version: "0",
+            browser: Some(browser),
+        });
+        let got = env.get(std::ffi::OsStr::new("BROWSER"));
+        assert_eq!(got.map(std::ffi::OsString::as_os_str), expected);
+    }
 }

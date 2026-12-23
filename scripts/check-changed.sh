@@ -16,8 +16,8 @@
 # to the root Cargo.toml, rust-toolchain.toml, clippy.toml, deny.toml or
 # .config/ checks the whole workspace. Cargo.lock alone does not: a crate that
 # gained a dependency changed its own Cargo.toml and is checked for that. A
-# change only to docs/ checks nothing. A change to an interface or a feature also
-# runs the server's test that every interface has an answer.
+# change only to docs/ checks nothing. A change to any crate's source also runs
+# the tests that only read source (talia-source-rules), before the others.
 set -euo pipefail
 
 root=$(git rev-parse --show-toplevel)
@@ -108,7 +108,20 @@ if [ "$only" != tests ]; then
   "$root/scripts/heavy" cargo clippy "${scope[@]}" --all-targets -- -D warnings
 fi
 [ "$only" != lint ] || exit 0
-"$root/scripts/heavy" cargo nextest run "${scope[@]}" --no-tests=pass "$@"
-if grep -qE '^crates/(talia-kernel/src|[^/]+/src/(feature|lib)\.rs)' <<<"$changed"; then
-  "$root/scripts/heavy" cargo nextest run -p talia-server -E 'test(defaults)'
+if grep -qE '^crates/[^/]+/src/.*\.rs$' <<<"$changed"; then
+  "$root/scripts/heavy" cargo test -q -p talia-source-rules --test it
 fi
+# These crates compare whole answers with upstream's, so what another crate puts into them shows only in their tests.
+if [ "$packages" != "WORKSPACE" ]; then
+  while read -r crate readers; do
+    grep -q "^crates/$crate/src/" <<<"$changed" || continue
+    for reader in $readers; do [[ " $packages " == *" $reader "* ]] || { scope+=(-p "$reader"); packages="$packages $reader"; }; done
+  done <<'READERS'
+talia-git talia-vcs talia-checkpoints
+talia-pull-requests talia-mcp
+talia-issues talia-mcp
+talia-git-actions talia-mcp
+talia-fold talia-timeline talia-reads
+READERS
+fi
+"$root/scripts/heavy" cargo nextest run "${scope[@]}" --no-tests=pass "$@"

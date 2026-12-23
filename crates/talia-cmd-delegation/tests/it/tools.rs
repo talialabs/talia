@@ -71,13 +71,35 @@ fn same_result(answer: &Value, mine: Result<Value, AgentToolFailure>, without: &
 }
 
 async fn call_matches(name: &str) {
-    let answer = answer(name);
+    call_gives(answer(name)).await;
+}
+
+/// Nobody has scanned the folder yet, so the call does.
+#[tokio::test]
+async fn folders_are_scanned_when_asked_about() {
+    for name in [
+        "tool-capabilities-of-folder",
+        "tool-delegate-model-of-folder",
+    ] {
+        let mut answer = answer(name);
+        answer["onScan"] = answer["catalog"].clone();
+        for agent in answer["catalog"].as_array_mut().unwrap() {
+            agent.as_object_mut().unwrap().remove("workspaceSnapshots");
+        }
+        call_gives(answer).await;
+    }
+}
+
+async fn call_gives(answer: Value) {
     let world = World::of(&answer).await;
     let from = world.last_sequence().await;
     let effects_before = world.rows(EFFECTS).await.len();
     let (tool, arguments) = arguments(&answer);
     let reactor = &world.services.reactor;
-    let mine = call_tool(reactor, &caller(&answer), &tool, arguments).await;
+    let mine = match tool.as_str() {
+        "orchestrator_capabilities" => capabilities(&world, arguments).await,
+        _ => call_tool(reactor, &caller(&answer), &tool, arguments).await,
+    };
     same_result(&answer, mine, &[]);
     same_events(
         &answer,
@@ -86,6 +108,22 @@ async fn call_matches(name: &str) {
     );
     let effects = world.rows(EFFECTS).await.split_off(effects_before);
     same_effects(&answer, &effects, rows(&answer["effects"]));
+}
+
+/// The catalog as the parent thread is told of it.
+async fn capabilities(
+    world: &World,
+    arguments: Map<String, Value>,
+) -> Result<Value, AgentToolFailure> {
+    let parent = ThreadId::new("thread:parent").unwrap();
+    let reads = world.services.own.reads.get();
+    let records = reads.thread_records(&parent, &[RecordField::Runs], Default::default());
+    let thread = records.await.unwrap().thread;
+    let modes = (thread.runtime_mode, thread.interaction_mode);
+    let tasks = &world.services.reactor;
+    tasks
+        .capabilities(Some(&thread), modes.0, modes.1, arguments)
+        .await
 }
 
 const EFFECTS: &str = "SELECT * FROM orchestration_v2_effect_outbox ORDER BY rowid";
@@ -202,6 +240,8 @@ calls! {
     mode_steps_down: "tool-mode-steps-down",
     mode_of_agent: "tool-mode-of-agent",
     caller_may_not: "tool-caller-may-not",
+    capabilities_of_folder: "tool-capabilities-of-folder",
+    delegate_model_of_folder: "tool-delegate-model-of-folder",
     status_starting: "tool-status-starting",
     status_running: "tool-status-running",
     status_question: "tool-status-question",

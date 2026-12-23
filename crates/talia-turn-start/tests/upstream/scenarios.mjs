@@ -497,6 +497,60 @@ export function scenarios(capabilities) {
     },
   ];
   const usage = (usedTokens, maxTokens) => ({ contextUsage: { usedTokens, maxTokens } });
+  // Two answered runs and a third one that finds a copy compacted beside them.
+  const spent = (ordinal, usedTokens) => ({
+    ...answered(ordinal),
+    providerTurns: [
+      providerTurn(ordinal, {
+        tokenUsage: {
+          usedTokens,
+          maxTokens: 200_000,
+          autoCompactThreshold: 170_000,
+          updatedAt: at(ordinal),
+        },
+      }),
+    ],
+  });
+  const copyRecords = (patch, { used = [120_000, 150_000], more = [] } = {}) => [
+    threads(loaded({ lastRunOrdinal: 2 })),
+    spent(1, used[0]),
+    spent(2, used[1]),
+    ...last(3, patch),
+    ...more,
+  ];
+  const copy = { usedTokensAtCut: 145_000, tokensAtCut: 140_000, afterTokenCount: 8_000 };
+  const compaction = (patch = {}) =>
+    items(
+      itemOf(2, "compaction", 1, {
+        type: "compaction",
+        driver,
+        title: "Context compacted",
+        ...patch,
+      }),
+    );
+  const carried = (status) =>
+    handoff(2, told("native-1", status, ["turn-item:user:1"], []));
+  const copied = (name, records, options = {}) =>
+    scenario(name, 3, records, { live: true, hasConversation: true, copy, ...options });
+  const copies = () => [
+    copied("copy-due", copyRecords()),
+    copied("copy-command", copyRecords({ message: { text: " /Compact " } }), {
+      agent: { compacts: true },
+    }),
+    copied("copy-kept", copyRecords({}, { used: [40_000, 50_000] })),
+    copied("copy-kept-for-a-command", copyRecords({ message: { text: "/review it" } })),
+    copied("copy-does-not-fit", copyRecords(), { copy: { ...copy, afterTokenCount: 190_000 } }),
+    copied("copy-refused", copyRecords(), { agent: { apply: "none" } }),
+    copied("copy-failed", copyRecords(), { agent: { apply: "fail" } }),
+    copied("copy-dropped-meanwhile", copyRecords(), { agent: { droppedMeanwhile: true } }),
+    copied("copy-of-another-model", copyRecords(), { copy: { ...copy, model: "claude-other" } }),
+    copied("copy-turned-off", copyRecords(), { backgroundCompaction: false }),
+    copied("copy-with-history", copyRecords({}, { more: [carried("inline")] })),
+    copied("copy-with-history-under-way", copyRecords({}, { more: [carried("pending")] })),
+    copied("copy-after-a-compaction", copyRecords({}, { more: [compaction()] })),
+    copied("copy-for-a-fresh-run", copyRecords({ run: { freshContext: true } })),
+    copied("copy-after-a-steer", copyRecords({ attempt: { reason: "steering_restart" } })),
+  ];
   const gaveUp = { attemptId: attemptId(1), rootNodeId: nodeId(1) };
 
   // A turn that was cut off, and may have taken its message with it.
@@ -652,6 +706,21 @@ export function scenarios(capabilities) {
       ),
       { live: true },
     ),
+    // The window of the newly chosen model is known to the adapter.
+    ...[
+      ["second-turn-other-model-window", { window: 500_000 }],
+      ["second-turn-other-model-reused", { window: 500_000, reuses: true }],
+    ].map(([name, agent]) =>
+      scenario(
+        name,
+        2,
+        second(
+          { run: { modelSelection: { ...model, model: "claude-other" } } },
+          { contextUsage: { usedTokens: 10, maxTokens: 1000, compactsAutomatically: true } },
+        ),
+        { live: true, agent },
+      ),
+    ),
     scenario("sign-out", 2, second({ message: { text: " /logout " } }), { live: true, signOut: true }),
     scenario("sign-out-first", 1, first({ message: { text: "/logout" } }), { signOut: true }),
     scenario("sign-out-elsewhere", 2, [
@@ -677,6 +746,7 @@ export function scenarios(capabilities) {
       hasConversation: true,
       agent: { compacts: true },
     }),
+    ...copies(),
     scenario("steered-baseline", 3, [
       threads(loaded()),
       turn(1, { run: { status: "completed", checkpointId: "checkpoint:1" }, attempt: { nativeThreadId: "native-1" } }),
@@ -1123,6 +1193,21 @@ export function scenarios(capabilities) {
       ...last(2),
       switched(2, 1, 1),
     ]),
+    // The summary of the switch still waits: there is nothing to compact.
+    scenario("switched-compact", 2, [
+      threads(beforeThread(), providerThread()),
+      elsewhere(1),
+      ...last(2, { message: { text: " /Compact " } }),
+      switched(2, 1, 1),
+    ], { agent: { compacts: true }, hasConversation: true }),
+    // A partial history does not stand in the way.
+    scenario("switched-back-compact", 3, [
+      threads(loaded(), beforeThread({ firstRunOrdinal: 2, lastRunOrdinal: 2 })),
+      answered(1),
+      elsewhere(2),
+      ...last(3, { message: { text: "/compact" } }),
+      switched(3, 2, 2, { strategy: "delta_since_target_last_seen" }),
+    ], { agent: { compacts: true }, hasConversation: true }),
     scenario("switched-back", 3, [
       threads(loaded(), beforeThread({ firstRunOrdinal: 2, lastRunOrdinal: 2 })),
       answered(1),

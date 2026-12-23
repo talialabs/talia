@@ -244,9 +244,17 @@ pub struct Parts {
 
 impl Account {
     pub fn new(instance: &str, parts: Parts) -> Arc<Self> {
+        // A stand-in's logins have names of their own: a real one is never
+        // read, sent or written over while it takes OpenAI's place.
+        let apart = if parts.place.stand_in {
+            "-stand-in"
+        } else {
+            ""
+        };
+        let name = |of: &str| name_of(&format!("{of}{apart}"), instance);
         Arc::new(Self {
-            sessions_name: name_of("codex-chatgpt", instance),
-            registrations_name: name_of("codex-chatgpt-registration", instance),
+            sessions_name: name("codex-chatgpt"),
+            registrations_name: name("codex-chatgpt-registration"),
             turn: Arc::default(),
             unfinished: TaskTracker::new(),
             oauth: OAuth::new(parts.place, Arc::clone(&parts.env.clock)),

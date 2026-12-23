@@ -207,6 +207,13 @@ impl Start {
         } else {
             None
         };
+        let continues = run.restart_continuation_of_run_id.as_ref();
+        let continues = continues.and_then(Option::as_ref);
+        // The start that failed can have left the conversation loaded, and then
+        // no load says which run it is for.
+        if let Some(source) = continues {
+            session.retry_restart_load(stored, source, &run.id);
+        }
         if let Some(why) = unusable {
             return Err(self.turn_start_error(session, cause(Unusable(why))));
         }
@@ -220,7 +227,6 @@ impl Start {
                 handoff.to_provider_thread_id == stored.id
                     && handoff.strategy == OrchestrationV2ContextHandoffStrategy::ManualContext
             });
-        let continues = run.restart_continuation_of_run_id.clone().flatten();
         let resumed = session.resume_thread(ResumeThread {
             provider_thread: stored.clone(),
             thread_id: Some(self.thread().id.clone()),

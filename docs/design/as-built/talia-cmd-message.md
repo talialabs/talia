@@ -66,16 +66,19 @@ the thread's model.
 
 ## Refused, "… is not available on this server yet"
 
-- Plans, `outputSchema`, guest messages, compaction before the cache expires (no
-  `IdleCompactionService` yet).
+- Plans, guest messages.
 - A message to a delegated thread that already gave its result (upstream makes it a new task).
-- Resuming a run while the thread waits for a rewind or a worktree.
 
 Different from upstream without a refusal:
 
+- `retryOfRunId` is written on a retried message and its card when a client sends it, as the
+  redesign's upstream does (6deba9acf3); the pinned one drops it. Its search and thread find, which
+  leave such a message out, are not copied.
 - Deleting a wake with the result of a task on another machine does not hand that result to another
   task that shares it (`emitRemoteTaskCompletion`).
 - An edit with an `outputSchema` problem is refused only for commands.
+- (Built: a declared result is carried into the run that goes on after a restart, a usage limit or a manual
+  continue; `output.rs`, checked against upstream by `declared_results`.)
 
 ## Proof
 

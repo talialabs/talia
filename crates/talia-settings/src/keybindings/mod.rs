@@ -207,7 +207,8 @@ impl Keybindings {
     }
 
     /// What is in effect (`loadConfigState`). A file that cannot be read gives
-    /// the defaults, and is read again at the next call.
+    /// the defaults here and refuses the whole config ([`Self::readable`]); it
+    /// is read again at the next call.
     pub(crate) fn state(&self) -> Arc<State> {
         let mut cache = lock(&self.cache);
         if let Some(state) = cache.as_ref() {
@@ -223,6 +224,15 @@ impl Keybindings {
                 })
             }
         }
+    }
+
+    /// Fails while the file cannot be read, as `loadConfigState` does.
+    fn readable(&self) -> Result<(), ConfigError> {
+        let mut cache = lock(&self.cache);
+        if cache.is_none() {
+            *cache = Some(Arc::new(self.load()?));
+        }
+        Ok(())
     }
 
     fn reload(&self) -> Result<Arc<State>, ConfigError> {
@@ -432,6 +442,14 @@ where
             ]);
         }
         (self.0)().state().wire()
+    }
+
+    fn refusal(&self, _session: &ClientSession, input: &Value) -> Option<RpcError> {
+        if input["omitKeybindings"] == true {
+            return None;
+        }
+        let error = (self.0)().readable().err()?;
+        Some(RpcError::Fail(error.wire()))
     }
 
     fn events(&self, _session: &ClientSession, input: &Value) -> BoxStream<'static, Value> {

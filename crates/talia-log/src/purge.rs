@@ -7,7 +7,6 @@
 //! cleanup and usage history read.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use async_trait::async_trait;
 use talia_kernel::{Cause, DeletedContent, EffectError, EffectHandler, PendingEffect, cause};
@@ -17,13 +16,11 @@ use tokio_util::sync::CancellationToken;
 
 use crate::Log;
 use crate::error::Failure;
+use crate::maintain::Pace;
 
 /// Titles default to the first message, so a tombstone cannot keep the real one.
 const DELETED_TITLE: &str = "Deleted thread";
 const BATCH: usize = 50;
-/// The first sweep, and the time between sweeps (`DatabaseStorage.ts`).
-const FIRST_SWEEP: Duration = Duration::from_secs(60);
-const SWEEP_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 
 /// Every table by thread that holds conversation text.
 const CONTENT_TABLES: [&str; 11] = [
@@ -170,12 +167,19 @@ impl Log {
     /// Removes the content of deleted threads: of `thread` and the sources it
     /// released, or of every deleted thread. Returns the rows removed.
     pub async fn purge_deleted(&self, thread: Option<&ThreadId>) -> Result<u64, PurgeError> {
-        self.purge(thread.map(ThreadId::as_str).map(str::to_owned))
+        let only = thread.map(ThreadId::as_str).map(str::to_owned);
+        self.purge(only, &mut Pace::none())
             .await
             .map_err(PurgeError)
     }
 
-    async fn purge(&self, only: Option<String>) -> Result<u64, Failure> {
+    /// With no thread, `prune.rs` calls it: what a fork still showed, what failed,
+    /// and what an import brought along deleted.
+    pub(crate) async fn purge(
+        &self,
+        only: Option<String>,
+        pace: &mut Pace,
+    ) -> Result<u64, Failure> {
         let store = self.store();
         let threads = store
             .read(move |conn| purgeable(conn, only.as_deref()))
@@ -223,6 +227,7 @@ impl Log {
                 loop {
                     let removed = run(batch.clone()).await?;
                     purged += removed as u64;
+                    pace.rest().await;
                     if removed < BATCH {
                         break;
                     }
@@ -248,6 +253,7 @@ impl Log {
             loop {
                 let removed = run(events.clone()).await?;
                 purged += removed as u64;
+                pace.rest().await;
                 if removed < BATCH {
                     break;
                 }
@@ -297,22 +303,6 @@ impl Log {
             .await?;
         }
         Ok(purged)
-    }
-
-    /// Takes now and then what a delete could not: what a fork still showed, what
-    /// failed, and what an import brought along deleted.
-    pub(crate) async fn sweep(&self, stop: CancellationToken) {
-        let clock = Arc::clone(&self.0.env.get().clock);
-        let mut wait = FIRST_SWEEP;
-        while stop.run_until_cancelled(clock.sleep(wait)).await.is_some() {
-            match stop.run_until_cancelled(self.purge(None)).await {
-                Some(Ok(0)) => {}
-                Some(Ok(rows)) => tracing::info!(rows, "purged deleted threads"),
-                Some(Err(error)) => tracing::warn!(%error, "could not purge deleted threads"),
-                None => return,
-            }
-            wait = SWEEP_INTERVAL;
-        }
     }
 }
 

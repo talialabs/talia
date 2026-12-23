@@ -1,5 +1,6 @@
-//! The cases of `upstream/prepared.mjs`: `prepared-run.release` and
-//! `prepared-run.fail` must plan what upstream's orchestrator plans.
+//! The cases of `upstream/prepared.mjs`: `prepared-run.release`,
+//! `prepared-run.fail` and `prepared-run.retry` must plan what upstream's
+//! orchestrator plans.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -135,4 +136,10 @@ cases! {
     release_twice => "release-twice",
     fail => "fail",
     fail_after_release => "fail-after-release",
+    retry => "retry",
+    retry_releases_what_it_held => "retry-held",
+    retry_after_a_stop => "retry-stopped",
+    no_retry_after_a_stop_in_the_project => "retry-stopped-in-root",
+    no_retry_while_it_waits => "retry-waiting",
+    no_retry_beside_another_run => "retry-another-active",
 }

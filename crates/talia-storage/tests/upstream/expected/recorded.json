@@ -1,0 +1,92 @@
+{
+ "before": {
+  "refs": [
+   "refs/t3/orchestration-v2/checkpoints/NTQ2NWJjYThkZTg0YjI1Yzg3Yzk5MTcxYmMzMDQ5MGY/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/NTQ2NWJjYThkZTg0YjI1Yzg3Yzk5MTcxYmMzMDQ5MGY/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/NTQ2NWJjYThkZTg0YjI1Yzg3Yzk5MTcxYmMzMDQ5MGY/ordinal/2",
+   "refs/t3/orchestration-v2/checkpoints/NTQ2NWJjYThkZTg0YjI1Yzg3Yzk5MTcxYmMzMDQ5MGY/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/NjYwMmRiZTAxYTM3MTYzMTI2OWIyNzBmMTU0ZTkzZDY/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/NjYwMmRiZTAxYTM3MTYzMTI2OWIyNzBmMTU0ZTkzZDY/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/NjYwMmRiZTAxYTM3MTYzMTI2OWIyNzBmMTU0ZTkzZDY/ordinal/2",
+   "refs/t3/orchestration-v2/checkpoints/NjYwMmRiZTAxYTM3MTYzMTI2OWIyNzBmMTU0ZTkzZDY/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/YzgwZWIxZjc5NTRkMWQ0ZWUxZTE2ZGM0NjZjYTQzNzg/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/YzgwZWIxZjc5NTRkMWQ0ZWUxZTE2ZGM0NjZjYTQzNzg/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/YzgwZWIxZjc5NTRkMWQ0ZWUxZTE2ZGM0NjZjYTQzNzg/ordinal/2",
+   "refs/t3/orchestration-v2/checkpoints/YzgwZWIxZjc5NTRkMWQ0ZWUxZTE2ZGM0NjZjYTQzNzg/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/ZTFmNDI5YTgzNzMyYTc0YTZmYjlmNTE5ZjllOTJhZGU/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/ZTFmNDI5YTgzNzMyYTc0YTZmYjlmNTE5ZjllOTJhZGU/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/ZTFmNDI5YTgzNzMyYTc0YTZmYjlmNTE5ZjllOTJhZGU/ordinal/2",
+   "refs/t3/orchestration-v2/checkpoints/ZTFmNDI5YTgzNzMyYTc0YTZmYjlmNTE5ZjllOTJhZGU/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/ZWJiNDIzOWYwMGM5YTQ3N2RkYjZlYTA0YWU3NTNhZmM/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/ZWJiNDIzOWYwMGM5YTQ3N2RkYjZlYTA0YWU3NTNhZmM/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/ZWY2Y2IxYWFjNjY0Y2E5YzkyYTNiODZiNzBkZjMzZGM/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/ZWY2Y2IxYWFjNjY0Y2E5YzkyYTNiODZiNzBkZjMzZGM/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/ZWY2Y2IxYWFjNjY0Y2E5YzkyYTNiODZiNzBkZjMzZGM/ordinal/2",
+   "refs/t3/orchestration-v2/checkpoints/ZWY2Y2IxYWFjNjY0Y2E5YzkyYTNiODZiNzBkZjMzZGM/ordinal/2-start"
+  ],
+  "scopes": [
+   "checkpoint-scope:thread:parity-fork:name:root",
+   "checkpoint-scope:thread:parity-forked:name:root",
+   "checkpoint-scope:thread:parity-goes-in-worktree:name:root",
+   "checkpoint-scope:thread:parity-goes:name:root",
+   "checkpoint-scope:thread:parity-stays-in-worktree:name:root",
+   "checkpoint-scope:thread:parity-stays:name:root"
+  ],
+  "checkpoints": [
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-fork%3Aname%3Aroot:name:0",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-fork%3Aname%3Aroot:name:1",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-forked%3Aname%3Aroot:name:0",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-forked%3Aname%3Aroot:name:1",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-forked%3Aname%3Aroot:name:2",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-goes%3Aname%3Aroot:name:0",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-goes%3Aname%3Aroot:name:1",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-goes%3Aname%3Aroot:name:2",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-goes-in-worktree%3Aname%3Aroot:name:0",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-goes-in-worktree%3Aname%3Aroot:name:1",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-goes-in-worktree%3Aname%3Aroot:name:2",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-stays%3Aname%3Aroot:name:0",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-stays%3Aname%3Aroot:name:1",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-stays%3Aname%3Aroot:name:2",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-stays-in-worktree%3Aname%3Aroot:name:0",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-stays-in-worktree%3Aname%3Aroot:name:1",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-stays-in-worktree%3Aname%3Aroot:name:2"
+  ]
+ },
+ "after": {
+  "refs": [
+   "refs/t3/orchestration-v2/checkpoints/YzgwZWIxZjc5NTRkMWQ0ZWUxZTE2ZGM0NjZjYTQzNzg/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/YzgwZWIxZjc5NTRkMWQ0ZWUxZTE2ZGM0NjZjYTQzNzg/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/YzgwZWIxZjc5NTRkMWQ0ZWUxZTE2ZGM0NjZjYTQzNzg/ordinal/2",
+   "refs/t3/orchestration-v2/checkpoints/YzgwZWIxZjc5NTRkMWQ0ZWUxZTE2ZGM0NjZjYTQzNzg/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/ZTFmNDI5YTgzNzMyYTc0YTZmYjlmNTE5ZjllOTJhZGU/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/ZTFmNDI5YTgzNzMyYTc0YTZmYjlmNTE5ZjllOTJhZGU/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/ZTFmNDI5YTgzNzMyYTc0YTZmYjlmNTE5ZjllOTJhZGU/ordinal/2",
+   "refs/t3/orchestration-v2/checkpoints/ZTFmNDI5YTgzNzMyYTc0YTZmYjlmNTE5ZjllOTJhZGU/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/ZWJiNDIzOWYwMGM5YTQ3N2RkYjZlYTA0YWU3NTNhZmM/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/ZWJiNDIzOWYwMGM5YTQ3N2RkYjZlYTA0YWU3NTNhZmM/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/ZWY2Y2IxYWFjNjY0Y2E5YzkyYTNiODZiNzBkZjMzZGM/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/ZWY2Y2IxYWFjNjY0Y2E5YzkyYTNiODZiNzBkZjMzZGM/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/ZWY2Y2IxYWFjNjY0Y2E5YzkyYTNiODZiNzBkZjMzZGM/ordinal/2",
+   "refs/t3/orchestration-v2/checkpoints/ZWY2Y2IxYWFjNjY0Y2E5YzkyYTNiODZiNzBkZjMzZGM/ordinal/2-start"
+  ],
+  "scopes": [
+   "checkpoint-scope:thread:parity-fork:name:root",
+   "checkpoint-scope:thread:parity-forked:name:root",
+   "checkpoint-scope:thread:parity-stays-in-worktree:name:root",
+   "checkpoint-scope:thread:parity-stays:name:root"
+  ],
+  "checkpoints": [
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-fork%3Aname%3Aroot:name:0",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-fork%3Aname%3Aroot:name:1",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-forked%3Aname%3Aroot:name:0",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-forked%3Aname%3Aroot:name:1",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-forked%3Aname%3Aroot:name:2",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-stays%3Aname%3Aroot:name:0",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-stays%3Aname%3Aroot:name:1",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-stays%3Aname%3Aroot:name:2",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-stays-in-worktree%3Aname%3Aroot:name:0",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-stays-in-worktree%3Aname%3Aroot:name:1",
+   "checkpoint:scope:checkpoint-scope%3Athread%3Aparity-stays-in-worktree%3Aname%3Aroot:name:2"
+  ]
+ }
+}

@@ -2,12 +2,16 @@
 //! the `project-favicon` asset upstream makes of it (`assets/AssetAccess.ts`).
 //! `talia-web` signs and serves it.
 
+mod kept;
 mod source;
+
+pub(crate) use source::decode_attribute;
 
 use std::fs::File;
 use std::io::{self, Read as _};
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use regex::Regex;
@@ -17,6 +21,8 @@ use talia_kernel::{Favicon, FaviconSource, ProjectFavicons};
 use talia_prims::js::{decode_uri_component, trim};
 use talia_store::rusqlite::{self, Row};
 use talia_store::{FromRow, Query};
+
+pub(crate) use kept::Kept;
 
 use crate::Files;
 use crate::errno::{NodeError, defect, walk_realpath};
@@ -293,12 +299,22 @@ fn describe(
     resource: &Value,
     root: &str,
     named: Option<&str>,
+    (kept, now): (&Kept, Duration),
 ) -> Result<Favicon, Value> {
     let search = Search {
         root,
         process_cwd: &internal.process_cwd,
     };
-    let found = search.icon(named).map_err(|error| {
+    if resource["projectCheckout"] == "cloned" {
+        kept.forget(root);
+    }
+    let found = match kept.get(root, named, now) {
+        Some(found) => Ok(found),
+        None => search.icon(named).inspect(|found| {
+            kept.keep(root, named, found.as_deref(), now);
+        }),
+    };
+    let found = found.map_err(|error| {
         let message = format!(
             "Failed to resolve project favicon during {} for workspace {root}.",
             error.operation
@@ -416,9 +432,12 @@ impl ProjectFavicons for Favicons {
         })?;
         let internal = files.internal();
         let resource = resource.clone();
+        let now = files.env.get().clock.monotonic();
+        let files = Arc::clone(files);
         blocking(move || {
             let named = project.0.filter(|path| !path.is_empty());
-            describe(&internal, &resource, &root, named.as_deref())
+            let kept = (&files.icons, now);
+            describe(&internal, &resource, &root, named.as_deref(), kept)
         })
         .await
     }

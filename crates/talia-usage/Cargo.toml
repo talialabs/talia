@@ -1,7 +1,7 @@
 [package]
 name = "talia-usage"
 version = "0.0.0"
-description = "The Usage page: what the sessions of Claude, Codex, Pi, OpenCode and Grok cost, by day and model, from the transcripts and databases on disk"
+description = "The Usage page: what the sessions of each coding agent cost, by day and model, from the transcripts and databases on disk"
 publish = false
 edition.workspace = true
 rust-version.workspace = true
@@ -29,6 +29,9 @@ talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-prims = { path = "../talia-prims" }
 talia-rules = { path = "../talia-rules" }
+talia-settings = { path = "../talia-settings" }
+talia-store = { path = "../talia-store" }
+thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 zstd.workspace = true

@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex};
 use futures_util::stream::{self, BoxStream, StreamExt as _};
 use serde_json::{Map, Value, json};
 use talia_app::{
-    App, ClientSession, ConfigCompactor, ConfigPart, ConfigParts, Feature, Registry, RpcRequest,
-    ServerOptions, WelcomeTargets,
+    App, ClientSession, ConfigCompactor, ConfigPart, ConfigParts, Feature, Registry, RpcError,
+    RpcRequest, ServerOptions, WelcomeTargets,
 };
 use talia_config::{ConfigFeature, Host};
 use talia_kernel::{Env, SettingsReader};
@@ -16,6 +16,7 @@ use talia_web::{HostFacts, WebFeature};
 use tokio::sync::mpsc;
 
 mod allowed;
+mod discovery;
 
 const NOW: i64 = 1_800_000_000_000;
 
@@ -87,6 +88,9 @@ impl ConfigPart for Part {
     fn current(&self, _: &ClientSession, _: &Value) -> Map<String, Value> {
         self.current.clone()
     }
+    fn refusal(&self, _: &ClientSession, _: &Value) -> Option<RpcError> {
+        self.current.get("refusal").cloned().map(RpcError::Fail)
+    }
     fn events(&self, _: &ClientSession, _: &Value) -> BoxStream<'static, Value> {
         match self.events.lock().expect("not poisoned").take() {
             Some(events) => stream::unfold(events, |mut events| async {
@@ -127,6 +131,32 @@ fn server(current: Map<String, Value>) -> Server {
 }
 
 fn server_with(current: Map<String, Value>, targets: bool) -> Server {
+    server_on(current, targets, None, None)
+}
+
+/// Listening everywhere, with a publication beside the config.
+fn server_publishing(config: ConfigFeature, published: &dyn Feature) -> Server {
+    let host = Some("0.0.0.0");
+    started(Map::new(), false, host, Some(config), Some(published))
+}
+
+/// With the server listening on `host`, and `config` in place of the usual.
+fn server_on(
+    current: Map<String, Value>,
+    targets: bool,
+    host: Option<&str>,
+    config: Option<ConfigFeature>,
+) -> Server {
+    started(current, targets, host, config, None)
+}
+
+fn started(
+    current: Map<String, Value>,
+    targets: bool,
+    host: Option<&str>,
+    config: Option<ConfigFeature>,
+    extra: Option<&dyn Feature>,
+) -> Server {
     let home = tempfile::tempdir().expect("a temporary folder");
     let (events, receiver) = mpsc::unbounded_channel();
     let settings = Arc::new(Settings(Mutex::new(
@@ -135,8 +165,8 @@ fn server_with(current: Map<String, Value>, targets: bool) -> Server {
     let base = Base {
         targets,
         options: ServerOptions {
-            host: None,
-            port: 0,
+            host: host.map(ToOwned::to_owned),
+            port: 3773,
             base_dir: home.path().join("base"),
             state_dir: home.path().join("base/userdata"),
             cwd: home.path().join("project"),
@@ -160,11 +190,15 @@ fn server_with(current: Map<String, Value>, targets: bool) -> Server {
             ..HostFacts::default()
         },
     );
-    let config = ConfigFeature::with(Host {
-        hostname: Some("test-host".to_owned()),
-        home_directory: Some(home.path().join("home").to_string_lossy().into_owned()),
+    let config = config.unwrap_or_else(|| {
+        ConfigFeature::with(Host {
+            hostname: Some("test-host".to_owned()),
+            home_directory: Some(home.path().join("home").to_string_lossy().into_owned()),
+        })
     });
-    let app = talia_app::assemble(&[&base, &web, &config]).expect("the features fit");
+    let mut features: Vec<&dyn Feature> = vec![&base, &web, &config];
+    features.extend(extra);
+    let app = talia_app::assemble(&features).expect("the features fit");
     Server {
         app,
         settings,
@@ -225,8 +259,11 @@ impl Server {
     }
 
     fn subscribe_with(&self, method: &str, input: Value) -> Subscription {
+        self.subscribe_request(RpcRequest::local(method, input))
+    }
+
+    fn subscribe_request(&self, request: RpcRequest) -> Subscription {
         let (sender, items) = mpsc::unbounded_channel();
-        let request = RpcRequest::local(method, input);
         let stop = request.cancelled.clone();
         let rpc = self.app.rpc.clone();
         tokio::spawn(async move { rpc.stream(request, &mut Sink(sender)).await });
@@ -358,4 +395,22 @@ async fn welcome_names_the_bootstrapped_project() {
     start(&server).await;
     let welcome = server.subscribe("subscribeServerLifecycle").next().await;
     assert_eq!(welcome["payload"]["bootstrapProjectId"], "project-1");
+}
+
+#[tokio::test]
+async fn a_part_that_cannot_be_read_refuses_both_configs() {
+    let error = json!({ "_tag": "KeybindingsConfigParseError", "detail": "unreadable" });
+    let mut current = Map::new();
+    current.insert("refusal".to_owned(), error.clone());
+    let server = server(current);
+    let request = RpcRequest::local("server.getConfig", json!({}));
+    assert_eq!(
+        server.app.rpc.call(request).await,
+        Err(RpcError::Fail(error.clone()))
+    );
+    let (sender, mut items) = mpsc::unbounded_channel();
+    let request = RpcRequest::local("subscribeServerConfig", json!({}));
+    let streamed = server.app.rpc.stream(request, &mut Sink(sender)).await;
+    assert_eq!(streamed, Err(RpcError::Fail(error)));
+    assert!(items.try_recv().is_err());
 }

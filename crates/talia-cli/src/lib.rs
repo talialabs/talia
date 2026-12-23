@@ -1,0 +1,142 @@
+//! The commands of `talia` for a terminal and for scripts (upstream's
+//! `cli/*.ts`). Each is a client of the running server with the rights of the
+//! user who owns its data, and no more; [`server`] says how it gets in.
+
+mod access_text;
+mod auth;
+mod browser;
+mod browser_setup;
+mod change;
+mod commands;
+mod doctor;
+mod environment;
+mod failure;
+mod http;
+mod links;
+mod mcp;
+mod mcp_url;
+mod pair;
+mod paths;
+mod project;
+pub mod qr;
+mod rpc;
+mod server;
+mod spec;
+mod theme;
+mod thread;
+mod trace;
+mod usage;
+mod workflow;
+
+use std::io::Write as _;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+pub use change::{Local, LocalError, OpenData, OpenLocal, Opening, OpeningData};
+use talia_kernel::Env;
+use talia_prims::Random;
+
+use crate::failure::Failure;
+use crate::spec::Line;
+
+/// The data folder that a `--base-dir` (or none) stands for, as the server
+/// reads it.
+pub type DataDir = dyn Fn(Option<&str>) -> Result<PathBuf, String> + Send + Sync;
+
+/// The address another device uses for a server with this `--host`, port and
+/// `--lan`.
+pub type Address = dyn Fn(Option<&str>, u16, bool) -> String + Send + Sync;
+
+/// What a command is run in.
+pub struct Around {
+    pub cwd: PathBuf,
+    pub home: Option<PathBuf>,
+    pub env: Env,
+    pub random: Arc<dyn Random>,
+    pub data_dir: Box<DataDir>,
+    pub address: Box<Address>,
+    /// The thread whose terminal or agent runs this (`T3CODE_THREAD_ID`).
+    pub thread: Option<String>,
+    /// The API over data that no server runs on.
+    pub local: Box<OpenLocal>,
+    /// The database of data that no server runs on.
+    pub data: Box<OpenData>,
+}
+
+/// Whether the words after the program's name are one of these commands. A
+/// `--log-level` may stand before it.
+pub fn claims(arguments: &[String]) -> bool {
+    let mut words = arguments.iter();
+    while let Some(word) = words.next() {
+        if word == "--log-level" {
+            words.next();
+        } else if !word.starts_with("--log-level=") {
+            return commands::ROOT
+                .commands
+                .iter()
+                .any(|command| command.name == word);
+        }
+    }
+    false
+}
+
+/// Standard output, without a panic when whoever reads it has left.
+fn print(text: &str) {
+    let _ = writeln!(std::io::stdout(), "{text}");
+}
+
+/// [`print`] for what must not be lost unseen.
+fn written(text: &str) -> std::io::Result<()> {
+    let mut out = std::io::stdout().lock();
+    writeln!(out, "{text}")?;
+    out.flush()
+}
+
+fn complain(text: &str) {
+    let _ = writeln!(std::io::stderr(), "{text}");
+}
+
+/// Runs the command the words say and returns the exit code.
+pub async fn run(arguments: &[String], around: Around) -> u8 {
+    match spec::read("talia", &commands::ROOT, arguments) {
+        spec::Read::Help(help) => {
+            print(help.trim_end());
+            0
+        }
+        spec::Read::Wrong { help, error } => {
+            print(help.trim_end());
+            complain(&format!("\nERROR\n  {error}"));
+            1
+        }
+        spec::Read::Run(line) => match command(&line, &around).await {
+            Ok(()) => 0,
+            Err(Failure { message, code }) => {
+                if !message.is_empty() {
+                    complain(&message);
+                }
+                code
+            }
+        },
+    }
+}
+
+async fn command(line: &Line, around: &Around) -> Result<(), Failure> {
+    match line.path.first().copied() {
+        Some("auth") => auth::run(line, around).await,
+        Some("pair") => pair::run(line, around).await,
+        Some("thread") => thread::run(line, around).await,
+        Some("workflow") => workflow::run(line, around).await,
+        Some("project") => project::run(line, around).await,
+        Some("browser") if line.path.get(1) == Some(&"setup") => {
+            browser_setup::run(line, around).await
+        }
+        Some("browser") => browser::run(line, around).await,
+        Some("trace") => trace::run(line, around),
+        Some("mcp") => mcp_url::run(line, around).await,
+        Some("usage") => usage::run(line, around).await,
+        Some("doctor") => doctor::run(line, around).await,
+        Some("theme") => theme::run(line, around),
+        Some("environment") => environment::run(line, around).await,
+        _ => Err(Failure::new("This command is not available yet.")),
+    }
+}

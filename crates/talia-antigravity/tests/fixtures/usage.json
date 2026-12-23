@@ -1,0 +1,1584 @@
+[
+ {
+  "name": "the log names the account",
+  "method": "oauth-personal",
+  "env": {},
+  "files": {
+   "antigravity-oauth-token": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+  },
+  "agy": {
+   "version": "1.6.1",
+   "stdout": "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Claude and GPT models\",\"buckets\":[{\"id\":\"3p-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.25,\"reset_time\":\"2027-01-02T03:04:05Z\"},{\"id\":\"3p-5h\",\"window\":\"5h\",\"remaining_fraction\":1,\"reset_time\":\"1970-01-01T00:00:00Z\"}]},{\"name\":\"Gemini Models\",\"buckets\":[{\"id\":\"gemini-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.9,\"reset_time\":\"2027-01-03T00:00:00+02:00\"},{\"id\":\"gemini-5h\",\"window\":\"5h\",\"remaining_fraction\":0.7,\"reset_time\":\"2026-12-22T12:00:00.5Z\"}]}]}}}",
+   "stderr": "",
+   "code": 0,
+   "log": "I0101 00:00:00.000000 1 server_oauth.go:97] applyAuthResult: email=log@example.com, authMethod=consumer\n",
+   "during": null
+  },
+  "expected": {
+   "limits": {
+    "windows": [
+     {
+      "id": "gemini-5h",
+      "kind": "session",
+      "label": "Session",
+      "usedPercent": 30.000000000000004,
+      "resetsAt": "2026-12-22T12:00:00.500Z",
+      "windowDurationMins": 300
+     },
+     {
+      "id": "gemini-weekly",
+      "kind": "weekly",
+      "label": "Weekly",
+      "usedPercent": 9.999999999999998,
+      "resetsAt": "2027-01-02T22:00:00.000Z",
+      "windowDurationMins": 10080
+     },
+     {
+      "id": "3p-5h",
+      "kind": "session",
+      "label": "Claude and GPT session",
+      "usedPercent": 0,
+      "windowDurationMins": 300
+     },
+     {
+      "id": "3p-weekly",
+      "kind": "weekly",
+      "label": "Claude and GPT weekly",
+      "usedPercent": 75,
+      "resetsAt": "2027-01-02T03:04:05.000Z",
+      "windowDurationMins": 10080
+     }
+    ]
+   },
+   "cliEmail": "log@example.com",
+   "email": "log@example.com",
+   "seen": {
+    "args": [
+     "--log-file",
+     "<home>/usage.log",
+     "usage",
+     "--json"
+    ],
+    "cwd": "<home>",
+    "env": {
+     "HOME": "<home>",
+     "USERPROFILE": "<home>",
+     "SSH_CONNECTION": "127.0.0.1 0 127.0.0.1 0",
+     "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+     "AGY_ACP_FORCE_FILE_STORAGE": "1",
+     "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+     "MISE_CONFIG_DIR": "<user>/.config/mise",
+     "MISE_DATA_DIR": "<user>/.local/share/mise"
+    },
+    "files": [
+     "700 ./.gemini",
+     "700 ./.gemini/antigravity-cli",
+     "600 ./.gemini/antigravity-cli/antigravity-oauth-token"
+    ],
+    "login": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+   }
+  }
+ },
+ {
+  "name": "the login names the account",
+  "method": "oauth-personal",
+  "env": {},
+  "files": {
+   "antigravity-oauth-token": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+  },
+  "agy": {
+   "version": "1.6.1",
+   "stdout": "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Claude and GPT models\",\"buckets\":[{\"id\":\"3p-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.25,\"reset_time\":\"2027-01-02T03:04:05Z\"},{\"id\":\"3p-5h\",\"window\":\"5h\",\"remaining_fraction\":1,\"reset_time\":\"1970-01-01T00:00:00Z\"}]},{\"name\":\"Gemini Models\",\"buckets\":[{\"id\":\"gemini-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.9,\"reset_time\":\"2027-01-03T00:00:00+02:00\"},{\"id\":\"gemini-5h\",\"window\":\"5h\",\"remaining_fraction\":0.7,\"reset_time\":\"2026-12-22T12:00:00.5Z\"}]}]}}}",
+   "stderr": "",
+   "code": 0,
+   "log": null,
+   "during": null
+  },
+  "expected": {
+   "limits": {
+    "windows": [
+     {
+      "id": "gemini-5h",
+      "kind": "session",
+      "label": "Session",
+      "usedPercent": 30.000000000000004,
+      "resetsAt": "2026-12-22T12:00:00.500Z",
+      "windowDurationMins": 300
+     },
+     {
+      "id": "gemini-weekly",
+      "kind": "weekly",
+      "label": "Weekly",
+      "usedPercent": 9.999999999999998,
+      "resetsAt": "2027-01-02T22:00:00.000Z",
+      "windowDurationMins": 10080
+     },
+     {
+      "id": "3p-5h",
+      "kind": "session",
+      "label": "Claude and GPT session",
+      "usedPercent": 0,
+      "windowDurationMins": 300
+     },
+     {
+      "id": "3p-weekly",
+      "kind": "weekly",
+      "label": "Claude and GPT weekly",
+      "usedPercent": 75,
+      "resetsAt": "2027-01-02T03:04:05.000Z",
+      "windowDurationMins": 10080
+     }
+    ]
+   },
+   "cliEmail": "file@example.com",
+   "email": "file@example.com",
+   "seen": {
+    "args": [
+     "--log-file",
+     "<home>/usage.log",
+     "usage",
+     "--json"
+    ],
+    "cwd": "<home>",
+    "env": {
+     "HOME": "<home>",
+     "USERPROFILE": "<home>",
+     "SSH_CONNECTION": "127.0.0.1 0 127.0.0.1 0",
+     "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+     "AGY_ACP_FORCE_FILE_STORAGE": "1",
+     "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+     "MISE_CONFIG_DIR": "<user>/.config/mise",
+     "MISE_DATA_DIR": "<user>/.local/share/mise"
+    },
+    "files": [
+     "700 ./.gemini",
+     "700 ./.gemini/antigravity-cli",
+     "600 ./.gemini/antigravity-cli/antigravity-oauth-token"
+    ],
+    "login": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+   }
+  }
+ },
+ {
+  "name": "nobody names the account",
+  "method": "oauth-personal",
+  "env": {},
+  "files": {
+   "antigravity-oauth-token": "{\"access_token\":\"a\"}"
+  },
+  "agy": {
+   "version": "1.6.1",
+   "stdout": "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Claude and GPT models\",\"buckets\":[{\"id\":\"3p-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.25,\"reset_time\":\"2027-01-02T03:04:05Z\"},{\"id\":\"3p-5h\",\"window\":\"5h\",\"remaining_fraction\":1,\"reset_time\":\"1970-01-01T00:00:00Z\"}]},{\"name\":\"Gemini Models\",\"buckets\":[{\"id\":\"gemini-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.9,\"reset_time\":\"2027-01-03T00:00:00+02:00\"},{\"id\":\"gemini-5h\",\"window\":\"5h\",\"remaining_fraction\":0.7,\"reset_time\":\"2026-12-22T12:00:00.5Z\"}]}]}}}",
+   "stderr": "",
+   "code": 0,
+   "log": null,
+   "during": null
+  },
+  "expected": {
+   "limits": {
+    "windows": [
+     {
+      "id": "gemini-5h",
+      "kind": "session",
+      "label": "Session",
+      "usedPercent": 30.000000000000004,
+      "resetsAt": "2026-12-22T12:00:00.500Z",
+      "windowDurationMins": 300
+     },
+     {
+      "id": "gemini-weekly",
+      "kind": "weekly",
+      "label": "Weekly",
+      "usedPercent": 9.999999999999998,
+      "resetsAt": "2027-01-02T22:00:00.000Z",
+      "windowDurationMins": 10080
+     },
+     {
+      "id": "3p-5h",
+      "kind": "session",
+      "label": "Claude and GPT session",
+      "usedPercent": 0,
+      "windowDurationMins": 300
+     },
+     {
+      "id": "3p-weekly",
+      "kind": "weekly",
+      "label": "Claude and GPT weekly",
+      "usedPercent": 75,
+      "resetsAt": "2027-01-02T03:04:05.000Z",
+      "windowDurationMins": 10080
+     }
+    ]
+   },
+   "cliEmail": null,
+   "email": null,
+   "seen": {
+    "args": [
+     "--log-file",
+     "<home>/usage.log",
+     "usage",
+     "--json"
+    ],
+    "cwd": "<home>",
+    "env": {
+     "HOME": "<home>",
+     "USERPROFILE": "<home>",
+     "SSH_CONNECTION": "127.0.0.1 0 127.0.0.1 0",
+     "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+     "AGY_ACP_FORCE_FILE_STORAGE": "1",
+     "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+     "MISE_CONFIG_DIR": "<user>/.config/mise",
+     "MISE_DATA_DIR": "<user>/.local/share/mise"
+    },
+    "files": [
+     "700 ./.gemini",
+     "700 ./.gemini/antigravity-cli",
+     "600 ./.gemini/antigravity-cli/antigravity-oauth-token"
+    ],
+    "login": "{\"access_token\":\"a\"}"
+   }
+  }
+ },
+ {
+  "name": "a login that does not read",
+  "method": "oauth-personal",
+  "env": {},
+  "files": {
+   "antigravity-oauth-token": "{"
+  },
+  "agy": {
+   "version": "1.6.1",
+   "stdout": "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Claude and GPT models\",\"buckets\":[{\"id\":\"3p-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.25,\"reset_time\":\"2027-01-02T03:04:05Z\"},{\"id\":\"3p-5h\",\"window\":\"5h\",\"remaining_fraction\":1,\"reset_time\":\"1970-01-01T00:00:00Z\"}]},{\"name\":\"Gemini Models\",\"buckets\":[{\"id\":\"gemini-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.9,\"reset_time\":\"2027-01-03T00:00:00+02:00\"},{\"id\":\"gemini-5h\",\"window\":\"5h\",\"remaining_fraction\":0.7,\"reset_time\":\"2026-12-22T12:00:00.5Z\"}]}]}}}",
+   "stderr": "",
+   "code": 0,
+   "log": null,
+   "during": null
+  },
+  "expected": {
+   "limits": {
+    "windows": [
+     {
+      "id": "gemini-5h",
+      "kind": "session",
+      "label": "Session",
+      "usedPercent": 30.000000000000004,
+      "resetsAt": "2026-12-22T12:00:00.500Z",
+      "windowDurationMins": 300
+     },
+     {
+      "id": "gemini-weekly",
+      "kind": "weekly",
+      "label": "Weekly",
+      "usedPercent": 9.999999999999998,
+      "resetsAt": "2027-01-02T22:00:00.000Z",
+      "windowDurationMins": 10080
+     },
+     {
+      "id": "3p-5h",
+      "kind": "session",
+      "label": "Claude and GPT session",
+      "usedPercent": 0,
+      "windowDurationMins": 300
+     },
+     {
+      "id": "3p-weekly",
+      "kind": "weekly",
+      "label": "Claude and GPT weekly",
+      "usedPercent": 75,
+      "resetsAt": "2027-01-02T03:04:05.000Z",
+      "windowDurationMins": 10080
+     }
+    ]
+   },
+   "cliEmail": null,
+   "email": null,
+   "seen": {
+    "args": [
+     "--log-file",
+     "<home>/usage.log",
+     "usage",
+     "--json"
+    ],
+    "cwd": "<home>",
+    "env": {
+     "HOME": "<home>",
+     "USERPROFILE": "<home>",
+     "SSH_CONNECTION": "127.0.0.1 0 127.0.0.1 0",
+     "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+     "AGY_ACP_FORCE_FILE_STORAGE": "1",
+     "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+     "MISE_CONFIG_DIR": "<user>/.config/mise",
+     "MISE_DATA_DIR": "<user>/.local/share/mise"
+    },
+    "files": [
+     "700 ./.gemini",
+     "700 ./.gemini/antigravity-cli",
+     "600 ./.gemini/antigravity-cli/antigravity-oauth-token"
+    ],
+    "login": "{"
+   }
+  }
+ },
+ {
+  "name": "an address that is no text",
+  "method": "oauth-personal",
+  "env": {},
+  "files": {
+   "antigravity-oauth-token": "{\"id_token_email\":5}"
+  },
+  "agy": {
+   "version": "1.6.1",
+   "stdout": "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Claude and GPT models\",\"buckets\":[{\"id\":\"3p-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.25,\"reset_time\":\"2027-01-02T03:04:05Z\"},{\"id\":\"3p-5h\",\"window\":\"5h\",\"remaining_fraction\":1,\"reset_time\":\"1970-01-01T00:00:00Z\"}]},{\"name\":\"Gemini Models\",\"buckets\":[{\"id\":\"gemini-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.9,\"reset_time\":\"2027-01-03T00:00:00+02:00\"},{\"id\":\"gemini-5h\",\"window\":\"5h\",\"remaining_fraction\":0.7,\"reset_time\":\"2026-12-22T12:00:00.5Z\"}]}]}}}",
+   "stderr": "",
+   "code": 0,
+   "log": null,
+   "during": null
+  },
+  "expected": {
+   "limits": {
+    "windows": [
+     {
+      "id": "gemini-5h",
+      "kind": "session",
+      "label": "Session",
+      "usedPercent": 30.000000000000004,
+      "resetsAt": "2026-12-22T12:00:00.500Z",
+      "windowDurationMins": 300
+     },
+     {
+      "id": "gemini-weekly",
+      "kind": "weekly",
+      "label": "Weekly",
+      "usedPercent": 9.999999999999998,
+      "resetsAt": "2027-01-02T22:00:00.000Z",
+      "windowDurationMins": 10080
+     },
+     {
+      "id": "3p-5h",
+      "kind": "session",
+      "label": "Claude and GPT session",
+      "usedPercent": 0,
+      "windowDurationMins": 300
+     },
+     {
+      "id": "3p-weekly",
+      "kind": "weekly",
+      "label": "Claude and GPT weekly",
+      "usedPercent": 75,
+      "resetsAt": "2027-01-02T03:04:05.000Z",
+      "windowDurationMins": 10080
+     }
+    ]
+   },
+   "cliEmail": null,
+   "email": null,
+   "seen": {
+    "args": [
+     "--log-file",
+     "<home>/usage.log",
+     "usage",
+     "--json"
+    ],
+    "cwd": "<home>",
+    "env": {
+     "HOME": "<home>",
+     "USERPROFILE": "<home>",
+     "SSH_CONNECTION": "127.0.0.1 0 127.0.0.1 0",
+     "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+     "AGY_ACP_FORCE_FILE_STORAGE": "1",
+     "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+     "MISE_CONFIG_DIR": "<user>/.config/mise",
+     "MISE_DATA_DIR": "<user>/.local/share/mise"
+    },
+    "files": [
+     "700 ./.gemini",
+     "700 ./.gemini/antigravity-cli",
+     "600 ./.gemini/antigravity-cli/antigravity-oauth-token"
+    ],
+    "login": "{\"id_token_email\":5}"
+   }
+  }
+ },
+ {
+  "name": "nobody is signed in",
+  "method": "oauth-personal",
+  "env": {},
+  "files": {},
+  "agy": {
+   "version": "1.6.1",
+   "stdout": "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Claude and GPT models\",\"buckets\":[{\"id\":\"3p-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.25,\"reset_time\":\"2027-01-02T03:04:05Z\"},{\"id\":\"3p-5h\",\"window\":\"5h\",\"remaining_fraction\":1,\"reset_time\":\"1970-01-01T00:00:00Z\"}]},{\"name\":\"Gemini Models\",\"buckets\":[{\"id\":\"gemini-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.9,\"reset_time\":\"2027-01-03T00:00:00+02:00\"},{\"id\":\"gemini-5h\",\"window\":\"5h\",\"remaining_fraction\":0.7,\"reset_time\":\"2026-12-22T12:00:00.5Z\"}]}]}}}",
+   "stderr": "",
+   "code": 0,
+   "log": null,
+   "during": null
+  },
+  "expected": {
+   "limits": {
+    "windows": [],
+    "unavailable": {
+     "reason": "unsupported",
+     "message": "Sign in with Google to see Antigravity limits."
+    }
+   },
+   "email": null,
+   "seen": null
+  }
+ },
+ {
+  "name": "the selected login of two",
+  "method": "oauth-personal",
+  "env": {},
+  "files": {
+   "antigravity-oauth-token": "{\"access_token\":\"a\",\"id_token_email\":\"old@example.com\"}",
+   "antigravity-oauth-token-unified": "{\"access_token\":\"a\",\"id_token_email\":\"new@example.com\"}",
+   "antigravity-oauth-token-unified-session": ""
+  },
+  "agy": {
+   "version": "1.6.1",
+   "stdout": "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Claude and GPT models\",\"buckets\":[{\"id\":\"3p-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.25,\"reset_time\":\"2027-01-02T03:04:05Z\"},{\"id\":\"3p-5h\",\"window\":\"5h\",\"remaining_fraction\":1,\"reset_time\":\"1970-01-01T00:00:00Z\"}]},{\"name\":\"Gemini Models\",\"buckets\":[{\"id\":\"gemini-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.9,\"reset_time\":\"2027-01-03T00:00:00+02:00\"},{\"id\":\"gemini-5h\",\"window\":\"5h\",\"remaining_fraction\":0.7,\"reset_time\":\"2026-12-22T12:00:00.5Z\"}]}]}}}",
+   "stderr": "",
+   "code": 0,
+   "log": null,
+   "during": null
+  },
+  "expected": {
+   "limits": {
+    "windows": [
+     {
+      "id": "gemini-5h",
+      "kind": "session",
+      "label": "Session",
+      "usedPercent": 30.000000000000004,
+      "resetsAt": "2026-12-22T12:00:00.500Z",
+      "windowDurationMins": 300
+     },
+     {
+      "id": "gemini-weekly",
+      "kind": "weekly",
+      "label": "Weekly",
+      "usedPercent": 9.999999999999998,
+      "resetsAt": "2027-01-02T22:00:00.000Z",
+      "windowDurationMins": 10080
+     },
+     {
+      "id": "3p-5h",
+      "kind": "session",
+      "label": "Claude and GPT session",
+      "usedPercent": 0,
+      "windowDurationMins": 300
+     },
+     {
+      "id": "3p-weekly",
+      "kind": "weekly",
+      "label": "Claude and GPT weekly",
+      "usedPercent": 75,
+      "resetsAt": "2027-01-02T03:04:05.000Z",
+      "windowDurationMins": 10080
+     }
+    ]
+   },
+   "cliEmail": "new@example.com",
+   "email": "new@example.com",
+   "seen": {
+    "args": [
+     "--log-file",
+     "<home>/usage.log",
+     "usage",
+     "--json"
+    ],
+    "cwd": "<home>",
+    "env": {
+     "HOME": "<home>",
+     "USERPROFILE": "<home>",
+     "SSH_CONNECTION": "127.0.0.1 0 127.0.0.1 0",
+     "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+     "AGY_ACP_FORCE_FILE_STORAGE": "1",
+     "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+     "MISE_CONFIG_DIR": "<user>/.config/mise",
+     "MISE_DATA_DIR": "<user>/.local/share/mise"
+    },
+    "files": [
+     "700 ./.gemini",
+     "700 ./.gemini/antigravity-cli",
+     "600 ./.gemini/antigravity-cli/antigravity-oauth-token-unified",
+     "./.gemini/antigravity-cli/antigravity-oauth-token-unified-session"
+    ],
+    "login": "{\"access_token\":\"a\",\"id_token_email\":\"new@example.com\"}"
+   }
+  }
+ },
+ {
+  "name": "the two logins with the newer one switched off",
+  "method": "oauth-personal",
+  "env": {
+   "AGY_UNIFIED_LOGIN": " OFF "
+  },
+  "files": {
+   "antigravity-oauth-token": "{\"access_token\":\"a\",\"id_token_email\":\"old@example.com\"}",
+   "antigravity-oauth-token-unified": "{\"access_token\":\"a\",\"id_token_email\":\"new@example.com\"}",
+   "antigravity-oauth-token-unified-session": ""
+  },
+  "agy": {
+   "version": "1.6.1",
+   "stdout": "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Claude and GPT models\",\"buckets\":[{\"id\":\"3p-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.25,\"reset_time\":\"2027-01-02T03:04:05Z\"},{\"id\":\"3p-5h\",\"window\":\"5h\",\"remaining_fraction\":1,\"reset_time\":\"1970-01-01T00:00:00Z\"}]},{\"name\":\"Gemini Models\",\"buckets\":[{\"id\":\"gemini-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.9,\"reset_time\":\"2027-01-03T00:00:00+02:00\"},{\"id\":\"gemini-5h\",\"window\":\"5h\",\"remaining_fraction\":0.7,\"reset_time\":\"2026-12-22T12:00:00.5Z\"}]}]}}}",
+   "stderr": "",
+   "code": 0,
+   "log": null,
+   "during": null
+  },
+  "expected": {
+   "limits": {
+    "windows": [
+     {
+      "id": "gemini-5h",
+      "kind": "session",
+      "label": "Session",
+      "usedPercent": 30.000000000000004,
+      "resetsAt": "2026-12-22T12:00:00.500Z",
+      "windowDurationMins": 300
+     },
+     {
+      "id": "gemini-weekly",
+      "kind": "weekly",
+      "label": "Weekly",
+      "usedPercent": 9.999999999999998,
+      "resetsAt": "2027-01-02T22:00:00.000Z",
+      "windowDurationMins": 10080
+     },
+     {
+      "id": "3p-5h",
+      "kind": "session",
+      "label": "Claude and GPT session",
+      "usedPercent": 0,
+      "windowDurationMins": 300
+     },
+     {
+      "id": "3p-weekly",
+      "kind": "weekly",
+      "label": "Claude and GPT weekly",
+      "usedPercent": 75,
+      "resetsAt": "2027-01-02T03:04:05.000Z",
+      "windowDurationMins": 10080
+     }
+    ]
+   },
+   "cliEmail": "old@example.com",
+   "email": "old@example.com",
+   "seen": {
+    "args": [
+     "--log-file",
+     "<home>/usage.log",
+     "usage",
+     "--json"
+    ],
+    "cwd": "<home>",
+    "env": {
+     "HOME": "<home>",
+     "USERPROFILE": "<home>",
+     "SSH_CONNECTION": "127.0.0.1 0 127.0.0.1 0",
+     "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+     "AGY_ACP_FORCE_FILE_STORAGE": "1",
+     "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+     "MISE_CONFIG_DIR": "<user>/.config/mise",
+     "MISE_DATA_DIR": "<user>/.local/share/mise"
+    },
+    "files": [
+     "700 ./.gemini",
+     "700 ./.gemini/antigravity-cli",
+     "600 ./.gemini/antigravity-cli/antigravity-oauth-token"
+    ],
+    "login": "{\"access_token\":\"a\",\"id_token_email\":\"old@example.com\"}"
+   }
+  }
+ },
+ {
+  "name": "a selection without its login",
+  "method": "oauth-personal",
+  "env": {},
+  "files": {
+   "antigravity-oauth-token": "{\"access_token\":\"a\",\"id_token_email\":\"old@example.com\"}",
+   "antigravity-oauth-token-unified-session": ""
+  },
+  "agy": {
+   "version": "1.6.1",
+   "stdout": "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Claude and GPT models\",\"buckets\":[{\"id\":\"3p-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.25,\"reset_time\":\"2027-01-02T03:04:05Z\"},{\"id\":\"3p-5h\",\"window\":\"5h\",\"remaining_fraction\":1,\"reset_time\":\"1970-01-01T00:00:00Z\"}]},{\"name\":\"Gemini Models\",\"buckets\":[{\"id\":\"gemini-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.9,\"reset_time\":\"2027-01-03T00:00:00+02:00\"},{\"id\":\"gemini-5h\",\"window\":\"5h\",\"remaining_fraction\":0.7,\"reset_time\":\"2026-12-22T12:00:00.5Z\"}]}]}}}",
+   "stderr": "",
+   "code": 0,
+   "log": null,
+   "during": null
+  },
+  "expected": {
+   "limits": {
+    "windows": [],
+    "unavailable": {
+     "reason": "unsupported",
+     "message": "Sign in with Google to see Antigravity limits."
+    }
+   },
+   "email": null,
+   "seen": null
+  }
+ },
+ {
+  "name": "an old release",
+  "method": "oauth-personal",
+  "env": {},
+  "files": {
+   "antigravity-oauth-token": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+  },
+  "agy": {
+   "version": "1.5.21",
+   "stdout": "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Claude and GPT models\",\"buckets\":[{\"id\":\"3p-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.25,\"reset_time\":\"2027-01-02T03:04:05Z\"},{\"id\":\"3p-5h\",\"window\":\"5h\",\"remaining_fraction\":1,\"reset_time\":\"1970-01-01T00:00:00Z\"}]},{\"name\":\"Gemini Models\",\"buckets\":[{\"id\":\"gemini-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.9,\"reset_time\":\"2027-01-03T00:00:00+02:00\"},{\"id\":\"gemini-5h\",\"window\":\"5h\",\"remaining_fraction\":0.7,\"reset_time\":\"2026-12-22T12:00:00.5Z\"}]}]}}}",
+   "stderr": "",
+   "code": 0,
+   "log": null,
+   "during": null
+  },
+  "expected": {
+   "limits": {
+    "windows": [],
+    "unavailable": {
+     "reason": "unsupported",
+     "message": "Update Antigravity to 1.5.22 or newer to see limits."
+    }
+   },
+   "email": "file@example.com",
+   "seen": null
+  }
+ },
+ {
+  "name": "the first release with usage",
+  "method": "oauth-personal",
+  "env": {},
+  "files": {
+   "antigravity-oauth-token": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+  },
+  "agy": {
+   "version": "1.5.22",
+   "stdout": "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Claude and GPT models\",\"buckets\":[{\"id\":\"3p-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.25,\"reset_time\":\"2027-01-02T03:04:05Z\"},{\"id\":\"3p-5h\",\"window\":\"5h\",\"remaining_fraction\":1,\"reset_time\":\"1970-01-01T00:00:00Z\"}]},{\"name\":\"Gemini Models\",\"buckets\":[{\"id\":\"gemini-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.9,\"reset_time\":\"2027-01-03T00:00:00+02:00\"},{\"id\":\"gemini-5h\",\"window\":\"5h\",\"remaining_fraction\":0.7,\"reset_time\":\"2026-12-22T12:00:00.5Z\"}]}]}}}",
+   "stderr": "",
+   "code": 0,
+   "log": null,
+   "during": null
+  },
+  "expected": {
+   "limits": {
+    "windows": [
+     {
+      "id": "gemini-5h",
+      "kind": "session",
+      "label": "Session",
+      "usedPercent": 30.000000000000004,
+      "resetsAt": "2026-12-22T12:00:00.500Z",
+      "windowDurationMins": 300
+     },
+     {
+      "id": "gemini-weekly",
+      "kind": "weekly",
+      "label": "Weekly",
+      "usedPercent": 9.999999999999998,
+      "resetsAt": "2027-01-02T22:00:00.000Z",
+      "windowDurationMins": 10080
+     },
+     {
+      "id": "3p-5h",
+      "kind": "session",
+      "label": "Claude and GPT session",
+      "usedPercent": 0,
+      "windowDurationMins": 300
+     },
+     {
+      "id": "3p-weekly",
+      "kind": "weekly",
+      "label": "Claude and GPT weekly",
+      "usedPercent": 75,
+      "resetsAt": "2027-01-02T03:04:05.000Z",
+      "windowDurationMins": 10080
+     }
+    ]
+   },
+   "cliEmail": "file@example.com",
+   "email": "file@example.com",
+   "seen": {
+    "args": [
+     "--log-file",
+     "<home>/usage.log",
+     "usage",
+     "--json"
+    ],
+    "cwd": "<home>",
+    "env": {
+     "HOME": "<home>",
+     "USERPROFILE": "<home>",
+     "SSH_CONNECTION": "127.0.0.1 0 127.0.0.1 0",
+     "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+     "AGY_ACP_FORCE_FILE_STORAGE": "1",
+     "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+     "MISE_CONFIG_DIR": "<user>/.config/mise",
+     "MISE_DATA_DIR": "<user>/.local/share/mise"
+    },
+    "files": [
+     "700 ./.gemini",
+     "700 ./.gemini/antigravity-cli",
+     "600 ./.gemini/antigravity-cli/antigravity-oauth-token"
+    ],
+    "login": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+   }
+  }
+ },
+ {
+  "name": "a release that does not know the word",
+  "method": "oauth-personal",
+  "env": {},
+  "files": {
+   "antigravity-oauth-token": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+  },
+  "agy": {
+   "version": "dev",
+   "stdout": "",
+   "stderr": "error: unexpected argument \"usage\" found",
+   "code": 2,
+   "log": null,
+   "during": null
+  },
+  "expected": {
+   "limits": {
+    "windows": [],
+    "unavailable": {
+     "reason": "unsupported",
+     "message": "Update Antigravity to 1.5.22 or newer to see limits."
+    }
+   },
+   "email": "file@example.com",
+   "seen": {
+    "args": [
+     "--log-file",
+     "<home>/usage.log",
+     "usage",
+     "--json"
+    ],
+    "cwd": "<home>",
+    "env": {
+     "HOME": "<home>",
+     "USERPROFILE": "<home>",
+     "SSH_CONNECTION": "127.0.0.1 0 127.0.0.1 0",
+     "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+     "AGY_ACP_FORCE_FILE_STORAGE": "1",
+     "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+     "MISE_CONFIG_DIR": "<user>/.config/mise",
+     "MISE_DATA_DIR": "<user>/.local/share/mise"
+    },
+    "files": [
+     "700 ./.gemini",
+     "700 ./.gemini/antigravity-cli",
+     "600 ./.gemini/antigravity-cli/antigravity-oauth-token"
+    ],
+    "login": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+   }
+  }
+ },
+ {
+  "name": "agy asks for a sign-in",
+  "method": "oauth-personal",
+  "env": {},
+  "files": {
+   "antigravity-oauth-token": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+  },
+  "agy": {
+   "version": "1.6.1",
+   "stdout": "",
+   "stderr": "Error: Please SIGN in first.",
+   "code": 1,
+   "log": null,
+   "during": null
+  },
+  "expected": {
+   "limits": {
+    "windows": [],
+    "unavailable": {
+     "reason": "unsupported",
+     "message": "Sign in with Google to see Antigravity limits."
+    }
+   },
+   "email": "file@example.com",
+   "seen": {
+    "args": [
+     "--log-file",
+     "<home>/usage.log",
+     "usage",
+     "--json"
+    ],
+    "cwd": "<home>",
+    "env": {
+     "HOME": "<home>",
+     "USERPROFILE": "<home>",
+     "SSH_CONNECTION": "127.0.0.1 0 127.0.0.1 0",
+     "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+     "AGY_ACP_FORCE_FILE_STORAGE": "1",
+     "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+     "MISE_CONFIG_DIR": "<user>/.config/mise",
+     "MISE_DATA_DIR": "<user>/.local/share/mise"
+    },
+    "files": [
+     "700 ./.gemini",
+     "700 ./.gemini/antigravity-cli",
+     "600 ./.gemini/antigravity-cli/antigravity-oauth-token"
+    ],
+    "login": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+   }
+  }
+ },
+ {
+  "name": "agy fails",
+  "method": "oauth-personal",
+  "env": {},
+  "files": {
+   "antigravity-oauth-token": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+  },
+  "agy": {
+   "version": "1.6.1",
+   "stdout": "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Claude and GPT models\",\"buckets\":[{\"id\":\"3p-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.25,\"reset_time\":\"2027-01-02T03:04:05Z\"},{\"id\":\"3p-5h\",\"window\":\"5h\",\"remaining_fraction\":1,\"reset_time\":\"1970-01-01T00:00:00Z\"}]},{\"name\":\"Gemini Models\",\"buckets\":[{\"id\":\"gemini-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.9,\"reset_time\":\"2027-01-03T00:00:00+02:00\"},{\"id\":\"gemini-5h\",\"window\":\"5h\",\"remaining_fraction\":0.7,\"reset_time\":\"2026-12-22T12:00:00.5Z\"}]}]}}}",
+   "stderr": "boom",
+   "code": 1,
+   "log": null,
+   "during": null
+  },
+  "expected": {
+   "limits": {
+    "windows": [],
+    "unavailable": {
+     "reason": "probeFailed",
+     "message": "Could not read Antigravity limits. Refresh provider status to retry."
+    }
+   },
+   "email": "file@example.com",
+   "seen": {
+    "args": [
+     "--log-file",
+     "<home>/usage.log",
+     "usage",
+     "--json"
+    ],
+    "cwd": "<home>",
+    "env": {
+     "HOME": "<home>",
+     "USERPROFILE": "<home>",
+     "SSH_CONNECTION": "127.0.0.1 0 127.0.0.1 0",
+     "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+     "AGY_ACP_FORCE_FILE_STORAGE": "1",
+     "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+     "MISE_CONFIG_DIR": "<user>/.config/mise",
+     "MISE_DATA_DIR": "<user>/.local/share/mise"
+    },
+    "files": [
+     "700 ./.gemini",
+     "700 ./.gemini/antigravity-cli",
+     "600 ./.gemini/antigravity-cli/antigravity-oauth-token"
+    ],
+    "login": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+   }
+  }
+ },
+ {
+  "name": "no success",
+  "method": "oauth-personal",
+  "env": {},
+  "files": {
+   "antigravity-oauth-token": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+  },
+  "agy": {
+   "version": "1.6.1",
+   "stdout": "{\"status\":\"ERROR\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[]}}}",
+   "stderr": "",
+   "code": 0,
+   "log": null,
+   "during": null
+  },
+  "expected": {
+   "limits": {
+    "windows": [],
+    "unavailable": {
+     "reason": "probeFailed",
+     "message": "Could not read Antigravity limits. Refresh provider status to retry."
+    }
+   },
+   "email": "file@example.com",
+   "seen": {
+    "args": [
+     "--log-file",
+     "<home>/usage.log",
+     "usage",
+     "--json"
+    ],
+    "cwd": "<home>",
+    "env": {
+     "HOME": "<home>",
+     "USERPROFILE": "<home>",
+     "SSH_CONNECTION": "127.0.0.1 0 127.0.0.1 0",
+     "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+     "AGY_ACP_FORCE_FILE_STORAGE": "1",
+     "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+     "MISE_CONFIG_DIR": "<user>/.config/mise",
+     "MISE_DATA_DIR": "<user>/.local/share/mise"
+    },
+    "files": [
+     "700 ./.gemini",
+     "700 ./.gemini/antigravity-cli",
+     "600 ./.gemini/antigravity-cli/antigravity-oauth-token"
+    ],
+    "login": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+   }
+  }
+ },
+ {
+  "name": "no windows",
+  "method": "oauth-personal",
+  "env": {},
+  "files": {
+   "antigravity-oauth-token": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+  },
+  "agy": {
+   "version": "1.6.1",
+   "stdout": "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Gemini\"}]}}}",
+   "stderr": "",
+   "code": 0,
+   "log": null,
+   "during": null
+  },
+  "expected": {
+   "limits": {
+    "windows": [],
+    "unavailable": {
+     "reason": "probeFailed",
+     "message": "Antigravity did not return usable quota information."
+    }
+   },
+   "email": "file@example.com",
+   "seen": {
+    "args": [
+     "--log-file",
+     "<home>/usage.log",
+     "usage",
+     "--json"
+    ],
+    "cwd": "<home>",
+    "env": {
+     "HOME": "<home>",
+     "USERPROFILE": "<home>",
+     "SSH_CONNECTION": "127.0.0.1 0 127.0.0.1 0",
+     "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+     "AGY_ACP_FORCE_FILE_STORAGE": "1",
+     "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+     "MISE_CONFIG_DIR": "<user>/.config/mise",
+     "MISE_DATA_DIR": "<user>/.local/share/mise"
+    },
+    "files": [
+     "700 ./.gemini",
+     "700 ./.gemini/antigravity-cli",
+     "600 ./.gemini/antigravity-cli/antigravity-oauth-token"
+    ],
+    "login": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+   }
+  }
+ },
+ {
+  "name": "no JSON",
+  "method": "oauth-personal",
+  "env": {},
+  "files": {
+   "antigravity-oauth-token": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+  },
+  "agy": {
+   "version": "1.6.1",
+   "stdout": "Usage:",
+   "stderr": "",
+   "code": 0,
+   "log": null,
+   "during": null
+  },
+  "expected": {
+   "limits": {
+    "windows": [],
+    "unavailable": {
+     "reason": "probeFailed",
+     "message": "Could not read Antigravity limits. Refresh provider status to retry."
+    }
+   },
+   "email": "file@example.com",
+   "seen": {
+    "args": [
+     "--log-file",
+     "<home>/usage.log",
+     "usage",
+     "--json"
+    ],
+    "cwd": "<home>",
+    "env": {
+     "HOME": "<home>",
+     "USERPROFILE": "<home>",
+     "SSH_CONNECTION": "127.0.0.1 0 127.0.0.1 0",
+     "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+     "AGY_ACP_FORCE_FILE_STORAGE": "1",
+     "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+     "MISE_CONFIG_DIR": "<user>/.config/mise",
+     "MISE_DATA_DIR": "<user>/.local/share/mise"
+    },
+    "files": [
+     "700 ./.gemini",
+     "700 ./.gemini/antigravity-cli",
+     "600 ./.gemini/antigravity-cli/antigravity-oauth-token"
+    ],
+    "login": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+   }
+  }
+ },
+ {
+  "name": "a null where a text belongs",
+  "method": "oauth-personal",
+  "env": {},
+  "files": {
+   "antigravity-oauth-token": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+  },
+  "agy": {
+   "version": "1.6.1",
+   "stdout": "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":null,\"buckets\":[]}]}}}",
+   "stderr": "",
+   "code": 0,
+   "log": null,
+   "during": null
+  },
+  "expected": {
+   "limits": {
+    "windows": [],
+    "unavailable": {
+     "reason": "probeFailed",
+     "message": "Could not read Antigravity limits. Refresh provider status to retry."
+    }
+   },
+   "email": "file@example.com",
+   "seen": {
+    "args": [
+     "--log-file",
+     "<home>/usage.log",
+     "usage",
+     "--json"
+    ],
+    "cwd": "<home>",
+    "env": {
+     "HOME": "<home>",
+     "USERPROFILE": "<home>",
+     "SSH_CONNECTION": "127.0.0.1 0 127.0.0.1 0",
+     "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+     "AGY_ACP_FORCE_FILE_STORAGE": "1",
+     "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+     "MISE_CONFIG_DIR": "<user>/.config/mise",
+     "MISE_DATA_DIR": "<user>/.local/share/mise"
+    },
+    "files": [
+     "700 ./.gemini",
+     "700 ./.gemini/antigravity-cli",
+     "600 ./.gemini/antigravity-cli/antigravity-oauth-token"
+    ],
+    "login": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+   }
+  }
+ },
+ {
+  "name": "odd windows",
+  "method": "oauth-personal",
+  "env": {},
+  "files": {
+   "antigravity-oauth-token": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+  },
+  "agy": {
+   "version": "1.6.1",
+   "stdout": "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"buckets\":[{\"id\":\"zeta\",\"window\":\"monthly\",\"remaining_fraction\":0.5},{\"id\":\"gemini-pro-daily\",\"name\":\"  Daily  \",\"remaining_fraction\":-1}]},{\"name\":\"Antigravity\",\"buckets\":[{\"id\":\"alpha\",\"remaining_fraction\":2,\"reset_time\":\"soon\"},{\"id\":\"nothing\"}]},{\"name\":\"  Imagen  models \",\"buckets\":[{\"id\":\"imagen-b\",\"window\":\"5h\",\"remaining_fraction\":0.125},{\"id\":\"imagen-a\",\"window\":\"weekly\",\"remaining_fraction\":0.333}]},{\"name\":\"\",\"buckets\":[{\"id\":\"3p-x\",\"window\":\"5h\",\"remaining_fraction\":0.1},{\"id\":\"gemini-flash-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.3}]},{\"name\":\"GPT\",\"buckets\":[{\"id\":\"o-5h\",\"window\":\"5h\",\"remaining_fraction\":0.2}]},{\"name\":\"empty\"}]}}}",
+   "stderr": "",
+   "code": 0,
+   "log": null,
+   "during": null
+  },
+  "expected": {
+   "limits": {
+    "windows": [
+     {
+      "id": "gemini-flash-weekly",
+      "kind": "weekly",
+      "label": "Weekly",
+      "usedPercent": 70,
+      "windowDurationMins": 10080
+     },
+     {
+      "id": "gemini-pro-daily",
+      "kind": "other",
+      "label": "Gemini Daily",
+      "usedPercent": 100
+     },
+     {
+      "id": "3p-x",
+      "kind": "session",
+      "label": "Claude and GPT session",
+      "usedPercent": 90,
+      "windowDurationMins": 300
+     },
+     {
+      "id": "o-5h",
+      "kind": "session",
+      "label": "GPT session",
+      "usedPercent": 80,
+      "windowDurationMins": 300
+     },
+     {
+      "id": "alpha",
+      "kind": "other",
+      "label": "Antigravity quota",
+      "usedPercent": 0
+     },
+     {
+      "id": "imagen-b",
+      "kind": "session",
+      "label": "Imagen  models session",
+      "usedPercent": 87.5,
+      "windowDurationMins": 300
+     },
+     {
+      "id": "imagen-a",
+      "kind": "weekly",
+      "label": "Imagen  models weekly",
+      "usedPercent": 66.7,
+      "windowDurationMins": 10080
+     },
+     {
+      "id": "zeta",
+      "kind": "other",
+      "label": "Antigravity quota",
+      "usedPercent": 50
+     }
+    ]
+   },
+   "cliEmail": "file@example.com",
+   "email": "file@example.com",
+   "seen": {
+    "args": [
+     "--log-file",
+     "<home>/usage.log",
+     "usage",
+     "--json"
+    ],
+    "cwd": "<home>",
+    "env": {
+     "HOME": "<home>",
+     "USERPROFILE": "<home>",
+     "SSH_CONNECTION": "127.0.0.1 0 127.0.0.1 0",
+     "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+     "AGY_ACP_FORCE_FILE_STORAGE": "1",
+     "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+     "MISE_CONFIG_DIR": "<user>/.config/mise",
+     "MISE_DATA_DIR": "<user>/.local/share/mise"
+    },
+    "files": [
+     "700 ./.gemini",
+     "700 ./.gemini/antigravity-cli",
+     "600 ./.gemini/antigravity-cli/antigravity-oauth-token"
+    ],
+    "login": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+   }
+  }
+ },
+ {
+  "name": "a number too large for one",
+  "method": "oauth-personal",
+  "env": {},
+  "files": {
+   "antigravity-oauth-token": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+  },
+  "agy": {
+   "version": "1.6.1",
+   "stdout": "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Claude and GPT models\",\"buckets\":[{\"id\":\"3p-weekly\",\"window\":\"weekly\",\"remaining_fraction\":1e999,\"reset_time\":\"2027-01-02T03:04:05Z\"},{\"id\":\"3p-5h\",\"window\":\"5h\",\"remaining_fraction\":1,\"reset_time\":\"1970-01-01T00:00:00Z\"}]},{\"name\":\"Gemini Models\",\"buckets\":[{\"id\":\"gemini-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.9,\"reset_time\":\"2027-01-03T00:00:00+02:00\"},{\"id\":\"gemini-5h\",\"window\":\"5h\",\"remaining_fraction\":0.7,\"reset_time\":\"2026-12-22T12:00:00.5Z\"}]}]}}}",
+   "stderr": "",
+   "code": 0,
+   "log": null,
+   "during": null
+  },
+  "expected": {
+   "limits": {
+    "windows": [
+     {
+      "id": "gemini-5h",
+      "kind": "session",
+      "label": "Session",
+      "usedPercent": 30.000000000000004,
+      "resetsAt": "2026-12-22T12:00:00.500Z",
+      "windowDurationMins": 300
+     },
+     {
+      "id": "gemini-weekly",
+      "kind": "weekly",
+      "label": "Weekly",
+      "usedPercent": 9.999999999999998,
+      "resetsAt": "2027-01-02T22:00:00.000Z",
+      "windowDurationMins": 10080
+     },
+     {
+      "id": "3p-5h",
+      "kind": "session",
+      "label": "Claude and GPT session",
+      "usedPercent": 0,
+      "windowDurationMins": 300
+     }
+    ]
+   },
+   "cliEmail": "file@example.com",
+   "email": "file@example.com",
+   "seen": {
+    "args": [
+     "--log-file",
+     "<home>/usage.log",
+     "usage",
+     "--json"
+    ],
+    "cwd": "<home>",
+    "env": {
+     "HOME": "<home>",
+     "USERPROFILE": "<home>",
+     "SSH_CONNECTION": "127.0.0.1 0 127.0.0.1 0",
+     "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+     "AGY_ACP_FORCE_FILE_STORAGE": "1",
+     "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+     "MISE_CONFIG_DIR": "<user>/.config/mise",
+     "MISE_DATA_DIR": "<user>/.local/share/mise"
+    },
+    "files": [
+     "700 ./.gemini",
+     "700 ./.gemini/antigravity-cli",
+     "600 ./.gemini/antigravity-cli/antigravity-oauth-token"
+    ],
+    "login": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+   }
+  }
+ },
+ {
+  "name": "a key said twice",
+  "method": "oauth-personal",
+  "env": {},
+  "files": {
+   "antigravity-oauth-token": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+  },
+  "agy": {
+   "version": "1.6.1",
+   "stdout": "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Claude and GPT models\",\"buckets\":[{\"id\":\"3p-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.25,\"remaining_fraction\":0.5,\"reset_time\":\"2027-01-02T03:04:05Z\"},{\"id\":\"3p-5h\",\"window\":\"5h\",\"remaining_fraction\":1,\"reset_time\":\"1970-01-01T00:00:00Z\"}]},{\"name\":\"Gemini Models\",\"buckets\":[{\"id\":\"gemini-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.9,\"reset_time\":\"2027-01-03T00:00:00+02:00\"},{\"id\":\"gemini-5h\",\"window\":\"5h\",\"remaining_fraction\":0.7,\"reset_time\":\"2026-12-22T12:00:00.5Z\"}]}]}}}",
+   "stderr": "",
+   "code": 0,
+   "log": null,
+   "during": null
+  },
+  "expected": {
+   "limits": {
+    "windows": [
+     {
+      "id": "gemini-5h",
+      "kind": "session",
+      "label": "Session",
+      "usedPercent": 30.000000000000004,
+      "resetsAt": "2026-12-22T12:00:00.500Z",
+      "windowDurationMins": 300
+     },
+     {
+      "id": "gemini-weekly",
+      "kind": "weekly",
+      "label": "Weekly",
+      "usedPercent": 9.999999999999998,
+      "resetsAt": "2027-01-02T22:00:00.000Z",
+      "windowDurationMins": 10080
+     },
+     {
+      "id": "3p-5h",
+      "kind": "session",
+      "label": "Claude and GPT session",
+      "usedPercent": 0,
+      "windowDurationMins": 300
+     },
+     {
+      "id": "3p-weekly",
+      "kind": "weekly",
+      "label": "Claude and GPT weekly",
+      "usedPercent": 50,
+      "resetsAt": "2027-01-02T03:04:05.000Z",
+      "windowDurationMins": 10080
+     }
+    ]
+   },
+   "cliEmail": "file@example.com",
+   "email": "file@example.com",
+   "seen": {
+    "args": [
+     "--log-file",
+     "<home>/usage.log",
+     "usage",
+     "--json"
+    ],
+    "cwd": "<home>",
+    "env": {
+     "HOME": "<home>",
+     "USERPROFILE": "<home>",
+     "SSH_CONNECTION": "127.0.0.1 0 127.0.0.1 0",
+     "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+     "AGY_ACP_FORCE_FILE_STORAGE": "1",
+     "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+     "MISE_CONFIG_DIR": "<user>/.config/mise",
+     "MISE_DATA_DIR": "<user>/.local/share/mise"
+    },
+    "files": [
+     "700 ./.gemini",
+     "700 ./.gemini/antigravity-cli",
+     "600 ./.gemini/antigravity-cli/antigravity-oauth-token"
+    ],
+    "login": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+   }
+  }
+ },
+ {
+  "name": "the login is replaced during every reading",
+  "method": "oauth-personal",
+  "env": {},
+  "files": {
+   "antigravity-oauth-token": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+  },
+  "agy": {
+   "version": "1.6.1",
+   "stdout": "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Claude and GPT models\",\"buckets\":[{\"id\":\"3p-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.25,\"reset_time\":\"2027-01-02T03:04:05Z\"},{\"id\":\"3p-5h\",\"window\":\"5h\",\"remaining_fraction\":1,\"reset_time\":\"1970-01-01T00:00:00Z\"}]},{\"name\":\"Gemini Models\",\"buckets\":[{\"id\":\"gemini-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.9,\"reset_time\":\"2027-01-03T00:00:00+02:00\"},{\"id\":\"gemini-5h\",\"window\":\"5h\",\"remaining_fraction\":0.7,\"reset_time\":\"2026-12-22T12:00:00.5Z\"}]}]}}}",
+   "stderr": "",
+   "code": 0,
+   "log": null,
+   "during": "printf ' ' >> \"$AGY_PROFILE/antigravity-acp/antigravity-oauth-token\""
+  },
+  "expected": {
+   "limits": {
+    "windows": [],
+    "unavailable": {
+     "reason": "probeFailed",
+     "message": "Could not read Antigravity limits. Refresh provider status to retry."
+    }
+   },
+   "email": "file@example.com",
+   "seen": {
+    "args": [
+     "--log-file",
+     "<home>/usage.log",
+     "usage",
+     "--json"
+    ],
+    "cwd": "<home>",
+    "env": {
+     "HOME": "<home>",
+     "USERPROFILE": "<home>",
+     "SSH_CONNECTION": "127.0.0.1 0 127.0.0.1 0",
+     "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+     "AGY_ACP_FORCE_FILE_STORAGE": "1",
+     "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+     "MISE_CONFIG_DIR": "<user>/.config/mise",
+     "MISE_DATA_DIR": "<user>/.local/share/mise"
+    },
+    "files": [
+     "700 ./.gemini",
+     "700 ./.gemini/antigravity-cli",
+     "600 ./.gemini/antigravity-cli/antigravity-oauth-token"
+    ],
+    "login": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"} "
+   }
+  }
+ },
+ {
+  "name": "the login is replaced during one reading",
+  "method": "oauth-personal",
+  "env": {},
+  "files": {
+   "antigravity-oauth-token": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+  },
+  "agy": {
+   "version": "1.6.1",
+   "stdout": "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Claude and GPT models\",\"buckets\":[{\"id\":\"3p-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.25,\"reset_time\":\"2027-01-02T03:04:05Z\"},{\"id\":\"3p-5h\",\"window\":\"5h\",\"remaining_fraction\":1,\"reset_time\":\"1970-01-01T00:00:00Z\"}]},{\"name\":\"Gemini Models\",\"buckets\":[{\"id\":\"gemini-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.9,\"reset_time\":\"2027-01-03T00:00:00+02:00\"},{\"id\":\"gemini-5h\",\"window\":\"5h\",\"remaining_fraction\":0.7,\"reset_time\":\"2026-12-22T12:00:00.5Z\"}]}]}}}",
+   "stderr": "",
+   "code": 0,
+   "log": null,
+   "during": "if [ ! -f \"$AGY_FAKE/changed\" ]; then printf ' ' >> \"$AGY_PROFILE/antigravity-acp/antigravity-oauth-token\"; : > \"$AGY_FAKE/changed\"; fi"
+  },
+  "expected": {
+   "limits": {
+    "windows": [
+     {
+      "id": "gemini-5h",
+      "kind": "session",
+      "label": "Session",
+      "usedPercent": 30.000000000000004,
+      "resetsAt": "2026-12-22T12:00:00.500Z",
+      "windowDurationMins": 300
+     },
+     {
+      "id": "gemini-weekly",
+      "kind": "weekly",
+      "label": "Weekly",
+      "usedPercent": 9.999999999999998,
+      "resetsAt": "2027-01-02T22:00:00.000Z",
+      "windowDurationMins": 10080
+     },
+     {
+      "id": "3p-5h",
+      "kind": "session",
+      "label": "Claude and GPT session",
+      "usedPercent": 0,
+      "windowDurationMins": 300
+     },
+     {
+      "id": "3p-weekly",
+      "kind": "weekly",
+      "label": "Claude and GPT weekly",
+      "usedPercent": 75,
+      "resetsAt": "2027-01-02T03:04:05.000Z",
+      "windowDurationMins": 10080
+     }
+    ]
+   },
+   "cliEmail": "file@example.com",
+   "email": "file@example.com",
+   "seen": {
+    "args": [
+     "--log-file",
+     "<home>/usage.log",
+     "usage",
+     "--json"
+    ],
+    "cwd": "<home>",
+    "env": {
+     "HOME": "<home>",
+     "USERPROFILE": "<home>",
+     "SSH_CONNECTION": "127.0.0.1 0 127.0.0.1 0",
+     "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+     "AGY_ACP_FORCE_FILE_STORAGE": "1",
+     "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+     "MISE_CONFIG_DIR": "<user>/.config/mise",
+     "MISE_DATA_DIR": "<user>/.local/share/mise"
+    },
+    "files": [
+     "700 ./.gemini",
+     "700 ./.gemini/antigravity-cli",
+     "600 ./.gemini/antigravity-cli/antigravity-oauth-token"
+    ],
+    "login": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"} "
+   }
+  }
+ },
+ {
+  "name": "an API key",
+  "method": "gemini-api-key",
+  "env": {},
+  "files": {
+   "antigravity-oauth-token": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+  },
+  "agy": {
+   "version": "1.6.1",
+   "stdout": "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Claude and GPT models\",\"buckets\":[{\"id\":\"3p-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.25,\"reset_time\":\"2027-01-02T03:04:05Z\"},{\"id\":\"3p-5h\",\"window\":\"5h\",\"remaining_fraction\":1,\"reset_time\":\"1970-01-01T00:00:00Z\"}]},{\"name\":\"Gemini Models\",\"buckets\":[{\"id\":\"gemini-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.9,\"reset_time\":\"2027-01-03T00:00:00+02:00\"},{\"id\":\"gemini-5h\",\"window\":\"5h\",\"remaining_fraction\":0.7,\"reset_time\":\"2026-12-22T12:00:00.5Z\"}]}]}}}",
+   "stderr": "",
+   "code": 0,
+   "log": null,
+   "during": null
+  },
+  "expected": {
+   "limits": {
+    "windows": [],
+    "unavailable": {
+     "reason": "unsupported"
+    }
+   },
+   "email": null,
+   "seen": null
+  }
+ },
+ {
+  "name": "a business account",
+  "method": "oauth-business",
+  "env": {
+   "SSH_CONNECTION": "10.0.0.1 1 10.0.0.2 22",
+   "GEMINI_HOME": "/nowhere",
+   "GOOGLE_CLOUD_PROJECT": "p",
+   "BROWSER": "firefox",
+   "gemini_api_key": "k",
+   "MISE_DATA_DIR": "/opt/mise"
+  },
+  "files": {
+   "antigravity-oauth-token": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+  },
+  "agy": {
+   "version": "1.6.1",
+   "stdout": "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Claude and GPT models\",\"buckets\":[{\"id\":\"3p-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.25,\"reset_time\":\"2027-01-02T03:04:05Z\"},{\"id\":\"3p-5h\",\"window\":\"5h\",\"remaining_fraction\":1,\"reset_time\":\"1970-01-01T00:00:00Z\"}]},{\"name\":\"Gemini Models\",\"buckets\":[{\"id\":\"gemini-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.9,\"reset_time\":\"2027-01-03T00:00:00+02:00\"},{\"id\":\"gemini-5h\",\"window\":\"5h\",\"remaining_fraction\":0.7,\"reset_time\":\"2026-12-22T12:00:00.5Z\"}]}]}}}",
+   "stderr": "",
+   "code": 0,
+   "log": null,
+   "during": null
+  },
+  "expected": {
+   "limits": {
+    "windows": [
+     {
+      "id": "gemini-5h",
+      "kind": "session",
+      "label": "Session",
+      "usedPercent": 30.000000000000004,
+      "resetsAt": "2026-12-22T12:00:00.500Z",
+      "windowDurationMins": 300
+     },
+     {
+      "id": "gemini-weekly",
+      "kind": "weekly",
+      "label": "Weekly",
+      "usedPercent": 9.999999999999998,
+      "resetsAt": "2027-01-02T22:00:00.000Z",
+      "windowDurationMins": 10080
+     },
+     {
+      "id": "3p-5h",
+      "kind": "session",
+      "label": "Claude and GPT session",
+      "usedPercent": 0,
+      "windowDurationMins": 300
+     },
+     {
+      "id": "3p-weekly",
+      "kind": "weekly",
+      "label": "Claude and GPT weekly",
+      "usedPercent": 75,
+      "resetsAt": "2027-01-02T03:04:05.000Z",
+      "windowDurationMins": 10080
+     }
+    ]
+   },
+   "cliEmail": "file@example.com",
+   "email": "file@example.com",
+   "seen": {
+    "args": [
+     "--log-file",
+     "<home>/usage.log",
+     "usage",
+     "--json"
+    ],
+    "cwd": "<home>",
+    "env": {
+     "HOME": "<home>",
+     "USERPROFILE": "<home>",
+     "SSH_CONNECTION": "10.0.0.1 1 10.0.0.2 22",
+     "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+     "AGY_ACP_FORCE_FILE_STORAGE": "1",
+     "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+     "MISE_CONFIG_DIR": "<user>/.config/mise",
+     "MISE_DATA_DIR": "/opt/mise"
+    },
+    "files": [
+     "700 ./.gemini",
+     "700 ./.gemini/antigravity-cli",
+     "600 ./.gemini/antigravity-cli/antigravity-oauth-token"
+    ],
+    "login": "{\"access_token\":\"a\",\"id_token_email\":\"file@example.com\"}"
+   }
+  }
+ }
+]

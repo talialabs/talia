@@ -96,6 +96,8 @@ pub struct ListQuery<'a> {
     pub assignee: Option<&'a str>,
     pub sort: IssueListSort,
     pub cursor: Option<&'a str>,
+    /// What a tracker keeps about the scope is to be read anew.
+    pub refresh: bool,
 }
 
 #[derive(Clone, Debug)]

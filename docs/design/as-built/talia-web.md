@@ -20,14 +20,25 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
   `T3CODE_ENVIRONMENT_LABEL` and `T3CODE_ENVIRONMENT_MACHINE_KIND` name the
   machine and its kind; the `environmentName` setting goes before the first.
 - Attachment uploads and asset URLs for attachments, with ranges and validators.
+  Over 50 MiB (to 2 GiB) only over a direct route (`talia_app::route_of`):
+  room for twice the file and 1 GiB must be free (`room.rs`), a quiet upload is
+  given up after five minutes, and an unfinished file goes with its request.
+  A stop ends the uploads under way and waits for their files to go; what a
+  crash leaves goes with the sweep of pending uploads, an hour later. The config
+  tells a direct client the larger limit, with `tailscalePeer` when the peer
+  itself is on the tailnet.
+- The background image of a published theme.
 - `POST /api/observability/v1/traces`, the app's browser traces (`traces.rs`):
-  taken and dropped, but only from a session that may operate, as upstream asks.
+  only from a session that may operate, plain, gzip or deflate, answered as
+  upstream's route answers. The batch reaches `arrived`, which drops it: a trace
+  file and a collector are missing. What is sent is bounded to 4 MiB, which
+  upstream does not do.
 - Asset URLs for `media-file`, `workspace-file` and `draft-workspace-file`
   (what may be served is `talia-files`' `assets.rs`; signing and the answer are
   here), images in tool output, and upstream's headers, sandbox policies,
   ranges, validators, the scroll script of previewed pages and the escape
-  script of fullscreen HTML. `github-media` is refused with upstream's error, so
-  the app loads the address as written.
+  script of fullscreen HTML. `github-media` is for pictures of a
+  private pull request (below).
 - The document of an MCP app (`mcp_app.rs`, `renderIntent: "mcp-app"`): the theme, cookie and document scripts, and the proof for the frame's host. The scripts and served bytes are upstream's (`tests/upstream/mcp-app.mjs`).
 - `claims`: pending uploads become a thread's own, also for `talia-launch`.
 - The intake: uploads on messages, queued edits and question answers (with the
@@ -43,19 +54,26 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
   has to apply it, or their `OPTIONS` requests are refused. Of the bodies without a length it compresses only
   JSON; anything else, an event stream say, passes as it is.
 
+## Pictures of private pull requests
+
+A signed address of the kind `github-media` is answered by `host_media.rs`
+(`sourceControlMediaResponse`): talia asks `talia_kernel::HostMedia` for the
+file and passes its bytes on as they come, so the login never reaches the
+client. An address the host does not claim is refused as before.
+
 ## Missing
 
-- Project favicons are not looked for: every project gets upstream's answer for
-  one without, and the app draws initials.
-- Private pull request media is not fetched with the host's credential.
-- Native app icons and theme backgrounds are signed and then not found (there
-  are none on Linux, and talia publishes no themes).
-- Uploads over 50 MiB: refused, as talia cannot tell a direct connection.
+- Pictures and films of a private GitLab merge request are not fetched with
+  GitLab's login (GitHub's are, see talia-pull-requests).
+- Native app icons are signed and then not found: upstream has them on macOS
+  only, and talia does not yet.
 - Text extraction from documents.
   An answer therefore names no extracted text.
 - In the intake: the import of legacy transcripts before a command
-  (`ensureCommandTranscripts`), and `prepared-run.retry` goes to the engine, not
-  to the launch service's `retryPreparation`.
+  (`ensureCommandTranscripts`). `prepared-run.retry` is dispatched and starts
+  the preparation (`RunPreparations`), after waiting for the folder of a stopped
+  run to be free. A client's Stop calls off a retry that still waits; a Stop
+  that another part of the server sends does not.
 - Compression of files over 16 MiB.
 - The advertised capabilities are `attachmentUploads`, `fileAttachments` and
   `wsAckWindow`; each feature adds its own through `EnvironmentCapabilities`.

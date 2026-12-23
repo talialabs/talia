@@ -76,7 +76,7 @@ pub(crate) fn refused_detail(refusal: &str) -> String {
     )
 }
 
-fn text(project_root: &str, kind: Kind) -> Option<String> {
+pub(super) fn text(project_root: &str, kind: Kind) -> Option<String> {
     let file = project_file(Path::new(project_root))?;
     match kind {
         Kind::Create => file.create,

@@ -9,15 +9,5 @@
 02-server-config	get config	talia's capabilities and server configuration cover what it has built
 04-settings	config stream	talia's capabilities and server configuration cover what it has built
 50-opencode-providers	in the project: asked	with a folder the answer lists every provider, and talia cannot install or sign in the others
-37-chatgpt-accounts	sign-in states	talia offers no sign-in to an account that its codex cannot run with yet (nobody provides talia_codex::managed::Programs)
-37-chatgpt-accounts	what the last one needs	talia offers no sign-in to an account that its codex cannot run with yet (nobody provides talia_codex::managed::Programs)
-37-chatgpt-accounts	what a named one needs	talia offers no sign-in to an account that its codex cannot run with yet (nobody provides talia_codex::managed::Programs)
-37-chatgpt-accounts	what a new one needs	talia offers no sign-in to an account that its codex cannot run with yet (nobody provides talia_codex::managed::Programs)
-37-chatgpt-accounts	what one that is gone needs	talia offers no sign-in to an account that its codex cannot run with yet (nobody provides talia_codex::managed::Programs)
-37-chatgpt-accounts	remove one that was used	talia offers no sign-in to an account that its codex cannot run with yet (nobody provides talia_codex::managed::Programs)
-37-chatgpt-accounts	remove one that was never finished	talia offers no sign-in to an account that its codex cannot run with yet (nobody provides talia_codex::managed::Programs)
-37-chatgpt-accounts	remove it again	talia offers no sign-in to an account that its codex cannot run with yet (nobody provides talia_codex::managed::Programs)
-37-chatgpt-accounts	the accounts that are left	talia offers no sign-in to an account that its codex cannot run with yet (nobody provides talia_codex::managed::Programs)
-37-chatgpt-accounts	sign out	talia offers no sign-in to an account that its codex cannot run with yet (nobody provides talia_codex::managed::Programs)
-37-chatgpt-accounts	the accounts after signing out	talia offers no sign-in to an account that its codex cannot run with yet (nobody provides talia_codex::managed::Programs)
 54-agent-server	db orchestration_v2_projection_metadata	upstream prunes its event log when it has run for a while, which talia does not do yet
+29-workflow-times	db orchestration_v2_projection_metadata	upstream prunes its event log when it has run for a while (the tick takes a minute), which talia does not do yet

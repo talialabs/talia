@@ -26,6 +26,7 @@ pub struct FakeSession {
     features: SessionFeatures,
     background_work: bool,
     calls: Mutex<Vec<Call>>,
+    restart_loads: Mutex<Vec<String>>,
     tasks: Vec<String>,
     awaited: Mutex<Vec<AwaitTasks>>,
     apps: Option<Arc<dyn McpApps>>,
@@ -52,6 +53,7 @@ impl FakeSession {
             features: SessionFeatures::default(),
             background_work: false,
             calls,
+            restart_loads: Mutex::default(),
             tasks: Vec::new(),
             awaited: Mutex::default(),
             apps: None,
@@ -110,6 +112,17 @@ impl FakeSession {
     pub fn calls(&self) -> Vec<Call> {
         let calls = self.calls.lock().unwrap_or_else(PoisonError::into_inner);
         calls.clone()
+    }
+
+    /// What became of the loads before a turn: `<run> to <next try>`, `end <run>`.
+    pub fn restart_loads(&self) -> Vec<String> {
+        let loads = self.restart_loads.lock();
+        loads.unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    fn note_load(&self, what: String) {
+        let loads = self.restart_loads.lock();
+        loads.unwrap_or_else(PoisonError::into_inner).push(what);
     }
 
     fn record(&self, call: Call) {
@@ -201,6 +214,12 @@ impl SessionRuntime for FakeSession {
     }
     async fn fork_thread(&self, _input: ForkThread) -> Result<ProviderThread, AdapterError> {
         Err(self.unsupported("fork"))
+    }
+    async fn end_restart_load(&self, _thread: &ProviderThread, run: &RunId) {
+        self.note_load(format!("end {run}"));
+    }
+    fn retry_restart_load(&self, _thread: &ProviderThread, run: &RunId, retry: &RunId) {
+        self.note_load(format!("{run} to {retry}"));
     }
     async fn close(&self) {
         self.record(Call::Close);

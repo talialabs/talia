@@ -87,6 +87,42 @@ async fn two_threads_use_one_process() {
     assert_eq!(world.agent(0).closes(), 1);
 }
 
+/// `backgroundCompactionEnabled` reaches the session, as upstream's session
+/// manager hands it to the adapter: off unless the person switched it on.
+#[tokio::test]
+async fn codex_is_told_to_compact_in_the_background_when_the_setting_is_on() {
+    for (settings, expected) in [
+        (None, false),
+        (Some(json!({})), false),
+        (Some(json!({"backgroundCompactionEnabled": true})), true),
+    ] {
+        let world = match settings {
+            Some(settings) => World::with_settings(settings),
+            None => World::new(),
+        };
+        world.open("thread:1", S).await;
+        let opened = world.adapter.opened.lock().unwrap();
+        assert_eq!(opened[0].background_compaction, expected);
+    }
+}
+
+#[tokio::test]
+async fn a_copy_compacted_in_the_background_keeps_the_process() {
+    let world = World::new();
+    let thread = provider_thread(P1, "thread:1", S);
+    world
+        .store
+        .seed(event("thread:1", "provider-thread.updated", &thread));
+    let session = world.open("thread:1", S).await;
+    let prepared = session.prepare_compaction(&thread, &selection()).await;
+    let prepared = prepared.unwrap().unwrap();
+    world.clock.advance(Duration::from_secs(60 * 60)).await;
+    assert_eq!(world.agent(0).closes(), 0);
+    session.discard_prepared_compaction(&prepared).await;
+    world.clock.advance(Duration::from_secs(60 * 60)).await;
+    assert_eq!(world.agent(0).closes(), 1);
+}
+
 #[tokio::test]
 async fn a_held_turn_keeps_the_session() {
     let world = World::new();
@@ -159,6 +195,58 @@ async fn a_thread_is_loaded_once() {
     let session = forget(P1).await;
     session.resume_thread(resume("plan")).await.unwrap();
     assert_eq!(loads(), 4);
+}
+
+/// Codex takes the effort with each turn. Anything else about the model loads
+/// the thread again.
+#[tokio::test]
+async fn another_effort_does_not_load_a_codex_thread_again() {
+    let world = World::new();
+    let session = world.open("thread:1", S).await;
+    let resume = |chosen: serde_json::Value| ResumeThread {
+        provider_thread: provider_thread(P1, "thread:1", S),
+        thread_id: None,
+        model_selection: Some(parsed(chosen)),
+        runtime_policy: Some(policy()),
+        imported_native_session: false,
+        restart_continuation_run: None,
+    };
+    let with = |model: &str, options: serde_json::Value| {
+        resume(json!({ "instanceId": "codex", "model": model, "options": options }))
+    };
+    let loads = || world.agent(0).fake.calls().len();
+    let effort = |value: &str| json!([{ "id": "reasoningEffort", "value": value }]);
+    let chosen = resume(json!({ "instanceId": "codex", "model": "gpt-5.4" }));
+    session.resume_thread(chosen).await.unwrap();
+    for value in ["medium", "high"] {
+        let chosen = with("gpt-5.4", effort(value));
+        session.resume_thread(chosen).await.unwrap();
+    }
+    assert_eq!(loads(), 1);
+    let tier = json!([{ "id": "serviceTier", "value": "priority" }]);
+    session.resume_thread(with("gpt-5.4", tier)).await.unwrap();
+    assert_eq!(loads(), 2);
+    let other = with("gpt-5.4-mini", effort("high"));
+    session.resume_thread(other).await.unwrap();
+    assert_eq!(loads(), 3);
+}
+
+#[tokio::test]
+async fn an_id_opens_once_and_others_beside_it() {
+    let world = World::new();
+    let gate = CancellationToken::new();
+    world.behave(|behaviour| behaviour.open_gate = Some(gate.clone()));
+    let mut first = std::pin::pin!(world.manager.open(opening("thread:1", S)));
+    let mut again = std::pin::pin!(world.manager.open(opening("thread:1", S)));
+    let mut other = std::pin::pin!(world.manager.open(opening("thread:2", "session:other")));
+    for opening in [&mut first, &mut again, &mut other] {
+        assert!(opening.as_mut().now_or_never().is_none());
+    }
+    world.settle().await;
+    gate.cancel();
+    let (first, again, other) = tokio::join!(first, again, other);
+    assert!(first.is_ok() && again.is_ok() && other.is_ok());
+    assert_eq!(world.agents(), 2);
 }
 
 #[tokio::test]
@@ -1012,6 +1100,138 @@ async fn an_instance_whose_turn_runs_keeps_its_process() {
     let session = world.open("thread:1", S).await;
     session.start_turn(turn("thread:1", P1, 1)).await.unwrap();
     world.manager.release_idle(&[id("codex")]).await;
+    assert!(world.is_live(S).await);
+    assert_eq!(world.agent(0).closes(), 0);
+}
+
+/// A dev server or a command left running would end with the process.
+#[tokio::test]
+async fn an_idle_session_with_a_background_command_survives_an_update() {
+    let world = World::new();
+    world.behave(|behaviour| behaviour.process_works = true);
+    world.open("thread:1", S).await;
+    let instances = [id("codex")];
+    let _held = world.manager.hold_instances(&instances);
+    assert!(world.manager.at_work(&instances).await);
+    world.manager.release_idle(&instances).await;
+    assert!(world.is_live(S).await);
+    assert_eq!(world.agent(0).closes(), 0);
+
+    world.behave(|behaviour| behaviour.process_works = false);
+    assert!(!world.manager.at_work(&instances).await);
+    world.manager.release_idle(&instances).await;
+    assert!(!world.is_live(S).await);
+}
+
+#[tokio::test]
+async fn an_idle_session_whose_agent_has_a_server_survives_an_update() {
+    let world = World::new();
+    world.behave(|behaviour| behaviour.servers = vec![id("thread:1")]);
+    world.open("thread:1", S).await;
+    let instances = [id("codex")];
+    assert!(world.manager.at_work(&instances).await);
+    world.manager.release_idle(&instances).await;
+    assert!(world.is_live(S).await);
+}
+
+#[tokio::test]
+async fn an_update_archives_a_delivered_child_before_it_ends_the_process() {
+    let world = World::new();
+    world.behave(|behaviour| behaviour.features.unload_thread = true);
+    delegated_child(&world, "delivered");
+    let session = world.open("thread:1", S).await;
+    session.start_turn(turn("thread:1", P1, 1)).await.unwrap();
+    world.agent(0).emit(terminal(P1, 1)).await;
+    world.settle().await;
+    world.manager.release_idle(&[id("codex")]).await;
+    assert!(!world.is_live(S).await);
+    let calls = locked(&world.adapter.behaviour).calls.clone();
+    assert_eq!(calls, [format!("archive:{P1}"), "close".to_owned()]);
+}
+
+/// Codex may be updated in the middle of the delivery, which needs the child's
+/// process until it is done.
+#[tokio::test]
+async fn a_result_that_awaits_delivery_keeps_the_process_from_an_update() {
+    let world = World::new();
+    world.behave(|behaviour| behaviour.features.unload_thread = true);
+    delegated_child(&world, "pending");
+    let session = world.open("thread:1", S).await;
+    session.start_turn(turn("thread:1", P1, 1)).await.unwrap();
+    world.agent(0).emit(terminal(P1, 1)).await;
+    world.settle().await;
+    let instances = [id("codex")];
+    assert!(world.manager.at_work(&instances).await);
+    world.manager.release_idle(&instances).await;
+    assert!(world.is_live(S).await);
+}
+
+#[tokio::test]
+async fn work_that_begins_after_the_update_looked_keeps_the_process() {
+    let world = World::new();
+    world.open("thread:1", S).await;
+    let instances = [id("codex")];
+    assert!(!world.manager.at_work(&instances).await);
+    world.behave(|behaviour| behaviour.process_works = true);
+    world.manager.release_idle(&instances).await;
+    assert!(world.is_live(S).await);
+}
+
+/// As a title or a commit message is written.
+#[tokio::test]
+async fn a_call_that_opens_no_session_waits_for_an_update_and_counts_as_work() {
+    let world = World::new();
+    let instances = [id("codex")];
+    let entered = world.manager.enter_instance(&instances[0]).await;
+    assert!(world.manager.at_work(&instances).await);
+    drop(entered);
+    assert!(!world.manager.at_work(&instances).await);
+    let held = world.manager.hold_instances(&instances);
+    let mut waits = std::pin::pin!(world.manager.enter_instance(&instances[0]));
+    assert!(waits.as_mut().now_or_never().is_none());
+    drop(held);
+    waits.await;
+}
+
+/// Makes `thread:1` the finished task of `thread:2`, whose result is in this
+/// state of delivery.
+fn delegated_child(world: &World, delivery: &str) {
+    let mut child = serde_json::to_value(thread("thread:1")).unwrap();
+    child["lineage"]["parentThreadId"] = json!("thread:2");
+    child["lineage"]["relationshipToParent"] = json!("subagent");
+    child["forkedFrom"] = json!({ "type": "node", "nodeId": "node:task" });
+    world
+        .store
+        .seed(event("thread:1", "thread.created", &child));
+    let task = json!({
+        "id": "node:task", "threadId": "thread:2", "runId": "run:1", "parentNodeId": "node:1",
+        "origin": "app_owned", "createdBy": "agent", "driver": "codex",
+        "providerInstanceId": "codex", "providerThreadId": null, "childThreadId": "thread:1",
+        "nativeTaskRef": null, "prompt": "Do a", "title": null, "model": "gpt-5.4",
+        "modelSelection": selection(), "status": "completed", "result": "Done.",
+        "startedAt": "1970-01-01T00:00:00.000Z", "completedAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z",
+        "completionDelivery": { "state": delivery, "observedByRunId": null },
+    });
+    world
+        .store
+        .seed(event("thread:2", "subagent.updated", &task));
+}
+
+/// Claude, like the others but Codex, keeps the program it loaded, so that an
+/// update need not end it, nor wait for what it left running.
+#[tokio::test]
+async fn an_update_leaves_the_sessions_of_other_drivers_alone() {
+    let world = World::new();
+    world.behave(|behaviour| {
+        behaviour.driver = Some("claudeAgent");
+        behaviour.process_works = true;
+    });
+    world.open("thread:1", S).await;
+    let instances = [id("codex")];
+    assert!(!world.manager.at_work(&instances).await);
+    world.behave(|behaviour| behaviour.process_works = false);
+    world.manager.release_idle(&instances).await;
     assert!(world.is_live(S).await);
     assert_eq!(world.agent(0).closes(), 0);
 }

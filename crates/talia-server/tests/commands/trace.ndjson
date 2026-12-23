@@ -1,0 +1,43 @@
+{"name": "orchestration.dispatchCommand", "durationMs": 1.5, "endTimeUnixNano": "1767323045000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 41.5, "endTimeUnixNano": "1767323046000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 81.5, "endTimeUnixNano": "1767323047000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 121.5, "endTimeUnixNano": "1767323048000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 161.5, "endTimeUnixNano": "1767323049000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 201.5, "endTimeUnixNano": "1767323050000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 241.5, "endTimeUnixNano": "1767323051000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 281.5, "endTimeUnixNano": "1767323052000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 321.5, "endTimeUnixNano": "1767323053000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 361.5, "endTimeUnixNano": "1767323054000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 401.5, "endTimeUnixNano": "1767323055000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 441.5, "endTimeUnixNano": "1767323056000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 481.5, "endTimeUnixNano": "1767323057000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 521.5, "endTimeUnixNano": "1767323058000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 561.5, "endTimeUnixNano": "1767323059000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 601.5, "endTimeUnixNano": "1767323060000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 641.5, "endTimeUnixNano": "1767323061000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 681.5, "endTimeUnixNano": "1767323062000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 721.5, "endTimeUnixNano": "1767323063000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 761.5, "endTimeUnixNano": "1767323064000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 801.5, "endTimeUnixNano": "1767323065000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 841.5, "endTimeUnixNano": "1767323066000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 881.5, "endTimeUnixNano": "1767323067000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 921.5, "endTimeUnixNano": "1767323068000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 961.5, "endTimeUnixNano": "1767323069000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 1001.5, "endTimeUnixNano": "1767323070000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 1041.5, "endTimeUnixNano": "1767323071000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 1081.5, "endTimeUnixNano": "1767323072000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 1121.5, "endTimeUnixNano": "1767323073000000000"}
+{"name": "orchestration.dispatchCommand", "durationMs": 1161.5, "endTimeUnixNano": "1767323074000000000"}
+{"name": "vcs.status", "durationMs": 999.5, "endTimeUnixNano": "1767323045000000000", "exit": {"_tag": "Failure", "cause": "x"}}
+{"name": "vcs.status", "durationMs": 1000.5, "endTimeUnixNano": "1767323115000000000", "exit": {"_tag": "Failure", "cause": "x"}}
+{"name": "vcs.status", "durationMs": 1001.5, "endTimeUnixNano": "1767323185000000000", "exit": {"_tag": "Failure", "cause": "x"}}
+{"name": "vcs.status", "durationMs": 1002.5, "endTimeUnixNano": "1767323255000000000", "exit": {"_tag": "Failure", "cause": "x"}}
+{"name": "vcs_status", "durationMs": 2.5, "endTimeUnixNano": "1767323045000000000", "exit": {"_tag": "Interrupted"}}
+{"name": "vcs.Status", "durationMs": 1250, "endTimeUnixNano": "1767323045000000001", "status": {"code": "2"}}
+{"name": "server.getConfig", "durationMs": 0.2, "endTimeUnixNano": "1767323045000000002", "attributes": {"effect.fiber.interrupted": true}}
+{"name": "server.getSettings", "durationMs": 12, "endTimeUnixNano": "1767323045000000003", "status": {"code": "1", "message": "Interrupted"}}
+not json
+{"name":"x"}
+{"name": "bad", "durationMs": 1, "endTimeUnixNano": "1767323045000000000", "exit": []}
+{"name": "bad", "durationMs": 1, "endTimeUnixNano": "1767323045000000000", "status": {"code": 2}}
+

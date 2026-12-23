@@ -93,6 +93,7 @@ pub struct GitCommandError {
     pub stdout_length: Option<usize>,
     pub stderr_length: Option<usize>,
     /// The name and message of the error behind this one, where upstream sends it.
+    /// Without a name upstream sends the text alone.
     pub cause: Option<Box<(&'static str, String)>>,
 }
 
@@ -125,6 +126,9 @@ pub struct ExitError {
     pub at: Invocation,
     pub exit_code: i32,
     pub detail: String,
+    /// How its own words begin. They can name files, so [`Error`]'s message, which
+    /// also goes to other machines, does not have them.
+    pub said: String,
     pub failure_kind: Option<FailureKind>,
     pub retryable: bool,
     /// UTF-16 units, as JavaScript counts.
@@ -252,6 +256,7 @@ impl Error {
             },
             exit_code,
             detail: detail.into(),
+            said: String::new(),
             failure_kind: None,
             retryable: false,
             stderr_length: None,

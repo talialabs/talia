@@ -44,8 +44,22 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
                 .color(look.failed)
                 .wrap(),
         ),
-        Phase::Editing | Phase::Asking => None,
+        Phase::Editing | Phase::Asking | Phase::Replace { .. } => None,
     };
+    let question = match &pairing.phase {
+        Phase::Replace { was, session, .. } => Some(replace(app, dark, was, &session.origin)),
+        _ => None,
+    };
+    let connect = question.is_none().then(|| {
+        Button::new(if asking { "Connecting…" } else { "Connect" })
+            .variant(ButtonVariant::Contrast)
+            .disabled(asking)
+            .on_press(|app: &mut App| app.pair())
+            .build(&look.kit)
+            .key("connect")
+    });
+    // The question has its own way out.
+    let connect_shown = connect.is_some();
     col()
         .w_full()
         .h_full()
@@ -66,20 +80,46 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
                 .child(text(words).font(SMALL.lh(19.0)).color(look.muted).wrap())
                 .child(field)
                 .children(problem)
-                .child(
-                    Button::new(if asking { "Connecting…" } else { "Connect" })
-                        .variant(ButtonVariant::Contrast)
-                        .disabled(asking)
-                        .on_press(|app: &mut App| app.pair())
-                        .build(&look.kit)
-                        .key("connect"),
-                )
-                .children(more.then(|| {
+                .children(question)
+                .children(connect)
+                .children((more && connect_shown).then(|| {
                     Button::new("Cancel")
                         .variant(ButtonVariant::Ghost)
                         .on_press(|app: &mut App, tx: &mut Tx| app.leave_pairing(tx))
                         .build(&look.kit)
                         .key("cancel-pairing")
                 })),
+        )
+}
+
+/// Asked before the address of a saved server is replaced.
+fn replace(app: &App, dark: bool, was: &str, now: &str) -> El {
+    let look = app.look(dark);
+    let words = format!(
+        "The server at {now} says it is the one saved with the address {was}. Replace that address only if you know that your server moved."
+    );
+    col()
+        .key("replace")
+        .gap(8.0)
+        .child(
+            text(words)
+                .role("alert")
+                .font(SMALL.lh(19.0))
+                .color(look.text)
+                .wrap(),
+        )
+        .child(
+            Button::new("Keep the old one")
+                .variant(ButtonVariant::Contrast)
+                .on_press(|app: &mut App| app.answer_replace(false))
+                .build(&look.kit)
+                .key("replace-cancel"),
+        )
+        .child(
+            Button::new("Replace the address")
+                .variant(ButtonVariant::Ghost)
+                .on_press(|app: &mut App| app.answer_replace(true))
+                .build(&look.kit)
+                .key("replace-confirm"),
         )
 }

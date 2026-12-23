@@ -1,0 +1,15 @@
+[package]
+name = "talia-source-rules"
+version = "0.0.0"
+description = "Tests that only read the source of the other crates"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+# No dependencies: these tests compile in seconds, so that
+# `~/talia-restart/bin/final` can run them before anything is pushed.
+
+[lints]
+workspace = true

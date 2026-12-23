@@ -27,8 +27,8 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | `t3_thread_transfer` | works, here and in linked environments; not compared with upstream's answers |
 | `t3_environment_read`, `t3_environment_preferences_update` | work, here and in linked environments; `talia-settings` writes (`SettingsWriter`), `talia-host` says how loaded the computer is (`HostMachine`, Linux, one reading without a slice for the agents); not compared with upstream's answers |
 | `request_secret` | works: card, one-use `secretRef`, `delivery: "file"`, `fields`, pasted `value` |
-| `html_render` | works; no `heights`, as upstream without a browser |
-| `html_preview` | checks the page, then answers as upstream does where there can be no browser |
+| `html_render` | works; `heights` once talia-preview's browser is installed, as upstream |
+| `html_preview` | works, with talia-preview's browser; without one, upstream's "not available" |
 | `t3_theme_read`, `t3_theme_set` | work; `talia-themes` answers them (`EnvironmentThemes`) |
 | `t3_feedback` | works; `talia-feedback` keeps the report or shows its card, and nothing is sent |
 | `t3_thread_force_stop` | works, for clients from outside; `talia-cmd-control`'s force stop behind the port `ThreadForceStop` |
@@ -55,11 +55,17 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 
 The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-instructions.json`). While tools are missing, `McpSession::missing_tools` names them and `talia-claude` leaves out every line that names one of them, and a heading with nothing left under it. A line that names a built and a missing tool goes too. With every tool offered the text is untouched.
 
+## Home Screen widgets
+
+`t3_widget_set`, `t3_widget_list` and `t3_widget_delete` (`tools/widgets.rs`) over `talia-widgets`, registered by `WidgetToolsFeature` only when `T3CODE_FEATURE_FLAGS` turns `home_widgets` on, as upstream's server does. Their definitions are a file of their own (`data/widget-tools.json`) and their arguments are decoded by upstream's schema (`talia-schema`), because the advertised one merges the elements' union. `tests/upstream/TaliaMcpWidgets.test.ts` records upstream's answers with the flag on; `tests/it/widgets.rs` makes the same calls. The flag is read here and in `talia-pull-requests` (`github_app_client_id`); `secret_providers` is not built.
+
+The orchestration instructions do not yet carry upstream's line that names `t3_widget_set` (`WIDGET_ROUTING`).
+
 ## HTML pages
 
 `page/` is upstream's `HtmlRender.ts` and `htmlRender.ts`: the refusal of viewport height units, the script and `<meta>` tags put into the page, local images made into `data:` URIs, and which files may be read (`path` only for a full-access thread; never the server's `secrets/` or database). The page is stored as `attachments/<thread>-<uuid>-html.html`; `talia-web` already serves such ids sandboxed, and `talia-timeline` and `talia-shell` already read the `htmlRender` reference in the result. `data/html_bootstrap.html` and `data/entities.json` are upstream's (`data/LICENSE.upstream`).
 
-`html_preview` says "not available on <platform>: Chrome for Testing has no headless shell for it". That is what upstream says with no browser build, and it is not literally true on linux-x64. A browser needs to be added here.
+The browser is a port, `talia_kernel::PageRenderer`, which talia-preview brings (its notes, "Drawing an agent's page"). `html_render` also keeps what it was given (`McpSessions::record_page`), for an adapter whose agent leaves the result out of what it reports. `page/theme.rs` makes the theme that goes behind the page's address: upstream's T3 colours with the measuring fonts (`data/render_themes.json`), with the colours of whoever looks at the thread (`subscribeHtmlPreviewTheme`) over them when their mode is the one drawn (`tests/upstream/themes.record.mjs`, compared by `page::theme::tests`).
 
 ## Secrets
 
@@ -97,14 +103,20 @@ Refused because it is not built, in these words:
 
 | Asked | Answer (`invalid_request`) |
 | --- | --- |
-| `t3_thread_launch` with `reviewPullRequest` (and `notifyOnCompletion` on a server without delegation, `scratch` without projects) | `<argument> is not built on this server yet. No thread was created. Call again without <argument>.` and then what to do instead: `t3_thread_wait`/`_read`; your own project with a worktree; the pull request's URL in the message |
+| `t3_thread_launch` with `notifyOnCompletion` on a server without delegation, or `scratch` without projects | `<argument> is not built on this server yet. No thread was created. Call again without <argument>.` and then what to do instead: `t3_thread_wait`/`_read`; your own project with a worktree |
 | `t3_thread_wait` with `untilDelegatedWorkSettled`, on a server without delegation | `untilDelegatedWorkSettled is not built on this server yet. Call again without untilDelegatedWorkSettled.` |
 
 A result under a schema: `t3_thread_send` and `t3_thread_launch` refuse a schema that cannot be used and send it with the message, `tools/threads/submit.rs` picks the run a result goes to and checks it (`talia-run-output`), and `talia-cmd-message` stores it (`run.output.submit`). `it::threads` compares 23 calls with upstream's answers (`wire/output-*.json`). Upstream's retry of a submission from its command receipt is left out: every call is a command of its own.
 
-`orchestrator_capabilities` does not scan the caller's folder for models only its own config adds: no snapshot here has any.
+`orchestrator_capabilities` scans the folder of the calling thread for the models that its own config adds (`talia-cmd-delegation`, `tools/folder.rs`).
+
+`t3_thread_launch` with `reviewPullRequest` only puts a link to the pull request on the new thread (`reviewTarget`, through `AgentLaunch::review_pull_request`); upstream checks nothing out for it, so the workspace and its setup script are those of any launch (`wire/launch-review*.json`).
+
+`t3_thread_configure` to another provider is `provider.switch`; what refuses it (wider modes, a running turn, a waiting rewind, an instance that is off) is compared with upstream (`wire/configure-*.json`). Upstream does not ask whether the instance is signed in.
 
 `t3_thread_launch` asks `talia-launch` through `ServerLaunches::launch_for_agent`, and `talia-cmd-delegation` through `DelegatedTasks::launch_selection` whether a model and options the caller names may be used.
+
+A caller outside a thread that names no model gets the project's default over the server's (`tools/threads/starting.rs`): a project's own default counts only on a provider the project has on and with a model that is not hidden, and while the default's account is used up the fallback model is taken if its account has room (`resolveNewThreadModelSelection`). `it::threads` compares six such launches with upstream's (`wire/thread-starts*.json`). Such a caller that names no workspace starts in a worktree when the project's setting, its row, the server's setting or, when none says, its `t3.json` asks for one. A link's `workflowRun` is kept beside its link origin, and a thread launched in a linked environment joins the caller's group (`threads/grouping.rs`). The other caller of that rule upstream, a workflow's agent step, starts no thread here yet (`talia-workflows.md`).
 
 ## New threads, groups, notices and the queue
 
@@ -134,12 +146,13 @@ The path through a running server with the scripted agent is `first_turn/thread_
 - The conversation is read as the web app reads it, so GitHub is asked for more than upstream's lighter read asks; the answer is the same.
 - A read does not first refresh a pull request after a push of the checkout, as `pullRequestRead` of `GitManager` does.
 - A project on no forge is listed these tools, where upstream hides them (see forge detection below).
-- A merge with `stack` is refused: talia cannot merge a stack. `read_pull_request_guide` and `write_pull_request_guides` are not built (there is no guide service).
-- `pull_request_create` does not join the new pull request to a native stack (`linkStack`), so a result never has `stack`; a request opened on another branch than the default says so in `note`.
+- A merge with `stack` reads the stack afresh (linking the branch chain first where there is none), pins the head of every open layer up to the target and sends one request; `pull_request_create` links the new pull request the same way. `it::forge` replays `wire/forge-stack.json` for both. GitHub only: a project on another host is told there are no native stacks. **Only the target's head is one the agent named** (`expectedHeadSha`): those of the layers below are talia's own read just before the merge, as upstream's, so they stop a layer that moves during the call, not one that moved since the agent looked. The result's note names every layer and head that was sent. Beyond upstream: a draft layer, and a target whose head moved, are refused before anything is written.
 - A merge takes agents' credits out of the commit message when `removeAgentCreditsOnMerge` is on, from the tool and the web app alike.
 - `ci_rerun` reopens the checks of the thread's watches, so a rerun is reported again.
 - `watch_pull_request` and `unwatch_pull_request` are `set_watching` in `tools/pull_requests.rs` (`PullRequestWatchService`); `it::watch` holds upstream's cases of it, the watching itself is `talia-pull-requests`.
 - Below full access (by the thread's modes or an administrator's `maxRuntimeMode`), upstream asks the person before the repository's push hooks run. talia asks nothing yet. For a client that declares MCP elicitation (Claude does) `pull_request_create` refuses before the push when a push would run such a hook; for one that does not, the hooks stay off and the result says so, as upstream does. To build: the question (`McpClientInput.ts`), which no adapter may answer by itself, not even in full access, and which carries `pushHooks` instead of an app name (upstream `CodexAdapter.ts`, `mcpSessions.findApprovalRequest`).
+
+`tools/guides.rs` is `write_pull_request_guides` and `read_pull_request_guide`: both need the `pull-requests` capability, which the guide service does not ask for itself, and writing also a calling turn that runs and no link. The guides are `talia-pull-requests`' (`writeReviewGuide`, `reviewGuide`, and `guideProject` for the checkout a pull request is read from). `it::guides` compares with `TaliaMcpGuides.test.ts`, upstream's handlers over a guide service that is scripted on both sides.
 
 `tools/issues.rs` is `toolkits/issues`: the eight issue tools over `talia_kernel::IssueActions` (`talia-issues`) and the thread's `thread.issue.link` and `.unlink`. `it::issues` holds upstream's handler cases.
 
@@ -222,12 +235,12 @@ talia-server's `first_turn/agent_tools.rs`.
 
 ## Missing
 
-- A headless browser: `html_preview` has no screenshot and pages have no measured heights.
-- `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
-- The rest of preview; the rest of devices (interaction, recording); review guides.
-- The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills.
+- The OpenCode adapter does not ask for a page its agent left out of a result (`take_page`); the ACP adapters do.
+- A local image of a page is checked and then opened by name (`page/files.rs`), much as upstream does: one swapped for a pipe in between holds a thread for good. It takes a full-access thread.
+- The rest of preview; the rest of devices (interaction, recording).
+- The methods for events and skills.
 - MCP apps of Codex sessions.
-- The Stop hook that lets a turn end while a delegated task will still wake the thread.
+- For Codex: ending a turn while a delegated task will still wake the thread (`talia-claude` does it).
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.
 - `schedule_task` decodes the fields of each schedule kind itself (`decoded_schedule`), since the advertised schema lists them all as optional; it names one problem at a time. A webhook schedule is passed on as it is.
 - 418 of the 2,639 argument sets are refused in other words than upstream's (`KNOWN` in `arguments.rs`): the unions with a tag. They are refused all the same.

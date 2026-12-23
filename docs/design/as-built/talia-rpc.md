@@ -32,10 +32,6 @@ for `RpcRequest::cancelled`. `RpcError::Die(text)` is
 
 ## What is missing
 
-- Payload decoding. Upstream answers an undecodable payload with a `Die`
-  holding the schema error's text (`Missing key\n  at ["threadId"]`), before the
-  request counts as running; here each handler decodes, and nothing yet writes
-  those texts.
 - Terminal output's source-side coalescing and 8 MiB queue
   (`terminalOutputStream`): the terminal crate's.
 - `ws` answers a malformed `Sec-WebSocket-Protocol` with a 400; we do not check.

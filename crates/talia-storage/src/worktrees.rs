@@ -4,14 +4,19 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
-use talia_contracts::{WorktreeCleanupRules, WorktreeKeepWhen};
+use talia_contracts::{
+    OrchestrationV2AppThreadLineageRelationshipToParent as Relationship, WorktreeCleanupRules,
+    WorktreeKeepWhen,
+};
 use talia_contracts_rpc::{
     StorageCleanupReportEntry as Entry, StorageCleanupReportEntryKind as Kind,
     StorageCleanupReportEntryOutcome as Outcome,
 };
 use talia_kernel::{
-    Cause, UnneededWorktree, WorktreeCleanup, WorktreePlace, WorktreeRemoval, cause,
+    Cause, FinishedRemoval, Finishing, RemovedCheckout, UnneededWorktree, WorktreeCleanup,
+    WorktreePlace, WorktreeRemoval, cause,
 };
 use talia_model::{ProjectId, ProviderSessionId, ThreadId, ThreadShell};
 use talia_store::rusqlite::{OptionalExtension as _, params};
@@ -67,6 +72,8 @@ enum Verdict {
         root: String,
         keep_when: WorktreeKeepWhen,
         due: Due,
+        /// See [`UnneededWorktree::finished_for`].
+        finished_for: Option<Vec<String>>,
     },
 }
 
@@ -124,14 +131,17 @@ pub(crate) async fn clean(
     let Some(cleanup) = ports.worktrees.clone() else {
         return Ok(swept);
     };
+    // Those were decided when their rules were on.
+    finish(ports, cleanup.as_ref(), &mut swept).await;
     if !rules::any(&ports.settings.current(), rules::is_on) {
         return Ok(swept);
     }
+    let sweep = ports.sweeps.fetch_add(1, Ordering::Relaxed) + 1;
     for candidate in candidates(ports, cleanup.as_ref()).await? {
         if stopping.is_cancelled() {
             break;
         }
-        clean_one(ports, &cleanup, candidate, &mut swept).await?;
+        clean_one(ports, &cleanup, candidate, sweep, &mut swept).await?;
     }
     for folder in cleanup.unused().await? {
         swept.entries.push(Entry {
@@ -141,6 +151,41 @@ pub(crate) async fn clean(
         });
     }
     Ok(swept)
+}
+
+async fn finish(ports: &Ports, cleanup: &dyn WorktreeCleanup, swept: &mut Swept) {
+    let dry_run = ports.dry_run;
+    let finished = match cleanup.finish(dry_run).await {
+        Ok(finished) => finished,
+        Err(error) => {
+            tracing::warn!(%error, "could not finish earlier removals");
+            let reason = format!("could not read the record of leftover git metadata: {error}");
+            let entry = plain_entry(Outcome::Failed, Kind::Worktree, &reason);
+            swept.entries.push(entry);
+            return;
+        }
+    };
+    for FinishedRemoval {
+        entry,
+        outcome,
+        reason,
+    } in finished
+    {
+        tracing::info!(path = %entry["path"], ?outcome, reason, dry_run, "an earlier removal");
+        let entry = serde_json::from_value(entry);
+        let entry = entry.unwrap_or_else(|_| plain_entry(Outcome::Kept, Kind::Worktree, ""));
+        let (outcome, reason) = match outcome {
+            Finishing::Removed if dry_run => (Outcome::Kept, format!("Would be removed: {reason}")),
+            Finishing::Removed => (Outcome::Removed, sentence(&reason)),
+            Finishing::Kept => (Outcome::Kept, sentence(&reason)),
+            Finishing::Failed => (Outcome::Failed, sentence(&reason)),
+        };
+        swept.entries.push(Entry {
+            outcome,
+            reason,
+            ..entry
+        });
+    }
 }
 
 async fn candidates(ports: &Ports, cleanup: &dyn WorktreeCleanup) -> Result<Vec<Candidate>, Cause> {
@@ -172,8 +217,13 @@ async fn candidates(ports: &Ports, cleanup: &dyn WorktreeCleanup) -> Result<Vec<
         let key = match &place {
             WorktreePlace::Missing => continue,
             WorktreePlace::OffLimits(_) => PathBuf::from(&bound.path),
-            WorktreePlace::Ours(real) => real.clone(),
+            WorktreePlace::Ours(real) | WorktreePlace::Scratch(real) => real.clone(),
+            WorktreePlace::Task { worktree, .. } => worktree.clone(),
         };
+        // A deleted thread without a branch has at most a folder of its own.
+        if deleted && bound.branch.is_none() && !matches!(place, WorktreePlace::Scratch(_)) {
+            continue;
+        }
         let (_, threads) = folders.entry(key).or_insert_with(|| (place, Vec::new()));
         threads.push(bound);
     }
@@ -184,8 +234,13 @@ async fn candidates(ports: &Ports, cleanup: &dyn WorktreeCleanup) -> Result<Vec<
         .collect();
     let mut found = Vec::new();
     for (folder, (place, mut threads)) in folders {
+        // In a task folder every thread shares the whole of it.
+        let whole = match &place {
+            WorktreePlace::Task { root, .. } => root,
+            _ => &folder,
+        };
         let around = |other: &Path| {
-            other != folder && (other.starts_with(&folder) || folder.starts_with(other))
+            other != folder && (other.starts_with(whole) || whole.starts_with(other))
         };
         let elsewhere = used.iter().filter(|(other, _)| around(other));
         let elsewhere = elsewhere.map(|(_, count)| count).sum();
@@ -212,6 +267,7 @@ async fn clean_one(
     ports: &Arc<Ports>,
     cleanup: &Arc<dyn WorktreeCleanup>,
     candidate: Candidate,
+    sweep: u64,
     swept: &mut Swept,
 ) -> Result<(), Cause> {
     let Some(first) = candidate.threads.first().cloned() else {
@@ -228,7 +284,7 @@ async fn clean_one(
         thread_title: Some(first.title.clone()),
         ..plain_entry(Outcome::Kept, Kind::Worktree, "")
     };
-    let (branch, root, keep_when, due) = match judge(ports, &candidate).await? {
+    let (branch, root, keep_when, due, finished_for) = match judge(ports, &candidate).await? {
         Verdict::Keep { reason, waits } => {
             swept.waits |= waits || first.deleted;
             entry.reason = sentence(&reason);
@@ -240,7 +296,8 @@ async fn clean_one(
             root,
             keep_when,
             due,
-        } => (branch, root, keep_when, due),
+            finished_for,
+        } => (branch, root, keep_when, due, finished_for),
     };
     let (only_if, reason) = match due {
         Due::Now(reason) => (None, reason),
@@ -257,10 +314,15 @@ async fn clean_one(
         threads: threads.map(|bound| bound.thread.clone()).collect(),
         keep_ignored_files: keep_when == WorktreeKeepWhen::AnyLocalFiles,
         only_if,
+        finished_for: finished_for.clone(),
+        sweep,
+        dry_run: ports.dry_run,
+        entry: serde_json::to_value(&entry).map_err(cause)?,
         // Everything is judged anew, by the settings and the threads as they are then.
         kept_since: Arc::new(move || {
             let (ports, candidate) = (Arc::clone(&again), Arc::clone(&asked));
             let (branch, root) = (branch.clone(), root.clone());
+            let finished_for = finished_for.clone();
             Box::pin(async move {
                 match judge(&ports, &candidate).await {
                     Err(error) => Some(error.to_string()),
@@ -270,6 +332,7 @@ async fn clean_one(
                         root: of,
                         keep_when: now,
                         due,
+                        finished_for: finished,
                     }) => {
                         let rule = match due {
                             Due::Now(_) => None,
@@ -279,7 +342,8 @@ async fn clean_one(
                         let is_same = on == branch
                             && of == root
                             && now == keep_when
-                            && (rule.is_none() || rule == only_if);
+                            && (rule.is_none() || rule == only_if)
+                            && (rule.is_none() || finished == finished_for);
                         (!is_same).then(|| "thread or cleanup settings changed since check".into())
                     }
                 }
@@ -298,10 +362,56 @@ async fn clean_one(
             entry.outcome = Outcome::Failed;
             entry.reason = sentence(&reason);
         }
+        WorktreeRemoval::WouldRemove { shipped } => {
+            let why = shipped.unwrap_or(reason);
+            tracing::info!(
+                path = candidate.path,
+                reason = why,
+                "would remove a folder nobody needs"
+            );
+            entry.reason = format!("Would be removed: {why}");
+        }
         WorktreeRemoval::Removed { bytes, shipped } => {
+            let why = shipped.unwrap_or(reason);
+            tracing::info!(
+                path = candidate.path,
+                reason = why,
+                "removed a folder nobody needs"
+            );
             entry.outcome = Outcome::Removed;
             entry.bytes = bytes.map(number);
-            entry.reason = sentence(&shipped.unwrap_or(reason));
+            entry.reason = sentence(&why);
+        }
+        WorktreeRemoval::Checkouts {
+            removed,
+            kept,
+            shipped,
+        } => {
+            let why = shipped.unwrap_or(reason);
+            let dry_run = ports.dry_run;
+            swept.waits |= first.deleted && !kept.is_empty();
+            for RemovedCheckout { path, bytes } in removed {
+                tracing::info!(path, reason = why, dry_run, "a task's checkout goes");
+                let (outcome, reason) = match dry_run {
+                    true => (Outcome::Kept, format!("Would be removed: {why}")),
+                    false => (Outcome::Removed, sentence(&why)),
+                };
+                swept.entries.push(Entry {
+                    path: Some(path),
+                    outcome,
+                    reason,
+                    bytes: bytes.map(number),
+                    ..entry.clone()
+                });
+            }
+            for (path, reason) in kept {
+                swept.entries.push(Entry {
+                    path: Some(path),
+                    reason: sentence(&reason),
+                    ..entry.clone()
+                });
+            }
+            return Ok(());
         }
     }
     swept.entries.push(entry);
@@ -319,11 +429,16 @@ async fn judge(ports: &Ports, candidate: &Candidate) -> Result<Verdict, Cause> {
     if first.deleted && !rules.worktree_on_delete {
         return Ok(keep("no rules apply"));
     }
-    if first.branch.is_none() {
+    let is_scratch = matches!(candidate.place, WorktreePlace::Scratch(_));
+    if first.branch.is_none() && !is_scratch {
         return Ok(keep("thread has no branch"));
     }
+    if first.branch.is_some() && is_scratch {
+        return Ok(keep("outside the managed worktree folder"));
+    }
     let real = match &candidate.place {
-        WorktreePlace::Ours(real) => real,
+        WorktreePlace::Ours(real) | WorktreePlace::Scratch(real) => real,
+        WorktreePlace::Task { root, .. } => root,
         WorktreePlace::OffLimits(reason) => return Ok(keep(reason.clone())),
         WorktreePlace::Missing => return Ok(keep("worktree is missing")),
     };
@@ -351,8 +466,10 @@ async fn judge(ports: &Ports, candidate: &Candidate) -> Result<Verdict, Cause> {
     let Some(root) = project_root(ports, &thread.project_id).await? else {
         return Ok(keep("project is unavailable"));
     };
-    let Some(branch) = thread.branch.as_ref().map(ToString::to_string) else {
-        return Ok(keep("thread has no branch"));
+    let branch = match &thread.branch {
+        Some(branch) => branch.to_string(),
+        None if is_scratch => String::new(),
+        None => return Ok(keep("thread has no branch")),
     };
     if shells.iter().any(|it| it.branch != thread.branch) {
         return Ok(keep(
@@ -384,17 +501,37 @@ async fn judge(ports: &Ports, candidate: &Candidate) -> Result<Verdict, Cause> {
         settled_at,
     };
     let due = rules::due(&rules, &facts);
-    if let Due::NotYet(reason) = due {
-        return Ok(keep(reason));
+    match &due {
+        Due::NotYet(reason) => return Ok(keep(reason.clone())),
+        // Those rules ask git, which knows nothing of such a folder.
+        Due::IfShipped { otherwise, .. } if is_scratch => {
+            let is_timed =
+                rules.worktree_after_days.is_some() || rules.worktree_settled_after_days.is_some();
+            return Ok(keep(match is_timed {
+                true => otherwise,
+                false => "no rules apply",
+            }));
+        }
+        Due::Now(_) | Due::IfShipped { .. } => {}
+    }
+    if is_scratch && has_schedule(ports, &ids).await? {
+        return Ok(keep("thread has a scheduled task"));
     }
     if let Some(verdict) = session_in(ports, real).await? {
         return Ok(verdict);
     }
+    let is_finished = is_subagent(thread) && settled_at.is_some();
+    let asks_forge = matches!(due, Due::IfShipped { rule, .. } if rule.merged);
+    let finished_for = match is_finished && asks_forge {
+        true => Some(works_for(ports, thread).await?),
+        false => None,
+    };
     Ok(Verdict::Due {
         branch,
         root,
         keep_when: rules.worktree_keep_when,
         due,
+        finished_for,
     })
 }
 
@@ -434,14 +571,16 @@ async fn judge_deleted(
     if let Some(verdict) = session_in(ports, worktree).await? {
         return Ok(verdict);
     }
-    let (Some(branch), Some(root)) = (thread.branch.clone(), thread.root.clone()) else {
+    let Some(root) = thread.root.clone() else {
         return Ok(keep("project is unavailable"));
     };
+    let branch = thread.branch.clone().unwrap_or_default();
     Ok(Verdict::Due {
         branch,
         root,
         keep_when: rules.worktree_keep_when,
         due: Due::Now("thread was deleted".to_owned()),
+        finished_for: None,
     })
 }
 
@@ -478,6 +617,21 @@ async fn held(
         }
     }
     Ok(None)
+}
+
+/// Each run of a schedule works on what the ones before left in the folder.
+async fn has_schedule(ports: &Ports, threads: &[ThreadId]) -> Result<bool, Cause> {
+    let read = ports.store.read(|conn| {
+        let sql = "SELECT thread_id FROM scheduled_tasks
+                   WHERE enabled = 1 AND thread_id IS NOT NULL";
+        let mut statement = conn.prepare(sql)?;
+        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        Ok::<_, talia_store::Error>(rows.collect::<Result<Vec<_>, _>>()?)
+    });
+    let scheduled = read.await.map_err(cause)?;
+    Ok(threads
+        .iter()
+        .any(|id| scheduled.iter().any(|it| it == id.as_str())))
 }
 
 /// An agent can outlive its run and work for several threads.
@@ -539,6 +693,31 @@ async fn settled_since(
             _ => return Ok((None, parents)),
         }
     }
+}
+
+fn is_subagent(thread: &ThreadShell) -> bool {
+    thread.lineage.relationship_to_parent == Some(Relationship::Subagent)
+}
+
+/// The other branches of the threads that a subagent's thread works for,
+/// nearest first.
+async fn works_for(ports: &Ports, thread: &ThreadShell) -> Result<Vec<String>, Cause> {
+    let mut branches = Vec::new();
+    let mut seen = vec![thread.id.clone()];
+    let mut next = thread.lineage.parent_thread_id.clone();
+    while let Some(id) = next.take().filter(|id| !seen.contains(id)) {
+        let Some(parent) = shells(ports, std::slice::from_ref(&id)).await?.pop() else {
+            break;
+        };
+        seen.push(id);
+        if parent.branch.is_some() && parent.branch != thread.branch {
+            branches.extend(parent.branch.as_ref().map(ToString::to_string));
+        }
+        if is_subagent(&parent) {
+            next.clone_from(&parent.lineage.parent_thread_id);
+        }
+    }
+    Ok(branches)
 }
 
 async fn project_root(ports: &Ports, project: &ProjectId) -> Result<Option<String>, Cause> {

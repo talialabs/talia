@@ -12,10 +12,13 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
+use talia_app::Want;
 use talia_contracts::RepositoryIdentity;
+use talia_kernel::ForgeLogins;
 use tokio::sync::broadcast;
 
 pub(crate) use resolve::Resolver;
+use resolve::Unavailable;
 
 /// How long a lookup counts as resolved.
 const RESOLVED_MS: i64 = 60_000;
@@ -68,6 +71,8 @@ type Now = Box<dyn Fn() -> i64 + Send + Sync>;
 
 pub(crate) struct Identities {
     resolver: Resolver,
+    /// Asked about hosts that no forge's name claims.
+    forges: Want<dyn ForgeLogins>,
     now: Now,
     state: Mutex<State>,
     resolved: broadcast::Sender<String>,
@@ -81,9 +86,14 @@ pub(crate) struct Known {
 }
 
 impl Identities {
-    pub(crate) fn new(now: Now, processes: BTreeMap<OsString, OsString>) -> Arc<Self> {
+    pub(crate) fn new(
+        now: Now,
+        processes: BTreeMap<OsString, OsString>,
+        forges: Want<dyn ForgeLogins>,
+    ) -> Arc<Self> {
         Arc::new(Self {
             resolver: Resolver::new(processes),
+            forges,
             now,
             state: Mutex::default(),
             resolved: broadcast::Sender::new(CAPACITY),
@@ -140,7 +150,29 @@ impl Identities {
                 self.peek(root).identity
             }
             // A lookup is under way, and there is no waiting for it.
-            None => self.resolver.resolve(root).await.ok().flatten(),
+            None => self.ask(root).await.ok().flatten(),
+        }
+    }
+
+    /// What git says of `root`, and the forges' logins of its host.
+    async fn ask(&self, root: &str) -> Result<Option<RepositoryIdentity>, Unavailable> {
+        let found = self.resolver.resolve(root).await?;
+        Ok(match (found, self.forges.get()) {
+            (Some(identity), Some(forges)) => Some(forges.refine(identity).await),
+            (found, _) => found,
+        })
+    }
+
+    /// Looks again for a folder that had no repository, and tells only of one:
+    /// every run of a folder without a remote ends here
+    /// (`refreshRepositoryIdentity`).
+    pub(crate) async fn find_missing(self: &Arc<Self>, root: &str) {
+        if self.peek(root).identity.is_some() {
+            return;
+        }
+        if matches!(self.resolver.resolve(root).await, Ok(Some(_))) {
+            self.invalidate(&[root]);
+            self.resolve(root).await;
         }
     }
 
@@ -216,8 +248,7 @@ impl Identities {
         let answer = match kept {
             Some(entry) => Ok((entry.identity, entry.asked)),
             None => self
-                .resolver
-                .resolve(&root)
+                .ask(&root)
                 .await
                 .map(|identity| (identity, Some(self.now()))),
         };
@@ -305,7 +336,11 @@ mod tests {
         git(&root, &env, &["remote", "add", "origin", url])?;
         let clock = ManualClock::at(0);
         let time = clock.clone();
-        let identities = Identities::new(Box::new(move || time.now_millis()), env.clone());
+        let identities = Identities::new(
+            Box::new(move || time.now_millis()),
+            env.clone(),
+            Want::absent(),
+        );
         let mut resolved = identities.subscribe();
         let folder = root.to_string_lossy().into_owned();
         let key = |known: &Known| {
@@ -353,6 +388,52 @@ mod tests {
         assert_eq!(resolved.recv().await?, folder);
         assert_eq!(key(&identities.peek(&folder)), widgets);
         assert_eq!(key_of(identities.read(&folder).await), widgets);
+        Ok(())
+    }
+
+    /// A login that says every unknown host is GitLab.
+    struct Gitlab;
+
+    #[async_trait::async_trait]
+    impl ForgeLogins for Gitlab {
+        async fn refine(&self, mut identity: RepositoryIdentity) -> RepositoryIdentity {
+            identity.provider = serde_json::from_value("gitlab".into()).ok();
+            identity
+        }
+    }
+
+    #[tokio::test]
+    async fn a_first_remote_is_looked_for_and_told_with_its_forge() -> Result<()> {
+        let scratch = tempfile::tempdir()?;
+        let root = scratch.path().canonicalize()?;
+        let env: BTreeMap<OsString, OsString> = [
+            ("PATH", std::env::var_os("PATH").unwrap_or_default()),
+            ("HOME", root.clone().into_os_string()),
+            ("GIT_CONFIG_NOSYSTEM", "1".into()),
+        ]
+        .into_iter()
+        .map(|(name, value)| (name.into(), value))
+        .collect();
+        git(&root, &env, &["init", "-q"])?;
+        let forges: Arc<dyn ForgeLogins> = Arc::new(Gitlab);
+        let identities = Identities::new(Box::new(|| 0), env.clone(), Want::ready(forges));
+        let mut resolved = identities.subscribe();
+        let folder = root.to_string_lossy().into_owned();
+        assert_eq!(identities.resolve(&folder).await, None);
+        assert_eq!(resolved.recv().await?, folder);
+
+        // Nobody is told of what is still missing.
+        identities.find_missing(&folder).await;
+        assert!(resolved.try_recv().is_err());
+
+        let url = "https://code.example.test/acme/widgets.git";
+        git(&root, &env, &["remote", "add", "origin", url])?;
+        identities.find_missing(&folder).await;
+        assert_eq!(resolved.try_recv()?, folder);
+        let found = identities.peek(&folder).identity;
+        let provider = found.and_then(|identity| identity.provider);
+        let provider = serde_json::to_value(provider)?;
+        assert_eq!(provider, "gitlab");
         Ok(())
     }
 }

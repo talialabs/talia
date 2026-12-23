@@ -1,0 +1,99 @@
+[
+ {
+  "args": [
+   "trace",
+   "summary"
+  ],
+  "code": 0,
+  "stdout": "39 spans ended from <time> to <time> (63.5 min).\nSkipped 5 lines that are not spans.\n\nspan                           count  /min    p50   p90   max  interrupted  failed\norchestration.dispatchCommand     30   0.5  562ms    1s  1.2s            0       0\nvcs.status                         4  <0.1     1s    1s    1s            0       4\nolder.span                         1  <0.1    5ms   5ms   5ms            0       0\nserver.getConfig                   1  <0.1    0ms   0ms   0ms            1       0\nserver.getSettings                 1  <0.1   12ms  12ms  12ms            1       0\nvcs_status                         1  <0.1    3ms   3ms   3ms            1       0\nvcs.Status                         1  <0.1   1.3s  1.3s  1.3s            0       1\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "trace",
+   "summary",
+   "--limit",
+   "2"
+  ],
+  "code": 0,
+  "stdout": "39 spans ended from <time> to <time> (63.5 min).\nSkipped 5 lines that are not spans.\n\nspan                           count  /min    p50  p90   max  interrupted  failed\norchestration.dispatchCommand     30   0.5  562ms   1s  1.2s            0       0\nvcs.status                         4  <0.1     1s   1s    1s            0       4\n\n5 more span names. Use --limit to show more.\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "trace",
+   "summary",
+   "--since",
+   "30m"
+  ],
+  "code": 0,
+  "stdout": "No spans found in <TOP>/base/userdata/logs/server.trace.ndjson or its rotated files in that window. Skipped 5 lines that are not spans.\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "trace",
+   "summary",
+   "--since",
+   "520w"
+  ],
+  "code": 0,
+  "stdout": "39 spans ended from <time> to <time> (63.5 min).\nSkipped 5 lines that are not spans.\n\nspan                           count  /min    p50   p90   max  interrupted  failed\norchestration.dispatchCommand     30   0.5  562ms    1s  1.2s            0       0\nvcs.status                         4  <0.1     1s    1s    1s            0       4\nolder.span                         1  <0.1    5ms   5ms   5ms            0       0\nserver.getConfig                   1  <0.1    0ms   0ms   0ms            1       0\nserver.getSettings                 1  <0.1   12ms  12ms  12ms            1       0\nvcs_status                         1  <0.1    3ms   3ms   3ms            1       0\nvcs.Status                         1  <0.1   1.3s  1.3s  1.3s            0       1\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "trace",
+   "summary",
+   "--since",
+   "15 minutes"
+  ],
+  "code": 0,
+  "stdout": "No spans found in <TOP>/base/userdata/logs/server.trace.ndjson or its rotated files in that window. Skipped 5 lines that are not spans.\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "trace",
+   "summary",
+   "--limit",
+   "0"
+  ],
+  "code": 1,
+  "stdout": "<help>\n",
+  "stderr": "\nERROR\n  Invalid value for flag --limit: \"0\". Expected: Schema validation failed: Expected a value greater than or equal to 1\n"
+ },
+ {
+  "args": [
+   "trace",
+   "summary",
+   "--limit",
+   "abc"
+  ],
+  "code": 1,
+  "stdout": "<help>\n",
+  "stderr": "\nERROR\n  Invalid value for flag --limit: \"abc\". Expected a string representing a finite number\n"
+ },
+ {
+  "args": [
+   "trace",
+   "summary",
+   "--since",
+   "soon"
+  ],
+  "code": 1,
+  "stdout": "<help>\n",
+  "stderr": "\nERROR\n  Invalid value for flag --since: \"soon\". Expected: Schema validation failed: Invalid duration. Use values like 5m, 1h, 30d, or 15 minutes.\n"
+ },
+ {
+  "args": [
+   "trace",
+   "summary",
+   "--since",
+   "10"
+  ],
+  "code": 1,
+  "stdout": "<help>\n",
+  "stderr": "\nERROR\n  Invalid value for flag --since: \"10\". Expected: Schema validation failed: Invalid duration. Use values like 5m, 1h, 30d, or 15 minutes.\n"
+ }
+]

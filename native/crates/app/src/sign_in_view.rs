@@ -10,18 +10,18 @@ use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 
-fn words(look: &Look, words: impl Into<String>) -> El {
+pub(crate) fn words(look: &Look, words: impl Into<String>) -> El {
     text(words.into())
         .font(SMALL.lh(18.0))
         .color(look.muted)
         .wrap()
 }
 
-fn strong(look: &Look, words: impl Into<String>) -> El {
+pub(crate) fn strong(look: &Look, words: impl Into<String>) -> El {
     text(words.into()).font(TITLE).color(look.text).wrap()
 }
 
-fn alert(look: &Look, words: &str) -> El {
+pub(crate) fn alert(look: &Look, words: &str) -> El {
     text(words.to_owned())
         .role("alert")
         .font(SMALL.lh(18.0))
@@ -29,7 +29,7 @@ fn alert(look: &Look, words: &str) -> El {
         .wrap()
 }
 
-fn button(
+pub(crate) fn button(
     look: &Look,
     key: &str,
     label: &str,
@@ -168,9 +168,10 @@ fn open(app: &mut App, tx: &mut Tx, link: &str) {
 /// Hands the page to the system and says so if that does not work. The link holds secrets of the
 /// attempt, so Rune keeps it out of its logs.
 fn launch(app: &mut App, tx: &mut Tx, link: &str) {
-    let asked = tx.open_url_redacted_then(link, |app: &mut App, result, _| {
-        if let (Err(_), Some(main)) = (result, app.main_mut()) {
-            main.sign_in_failed_to(NOT_OPENED);
+    let asked_from = app.place();
+    let asked = tx.open_url_redacted_then(link, move |app: &mut App, result, _| {
+        if result.is_err() {
+            app.browser_did_not_open(&asked_from, NOT_OPENED);
         }
     });
     if let (Err(_), Some(main)) = (asked, app.main_mut()) {
@@ -514,7 +515,13 @@ fn method_picker(
 }
 
 /// A dialog in the middle of the window, over a shade.
-fn over_window(look: &Look, name: &str, width: f32, close: fn(&mut Main), content: El) -> El {
+pub(crate) fn over_window(
+    look: &Look,
+    name: &str,
+    width: f32,
+    close: fn(&mut Main),
+    content: El,
+) -> El {
     let card = col()
         .key(name.to_owned())
         .role("dialog")

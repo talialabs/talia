@@ -289,8 +289,8 @@ impl Subscriber<'_> {
     }
 
     /// The changes in `(after, through]`, for a client that holds the rows of
-    /// `after`.
-    async fn replay(&mut self, after: i64, through: i64) -> Result<Vec<Item>, ReadError> {
+    /// `after`. `None` when some of them were deleted meanwhile.
+    async fn replay(&mut self, after: i64, through: i64) -> Result<Option<Vec<Item>>, ReadError> {
         let index = self.service.reader.store.read(trim::index).await?;
         self.subagents = trim::Facts::of(&index).subagent_ids;
         let mut changes = Vec::new();
@@ -300,8 +300,13 @@ impl Subscriber<'_> {
                 changes.push(change?);
             }
             changes.extend(project_changes(&self.service.reader, after, through).await?);
+            // The log says how far it deletes before it does.
+            let store = &self.service.reader.store;
+            if after < store.read(read::pruned_through).await? {
+                return Ok(None);
+            }
         }
-        self.items(changes).await
+        self.items(changes).await.map(Some)
     }
 
     /// Every change after `after`, a batch at a time.
@@ -349,7 +354,12 @@ impl Subscriber<'_> {
                 .store
                 .read(read::latest_sequence)
                 .await?;
-            if (0..=RESUME_MAX_GAP).contains(&head.saturating_sub(after)) {
+            let pruned = { &self.service.reader.store }.read(read::pruned_through);
+            let pruned = pruned.await?;
+            // At the head nothing was missed, also when all before it is gone.
+            let resumes = after == head
+                || (0..=RESUME_MAX_GAP).contains(&head.saturating_sub(after)) && after >= pruned;
+            if resumes {
                 let (listed, resolved) = self.service.reader.projects().await?;
                 let known = input.known_project_identities.as_deref();
                 let roots = identified::for_resume(&listed, resolved, known)?;
@@ -361,10 +371,12 @@ impl Subscriber<'_> {
                         roots,
                     });
                 }
-                items.extend(self.replay(after, head).await?);
-                items.extend(marker.then_some(Item::Synchronized(Some(head))));
-                self.send(items).await?;
-                return Ok(Some(head));
+                if let Some(replayed) = self.replay(after, head).await? {
+                    items.extend(replayed);
+                    items.extend(marker.then_some(Item::Synchronized(Some(head))));
+                    self.send(items).await?;
+                    return Ok(Some(head));
+                }
             }
             if input.http_snapshot_fallback.is_some() {
                 self.send(vec![Item::SnapshotRequired]).await?;

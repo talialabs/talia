@@ -9,6 +9,8 @@ use talia_app::ServerOptions;
 
 use crate::front;
 
+const FILE: &str = "server-runtime.json";
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RuntimeState<'a> {
@@ -16,10 +18,22 @@ struct RuntimeState<'a> {
     pid: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     host: Option<&'a str>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    private_network_only: bool,
     port: u16,
     origin: String,
     started_at: String,
+    /// The version the app is told (`server.getConfig` says the same).
+    server_version: &'a str,
     owner_id: &'a str,
+    /// talia's own, for `talia pair`: the https port of `--tailscale-serve`,
+    /// whose route the server takes down when it stops.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tailscale_serve_port: Option<u16>,
+    /// talia's own: `talia pair --tailscale` does not publish a server with a
+    /// test session.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    test_session: bool,
 }
 
 /// The published file. It is removed by [`Self::clear`], unless another
@@ -32,6 +46,9 @@ pub struct Published {
 impl Published {
     pub fn write(
         options: &ServerOptions,
+        private_network_only: bool,
+        tailscale_serve_port: Option<u16>,
+        test_session: bool,
         started_at: String,
         owner_id: String,
     ) -> std::io::Result<Self> {
@@ -41,17 +58,21 @@ impl Published {
             version: 1,
             pid: std::process::id(),
             host,
+            private_network_only,
             port: options.port,
             origin: front::origin(host, options.port),
             started_at,
+            server_version: talia_web::SERVER_VERSION,
             owner_id: &owner_id,
+            tailscale_serve_port,
+            test_session,
         };
-        let path = options.state_dir.join("server-runtime.json");
-        // Readable by its owner alone, and never seen half written.
-        let mut file = tempfile::NamedTempFile::new_in(&options.state_dir)?;
+        let path = options.state_dir.join(FILE);
         let text = talia_json::to_string(&state).map_err(std::io::Error::other)?;
-        writeln!(file, "{text}")?;
-        file.persist(&path)?;
+        // Stays when this server has ended, for `talia service update`, which
+        // must know whether somebody can have used it.
+        write(&options.state_dir, "last-ready", &owner_id)?;
+        write(&options.state_dir, FILE, &text)?;
         Ok(Self { path, owner_id })
     }
 
@@ -62,6 +83,14 @@ impl Published {
             tracing::warn!(%error, "could not remove the runtime state");
         }
     }
+}
+
+/// Readable by its owner alone, and never seen half written.
+fn write(folder: &Path, name: &str, text: &str) -> std::io::Result<()> {
+    let mut file = tempfile::NamedTempFile::new_in(folder)?;
+    writeln!(file, "{text}")?;
+    file.persist(folder.join(name))?;
+    Ok(())
 }
 
 fn owner_of(path: &Path) -> Option<String> {

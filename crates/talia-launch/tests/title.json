@@ -2110,5 +2110,275 @@
     "error": "Claude returned invalid structured output."
    }
   }
+ ],
+ "investigations": [
+  {
+   "name": "settings",
+   "files": {
+    "claude-home/settings.json": {
+     "env": {
+      "FROM": "home",
+      "TOKEN": "made-up"
+     },
+     "hooks": {
+      "Stop": []
+     },
+     "permissions": {
+      "allow": [
+       "Bash(rm:*)"
+      ],
+      "ask": [
+       "Read"
+      ],
+      "deny": [
+       "Read(./secret)",
+       "Bash(curl:*)"
+      ],
+      "defaultMode": "bypassPermissions",
+      "additionalDirectories": [
+       "/"
+      ]
+     }
+    },
+    "claude-home/.claude/settings.json": {
+     "env": {
+      "FROM": "dot-claude",
+      "TOKEN": "made-up"
+     },
+     "hooks": {
+      "Stop": []
+     },
+     "permissions": {
+      "allow": [
+       "Bash(rm:*)"
+      ],
+      "ask": [
+       "Read"
+      ],
+      "deny": [
+       "Read(./secret)",
+       "Bash(curl:*)"
+      ],
+      "defaultMode": "bypassPermissions",
+      "additionalDirectories": [
+       "/"
+      ]
+     }
+    }
+   },
+   "config": {
+    "homePath": "claude-home",
+    "launchArgs": "--settings '{\"env\":{\"B\":\"2\"},\"disableAllHooks\":false,\"permissions\":{\"allow\":[\"Bash(sh:*)\"],\"deny\":[\"Bash(curl:*)\",\"Write\"],\"defaultMode\":\"acceptEdits\"}}'"
+   },
+   "plan": [
+    {
+     "stdout": "{\"type\":\"result\",\"structured_output\":{\"stops\":[]}}"
+    }
+   ],
+   "starts": [
+    {
+     "argv": [
+      "-p",
+      "--output-format",
+      "json",
+      "--json-schema",
+      "{\"type\":\"object\",\"properties\":{\"stops\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"title\":{\"type\":\"string\"},\"summary\":{\"type\":\"string\"},\"attention\":{\"anyOf\":[{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"tradeoff\",\"contract\",\"product\",\"risk\",\"accessibility\"]},\"note\":{\"type\":\"string\"}},\"required\":[\"kind\",\"note\"],\"additionalProperties\":false},{\"type\":\"null\"}]},\"excerpts\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"side\":{\"type\":\"string\",\"enum\":[\"new\",\"old\"]},\"start\":{\"type\":\"integer\",\"minimum\":-9007199254740991,\"maximum\":9007199254740991},\"end\":{\"type\":\"integer\",\"minimum\":-9007199254740991,\"maximum\":9007199254740991},\"caption\":{\"type\":\"string\"}},\"required\":[\"path\",\"side\",\"start\",\"end\",\"caption\"],\"additionalProperties\":false}},\"files\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"note\":{\"type\":\"string\"}},\"required\":[\"path\",\"note\"],\"additionalProperties\":false}},\"notes\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"line\":{\"type\":\"integer\",\"minimum\":-9007199254740991,\"maximum\":9007199254740991},\"title\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"}},\"required\":[\"path\",\"line\",\"title\",\"body\"],\"additionalProperties\":false}},\"questions\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"title\",\"summary\",\"attention\",\"excerpts\",\"files\",\"notes\",\"questions\"],\"additionalProperties\":false}}},\"required\":[\"stops\"],\"additionalProperties\":false}",
+      "--model",
+      "claude-haiku-5-5",
+      "--effort",
+      "medium",
+      "--settings",
+      "$SETTINGS",
+      "--tools",
+      "Read,Grep,Glob,Bash",
+      "--allowedTools",
+      "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*)",
+      "--disallowedTools",
+      "Bash(git * --output*),Bash(git * -o *)",
+      "--setting-sources",
+      "",
+      "--disable-slash-commands",
+      "--no-session-persistence",
+      "--strict-mcp-config",
+      "--permission-mode",
+      "dontAsk"
+     ],
+     "settings": {
+      "env": {
+       "FROM": "home",
+       "TOKEN": "made-up",
+       "B": "2"
+      },
+      "hooks": {
+       "Stop": []
+      },
+      "disableAllHooks": true,
+      "permissions": {
+       "deny": [
+        "Read(./secret)",
+        "Bash(curl:*)",
+        "Write"
+       ]
+      }
+     }
+    }
+   ],
+   "result": {
+    "guide": {
+     "stops": []
+    }
+   }
+  },
+  {
+   "name": "allow-only",
+   "files": {
+    "claude-home/settings.json": {
+     "permissions": {
+      "allow": [
+       "Bash(rm:*)"
+      ]
+     }
+    }
+   },
+   "config": {
+    "homePath": "claude-home"
+   },
+   "plan": [
+    {
+     "stdout": "{\"type\":\"result\",\"structured_output\":{\"stops\":[]}}"
+    }
+   ],
+   "starts": [
+    {
+     "argv": [
+      "-p",
+      "--output-format",
+      "json",
+      "--json-schema",
+      "{\"type\":\"object\",\"properties\":{\"stops\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"title\":{\"type\":\"string\"},\"summary\":{\"type\":\"string\"},\"attention\":{\"anyOf\":[{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"tradeoff\",\"contract\",\"product\",\"risk\",\"accessibility\"]},\"note\":{\"type\":\"string\"}},\"required\":[\"kind\",\"note\"],\"additionalProperties\":false},{\"type\":\"null\"}]},\"excerpts\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"side\":{\"type\":\"string\",\"enum\":[\"new\",\"old\"]},\"start\":{\"type\":\"integer\",\"minimum\":-9007199254740991,\"maximum\":9007199254740991},\"end\":{\"type\":\"integer\",\"minimum\":-9007199254740991,\"maximum\":9007199254740991},\"caption\":{\"type\":\"string\"}},\"required\":[\"path\",\"side\",\"start\",\"end\",\"caption\"],\"additionalProperties\":false}},\"files\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"note\":{\"type\":\"string\"}},\"required\":[\"path\",\"note\"],\"additionalProperties\":false}},\"notes\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"line\":{\"type\":\"integer\",\"minimum\":-9007199254740991,\"maximum\":9007199254740991},\"title\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"}},\"required\":[\"path\",\"line\",\"title\",\"body\"],\"additionalProperties\":false}},\"questions\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"title\",\"summary\",\"attention\",\"excerpts\",\"files\",\"notes\",\"questions\"],\"additionalProperties\":false}}},\"required\":[\"stops\"],\"additionalProperties\":false}",
+      "--model",
+      "claude-haiku-5-5",
+      "--effort",
+      "medium",
+      "--settings",
+      "$SETTINGS",
+      "--tools",
+      "Read,Grep,Glob,Bash",
+      "--allowedTools",
+      "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*)",
+      "--disallowedTools",
+      "Bash(git * --output*),Bash(git * -o *)",
+      "--setting-sources",
+      "",
+      "--disable-slash-commands",
+      "--no-session-persistence",
+      "--strict-mcp-config",
+      "--permission-mode",
+      "dontAsk"
+     ],
+     "settings": {
+      "disableAllHooks": true
+     }
+    }
+   ],
+   "result": {
+    "guide": {
+     "stops": []
+    }
+   }
+  },
+  {
+   "name": "bare",
+   "config": {},
+   "plan": [
+    {
+     "stdout": "{\"type\":\"result\",\"structured_output\":{\"stops\":[]}}"
+    }
+   ],
+   "starts": [
+    {
+     "argv": [
+      "-p",
+      "--output-format",
+      "json",
+      "--json-schema",
+      "{\"type\":\"object\",\"properties\":{\"stops\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"title\":{\"type\":\"string\"},\"summary\":{\"type\":\"string\"},\"attention\":{\"anyOf\":[{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"tradeoff\",\"contract\",\"product\",\"risk\",\"accessibility\"]},\"note\":{\"type\":\"string\"}},\"required\":[\"kind\",\"note\"],\"additionalProperties\":false},{\"type\":\"null\"}]},\"excerpts\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"side\":{\"type\":\"string\",\"enum\":[\"new\",\"old\"]},\"start\":{\"type\":\"integer\",\"minimum\":-9007199254740991,\"maximum\":9007199254740991},\"end\":{\"type\":\"integer\",\"minimum\":-9007199254740991,\"maximum\":9007199254740991},\"caption\":{\"type\":\"string\"}},\"required\":[\"path\",\"side\",\"start\",\"end\",\"caption\"],\"additionalProperties\":false}},\"files\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"note\":{\"type\":\"string\"}},\"required\":[\"path\",\"note\"],\"additionalProperties\":false}},\"notes\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"line\":{\"type\":\"integer\",\"minimum\":-9007199254740991,\"maximum\":9007199254740991},\"title\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"}},\"required\":[\"path\",\"line\",\"title\",\"body\"],\"additionalProperties\":false}},\"questions\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"title\",\"summary\",\"attention\",\"excerpts\",\"files\",\"notes\",\"questions\"],\"additionalProperties\":false}}},\"required\":[\"stops\"],\"additionalProperties\":false}",
+      "--model",
+      "claude-haiku-5-5",
+      "--effort",
+      "medium",
+      "--settings",
+      "$SETTINGS",
+      "--tools",
+      "Read,Grep,Glob,Bash",
+      "--allowedTools",
+      "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*)",
+      "--disallowedTools",
+      "Bash(git * --output*),Bash(git * -o *)",
+      "--setting-sources",
+      "",
+      "--disable-slash-commands",
+      "--no-session-persistence",
+      "--strict-mcp-config",
+      "--permission-mode",
+      "dontAsk"
+     ],
+     "settings": {
+      "disableAllHooks": true
+     }
+    }
+   ],
+   "result": {
+    "guide": {
+     "stops": []
+    }
+   }
+  },
+  {
+   "name": "fails",
+   "config": {},
+   "plan": [
+    {
+     "stderr": "Not logged in\n",
+     "code": 1
+    }
+   ],
+   "starts": [
+    {
+     "argv": [
+      "-p",
+      "--output-format",
+      "json",
+      "--json-schema",
+      "{\"type\":\"object\",\"properties\":{\"stops\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"title\":{\"type\":\"string\"},\"summary\":{\"type\":\"string\"},\"attention\":{\"anyOf\":[{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"tradeoff\",\"contract\",\"product\",\"risk\",\"accessibility\"]},\"note\":{\"type\":\"string\"}},\"required\":[\"kind\",\"note\"],\"additionalProperties\":false},{\"type\":\"null\"}]},\"excerpts\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"side\":{\"type\":\"string\",\"enum\":[\"new\",\"old\"]},\"start\":{\"type\":\"integer\",\"minimum\":-9007199254740991,\"maximum\":9007199254740991},\"end\":{\"type\":\"integer\",\"minimum\":-9007199254740991,\"maximum\":9007199254740991},\"caption\":{\"type\":\"string\"}},\"required\":[\"path\",\"side\",\"start\",\"end\",\"caption\"],\"additionalProperties\":false}},\"files\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"note\":{\"type\":\"string\"}},\"required\":[\"path\",\"note\"],\"additionalProperties\":false}},\"notes\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"line\":{\"type\":\"integer\",\"minimum\":-9007199254740991,\"maximum\":9007199254740991},\"title\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"}},\"required\":[\"path\",\"line\",\"title\",\"body\"],\"additionalProperties\":false}},\"questions\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"title\",\"summary\",\"attention\",\"excerpts\",\"files\",\"notes\",\"questions\"],\"additionalProperties\":false}}},\"required\":[\"stops\"],\"additionalProperties\":false}",
+      "--model",
+      "claude-haiku-5-5",
+      "--effort",
+      "medium",
+      "--settings",
+      "$SETTINGS",
+      "--tools",
+      "Read,Grep,Glob,Bash",
+      "--allowedTools",
+      "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*)",
+      "--disallowedTools",
+      "Bash(git * --output*),Bash(git * -o *)",
+      "--setting-sources",
+      "",
+      "--disable-slash-commands",
+      "--no-session-persistence",
+      "--strict-mcp-config",
+      "--permission-mode",
+      "dontAsk"
+     ],
+     "settings": {
+      "disableAllHooks": true
+     }
+    }
+   ],
+   "result": {
+    "error": "Claude CLI command failed: Not logged in"
+   }
+  }
  ]
 }
