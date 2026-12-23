@@ -99,6 +99,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         return crate::app::forwards::run(app, tx, act);
     }
     let now = app.now;
+    let snapshot = command == Command::TakeSnapShot;
     let Some(main) = app.main_mut() else { return };
     match command {
         Command::ChooseProject => return main.palette_enter(Page::NewThreadIn),
@@ -190,7 +191,9 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         Command::CopyOf(thread, what) => main.copy_of_thread(&thread, what, tx),
         Command::PinProject(project, pinned) => main.pin_project(&project, pinned),
         Command::Setting(id) => main.open_setting(id, tx),
-        Command::There(..)
+        // Taken below: it needs the system's way, which the app holds.
+        Command::TakeSnapShot
+        | Command::There(..)
         | Command::ChooseProject
         | Command::ChooseAppearance
         | Command::ChooseBeside
@@ -202,6 +205,9 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         | Command::ChooseTheme
         | Command::Theme(_)
         | Command::ThemeEditor => {}
+    }
+    if snapshot {
+        app.take_snapshot();
     }
 }
 
@@ -315,6 +321,7 @@ fn sign_of(command: &Command) -> &'static Icon {
         Command::Issues => &icons::CIRCLE_DOT,
         Command::Usage => &icons::CHART,
         Command::ChooseAppearance => &icons::MONITOR,
+        Command::TakeSnapShot => &icons::CAMERA,
         Command::ChooseTheme | Command::Theme(_) | Command::ThemeEditor => &icons::MONITOR,
         Command::Appearance(appearance) => match appearance.dark() {
             None => &icons::MONITOR,

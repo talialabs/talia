@@ -831,7 +831,7 @@ Of the rest, in the web app's order:
 - reactions: built here (below);
 - labels: shown on rows, not changed; reviewers: not there;
 - title and text: shown, not edited; close and reopen in the page: not there;
-- update the branch: not there; auto-merge: its state is said, not switched;
+- update the branch and auto-merge: built here (below);
 - code with "viewed", and the timeline: built (below);
 - a thread from a pull request: not there.
 
@@ -863,6 +863,24 @@ is said of a refusal; held against the web's code by
 - A title, description or comment being rewritten and not saved is lost at a quit, as in the
   web app.
 - Not built: comments on lines of the code from this page.
+
+Update branch and auto-merge (`pull-branch`): `client/src/pull_branch.rs` (held
+against the web's code by `tests/upstream/pull_branch.mjs`),
+`app/src/app/pull_branch.rs` and `pull_branch_view.rs`, in the page's merge card.
+
+- Behind its base and mergeable: "N commits behind …" with "Update branch" and
+  "Update with rebase", as far as the forge and the person allow.
+- "Auto-merge" (first where the checks are not through) takes a second press.
+  GitHub merges at once on it where nothing required holds the pull request, so
+  it goes the way a merge does: read again, sent only if head, base, checks and
+  method still are what was asked about, and the next read says merged, queued,
+  or on. The question says so and counts the checks.
+- "Update with rebase" takes a second press too, under upstream's sentence.
+- "Disable auto-merge" and "Remove from queue" take one, in a stack as well;
+  who may not is told why. While it is armed, "Merge now" stays.
+- A lost answer or a 5xx is said as "it may have been done", and the page is read
+  again.
+- Not built: merging, arming or rebasing a whole stack.
 
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
 `client/src/pull_timeline.rs` (order of files, test files, folds, rows of the
@@ -1192,20 +1210,18 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   `usage_rest_view.rs`): what a field takes, what the table says and what a
   save sends are in `client/src/usage/prices.rs`, held against the web's code
   by `tests/upstream/usage-prices.mjs`. One write at a time; after a broken
-  connection the edits stay and nothing is sent again by itself. The models
-  seen in the sessions are not offered in the fields, as the web's lists do.
+  connection the edits stay and nothing is sent again by itself.
 - Period, metric and left-out providers are kept in this device's preferences
   (`client/src/usage/kept.rs`).
+- Several machines (`app/src/app/usage_many.rs`, `usage_many_view.rs`): the
+  header chooses which machines the page counts; each machine's own screen reads
+  its usage and the page adds them up (`usage::merge`, `pools::read`, recorded
+  from the web's code). A machine that did not answer is named above the sums and
+  never counted as zero; while a newly chosen period is read, the old sums stay,
+  marked stale. The web's pinning of machines in that menu is not built.
+- The price fields offer the model names seen in the sessions of the chosen
+  machines, behind a button beside the field (the web uses `datalist`s).
 - Not built yet (web files under `apps/web/src/components/usage/` unless said):
-  - Model names offered in the price fields: the `datalist`s of
-    `UsagePriceOverrides.tsx`.
-  - Several machines side by side, chosen from the header: `UsagePage.tsx`
-    (`UsageEnvironmentFilter`), `apps/web/src/state/usage.ts`,
-    `packages/client-runtime/src/state/usageSelection.ts`,
-    `packages/shared/src/usageMerge.ts` (`claimSources`, `ownedContribution`;
-    `owners` in `client/src/usage.rs` holds only part of them, and nothing of
-    the newer partial scans). Other machines' screens are parked in
-    `app/src/app/machines.rs`; limits pool them too (`UsageLimitsPooled.tsx`).
   - One price for several machines, with a result and a retry for each:
     `UsagePriceOverrides.tsx`, `usagePriceTargets.ts`. `prices.rs` already
     decides over several targets; `app/src/app/usage_rest.rs` gives it one.
@@ -2992,3 +3008,30 @@ and the frame rate by `preview.reportProfiles`.
   an agent forces it up.
 - The recording of key and mouse presses stays hidden until `PRESSES_RECORDED`
   is set.
+
+## SnapShots: taking the picture
+
+"Take snapshot" in the command palette takes a picture of another window and puts it, with what it
+is of (`source`), into the draft of the thread that was in front when it was asked for. Mac only:
+on another system there is no row. The server drops `source` when it saves the file, so
+`send::with_sources` puts it back, on every way of sending. A draft on disk keeps it.
+
+- A way of taking it is behind `talia_native_client::snapshot::Desktop`. `mac.rs`: `osascript` (the
+  windows of the app in front), `screencapture -l`, `sips` when the picture is larger than the
+  window. A Wayland way (the screenshot portal) is not offered; it is kept on the branch
+  `wip/native2-snapshot-portal`.
+- The window picked is checked against upstream's own code (`tests/upstream/snapshot_window.mjs`).
+  Asked from inside talia, or with nothing but a sharing mark in front, the app behind is taken.
+- What goes to the agent with the picture, the program's name and the window's title, is on the
+  tile and whole above the opened picture.
+- A message that waits for an upload is taken back, with a notice, when a snapshot arrives, or
+  another picture that was added after the press: nothing leaves that was not seen.
+- One capture at a time. A picture file that a run left by ending mid-capture is swept at the
+  next start.
+- A Mac without Screen Recording is asked for it and its settings are opened.
+
+Missing: app text and the app's icon, "Copy snapshot", Linux, bringing a picture back with its
+`source` when a sent message is rewound.
+
+Not verified: nothing here has taken a picture of a real screen, and the lookup script has not run
+against a real window list. A person has to try both, and the permission, on a Mac.
