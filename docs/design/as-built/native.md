@@ -2181,6 +2181,9 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   an open list of that row counts as inside. Other fields save when the input is left; the handler
   has to be on the input itself (`on_blur` before `build`), the box around it never has the focus.
   Unlike the web app, leaving the window does not save a field of days.
+- A setting that a managed policy decides (`lockedSettings`, by the setting's path, or `worktreeCleanup`
+  for the two age rules of a thread) is shown as locked, takes nothing and offers no way back. The
+  server refuses the change either way; this is what the person sees.
 - Diagnostics (`upkeep_view/diagnostics.rs`, `app/upkeep/diagnostics.rs`, `client/upkeep/{diagnostics,
   telemetry,export}.rs`): every section of the web page. Both INT and KILL ask first and name the
   process (the web asks only for KILL). While the page is open the app asks again every five seconds
@@ -2188,7 +2191,7 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 - `client/tests/upstream/diagnostics.mjs` records the web app's figures, names, folded trees and
   background-activity patches; the Rust is compared with them.
 - Missing: the choice of machines or a project (belongs above the first section; `client/upkeep.rs`
-  reads only the machine's rules), the database notice, locks by a managed policy, the web's
+  reads only the machine's rules), the database notice, the web's
   feedback row (it goes to another team). "Start from remote" is also still on the Threads page,
   which has the project picker; take it from there when Worktrees has one.
 - Tried against a real server: the "unchanged" rule on a branch that was merged, and a worktree with

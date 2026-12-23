@@ -942,7 +942,11 @@ fn a_policy_locks_the_settings_of_these_pages() {
     assert!(asked(&runtime).is_empty(), "{:?}", asked(&runtime));
     assert!(runtime.find("age-artifacts-list").is_none());
     // Only what is named: the rest is changed as before.
-    for key in ["upkeep-worktreeOnDelete", "age-logs-trigger", "continue-threads"] {
+    for key in [
+        "upkeep-worktreeOnDelete",
+        "age-logs-trigger",
+        "continue-threads",
+    ] {
         assert!(!is_locked(&runtime, key), "{key}");
     }
     click(&mut runtime, "continue-threads");
