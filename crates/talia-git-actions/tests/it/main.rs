@@ -3,5 +3,6 @@
 mod actions;
 mod agent;
 mod fixture;
+mod gitcafe;
 mod github;
 mod upstream;

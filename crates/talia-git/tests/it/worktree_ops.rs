@@ -160,6 +160,7 @@ async fn run(
                     .as_str()
                     .and_then(SubmoduleMode::from_wire),
                 refresh_index_before_returning: false,
+                checkout_cache: None,
             };
             let worktree = git.create_worktree(&request, &settings, None).await?;
             made.folders.push(worktree.path.clone());

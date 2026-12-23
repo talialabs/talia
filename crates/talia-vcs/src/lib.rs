@@ -6,6 +6,7 @@ mod at_risk;
 mod auto_pull;
 mod broadcaster;
 mod changes;
+mod checkout_cache;
 mod cleanup;
 mod error;
 mod feature;

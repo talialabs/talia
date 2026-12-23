@@ -22,7 +22,7 @@ use talia_native_client::{commands, commits};
 
 use crate::app::notices::Notice;
 use crate::app::pasted::Place;
-use crate::app::quotes::{links_to_chips, put, written};
+use crate::app::quotes::{put, written};
 use crate::app::right::Surface;
 use crate::app::{Aside, Main, PaneId, WHOLE};
 
@@ -417,9 +417,7 @@ impl Main {
 
     /// The field's text or caret changed: a pasted link becomes a chip, as in the thread's field.
     pub fn side_typed(&mut self, thread: &str) {
-        if let Some(field) = self.side_field(thread) {
-            links_to_chips(field);
-        }
+        self.chips_in_side(thread);
     }
 
     /// What was written goes: as a message, or as the answer while a question waits.

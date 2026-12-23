@@ -18,6 +18,7 @@ use crate::scenes::{NOW, answer, item, show, thread_of, user};
 fn agent(id: &str, title: &str, state: State, said: &str) -> Arc<Item> {
     let over = !state.is_live();
     let kind = Kind::Agent(Box::new(Agent {
+        app_owned: false,
         id: id.into(),
         thread: Some(format!("{id}-thread")),
         title: title.into(),
@@ -169,6 +170,14 @@ pub(crate) fn panel(app: &mut App, dark: bool) {
         shell.threads.push(Arc::new(row));
     }
     main.open_surface(Surface::Subagents);
+}
+
+/// The same thread with the card's "Lineage" beside it, the panel closed.
+pub(crate) fn card(app: &mut App, dark: bool) {
+    panel(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.close_surface(&Surface::Subagents.id());
+    }
 }
 
 /// That panel with a workflow under way: its phases and agents under its row, one of which has

@@ -460,6 +460,9 @@ impl PullRequestCheckout for BranchLookup {
         if self.of_a_tanstack(cwd, &repo, reference).await {
             return self.tanstack_pull_request(cwd, &repo, reference).await;
         }
+        if self.of_a_cafe(cwd, &repo, reference).await {
+            return self.cafe_pull_request(cwd, &repo, reference).await;
+        }
         if self.of_an_origin(cwd, &repo, reference).await {
             return self.origin_pull_request(cwd, &repo, reference).await;
         }
@@ -500,6 +503,9 @@ impl PullRequestCheckout for BranchLookup {
         };
         if self.of_a_tanstack(cwd, &repo, reference).await {
             return self.tanstack_check_out(cwd, &repo, reference).await;
+        }
+        if self.of_a_cafe(cwd, &repo, reference).await {
+            return self.cafe_check_out(cwd, &repo, reference).await;
         }
         if self.of_an_origin(cwd, &repo, reference).await {
             return self.origin_check_out(cwd, &repo, reference).await;
@@ -593,6 +599,9 @@ impl PullRequestCheckout for BranchLookup {
         // whatever the checkout is on.
         if host.eq_ignore_ascii_case(crate::tanstack::HOST) && self.hosted.is_some() {
             return self.tanstack_clone_urls(repository).await;
+        }
+        if crate::gitcafe_repository::host(host).is_some() && self.hosted.is_some() {
+            return self.cafe_clone_urls(host, repository).await;
         }
         if host.eq_ignore_ascii_case("gitlab.com")
             || (!remote::is_github_name(host) && self.of_a_gitlab(cwd, &repo, "").await)
