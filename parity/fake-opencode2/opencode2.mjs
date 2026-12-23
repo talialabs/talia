@@ -17,7 +17,13 @@
 // restart, as on a server that somebody else runs; `opencode2.deaf` makes the
 // next reads of the running scripts fail, as often as it says. `/goal` has the
 // model work at a goal until it is reached, in two executions; with QUIETLY it is
-// paused after the first, and nobody is told.
+// paused after the first, and nobody is told. With DROP the event stream of
+// every client breaks in the middle of the turn, which goes on unheard and then
+// heard again; with ASK it asks for a permission meanwhile, with FINISHED it
+// ends. `drop shell` in `opencode2.wake` breaks it between the turns and ends the
+// shell meanwhile, `drop rest` the subagent and the script, and `opencode2.heard`
+// counts how often somebody listened again. A DELEGATE that is KEPT writes a
+// history.
 // A server lists what
 // it knows at its start; the file `opencode2-discovered` in the sandbox says
 // that it has learned more, which it then announces as OpenCode 2 does.
@@ -180,6 +186,34 @@ const emit = (type, data, location) => {
   for (const listener of listeners) listener.write(`data: ${JSON.stringify(event)}\n\n`);
 };
 
+const HEARD = join(sandbox, "opencode2.heard");
+/** How often the event stream broke, and until when nobody gets another one. */
+let drops = 0;
+let silent = 0;
+/** Until a client came back and read what it missed. */
+let heard = Promise.resolve();
+let back;
+/** The event stream of every client breaks, and none gets another for `ms`. */
+function drop(ms) {
+  drops += 1;
+  silent = Date.now() + ms;
+  heard = new Promise((resolve) => {
+    back = resolve;
+  });
+  for (const listener of listeners) listener.end();
+  listeners.clear();
+}
+/** Somebody asks what runs, as a client does that is back: it reads on for a moment. */
+function returned() {
+  if (back === undefined || Date.now() < silent) return;
+  const done = back;
+  back = undefined;
+  delay(1500).then(() => {
+    writeFileSync(HEARD, String(drops));
+    done();
+  });
+}
+
 /** A folder's scan is announced once, after its first listing. */
 const scanned = new Set();
 function scan(directory) {
@@ -238,6 +272,8 @@ const steered = new Map();
 const held = new Map();
 const waiting = new Map();
 const asked = (id) => new Promise((resolve) => waiting.set(id, resolve));
+/** The permissions that were asked for while nobody listened. */
+const unheard = new Map();
 // Ids stay apart across restarts.
 const COUNTED = join(sandbox, "opencode2-messages");
 let messages = existsSync(COUNTED) ? Number(readFileSync(COUNTED, "utf8")) : 0;
@@ -309,11 +345,15 @@ function follow(id) {
   write();
   ends("shell").then(async () => {
     if (jobs[id] === undefined) return;
-    Object.assign(job, { output: `${job.output}the end\n`, status: "exited", exit: 0 });
+    // In a gap without a word: whether it is read once more before the gap ends is chance.
+    const output = back === undefined ? `${job.output}the end\n` : job.output;
+    Object.assign(job, { output, status: "exited", exit: 0 });
     keepJobs();
     emit("shell.exited", { id, exit: 0, status: "exited" });
     // Apart: whether anyone still listens for the turn that left it is chance, and on a busy machine for longer.
     await delay(2000);
+    // A report in the gap would be lost.
+    await heard;
     delete jobs[id];
     keepJobs();
     const metadata = { source: "shell", shellID: id, state: "completed" };
@@ -332,6 +372,18 @@ setInterval(() => {
   if (word === "") return;
   rmSync(WAKE);
   if (word === "other") return void prompted();
+  if (word.startsWith("drop ")) {
+    const rest = word === "drop rest";
+    // What the reports of the rest wake is over before anybody listens.
+    drop(rest ? 5000 : 1000);
+    delay(300).then(() => {
+      for (const ended of rest ? ["subagent", "script"] : ["shell"]) {
+        beside.get(ended)?.();
+        beside.delete(ended);
+      }
+    });
+    return;
+  }
   beside.get(word)?.();
   beside.delete(word);
 }, 20).unref();
@@ -435,6 +487,51 @@ async function turn(sessionID, inboxID, words, reply, reached) {
     tell(sessionID, "session.inbox.delivered", { inboxID: more.id });
     await delay(30);
     await text([`You said: ${more.text}`], 1);
+    await end();
+    return;
+  }
+  if (words.includes("DROP")) {
+    const content = [{ type: "text", text: "Before the gap." }];
+    const message = { id: assistantMessageID, type: "assistant", agent: session.agent ?? "build", model: session.model, content, time: { created: Date.now() } };
+    keep(session, message);
+    const say = (ordinal, words) => {
+      step("session.text.started", { ordinal });
+      step("session.text.delta", { ordinal, delta: words });
+      step("session.text.ended", { ordinal, text: words });
+    };
+    say(0, content[0].text);
+    held.set(sessionID, () => {});
+    // Apart, so that what was said is stored before the gap.
+    await delay(1000);
+    drop(1000);
+    await delay(100);
+    say(1, "Sent while down.");
+    const at = Date.now();
+    const state = { status: "completed", input: { command: "echo gap" }, content: [{ type: "text", text: "gap\n" }], metadata: { exit: 0 } };
+    // Named so that it comes last also when a server reads all of it within a millisecond.
+    const id = `tool_parity${messages}`;
+    const time = { created: at, ran: at, completed: at };
+    content.push({ type: "text", text: "Sent while down." }, { type: "tool", id, name: "shell", executed: false, state, time });
+    save();
+    if (words.includes("FINISHED")) {
+      message.time.streamed = at;
+      held.delete(sessionID);
+      keep(session, { id: `msg_parity_idle${messages}`, type: "idle", outcome: "succeeded" });
+      await end();
+      return;
+    }
+    if (words.includes("ASK")) {
+      const request = { id: `per_parity${messages}`, sessionID, action: "shell", resources: ["echo gap"], save: ["echo *"] };
+      unheard.set(request.id, request);
+      await asked(request.id);
+      unheard.delete(request.id);
+    }
+    await heard;
+    held.delete(sessionID);
+    say(2, "After the gap.");
+    content.push({ type: "text", text: "After the gap." });
+    save();
+    await delay(30);
     await end();
     return;
   }
@@ -544,7 +641,7 @@ async function turn(sessionID, inboxID, words, reply, reached) {
       const description = "Look around";
       const launched = await called("subagent", { description, prompt: "Look around the project.", agent: "general", background: true });
       const childID = `ses_parity_child${messages}`;
-      const over = work(sessionID, childID, words.includes("PERMIT"));
+      const over = work(sessionID, childID, words.includes("PERMIT"), words.includes("KEPT"));
       await delay(150);
       launched({ sessionID: childID, status: "running" }, "The subagent works in the background.");
       over.then((state) => {
@@ -684,7 +781,7 @@ async function delegate(parent, progress) {
 }
 
 /** A subagent of `parent` that works beside its turns until it is told to end. */
-async function work(parent, childID, asks) {
+async function work(parent, childID, asks, kept) {
   const { model, location } = sessions[parent];
   const about = { title: "Look around (@general subagent)", agent: "general", model, location };
   sessions[childID] = { id: childID, parentID: parent, ...about };
@@ -696,7 +793,14 @@ async function work(parent, childID, asks) {
   const over = Promise.race([ends("subagent"), stopped]);
   // When the scenario says so, after the turn that called it: a server writes the two threads side by side.
   await Promise.race([ends("begin"), stopped]);
-  tell(childID, "session.execution.started", {});
+  if (kept) {
+    const inboxID = enqueue(childID, "user", { text: "Look around the project.", files: [] });
+    await delay(100);
+    tell(childID, "session.execution.started", {});
+    tell(childID, "session.inbox.delivered", { inboxID });
+  } else {
+    tell(childID, "session.execution.started", {});
+  }
   say("session.step.started", { agent: "general", model, started: Date.now() });
   if ((await over) === "stopped") {
     working.delete(childID);
@@ -723,6 +827,12 @@ async function work(parent, childID, asks) {
   say("session.text.delta", { ordinal: 0, delta: "A project with a README." });
   say("session.text.ended", { ordinal: 0, text: "A project with a README." });
   say("session.step.ended", { finish: "stop", cost: 0, tokens: { input: 300, output: 8, reasoning: 0, cache: { read: 0, write: 0 } } });
+  if (kept) {
+    const content = [{ type: "text", text: "A project with a README." }];
+    const now = Date.now();
+    keep(sessions[childID], { id: assistantMessageID, type: "assistant", agent: "general", model, content, time: { created: now, streamed: now } });
+    keep(sessions[childID], { id: `msg_parity_idle_${childID}`, type: "idle", outcome: "succeeded" });
+  }
   await delay(20);
   tell(childID, "session.execution.succeeded", {});
   await delay(30);
@@ -798,10 +908,14 @@ function sessionRoute(method, path, body, query) {
     return { data: sessions[id] };
   }
   if (method === "GET" && path === "/api/session/active") {
+    returned();
     return { data: Object.fromEntries([...held.keys(), ...working.keys()].map((id) => [id, { type: "running" }])) };
   }
   if (method === "POST" && path === "/api/rpc/opencode.goal/get") {
-    return { location: {}, output: sessions[body.input?.sessionID]?.goal ?? null };
+    const session = sessions[body.input?.sessionID];
+    const answer = { location: {}, output: session?.goal ?? null };
+    // Several are asked for at once: the answers keep one order.
+    return session?.parentID ? delay(150).then(() => answer) : answer;
   }
   const added = /^\/api\/experimental\/mcp\/([^/]+)$/.exec(path);
   if (added) {
@@ -823,7 +937,8 @@ function sessionRoute(method, path, body, query) {
     save();
     return null;
   }
-  if (method === "GET" && (rest === "/permission" || rest === "/form")) return { data: [] };
+  if (method === "GET" && rest === "/permission") return { data: [...unheard.values()].filter((it) => it.sessionID === sessionID) };
+  if (method === "GET" && rest === "/form") return { data: [] };
   // OpenCode runs an execution to clear a revert.
   if (method === "DELETE" && rest === "/revert") {
     delete session.revert;
@@ -951,7 +1066,7 @@ function jobRoute(method, path, query, directory) {
     const mine = Object.entries(jobs).filter(([, job]) => job.kind === kind && job.sessionID === of);
     return {
       data: mine.map(([id, { sessionID, status, command }]) =>
-        kind === "shell" ? { kind, shellID: id, sessionID, command, status } : { kind, id, sessionID, status },
+        kind === "shell" ? { kind, shellID: id, sessionID, command, status: status === "exited" ? "completed" : status } : { kind, id, sessionID, status },
       ),
     };
   }
@@ -1019,6 +1134,10 @@ const server = createServer((request, response) => {
     const query = Object.fromEntries([...url.searchParams].filter(([key]) => key !== "location[directory]"));
     log({ method: request.method, path: url.pathname, directory: url.searchParams.get("location[directory]"), ...(Object.keys(query).length > 0 ? { query } : {}), ...(body === undefined ? {} : { body }) });
     if (request.method === "GET" && url.pathname === "/api/event") {
+      if (Date.now() < silent) {
+        response.writeHead(503, { "content-type": "application/json" }).end(JSON.stringify({ _tag: "ServiceUnavailableError", message: "It rests." }));
+        return;
+      }
       response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
       response.write(`data: ${JSON.stringify({ id: "evt_parity0000", type: "server.connected", data: {} })}\n\n`);
       listeners.add(response);
