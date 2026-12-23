@@ -764,24 +764,42 @@ fn a_thread_moves_to_a_linked_server_and_goes_on_there_with_its_changes() {
     assert_eq!(machine.label, "Tower");
     let project = machine.project_id.clone().expect("the project there");
     let key = format!("handoff-move:one:{}:{project}", machine.environment_id);
+    let desk = runtime
+        .state
+        .machines
+        .current
+        .clone()
+        .expect("Desk is shown");
     press(&mut runtime, &key);
+    // The app is connected to Tower, so it goes after the thread by itself.
     until(&mut runtime, "the move", |runtime| {
-        assert_eq!(notices(runtime), Vec::<String>::new());
-        on_the_open_thread(runtime).is_some_and(|handoff| {
+        if let Some(handoff) = on_the_open_thread(runtime) {
             assert_ne!(handoff.state, "failed", "{:?}", handoff.last_error);
-            handoff.state == "departed"
-        })
+            assert_eq!(notices(runtime), Vec::<String>::new());
+        }
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread_id().is_some_and(|id| id != "one"))
+            && has_answer(runtime, "You said: Is the lamp on?")
     });
+    let moved = runtime.state.main().and_then(|main| main.thread_id());
+    let moved = moved.expect("its id there").to_owned();
+    // Coming back by the list of machines shows the copy that was left, and stays on it.
+    runtime.update(|app, tx| app.switch_machine(&desk, tx));
+    until(&mut runtime, "the copy left here", |runtime| {
+        on_the_open_thread(runtime).is_some()
+    });
+    for _ in 0..3 {
+        settle(&mut runtime);
+    }
     let handoff = on_the_open_thread(&runtime).expect("the move").clone();
-    let moved = handoff.thread_id.clone().expect("its id there");
-    press(
-        &mut runtime,
-        &format!("handoff-open:{}", handoff.handoff_id),
-    );
+    assert_eq!(handoff.thread_id.as_ref(), Some(&moved));
+    let open = format!("handoff-open:{}", handoff.handoff_id);
+    assert!(runtime.find(&open).is_some(), "no {open}");
+    // Chosen again, it takes one after it.
+    runtime.update(|app, _| app.main_mut().expect("the screen").open_thread("one"));
     until(&mut runtime, "the thread over there", |runtime| {
         let main = runtime.state.main();
         main.is_some_and(|main| main.thread_id() == Some(moved.as_str()))
-            && has_answer(runtime, "You said: Is the lamp on?")
     });
     let folder = runtime.state.main().and_then(|main| main.thread_row());
     let folder = std::path::PathBuf::from(&folder.expect("its row").cwd);
@@ -929,33 +947,26 @@ fn add_and_move(below: &str) {
     });
     assert!(!says(&runtime, "not-a-real-key"));
     press(&mut runtime, &go);
+    // The app is connected to Tower, so it goes after the thread by itself.
     until(&mut runtime, "the clone and the move", |runtime| {
         let said = notices(runtime);
         assert!(
             !said.iter().any(|one| one.starts_with("Could not")),
             "{said:?}"
         );
-        on_the_open_thread(runtime).is_some_and(|handoff| {
+        if let Some(handoff) = on_the_open_thread(runtime) {
             assert_ne!(handoff.state, "failed", "{:?}", handoff.last_error);
-            handoff.state == "departed"
-        })
+        }
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread_id().is_some_and(|id| id != "one"))
     });
     let said = notices(&runtime);
+    // What was said here came along, with where it was said.
     assert!(
         said.iter()
-            .any(|one| one.trim() == "Added “Lighthouse” to Tower"),
+            .any(|one| one.starts_with("Added “Lighthouse” to Tower")),
         "{said:?}"
     );
-    let handoff = on_the_open_thread(&runtime).expect("the move").clone();
-    press(
-        &mut runtime,
-        &format!("handoff-open:{}", handoff.handoff_id),
-    );
-    let moved = handoff.thread_id.clone().expect("its id there");
-    until(&mut runtime, "the thread over there", |runtime| {
-        let main = runtime.state.main();
-        main.is_some_and(|main| main.thread_id() == Some(moved.as_str()))
-    });
     // The ignored file went into the clone, which is the project's folder there.
     let main = runtime.state.main().expect("the screen");
     let project = main.view.shell.projects.first().expect("the project");
