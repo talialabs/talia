@@ -132,7 +132,7 @@ pub(crate) fn claimed(settings: &ServerSettings, url: &str) -> Option<HostMediaU
     // GitHub's addresses first: a file of a repository can lie under a folder
     // that is named as GitLab's uploads are.
     match media_url(url) {
-        Some(media) => Some(media).filter(|_| on("github")),
+        Some(media) => on("github").then_some(media),
         None => gitlab::media_url(url).filter(|_| on("gitlab")),
     }
 }

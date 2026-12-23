@@ -121,7 +121,13 @@ async fn asks_gitlab_as_upstream_does() {
         };
         let clock = Arc::new(ManualClock::at(0));
         let fetcher = Fetcher::new(world.clone(), world.clone(), clock).with_gitlab(world.clone());
-        let answer = fetcher.fetch(&request).await.expect(&name);
+        // Nothing but a claimed address reaches the fetcher of a server; the
+        // recording also has one that upstream's own fetch turns down.
+        let answer = match media_url(&request.url) {
+            Some(_) => fetcher.fetch(&request).await,
+            None => fetcher.fetch_upload(world.as_ref(), &request).await,
+        }
+        .expect(&name);
         let status = answer.map(|answer| answer.status);
         assert_eq!(json!(status), case["status"], "{name}");
         assert_eq!(json!(*locked(&world.requests)), case["requests"], "{name}");
