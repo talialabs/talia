@@ -17,7 +17,7 @@ use talia_contracts::{
 use talia_git::GIT_INDEX_LOCKED_DETAIL;
 use talia_kernel::{
     Cause, DispatchOptions, EffectError, EffectHandler, EffectRequest, FolderLease, FolderLeases,
-    ImportedWork, MissingWorktree, PendingEffect, PolicyAboveCeiling, PolicyResolver,
+    ImportedWork, KeptByUndos, MissingWorktree, PendingEffect, PolicyAboveCeiling, PolicyResolver,
     ProjectFolders, ReadError, RecordFilter, ReplacedFolder, SessionError, Sessions, SinkError,
     ThreadRepositories, ThreadShells, ThreadTaskFolder, UndoAttempt, WorktreeRestore, Write, cause,
 };
@@ -665,9 +665,11 @@ impl RollbackEffect {
         let worktrees = self.rollback.worktrees.get()?;
         let found = self.services.reads.get().find_thread(thread_id).await;
         let thread = found.ok()??;
-        let mut kept = worktrees.kept_by_undos(&thread, request_id, only_new).await;
-        let more = kept.len().saturating_sub(MOST_NAMED);
-        kept.truncate(MOST_NAMED);
+        let kept = worktrees.kept_by_undos(&thread, request_id, only_new, MOST_NAMED);
+        let KeptByUndos {
+            named: mut kept,
+            more,
+        } = kept.await;
         if more > 0 {
             kept.push(format!("{more} more"));
         }

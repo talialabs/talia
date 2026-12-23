@@ -875,15 +875,17 @@ pub trait WorktreeRestore: Send + Sync {
     }
     /// Folders with files that undos of this thread moved out of the way and that
     /// did not go back, for the message to the person: from then on no undo deletes
-    /// what is in them. Once the last [`ReplacedFolder`] is dropped and done. With
-    /// `only_new` without those that the message of another request has named.
+    /// what is in the `most` it names. Once the last [`ReplacedFolder`] is dropped
+    /// and done. With `only_new` without those that the message of another request
+    /// has named, else these come last.
     async fn kept_by_undos(
         &self,
         _thread: &Thread,
         _request_id: &CommandId,
         _only_new: bool,
-    ) -> Vec<String> {
-        Vec::new()
+        _most: usize,
+    ) -> KeptByUndos {
+        KeptByUndos::default()
     }
     /// Whether [`Self::set_up`] has something to do.
     async fn needs_set_up(&self, _thread: &Thread) -> bool {
@@ -928,6 +930,14 @@ impl MissingWorktree {
             Self::OfTask { is_own_gone } => is_own_gone,
         }
     }
+}
+
+/// See [`WorktreeRestore::kept_by_undos`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct KeptByUndos {
+    pub named: Vec<String>,
+    /// How many there are besides. An undo can still take these up.
+    pub more: usize,
 }
 
 /// Which attempt of an undo wants a worktree again.

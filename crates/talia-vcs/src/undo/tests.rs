@@ -118,3 +118,78 @@ fn a_worktree_is_waited_for_until_its_last_folder_is_back() {
     drop(again);
     assert!(!is_waited_for("one"));
 }
+
+/// The agent is there by then, and has a file where nothing was a moment ago.
+#[test]
+fn a_file_that_the_agent_makes_meanwhile_is_not_replaced() {
+    let it = beside(&[("x", "mine"), ("sub/x", "mine"), ("sub/new", "new")]);
+    let folder = it.aside.0.join("folder");
+    it.aside.note_superseded(&it.worktree).unwrap();
+    let superseded = it.aside.superseded().unwrap();
+    write(&it.worktree, "x", "theirs");
+    write(&it.worktree, "sub/x", "theirs");
+    for (name, is_dir) in [("x", false), ("sub", true)] {
+        let path = Path::new(name);
+        move_new(&folder, &it.worktree, path, is_dir, &superseded).unwrap();
+    }
+    for name in ["x", "sub/x"] {
+        assert_eq!(fs::read(it.worktree.join(name)).unwrap(), b"theirs");
+        assert_eq!(fs::read(folder.join(name)).unwrap(), b"mine");
+    }
+    assert!(it.worktree.join("sub/new").exists());
+    // Nothing else has this version.
+    assert_eq!(it.aside.others(&it.worktree).unwrap(), None);
+}
+
+/// Where the filesystem has no rename that refuses.
+#[test]
+fn a_link_replaces_nothing_either() {
+    let it = beside(&[("x", "mine"), ("new", "new")]);
+    let folder = it.aside.0.join("folder");
+    symlink("nowhere", folder.join("link")).unwrap();
+    write(&it.worktree, "x", "theirs");
+    let link = |name| link_new(&folder.join(name), &it.worktree.join(name));
+    assert_eq!(link("x").unwrap_err().kind(), ErrorKind::AlreadyExists);
+    assert_eq!(fs::read(it.worktree.join("x")).unwrap(), b"theirs");
+    link("new").unwrap();
+    link("link").unwrap();
+    assert!(fs::read_link(it.worktree.join("link")).is_ok());
+    assert_eq!(all_in(&folder).unwrap().len(), 1);
+}
+
+/// Between the look at a checkout and its removal somebody can work in it.
+#[test]
+fn a_checkout_worked_in_since_it_was_looked_at_stays() {
+    let works: [(&str, fn(&Path)); 4] = [
+        (CHECKOUT, |_| ()),
+        (CHANGED, |it| write(it, "sub/new", "work")),
+        // As long as before.
+        (CHANGED, |it| write(it, "sub/x", "mint")),
+        (CHANGED, |it| fs::create_dir(it.join("empty")).unwrap()),
+    ];
+    for (expected, work) in works {
+        let it = beside(&[]);
+        fs::create_dir(it.aside.0.join(FOLDER)).unwrap();
+        write(&it.worktree, "sub/x", "mine");
+        let clean = listing(&it.worktree).unwrap();
+        work(&it.worktree);
+        it.aside.take_checkout(&it.worktree, Some(&clean)).unwrap();
+        assert!(it.aside.has(expected));
+        assert!(!it.worktree.exists());
+    }
+}
+
+/// Of a repository on another disk.
+#[test]
+fn a_copy_has_its_name_once_it_is_whole() {
+    let root = tempfile::tempdir().unwrap();
+    let (from, to) = (root.path().join("from"), root.path().join("modules"));
+    write(&from, "sub/HEAD", "x");
+    symlink("sub/HEAD", from.join("link")).unwrap();
+    // Of a copy that was cut off.
+    write(&root.path().join("modules.part"), "old", "old");
+    copy_whole(&from, &to).unwrap();
+    assert_eq!(fs::read(to.join("link")).unwrap(), b"x");
+    assert!(!to.join("old").exists());
+    assert_eq!(all_in(root.path()).unwrap().len(), 1);
+}

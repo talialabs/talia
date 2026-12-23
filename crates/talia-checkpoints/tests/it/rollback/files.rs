@@ -15,7 +15,7 @@ use talia_git::GIT_INDEX_LOCKED_DETAIL;
 use talia_kernel::testing::{FakeSession, id};
 use talia_kernel::{
     Cause, Dispatcher, EffectRequest, Env, EventSink, FolderLease, FolderLeases, FolderUser,
-    MissingWorktree, ProjectFolders, Reads, ReplacedFolder, SessionError, UndoAttempt,
+    KeptByUndos, MissingWorktree, ProjectFolders, Reads, ReplacedFolder, SessionError, UndoAttempt,
     WorktreeRestore,
 };
 use talia_model::*;
@@ -444,17 +444,27 @@ impl WorktreeRestore for Missing {
         );
         Ok(has_left.then(left))
     }
-    async fn kept_by_undos(&self, _: &Thread, request: &CommandId, only_new: bool) -> Vec<String> {
+    async fn kept_by_undos(
+        &self,
+        _: &Thread,
+        request: &CommandId,
+        only_new: bool,
+        most: usize,
+    ) -> KeptByUndos {
         assert_eq!(request.as_str(), "command:rollback");
         let notes = self.1.lock().unwrap();
-        if self.2 > 0 {
+        let count = if self.2 > 0 {
             // They are told of once the undo is over with the folders.
             assert!(only_new && notes.contains(&"discarded"));
-            let folder = |nth| format!("/made/up/.replaced-one-{nth}");
-            return (1..=self.2).map(folder).collect();
+            self.2
+        } else {
+            usize::from(notes.contains(&"dropped") && !notes.contains(&"discarded"))
+        };
+        let folder = |nth| format!("/made/up/.replaced-one-{nth}");
+        KeptByUndos {
+            named: (1..=count.min(most)).map(folder).collect(),
+            more: count.saturating_sub(most),
         }
-        let is_kept = notes.contains(&"dropped") && !notes.contains(&"discarded");
-        Vec::from_iter(is_kept.then(|| "/made/up/.replaced-one-1".to_owned()))
     }
 }
 

@@ -12,7 +12,8 @@ use talia_git::{
     GitDriver, NewWorktree, WorktreeEvent, WorktreeProgress, resolve_path, worktrees_directory,
 };
 use talia_kernel::{
-    Cause, FolderLease, MissingWorktree, ReplacedFolder, UndoAttempt, WorktreeRestore, cause,
+    Cause, FolderLease, KeptByUndos, MissingWorktree, ReplacedFolder, UndoAttempt, WorktreeRestore,
+    cause,
 };
 use talia_model::{CommandId, Thread};
 use tokio_util::sync::CancellationToken;
@@ -261,7 +262,7 @@ impl Services {
         }
     }
 
-    fn imported_home(&self) -> Option<PathBuf> {
+    pub(crate) fn imported_home(&self) -> Option<PathBuf> {
         self.imported.as_ref()?.home()
     }
 
@@ -387,6 +388,9 @@ impl Services {
             forget(&mark).await.map_err(|error| failed(cause(error)))?;
             return Ok(true);
         }
+        // An undo that the server was killed in can have left one.
+        let saved = self.detach_changed(worktree, &thread.id).await;
+        saved.map_err(failed)?;
         let cwd = Path::new(&project.workspace_root);
         let recreated = self.check_out_again(cwd, worktree, &branch, git).await;
         if recreated.is_err() && exists_or(&worktree.join(".git"), false).await {
@@ -541,9 +545,11 @@ impl WorktreeRestore for Shared {
         thread: &Thread,
         request_id: &CommandId,
         only_new: bool,
-    ) -> Vec<String> {
+        most: usize,
+    ) -> KeptByUndos {
         let services = self.get();
-        services.kept_by_undos(thread, request_id, only_new).await
+        let kept = services.kept_by_undos(thread, request_id, only_new, most);
+        kept.await
     }
 
     async fn missing_for_undo(
