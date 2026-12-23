@@ -1,6 +1,7 @@
 //! The Artifacts tab of a pull request's page.
 
 use talia_native::app::pull_code::Tab;
+use talia_native_client::Action;
 use talia_native_client::pull_artifacts::READ;
 
 use crate::pulls::{press, says};
@@ -12,7 +13,7 @@ fn asked(runtime: &rune::Runtime<talia_native::app::App>) -> serde_json::Value {
     let calls = actions(runtime).iter().rev();
     calls
         .filter_map(|action| match action {
-            talia_native::app::Action::Call { call, .. } if call.method == READ => {
+            Action::Call { call, .. } if call.method == READ => {
                 Some(call.payload.clone())
             }
             _ => None,
