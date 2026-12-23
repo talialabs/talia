@@ -285,6 +285,7 @@ mod usage_model_view;
 pub mod usage_rest_scenes;
 mod usage_rest_view;
 pub mod usage_scenes;
+mod usage_sources_view;
 pub mod usage_view;
 pub mod viewer_scenes;
 mod viewer_view;
