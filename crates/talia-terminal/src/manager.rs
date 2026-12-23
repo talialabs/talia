@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use talia_agent_scope::AgentScopes;
 use talia_contracts_rpc::{TerminalAttachStreamEvent, TerminalSessionStatus};
-use talia_kernel::{Env, FolderLeases, KeyedLocks, ScriptShell};
+use talia_kernel::{Env, FolderLeases, KeyedLocks, ScriptShell, WorktreeRestore};
 use talia_prims::DateTimeUtc;
 use tokio::runtime::Handle;
 use tokio_util::sync::CancellationToken;
@@ -41,9 +41,22 @@ use session::Session;
 pub(crate) const DEFAULT_COLS: u16 = 120;
 pub(crate) const DEFAULT_ROWS: u16 = 30;
 
+/// Says where no shell may start ([`WorktreeRestore::unfinished`]). Without it
+/// one starts in every folder.
+#[derive(Clone, Default)]
+pub struct Worktrees(pub Option<Arc<dyn WorktreeRestore>>);
+
+impl std::fmt::Debug for Worktrees {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Worktrees").field(&self.0.is_some()).finish()
+    }
+}
+
 /// What a server's terminals are made with.
 #[derive(Clone, Debug)]
 pub struct Config {
+    /// Where no shell may start.
+    pub worktrees: Worktrees,
     /// Where histories are kept, `<state>/logs/terminals`.
     pub logs_dir: PathBuf,
     /// The server's environment.
@@ -81,6 +94,7 @@ impl Config {
             kill_grace: Duration::from_secs(1),
             subprocess_poll: Duration::from_secs(1),
             scopes: AgentScopes::default(),
+            worktrees: Worktrees::default(),
         }
     }
 }
