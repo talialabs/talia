@@ -16,6 +16,7 @@ const OPENCODE: &str = "opencode";
 const FX: &str = "fx";
 pub(crate) const ANTIGRAVITY: &str = "antigravity";
 const PI: &str = "pi";
+const MUSE: &str = "muse";
 /// Every Homebrew installation shares one lock.
 const HOMEBREW_LOCK: &str = "homebrew";
 const CLAUDE_RELEASES: &str = "https://downloads.claude.ai/claude-code-releases";
@@ -73,6 +74,10 @@ pub enum Source {
     },
     /// The channel `agy` takes its releases from.
     Antigravity,
+    /// The manifest of Muse's release channel.
+    Muse {
+        url: String,
+    },
     /// Nobody: the newest release is not looked up.
     Unasked,
 }
@@ -109,6 +114,17 @@ pub struct Install {
     /// The server's and the instance's variables, for what is asked of package
     /// managers.
     pub env: Env,
+}
+
+impl Install {
+    /// The order of two versions of this program (`compareVersions`).
+    pub(crate) fn compare(&self, left: &str, right: &str) -> std::cmp::Ordering {
+        if matches!(self.source, Source::Muse { .. }) {
+            crate::muse::compare(left, right)
+        } else {
+            crate::semver::compare(left, right)
+        }
+    }
 }
 
 /// An instance's program and what it is run with.
@@ -652,11 +668,56 @@ fn homebrew(
     })
 }
 
+/// `museMaintenance`: Muse's launcher brings its own installation up to date,
+/// and a binary on its own is left to whoever installed it.
+fn muse(program: &Program) -> Option<Install> {
+    let (resolved, real) = located(program)?;
+    let managed = mise_wrapper(&real)
+        || [&resolved, &real].iter().any(|path| {
+            let path = lower(path);
+            path.contains("/mise/") || under_mise(&path, &program.env) || path.ends_with("/mise")
+        });
+    // mise would know the newest release it installs; talia does not ask it.
+    if managed {
+        return None;
+    }
+    let source = match crate::muse::manifest(&program.env) {
+        Some(url) => Source::Muse { url },
+        None => Source::Unasked,
+    };
+    let action = if crate::muse::is_launcher(&real) {
+        let variables = crate::muse::update_variables(&program.env);
+        let mut env = program.env.clone();
+        let mut command = String::new();
+        for (name, value) in &variables {
+            env.insert((*name).into(), value.into());
+            command.push_str(&format!("{name}={} ", crate::muse::quoted(value)));
+        }
+        command.push_str(&crate::muse::quoted(&resolved));
+        command.push_str(" --version");
+        let mut update = update(&resolved, &["--version"], &format!("muse:{real}"), env);
+        update.command = command;
+        Action::Run(update)
+    } else {
+        Action::Manual {
+            path: None,
+            command: None,
+        }
+    };
+    Some(Install {
+        package: None,
+        action,
+        source,
+        env: program.env.clone(),
+    })
+}
+
 /// The installation of `program`, when talia can say something about it.
 pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Install> {
     match program.driver.as_str() {
         FX => return fx(program, probe).await,
         ANTIGRAVITY => return antigravity(program),
+        MUSE => return muse(program),
         // The one the server installed; one of the person's own comes the
         // usual way.
         CODEX if program.downloaded => return Some(download(program, true)),

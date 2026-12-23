@@ -2,6 +2,7 @@
 //! (`fixtures/interval.json`, made by `oracle/interval.mjs`): the same answers
 //! and times, what is asked of the driver and what shows.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -11,7 +12,9 @@ use futures_util::stream::BoxStream;
 use serde_json::{Value, json};
 use talia_app::Want;
 use talia_contracts::{ProviderInstanceId, ServerSettings};
-use talia_kernel::{Cause, DriverFactory, DriverList, ProviderStatus, SettingsReader, cause};
+use talia_kernel::{
+    BackgroundWork, Cause, DriverFactory, DriverList, ProviderStatus, SettingsReader, cause,
+};
 use talia_prims::{Clock, ManualClock};
 use talia_provider::ProviderAdapter;
 use talia_providers::{Providers, Timeouts};
@@ -300,4 +303,77 @@ async fn the_periodic_check_asks_and_shows_what_upstreams_does() {
         }
         assert_eq!(steps.len(), expected.len());
     }
+}
+
+/// Asked for, or not, whoever reads the list.
+struct Asks(AtomicBool);
+
+impl BackgroundWork for Asks {
+    fn host_work(&self) -> bool {
+        true
+    }
+
+    fn status_work(&self, _: &str) -> bool {
+        true
+    }
+
+    fn provider_work(&self, instance: Option<&str>) -> bool {
+        assert_eq!(instance, Some("kiro"));
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+#[tokio::test]
+async fn the_periodic_check_runs_when_the_background_policy_asks_for_it() {
+    let machine = Machine::new();
+    machine.configure(|instances| {
+        instances.clear();
+        instances.insert(
+            "claudeAgent".to_owned(),
+            json!({"driver": "claudeAgent", "enabled": false}),
+        );
+        instances.insert("kiro".to_owned(), json!({"driver": "kiro"}));
+    });
+    let script = Arc::new(Script {
+        flavor: "default".to_owned(),
+        checks: vec![json!({"status": "ready", "auth": "authenticated"})],
+        reads: Vec::new(),
+        rules: Vec::new(),
+        asked: Mutex::default(),
+        counts: Mutex::default(),
+    });
+    let clock = Arc::new(ManualClock::at(0));
+    let settings = Arc::clone(&machine.settings);
+    let drivers = DriverList(vec![Arc::new(Driver(Arc::clone(&script)))]);
+    let time = Arc::clone(&clock);
+    let providers = Providers::new(
+        machine.host(Timeouts::default()),
+        Arc::new(move || Arc::clone(&settings.lock().unwrap())),
+        Arc::new(move || drivers.clone()),
+        move || Arc::clone(&time) as Arc<dyn Clock>,
+    );
+    let policy = Arc::new(Asks(AtomicBool::new(false)));
+    providers.follow_policy(Arc::clone(&policy) as _);
+    let watching = providers.changes();
+    let stop = CancellationToken::new();
+    let task = tokio::spawn(Arc::clone(&providers).run(None, stop.clone()));
+    settle().await;
+    let checks = || script.counts.lock().unwrap().0;
+    assert_eq!(checks(), 1);
+
+    clock.advance(Duration::from_secs(3600)).await;
+    settle().await;
+    assert_eq!(
+        checks(),
+        1,
+        "a client reads the list, but none asks for checks"
+    );
+
+    drop(watching);
+    policy.0.store(true, Ordering::SeqCst);
+    clock.advance(Duration::from_secs(3600)).await;
+    settle().await;
+    assert!(checks() > 1);
+    stop.cancel();
+    task.await.unwrap();
 }
