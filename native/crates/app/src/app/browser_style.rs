@@ -1,0 +1,272 @@
+//! The style panel of a marking: the looks of the selected elements, changed on the live page
+//! before they are sent, as upstream's panel does in its desktop window. Every change is sent to the
+//! page's script, which keeps what was there, so that ending the picking puts the page back.
+
+use rune::TextEdit;
+use rune_kit::Hsv;
+use serde_json::{Value, json};
+use talia_native_client::browser_draw::styles::{self, Field, Shown};
+
+use crate::app::Main;
+
+/// One place for each control, by `Field as usize`.
+const FIELDS: usize = 15;
+const ALL: [Field; FIELDS] = [
+    Field::Font,
+    Field::FontSize,
+    Field::Weight,
+    Field::LineHeight,
+    Field::TextColor,
+    Field::Background,
+    Field::Opacity,
+    Field::Radius,
+    Field::BorderColor,
+    Field::BorderWidth,
+    Field::Width,
+    Field::Height,
+    Field::Padding,
+    Field::Margin,
+    Field::Gap,
+];
+
+/// The controls of the panel.
+pub struct Panel {
+    /// What each control says; a text field's words are also what is typed into it.
+    fields: [TextEdit; FIELDS],
+    /// What was last read from the page or set on it, so that leaving a field that was not typed
+    /// into changes nothing.
+    set: [String; FIELDS],
+    /// Width by height as they were read.
+    aspect: f64,
+}
+
+impl Panel {
+    fn new(shown: &Shown) -> Self {
+        let set = ALL.map(|field| shown.get(field).to_owned());
+        Self {
+            fields: std::array::from_fn(|at| TextEdit::new(&set[at])),
+            set,
+            aspect: shown.aspect,
+        }
+    }
+
+    #[must_use]
+    pub fn edit(&self, field: Field) -> &TextEdit {
+        &self.fields[field as usize]
+    }
+
+    #[must_use]
+    pub fn says(&self, field: Field) -> &str {
+        &self.fields[field as usize].text
+    }
+
+    fn write(&mut self, field: Field, value: &str) {
+        self.fields[field as usize] = TextEdit::new(value);
+        value.clone_into(&mut self.set[field as usize]);
+    }
+}
+
+pub struct State {
+    /// Whether the panel is unfolded.
+    open: bool,
+    /// The selected elements, as last told.
+    ids: Vec<String>,
+    /// The looks of the first of them, as last told.
+    looks: Value,
+    panel: Option<Panel>,
+    /// Whether width and height keep their ratio.
+    locked: bool,
+    /// What the three colour swatches hold (`color.value`), black until one is picked or typed.
+    swatches: [Hsv; 3],
+    /// The colour whose picker is open.
+    picker: Option<Field>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            open: false,
+            ids: Vec::new(),
+            looks: Value::Null,
+            panel: None,
+            locked: true,
+            swatches: [Hsv::new(0.0, 0.0, 0.0); 3],
+            picker: None,
+        }
+    }
+}
+
+/// Which swatch a colour control has.
+fn swatch(field: Field) -> Option<usize> {
+    match field {
+        Field::TextColor => Some(0),
+        Field::Background => Some(1),
+        Field::BorderColor => Some(2),
+        _ => None,
+    }
+}
+
+/// `#rrggbb`, which is all a colour input takes.
+fn hex(value: &str) -> Option<Hsv> {
+    let digits = value.strip_prefix('#')?;
+    let six = digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_hexdigit());
+    six.then(|| Hsv::from_hex(value)).flatten()
+}
+
+impl Main {
+    /// A new picking begins: the panel is folded and knows nothing.
+    pub(super) fn style_begins(&mut self) {
+        self.browser_style = State::default();
+    }
+
+    /// The page told what is selected. The controls are read again only where an element was added,
+    /// as upstream's are, so that a change being typed is not written over by its own echo.
+    pub(super) fn style_selection(&mut self, message: &Value) {
+        let state = &mut self.browser_style;
+        let told = message["elements"].as_array().into_iter().flatten();
+        let ids: Vec<String> = told
+            .filter_map(|one| one["id"].as_str().map(str::to_owned))
+            .collect();
+        let added = ids.iter().any(|id| !state.ids.contains(id));
+        state.ids = ids;
+        state.looks = message["styles"].clone();
+        if state.ids.is_empty() {
+            state.panel = None;
+            state.picker = None;
+        } else if state.open && (added || state.panel.is_none()) {
+            self.read_styles();
+        }
+    }
+
+    fn read_styles(&mut self) {
+        let state = &mut self.browser_style;
+        state.panel = styles::shown(&state.looks).map(|shown| Panel::new(&shown));
+    }
+
+    /// The button that unfolds the panel, and folds it.
+    pub fn toggle_style_panel(&mut self) {
+        self.browser_style.open = !self.browser_style.open;
+        self.browser_style.picker = None;
+        if self.browser_style.open && !self.browser_style.ids.is_empty() {
+            self.read_styles();
+        }
+    }
+
+    #[must_use]
+    pub fn style_panel_open(&self) -> bool {
+        self.browser_style.open
+    }
+
+    /// The controls, where the panel is unfolded and an element is selected.
+    #[must_use]
+    pub fn style_panel(&self) -> Option<&Panel> {
+        let state = &self.browser_style;
+        (state.open && !state.ids.is_empty())
+            .then_some(state.panel.as_ref())
+            .flatten()
+    }
+
+    #[must_use]
+    pub fn style_ratio_locked(&self) -> bool {
+        self.browser_style.locked
+    }
+
+    pub fn toggle_style_ratio(&mut self) {
+        self.browser_style.locked = !self.browser_style.locked;
+    }
+
+    /// The field that typing goes into.
+    pub fn style_field_mut(&mut self, field: Field) -> Option<&mut TextEdit> {
+        let panel = self.browser_style.panel.as_mut()?;
+        Some(&mut panel.fields[field as usize])
+    }
+
+    /// Sends what a control that now says `value` does. Nothing while the marking is on its way to
+    /// the message, which holds the changes as they were when it was asked for.
+    pub fn set_style(&mut self, field: Field, value: &str) {
+        if !self.picking_element() || self.mark_going() {
+            return;
+        }
+        let locked = self.browser_style.locked;
+        let Some(panel) = &mut self.browser_style.panel else {
+            return;
+        };
+        panel.set[field as usize] = value.to_owned();
+        if panel.says(field) != value {
+            panel.fields[field as usize] = TextEdit::new(value);
+        }
+        let made = styles::sets(field, value, locked.then_some(panel.aspect));
+        if let Some((other, words)) = &made.other {
+            panel.write(*other, words);
+        }
+        if swatch(field).is_some()
+            && let Some(colour) = hex(value.trim())
+            && let Some(at) = swatch(field)
+        {
+            self.browser_style.swatches[at] = colour;
+        }
+        for (property, value) in made.properties {
+            self.send_browser(&json!({
+                "type": "pick", "op": "style", "property": property, "value": value,
+            }));
+        }
+    }
+
+    /// Sets what was typed into a field, where something was.
+    pub fn set_typed_style(&mut self, field: Field) {
+        let Some(panel) = &self.browser_style.panel else {
+            return;
+        };
+        let typed = panel.says(field).to_owned();
+        if typed == panel.set[field as usize] {
+            return;
+        }
+        // The words stay as typed: only what they do is taken from them.
+        self.set_style(field, &typed);
+    }
+
+    #[must_use]
+    pub fn style_swatch(&self, field: Field) -> Hsv {
+        swatch(field).map_or(Hsv::new(0.0, 0.0, 0.0), |at| self.browser_style.swatches[at])
+    }
+
+    #[must_use]
+    pub fn style_picker(&self) -> Option<Field> {
+        self.browser_style.picker
+    }
+
+    /// The swatch of a colour was pressed.
+    pub fn toggle_style_picker(&mut self, field: Field) {
+        let open = self.browser_style.picker == Some(field);
+        self.browser_style.picker = (!open).then_some(field);
+    }
+
+    /// The picker moved to a colour.
+    pub fn pick_style_colour(&mut self, field: Field, colour: Hsv) {
+        let Some(at) = swatch(field) else {
+            return;
+        };
+        self.browser_style.swatches[at] = colour;
+        let words = colour.hex();
+        if (self.browser_style.panel.as_ref()).is_some_and(|panel| panel.says(field) != words) {
+            self.set_style(field, &words);
+        }
+    }
+
+    /// The arrows of a number field: one up or down, inside the field's range.
+    pub fn step_style(&mut self, field: Field, by: f64) {
+        let (low, high) = match field {
+            Field::FontSize => (1.0, 300.0),
+            Field::Radius => (0.0, 300.0),
+            Field::BorderWidth => (0.0, 100.0),
+            Field::Width | Field::Height => (f64::MIN, f64::MAX),
+            _ => return,
+        };
+        let Some(panel) = &self.browser_style.panel else {
+            return;
+        };
+        let value = panel.says(field).parse::<f64>().ok();
+        let value = value.filter(|one| one.is_finite()).unwrap_or(0.0);
+        self.set_style(field, &(value + by).clamp(low, high).to_string());
+    }
+}

@@ -56,6 +56,30 @@ pub struct Shown {
     pub aspect: f64,
 }
 
+impl Shown {
+    /// What a control says.
+    #[must_use]
+    pub fn get(&self, field: Field) -> &str {
+        match field {
+            Field::Font => &self.font,
+            Field::FontSize => &self.font_size,
+            Field::Weight => &self.weight,
+            Field::LineHeight => &self.line_height,
+            Field::TextColor => &self.text_color,
+            Field::Background => &self.background,
+            Field::Opacity => &self.opacity,
+            Field::Radius => &self.radius,
+            Field::BorderColor => &self.border_color,
+            Field::BorderWidth => &self.border_width,
+            Field::Width => &self.width,
+            Field::Height => &self.height,
+            Field::Padding => &self.padding,
+            Field::Margin => &self.margin,
+            Field::Gap => &self.gap,
+        }
+    }
+}
+
 /// What setting a control does.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Set {
@@ -248,24 +272,7 @@ mod tests {
             let made = shown(&case["looks"]).expect("looks");
             let controls = &case["controls"];
             for (label, field) in FIELDS {
-                let said = match field {
-                    Field::Font => &made.font,
-                    Field::FontSize => &made.font_size,
-                    Field::Weight => &made.weight,
-                    Field::LineHeight => &made.line_height,
-                    Field::TextColor => &made.text_color,
-                    Field::Background => &made.background,
-                    Field::Opacity => &made.opacity,
-                    Field::Radius => &made.radius,
-                    Field::BorderColor => &made.border_color,
-                    Field::BorderWidth => &made.border_width,
-                    Field::Width => &made.width,
-                    Field::Height => &made.height,
-                    Field::Padding => &made.padding,
-                    Field::Margin => &made.margin,
-                    Field::Gap => &made.gap,
-                };
-                assert_eq!(controls[label], said.as_str(), "{label}: {case}");
+                assert_eq!(controls[label], made.get(field), "{label}: {case}");
             }
         }
         for case in recorded["sets"].as_array().expect("cases") {
