@@ -24,6 +24,8 @@ and the receiving tools in `mcp/toolkits/{project,attachment,thread}`.
   The worktree is locked (`t3-create-handoff`) while it is filled. Its folder
   is chosen and added under one lock for all arrivals, so two that come
   together take a folder each; the same move sent twice waits for itself.
+  Only what was there when the folder was chosen is called cut off and named
+  with a command: what comes later is a restore making a worktree there.
   A kill takes nothing back: the half worktree stays and holds the branch, and
   the move sent again arrives beside it, detached, in `<name>-<handoff>` (tried).
   After a second kill there too it is refused, as upstream; the sentence then
