@@ -4,6 +4,12 @@ use super::*;
 
 impl Main {
     pub fn open_thread(&mut self, id: &str) {
+        // A side chat is shown beside its thread, as a tab of its panel.
+        if let Some(parent) = self.side_parent(id) {
+            self.open_thread(&parent);
+            self.open_side_chat(id);
+            return;
+        }
         self.close_page();
         if self.thread_id() == Some(id) {
             return;
@@ -80,6 +86,7 @@ impl Main {
         self.threads.menu = None;
         self.act(Action::Open(self.streamed_thread(id)));
         self.watch_setup();
+        self.disarm_pulls();
         self.load_shown_pull();
     }
 }

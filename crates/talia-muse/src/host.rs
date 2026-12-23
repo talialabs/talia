@@ -5,6 +5,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use talia_agent_scope::AgentScopes;
 use talia_kernel::{ProviderSnapshots, RateLimitReports};
 use talia_provider::{Continuations, McpSessions};
 
@@ -24,4 +25,6 @@ pub struct Host {
     /// Where the account's limits go, for the provider list.
     pub rate_limits: Option<Arc<dyn RateLimitReports>>,
     pub snapshots: Option<Arc<dyn ProviderSnapshots>>,
+    /// Where sessions run with a limit on their memory, if that is turned on.
+    pub scopes: AgentScopes,
 }

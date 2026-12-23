@@ -204,6 +204,11 @@ fn sign_of(command: &Command) -> &'static Icon {
             RowAction::Rename => &icons::PENCIL,
             RowAction::Archive => &icons::ARCHIVE,
             RowAction::Delete => &icons::TRASH,
+            RowAction::Snooze => &icons::ALARM,
+            RowAction::Wake => &icons::ALARM_OFF,
+            RowAction::RegenerateTitle => &icons::SYNC,
+            RowAction::CopyLink => &icons::LINK,
+            RowAction::CopyOther => &icons::COPY,
         },
         Command::Thread(..) => &icons::MESSAGE_SQUARE,
     }

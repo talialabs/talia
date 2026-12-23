@@ -204,17 +204,17 @@
     {
       "answer": {
         "worktree": {
-          "path": "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/shop",
+          "path": "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/shop",
           "refName": "feature"
         }
       },
       "tree": {
-        "{worktrees}/talia-tasks-record-zsk7s4": "folder",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}": "folder",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/lib": "worktree on feature",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/lib/lib.txt": "file",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/shop": "worktree on feature",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/shop/app.txt": "file"
+        "{worktrees}/talia-tasks-record-CcL5j4": "folder",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/lib": "worktree on feature",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/shop/app.txt": "file"
       },
       "branches": {
         "{root}/shop": [
@@ -231,12 +231,12 @@
     {
       "error": "\"{root}/tools\" is not a tracked folder of the project.",
       "tree": {
-        "{worktrees}/talia-tasks-record-zsk7s4": "folder",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}": "folder",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/lib": "worktree on feature",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/lib/lib.txt": "file",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/shop": "worktree on feature",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/shop/app.txt": "file"
+        "{worktrees}/talia-tasks-record-CcL5j4": "folder",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/lib": "worktree on feature",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/shop/app.txt": "file"
       },
       "branches": {
         "{root}/shop": [
@@ -253,12 +253,12 @@
     {
       "error": "\"{root}/plain\" is not a Git repository.",
       "tree": {
-        "{worktrees}/talia-tasks-record-zsk7s4": "folder",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}": "folder",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/lib": "worktree on feature",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/lib/lib.txt": "file",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/shop": "worktree on feature",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/shop/app.txt": "file"
+        "{worktrees}/talia-tasks-record-CcL5j4": "folder",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/lib": "worktree on feature",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/shop/app.txt": "file"
       },
       "branches": {
         "{root}/shop": [
@@ -275,12 +275,12 @@
     {
       "error": "\"{root}/shop\" is not a tracked folder of the project.",
       "tree": {
-        "{worktrees}/talia-tasks-record-zsk7s4": "folder",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}": "folder",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/lib": "worktree on feature",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/lib/lib.txt": "file",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/shop": "worktree on feature",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/shop/app.txt": "file"
+        "{worktrees}/talia-tasks-record-CcL5j4": "folder",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/lib": "worktree on feature",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/shop/app.txt": "file"
       },
       "branches": {
         "{root}/shop": [
@@ -297,12 +297,12 @@
     {
       "error": "lib already has a worktree in this thread.",
       "tree": {
-        "{worktrees}/talia-tasks-record-zsk7s4": "folder",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}": "folder",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/lib": "worktree on feature",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/lib/lib.txt": "file",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/shop": "worktree on feature",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/shop/app.txt": "file"
+        "{worktrees}/talia-tasks-record-CcL5j4": "folder",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/lib": "worktree on feature",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/shop/app.txt": "file"
       },
       "branches": {
         "{root}/shop": [
@@ -319,12 +319,12 @@
     {
       "answer": null,
       "tree": {
-        "{worktrees}/talia-tasks-record-zsk7s4": "folder",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}": "folder",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/lib": "worktree on feature",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/lib/lib.txt": "file",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/shop": "worktree on feature",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/shop/app.txt": "file"
+        "{worktrees}/talia-tasks-record-CcL5j4": "folder",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/lib": "worktree on feature",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/shop/app.txt": "file"
       },
       "branches": {
         "{root}/shop": [
@@ -344,12 +344,12 @@
     {
       "error": "Could not create the empty worktree: git branch failed",
       "tree": {
-        "{worktrees}/talia-tasks-record-zsk7s4": "folder",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}": "folder",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/lib": "worktree on feature",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/lib/lib.txt": "file",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/shop": "worktree on feature",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/shop/app.txt": "file"
+        "{worktrees}/talia-tasks-record-CcL5j4": "folder",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/lib": "worktree on feature",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/shop/app.txt": "file"
       },
       "branches": {
         "{root}/shop": [
@@ -368,35 +368,35 @@
     },
     {
       "answer": {
-        "root": "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}",
+        "root": "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}",
         "projectId": "project:task-folders",
         "projectRoot": "{root}/shop",
         "anchor": "{root}",
-        "projectPath": "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/shop",
+        "projectPath": "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/shop",
         "projectIsWorktree": true,
         "repositories": [
           {
             "repositoryPath": "{root}/lib",
-            "worktreePath": "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/lib",
+            "worktreePath": "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/lib",
             "name": "lib"
           },
           {
             "repositoryPath": "{root}/tools",
-            "worktreePath": "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/tools",
+            "worktreePath": "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/tools",
             "name": "tools"
           }
         ],
         "baseBranch": "main"
       },
       "tree": {
-        "{worktrees}/talia-tasks-record-zsk7s4": "folder",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}": "folder",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/lib": "worktree on feature",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/lib/lib.txt": "file",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/shop": "worktree on feature",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/shop/app.txt": "file",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/tools": "worktree on feature",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/tools/tools.txt": "file"
+        "{worktrees}/talia-tasks-record-CcL5j4": "folder",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/lib": "worktree on feature",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/shop/app.txt": "file",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/tools": "worktree on feature",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/tools/tools.txt": "file"
       },
       "branches": {
         "{root}/shop": [
@@ -416,35 +416,35 @@
     },
     {
       "answer": {
-        "root": "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}",
+        "root": "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}",
         "projectId": "project:task-folders",
         "projectRoot": "{root}/shop",
         "anchor": "{root}",
-        "projectPath": "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/shop",
+        "projectPath": "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/shop",
         "projectIsWorktree": true,
         "repositories": [
           {
             "repositoryPath": "{root}/lib",
-            "worktreePath": "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/lib",
+            "worktreePath": "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/lib",
             "name": "lib"
           },
           {
             "repositoryPath": "{root}/tools",
-            "worktreePath": "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/tools",
+            "worktreePath": "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/tools",
             "name": "tools"
           }
         ],
         "baseBranch": "main"
       },
       "tree": {
-        "{worktrees}/talia-tasks-record-zsk7s4": "folder",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}": "folder",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/lib": "worktree on feature",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/lib/lib.txt": "file",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/shop": "worktree on feature",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/shop/app.txt": "file",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/tools": "worktree on feature",
-        "{worktrees}/talia-tasks-record-zsk7s4/feature-{hash}/tools/tools.txt": "file"
+        "{worktrees}/talia-tasks-record-CcL5j4": "folder",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/lib": "worktree on feature",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/shop/app.txt": "file",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/tools": "worktree on feature",
+        "{worktrees}/talia-tasks-record-CcL5j4/feature-{hash}/tools/tools.txt": "file"
       },
       "branches": {
         "{root}/shop": [
@@ -464,7 +464,7 @@
     },
     {
       "tree": {
-        "{worktrees}/talia-tasks-record-zsk7s4": "folder"
+        "{worktrees}/talia-tasks-record-CcL5j4": "folder"
       },
       "branches": {
         "{root}/shop": [
@@ -487,17 +487,17 @@
     {
       "answer": {
         "worktree": {
-          "path": "{worktrees}/talia-tasks-record-DUrJI3/t3-one-2-{hash}/shop",
+          "path": "{worktrees}/talia-tasks-record-trN82a/t3-one-2-{hash}/shop",
           "refName": "t3/one-2"
         }
       },
       "tree": {
-        "{worktrees}/talia-tasks-record-DUrJI3": "folder",
-        "{worktrees}/talia-tasks-record-DUrJI3/t3-one-2-{hash}": "folder",
-        "{worktrees}/talia-tasks-record-DUrJI3/t3-one-2-{hash}/lib": "worktree on t3/one-2",
-        "{worktrees}/talia-tasks-record-DUrJI3/t3-one-2-{hash}/lib/lib.txt": "file",
-        "{worktrees}/talia-tasks-record-DUrJI3/t3-one-2-{hash}/shop": "worktree on t3/one-2",
-        "{worktrees}/talia-tasks-record-DUrJI3/t3-one-2-{hash}/shop/app.txt": "file"
+        "{worktrees}/talia-tasks-record-trN82a": "folder",
+        "{worktrees}/talia-tasks-record-trN82a/t3-one-2-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-trN82a/t3-one-2-{hash}/lib": "worktree on t3/one-2",
+        "{worktrees}/talia-tasks-record-trN82a/t3-one-2-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-trN82a/t3-one-2-{hash}/shop": "worktree on t3/one-2",
+        "{worktrees}/talia-tasks-record-trN82a/t3-one-2-{hash}/shop/app.txt": "file"
       },
       "branches": {
         "{root}/shop": [
@@ -514,22 +514,22 @@
     {
       "answer": {
         "worktree": {
-          "path": "{worktrees}/talia-tasks-record-DUrJI3/t3-one-3-{hash}/shop",
+          "path": "{worktrees}/talia-tasks-record-trN82a/t3-one-3-{hash}/shop",
           "refName": "t3/one-3"
         }
       },
       "tree": {
-        "{worktrees}/talia-tasks-record-DUrJI3": "folder",
-        "{worktrees}/talia-tasks-record-DUrJI3/t3-one-2-{hash}": "folder",
-        "{worktrees}/talia-tasks-record-DUrJI3/t3-one-2-{hash}/lib": "worktree on t3/one-2",
-        "{worktrees}/talia-tasks-record-DUrJI3/t3-one-2-{hash}/lib/lib.txt": "file",
-        "{worktrees}/talia-tasks-record-DUrJI3/t3-one-2-{hash}/shop": "worktree on t3/one-2",
-        "{worktrees}/talia-tasks-record-DUrJI3/t3-one-2-{hash}/shop/app.txt": "file",
-        "{worktrees}/talia-tasks-record-DUrJI3/t3-one-3-{hash}": "folder",
-        "{worktrees}/talia-tasks-record-DUrJI3/t3-one-3-{hash}/lib": "worktree on t3/one-3",
-        "{worktrees}/talia-tasks-record-DUrJI3/t3-one-3-{hash}/lib/lib.txt": "file",
-        "{worktrees}/talia-tasks-record-DUrJI3/t3-one-3-{hash}/shop": "worktree on t3/one-3",
-        "{worktrees}/talia-tasks-record-DUrJI3/t3-one-3-{hash}/shop/app.txt": "file"
+        "{worktrees}/talia-tasks-record-trN82a": "folder",
+        "{worktrees}/talia-tasks-record-trN82a/t3-one-2-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-trN82a/t3-one-2-{hash}/lib": "worktree on t3/one-2",
+        "{worktrees}/talia-tasks-record-trN82a/t3-one-2-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-trN82a/t3-one-2-{hash}/shop": "worktree on t3/one-2",
+        "{worktrees}/talia-tasks-record-trN82a/t3-one-2-{hash}/shop/app.txt": "file",
+        "{worktrees}/talia-tasks-record-trN82a/t3-one-3-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-trN82a/t3-one-3-{hash}/lib": "worktree on t3/one-3",
+        "{worktrees}/talia-tasks-record-trN82a/t3-one-3-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-trN82a/t3-one-3-{hash}/shop": "worktree on t3/one-3",
+        "{worktrees}/talia-tasks-record-trN82a/t3-one-3-{hash}/shop/app.txt": "file"
       },
       "branches": {
         "{root}/shop": [
@@ -550,7 +550,7 @@
     {
       "error": "Could not create the worktrees: git branch failed",
       "tree": {
-        "{worktrees}/talia-tasks-record-THv4MK": "folder"
+        "{worktrees}/talia-tasks-record-ZlEEDo": "folder"
       },
       "branches": {
         "{root}/shop": [
@@ -567,7 +567,7 @@
     {
       "error": "Could not create the lib worktree: git worktree add failed",
       "tree": {
-        "{worktrees}/talia-tasks-record-YBymuY": "folder"
+        "{worktrees}/talia-tasks-record-Xi1ZNj": "folder"
       },
       "branches": {
         "{root}/shop": [
@@ -834,17 +834,17 @@
     {
       "answer": {
         "worktree": {
-          "path": "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/shop",
+          "path": "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/shop",
           "refName": "feature"
         }
       },
       "tree": {
-        "{worktrees}/talia-tasks-record-LnQ25I": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/lib": "worktree on feature",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/lib/lib.txt": "file",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/shop": "worktree on feature",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/shop/app.txt": "file"
+        "{worktrees}/talia-tasks-record-cb8yi8": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/lib": "worktree on feature",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/shop/app.txt": "file"
       },
       "branches": {
         "{root}/shop": [
@@ -860,8 +860,8 @@
     {
       "answer": "",
       "tree": {
-        "{worktrees}/talia-tasks-record-LnQ25I": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}": "folder"
+        "{worktrees}/talia-tasks-record-cb8yi8": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}": "folder"
       },
       "branches": {
         "{root}/shop": [
@@ -877,12 +877,12 @@
     {
       "answer": null,
       "tree": {
-        "{worktrees}/talia-tasks-record-LnQ25I": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/lib": "worktree on feature",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/lib/lib.txt": "file",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/shop": "worktree on feature",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/shop/app.txt": "file"
+        "{worktrees}/talia-tasks-record-cb8yi8": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/lib": "worktree on feature",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/shop/app.txt": "file"
       },
       "branches": {
         "{root}/shop": [
@@ -898,11 +898,11 @@
     {
       "answer": "",
       "tree": {
-        "{worktrees}/talia-tasks-record-LnQ25I": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/lib": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/shop": "worktree on feature",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/shop/app.txt": "file"
+        "{worktrees}/talia-tasks-record-cb8yi8": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/lib": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/shop/app.txt": "file"
       },
       "branches": {
         "{root}/shop": [
@@ -918,12 +918,12 @@
     {
       "answer": null,
       "tree": {
-        "{worktrees}/talia-tasks-record-LnQ25I": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/lib": "worktree on feature",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/lib/lib.txt": "file",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/shop": "worktree on feature",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/shop/app.txt": "file"
+        "{worktrees}/talia-tasks-record-cb8yi8": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/lib": "worktree on feature",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/shop/app.txt": "file"
       },
       "branches": {
         "{root}/shop": [
@@ -939,12 +939,12 @@
     {
       "answer": "",
       "tree": {
-        "{worktrees}/talia-tasks-record-LnQ25I": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/lib": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/lib/lib.txt": "file",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/shop": "worktree on feature",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/shop/app.txt": "file"
+        "{worktrees}/talia-tasks-record-cb8yi8": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/lib": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/shop/app.txt": "file"
       },
       "branches": {
         "{root}/shop": [
@@ -960,12 +960,12 @@
     {
       "error": "failed",
       "tree": {
-        "{worktrees}/talia-tasks-record-LnQ25I": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/lib": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/lib/lib.txt": "file",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/shop": "worktree on feature",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/shop/app.txt": "file"
+        "{worktrees}/talia-tasks-record-cb8yi8": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/lib": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/shop/app.txt": "file"
       },
       "branches": {
         "{root}/shop": [
@@ -981,12 +981,12 @@
     {
       "answer": "",
       "tree": {
-        "{worktrees}/talia-tasks-record-LnQ25I": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/lib": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/lib/node_modules": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/shop": "worktree on feature",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/shop/app.txt": "file"
+        "{worktrees}/talia-tasks-record-cb8yi8": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/lib": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/lib/node_modules": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/shop/app.txt": "file"
       },
       "branches": {
         "{root}/shop": [
@@ -1002,12 +1002,12 @@
     {
       "error": "failed",
       "tree": {
-        "{worktrees}/talia-tasks-record-LnQ25I": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/lib": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/lib/node_modules": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/shop": "worktree on feature",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/shop/app.txt": "file"
+        "{worktrees}/talia-tasks-record-cb8yi8": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/lib": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/lib/node_modules": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/shop/app.txt": "file"
       },
       "branches": {
         "{root}/shop": [
@@ -1023,11 +1023,11 @@
     {
       "answer": "",
       "tree": {
-        "{worktrees}/talia-tasks-record-LnQ25I": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/lib": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/shop": "worktree on feature",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/shop/app.txt": "file"
+        "{worktrees}/talia-tasks-record-cb8yi8": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/lib": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/shop/app.txt": "file"
       },
       "branches": {
         "{root}/shop": [
@@ -1043,11 +1043,11 @@
     {
       "error": "failed",
       "tree": {
-        "{worktrees}/talia-tasks-record-LnQ25I": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/lib": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/shop": "worktree on feature",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/shop/app.txt": "file"
+        "{worktrees}/talia-tasks-record-cb8yi8": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/lib": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/shop/app.txt": "file"
       },
       "branches": {
         "{root}/shop": [
@@ -1063,8 +1063,8 @@
     {
       "answer": "",
       "tree": {
-        "{worktrees}/talia-tasks-record-LnQ25I": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}": "folder"
+        "{worktrees}/talia-tasks-record-cb8yi8": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}": "folder"
       },
       "branches": {
         "{root}/shop": [
@@ -1079,10 +1079,10 @@
     {
       "error": "failed",
       "tree": {
-        "{worktrees}/talia-tasks-record-LnQ25I": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}": "folder",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/shop": "worktree on feature",
-        "{worktrees}/talia-tasks-record-LnQ25I/feature-{hash}/shop/app.txt": "file"
+        "{worktrees}/talia-tasks-record-cb8yi8": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-cb8yi8/feature-{hash}/shop/app.txt": "file"
       },
       "branches": {
         "{root}/shop": [
@@ -1090,6 +1090,418 @@
           "main"
         ],
         "{root}/lib": [
+          "main"
+        ]
+      }
+    }
+  ],
+  "an undo where the project lays its folder out by a command": [
+    {
+      "answer": null,
+      "tree": {},
+      "branches": {
+        "{root}/shop/api": [
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "worktree": {
+          "path": "{worktrees}/shop/laid-{hash}",
+          "refName": "laid"
+        }
+      },
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/laid-{hash}": "folder",
+        "{worktrees}/shop/laid-{hash}/api": "worktree on laid",
+        "{worktrees}/shop/laid-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/laid-{hash}/generated.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": null,
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/laid-{hash}": "folder",
+        "{worktrees}/shop/laid-{hash}/api": "worktree on laid",
+        "{worktrees}/shop/laid-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/laid-{hash}/generated.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": "",
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/laid-{hash}": "folder"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": null,
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/laid-{hash}": "folder",
+        "{worktrees}/shop/laid-{hash}/api": "worktree on laid",
+        "{worktrees}/shop/laid-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/laid-{hash}/generated.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": "",
+      "tree": {
+        "{worktrees}/shop": "folder"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": null,
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/laid-{hash}": "folder",
+        "{worktrees}/shop/laid-{hash}/api": "worktree on laid",
+        "{worktrees}/shop/laid-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/laid-{hash}/generated.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": "laid, main, api\nlaid, , api\nlaid, , api\n",
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/laid-{hash}": "folder",
+        "{worktrees}/shop/laid-{hash}/api": "worktree on laid",
+        "{worktrees}/shop/laid-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/laid-{hash}/generated.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": "",
+      "tree": {
+        "{worktrees}/shop": "folder"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": null,
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/laid-{hash}": "folder",
+        "{worktrees}/shop/laid-{hash}/api": "worktree on laid",
+        "{worktrees}/shop/laid-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/laid-{hash}/log.txt": "-> {root}/shop/log.txt",
+        "{worktrees}/shop/laid-{hash}/t3.json": "-> {root}/shop/t3.json"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": "",
+      "tree": {
+        "{worktrees}/shop": "folder"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": null,
+      "tree": {
+        "{worktrees}/shop": "folder"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": null,
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/laid-{hash}": "folder",
+        "{worktrees}/shop/laid-{hash}/api": "worktree on laid",
+        "{worktrees}/shop/laid-{hash}/api/api.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": "laid, main, api\nlaid, , api\nlaid, , api\nfailed\n",
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/laid-{hash}": "folder",
+        "{worktrees}/shop/laid-{hash}/api": "worktree on laid",
+        "{worktrees}/shop/laid-{hash}/api/api.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "laid",
+          "main"
+        ]
+      }
+    }
+  ],
+  "an undo after an ignored dependency was replaced by its own clone": [
+    {
+      "answer": {
+        "worktree": {
+          "path": "{worktrees}/shop/cloned-{hash}",
+          "refName": "cloned"
+        }
+      },
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/cloned-{hash}": "folder",
+        "{worktrees}/shop/cloned-{hash}/api": "worktree on cloned",
+        "{worktrees}/shop/cloned-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/cloned-{hash}/dep": "worktree on cloned",
+        "{worktrees}/shop/cloned-{hash}/dep/dep.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "cloned",
+          "main"
+        ],
+        "{root}/shop/dep": [
+          "cloned",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": "",
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/cloned-{hash}": "folder",
+        "{worktrees}/shop/cloned-{hash}/dep": "folder",
+        "{worktrees}/shop/cloned-{hash}/dep/dep.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "cloned",
+          "main"
+        ],
+        "{root}/shop/dep": [
+          "cloned",
+          "main"
+        ]
+      }
+    },
+    {
+      "error": "failed",
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/cloned-{hash}": "folder",
+        "{worktrees}/shop/cloned-{hash}/api": "worktree on cloned",
+        "{worktrees}/shop/cloned-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/cloned-{hash}/dep": "folder",
+        "{worktrees}/shop/cloned-{hash}/dep/dep.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "cloned",
+          "main"
+        ],
+        "{root}/shop/dep": [
+          "cloned",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "root": "{worktrees}/shop/cloned-{hash}",
+        "projectId": "project:task-folders",
+        "projectRoot": "{root}/shop",
+        "anchor": "{root}/shop",
+        "projectPath": "{worktrees}/shop/cloned-{hash}",
+        "projectIsWorktree": false,
+        "repositories": [
+          {
+            "repositoryPath": "{root}/shop/api",
+            "worktreePath": "{worktrees}/shop/cloned-{hash}/api",
+            "name": "api"
+          },
+          {
+            "repositoryPath": "{root}/shop/dep",
+            "worktreePath": "{worktrees}/shop/cloned-{hash}/dep",
+            "name": "dep"
+          }
+        ],
+        "baseBranch": "main"
+      },
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/cloned-{hash}": "folder",
+        "{worktrees}/shop/cloned-{hash}/api": "worktree on cloned",
+        "{worktrees}/shop/cloned-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/cloned-{hash}/dep": "folder",
+        "{worktrees}/shop/cloned-{hash}/dep/dep.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "cloned",
+          "main"
+        ],
+        "{root}/shop/dep": [
+          "cloned",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": null,
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/cloned-{hash}": "folder",
+        "{worktrees}/shop/cloned-{hash}/api": "worktree on cloned",
+        "{worktrees}/shop/cloned-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/cloned-{hash}/dep": "folder",
+        "{worktrees}/shop/cloned-{hash}/dep/dep.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "cloned",
+          "main"
+        ],
+        "{root}/shop/dep": [
+          "cloned",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": null,
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/cloned-{hash}": "folder",
+        "{worktrees}/shop/cloned-{hash}/api": "worktree on cloned",
+        "{worktrees}/shop/cloned-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/cloned-{hash}/dep": "folder",
+        "{worktrees}/shop/cloned-{hash}/dep/dep.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "cloned",
+          "main"
+        ],
+        "{root}/shop/dep": [
+          "cloned",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "root": "{worktrees}/shop/cloned-{hash}",
+        "projectId": "project:task-folders",
+        "projectRoot": "{root}/shop",
+        "anchor": "{root}/shop",
+        "projectPath": "{worktrees}/shop/cloned-{hash}",
+        "projectIsWorktree": false,
+        "repositories": [
+          {
+            "repositoryPath": "{root}/shop/api",
+            "worktreePath": "{worktrees}/shop/cloned-{hash}/api",
+            "name": "api"
+          }
+        ],
+        "baseBranch": "main"
+      },
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/cloned-{hash}": "folder",
+        "{worktrees}/shop/cloned-{hash}/api": "worktree on cloned",
+        "{worktrees}/shop/cloned-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/cloned-{hash}/dep": "folder",
+        "{worktrees}/shop/cloned-{hash}/dep/dep.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "cloned",
+          "main"
+        ],
+        "{root}/shop/dep": [
+          "cloned",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": "dep.txt\n",
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/cloned-{hash}": "folder",
+        "{worktrees}/shop/cloned-{hash}/api": "worktree on cloned",
+        "{worktrees}/shop/cloned-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/cloned-{hash}/dep": "folder",
+        "{worktrees}/shop/cloned-{hash}/dep/dep.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "cloned",
+          "main"
+        ],
+        "{root}/shop/dep": [
+          "cloned",
           "main"
         ]
       }

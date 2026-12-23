@@ -75,7 +75,7 @@ Also on Rune. Not usable as a dependency: its views are tied to its own HTTP cli
 3. Sent pictures shown in the conversation; links to files open in the editor.
 4. Changed files and diffs per turn, with Rune's `DiffView`.
 5. The sidebar's rest: settle, rename, archive, snooze, pins, groups, keyboard.
-6. Several servers, the session in the Keychain, a list of paired machines.
+6. The sessions in the Keychain.
 7. What makes it a Mac app: menu, notifications, badge, signing, updates.
 
 Small things known: sending is refused while offline and the text stays in the field, a plan is text without buttons, a subagent is one row, the socket is not compressed.

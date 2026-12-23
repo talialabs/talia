@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use talia_acp::flavor::{Form, Respond};
 use talia_acp::form::general;
 use talia_acp::js::{Object, head, object, text, trimmed};
+use talia_json::utf16::utf16_units;
 use talia_prims::js::utf16_len;
 
 const LABEL_LIMIT: usize = 512;
@@ -27,6 +28,19 @@ fn bounded(text: &str, limit: usize) -> String {
     format!("{}...", head(text, limit - 3))
 }
 
+/// The words of a question and its choices (`boundQuestionText`): the cut does
+/// not split a pair of surrogates.
+fn bounded_words(text: &str, limit: usize) -> String {
+    if utf16_len(text) <= limit {
+        return text.to_owned();
+    }
+    let mut end = limit - 3;
+    if matches!(utf16_units(text).nth(end - 1), Some(0xD800..=0xDBFF)) {
+        end -= 1;
+    }
+    format!("{}...", head(text, end))
+}
+
 fn options(request: &Object) -> &[Value] {
     request
         .get("options")
@@ -36,7 +50,7 @@ fn options(request: &Object) -> &[Value] {
 
 fn name_of(option: &Value) -> String {
     let id = option["optionId"].as_str().unwrap_or("");
-    bounded(trimmed(option.get("name")).unwrap_or(id), LABEL_LIMIT)
+    bounded_words(trimmed(option.get("name")).unwrap_or(id), LABEL_LIMIT)
 }
 
 fn cancelled() -> Value {
@@ -69,7 +83,7 @@ pub fn permission_question(request: &Object) -> Option<Form> {
     let question = json!({
         "id": id,
         "header": "Question",
-        "question": bounded(trimmed(call.get("title")).unwrap_or("Choose an option."), QUESTION_LIMIT),
+        "question": bounded_words(trimmed(call.get("title")).unwrap_or("Choose an option."), QUESTION_LIMIT),
         "multiSelect": false,
         "allowCustomAnswer": false,
         "options": shown,

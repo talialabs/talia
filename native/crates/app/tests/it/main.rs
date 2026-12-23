@@ -28,6 +28,7 @@ mod machines;
 mod pages;
 mod palette;
 mod places;
+mod pulls;
 mod quotes;
 mod read_aloud;
 mod requests;

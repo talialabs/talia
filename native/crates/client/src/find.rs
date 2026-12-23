@@ -6,7 +6,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::client::Call;
 use crate::shell::ThreadRow;
@@ -20,26 +20,41 @@ const QUERY_MAX: usize = 200;
 /// The most threads listed for their titles (`titleLimit`).
 const TITLE_LIMIT: usize = 50;
 
-/// The file of the projects the list was last filtered by (`sidebarProjectScopeKeys`).
-const SCOPE: &str = "project-scope";
+/// The file of the projects each server's list was last filtered by, by the server's id.
+const SCOPE: &str = "project-scope.json";
 
 impl Store {
-    /// The projects the list was last filtered by; none means all.
+    /// The projects a server's list was last filtered by; none means all.
     #[must_use]
-    pub fn project_scope(&self) -> Vec<String> {
-        let kept = std::fs::read_to_string(self.folder().join(SCOPE));
-        let ids = kept.unwrap_or_default();
-        ids.lines()
-            .map(str::to_owned)
-            .filter(|id| !id.is_empty())
-            .collect()
+    pub fn project_scope(&self, environment_id: &str) -> Vec<String> {
+        let ids = self.scopes().remove(environment_id);
+        ids.and_then(|ids| serde_json::from_value(ids).ok())
+            .unwrap_or_default()
     }
 
     /// # Errors
     /// When the file cannot be written.
-    pub fn keep_project_scope(&self, ids: &[String]) -> io::Result<()> {
-        std::fs::create_dir_all(self.folder())?;
-        std::fs::write(self.folder().join(SCOPE), ids.join("\n"))
+    pub fn keep_project_scope(&self, environment_id: &str, ids: &[String]) -> io::Result<()> {
+        let mut all = self.scopes();
+        if ids.is_empty() {
+            if all.remove(environment_id).is_none() {
+                return Ok(());
+            }
+        } else {
+            all.insert(environment_id.to_owned(), json!(ids));
+        }
+        let file = self.folder().join(SCOPE);
+        if all.is_empty() {
+            return std::fs::remove_file(file);
+        }
+        self.make_folder()?;
+        std::fs::write(file, talia_json::stringify(&Value::Object(all)))
+    }
+
+    fn scopes(&self) -> Map<String, Value> {
+        let kept = std::fs::read(self.folder().join(SCOPE)).ok();
+        kept.and_then(|kept| serde_json::from_slice(&kept).ok())
+            .unwrap_or_default()
     }
 }
 
@@ -396,13 +411,18 @@ mod tests {
     fn the_filter_is_kept_for_the_next_start() {
         let folder = tempfile::tempdir().expect("a folder");
         let store = Store::new(folder.path().join("talia"));
-        assert!(store.project_scope().is_empty());
+        assert!(store.project_scope("a").is_empty());
         store
-            .keep_project_scope(&["p1".into(), "p2".into()])
+            .keep_project_scope("a", &["p1".into(), "p2".into()])
             .expect("kept");
-        assert_eq!(store.project_scope(), ["p1", "p2"]);
-        store.keep_project_scope(&[]).expect("kept");
-        assert!(store.project_scope().is_empty());
+        store.keep_project_scope("b", &["p3".into()]).expect("kept");
+        assert_eq!(store.project_scope("a"), ["p1", "p2"]);
+        assert_eq!(store.project_scope("b"), ["p3"]);
+        store.keep_project_scope("b", &[]).expect("kept");
+        assert_eq!(store.project_scope("a"), ["p1", "p2"]);
+        assert!(store.project_scope("b").is_empty());
+        store.remove("a").expect("removed");
+        assert!(store.project_scope("a").is_empty());
     }
 
     #[test]

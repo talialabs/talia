@@ -62,6 +62,7 @@ pub struct SessionDeps {
     pub mcp: Want<dyn McpCredentials>,
     pub command_output: Want<dyn CommandOutput>,
     pub sign_ins: Want<dyn SignInGate>,
+    pub broken: Want<dyn BrokenRuntimes>,
     pub attachment_texts: Want<dyn AttachmentTexts>,
     /// Without it agents run without a limit on their memory.
     pub scopes: Want<AgentScopes>,
@@ -561,6 +562,11 @@ impl Inner {
             requires_sign_in: false,
             cause: Some(cause),
         };
+        if let Some(broken) = self.deps.broken.get()
+            && let Some(why) = broken.refusal(&instance).await
+        {
+            return Err(refused(cause(UserFacing(why))).into());
+        }
         let pass = match self.deps.sign_ins.get() {
             Some(sign_ins) => sign_ins.admit(&instance).map_err(refused)?,
             None => SignInPass::default(),
@@ -1153,6 +1159,10 @@ impl Sessions for SessionManager {
                 tracing::warn!(%error, "an idle agent was not stopped for its update");
             }
         }
+    }
+
+    async fn release_reconfigured(&self) {
+        SessionManager::release_reconfigured(self).await;
     }
 
     async fn at_work(&self, instances: &[ProviderInstanceId]) -> bool {
