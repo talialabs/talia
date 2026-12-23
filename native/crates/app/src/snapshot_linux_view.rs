@@ -62,6 +62,17 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, desktop: &setup::State) 
     if on {
         capture.push(shortcut_row(look, app, desktop));
     }
+    // The portal hands over a file of its own, and only it knows whether that one stays.
+    if on && from_the_portal(desktop) {
+        let words = "Your desktop may keep a copy of each picture, often in Pictures or its \
+                     Screenshots folder. talia leaves it there.";
+        capture.push(
+            col()
+                .px(16.0)
+                .py(14.0)
+                .child(said(look, words).key("snap-shot-copies")),
+        );
+    }
     let page = page.child(section(look, "Capture", capture));
     if !on {
         return page;
@@ -87,6 +98,14 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, desktop: &setup::State) 
         Some(helper) => page.child(section(look, "Advanced", vec![helper])),
         None => page,
     }
+}
+
+/// Whether the pictures are files the screenshot portal makes.
+fn from_the_portal(desktop: &setup::State) -> bool {
+    matches!(
+        desktop.backend,
+        Some(Backend::ScreenshotPortal | Backend::Picker)
+    )
 }
 
 /// Whether the keys are a line of the desktop's own config.

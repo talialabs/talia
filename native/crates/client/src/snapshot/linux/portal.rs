@@ -181,7 +181,7 @@ pub fn take(env: &Env, ask: &Ask) -> Result<Taken, Failure> {
     })
 }
 
-/// The desktop asks the person what to capture.
+/// The desktop asks the person what to capture. The file it hands over is the desktop's and stays.
 pub fn pick(env: &Env, ask: &Ask) -> Result<Taken, Failure> {
     let png = screenshot(env, ask, true)?;
     Ok(Taken {
