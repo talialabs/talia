@@ -103,7 +103,7 @@ fn a_finished_list_says_so_while_its_turn_is_at_work() {
 #[test]
 fn a_narrow_window_leaves_out_the_words_and_narrows_the_bars() {
     // Beside the sidebar this leaves the conversation under 500 points.
-    let narrow = (720.0, 700.0);
+    let narrow = (660.0, 700.0);
     let done = scene_in("task-line-done", narrow, || scenes::NOW);
     let short = "Tasks, 3 of 3 completed";
     assert!(has(&done, short), "{:?}", names(&done));
