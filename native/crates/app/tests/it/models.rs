@@ -281,6 +281,7 @@ fn the_keys_open_the_list_walk_its_tabs_and_take_a_numbered_model() {
     stroke(&mut runtime, command(Key::Command('m'), true));
     assert!(open(&runtime));
     assert!(runtime.find("model:codex:gpt-6").is_some(), "favourites");
+    assert!(runtime.find("model-jump:gpt-6").is_some(), "its keys");
     stroke(&mut runtime, command(Key::Down, true));
     assert!(runtime.find("model:claude-opus-5-5").is_some(), "Claude");
     stroke(&mut runtime, command(Key::Down, true));
