@@ -19,6 +19,8 @@ pub enum SourceAt {
     Forge,
     /// The API key in the form of a text generator.
     Generator,
+    /// The key in the dialog of an Expo or Simlock host.
+    Device,
 }
 
 /// Whether a committed reference resolves, as the server was asked.
@@ -123,6 +125,9 @@ impl Main {
         if at == SourceAt::Generator {
             return self.generator_source();
         }
+        if at == SourceAt::Device {
+            return self.device_source();
+        }
         if let SourceAt::Config(Scope::Add, key) = at {
             let adding = self.providers.adding.as_mut()?;
             return adding.draft_mut()?.source_mut(key);
@@ -149,7 +154,7 @@ impl Main {
                     .find(|(one, _)| *one == key);
                 Some((&mut one?.1, committed))
             }
-            SourceAt::Forge | SourceAt::Generator => None,
+            SourceAt::Forge | SourceAt::Generator | SourceAt::Device => None,
         }
     }
 
@@ -194,6 +199,7 @@ impl Main {
                 }
             }
             SourceAt::Generator => self.clear_generator_key(),
+            SourceAt::Device => self.clear_device_key(),
         }
     }
 
@@ -238,6 +244,7 @@ impl Main {
             }
             SourceAt::Forge => self.set_forge_source(reference),
             SourceAt::Generator => self.set_generator_source(reference),
+            SourceAt::Device => self.set_device_source(reference),
         }
     }
 
