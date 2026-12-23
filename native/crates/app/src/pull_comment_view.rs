@@ -132,14 +132,14 @@ fn face(look: &Look, login: &str) -> El {
 
 /// "Fix", in this thread where one is beside the page, else in a new one.
 fn fix_button(look: &Look, main: &Main, id: &str, thread: Option<&str>) -> El {
-    let words = if main.hands_off() {
-        "Fix"
-    } else {
-        "Fix in a thread"
-    };
+    let here = main.hands_off();
+    let words = if here { "Fix" } else { "Fix in a thread" };
+    // A new thread gets a checkout of its own, which takes both rights.
+    let may = main.pull_may_write() && main.pull_may_operate();
+    let off = !here && (main.pull_preparing() || !may);
     let page = main.pull_key().unwrap_or_default();
     let (id, thread) = (id.to_owned(), thread.map(str::to_owned));
-    small_button(look, format!("pull-fix:{id}"), words, false).on_press(move |app: &mut App| {
+    small_button(look, format!("pull-fix:{id}"), words, off).on_press(move |app: &mut App| {
         act(app, |main| {
             main.fix_pull_finding(&page, thread.as_deref(), &id);
         });

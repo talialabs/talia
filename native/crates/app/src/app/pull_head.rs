@@ -505,11 +505,23 @@ impl Main {
         let (prompt, records) = pullwork::fix_findings(&pull, &heard.open, here, host);
         if !here {
             let url = detail.url.clone();
-            self.prepare_pull(&shown, &url, true, Then::Task { prompt, records });
+            self.hand_to_checkout(&shown, &url, prompt, records);
         } else if let Some(thread) = self.thread_id().map(str::to_owned) {
             let title = "Added to the composer";
             self.write_for_thread(&thread, &prompt, records, title, READ_OVER);
         }
+    }
+
+    /// A task where no thread stands beside the page: a new thread on the pull request's own
+    /// checkout, which gets the words once the code is there.
+    pub(super) fn hand_to_checkout(
+        &mut self,
+        shown: &Shown,
+        url: &str,
+        prompt: String,
+        records: Vec<Record>,
+    ) {
+        self.prepare_pull(shown, url, true, Then::Task { prompt, records });
     }
 
     /// "Check out in a worktree" and "Check out in this repository": a new thread on the pull
@@ -597,7 +609,13 @@ impl Main {
     fn pull_checked_out(&mut self, draft: String, then: Then) {
         let (prompt, records) = match then {
             Then::Say { title, words } => {
-                self.notify(Notice::success(title).text(words));
+                let mut notice = Notice::success(title).text(words);
+                // The new thread has no words yet and no row: nothing else leads back to it.
+                if self.thread_id() != Some(draft.as_str()) {
+                    notice = notice.action("Open it", move |main| main.open_draft(&draft));
+                    notice = notice.stays();
+                }
+                self.notify(notice);
                 return;
             }
             Then::Task { prompt, records } => (prompt, records),
