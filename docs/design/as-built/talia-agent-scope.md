@@ -20,7 +20,9 @@ uses two scripts (`src/scripted.sh`) in a folder that is the whole `PATH`.
   registry), wrapped in `talia-acp/src/session/open.rs`. Short-lived starts are not wrapped, as upstream has
   them: versions, models and sign-in states, and the text generation of ACP agents, Pi, Kiro and Muse.
 - Terminals (`terminal`, no thread) and the preview's browser (`preview-browser`), as upstream. Nothing stops a
-  terminal's scope: it ends with its last process, and it survives a restart.
+  terminal's scope: it ends with its last process. It lies in `app-talia-agents.slice` itself, not in the slice of
+  the state directory, so the clean-up at the next start cannot reach it, and no thread owns it, so a force stop
+  cannot either (`leftovers::terminals_that_survive_are_in_another_slice`).
 - Asked by `talia-run` ("Killed: out of memory."), `talia-sessions` (`clear` before a thread gets another agent)
   `talia-cmd-control` (force stop) and `talia-host` (`groups()`: what the agents use, for the host's pressure).
 
