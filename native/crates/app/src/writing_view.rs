@@ -94,6 +94,8 @@ pub fn code(look: &Look, main: &Main) -> Option<El> {
             .children(rows.into_iter().map(|one| language(look, one)));
         col()
             .key("language-list")
+            // A press on a row leaves the caret in the search field.
+            .preserve_focus_on_press(true)
             .gap(4.0)
             .child(search)
             .children(none)
@@ -116,6 +118,7 @@ fn language(look: &Look, one: Language) -> El {
         .key(row_key(&id))
         .role("menuitemradio")
         .focusable(true)
+        .preserve_focus_on_press(true)
         .label(one.name.as_str())
         .checked(one.current)
         .h(28.0)

@@ -435,7 +435,7 @@ pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 
         .fill(look.panel)
         .box_shadow(look.raised_shadow)
         .scroll(crate::issues_view::scrolls())
-        .child(card(look, main, app.now));
+        .child(card(look, app, main, app.now));
     [behind, shown]
 }
 

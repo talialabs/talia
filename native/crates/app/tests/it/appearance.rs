@@ -975,3 +975,42 @@ fn code_has_the_colours_the_theme_brings_and_the_apps_own_without_it() {
     assert_eq!(of(&runtime, false, Syntax::Keyword), is("#b12251"));
     assert_eq!(of(&runtime, true, Syntax::Function), is("#9d6afb"));
 }
+
+#[test]
+fn the_library_is_read_once_for_each_change_of_it() {
+    let (_home, mut runtime) = alone();
+    let add = |runtime: &mut Runtime<App>, name: &str| {
+        let theme = format!(
+            r##"{{"version":1,"name":"{name}","appearance":"dark","colors":{{"canvas":"#001020"}}}}"##
+        );
+        click(runtime, "theme-bring");
+        write(runtime, "theme-pasted", &theme);
+        click(runtime, "theme-add");
+    };
+    for name in ["Harbour", "Lantern", "Quay"] {
+        add(&mut runtime, name);
+    }
+    assert_eq!(themes::installed(main_of(&runtime).device()).len(), 3);
+    let read = themes::reads();
+    assert!(read > 0);
+
+    // Every card asks which themes are worn, and the search which are installed.
+    click(&mut runtime, "theme-bring");
+    runtime.state.open_theme_search();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let found = vec![Extension::made_up("keeper", "Harbour Night", "", 12.0)];
+    main.show_theme_results("harbour", found);
+    settle(&mut runtime);
+    assert!(runtime.find("theme-install-keeper.harbour-night").is_some());
+    let source = runtime.find("theme-source-keeper.harbour-night");
+    assert_eq!(
+        source.expect("a source").help.as_deref(),
+        Some("Opens github.com")
+    );
+    click(&mut runtime, "theme-search-back");
+    click(&mut runtime, "theme-cancel");
+    assert_eq!(themes::reads(), read);
+
+    add(&mut runtime, "Skiff");
+    assert_eq!(themes::reads(), read + 1);
+}
