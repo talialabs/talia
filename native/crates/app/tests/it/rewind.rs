@@ -349,6 +349,7 @@ fn carrying(runtime: &mut Runtime<App>, attachments: Vec<Value>, context: Value)
             retried: false,
             author: Author::You,
             fresh: false,
+            script: None,
         };
         items[2] = Arc::new(item);
         thread.items = items.into();
@@ -868,6 +869,7 @@ fn a_quote_in_the_message_comes_back_as_its_chip() {
             retried: false,
             author: Author::You,
             fresh: false,
+            script: None,
         };
         items[2] = Arc::new(item);
         thread.items = items.into();
