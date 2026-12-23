@@ -51,6 +51,8 @@ pub struct Queued {
     pub run: String,
     pub text: String,
     pub attachments: usize,
+    /// A guest's message the owner can take away, not rewrite.
+    pub editable: bool,
 }
 
 /// The turns before those that are loaded.
@@ -566,6 +568,13 @@ pub(crate) struct Fetchable {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Gap(pub String);
 
+/// What the queue needs of a message.
+struct Said {
+    text: String,
+    attachments: usize,
+    editable: bool,
+}
+
 pub struct ThreadFold {
     id: String,
     sequence: Option<i64>,
@@ -581,7 +590,8 @@ pub struct ThreadFold {
     requests: HashMap<String, RuntimeRequest>,
     subagents: HashMap<String, agent::Record>,
     /// The user's messages: their text and how many pictures, by id.
-    said: HashMap<String, (String, usize)>,
+    /// The user's messages, without what tasks and watches send by themselves.
+    said: HashMap<String, Said>,
     cursor: Option<String>,
     older: Older,
     problem: Option<String>,
@@ -1084,13 +1094,15 @@ impl ThreadFold {
     fn queued(&self, starting: Option<&str>) -> Arc<[Queued]> {
         let waiting = { self.runs.iter() }
             .filter(|run| run.status == "queued" && starting != Some(run.id.as_str()));
-        let listed = waiting.filter_map(|run| {
-            let id = run.user_message_id.as_ref()?;
-            let (text, attachments) = self.said.get(id)?;
+        let mut waiting: Vec<&Run> = waiting.collect();
+        waiting.sort_by_key(|run| (run.queue_position.unwrap_or(run.ordinal), run.ordinal));
+        let listed = waiting.into_iter().filter_map(|run| {
+            let said = self.said.get(run.user_message_id.as_ref()?)?;
             Some(Queued {
                 run: run.id.clone(),
-                text: text.clone(),
-                attachments: *attachments,
+                text: said.text.clone(),
+                attachments: said.attachments,
+                editable: said.editable,
             })
         });
         listed.collect()
@@ -1158,8 +1170,13 @@ impl ThreadFold {
     }
 
     fn hear(&mut self, message: Sent) {
-        if message.role == "user" {
-            let said = (message.text, message.attachments.len());
+        let by_itself = !message.delegated_completion.is_null() || !message.notification.is_null();
+        if message.role == "user" && !by_itself {
+            let said = Said {
+                editable: message.context["guest"].is_null(),
+                text: message.text,
+                attachments: message.attachments.len(),
+            };
             self.said.insert(message.id, said);
         }
     }

@@ -213,6 +213,9 @@ pub const ALL: &[(&str, Scene)] = &[
     ("plan-dark", |app| turns_scenes::plan(app, true)),
     ("plan-menu", turns_scenes::plan_menu),
     ("plan-save", turns_scenes::plan_save),
+    ("queue", |app| turns_scenes::queue(app, false)),
+    ("queue-dark", |app| turns_scenes::queue(app, true)),
+    ("queue-edit", turns_scenes::queue_edit),
     ("compact", |app| turns_scenes::compact(app, false)),
     ("compact-dark", |app| turns_scenes::compact(app, true)),
     ("forked", |app| forks_scenes::forked(app, false)),
@@ -1452,6 +1455,7 @@ fn field(app: &mut App, dark: bool) {
         run: "r2".into(),
         text: "Then update the notes for the keeper.".into(),
         attachments: 0,
+        editable: true,
     }]
     .into();
     show(app, dark, thread);

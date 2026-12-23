@@ -71,6 +71,7 @@ pub mod printed;
 pub mod project_menu;
 pub mod pulls_scenes;
 pub mod pulls_view;
+mod queue_view;
 mod quotes_scenes;
 pub mod quotes_view;
 pub mod right_panel;
