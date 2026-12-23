@@ -171,7 +171,7 @@ async fn two_threads_are_followed_at_once() {
     let mut client = Client::start(session, || {}).expect("a thread");
     let both = [THREAD, SECOND].map(str::to_owned).to_vec();
     client.act(Action::Open(Some(THREAD.to_owned())));
-    client.act(Action::Watch(both.clone()));
+    client.act(Action::OnScreen(both.clone()));
     until(&mut client, "both threads", |view| {
         thread(view).is_some() && beside(view, SECOND).is_some()
     })
@@ -231,7 +231,7 @@ async fn two_threads_are_followed_at_once() {
     assert!(beside(&view, THREAD).is_some_and(|it| says(it, "You said: one")));
 
     // Not shown any more: let go.
-    client.act(Action::Watch(vec![SECOND.to_owned()]));
+    client.act(Action::OnScreen(vec![SECOND.to_owned()]));
     let view = until(&mut client, "only one", |view| view.beside.is_empty()).await;
     assert!(thread(&view).is_some());
     assert_eq!(client.event(), None);

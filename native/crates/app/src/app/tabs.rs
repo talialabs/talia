@@ -11,6 +11,7 @@ use talia_native_client::tabs::{
     ThreadRef,
 };
 
+use super::notices::Notice;
 use super::*;
 
 #[derive(Default)]
@@ -93,7 +94,7 @@ impl Main {
             return;
         };
         if let Err(error) = store.keep_tabs(layout, &self.tabs.closed) {
-            self.notice = Some(format!("The open tabs were not saved: {error}"));
+            self.notify(Notice::error("The open tabs were not saved").text(error.to_string()));
         }
     }
 
@@ -113,7 +114,7 @@ impl Main {
     }
 
     /// No thread is open.
-    fn leave_thread(&mut self) {
+    pub(super) fn leave_thread(&mut self) {
         self.put_away();
         self.refold();
         self.act(Action::Open(None));

@@ -39,7 +39,7 @@ impl Worker {
                 self.subscribe_threads(link).await?;
                 self.subscribe_vcs(link).await
             }
-            Action::Watch(threads) => {
+            Action::OnScreen(threads) => {
                 for request in self.watch(threads) {
                     link.interrupt(request).await?;
                 }
@@ -149,6 +149,13 @@ impl Worker {
                 bytes,
             } => {
                 self.put(number, path, mime, bytes);
+                Ok(())
+            }
+            action @ (Action::Watch { .. }
+            | Action::Tell { .. }
+            | Action::Unwatch { .. }
+            | Action::Screen { .. }) => {
+                self.watching(action);
                 Ok(())
             }
             Action::Call { number, call } => {

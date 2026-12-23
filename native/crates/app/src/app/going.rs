@@ -63,13 +63,14 @@ impl Main {
     pub(super) fn put_away(&mut self) {
         // The field holds an answer: keep it with its question and take the message back.
         self.park();
-        let draft = self.draft.text.to_string();
+        self.leave_quotes();
+        let draft = self.draft_words();
         if let Some(old) = self.selected.take()
             && !draft.is_empty()
         {
             self.drafts.insert(old, draft);
         }
-        self.draft.replace_text(String::new());
+        self.set_draft_words("");
         self.notice = None;
         self.open.clear();
         self.cards.clear();
@@ -80,7 +81,7 @@ impl Main {
     pub(super) fn switch(&mut self, id: &str) {
         self.put_away();
         let kept = self.drafts.remove(id).unwrap_or_default();
-        self.draft.replace_text(kept);
+        self.set_draft_words(&kept);
         self.selected = Some(id.to_owned());
         self.settle_requests();
         self.refold();

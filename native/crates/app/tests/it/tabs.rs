@@ -109,7 +109,11 @@ fn what_is_written_stays_in_its_tab() {
     settle(&mut runtime);
     assert_eq!(&*main_of(&runtime).draft.text, "");
     // The message field has the keyboard at once.
-    assert!(focused(&runtime).ends_with("/message"), "{}", focused(&runtime));
+    assert!(
+        focused(&runtime).ends_with("/message"),
+        "{}",
+        focused(&runtime)
+    );
     runtime.key(KeyEvent::from(Key::Text("for the second".to_owned())));
     let first = tab(&runtime, 0);
     runtime.click(&first);
@@ -140,7 +144,10 @@ fn the_keys_open_close_and_bring_back() {
     assert_eq!(tabs(&runtime).len(), 2);
     assert_ne!(main_of(&runtime).thread_id(), Some("t1"));
     // Its thread goes on: nothing was asked of the server but the next thread.
-    assert!(matches!(actions(&runtime).last(), Some(Action::Open(Some(_)))));
+    assert!(matches!(
+        actions(&runtime).last(),
+        Some(Action::Open(Some(_)))
+    ));
     press(&mut runtime, 't', true);
     assert_eq!(tabs(&runtime), before);
     assert_eq!(main_of(&runtime).thread_id(), Some("t1"));
@@ -180,7 +187,9 @@ fn escape_closes_a_new_tab() {
 fn the_tab_beside_a_settled_thread_takes_its_place() {
     let mut runtime = scene("tabs");
     let two = tabs(&runtime)[1].clone();
-    runtime.update(|app, _| app.main_mut().unwrap().thread_key("s"));
+    runtime.update(|app, _| {
+        app.main_mut().unwrap().thread_key("s");
+    });
     answer_last(&mut runtime);
     assert_eq!(tabs(&runtime).len(), 2);
     assert_eq!(tabs(&runtime)[0], format!("[{two}]"));
@@ -194,7 +203,9 @@ fn a_thread_that_is_gone_from_the_list_takes_its_tab_along() {
             let main = app.main_mut().unwrap();
             let mut view = main.view.clone();
             let mut shell = (*view.shell).clone();
-            shell.threads.retain(|row: &std::sync::Arc<ThreadRow>| row.id != gone);
+            shell
+                .threads
+                .retain(|row: &std::sync::Arc<ThreadRow>| row.id != gone);
             view.shell = shell.into();
             main.show_at_once(view);
         });

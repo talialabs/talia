@@ -31,9 +31,11 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tokio_tungstenite::tungstenite::{Error as SocketError, Message as Frame};
 
 use crate::attached::{Decoder, File, Source};
+use crate::browser::stream::{Seen, Watch, Watches};
 use crate::catalog::{self, Branch, Catalog};
 use crate::commands;
 use crate::connection::{self, Effect, State, step};
+use crate::devices::screen::{self, Screen};
 use crate::http::{self, HttpError, PROTOCOL};
 use crate::output::Detail;
 use crate::requests::Decision;
@@ -61,7 +63,7 @@ pub enum Action {
     /// Shows a thread, or none.
     Open(Option<String>),
     /// All threads that are on the screen: they are followed too, in [`View::beside`].
-    Watch(Vec<String>),
+    OnScreen(Vec<String>),
     /// Sends a message to a thread.
     Send {
         thread: String,
@@ -158,6 +160,24 @@ pub enum Action {
         mime: &'static str,
         bytes: Arc<[u8]>,
     },
+    /// Watches a tab of the preview browser. What it says are [`Event::Seen`] with the same number.
+    Watch {
+        number: u64,
+        watch: Watch,
+    },
+    /// Sends input to what an [`Action::Watch`] watches.
+    Tell {
+        number: u64,
+        message: String,
+    },
+    Unwatch {
+        number: u64,
+    },
+    /// Watches a device's screen. It is told and given up as a tab of the browser is.
+    Screen {
+        number: u64,
+        screen: Screen,
+    },
 }
 
 /// What happened once, as opposed to what is.
@@ -186,6 +206,8 @@ pub enum Event {
     },
     /// Of an [`Action::Follow`].
     Streamed { number: u64, news: News },
+    /// Of an [`Action::Watch`].
+    Seen { number: u64, seen: Seen },
     /// The answer to an [`Action::Fetch`]. A refusal with [`NOT_REACHED`] can be tried again.
     Fetched {
         number: u64,
@@ -283,6 +305,7 @@ impl Client {
             run: None,
             commands: Vec::new(),
             followed: Vec::new(),
+            watches: Watches::default(),
         };
         // Nobody waits for the thread: it ends by itself once the client is gone, and whoever
         // drops the client may be the thread that draws.
@@ -402,6 +425,7 @@ struct Worker {
     run: Option<Run>,
     commands: Vec<Command>,
     followed: Vec<Followed>,
+    watches: Watches,
 }
 
 /// The app is gone.
@@ -502,7 +526,7 @@ impl Worker {
                     Action::Open(thread) => {
                         self.open(thread);
                     }
-                    Action::Watch(threads) => {
+                    Action::OnScreen(threads) => {
                         self.watch(threads);
                     }
                     Action::Send { thread, message } => self.not_sent(thread, message, "Not connected."),
@@ -535,6 +559,10 @@ impl Worker {
                     }
                     Action::Details { item, open } => self.want(None, item, open),
                     Action::DetailsOf { thread, item, open } => self.want(Some(&thread), item, open),
+                    action @ (Action::Watch { .. }
+                    | Action::Tell { .. }
+                    | Action::Unwatch { .. }
+                    | Action::Screen { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
                     | Action::Dismiss { .. }) => self.refuse(action),
@@ -563,7 +591,7 @@ impl Worker {
                     Action::Open(thread) => {
                         self.open(thread);
                     }
-                    Action::Watch(threads) => {
+                    Action::OnScreen(threads) => {
                         self.watch(threads);
                     }
                     Action::Send { thread, message } => self.not_sent(thread, message, "Not connected."),
@@ -595,6 +623,10 @@ impl Worker {
                     }
                     Action::Details { item, open } => self.want(None, item, open),
                     Action::DetailsOf { thread, item, open } => self.want(Some(&thread), item, open),
+                    action @ (Action::Watch { .. }
+                    | Action::Tell { .. }
+                    | Action::Unwatch { .. }
+                    | Action::Screen { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
                     | Action::Dismiss { .. }) => self.refuse(action),
@@ -735,8 +767,9 @@ impl Worker {
     fn get(&self, number: u64, source: Source, decode: Decoder) {
         let (origin, trust) = (self.session.origin.clone(), self.trust.clone());
         let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        let token = self.session.token.clone();
         tokio::spawn(async move {
-            let file = fetch(&origin, &trust, source, decode).await;
+            let file = fetch(&origin, &trust, &token, source, decode).await;
             // Nobody listens when the app is closing.
             let _ = events.send(Event::Fetched { number, file });
             wake();
@@ -755,6 +788,35 @@ impl Worker {
             let _ = events.send(Event::Answered { number, answer });
             wake();
         });
+    }
+
+    /// The sockets of the preview browser are beside this one, which they do not need.
+    fn watching(&mut self, action: Action) {
+        match action {
+            Action::Watch { number, watch } => {
+                let tell = self.seen(number);
+                (self.watches).start(number, &self.session, &self.trust, watch, tell);
+            }
+            Action::Screen { number, screen } => {
+                let tell = Arc::new(self.seen(number));
+                let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
+                self.watches.add(number, outbox);
+                let (session, trust) = (self.session.clone(), self.trust.clone());
+                tokio::spawn(screen::run(session, trust, screen, inbox, tell));
+            }
+            Action::Tell { number, message } => self.watches.send(number, message),
+            Action::Unwatch { number } => self.watches.stop(number),
+            _ => {}
+        }
+    }
+
+    fn seen(&self, number: u64) -> impl Fn(Seen) + Send + Sync + 'static {
+        let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        move |seen| {
+            // Nobody listens when the app is closing.
+            let _ = events.send(Event::Seen { number, seen });
+            wake();
+        }
     }
 
     fn publish(&self, change: impl FnOnce(&mut View)) {
@@ -904,11 +966,16 @@ async fn connect(session: &Session, trust: &Trust) -> Result<(Socket, Capabiliti
 async fn fetch(
     origin: &str,
     trust: &Trust,
+    token: &str,
     source: Source,
     decode: Decoder,
 ) -> Result<File, Refusal> {
     let bytes: Arc<[u8]> = match source {
         Source::File(bytes) => bytes,
+        Source::Own(path) => match http::own_file(origin, trust, &path, token).await {
+            Ok(bytes) => bytes.into(),
+            Err(error) => return Err(calls::not_reached(&error.to_string())),
+        },
         Source::Path(path) => match http::file(origin, trust, &path).await {
             Ok(bytes) => bytes.into(),
             // Only the server's "no" is one; everything else can be tried again.
