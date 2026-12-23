@@ -987,6 +987,10 @@ pub(crate) fn surface(look: &Look, row: El, it: Row) -> El {
             shown.mark.map_or("idle", Mark::spoken)
         ))
         .focus_selected(chosen)
+        // As in a web page (`tabIndex={0}`): Tab reaches the row, Return and Space open it, and
+        // the Menu key and Shift+F10 give its menu. A press of the pointer does not focus it.
+        .focusable(true)
+        .keyboard_focus_only()
         .hover_group()
         .radius(8.0)
         .fill(fill)

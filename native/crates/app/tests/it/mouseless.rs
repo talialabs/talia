@@ -1,8 +1,10 @@
 //! What the agent did can be read without a mouse: the folds, "Show more" of a command, the shelf
 //! heads and "Projects" are reached by Tab, and a mouse press on them is as it was.
 
-use rune::{Key, PhysicalKeyCode, Runtime};
+use rune::{Key, KeyEvent, Mods, PhysicalKeyCode, Runtime};
+use serde_json::json;
 use talia_native::app::App;
+use talia_native_client::Action;
 
 use crate::held_keys::{has_the_keyboard, stroke, tab_to};
 use crate::machines::draft;
@@ -127,3 +129,149 @@ fn a_control_that_has_the_keyboard_is_in_sight() {
     }
     assert!(away.is_empty(), "{away:#?}");
 }
+
+/// Tabs until the keyboard is on a row of the sidebar that is not the open thread's.
+fn tab_to_a_row(runtime: &mut Runtime<App>, row: &str) {
+    for _ in 0..200 {
+        stroke(runtime, PhysicalKeyCode::Tab, false);
+        let elements = runtime.elements();
+        let one = elements.iter().find(|element| element.focused);
+        if one.is_some_and(|element| element.path.ends_with(row)) {
+            return;
+        }
+    }
+    panic!("Tab never reaches {row}");
+}
+
+fn menu_keys() -> [KeyEvent; 2] {
+    let shift = Mods {
+        shift: true,
+        ..Mods::default()
+    };
+    [
+        KeyEvent::from(Key::ContextMenu),
+        KeyEvent {
+            key: Key::Function(10),
+            mods: shift,
+        },
+    ]
+}
+
+#[test]
+fn a_row_of_the_sidebar_gives_its_menu_to_the_menu_key_and_to_shift_f10() {
+    for key in menu_keys() {
+        let mut runtime = whole("tools");
+        tab_to_a_row(&mut runtime, "t3/card");
+        runtime.key(key.clone());
+        settle(&mut runtime);
+        for entry in ["Rename", "Archive", "Delete"] {
+            let entry = format!("thread-menu-{entry}");
+            assert!(runtime.find(&entry).is_some(), "no {entry} for {key:?}");
+        }
+        // Up from the first entry is the last: the menu has the keyboard.
+        runtime.key(KeyEvent::from(Key::Up));
+        settle(&mut runtime);
+        assert!(focused(&runtime).0.ends_with("thread-menu-Delete"));
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(&mut runtime);
+        assert!(runtime.find("thread-menu-Delete").is_none());
+    }
+}
+
+#[test]
+fn a_draft_row_of_the_sidebar_gives_its_menu_to_the_menu_key() {
+    for key in menu_keys() {
+        let mut runtime = whole("drafts");
+        let drafts = crate::window::main_of(&runtime).listed_drafts();
+        let row = format!("draft-{}/card", drafts[0].id);
+        tab_to_a_row(&mut runtime, &row);
+        runtime.key(key.clone());
+        settle(&mut runtime);
+        assert!(runtime.find("draft-menu-discard").is_some(), "{key:?}");
+    }
+}
+
+#[test]
+fn return_on_a_row_of_the_sidebar_opens_its_thread() {
+    for code in PRESSES {
+        let mut runtime = whole("tools");
+        assert_ne!(crate::window::main_of(&runtime).thread_id(), Some("t3"));
+        tab_to_a_row(&mut runtime, "t3/card");
+        stroke(&mut runtime, code, false);
+        assert_eq!(crate::window::main_of(&runtime).thread_id(), Some("t3"));
+    }
+}
+
+#[test]
+fn arrows_move_between_the_rows_of_the_file_tree_and_fold_its_folders() {
+    let mut runtime = whole("project-files");
+    let tree_row = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        let one = elements.iter().find(|element| element.focused);
+        one.filter(|element| element.role == "treeitem")
+            .map(|element| element.path.clone())
+    };
+    for _ in 0..200 {
+        stroke(&mut runtime, PhysicalKeyCode::Tab, false);
+        if tree_row(&runtime).is_some() {
+            break;
+        }
+    }
+    let press = |runtime: &mut Runtime<App>, key: Key, at: &str| {
+        runtime.key(KeyEvent::from(key.clone()));
+        settle(runtime);
+        let path = tree_row(runtime).unwrap_or_default();
+        assert!(path.ends_with(at), "{key:?}: at {path:?}, not {at}");
+    };
+    press(&mut runtime, Key::Home, "/docs");
+    press(&mut runtime, Key::Down, "/src");
+    press(&mut runtime, Key::Down, "/src/signal");
+    assert!(runtime.find("src/signal/horn.rs").is_none());
+    press(&mut runtime, Key::Right, "/src/signal");
+    assert_eq!(focused(&runtime).2, Some(true));
+    press(&mut runtime, Key::Left, "/src/signal");
+    assert_eq!(focused(&runtime).2, Some(false));
+    press(&mut runtime, Key::Up, "/src");
+    press(&mut runtime, Key::End, "/README.md");
+    // The tree is one stop of Tab.
+    stroke(&mut runtime, PhysicalKeyCode::Tab, false);
+    assert_eq!(tree_row(&runtime), None);
+}
+
+#[test]
+fn a_list_of_the_changes_tab_that_the_keyboard_opens_is_worked_with_it() {
+    let mut runtime = whole("panel");
+    let press = |runtime: &mut Runtime<App>, key: Key| {
+        runtime.key(KeyEvent::from(key));
+        settle(runtime);
+    };
+    let at = |runtime: &Runtime<App>, key: &str| {
+        let path = focused(runtime).0;
+        assert!(path.ends_with(key), "at {path:?}, not {key}");
+    };
+    tab_to(&mut runtime, "diff-more");
+    press(&mut runtime, Key::Enter);
+    at(&runtime, "diff-refresh");
+    press(&mut runtime, Key::Down);
+    at(&runtime, "diff-all");
+    press(&mut runtime, Key::Up);
+    at(&runtime, "diff-refresh");
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.find("diff-refresh").is_none());
+    at(&runtime, "diff-more");
+
+    tab_to(&mut runtime, "diff-scope");
+    press(&mut runtime, Key::Enter);
+    at(&runtime, "scope:uncommitted");
+    press(&mut runtime, Key::End);
+    at(&runtime, "scope:commits");
+    press(&mut runtime, Key::Enter);
+    at(&runtime, "commits:back");
+    press(&mut runtime, Key::Enter);
+    at(&runtime, "scope:uncommitted");
+    press(&mut runtime, Key::Down);
+    press(&mut runtime, Key::Enter);
+    assert!(runtime.find("scope:branch").is_none());
+    at(&runtime, "diff-scope");
+}
+

@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{
-    Color, El, GrowthSpec, Icon, Key, KeyEvent, PointerEvent, PointerPress, ScrollSpec, Span,
+    Color, El, GrowthSpec, Icon, Key, KeyEvent, Mods, PointerEvent, PointerPress, ScrollSpec, Span,
     TextEdit, Tx, col, el, icon, row, text,
 };
 use rune_kit::{Menu, MenuEntry, MenuItem, TextInput};
@@ -241,8 +241,20 @@ fn line(look: &Look, tree: &Tree, rows: &Rows, one: &Line) -> El {
             &icons::CHEVRON
         };
         let loading = one.open && tree.loading_folder(&one.path);
+        let (turned, open) = (path.clone(), one.open);
         return shown
             .expanded(one.open)
+            .on_key(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+                // Right opens a closed folder, Left closes an open one.
+                let turns = match event.key {
+                    Key::Right => !open,
+                    Key::Left => open,
+                    _ => false,
+                };
+                let main = app.main_mut().filter(|_| turns && event.mods == Mods::NONE);
+                main.map(|main| main.toggle_folder_of_tree(&turned))
+                    .is_some()
+            })
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.toggle_folder_of_tree(&path);
@@ -380,6 +392,8 @@ fn list(main: &Main, dark: bool, lines: Rc<[Line]>, project: &str) -> El {
         .key("files-rows")
         .role("tree")
         .label(format!("{project} files"))
+        // Arrows, Home and End go from row to row, and Tab stops in the tree once.
+        .focus_group()
         .w_full()
         .px(6.0)
         .pb(8.0)

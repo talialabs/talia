@@ -3,7 +3,10 @@
 
 use std::rc::Rc;
 
-use rune::{Cursor, Drag, El, GrowthSpec, Phase, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{
+    Cursor, Drag, El, GrowthSpec, Key, KeyEvent, Mods, Phase, ScrollSpec, Tx, col, el, icon, row,
+    text,
+};
 use talia_native_client::changes::tree::Line;
 
 use crate::app::{App, Main};
@@ -163,8 +166,19 @@ fn line(look: &Look, main: &Main, of: &'static Of, changes: &[Option<String>], l
         } else {
             &icons::CHEVRON
         };
+        let (turned, open) = (path.clone(), line.open);
         return shown
             .expanded(line.open)
+            .on_key(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+                // Right opens a closed folder, Left closes an open one.
+                let turns = match event.key {
+                    Key::Right => !open,
+                    Key::Left => open,
+                    _ => false,
+                };
+                let main = app.main_mut().filter(|_| turns && event.mods == Mods::NONE);
+                main.map(|main| (of.toggle_folder)(main, &turned)).is_some()
+            })
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     (of.toggle_folder)(main, &path);
@@ -216,6 +230,7 @@ pub fn list(app: &App, main: &Main, of: &'static Of, dark: bool, wide: f32) -> [
     let list = col()
         .role("tree")
         .label("Changed files")
+        .focus_group()
         .w_full()
         .py(4.0)
         .growth(GrowthSpec::default())
