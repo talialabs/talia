@@ -10,7 +10,7 @@ use talia_native_client::review::{self, Record};
 use crate::app::review::{WRITING, Writing};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::{composer, icons};
+use crate::{composer, icons, pane_view};
 
 /// The key of the field a comment is written in.
 pub const FIELD: &str = "diff-comment";
@@ -296,7 +296,7 @@ pub fn peek(look: &Look, main: &Main) -> Vec<El> {
     let close = |app: &mut App, tx: &mut Tx| {
         if let Some(main) = app.main_mut() {
             main.quotes.peek = None;
-            tx.focus(composer::FIELD, false);
+            pane_view::focus_now(main, tx, composer::FIELD, false);
         }
     };
     let scrim = el()

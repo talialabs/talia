@@ -35,6 +35,7 @@ use super::conversation::decode;
 use crate::composer::FIELD;
 use crate::field::Menu;
 use crate::model_picker_view;
+use crate::pane_view;
 
 /// How long the linked machines' names are taken as they were read.
 const NAMES_LAST: Millis = 10_000;
@@ -718,12 +719,12 @@ impl Main {
             if self.menu() != Some(Menu::Model) {
                 self.open_menu(Menu::Model);
             }
-            tx.focus_when_shown(model_picker_view::SEARCH, false);
+            pane_view::focus(self, tx, model_picker_view::SEARCH);
         } else if pick == Pick::Secret {
             // The key goes where "/secret" was typed.
             self.open_add_secret(Some(now.start));
         } else {
-            tx.focus(FIELD, false);
+            pane_view::focus_now(self, tx, FIELD, false);
         }
     }
 }

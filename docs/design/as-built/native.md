@@ -1530,6 +1530,12 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   waits for a second press ends when the keyboard leaves (`lose_keyboard`).
 - What `tx` focuses or scrolls in a surface is named with its pane (`pane_view::focus`,
   `scroll_center_in`): two panes may have a find field each.
+- Every pane has the same keys (`message`, `screen:term-1`), and `tx.focus(key)` takes the
+  first in the window: the leftmost pane, whose agent or shell then gets the next words. Use
+  `pane_view::focus` (waits until it is there) or `focus_now`; a menu gives the keyboard back
+  with `.focus_return(pane_view::way_back(main, key))`, the key of a box round the field or the
+  grid with the pane in it. `tests/it/focus.rs` refuses the forms without a pane; layers and
+  pages of the window are in its list, each with the reason.
 - An edit of a queued message is kept with the drafts (`Unsent::editing`) through a
   quit and a new pairing, and comes back once the thread's queue is here: into the
   message while it waits, else into the field. It is still lost when its pane

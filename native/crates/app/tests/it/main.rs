@@ -44,6 +44,7 @@ mod file_page;
 mod file_tools;
 mod find;
 mod first_run;
+mod focus;
 mod forges;
 mod forks;
 mod glance;

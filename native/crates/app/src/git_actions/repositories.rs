@@ -13,6 +13,7 @@ use crate::details_card_view::more;
 use crate::icons;
 use crate::issues_view::scrolls;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::pane_view;
 
 pub fn rows(look: &Look, main: &Main, now: Millis) -> Vec<El> {
     let listed = main.repositories();
@@ -159,7 +160,7 @@ fn offered(look: &Look, one: Pinned) -> El {
             if let Some(main) = app.main_mut() {
                 main.pin_repository(one.clone());
                 // Its row is where the eyes and the keys go next.
-                tx.focus_when_shown(format!("{row_key}/repository-head"), false);
+                pane_view::focus(main, tx, &format!("{row_key}/repository-head"));
             }
         })
 }

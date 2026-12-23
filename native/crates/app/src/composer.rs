@@ -20,7 +20,7 @@ use crate::field::Menu;
 use crate::look::{COLUMN_PAD, Look, TINY};
 use crate::sidebar::ThreadDrag;
 use crate::{
-    ask, attachments, choose, dictation_view, drag_view, icons, keys, limits, mentions,
+    ask, attachments, choose, dictation_view, drag_view, icons, keys, limits, mentions, pane_view,
     pasted_view, queue_view, surfaces,
 };
 
@@ -154,7 +154,13 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .py(8.0)
                 .gap(8.0)
                 .items_end()
-                .child(col().grow(1.0).min_w(0.0).child(field))
+                .child(
+                    col()
+                        .key(pane_view::way_back(main, FIELD))
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .child(field),
+                )
                 .children(crate::ways_view::suggestion(look, main))
                 .children(
                     main.editing_queued()

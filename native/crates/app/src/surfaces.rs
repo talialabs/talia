@@ -171,6 +171,7 @@ pub(crate) fn open_beside(main: &mut Main, letter: char, tx: &mut Tx) {
 
 fn give_keyboard(main: &Main, made: Option<String>, tx: &mut Tx) {
     match made {
+        // Of a thread that is still being made: its pane is not known, and the key is its own.
         Some(field) => tx.focus_when_shown(field, false),
         None => tabs_view::focus(main, tx),
     }
