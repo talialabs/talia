@@ -12,8 +12,9 @@ use talia_native_client::browser::stream::Watch;
 use talia_native_client::client::Call;
 use talia_native_client::mcp_frame::{self, Ask, Download, Host, Out, Refusal, Shown};
 use talia_native_client::send::Outgoing;
+use talia_native_client::shell::ThreadState;
 use talia_native_client::thread::Kind;
-use talia_native_client::{Action, html};
+use talia_native_client::{Action, html, secret};
 
 use super::browser::painter;
 use super::html::{Place, Size, Spot};
@@ -100,6 +101,8 @@ pub struct View {
 /// The app that fills the window.
 struct Full {
     number: u64,
+    /// The side chat of an app that was shown beside the thread.
+    side: Option<String>,
     /// What its pane showed: the app does not stay over another thread.
     thread: Option<String>,
 }
@@ -110,6 +113,8 @@ pub struct State {
     /// Messages of apps on their way, with the app and its request.
     sends: Vec<(String, Outgoing, u64, u32)>,
     full: Option<Full>,
+    /// How often an app has stopped filling the window.
+    pub left: u32,
 }
 
 impl State {
@@ -355,7 +360,8 @@ impl Main {
         self.app_context(number);
     }
 
-    /// The app that fills the window, while its pane shows the same thread.
+    /// The app that fills the window, while its pane shows the same thread and, for one in a
+    /// side chat, the same side chat.
     #[must_use]
     pub fn full_app(&self) -> Option<u64> {
         let full = self.mcp_frame.full.as_ref()?;
@@ -366,23 +372,65 @@ impl Main {
             .iter()
             .find(|one| one.number == full.number)?;
         let shows = self.pane_ref(live.spot.pane)?.thread().map(str::to_owned);
-        (shows == full.thread).then_some(full.number)
+        let side = live.spot.place != Place::Side || self.side_of(live.spot) == full.side;
+        (shows == full.thread && side).then_some(full.number)
+    }
+
+    /// The side chat that is shown in an app's pane.
+    fn side_of(&self, spot: Spot) -> Option<String> {
+        let shown = self.with_pane(spot.pane, |main| main.side_shown().map(str::to_owned));
+        shown.flatten()
+    }
+
+    /// Closes the apps of a side chat that its pane no longer shows: another side chat's row of
+    /// the same file is not theirs, and what they send would go to the one that is gone.
+    pub(crate) fn close_side_apps(&mut self, shown: Option<&str>) {
+        let pane = self.pane();
+        let other = |one: &&Live| {
+            let of = one.app.as_ref().and_then(|run| run.app.side.as_deref());
+            one.spot.pane == pane && one.spot.place == Place::Side && of.is_some() && of != shown
+        };
+        let gone = self.html.live.all().iter().filter(other);
+        let gone: Vec<u64> = gone.map(|one| one.number).collect();
+        for number in gone {
+            self.close_live(number);
+        }
     }
 
     /// Something in the app's thread waits for the person.
     fn app_awaits_person(&self, spot: Spot, side: Option<&str>) -> bool {
+        let waits = |kind: &Kind| match kind {
+            Kind::Approval(one) => one.waiting.pending,
+            Kind::Secret(one) => one.state == secret::State::Pending && !one.elsewhere,
+            _ => false,
+        };
+        // The list knows of what no row of the thread says, as of a secret asked for.
+        let raised = |main: &Main, thread: &str| {
+            let row = main.view.shell.thread(thread);
+            row.is_some_and(|row| {
+                matches!(
+                    row.shown_state(),
+                    ThreadState::NeedsApproval | ThreadState::NeedsInput
+                )
+            })
+        };
         let pane = self.with_pane(spot.pane, |main| {
-            main.approvals().next().is_some() || main.question().is_some()
+            let mut items = main.thread().into_iter().flat_map(|thread| &*thread.items);
+            main.approvals().next().is_some()
+                || main.question().is_some()
+                || items.any(|item| waits(&item.kind))
+                || main.thread_id().is_some_and(|thread| raised(main, thread))
         });
-        let waits = |kind: &Kind| matches!(kind, Kind::Approval(one) if one.waiting.pending);
         pane == Some(true)
             || side.is_some_and(|side| {
-                self.side_asked(side).is_some() || self.side_items(side).any(waits)
+                self.side_asked(side).is_some()
+                    || self.side_items(side).any(waits)
+                    || raised(self, side)
             })
     }
 
-    /// Full screen, if nothing speaks against it: nothing waits for the person, and no other app
-    /// is there.
+    /// Full screen, if nothing speaks against it: nothing waits for the person, no app's
+    /// question is open, and no other app is there.
     fn app_fill(&mut self, number: u64) -> bool {
         if self.mcp_frame.is_full(number) {
             return true;
@@ -394,7 +442,15 @@ impl Main {
         let Some(run) = live.app.as_deref() else {
             return false;
         };
-        let (asked, side) = (!run.questions.is_empty(), run.app.side.clone());
+        let side = run.app.side.clone();
+        let mut apps = self
+            .html
+            .live
+            .all()
+            .iter()
+            .filter_map(|one| one.app.as_deref());
+        // A question under any app: it would lie there unseen, and be ready under the pointer.
+        let asked = apps.any(|run| !run.questions.is_empty());
         if asked || self.full_app().is_some() || self.app_awaits_person(spot, side.as_deref()) {
             return false;
         }
@@ -402,6 +458,7 @@ impl Main {
         self.mcp_frame.full = Some(Full {
             number,
             thread: shows.map(str::to_owned),
+            side,
         });
         self.html.version += 1;
         true
@@ -409,17 +466,46 @@ impl Main {
 
     /// Back into the answer.
     pub fn leave_full(&mut self) {
+        self.end_full(None);
+    }
+
+    /// [`Main::leave_full`]. `asking` is the app that now has a question: it is not closed for
+    /// its row being out of sight, or the question would be gone without a word.
+    fn end_full(&mut self, asking: Option<u64>) {
         let Some(full) = self.mcp_frame.full.take() else {
             return;
         };
         self.html.version += 1;
+        // What waited underneath is seen only from now: its time starts when it is.
+        self.mcp_frame.left += 1;
+        let apps = self.html.live.all().iter().map(|one| one.number);
+        for number in apps.collect::<Vec<_>>() {
+            let questions = self.app_run(number).map(|run| &mut run.questions);
+            for question in questions.into_iter().flatten() {
+                question.since = None;
+                question.at = None;
+            }
+        }
         let Some(live) = self.html.live.number(full.number) else {
             return;
         };
         let (spot, attachment) = (live.spot, live.page.attachment.clone());
-        let view = self.mcp_frame.views.get(&(spot, attachment));
-        let Some(view) = view.filter(|view| view.mounted) else {
+        let attachment = (spot, attachment);
+        let view = self.mcp_frame.views.get(&attachment);
+        // Its row is out of sight: the app goes with it, but not with a question of its own.
+        let asks = asking == Some(full.number);
+        let server = live.app.as_ref().map(|run| run.app.app.server.clone());
+        let Some(view) = view.filter(|view| view.mounted || asks) else {
             self.close_live(full.number);
+            return;
+        };
+        if !view.mounted {
+            let title = format!("The {} app asks something", server.unwrap_or_default());
+            let words = "Scroll to it in the answer to allow or decline.";
+            self.notify(Notice::info(title).text(words.to_owned()));
+        }
+        let view = self.mcp_frame.views.get(&attachment);
+        let Some(view) = view else {
             return;
         };
         let height = view.height.unwrap_or(mcp_frame::DEFAULT_HEIGHT);
@@ -551,7 +637,13 @@ impl Main {
         }
     }
 
+    /// What an app asks when it wants to be closed. Full screen, it only goes back into the
+    /// answer, as in the web app.
     fn close_app(&mut self, number: u64) {
+        if self.mcp_frame.is_full(number) {
+            self.leave_full();
+            return;
+        }
         let Some(live) = self.html.live.number(number) else {
             return;
         };
@@ -587,10 +679,8 @@ impl Main {
         detail: String,
         then: Allowed,
     ) {
-        // A question stands under the app, in the answer.
-        if self.mcp_frame.is_full(number) {
-            self.leave_full();
-        }
+        // A question stands under its app, in the answer: no app fills the window over it.
+        self.end_full(Some(number));
         let Some(run) = self.app_run(number) else {
             return;
         };

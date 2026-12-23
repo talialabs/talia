@@ -553,15 +553,21 @@ impl Main {
         true
     }
 
+    /// The side chat that is shown, or would be with the panel open.
+    pub(crate) fn side_shown(&self) -> Option<&str> {
+        // A thread beside a workflow's run is read as a side chat is, and no panel is in sight.
+        self.workflow_beside_thread()
+            .or_else(|| match self.surface() {
+                Some(Surface::Side(thread)) => Some(thread.as_str()),
+                _ => None,
+            })
+    }
+
     /// Follows the side chat that is shown, and makes its rows.
     pub(crate) fn refold_side(&mut self) {
         self.open_made();
-        // A thread beside a workflow's run is read as a side chat is, and no panel is in sight.
-        let beside = self.workflow_beside_thread().map(str::to_owned);
-        let shown = beside.or_else(|| match self.surface() {
-            Some(Surface::Side(thread)) => Some(thread.clone()),
-            _ => None,
-        });
+        let shown = self.side_shown().map(str::to_owned);
+        self.close_side_apps(shown.as_deref());
         let followed = { self.forks.side.following.as_ref() }.map(|(_, thread)| thread.clone());
         if followed != shown {
             // Out of sight, a key is not left in the clear.
@@ -645,6 +651,8 @@ impl Main {
         }
         self.refold_side();
         self.reask_written();
+        // What waits in the side chat ends a full screen.
+        self.sync_full();
     }
 }
 

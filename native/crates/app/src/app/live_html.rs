@@ -467,6 +467,13 @@ impl Main {
 
     /// A key on a page.
     pub fn page_key(&mut self, number: u64, down: bool, event: &KeyEvent, now: Millis) -> Pressed {
+        // Escape is the person's way out of a full screen, whatever runs in it.
+        if matches!(event.key, rune::Key::Escape) && self.mcp_frame.is_full(number) {
+            if down {
+                self.leave_full();
+            }
+            return Pressed::Done;
+        }
         let (input, (key, code, key_code)) = match page_key(down, event) {
             Ok(sent) => sent,
             Err(pressed) => return pressed,

@@ -1,6 +1,6 @@
 //! An app of an MCP server in the answer: its frame, what runs in it, and what it waits for.
 
-use rune::{Color, El, Tx, col, el, row, text};
+use rune::{Color, El, Key, KeyEvent, Tx, col, el, row, text};
 use serde_json::Value;
 use talia_native_client::html;
 use talia_native_client::mcp_frame::{self, Shown};
@@ -59,7 +59,7 @@ fn button(key: &str, label: &str, look: &Look) -> El {
         .child(text(label.to_owned()).font(SMALL).color(look.text))
 }
 
-fn question(look: &Look, number: u64, asked: &Question) -> El {
+fn question(look: &Look, number: u64, left: u32, asked: &Question) -> El {
     let token = asked.token;
     let answer = move |allow: bool| {
         move |app: &mut App| {
@@ -71,7 +71,8 @@ fn question(look: &Look, number: u64, asked: &Question) -> El {
         }
     };
     let mut card = col()
-        .key(format!("app-question-{token}"))
+        // Anew after a full screen, so that it says again where it stands.
+        .key(format!("app-question-{token}-{left}"))
         .on_layout_tx(move |app: &mut App, rect: [f32; 4], _: &mut Tx| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
@@ -268,7 +269,7 @@ pub fn row_of(
         && let Some(run) = &running.app
         && let Some(first) = run.questions.front()
     {
-        card = card.child(question(look, running.number, first));
+        card = card.child(question(look, running.number, state.left, first));
     }
     card
 }
@@ -286,7 +287,13 @@ pub fn full(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<El
     let shown = &live.app.as_ref()?.app;
     let look = app.look(dark);
     let width = (window.0 - 32.0).clamp(1.0, WIDEST);
-    let height = (window.1 - 70.0).max(80.0);
+    // The window's own buttons lie over its top on a Mac.
+    let top = if cfg!(target_os = "macos") {
+        44.0
+    } else {
+        16.0
+    };
+    let height = (window.1 - 54.0 - top).max(80.0);
     let back = button("leave-full", "Exit full screen", look).on_press(leave);
     let server = text(shown.app.server.clone()).font(SMALL).color(look.text);
     let head = row()
@@ -322,7 +329,8 @@ pub fn full(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<El
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()
-            .py(16.0)
+            .pt(top)
+            .pb(16.0)
             .gap(10.0)
             .items_center()
             .fill(look.panel)
@@ -332,6 +340,15 @@ pub fn full(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<El
             .child(head)
             .child(body),
     )
+}
+
+/// Whether a key is held back: behind an app that fills the window no shortcut does anything.
+/// Escape goes on, and leaves the full screen.
+pub(crate) fn holds_key(app: &mut App, event: &KeyEvent, tx: &Tx) -> bool {
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    main.full_app().is_some() && event.key != Key::Escape && main.shortcut(event, tx).is_some()
 }
 
 fn leave(app: &mut App) {

@@ -1401,6 +1401,8 @@ impl Main {
         self.each_pane(Self::follow_links);
         self.follow_action_form();
         self.settle_moves();
+        // An approval or a question of the thread comes with the view.
+        self.sync_full();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.
@@ -1431,6 +1433,7 @@ impl Main {
             } => {
                 let failed = Err((reason.as_str(), maybe_arrived));
                 if self.app_message_ended(&thread, &message, failed) {
+                    self.sync_full();
                     return;
                 }
                 self.message_answered(&thread, None);

@@ -51,7 +51,8 @@ pub fn full(app: &mut App) {
     says(main, number, 3, "ui/request-display-mode", params);
 }
 
-/// The app in a side chat that has it from its parent's history.
+/// The app in a side chat that has it from its parent's history. A second side chat, `other`,
+/// has the same row and is in the tab beside it.
 pub fn side(app: &mut App) {
     scenes::show(app, false, scenes::thread_of(Vec::new(), &[]));
     let Some(main) = app.main_mut() else {
@@ -65,22 +66,26 @@ pub fn side(app: &mut App) {
     let Some(mut row) = shell.thread(&parent).map(|row| (**row).clone()) else {
         return;
     };
-    ASIDE.clone_into(&mut row.id);
-    "About the tides".clone_into(&mut row.title);
     row.kin.side_chat = true;
     row.kin.parent = Some(parent);
-    shell.threads.push(Arc::new(row));
+    for (id, title) in [("other", "About the wind"), (ASIDE, "About the tides")] {
+        id.clone_into(&mut row.id);
+        title.clone_into(&mut row.title);
+        shell.threads.push(Arc::new(row.clone()));
+    }
     main.show_at_once(view);
-    let items = vec![scenes::item(
-        "mcp-app:call",
-        "r1",
-        Status::Done,
-        Kind::App(Box::new(shown())),
-    )];
-    let mut thread = scenes::thread_of(items, &[("r1", RunStatus::Completed)]);
-    ASIDE.clone_into(&mut thread.id);
-    main.open_side_chat(ASIDE);
-    main.hold_side_view(ASIDE, thread);
+    for id in ["other", ASIDE] {
+        let items = vec![scenes::item(
+            "mcp-app:call",
+            "r1",
+            Status::Done,
+            Kind::App(Box::new(shown())),
+        )];
+        let mut thread = scenes::thread_of(items, &[("r1", RunStatus::Completed)]);
+        id.clone_into(&mut thread.id);
+        main.open_side_chat(id);
+        main.hold_side_view(id, thread);
+    }
 }
 
 /// A conversation with an app in it, not yet run.

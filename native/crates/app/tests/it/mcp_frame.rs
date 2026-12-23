@@ -2,13 +2,18 @@
 //! person. The server is scripted; what the app posts is made up.
 
 use std::cell::Cell;
+use std::sync::Arc;
 
-use rune::Runtime;
+use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
+use talia_native::app::html::{Place, Size, Spot};
 use talia_native::app::{App, Server};
 use talia_native::scenes;
 use talia_native_client::browser::stream::Seen;
+use talia_native_client::client::View;
 use talia_native_client::send::Outgoing;
+use talia_native_client::shell::ThreadState;
+use talia_native_client::thread::{Item, Kind};
 use talia_native_client::{Action, Event};
 
 use crate::{scene_timed, settle};
@@ -544,4 +549,220 @@ fn an_app_in_a_side_chat_writes_to_the_side_chat() {
         .expect("the note");
     assert_eq!(payload["conversationThreadId"], "aside");
     assert_eq!(payload["threadId"], "scene");
+}
+
+/// Into full screen: a press in the app, then the app asks for it.
+fn fill(runtime: &mut Runtime<App>, asked: &mut Asked, number: u64) -> Value {
+    wait(runtime);
+    press(runtime, &format!("live-page-{number}"));
+    mode(runtime, asked, number, "fullscreen")
+}
+
+/// The server's next view of things, changed by `change`, with no event beside it.
+fn view(runtime: &mut Runtime<App>, change: impl FnOnce(&mut View, &str)) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let id = main.thread_id().expect("a thread").to_owned();
+    let mut view = main.view.clone();
+    change(&mut view, &id);
+    main.show_at_once(view);
+    settle(runtime);
+}
+
+fn add_item(view: &mut View, item: Item) {
+    let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
+    let mut items = thread.items.to_vec();
+    items.push(Arc::new(item));
+    thread.items = items.into();
+    view.thread = Some(Arc::new(thread));
+}
+
+#[test]
+fn what_waits_in_the_thread_ends_a_full_screen_without_an_event() {
+    let mut other = scene_timed("approval", clock);
+    let main = other.state.main_mut().expect("the main screen");
+    let items = &main.view.thread.as_ref().expect("a thread").items;
+    let approval = items
+        .iter()
+        .find(|item| matches!(&item.kind, Kind::Approval(one) if one.waiting.pending))
+        .map(|item| (**item).clone())
+        .expect("an approval");
+
+    let mut runtime = scene_timed("mcp-app", clock);
+    let mut asked = Asked::default();
+    let number = run(&mut runtime, &mut asked);
+    assert_eq!(fill(&mut runtime, &mut asked, number), "fullscreen");
+    view(&mut runtime, |view, _| add_item(view, approval));
+    assert!(!full(&mut runtime), "an approval waits underneath");
+    assert_eq!(fill(&mut runtime, &mut asked, number), "inline");
+
+    // A secret that is asked for is told by the list only.
+    let mut runtime = scene_timed("mcp-app", clock);
+    let mut asked = Asked::default();
+    let number = run(&mut runtime, &mut asked);
+    assert_eq!(fill(&mut runtime, &mut asked, number), "fullscreen");
+    view(&mut runtime, |view, id| {
+        let shell = Arc::make_mut(&mut view.shell);
+        for row in &mut shell.threads {
+            if row.id == id {
+                Arc::make_mut(row).state = ThreadState::NeedsInput;
+            }
+        }
+    });
+    assert!(!full(&mut runtime), "a secret waits underneath");
+}
+
+#[test]
+fn no_app_fills_the_window_over_another_apps_question() {
+    let mut runtime = scene_timed("mcp-app", clock);
+    let mut asked = Asked::default();
+    let first = run(&mut runtime, &mut asked);
+    let other = "scene-1f8fad5b-d9cb-469f-a165-70867728950e-html";
+    view(&mut runtime, |view, _| {
+        let thread = view.thread.as_ref().expect("a thread");
+        let app = thread
+            .items
+            .iter()
+            .find(|item| matches!(item.kind, Kind::App(_)))
+            .expect("the app");
+        let mut item = (**app).clone();
+        item.id = "mcp-app:other".into();
+        if let Kind::App(app) = &mut item.kind {
+            other.clone_into(&mut app.app.attachment);
+        }
+        add_item(view, item);
+    });
+    // As when it comes on screen.
+    let main = runtime.state.main_mut().expect("the main screen");
+    let shown = main
+        .thread()
+        .into_iter()
+        .flat_map(|thread| thread.items.iter())
+        .find_map(|item| match &item.kind {
+            Kind::App(app) if app.app.attachment == other => Some((**app).clone()),
+            _ => None,
+        })
+        .expect("the second app");
+    let spot = Spot {
+        pane: main.pane(),
+        place: Place::Conversation,
+    };
+    let size = Size {
+        width: 600,
+        scale: 1,
+        dark: false,
+        background: 0xff_ffff,
+    };
+    main.app_laid_out(spot, &shown, size, json!({}));
+    main.run_app(spot, &shown, true);
+    settle(&mut runtime);
+    asked.take(&mut runtime);
+    let second = asked
+        .0
+        .iter()
+        .find_map(|action| match action {
+            Action::Watch { number, watch } if watch.path.contains("1f8fad5b") => Some(*number),
+            _ => None,
+        })
+        .expect("the second app is run");
+    heard(
+        &mut runtime,
+        Event::Seen {
+            number: second,
+            seen: Seen::Open,
+        },
+    );
+    posts(&mut runtime, second, request(1, "ui/initialize", json!({})));
+
+    assert_eq!(fill(&mut runtime, &mut asked, first), "fullscreen");
+    let words = json!({ "role": "user", "content": [{ "type": "text", "text": "hello" }] });
+    posts(&mut runtime, second, request(2, "ui/message", words));
+    assert!(!full(&mut runtime), "another app's question ends it");
+    // Leaving on its own say does not ready the Allow underneath: none lay there.
+    assert_eq!(fill(&mut runtime, &mut asked, first), "inline");
+    assert!(!full(&mut runtime));
+}
+
+#[test]
+fn escape_and_a_teardown_go_back_into_the_answer_and_keys_do_nothing_behind() {
+    let mut runtime = scene_timed("mcp-app", clock);
+    let mut asked = Asked::default();
+    let number = run(&mut runtime, &mut asked);
+
+    assert_eq!(fill(&mut runtime, &mut asked, number), "fullscreen");
+    let app = format!("live-page-{number}");
+    press(&mut runtime, &app);
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(!full(&mut runtime), "Escape is the person's");
+
+    assert_eq!(fill(&mut runtime, &mut asked, number), "fullscreen");
+    let mut palette = KeyEvent::from(Key::Command('k'));
+    palette.mods.cmd = true;
+    runtime.key(palette.clone());
+    settle(&mut runtime);
+    assert!(full(&mut runtime));
+    assert!(!palette_open(&runtime), "nothing opens behind it");
+
+    let teardown = json!({ "jsonrpc": "2.0", "method": "ui/notifications/request-teardown" });
+    posts(&mut runtime, number, teardown);
+    assert!(!full(&mut runtime));
+    assert!(!says(&runtime, "The harbour app was closed"));
+    // Back in the answer the same key works again.
+    runtime.key(palette);
+    settle(&mut runtime);
+    assert!(palette_open(&runtime));
+}
+
+#[test]
+fn a_side_chats_app_does_not_pass_to_the_next_side_chat() {
+    let mut runtime = scene_timed("mcp-app-side", clock);
+    let mut asked = Asked::default();
+    let number = run(&mut runtime, &mut asked);
+    assert_eq!(fill(&mut runtime, &mut asked, number), "fullscreen");
+
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_side_chat("other");
+    settle(&mut runtime);
+    assert!(!full(&mut runtime));
+    asked.take(&mut runtime);
+    let closed = asked
+        .0
+        .iter()
+        .any(|action| matches!(action, Action::Unwatch { number: one } if *one == number));
+    assert!(closed, "the app of the side chat that is gone is closed");
+}
+
+fn palette_open(runtime: &Runtime<App>) -> bool {
+    let main = runtime.state.main().expect("the main screen");
+    main.palette().is_some()
+}
+
+#[test]
+fn a_question_is_not_lost_when_the_full_apps_row_has_scrolled_away() {
+    let mut runtime = scene_timed("mcp-app", clock);
+    let mut asked = Asked::default();
+    let number = run(&mut runtime, &mut asked);
+    assert_eq!(fill(&mut runtime, &mut asked, number), "fullscreen");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let spot = Spot {
+        pane: main.pane(),
+        place: Place::Conversation,
+    };
+    // As when the list drops the row.
+    main.app_gone(spot, "scene-0f8fad5b-d9cb-469f-a165-70867728950e-html");
+    assert!(
+        main.full_app().is_some(),
+        "it stays for as long as it fills"
+    );
+
+    let words = json!({ "role": "user", "content": [{ "type": "text", "text": "hello" }] });
+    posts(&mut runtime, number, request(2, "ui/message", words));
+    assert!(!full(&mut runtime));
+    assert!(says(&runtime, "The harbour app asks something"));
+    asked.take(&mut runtime);
+    let closed = asked
+        .0
+        .iter()
+        .any(|action| matches!(action, Action::Unwatch { .. }));
+    assert!(!closed, "its question is not thrown away");
 }

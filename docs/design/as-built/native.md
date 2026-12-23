@@ -1995,8 +1995,9 @@ One "Allow" saves five files and 25 MB at most. A message is queued, with no rec
 and the app hears whether the server took it. A link opens only just after a press in the app.
 `resources/read` and the context note go to the server without asking, as in the web. In a side
 chat both the message and the note are the side chat's. An app may ask for full screen just after
-a press in it; a question of its own or of its thread brings it back. The server draws at most
-1144 points wide, so a wider window has a margin. An app with something unanswered is not closed
+a press in it; a question of any app, or anything of its thread or side chat that waits (a secret
+too), brings it back, as do Escape, the app's own wish to be closed and another side chat in the
+tab. No shortcut acts on what lies behind it. The server draws at most 1144 points wide, so a wider window has a margin. An app with something unanswered is not closed
 to make room, and one that asks for its document again is stopped.
 
 Missing, against the web: no camera, microphone, place or clipboard permission whatever the server
