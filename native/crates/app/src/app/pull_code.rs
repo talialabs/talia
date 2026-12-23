@@ -141,6 +141,7 @@ impl Code {
     }
 }
 
+#[derive(Default)]
 pub struct State {
     /// The tab chosen on each page, by the page's key.
     tabs: HashMap<String, Tab>,
@@ -165,28 +166,6 @@ pub struct State {
     loads: u64,
 }
 
-impl Default for State {
-    fn default() -> Self {
-        Self {
-            tabs: HashMap::new(),
-            code: HashMap::new(),
-            activity: HashMap::new(),
-            diff: DiffState::default(),
-            drawn: None,
-            tree: false,
-            tree_width: None,
-            closed: HashSet::new(),
-            picked: None,
-            hide_tests: false,
-            wrap: None,
-            spaces: None,
-            menu: None,
-            more: false,
-            loads: 0,
-        }
-    }
-}
-
 /// `git diff -w`: the lines of a hunk that differ only in white space are one line, the new one.
 fn without_spaces(mut file: FileDiff) -> FileDiff {
     let squeeze = |text: &str| {
@@ -208,7 +187,7 @@ fn without_spaces(mut file: FileDiff) -> FileDiff {
                 .collect::<Vec<_>>()
         };
         let (old, new) = (side(LineKind::Removed), side(LineKind::Added));
-        let joined = |lines: &[&rune_kit::diff::DiffLine]| {
+        let joined = |lines: &[&rune_kit::diff::Line]| {
             lines
                 .iter()
                 .map(|line| squeeze(&line.text))
@@ -221,12 +200,12 @@ fn without_spaces(mut file: FileDiff) -> FileDiff {
         for line in again.hunks.iter().flat_map(|hunk| &hunk.lines) {
             match line.kind {
                 LineKind::Removed => {
-                    if let Some(at) = line.old_line.and_then(|n| removed.get_mut(n as usize - 1)) {
+                    if let Some(at) = line.old.and_then(|n| removed.get_mut(n as usize - 1)) {
                         *at = true;
                     }
                 }
                 LineKind::Added => {
-                    if let Some(at) = line.new_line.and_then(|n| added.get_mut(n as usize - 1)) {
+                    if let Some(at) = line.new.and_then(|n| added.get_mut(n as usize - 1)) {
                         *at = true;
                     }
                 }
@@ -239,19 +218,19 @@ fn without_spaces(mut file: FileDiff) -> FileDiff {
             if i < old.len() && removed[i] {
                 let mut line = old[i].clone();
                 line.kind = LineKind::Removed;
-                line.new_line = None;
+                line.new = None;
                 lines.push(line);
                 i += 1;
             } else if j < new.len() && added[j] {
                 let mut line = new[j].clone();
                 line.kind = LineKind::Added;
-                line.old_line = None;
+                line.old = None;
                 lines.push(line);
                 j += 1;
             } else if i < old.len() && j < new.len() {
                 let mut line = new[j].clone();
                 line.kind = LineKind::Context;
-                line.old_line = old[i].old_line;
+                line.old = old[i].old;
                 lines.push(line);
                 i += 1;
                 j += 1;
@@ -720,7 +699,8 @@ impl Main {
     pub fn some_pull_folder_closed(&self) -> bool {
         let files = self.pull_code().map_or(&[][..], Code::files);
         let paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
-        { tree::folders(&paths).iter() }.any(|folder| self.pull_code.closed.contains(folder))
+        let folders = tree::folders(&paths);
+        { folders.iter() }.any(|folder| self.pull_code.closed.contains(folder))
     }
 
     pub fn toggle_all_pull_folders(&mut self) {

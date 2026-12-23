@@ -21,8 +21,8 @@ const INDENT: f32 = 12.0;
 
 /// Whose files the list is of: the Diff tab's, or a pull request's.
 pub struct Of {
-    /// Each file's path and how it changed.
-    pub files: fn(&Main) -> Vec<(String, Option<&str>)>,
+    /// How each file changed, in the order the lines number them.
+    pub changes: fn(&Main) -> Vec<Option<&str>>,
     pub lines: fn(&Main) -> Vec<Line>,
     pub picked: fn(&Main) -> Option<&str>,
     pub some_closed: fn(&Main) -> bool,
@@ -34,9 +34,9 @@ pub struct Of {
 }
 
 const CHANGES: Of = Of {
-    files: |main| {
+    changes: |main| {
         { main.diff_files().iter() }
-            .map(|file| (file.entry.path.clone(), file.entry.change_type.as_deref()))
+            .map(|file| file.entry.change_type.as_deref())
             .collect()
     },
     lines: Main::diff_tree,
@@ -197,8 +197,8 @@ pub fn list(app: &App, main: &Main, of: &'static Of, dark: bool, wide: f32) -> [
     let look = app.look(dark);
     let lines = Rc::new((of.lines)(main));
     let changes: Rc<Vec<Option<String>>> = Rc::new(
-        { (of.files)(main).into_iter() }
-            .map(|(_, change)| change.map(str::to_owned))
+        { (of.changes)(main).into_iter() }
+            .map(|change| change.map(str::to_owned))
             .collect(),
     );
     let head = head(look, main, of, changes.len(), &lines);

@@ -297,7 +297,7 @@ fn by_imports<'a>(paths: &[&'a str], imports: &HashMap<&'a str, HashSet<&'a str>
             }
         }
     }
-    let mut ready: BinaryHeap<Reverse<usize>> = { (0..sorted.len()) }
+    let mut ready: BinaryHeap<Reverse<usize>> = { 0..sorted.len() }
         .filter(|&at| waits[at] == 0)
         .map(Reverse)
         .collect();

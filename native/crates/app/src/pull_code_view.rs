@@ -19,11 +19,9 @@ const ROW: f32 = 32.0;
 const NAMES_ONLY: f32 = 512.0;
 
 const TREE: Of = Of {
-    files: |main| {
+    changes: |main| {
         let files = main.pull_code().map_or(&[][..], Code::files);
-        { files.iter() }
-            .map(|file| (file.path.clone(), Some(file.change)))
-            .collect()
+        files.iter().map(|file| Some(file.change)).collect()
     },
     lines: Main::pull_tree,
     picked: Main::pull_picked,
@@ -139,14 +137,22 @@ fn sign(look: &Look, key: &str, label: &str, which: &'static rune::Icon, on: boo
     if on { button.fill(look.hover) } else { button }
 }
 
-/// A sign that says something when it is read out or pointed at.
+/// A sign that says what it means when it is pressed (the web app says it on hover).
 fn note_sign(look: &Look, key: &str, which: &'static rune::Icon, words: String) -> El {
     el().key(key.to_owned())
-        .role("img")
+        .role("button")
+        .focusable(true)
         .label(words.clone())
-        .tooltip(words)
         .size(18.0, 18.0)
+        .radius(5.0)
         .center()
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| {
+            let words = words.clone();
+            act(app, |main| {
+                main.notify(crate::app::notices::Notice::warning(words));
+            });
+        })
         .child(icon(which, 13.0).color(look.waiting))
 }
 
