@@ -28,6 +28,7 @@ rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 talia-json = { path = "../talia-json" }
+talia-mac = { path = "../talia-mac" }
 talia-prims = { path = "../talia-prims" }
 thiserror.workspace = true
 tokio.workspace = true
