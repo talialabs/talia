@@ -12,7 +12,7 @@ use crate::{scene, settle};
 
 const PALETTE: &str = "palette";
 
-fn chord(runtime: &mut Runtime<App>) {
+pub(crate) fn chord(runtime: &mut Runtime<App>) {
     let mods = Mods {
         cmd: true,
         ctrl: !cfg!(target_os = "macos"),

@@ -11,6 +11,7 @@ use talia_native_testing::{Home, PROJECT, Server};
 
 use crate::keyboard::{letter, step};
 use crate::machines::open;
+use crate::palette::chord;
 use crate::server::{now, until};
 use crate::threads::{choose, git, right_click, wait_out_a_double_click};
 use crate::{FRAME, enter, settle};
@@ -231,6 +232,14 @@ fn projects(runtime: &Runtime<App>) -> Vec<String> {
         .collect()
 }
 
+/// The rows of the open palette.
+fn options(runtime: &Runtime<App>) -> Vec<String> {
+    { runtime.elements().into_iter() }
+        .filter(|one| one.role == "option")
+        .filter_map(|one| one.label)
+        .collect()
+}
+
 #[test]
 fn one_repository_is_one_project_and_the_thread_keys_go_through_every_server() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
@@ -273,6 +282,40 @@ fn one_repository_is_one_project_and_the_thread_keys_go_through_every_server() {
         open(runtime) == Some("one")
     });
     assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_a));
+
+    // The palette lists the threads of both and the repository once, and picking a thread of the
+    // other server goes there.
+    chord(&mut runtime);
+    for words in ["thread", "lighthouse"] {
+        for one in words.chars() {
+            runtime.key(KeyEvent::from(Key::Text(one.to_string())));
+        }
+        settle(&mut runtime);
+        let listed = options(&runtime);
+        if words == "thread" {
+            let has = |title: &str| listed.iter().any(|one| one == title);
+            assert!(has("First thread") && has("Second thread"), "{listed:?}");
+            for _ in words.chars() {
+                runtime.key(KeyEvent::from(Key::Backspace));
+            }
+        } else {
+            let named = listed.iter().filter(|one| *one == "Lighthouse").count();
+            assert_eq!(named, 1, "{listed:?}");
+        }
+    }
+    for _ in "lighthouse".chars() {
+        runtime.key(KeyEvent::from(Key::Backspace));
+    }
+    for one in "second".chars() {
+        runtime.key(KeyEvent::from(Key::Text(one.to_string())));
+    }
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Enter));
+    until(&mut runtime, "the thread found", |runtime| {
+        open(runtime) == Some("two")
+    });
+    assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_b));
+    assert!(runtime.find("palette").is_none());
 
     drop(runtime);
     tokio.block_on(async {

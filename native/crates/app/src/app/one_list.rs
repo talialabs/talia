@@ -41,6 +41,12 @@ pub(crate) struct Listed {
 pub(crate) struct Names(HashMap<String, HashMap<String, String>>);
 
 impl Names {
+    /// What a row calls this project, where that is not its own title.
+    pub(crate) fn title(&self, server: &str, project: &str) -> Option<&str> {
+        let name = self.0.get(server)?.get(project)?;
+        Some(name)
+    }
+
     /// The row as the list of all servers draws it.
     pub(crate) fn named(&self, server: &str, row: &Arc<ThreadRow>) -> Arc<ThreadRow> {
         match self.0.get(server).and_then(|of| of.get(&row.project_id)) {
@@ -301,14 +307,15 @@ impl App {
     }
 
     /// Keeps the servers that are not shown in step with the window: its open shelves, so that
-    /// they ask for what their drawn rows need, and its search, so that each searches its own
-    /// messages. Returns when to look again for the search.
+    /// they ask for what their drawn rows need, and its search and the palette's, so that each
+    /// searches its own messages. Returns when to look again for a search.
     pub(super) fn follow_list(&mut self, now: Millis) -> Option<Millis> {
         let Screen::Main(main) = &mut self.screen else {
             return None;
         };
         let shelves = (main.working_open, main.snoozed_open, main.settled_open);
         let search = main.search.text.clone();
+        let asked = main.palette_query();
         let mut due = [main.search_changed(now), main.search_tick(now)]
             .into_iter()
             .flatten()
@@ -322,7 +329,11 @@ impl App {
             if there.search.text != search {
                 there.search.replace_text(search.clone());
             }
-            let next = [there.search_changed(now), there.search_tick(now)];
+            let next = [
+                there.search_changed(now),
+                there.search_tick(now),
+                there.palette_beside(&asked, now),
+            ];
             due = due.into_iter().chain(next.into_iter().flatten()).min();
         }
         due
