@@ -238,6 +238,8 @@ pub struct App {
     pub looks: [Look; 2],
     /// The dark look while "Black chrome" has its place in [`Self::looks`].
     black: bool,
+    /// How often the looks were made anew.
+    restyles: u64,
     /// How glyphs are to be drawn, until the next poll tells the window: only a Mac has the choice.
     smoothing: Option<FontSmoothing>,
     /// The theme that is being made or changed; the app wears it meanwhile.
@@ -682,6 +684,7 @@ impl App {
             speaker: None,
             looks: Look::both(&store.device()).map(|look| look.with_icons(&icons)),
             black: false,
+            restyles: 0,
             smoothing: None,
             icons,
             theme_editor: None,
@@ -747,6 +750,10 @@ impl App {
         self.black = self.dark == Some(false) && look_settings::black_chrome(device);
         if self.black {
             looks[1] = Look::chrome(device).with_icons(&self.icons);
+        }
+        self.restyles += 1;
+        for look in &mut looks {
+            look.stamp = self.restyles;
         }
         self.looks = looks;
         self.smoothing = smoothing(device);

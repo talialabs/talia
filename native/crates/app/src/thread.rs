@@ -126,7 +126,7 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                 drawn.unwrap_or_else(el)
             }),
         )
-        .virtual_rows_version(broadcast_view::version(app, main.revision))
+        .virtual_rows_version(look.versioned(broadcast_view::version(app, main.revision)))
         .virtual_row_estimates(move |app: &App, index| {
             let entry = app.main()?.pane_ref(pane)?.rows.get(index)?;
             Some(estimate(&entry.row))
@@ -212,7 +212,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
     let written = talia_native_client::time::hour12();
     let deps = (
         entry.version,
-        (dark, shown.look.math, written),
+        (dark, shown.look.math, shown.look.stamp, written),
         now,
         tight,
         (drawn, around.clone()),

@@ -1,7 +1,7 @@
 //! Fonts, sizes, themes, contrast, the width of the conversation.
 
 use rune::text::FontSmoothing;
-use rune::{Key, KeyEvent, Mods, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 use talia_native::app::App;
 use talia_native_client::appearance::{
@@ -15,7 +15,8 @@ use crate::threads::wait_out_a_double_click;
 use crate::window::main_of;
 use crate::workflows::calls;
 use crate::{scene, scene_with, settle};
-use talia_native::{SIZE, scenes};
+use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::Store;
 
 /// The page with files of its own: the appearance and the word wrap are kept in the folder that
 /// all other scenes share.
@@ -610,4 +611,66 @@ fn an_installed_extension_is_replaced_only_after_a_question() {
     click(&mut runtime, "theme-update-no");
     assert!(runtime.find("theme-update-question").is_none());
     assert_eq!(themes::installed(main_of(&runtime).device()).len(), 1);
+}
+
+/// A window on the thread of `appearance-thread`, with `choose` made before anything was drawn.
+fn thread_window(choose: impl FnOnce(&mut App)) -> (tempfile::TempDir, Runtime<App>) {
+    let home = tempfile::tempdir().expect("a folder");
+    let host = host_with(Store::new(home.path().to_path_buf()), || scenes::NOW);
+    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    let (_, fill) = { scenes::ALL.iter() }
+        .find(|(scene, _)| *scene == "appearance-thread")
+        .expect("a scene");
+    fill(&mut runtime.state);
+    choose(&mut runtime.state);
+    settle(&mut runtime);
+    (home, runtime)
+}
+
+/// Where everything painted over the thread's rows is, and its colours.
+fn painted_thread(runtime: &Runtime<App>) -> Vec<String> {
+    let rows = { runtime.elements().into_iter() }
+        .find(|one| one.role == "log")
+        .expect("the thread");
+    let [x, y, wide, high] = rows.rect;
+    let within =
+        |[left, top, ..]: [f32; 4]| left >= x && left < x + wide && top >= y && top < y + high;
+    let mut painted: Vec<String> = { runtime.instances().iter() }
+        .filter(|one| within(one.rect))
+        .map(|one| format!("{:?} {:?} {:?}", one.rect, one.fill, one.border))
+        .collect();
+    painted.sort();
+    painted
+}
+
+/// What is drawn keeps no colour of what was chosen before: a thread that is on screen when the
+/// colours change looks as it does in a window that had them from its start.
+#[test]
+fn a_change_of_colours_reaches_a_thread_that_is_already_drawn() {
+    let theme = |app: &mut App| {
+        let [light, dark] = [Mode::Light, Mode::Dark].map(themes::half);
+        app.set_looks([(light, json!("grove")), (dark, json!("grove"))]);
+    };
+    let dark = |app: &mut App| app.set_appearance(Appearance::Dark);
+    let choices: [(&str, fn(&mut App)); 2] = [("a theme", theme), ("dark", dark)];
+    let mut wrong = Vec::new();
+    for (name, choose) in choices {
+        let (_home, mut runtime) = thread_window(|_| ());
+        let before = painted_thread(&runtime);
+        runtime.update(|app, _| choose(app));
+        settle(&mut runtime);
+        let after = painted_thread(&runtime);
+        let (_fresh_home, fresh) = thread_window(choose);
+        let fresh = painted_thread(&fresh);
+        assert_ne!(before, fresh, "{name} changes nothing in the thread");
+        let stale = after.iter().filter(|one| !fresh.contains(one)).count();
+        if after != fresh {
+            wrong.push(format!(
+                "{name}: {stale} of {} shapes are not as in a new window of {}",
+                after.len(),
+                fresh.len()
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

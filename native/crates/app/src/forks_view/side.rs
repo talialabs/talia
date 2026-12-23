@@ -196,7 +196,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
     let read = if let Some(problem) = chat.problem().filter(|_| !chat.loaded()) {
         hint(look, problem)
     } else {
-        conversation(main, dark, chat, thread, words.log)
+        conversation(main, look, dark, chat, thread, words.log)
     };
     let above = match words.above {
         Above::Side => Some(
@@ -364,7 +364,14 @@ fn hint(look: &Look, words: &str) -> El {
         .child(text(words).font(SMALL).color(look.muted).wrap())
 }
 
-fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str) -> El {
+fn conversation(
+    main: &Main,
+    look: &Look,
+    dark: bool,
+    chat: &Chat,
+    thread: &str,
+    label: &str,
+) -> El {
     let (of_key, of_row, of_height) = (thread.to_owned(), thread.to_owned(), thread.to_owned());
     let revision = main.side_revision();
     let rows = col()
@@ -452,6 +459,7 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                     drawn,
                     talia_native_client::time::hour12(),
                     broadcast_view::on(app),
+                    app.look(dark).stamp,
                 );
                 // It is built when it is scrolled to, so the walk over the pane misses it.
                 memo(line.key(), deps, || {
@@ -460,12 +468,14 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                 })
             }),
         )
-        .virtual_rows_version(broadcast_view::of_main(
-            main,
-            revision
-                .wrapping_mul(1_000_003)
-                .wrapping_add(main.viewer_version()),
-        ))
+        .virtual_rows_version(
+            look.versioned(broadcast_view::of_main(
+                main,
+                revision
+                    .wrapping_mul(1_000_003)
+                    .wrapping_add(main.viewer_version()),
+            )),
+        )
         .virtual_row_estimates(move |app: &App, index| {
             let chat = app.main()?.side_chat(&of_height)?;
             Some(thread::estimate(chat.rows.get(index)?))

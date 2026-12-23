@@ -2,6 +2,7 @@
 
 use talia_native_client::appearance::{BLACK_CHROME, CONTRAST, Face, SEPARATE};
 use talia_native_client::themes::open_vsx::Extension;
+use talia_native_client::thread::RunStatus;
 
 use crate::app::App;
 use crate::app::appearance::Open;
@@ -19,6 +20,7 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("appearance-fonts", |app| fonts(app, false)),
     ("appearance-fonts-dark", |app| fonts(app, true)),
+    ("appearance-thread", thread),
     ("appearance-theme", |app| themed(app, false)),
     ("appearance-theme-dark", |app| themed(app, true)),
     ("appearance-import", |app| import(app, false)),
@@ -51,6 +53,22 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         black(app);
     }),
 ];
+
+/// A thread with a sent message and an answer that both hold code, which a change of the
+/// colours has to reach.
+fn thread(app: &mut App) {
+    let items = vec![
+        scenes::user("ask", "r1", "Run this:\n\n```sh\necho \"lamp\" 12\n```"),
+        scenes::answer(
+            "answer",
+            "r1",
+            "It prints **lamp**.\n\n```rs\nlet lamp = \"on\"; // 12\n```\n\n\
+             ```diff\n-off\n+on\n```",
+        ),
+    ];
+    let thread = scenes::thread_of(items, &[("r1", RunStatus::Completed)]);
+    scenes::show(app, false, thread);
+}
 
 /// Black chrome, without keeping it: all scenes of a test run share the device's file.
 fn black(app: &mut App) {
