@@ -252,6 +252,9 @@ fn apply_to(look: &Look, main: &Main, editor: &Editor, table: &Table, layer: &mu
                     .key("prices-unavailable")
                     .font(TINY)
                     .color(look.failed)
+                    .wrap()
+                    .grow(1.0)
+                    .min_w(0.0)
             }));
     }
     let every = all.iter().all(|one| editor.chosen(&one.id));

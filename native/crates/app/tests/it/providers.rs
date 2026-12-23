@@ -441,8 +441,13 @@ fn a_secret_that_is_refused_or_cannot_be_sent_is_spoken_of_when_its_card_is_left
     };
     connection(&mut runtime, Connection::Connected { failures: 0 });
     type_in(&mut runtime, &value, TYPED);
-    // With a connection the value goes as the app quits, and nothing is asked.
-    assert_eq!(quit(&mut runtime), QuitResponse::Quit);
+    // With a connection the value goes, the quit waits for the answer and nothing is asked.
+    assert_eq!(quit(&mut runtime), QuitResponse::Defer);
+    let (number, payload) = asked(&runtime);
+    assert!(payload.to_string().contains(TYPED));
+    let saved = as_it_is(&runtime);
+    answer(&mut runtime, number, Ok(saved));
+    assert!(runtime.state.leaving().is_none());
     let waiting = Connection::Waiting {
         failures: 2,
         reason: "gone".to_owned(),
@@ -1058,8 +1063,8 @@ fn every_change_of_a_usage_source_and_of_a_switch_arrives_at_a_real_server() {
 }
 
 /// Draws as a screen would until `done`. The server needs real time for its part.
-/// A change waits while a secret is on its way, and a quit does not leave it behind: the answer is
-/// heard before the app is gone, and what waited is sent.
+/// A quit waits while a secret is on its way, and what waits behind it: the answer is heard before
+/// the app is gone, and what waited is sent. What is not kept in time is named.
 #[test]
 fn a_quit_sends_the_secret_that_waited_for_the_one_before_it() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
@@ -1092,60 +1097,75 @@ fn a_quit_sends_the_secret_that_waited_for_the_one_before_it() {
         type_in(runtime, &format!("provider-var-value-{id}"), value);
     };
 
-    // The server says nothing while both are typed.
+    // The server says nothing while both are typed, nor for a while after.
     server.freeze();
     typed(&mut runtime, "PASS_FIRST", "zq-lantern-111");
     return_key(&mut runtime);
     typed(&mut runtime, "PASS_SECOND", "zq-lantern-222");
-    std::thread::scope(|all| {
-        all.spawn(|| {
-            std::thread::sleep(Duration::from_millis(300));
-            server.go_on();
-        });
-        runtime.update(talia_native::app::quit);
+    let asked = runtime.request_quit(rune::QuitReason::User);
+    assert_eq!(asked, QuitResponse::Defer);
+    settle(&mut runtime);
+    assert!(runtime.find("quit-files").is_none(), "asked at once");
+    until(&mut runtime, "the question", |runtime| {
+        runtime.find("quit-files").is_some()
     });
+    let said = format!("{:?}", runtime.elements());
+    assert!(said.contains("the typed secret of "), "{said}");
 
-    // No frame runs from here on: the app is gone.
+    server.go_on();
     let secrets = home.path().join("base/userdata/secrets");
-    for value in ["zq-lantern-111", "zq-lantern-222"] {
-        let start = Instant::now();
-        while holding(&secrets, value).is_empty() {
-            assert!(start.elapsed() < PATIENCE, "not kept: {value}");
-            std::thread::sleep(Duration::from_millis(5));
-        }
-    }
+    until(&mut runtime, "both kept and the app going", |runtime| {
+        let both = ["zq-lantern-111", "zq-lantern-222"];
+        let kept = both.iter().all(|one| !holding(&secrets, one).is_empty());
+        kept && runtime.state.leaving().is_none()
+    });
     drop(runtime);
     tokio.block_on(server.kill());
 }
 
-/// What waits for a secret's answer is named by the question a quit asks, and goes even when the
-/// settings are closed before that answer.
+/// What waits for a secret's answer goes with a quit, and with the settings closed before that
+/// answer; a quit names what a server does not take.
 #[test]
-fn a_secret_that_waits_for_one_before_it_is_asked_about_and_still_sent() {
-    let mut runtime = tall("providers-second");
-    send_a_key(&mut runtime);
-    let key = row_id(&runtime, "ANTHROPIC_API_KEY");
-    type_in(
-        &mut runtime,
-        &format!("provider-var-value-{key}"),
-        "zq-second",
-    );
-    return_key(&mut runtime);
-    let mut quit = None;
-    runtime.update(|app, tx| quit = Some(quit_requested(app, tx)));
-    settle(&mut runtime);
-    assert_eq!(quit, Some(QuitResponse::Defer));
-    let said = format!("{:?}", runtime.elements());
-    assert!(said.contains("the typed secret of "), "{said}");
+fn a_secret_that_waits_for_one_before_it_is_still_sent_or_named() {
+    let typed_second = || {
+        let mut runtime = tall("providers-second");
+        let first = send_a_key(&mut runtime);
+        let key = row_id(&runtime, "ANTHROPIC_API_KEY");
+        let value = format!("provider-var-value-{key}");
+        type_in(&mut runtime, &value, "zq-second");
+        (runtime, first)
+    };
+    let quit = |runtime: &mut Runtime<App>| {
+        let mut answer = None;
+        runtime.update(|app, tx| answer = Some(quit_requested(app, tx)));
+        settle(runtime);
+        answer.expect("an answer")
+    };
 
-    let mut runtime = tall("providers-second");
-    let first = send_a_key(&mut runtime);
-    let key = row_id(&runtime, "ANTHROPIC_API_KEY");
-    type_in(
-        &mut runtime,
-        &format!("provider-var-value-{key}"),
-        "zq-second",
-    );
+    // Typed and not left: the quit sends it once the one before it is answered.
+    for refused in [false, true] {
+        let (mut runtime, first) = typed_second();
+        assert_eq!(quit(&mut runtime), QuitResponse::Defer);
+        assert!(runtime.find("quit-files").is_none());
+        let saved = as_it_is(&runtime);
+        answer(&mut runtime, first, Ok(saved.clone()));
+        let (number, payload) = asked(&runtime);
+        assert_ne!(number, first);
+        assert!(payload.to_string().contains("zq-second"));
+        assert!(runtime.state.leaving().is_some());
+        if refused {
+            answer(&mut runtime, number, Err("No room."));
+            let said = format!("{:?}", runtime.elements());
+            assert!(said.contains("the typed secret of Work"), "{said}");
+            press(&mut runtime, "quit-stay");
+        } else {
+            answer(&mut runtime, number, Ok(saved));
+            assert!(runtime.find("quit-files").is_none());
+        }
+        assert!(runtime.state.leaving().is_none());
+    }
+
+    let (mut runtime, first) = typed_second();
     press(&mut runtime, "close-settings");
     assert_eq!(toasted(&runtime), None);
     answer(&mut runtime, first, Ok(json!({})));

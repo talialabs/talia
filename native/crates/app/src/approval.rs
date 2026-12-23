@@ -65,7 +65,7 @@ pub fn card(approval: &Approval, shown: &Shown) -> El {
         text(words).font(SMALL).color(look.waiting).wrap()
     });
     let error = shown.aside.card.error.as_ref().map(|error| {
-        row()
+        col()
             .role("alert")
             .child(text(error.as_str()).font(SMALL).color(look.failed).wrap())
     });

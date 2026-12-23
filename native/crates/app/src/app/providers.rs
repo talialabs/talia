@@ -625,6 +625,8 @@ pub struct State {
     unanswered: HashMap<String, u32>,
     /// Instances with an unanswered change that carries a typed secret: the next one waits.
     secret_out: HashSet<String>,
+    /// The names of those whose secret a server did not take, since a quit began.
+    not_kept: BTreeSet<String>,
     waiting: HashMap<String, Waiting>,
     /// Instances whose removal is unanswered: nothing is sent for them.
     removing: HashSet<String>,
@@ -1035,6 +1037,9 @@ impl Main {
                 main.entry_answered(&instance);
                 if secret {
                     main.providers.secret_out.remove(&instance);
+                    if answer.is_err() {
+                        main.secret_not_kept(&instance);
+                    }
                 }
                 main.provider_changed(answer, said, &secrets);
                 if secret {
@@ -1061,6 +1066,9 @@ impl Main {
             Said::Page if self.settings_page().is_none() => Said::Notice(UPDATE_FAILED),
             said => said,
         };
+        if (lost || gone) && !providers::typed_secrets(&waiting.mine).is_empty() {
+            self.secret_not_kept(instance);
+        }
         if lost {
             let why = "The connection broke, so your last change was not sent.";
             self.say_unsent(said, why);
@@ -1391,20 +1399,39 @@ impl Main {
         self.notify(blocked.text("The typed value was not saved."));
     }
 
-    /// Whether a secret was sent and is not answered, so that a quit has something to wait for.
-    pub(super) fn secret_on_its_way(&self) -> bool {
+    /// A quit begins: what stands typed in the card's secret fields goes, and from now on what
+    /// a server does not take is remembered.
+    pub(super) fn send_typed_secrets(&mut self) {
+        self.providers.not_kept.clear();
+        self.commit_typed_secrets();
+    }
+
+    /// Whether a secret was sent and is not answered.
+    pub(super) fn secrets_on_their_way(&self) -> bool {
+        !self.providers.secret_out.is_empty() || !self.providers.waiting.is_empty()
+    }
+
+    /// The providers whose typed secret a quit would lose now: not answered, held back by one that
+    /// is not, or not taken since the quit began.
+    pub(super) fn unkept_secrets(&self) -> BTreeSet<String> {
         let state = &self.providers;
-        matches!(self.server, Server::Live(_))
-            && (!state.secret_out.is_empty() || !state.waiting.is_empty())
+        let waiting = state.waiting.keys();
+        let open = state.secret_out.iter().chain(waiting);
+        let named = |id: &String| providers::instance_name(&self.provider_entry(id, id));
+        open.map(named)
+            .chain(state.not_kept.iter().cloned())
+            .collect()
+    }
+
+    fn secret_not_kept(&mut self, instance: &str) {
+        let entry = self.provider_entry(instance, instance);
+        let name = providers::instance_name(&entry);
+        self.providers.not_kept.insert(name);
     }
 
     /// The provider of whose card a typed secret would be lost to a quit: there is no connection
     /// to send it over, or a variable's name holds its row back.
     pub(super) fn unsendable_secret(&self) -> Option<String> {
-        // What waits for a secret's answer is not sent yet either.
-        if let Some(one) = self.providers.waiting.values().next() {
-            return Some(providers::instance_name(&one.mine));
-        }
         let editor = self.providers.editor.as_ref()?;
         let connected = matches!(self.view.connection, Connection::Connected { .. });
         let held = (editor.rows.iter()).any(|row| row.sensitive && !row.value.text.is_empty())
@@ -1764,6 +1791,9 @@ impl Main {
                 let lost = broke(&answer);
                 if secret {
                     main.providers.secret_out.remove(&id);
+                    if answer.is_err() {
+                        main.secret_not_kept(&id);
+                    }
                 }
                 let said = Said::Notice("Could not add provider instance");
                 let done = main.provider_changed(answer, said, &secrets);
