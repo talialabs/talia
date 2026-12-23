@@ -273,7 +273,7 @@ fn walk(
 }
 
 /// Controls that are right to do nothing here, each with why.
-const EXPECTED: [(&str, &str); 4] = [
+const EXPECTED: [(&str, &str); 5] = [
     (
         "button \"Connect\"",
         "the screen already says what is wrong with its link, and says it again",
