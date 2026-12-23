@@ -5,6 +5,7 @@
 use serde_json::{Value, json};
 
 use super::Platform;
+use super::duo::Hinge;
 
 const TOUCH: char = '\u{3}';
 const BUTTON: char = '\u{4}';
@@ -19,6 +20,12 @@ const ALT_GRAPH: u8 = 0xe6;
 /// The hub takes at most 300 bytes of text in one message, and 64 in a row.
 const TEXT_BYTES: usize = 300;
 const TEXT_MESSAGES: usize = 64;
+
+/// Turns a simulator to stand this way.
+#[must_use]
+pub fn orientation(to: Orientation) -> String {
+    tagged(ORIENTATION, &json!({"orientation": to.wire()}))
+}
 
 /// Which of the hub's two programs listens. iOS has serve-sim and Android serve-emu; a Simlock
 /// pool speaks serve-sim for both.
@@ -110,6 +117,8 @@ pub struct Screen {
     pub orientation: Orientation,
     /// The simulator takes no input.
     pub deaf: bool,
+    /// The screen folds.
+    pub hinge: Option<Hinge>,
 }
 
 impl Screen {
@@ -128,6 +137,7 @@ impl Screen {
             height: side("height")?,
             orientation,
             deaf: value["inputUnavailable"] == true,
+            hinge: Hinge::read(value),
         })
     }
 }

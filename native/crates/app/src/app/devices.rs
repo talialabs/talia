@@ -55,6 +55,7 @@ impl DeviceTab {
 pub struct Shown {
     /// The room for its screen, as it was last laid out.
     pub room: (f32, f32),
+    pub folding: super::devices_fold::Folding,
     /// Its screen has the keyboard.
     pub typing: bool,
     /// What an input method has composed so far for an emulator.
@@ -84,7 +85,7 @@ pub struct Live {
     pub error: Option<String>,
     /// Why there is one picture a second instead of the video.
     pub slow: Option<String>,
-    screen: Option<Config>,
+    pub(super) screen: Option<Config>,
     /// A finger is on the screen, and where it was last.
     finger: Option<(f64, f64)>,
     last_home: Option<Millis>,
@@ -220,6 +221,7 @@ impl Main {
             let own = shown.find(|(pane, _)| *pane == main.pane());
             main.watch_device(own.and_then(|(_, tab)| tab.clone()));
             main.sync_device_tools();
+            main.sync_device_fold();
         });
     }
 
@@ -364,6 +366,7 @@ impl Main {
             Seen::Size(width, height) => {
                 live.size = Some((*width, *height));
                 live.error = None;
+                self.sync_device_fold();
             }
             Seen::Over { code, .. } if *code == REFUSED => {
                 live.input = false;
@@ -377,7 +380,11 @@ impl Main {
                         live.finger = None;
                     }
                 }
-                Some("screen") => live.screen = Config::read(value),
+                Some("screen") => {
+                    live.screen = Config::read(value);
+                    self.device_duo_screen();
+                }
+                Some("duo") => self.device_duo_answer(value),
                 Some("video") => {
                     if let Some(slow) = value.get("slow") {
                         live.slow = slow.as_str().map(str::to_owned);
@@ -610,7 +617,7 @@ impl Main {
         });
     }
 
-    fn send_device(&mut self, messages: impl IntoIterator<Item = String>) {
+    pub(super) fn send_device(&mut self, messages: impl IntoIterator<Item = String>) {
         let Some(live) = self.device.live.as_ref().filter(|live| live.input) else {
             return;
         };

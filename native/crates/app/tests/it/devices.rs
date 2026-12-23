@@ -10,6 +10,7 @@ use talia_native::app::{App, Main, Server};
 use talia_native::devices_scenes::{beside, says, seen, state};
 use talia_native::{SIZE, host_with};
 use talia_native_client::browser::stream::Seen;
+use talia_native_client::devices::hub::Follow;
 use talia_native_client::{Action, Event, Store};
 use talia_native_testing::{Home, Server as Talia};
 
@@ -321,6 +322,125 @@ fn what_an_input_method_composes_is_typed_on_an_emulator() {
     );
 }
 
+/// The number of the last read or change of the hinge, and its path and body.
+fn hinge_asked(runtime: &Runtime<App>) -> Option<(u64, Follow)> {
+    actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::DeviceHub { number, follow } => Some((*number, follow.clone())),
+            _ => None,
+        })
+}
+
+fn hub_says(runtime: &mut Runtime<App>, number: u64, value: Value) {
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").heard(Event::Seen {
+            number,
+            seen: Seen::Said(value),
+        });
+    });
+    settle(runtime);
+}
+
+#[test]
+fn an_android_foldable_is_folded_and_unfolded() {
+    let mut runtime = scene("device");
+    let (number, follow) = hinge_asked(&runtime).expect("the hinge is read");
+    assert!(matches!(&follow, Follow::Read(path) if path.contains("/api/fold?device=")));
+    assert!(
+        runtime.find("device:fold").is_none(),
+        "nothing until it says"
+    );
+    let fold = |posture: &str| {
+        json!({"ok": true,
+            "fold": {"supported": true, "posture": posture, "hingeAngle": 180}})
+    };
+    hub_says(&mut runtime, number, fold("opened"));
+    runtime.click("device:fold");
+    settle(&mut runtime);
+    let (number, follow) = hinge_asked(&runtime).expect("a change");
+    assert!(matches!(&follow, Follow::Post(_, body) if body == r#"{"posture":"closed"}"#));
+    // Nothing more while it is under way.
+    runtime.click("device:unfold");
+    settle(&mut runtime);
+    assert_eq!(hinge_asked(&runtime).expect("the same").0, number);
+
+    hub_says(
+        &mut runtime,
+        number,
+        json!({"error": "The hinge is stuck."}),
+    );
+    assert!(named(&runtime, "The hinge is stuck."));
+    let (number, follow) = hinge_asked(&runtime).expect("it is looked at");
+    assert!(matches!(follow, Follow::Read(_)));
+    hub_says(&mut runtime, number, fold("closed"));
+    runtime.click("device:unfold");
+    settle(&mut runtime);
+    let (_, follow) = hinge_asked(&runtime).expect("a change");
+    assert!(matches!(&follow, Follow::Post(_, body) if body == r#"{"posture":"opened"}"#));
+}
+
+#[test]
+fn a_duo_is_folded_and_stood_one_command_at_a_time() {
+    let mut runtime = scene("device");
+    assert!(runtime.find("device:duo-closed").is_none());
+    let screen = |orientation: &str, pose: Value| {
+        json!({"type": "screen", "width": 900, "height": 1200, "orientation": orientation,
+            "screenId": 3, "supportsHingeAngle": true, "hingeAngle": 180, "hingePose": pose})
+    };
+    screen_says(
+        &mut runtime,
+        Seen::Said(screen("landscape_left", Value::Null)),
+    );
+    let before = told(&runtime).len();
+    runtime.click("device:duo-closed");
+    settle(&mut runtime);
+    runtime.click("device:duo-half");
+    settle(&mut runtime);
+    let sent = told(&runtime)[before..].to_vec();
+    assert_eq!(sent.len(), 1, "one waits: {sent:?}");
+    let first: Value = serde_json::from_str(&sent[0][1..]).expect("JSON");
+    assert_eq!(first["command"], json!({"control": "angle", "value": 0}));
+    screen_says(
+        &mut runtime,
+        Seen::Said(json!({"type": "duo", "requestId": first["requestId"], "ok": true})),
+    );
+    let next = told(&runtime).pop().expect("the waiting one");
+    assert!(next.contains(r#""value":90"#), "{next}");
+
+    // On a stand, a fold first holds it as it was before: upright, on the inner screen.
+    let reply: Value = serde_json::from_str(&next[1..]).expect("JSON");
+    screen_says(
+        &mut runtime,
+        Seen::Said(json!({"type": "duo", "requestId": reply["requestId"], "ok": true})),
+    );
+    runtime.click("device:duo-tent");
+    settle(&mut runtime);
+    let tent = told(&runtime).pop().expect("sent");
+    assert!(tent.contains(r#""value":"tent""#), "{tent}");
+    let tent: Value = serde_json::from_str(&tent[1..]).expect("JSON");
+    screen_says(
+        &mut runtime,
+        Seen::Said(json!({"type": "duo", "requestId": tent["requestId"], "ok": true})),
+    );
+    screen_says(&mut runtime, Seen::Said(screen("portrait", json!("tent"))));
+    let before = told(&runtime).len();
+    runtime.click("device:duo-open");
+    settle(&mut runtime);
+    assert_eq!(
+        told(&runtime)[before..],
+        ["\u{7}{\"orientation\":\"landscape_left\"}"]
+    );
+    // The screen that follows a turn answers it.
+    screen_says(
+        &mut runtime,
+        Seen::Said(screen("landscape_left", json!("tent"))),
+    );
+    let open = told(&runtime).pop().expect("then the fold");
+    assert!(open.contains(r#""value":180"#), "{open}");
+}
+
 #[test]
 fn a_screenshot_is_asked_for_and_its_place_is_said() {
     let mut runtime = scene("device");
@@ -498,6 +618,16 @@ fn an_emulator_is_listed_seen_and_pressed_through_the_server() {
     let drawn = draws(&mut runtime, |passed| passed > Duration::from_secs(2));
     assert!(drawn > 0, "the video stands still");
     assert_eq!(shots() - before, 0);
+
+    // The hinge is read and set through the server's proxy.
+    until(&mut runtime, "the hinge", |runtime| {
+        runtime.find("device:fold").is_some()
+    });
+    runtime.click("device:fold");
+    until(&mut runtime, "the fold", |_| {
+        home.hub_log()
+            .contains("POST /vendor/serve-emu/api/fold?device=emulator-5554")
+    });
     drop(runtime);
     tokio.block_on(server.kill());
 }

@@ -1248,17 +1248,22 @@ fn rail(
         ));
     }
     buttons.push(more(look, main, kind, layer));
-    col().w(RAIL).h_full().center().child(
-        col()
-            .role("toolbar")
-            .label("Device controls")
-            .gap(4.0)
-            .padding(6.0)
-            .radius(24.0)
-            .fill(look.card)
-            .border(1.0, look.edge)
-            .children(buttons),
-    )
+    col()
+        .w(RAIL)
+        .h_full()
+        .center()
+        .child(
+            col()
+                .role("toolbar")
+                .label("Device controls")
+                .gap(4.0)
+                .padding(6.0)
+                .radius(24.0)
+                .fill(look.card)
+                .border(1.0, look.edge)
+                .children(buttons),
+        )
+        .children(crate::devices_fold_view::rail(look, main))
 }
 
 pub(crate) fn trigger(

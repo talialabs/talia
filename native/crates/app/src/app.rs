@@ -30,6 +30,7 @@ pub mod conversation;
 pub mod details_card;
 mod device;
 pub mod devices;
+pub mod devices_fold;
 pub mod devices_tools;
 pub mod dictation;
 pub(crate) mod drag;
@@ -178,6 +179,8 @@ const MARKS: WakeKey = WakeKey::new(90);
 const REWIND: WakeKey = WakeKey::new(91);
 /// The load of the server's machine is asked again.
 const LOAD: WakeKey = WakeKey::new(94);
+/// A command of the iPhone Duo's hinge that is not answered.
+const HINGE: WakeKey = WakeKey::new(180);
 /// How long a chosen answer is shown before the next question, as in the web app.
 const ADVANCE_AFTER: Millis = 200;
 
@@ -1126,6 +1129,15 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         && let Some(due) = main.preview_tick(now)
     {
         tx.wake_at_unix_key(pullwork::WAKE, due);
+    }
+    if let Some(main) = app.main_mut() {
+        let mut due: Option<Millis> = None;
+        main.each_pane(|main| {
+            due = due.into_iter().chain(main.duo_tick(now)).min();
+        });
+        if let Some(due) = due {
+            tx.wake_at_unix_key(HINGE, due);
+        }
     }
     if let Some(due) = visit {
         tx.wake_at_unix_key(VISIT, due);
