@@ -15,7 +15,8 @@
      {
       "path": "z.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      }
     ],
     "insertions": 0,
