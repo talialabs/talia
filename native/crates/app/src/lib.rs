@@ -23,7 +23,7 @@ pub mod app;
 mod appearance_scenes;
 mod appearance_view;
 pub mod approval;
-mod archive_scenes;
+pub mod archive_scenes;
 mod archive_view;
 pub mod ask;
 pub mod attachments;
@@ -201,6 +201,7 @@ fn host_in(
         app
     })
     .on_key_capture(keyboard_view::capture)
+    .on_quit(app::quit)
     .titlebar(Titlebar::new(44.0));
     // Only a Mac has a menu bar of its own here.
     let host = if cfg!(target_os = "macos") {

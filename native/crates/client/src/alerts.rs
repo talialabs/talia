@@ -126,6 +126,16 @@ impl Facts {
         }
     }
 
+    /// When the latest run ended, or a thread that says nothing of it was last written.
+    pub(crate) fn completed_at(&self) -> Option<Millis> {
+        self.completed_at
+    }
+
+    /// Work in the background that holds the run's end.
+    pub(crate) fn held(&self) -> bool {
+        self.held
+    }
+
     /// The newest run and how it stands, as the server writes it.
     #[must_use]
     pub fn run(&self) -> (Option<&str>, Option<&str>) {
@@ -146,6 +156,27 @@ impl Facts {
     /// too, which the lists see to.
     pub(crate) fn raised_hand(&self) -> bool {
         raised_hand(self, None)
+    }
+
+    /// Since when a thread that was snoozed counts as back, where it raised its hand
+    /// (`threadWokeAt`): at a new failure or question, else when it was last written.
+    pub(crate) fn raised_at(&self) -> Option<Millis> {
+        let failed = (self.runtime() == Some("failed")).then(|| {
+            if self.latest_run.is_some() && self.status == "failed" {
+                self.completed_at
+            } else {
+                self.updated_at
+            }
+        });
+        let failed =
+            (failed.flatten()).filter(|at| self.snoozed_at.is_none_or(|snoozed| *at > snoozed));
+        let asked = self
+            .asked_at
+            .filter(|at| self.snoozed_at.is_some_and(|snoozed| *at > snoozed));
+        failed.max(asked).or_else(|| match self.runtime() {
+            Some(_) => self.updated_at,
+            None => self.snoozed_at,
+        })
     }
 
     /// Shown in thread lists, not inside a parent's view (`isListedThreadLineage`).
@@ -173,7 +204,7 @@ impl Facts {
     }
 
     /// `shellRuntime`'s status: work in the background parks the run at idle.
-    fn runtime(&self) -> Option<&str> {
+    pub(crate) fn runtime(&self) -> Option<&str> {
         let parked = self.held && self.status != "failed";
         let activity = self.activity_status.as_ref().and_then(Option::as_deref);
         if parked {
@@ -187,7 +218,7 @@ impl Facts {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Asks {
+pub(crate) enum Asks {
     Input,
     /// A question only the user may answer.
     UserOnly,
@@ -357,7 +388,9 @@ struct Observation {
     background_wake: bool,
 }
 
-fn observe(facts: &Facts, below: Option<Asks>) -> Observation {
+/// The web app's `resolveThreadListStatus`, apart from how the connection is (`glance.rs` adds
+/// that).
+pub(crate) fn list_status(facts: &Facts, below: Option<Asks>) -> Status {
     let own = facts.asks();
     let approval = own == Some(Asks::Approval);
     let question = own == Some(Asks::Input) || facts.user_action;
@@ -365,7 +398,7 @@ fn observe(facts: &Facts, below: Option<Asks>) -> Observation {
         Some("usage_limit") => Status::Limited,
         _ => Status::Failed,
     };
-    let status = if approval || below == Some(Asks::Approval) {
+    if approval || below == Some(Asks::Approval) {
         Status::Approval
     } else if question || below.is_some() {
         let card = own == Some(Asks::Input) || below == Some(Asks::Input);
@@ -385,7 +418,14 @@ fn observe(facts: &Facts, below: Option<Asks>) -> Observation {
             Some("failed") => failure(),
             _ => Status::Ready,
         }
-    };
+    }
+}
+
+fn observe(facts: &Facts, below: Option<Asks>) -> Observation {
+    let own = facts.asks();
+    let approval = own == Some(Asks::Approval);
+    let question = own == Some(Asks::Input) || facts.user_action;
+    let status = list_status(facts, below);
     let run_status = facts.run_status();
     let status = if status == Status::Ready && run_status == Some("failed") {
         Status::Failed

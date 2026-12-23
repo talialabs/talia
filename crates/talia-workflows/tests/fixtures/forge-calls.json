@@ -1,0 +1,693 @@
+[
+ {
+  "name": "issues.list",
+  "args": {
+   "query": {
+    "project": "p",
+    "labels": [
+     "bug"
+    ]
+   }
+  },
+  "calls": [
+   [
+    "list",
+    {
+     "projectId": "p",
+     "state": "open",
+     "labels": [
+      "bug"
+     ]
+    }
+   ]
+  ]
+ },
+ {
+  "name": "issues.list",
+  "args": {
+   "query": {
+    "project": "p",
+    "state": "all",
+    "query": "x",
+    "assignee": "me",
+    "sort": "created",
+    "limit": 5
+   }
+  },
+  "calls": [
+   [
+    "list",
+    {
+     "projectId": "p",
+     "state": "all",
+     "query": "x",
+     "assignee": "me",
+     "sort": "created",
+     "limit": 5
+    }
+   ]
+  ]
+ },
+ {
+  "name": "issues.read",
+  "args": {
+   "address": {
+    "projectId": "p",
+    "tracker": "github",
+    "host": "github.com",
+    "scope": "acme/app",
+    "key": "1",
+    "title": "Broken",
+    "url": "https://github.com/acme/app/issues/1"
+   }
+  },
+  "calls": [
+   [
+    "detail",
+    {
+     "projectId": "p",
+     "tracker": "github",
+     "host": "github.com",
+     "scope": "acme/app",
+     "key": "1"
+    }
+   ]
+  ],
+  "touched": {
+   "kind": "issue",
+   "key": "[\"github\",\"github.com\",\"acme/app\",\"1\"]",
+   "address": {
+    "projectId": "p",
+    "tracker": "github",
+    "host": "github.com",
+    "scope": "acme/app",
+    "key": "1"
+   },
+   "title": "Broken",
+   "url": "https://github.com/acme/app/issues/1",
+   "state": "open"
+  }
+ },
+ {
+  "name": "issues.read",
+  "args": {
+   "address": {
+    "project": "p",
+    "url": "https://github.com/acme/app/issues/1"
+   }
+  },
+  "calls": [
+   [
+    "resolveUrl",
+    {
+     "url": "https://github.com/acme/app/issues/1",
+     "preferredProjectId": "p"
+    }
+   ],
+   [
+    "detail",
+    {
+     "projectId": "p",
+     "tracker": "github",
+     "host": "github.com",
+     "scope": "acme/app",
+     "key": "1"
+    }
+   ]
+  ],
+  "touched": {
+   "kind": "issue",
+   "key": "[\"github\",\"github.com\",\"acme/app\",\"1\"]",
+   "address": {
+    "projectId": "p",
+    "tracker": "github",
+    "host": "github.com",
+    "scope": "acme/app",
+    "key": "1"
+   },
+   "title": "Broken",
+   "url": "https://github.com/acme/app/issues/1",
+   "state": "open"
+  }
+ },
+ {
+  "name": "issues.read",
+  "args": {
+   "address": {
+    "projectId": "p",
+    "tracker": "github",
+    "host": "github.com",
+    "scope": "acme/app",
+    "key": "404",
+    "title": "Broken",
+    "url": "https://github.com/acme/app/issues/1"
+   }
+  },
+  "calls": [
+   [
+    "detail",
+    {
+     "projectId": "p",
+     "tracker": "github",
+     "host": "github.com",
+     "scope": "acme/app",
+     "key": "404"
+    }
+   ]
+  ],
+  "problem": "Could not read the issue: Issue operation detail failed: refused"
+ },
+ {
+  "name": "issues.read",
+  "args": {
+   "address": {
+    "projectId": "p",
+    "tracker": "github",
+    "host": "github.com",
+    "scope": "acme/app",
+    "key": "401",
+    "title": "Broken",
+    "url": "https://github.com/acme/app/issues/1"
+   }
+  },
+  "calls": [
+   [
+    "detail",
+    {
+     "projectId": "p",
+     "tracker": "github",
+     "host": "github.com",
+     "scope": "acme/app",
+     "key": "401"
+    }
+   ]
+  ],
+  "problem": "Could not read the issue: This tracker has no working credentials."
+ },
+ {
+  "name": "issues.list",
+  "args": {
+   "query": {
+    "project": "p",
+    "labels": [
+     "none"
+    ]
+   }
+  },
+  "calls": [
+   [
+    "list",
+    {
+     "projectId": "p",
+     "state": "open",
+     "labels": [
+      "none"
+     ]
+    }
+   ]
+  ],
+  "problem": "Could not list issues: app could not be read."
+ },
+ {
+  "name": "pullRequests.list",
+  "args": {
+   "query": {
+    "project": "p",
+    "query": "none"
+   }
+  },
+  "calls": [
+   [
+    "list",
+    {
+     "projectId": "p",
+     "state": "open",
+     "query": "none"
+    }
+   ]
+  ],
+  "problem": "Could not list pull requests: app could not be read."
+ },
+ {
+  "name": "issues.comment",
+  "args": {
+   "address": {
+    "project": "p",
+    "url": "https://github.com/acme/app/issues/1"
+   },
+   "body": "hi"
+  },
+  "calls": [
+   [
+    "resolveUrl",
+    {
+     "url": "https://github.com/acme/app/issues/1",
+     "preferredProjectId": "p"
+    }
+   ],
+   [
+    "comment",
+    {
+     "projectId": "p",
+     "tracker": "github",
+     "host": "github.com",
+     "scope": "acme/app",
+     "key": "1",
+     "body": "hi"
+    }
+   ]
+  ],
+  "touched": {
+   "kind": "issue",
+   "key": "[\"github\",\"github.com\",\"acme/app\",\"1\"]",
+   "address": {
+    "projectId": "p",
+    "tracker": "github",
+    "host": "github.com",
+    "scope": "acme/app",
+    "key": "1"
+   },
+   "title": "",
+   "url": "https://github.com/acme/app/issues/1"
+  }
+ },
+ {
+  "name": "issues.setState",
+  "args": {
+   "address": {
+    "projectId": "p",
+    "tracker": "github",
+    "host": "github.com",
+    "scope": "acme/app",
+    "key": "1",
+    "title": "Broken",
+    "url": "https://github.com/acme/app/issues/1"
+   },
+   "state": "closed"
+  },
+  "calls": [
+   [
+    "setState",
+    {
+     "projectId": "p",
+     "tracker": "github",
+     "host": "github.com",
+     "scope": "acme/app",
+     "key": "1",
+     "state": "closed"
+    }
+   ]
+  ],
+  "touched": {
+   "kind": "issue",
+   "key": "[\"github\",\"github.com\",\"acme/app\",\"1\"]",
+   "address": {
+    "projectId": "p",
+    "tracker": "github",
+    "host": "github.com",
+    "scope": "acme/app",
+    "key": "1"
+   },
+   "title": "Broken",
+   "url": "https://github.com/acme/app/issues/1"
+  }
+ },
+ {
+  "name": "issues.setState",
+  "args": {
+   "address": {
+    "projectId": "p",
+    "tracker": "github",
+    "host": "github.com",
+    "scope": "acme/app",
+    "key": "1",
+    "title": "Broken",
+    "url": "https://github.com/acme/app/issues/1"
+   },
+   "state": "refused"
+  },
+  "calls": [
+   [
+    "setState",
+    {
+     "projectId": "p",
+     "tracker": "github",
+     "host": "github.com",
+     "scope": "acme/app",
+     "key": "1",
+     "state": "refused"
+    }
+   ]
+  ],
+  "problem": "Could not change the issue's state: Issue operation setState failed: refused"
+ },
+ {
+  "name": "issues.create",
+  "args": {
+   "input": {
+    "project": "p",
+    "title": "Next"
+   }
+  },
+  "calls": [
+   [
+    "projectScope",
+    {
+     "projectId": "p"
+    }
+   ],
+   [
+    "create",
+    {
+     "projectId": "p",
+     "tracker": "github",
+     "host": "github.com",
+     "scope": "acme/app",
+     "title": "Next",
+     "body": "",
+     "labels": [],
+     "assignees": []
+    }
+   ]
+  ],
+  "touched": {
+   "kind": "issue",
+   "key": "[\"github\",\"github.com\",\"acme/app\",\"2\"]",
+   "address": {
+    "projectId": "p",
+    "tracker": "github",
+    "host": "github.com",
+    "scope": "acme/app",
+    "key": "2"
+   },
+   "title": "Next",
+   "url": "https://github.com/acme/app/issues/2",
+   "state": "open"
+  }
+ },
+ {
+  "name": "issues.create",
+  "args": {
+   "input": {
+    "project": "p",
+    "title": "N",
+    "body": "b",
+    "labels": [
+     "l"
+    ],
+    "assignees": [
+     "a"
+    ]
+   }
+  },
+  "calls": [
+   [
+    "projectScope",
+    {
+     "projectId": "p"
+    }
+   ],
+   [
+    "create",
+    {
+     "projectId": "p",
+     "tracker": "github",
+     "host": "github.com",
+     "scope": "acme/app",
+     "title": "N",
+     "body": "b",
+     "labels": [
+      "l"
+     ],
+     "assignees": [
+      "a"
+     ]
+    }
+   ]
+  ],
+  "touched": {
+   "kind": "issue",
+   "key": "[\"github\",\"github.com\",\"acme/app\",\"2\"]",
+   "address": {
+    "projectId": "p",
+    "tracker": "github",
+    "host": "github.com",
+    "scope": "acme/app",
+    "key": "2"
+   },
+   "title": "N",
+   "url": "https://github.com/acme/app/issues/2",
+   "state": "open"
+  }
+ },
+ {
+  "name": "pullRequests.list",
+  "args": {
+   "query": {
+    "project": "p"
+   }
+  },
+  "calls": [
+   [
+    "list",
+    {
+     "projectId": "p",
+     "state": "open"
+    }
+   ]
+  ]
+ },
+ {
+  "name": "pullRequests.list",
+  "args": {
+   "query": {
+    "project": "p",
+    "state": "merged",
+    "query": "y",
+    "limit": 3
+   }
+  },
+  "calls": [
+   [
+    "list",
+    {
+     "projectId": "p",
+     "state": "merged",
+     "query": "y",
+     "limit": 3
+    }
+   ]
+  ]
+ },
+ {
+  "name": "pullRequests.read",
+  "args": {
+   "address": {
+    "projectId": "p",
+    "host": "github.com",
+    "repository": "acme/app",
+    "number": 7
+   }
+  },
+  "calls": [
+   [
+    "detail",
+    {
+     "projectId": "p",
+     "host": "github.com",
+     "repository": "acme/app",
+     "number": 7,
+     "allowStale": false
+    }
+   ]
+  ],
+  "touched": {
+   "kind": "pullRequest",
+   "key": "[\"github.com\",\"acme/app\",7]",
+   "address": {
+    "projectId": "p",
+    "host": "github.com",
+    "repository": "acme/app",
+    "number": 7
+   },
+   "title": "",
+   "url": "https://github.com/acme/app/pull/7",
+   "state": "open"
+  }
+ },
+ {
+  "name": "pullRequests.read",
+  "args": {
+   "address": {
+    "project": "p",
+    "url": "https://GitHub.com/Acme/App/pull/7/files"
+   }
+  },
+  "calls": [
+   [
+    "detail",
+    {
+     "projectId": "p",
+     "host": "github.com",
+     "repository": "acme/app",
+     "number": 7,
+     "allowStale": false
+    }
+   ]
+  ],
+  "touched": {
+   "kind": "pullRequest",
+   "key": "[\"github.com\",\"acme/app\",7]",
+   "address": {
+    "projectId": "p",
+    "host": "github.com",
+    "repository": "acme/app",
+    "number": 7
+   },
+   "title": "",
+   "url": "https://github.com/acme/app/pull/7",
+   "state": "open"
+  }
+ },
+ {
+  "name": "pullRequests.read",
+  "args": {
+   "address": {
+    "project": "p",
+    "url": "https://example.test/nothing"
+   }
+  },
+  "calls": [],
+  "problem": "https://example.test/nothing is not a pull request address."
+ },
+ {
+  "name": "pullRequests.comment",
+  "args": {
+   "address": {
+    "project": "p",
+    "url": "https://GitHub.com/Acme/App/pull/7/files"
+   },
+   "body": "c"
+  },
+  "calls": [
+   [
+    "comment",
+    {
+     "projectId": "p",
+     "host": "github.com",
+     "repository": "acme/app",
+     "number": 7,
+     "body": "c"
+    }
+   ]
+  ],
+  "touched": {
+   "kind": "pullRequest",
+   "key": "[\"github.com\",\"acme/app\",7]",
+   "address": {
+    "projectId": "p",
+    "host": "github.com",
+    "repository": "acme/app",
+    "number": 7
+   },
+   "title": "",
+   "url": "https://GitHub.com/Acme/App/pull/7/files"
+  }
+ },
+ {
+  "name": "pullRequests.act",
+  "args": {
+   "address": {
+    "projectId": "p",
+    "host": "github.com",
+    "repository": "acme/app",
+    "number": 7
+   },
+   "action": "merge",
+   "mergeMethod": "squash"
+  },
+  "calls": [
+   [
+    "runAction",
+    {
+     "projectId": "p",
+     "host": "github.com",
+     "repository": "acme/app",
+     "number": 7,
+     "action": "merge",
+     "mergeMethod": "squash"
+    }
+   ]
+  ],
+  "touched": {
+   "kind": "pullRequest",
+   "key": "[\"github.com\",\"acme/app\",7]",
+   "address": {
+    "projectId": "p",
+    "host": "github.com",
+    "repository": "acme/app",
+    "number": 7
+   },
+   "title": ""
+  }
+ },
+ {
+  "name": "pullRequests.act",
+  "args": {
+   "address": {
+    "project": "p",
+    "url": "https://GitHub.com/Acme/App/pull/7/files"
+   },
+   "action": "ready"
+  },
+  "calls": [
+   [
+    "runAction",
+    {
+     "projectId": "p",
+     "host": "github.com",
+     "repository": "acme/app",
+     "number": 7,
+     "action": "ready"
+    }
+   ]
+  ],
+  "touched": {
+   "kind": "pullRequest",
+   "key": "[\"github.com\",\"acme/app\",7]",
+   "address": {
+    "projectId": "p",
+    "host": "github.com",
+    "repository": "acme/app",
+    "number": 7
+   },
+   "title": "",
+   "url": "https://GitHub.com/Acme/App/pull/7/files"
+  }
+ },
+ {
+  "name": "pullRequests.act",
+  "args": {
+   "address": {
+    "projectId": "p",
+    "host": "github.com",
+    "repository": "acme/app",
+    "number": 13
+   },
+   "action": "close"
+  },
+  "calls": [
+   [
+    "runAction",
+    {
+     "projectId": "p",
+     "host": "github.com",
+     "repository": "acme/app",
+     "number": 13,
+     "action": "close"
+    }
+   ]
+  ],
+  "problem": "Could not close the pull request: Pull request operation runAction failed: refused"
+ }
+]
