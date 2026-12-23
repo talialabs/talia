@@ -1029,7 +1029,8 @@ impl Shared {
         let Some(session) = session else {
             return;
         };
-        let Some(model) = self.adapter.flavor.executed_model(&session).await else {
+        let read = self.adapter.flavor.executed_model(&session);
+        let Some(model) = self.within(read).await else {
             return;
         };
         let mut state = self.lock();

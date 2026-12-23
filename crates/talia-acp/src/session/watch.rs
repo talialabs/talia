@@ -11,7 +11,7 @@ use talia_provider::failure::{FailureInput, provider_failure};
 
 use super::turn::Ending;
 use super::{Shared, State};
-use crate::flavor::{OutcomeCheck, PromptFault, PromptOutcome, SharedFlavor};
+use crate::flavor::{BackgroundActivity, OutcomeCheck, PromptFault, PromptOutcome, SharedFlavor};
 
 /// The longest the watchdog sleeps at once, and how much later than that it may
 /// wake before the machine is taken to have slept: that is not the agent's
@@ -231,6 +231,21 @@ async fn looked_up(
 }
 
 impl Shared {
+    /// A read of the agent's record, unless it takes too long.
+    pub(super) async fn within<T>(&self, read: impl Future<Output = Option<T>>) -> Option<T> {
+        let clock = &*self.adapter.host.env.clock;
+        let read = talia_prims::clock::timeout(clock, CHECK, read).await;
+        read.flatten()
+    }
+
+    /// `readPromptBackgroundActivity`: a read that fails or hangs reports
+    /// none, so that a silent prompt is still given up.
+    async fn activity(&self, session: &str, since: i64) -> Option<BackgroundActivity> {
+        let flavor = &self.adapter.flavor;
+        self.within(flavor.background_activity(session, since))
+            .await
+    }
+
     /// What is taken down before a prompt of `native` is sent. `turn` for one
     /// into the turn.
     pub(super) async fn before_prompt(&self, native: &str, steered: bool) -> Sent {
@@ -241,9 +256,11 @@ impl Shared {
             let first = turn.and_then(|turn| turn.held.watched.first.clone());
             (first, state.launched)
         };
-        let check = flavor.watch_prompt(native, first.as_deref()).await;
+        // A send and a Stop wait behind this: a disk that hangs must not.
+        let watch = flavor.watch_prompt(native, first.as_deref());
+        let check = self.within(watch).await;
         let tokens = match flavor.inactivity_timeout() {
-            Some(_) => flavor.background_activity(native, since).await,
+            Some(_) => self.activity(native, since).await,
             None => None,
         };
         Sent {
@@ -362,7 +379,7 @@ impl Shared {
             return;
         };
         // Read before the lock, so that nothing waits for it.
-        let activity = flavor.background_activity(&session, since).await;
+        let activity = self.activity(&session, since).await;
         let _transition = self.transitions.lock().await;
         let retired = self.update(|state, out, now| {
             let at = now.epoch_millis();
@@ -464,7 +481,7 @@ impl Shared {
         let Some((session, since)) = asked else {
             return;
         };
-        let beside = flavor.background_activity(&session, since).await;
+        let beside = self.activity(&session, since).await;
         let _transition = self.transitions.lock().await;
         self.reconcile(true).await;
         let asked = stands(&mut self.lock());
@@ -481,7 +498,7 @@ impl Shared {
         if pending.unwrap_or(true) {
             return;
         }
-        let model = flavor.executed_model(&session).await;
+        let model = self.within(flavor.executed_model(&session)).await;
         let runtime = self.update(|state, out, now| {
             stands(state)?;
             let turn = state.turn.as_mut()?;
