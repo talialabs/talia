@@ -115,9 +115,8 @@ fn remotes(listing: &str) -> BTreeMap<&str, Remote> {
 }
 
 /// The remote that a ref of `refs/remotes` is of: the one whose fetches write
-/// it (the closest pattern, a private one first), or else the one it is named
-/// after. One remote's name can be the beginning of another's, so the longest
-/// counts.
+/// it or the one it is named after, the closest pattern or the longest name
+/// first, and a private one before another.
 fn remote_of<'a>(remotes: &BTreeMap<&'a str, Remote>, full: &str) -> Option<&'a str> {
     let written = remotes.iter().flat_map(|(name, remote)| {
         let closest = remote
@@ -130,19 +129,14 @@ fn remote_of<'a>(remotes: &BTreeMap<&'a str, Remote>, full: &str) -> Option<&'a 
                 }
                 None => (into == full).then_some(full.len()),
             });
+        // One without a pattern keeps the refs below its name.
+        let named = full.strip_prefix("refs/remotes/");
+        let named = named.and_then(|below| below.strip_prefix(*name)?.strip_prefix('/'));
+        let named = named.map(|rest| full.len() - rest.len());
+        let closest = closest.chain(named);
         closest.map(|length| (length, remote.private().is_some(), *name))
     });
-    if let Some((_, _, name)) = written.max() {
-        return Some(name);
-    }
-    let mut rest = full.strip_prefix("refs/remotes/").unwrap_or(full);
-    while let Some((name, _)) = rest.rsplit_once('/') {
-        if let Some((known, _)) = remotes.get_key_value(name) {
-            return Some(known);
-        }
-        rest = name;
-    }
-    None
+    written.max().map(|(_, _, name)| name)
 }
 
 /// What the settings of branches say of where they go.
@@ -545,10 +539,12 @@ impl GitDriver {
         if paths.is_empty() || paths.contains("") {
             return Ok(!same.is_empty());
         }
-        let paths: String = paths.iter().map(|path| format!("{path}\n")).collect();
+        let paths: String = paths
+            .iter()
+            .map(|path| format!(":(top,literal){path}\n"))
+            .collect();
         let asked = format!("{public}--\n{paths}");
         let args = [
-            "--literal-pathspecs",
             "log",
             "--format=",
             "--raw",

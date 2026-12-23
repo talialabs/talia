@@ -1165,7 +1165,7 @@ const FROM_MAIN: &[&str] = &["switch", "-q", "--no-track", "-c", "mine", "origin
 
 /// The packages of `acme` are called `@acme/…`, and the remote `acme`.
 #[tokio::test]
-async fn t165b_a_commit_message_names_the_organization() {
+async fn a_commit_message_names_the_organization() {
     let bump = &[
         "commit",
         "-q",
@@ -1178,7 +1178,7 @@ async fn t165b_a_commit_message_names_the_organization() {
 
 /// The private repository has the public main too.
 #[tokio::test]
-async fn t165b_the_public_main_was_merged_from_the_private_remote() {
+async fn the_public_main_was_merged_from_the_private_remote() {
     let main = &["update-ref", "refs/remotes/acme/main", "origin/main"];
     let old = &["switch", "-q", "--no-track", "-c", "mine", "origin/main~1"];
     let merge = &["merge", "-q", "-m", "Merge main", "acme/main"];
@@ -1187,7 +1187,7 @@ async fn t165b_the_public_main_was_merged_from_the_private_remote() {
 
 /// A merge of the private branch that was taken back.
 #[tokio::test]
-async fn t165b_a_private_merge_was_undone() {
+async fn a_private_merge_was_undone() {
     let merge = &["merge", "-q", "-m", "m", "acme/feature/8"];
     let undo = &["reset", "-q", "--hard", "HEAD~1"];
     is_pushed(&[FROM_MAIN, COMMIT, merge, undo, COMMIT]).await;
@@ -1196,7 +1196,7 @@ async fn t165b_a_private_merge_was_undone() {
 /// The private pull request was merged as one commit into the public main,
 /// and that commit is brought to an older release.
 #[tokio::test]
-async fn t165b_a_merged_request_is_backported() {
+async fn a_merged_request_is_backported() {
     is_pushed(&[
         &["update-ref", "refs/remotes/origin/release", "origin/main"],
         &["switch", "-q", "--detach", "origin/main"],
@@ -1213,7 +1213,7 @@ async fn t165b_a_merged_request_is_backported() {
 
 /// Pull requests of the public repository, fetched to `refs/remotes/pr/`.
 #[tokio::test]
-async fn t165b_public_requests_below_a_name_of_no_remote() {
+async fn public_requests_below_a_name_of_no_remote() {
     is_pushed(&[
         FROM_MAIN,
         COMMIT,
@@ -1229,9 +1229,10 @@ async fn t165b_public_requests_below_a_name_of_no_remote() {
     .await;
 }
 
-/// The same short file on both sides.
+/// The same short file on both sides: whose it is cannot be told, so it is
+/// refused.
 #[tokio::test]
-async fn t165b_the_same_short_file_on_both_sides() {
+async fn the_same_short_file_on_both_sides() {
     let dir = tempfile::tempdir().unwrap();
     let (driver, repo) = with_a_private_file(dir.path()).await;
     let theirs = &["switch", "-q", "--detach", "acme/feature/8"];
@@ -1256,7 +1257,7 @@ async fn t165b_the_same_short_file_on_both_sides() {
     )
     .await;
     let pushed = push_of(&driver, &repo, "mine", false).await;
-    assert_eq!(pushed.as_deref(), Ok("origin"));
+    assert!(pushed.is_err(), "goes to {pushed:?}");
 }
 
 const PRUNED: &[&str] = &["update-ref", "-d", "refs/remotes/acme/feature/8"];
@@ -1264,7 +1265,7 @@ const PRUNED: &[&str] = &["update-ref", "-d", "refs/remotes/acme/feature/8"];
 /// Squashed as many do, and the private ref is pruned later. The branch's log
 /// still says where it began.
 #[tokio::test]
-async fn t165b_squashed_by_a_soft_reset_then_pruned() {
+async fn squashed_by_a_soft_reset_then_pruned() {
     let soft = &["reset", "-q", "--soft", "origin/main"];
     stays_private(&[MINE, soft, &["commit", "-q", "-m", "one commit"], PRUNED]).await;
 }
@@ -1272,7 +1273,7 @@ async fn t165b_squashed_by_a_soft_reset_then_pruned() {
 /// `git pull acme feature/8` and `git fetch acme feature/8:mine` write the
 /// remote and the branch with a space between them.
 #[tokio::test]
-async fn t165b_fetched_by_the_remotes_name_then_pruned() {
+async fn fetched_by_the_remotes_name_then_pruned() {
     let dir = tempfile::tempdir().unwrap();
     let (driver, repo) = with_a_private_file(dir.path()).await;
     let from = dir.path().join("private.git");
@@ -1296,8 +1297,9 @@ async fn t165b_fetched_by_the_remotes_name_then_pruned() {
     assert!(pushed.is_err(), "goes to {pushed:?}");
 }
 
-/// The remote was removed; no note, but the branch's log names it.
+/// The remote was removed and there is no note: an ordinary repository, whose
+/// push is not looked at. The branch's log names `acme`, whatever that was.
 #[tokio::test]
-async fn t165b_a_branch_made_by_hand_after_the_remote_was_removed() {
-    stays_private(&[MINE, &["remote", "remove", "acme"]]).await;
+async fn a_branch_made_by_hand_is_not_known_without_the_remote() {
+    is_pushed(&[MINE, &["remote", "remove", "acme"]]).await;
 }
