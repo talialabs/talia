@@ -104,6 +104,46 @@
         { "remove": { "path": "project", "force": false } },
         { "sh": "cat \"$ROOT/shop/removed.txt\"" }
       ]
+    },
+    {
+      "name": "an undo in a plain folder that lost a repository, then everything",
+      "setup": [
+        "mkdir -p shop/docs",
+        "repository shop/api api.txt",
+        "repository shop/web web.txt",
+        "printf notes > shop/notes.md"
+      ],
+      "root": "shop",
+      "tracked": [],
+      "steps": [
+        { "create": { "refName": "main", "newRefName": "t3/task" } },
+        { "undo": true },
+        { "sh": "printf mine > \"$WORKTREE/web/mine.txt\"; rm -rf \"$WORKTREE/api\"" },
+        { "undo": true },
+        { "sh": "rm -rf \"$WORKTREE\"" },
+        { "undo": true }
+      ]
+    },
+    {
+      "name": "an undo beside a repository that is gone, without its branch, or in whose place something else is",
+      "setup": ["repository shop app.txt", "repository lib lib.txt"],
+      "root": "shop",
+      "tracked": ["lib"],
+      "steps": [
+        { "create": { "refName": "main", "newRefName": "feature" } },
+        { "sh": "rm -rf \"$WORKTREE/../lib\" \"$WORKTREE\"" },
+        { "undo": true },
+        { "sh": "rm -rf \"$WORKTREE/../lib\"; mkdir \"$WORKTREE/../lib\"" },
+        { "undo": true },
+        { "sh": "rm \"$WORKTREE/../lib/.git\"" },
+        { "undo": true },
+        { "sh": "rm -rf \"$WORKTREE/../lib\"; mkdir -p \"$WORKTREE/../lib/node_modules\"" },
+        { "undo": true },
+        { "sh": "rm -rf \"$WORKTREE/../lib\"; git init -q \"$WORKTREE/../lib\"" },
+        { "undo": true },
+        { "sh": "rm -rf \"$WORKTREE/../lib\" \"$WORKTREE\"; git -C lib worktree prune; git -C lib branch -q -D feature" },
+        { "undo": true }
+      ]
     }
   ]
 }

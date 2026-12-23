@@ -24,14 +24,18 @@ sha2.workspace = true
 subtle.workspace = true
 talia-app = { path = "../talia-app" }
 talia-auth = { path = "../talia-auth" }
+talia-cmd-delegation = { path = "../talia-cmd-delegation" }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
 talia-fold = { path = "../talia-fold" }
+talia-contracts = { path = "../talia-contracts" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
+talia-rules = { path = "../talia-rules" }
 talia-run-output = { path = "../talia-run-output" }
 talia-schedules = { path = "../talia-schedules" }
+talia-shell = { path = "../talia-shell" }
 talia-store = { path = "../talia-store" }
 talia-timeline = { path = "../talia-timeline" }
 thiserror.workspace = true
@@ -40,7 +44,6 @@ tracing.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
-talia-contracts = { path = "../talia-contracts" }
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 
 [[test]]

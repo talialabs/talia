@@ -38,7 +38,10 @@ fn thread(pieces: Vec<Arc<Piece>>, tasks: &[serde_json::Value]) -> ThreadView {
         pieces,
         agents: vec![(
             "agent".into(),
-            tasks.iter().filter_map(Task::read).collect(),
+            tasks
+                .iter()
+                .filter_map(|raw| Task::read(&serde_json::from_value(raw.clone()).ok()?))
+                .collect(),
         )],
         active_agent: None,
         runs: vec![RunState {

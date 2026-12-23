@@ -10,7 +10,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 
 use crate::time::{Millis, millis};
-use crate::wire::TurnItem;
+use crate::wire::{BackgroundTask, TurnItem};
 
 /// An accepted Stop that did not end the work is offered again after this.
 pub const STOP_AGAIN_AFTER: Millis = 10_000;
@@ -81,21 +81,21 @@ pub struct Task {
 
 impl Task {
     #[must_use]
-    pub fn read(raw: &Value) -> Option<Self> {
-        let text = |key: &str| {
-            let said = raw.get(key)?.as_str()?.trim();
+    pub fn read(raw: &BackgroundTask) -> Option<Self> {
+        let text = |said: Option<&str>| {
+            let said = said?.trim();
             (!said.is_empty()).then(|| said.to_owned())
         };
         Some(Self {
-            id: text("taskId")?,
-            kind: Some(Kind::read(raw["kind"].as_str().unwrap_or_default())),
-            command: raw["command"].as_str().map(str::to_owned),
-            description: text("description"),
-            item: text("itemId"),
-            native: text("nativeItemId"),
-            child: text("childThreadId"),
-            awaited: raw["awaited"] == true,
-            needs_user: raw["needsUserAction"] == true,
+            id: text(Some(&raw.task_id))?,
+            kind: Some(Kind::read(&raw.kind)),
+            command: raw.command.clone(),
+            description: text(raw.description.as_deref()),
+            item: text(raw.item_id.as_deref()),
+            native: text(raw.native_item_id.as_deref()),
+            child: text(raw.child_thread_id.as_deref()),
+            awaited: raw.awaited,
+            needs_user: raw.needs_user_action,
         })
     }
 
@@ -116,7 +116,7 @@ impl Task {
 
 /// The tasks of a thread's row.
 #[must_use]
-pub fn roster(raw: &[Value]) -> Vec<Task> {
+pub fn roster(raw: &[BackgroundTask]) -> Vec<Task> {
     raw.iter().filter_map(Task::read).collect()
 }
 
@@ -804,7 +804,7 @@ mod tests {
     use super::*;
 
     fn task(raw: Value) -> Task {
-        Task::read(&raw).unwrap()
+        Task::read(&serde_json::from_value(raw).unwrap()).unwrap()
     }
 
     fn command(id: &str, description: &str) -> Task {
