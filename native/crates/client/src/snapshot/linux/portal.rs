@@ -484,6 +484,8 @@ struct Session<'a> {
     bus: &'a Connection,
     owner: String,
     signals: SubscriptionId,
+    /// `NameOwnerChanged` of the portal's name.
+    names: SubscriptionId,
 }
 
 impl Session<'_> {
@@ -499,33 +501,56 @@ impl Session<'_> {
         let namespace =
             namespace(self.bus, "request").map_err(|error| End::Failed(error.to_string()))?;
         let expected = format!("{namespace}{token}");
-        let done = (|| {
+        let done = (|| -> Result<(u32, VarDict), End> {
             let handle: ObjectPath =
                 self.bus
                     .call(Some(&self.owner), PATH, Some(SHORTCUTS), member, args, CALL)?;
             let handle = handle.as_str().to_owned();
             if !handle.starts_with(&namespace) {
-                return Err(Error::Protocol("strange request handle".to_owned()));
+                return Err(Error::Protocol("strange request handle".to_owned()).into());
             }
             let started = std::time::Instant::now();
             loop {
+                // Read first: what is read after the queues are emptied would lie there unheard.
+                self.bus.pump_incoming()?;
+                self.restarted()?;
+                while let Some(signal) = self.bus.try_next_signal(self.signals) {
+                    if signal.header.member.as_deref() == Some("Response")
+                        && signal.header.path.as_ref().map(ObjectPath::as_str) == Some(&handle)
+                    {
+                        return Ok(signal.decode_body::<(u32, VarDict)>()?);
+                    }
+                }
+                if self.bus.is_closed() {
+                    return Err(End::Failed(
+                        "The connection to your desktop closed.".to_owned(),
+                    ));
+                }
                 let left = within
                     .checked_sub(started.elapsed())
                     .ok_or(Error::TimedOut)?;
-                let signal =
-                    self.bus
-                        .wait_signal(self.signals, Some(left), Some(listening.stop.as_fd()))?;
-                if signal.header.member.as_deref() == Some("Response")
-                    && signal.header.path.as_ref().map(ObjectPath::as_str) == Some(&handle)
-                {
-                    return signal.decode_body::<(u32, VarDict)>();
+                let mut waiting = [
+                    PollSource::read(self.bus.as_fd()),
+                    PollSource::read(listening.stop.as_fd()),
+                ];
+                rune_dbus::poll_until(&mut waiting, std::time::Instant::now().checked_add(left))?;
+                if waiting[1].is_readable() {
+                    return Err(End::Stopped);
                 }
             }
         })();
-        done.map_err(|error| {
-            close(self.bus, &self.owner, &expected, REQUEST);
-            End::from(error)
-        })
+        done.inspect_err(|_| close(self.bus, &self.owner, &expected, REQUEST))
+    }
+
+    /// Ends the session when the portal that has it is gone.
+    fn restarted(&self) -> Result<(), End> {
+        while let Some(signal) = self.bus.try_next_signal(self.names) {
+            let (name, old, _new): (String, String, String) = signal.decode_body()?;
+            if name == PORTAL && old == self.owner {
+                return Err(End::Restarted);
+            }
+        }
+        Ok(())
     }
 }
 
@@ -577,6 +602,7 @@ impl Listening {
             bus: &bus,
             owner,
             signals,
+            names,
         };
         let mine = namespace(&bus, "session").map_err(|error| End::Failed(error.to_string()))?;
         let request = token(&format!("s{}", self.id));
@@ -599,7 +625,7 @@ impl Listening {
                 ));
             }
         };
-        let done = self.bind_and_listen(&portal, names, &session, version);
+        let done = self.bind_and_listen(&portal, &session, version);
         close(&bus, &portal.owner, &session, SESSION);
         done
     }
@@ -607,7 +633,6 @@ impl Listening {
     fn bind_and_listen(
         &self,
         portal: &Session<'_>,
-        names: SubscriptionId,
         session: &str,
         version: u32,
     ) -> Result<(), End> {
@@ -674,12 +699,7 @@ impl Listening {
         loop {
             // Read first: what is read after the queues are emptied would lie there unheard.
             portal.bus.pump_incoming()?;
-            while let Some(signal) = portal.bus.try_next_signal(names) {
-                let (name, old, _new): (String, String, String) = signal.decode_body()?;
-                if name == PORTAL && old == portal.owner {
-                    return Err(End::Restarted);
-                }
-            }
+            portal.restarted()?;
             while let Some(signal) = portal.bus.try_next_signal(portal.signals) {
                 self.heard(&signal, session, version, &mut bound, &tell)?;
             }

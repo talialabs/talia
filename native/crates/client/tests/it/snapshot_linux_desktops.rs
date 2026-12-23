@@ -240,6 +240,9 @@ struct Portal {
     targets: u32,
 }
 
+/// The person has not answered the question yet.
+const UNANSWERED: u32 = u32::MAX;
+
 impl Portal {
     fn respond(
         &self,
@@ -251,6 +254,9 @@ impl Portal {
         let sender = ctx.sender().expect("a sender");
         let at = sender.trim_start_matches(':').replace('.', "_");
         let handle = format!("{DESKTOP_PATH}/request/{at}/{token}");
+        if status == UNANSWERED {
+            return ObjectPath::new(handle).expect("a path");
+        }
         ctx.conn
             .emit_signal(
                 Some(sender),
@@ -679,6 +685,40 @@ fn a_refused_registration_does_not_end_the_look_at_the_desktop() {
             .iter()
             .any(|one| one.starts_with("register"))
     );
+}
+
+#[test]
+fn a_portal_that_restarts_while_it_asks_is_not_waited_for() {
+    let Some(place) = Place::new("GNOME") else {
+        return;
+    };
+    let mut portal = answers(String::new());
+    portal.status = UNANSWERED;
+    let (stand_in, bound) = portal_stand_in(&place.env, &portal);
+    let chord = keys::parse("ctrl+shift+2").expect("a chord");
+    let (send, events) = mpsc::channel();
+    let send = Mutex::new(send);
+    let listener = shortcut::listen(
+        &place.env,
+        &chord,
+        Arc::new(move |event| {
+            send.lock().expect("a lock").send(event).ok();
+        }),
+    );
+    let message = || match events.recv_timeout(PATIENCE).expect("an event") {
+        shortcut::Event::State(state) => state.message.unwrap_or_default(),
+        shortcut::Event::Pressed => panic!("nothing is bound"),
+    };
+    message();
+    let asked_at = std::time::Instant::now();
+    while bound.lock().expect("a lock").is_none() {
+        assert!(asked_at.elapsed() < PATIENCE, "never asked to bind");
+        std::thread::yield_now();
+    }
+    drop(stand_in);
+    let said = message();
+    assert!(said.contains("restarted"), "{said}");
+    drop(listener);
 }
 
 // ---- KDE ----
