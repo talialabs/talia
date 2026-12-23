@@ -39,6 +39,7 @@ use crate::scheduled_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
 use crate::terminal_scenes;
+use crate::thread_pulls_scenes;
 use crate::threads_scenes;
 use crate::turns_scenes;
 use crate::usage_scenes;
@@ -149,6 +150,17 @@ pub const ALL: &[(&str, Scene)] = &[
     ("issue-picker", |app| issue_links_scenes::picker(app, false)),
     ("issue-picker-dark", |app| {
         issue_links_scenes::picker(app, true)
+    }),
+    ("linked-pulls", |app| thread_pulls_scenes::panel(app, false)),
+    ("linked-pulls-dark", |app| {
+        thread_pulls_scenes::panel(app, true)
+    }),
+    ("linked-pulls-card", |app| {
+        thread_pulls_scenes::card(app, false)
+    }),
+    ("link-pull", |app| thread_pulls_scenes::dialog(app, false)),
+    ("link-pull-dark", |app| {
+        thread_pulls_scenes::dialog(app, true)
     }),
     ("limits-low", |app| settings_scenes::limits(app, false, 86)),
     ("limits-low-dark", |app| {
@@ -481,6 +493,7 @@ fn shell(first: ThreadState) -> ShellView {
             id: id.into(),
             title: title.into(),
             scripts: Vec::new(),
+            repository_identity: None,
             workspace_root: format!("/work/{}", title.to_lowercase().replace(' ', "-")),
         })
     };

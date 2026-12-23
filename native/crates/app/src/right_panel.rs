@@ -146,6 +146,7 @@ fn sign(surface: &Surface) -> &'static Icon {
         Surface::File(_) => &icons::FILE,
         Surface::PullRequest { .. } => &icons::PULL_REQUEST,
         Surface::Issue { .. } => &icons::CIRCLE_DOT,
+        Surface::PullRequests => &icons::LINK,
     }
 }
 
@@ -219,6 +220,7 @@ fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El 
         Surface::File(path) => crate::file_view::view(look, app, path, dark),
         Surface::Issue { id, .. } => crate::issues_view::issue(app, main, dark, id, true),
         Surface::PullRequest { .. } => crate::git_actions::pull::view(look, main),
+        Surface::PullRequests => crate::thread_pulls_view::panel(app, main, dark),
     }
 }
 
@@ -286,6 +288,7 @@ fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let surface = match keys::letter(event) {
         Some('t') if main.terminal_place().is_some() => Surface::Terminal(String::new()),
         Some('d') if main.view.changes.is_some() => Surface::Diff,
+        Some('l') if main.links_pulls() => Surface::PullRequests,
         Some('p') if main.thread_pull().is_some() => {
             main.open_pull();
             return true;
@@ -319,7 +322,12 @@ fn launcher(look: &Look, main: &Main) -> El {
         letter: "P",
         unavailable: None,
     });
-    let offered = terminal.into_iter().chain([diff]).chain(pull);
+    let linked = main.links_pulls().then_some(Opens {
+        surface: Surface::PullRequests,
+        letter: "L",
+        unavailable: None,
+    });
+    let offered = terminal.into_iter().chain([diff]).chain(pull).chain(linked);
     let rows = offered.map(|one| {
         let title = match &one.surface {
             Surface::PullRequest { number, .. } => format!("Pull request #{number}"),

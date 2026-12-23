@@ -82,6 +82,9 @@ pub struct Project {
     /// Its actions, as the server has them: what is not read here goes back unchanged.
     #[serde(default)]
     pub scripts: Vec<serde_json::Value>,
+    /// The repository it is a checkout of; the server may say so only later.
+    #[serde(default)]
+    pub repository_identity: Option<crate::thread_pulls::identity::Identity>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -131,7 +134,7 @@ pub struct Thread {
     pub archived_at: Option<String>,
     pub deleted_at: Option<String>,
     pub pinned_at: Option<String>,
-    pub pull_requests: Vec<crate::commits::pulls::Link>,
+    pub pull_requests: Vec<crate::thread_pulls::Link>,
     pub linked_pull_request: Option<crate::commits::pulls::Linked>,
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
     /// Where the user put it among the pinned ones.

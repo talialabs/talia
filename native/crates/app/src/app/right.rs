@@ -27,6 +27,8 @@ pub enum Surface {
     },
     /// An issue the thread is linked to: what it is known by here, and how the tracker writes it.
     Issue { id: String, key: String },
+    /// The pull requests the thread is linked to.
+    PullRequests,
 }
 
 impl Surface {
@@ -47,6 +49,7 @@ impl Surface {
                 format!("pull-request:{host}{repository}#{number}")
             }
             Self::Issue { id, .. } => format!("issue:{id}"),
+            Self::PullRequests => "pull-requests".to_owned(),
         }
     }
 
@@ -59,6 +62,7 @@ impl Surface {
             Self::File(path) => path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned(),
             Self::PullRequest { number, .. } => format!("#{number}"),
             Self::Issue { key, .. } => key.clone(),
+            Self::PullRequests => "Linked items".to_owned(),
         }
     }
 }
