@@ -1137,8 +1137,13 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
 - The sign at the sidebar's foot opens the notice (the web app's "manual update" one, with the release's notes);
   "Dismiss" keeps the version in `dismissed-release` of the app's folder. The About page has "Version" with
   "Check for Updates" and keeps saying that a newer one is there.
-- Not as the web app: no download or restart, no update track, no "Check for Updates…" in the Mac's menu bar, and
-  no sign in the sidebar after a background check that failed. Never tried against a real release: there is none.
+- "Check for Updates…" in the Mac's menu bar (only with a release version, off without a server) opens the About page
+  and looks at once. After a look that failed, and with no newer version to tell of, the sidebar's foot has a button
+  that looks again, as the web app's desktop shell does.
+- Decided, not missing: the app downloads and installs nothing and does not restart itself, because we do not sign the
+  bundle; it opens the release's page. There is no update track: every release is in one list.
+- Not as the web app: what was found stays told after a later look fails. Never tried against a real release: there is
+  none.
 
 ## What is missing
 

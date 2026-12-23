@@ -289,7 +289,7 @@ fn host_in(
     // Only a Mac has a menu bar of its own here.
     let host = if cfg!(target_os = "macos") {
         let standard = host.standard_menus();
-        menu::items(false)
+        menu::items(false, app::releases::built_as().is_some())
             .into_iter()
             .fold(standard, Host::menu_item)
     } else {
@@ -313,7 +313,8 @@ fn host_in(
             if cfg!(target_os = "macos") {
                 app.menu_bar = Some(Box::new(move |paired| {
                     // Where the menu bar cannot be changed it stays as it is.
-                    let _ = menus.set_menu(menu::items(paired));
+                    let _ =
+                        menus.set_menu(menu::items(paired, app::releases::built_as().is_some()));
                 }));
             }
             app.resume();
