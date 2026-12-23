@@ -45,6 +45,53 @@ pub fn everywhere(settings: &Value) -> Vec<ProjectAction> {
     lists.filter_map(listed).flatten().collect()
 }
 
+impl ProjectAction {
+    #[must_use]
+    pub fn id(&self) -> &str {
+        self.raw["id"].as_str().unwrap_or_default()
+    }
+
+    fn flag(&self, name: &str) -> bool {
+        self.raw[name] == true
+    }
+
+    /// Its name with when it runs by itself (`projectScriptMenuLabel`).
+    #[must_use]
+    pub fn label(&self) -> String {
+        labelled(
+            &self.name,
+            self.flag("runOnWorktreeCreate"),
+            self.flag("runOnSettle"),
+        )
+    }
+}
+
+fn labelled(name: &str, setup: bool, on_settle: bool) -> String {
+    match (setup, on_settle) {
+        (true, true) => format!("{name} (setup, on settle)"),
+        (true, false) => format!("{name} (setup)"),
+        (false, true) => format!("{name} (on settle)"),
+        (false, false) => name.to_owned(),
+    }
+}
+
+/// The one that stands for the list, to be run at one press: the one run last, else the first that
+/// does not run by itself, else the setup one; none where all run when a thread settles.
+#[must_use]
+pub fn primary(actions: &[ProjectAction], last: Option<&str>) -> Option<usize> {
+    let ran = last.and_then(|last| actions.iter().position(|action| action.id() == last));
+    ran.or_else(|| {
+        actions
+            .iter()
+            .position(|action| !action.flag("runOnWorktreeCreate") && !action.flag("runOnSettle"))
+    })
+    .or_else(|| {
+        actions
+            .iter()
+            .position(|action| !action.flag("runOnSettle"))
+    })
+}
+
 /// Saves `scripts` as the project's list.
 #[must_use]
 pub fn save(settings: &Value, project: &str, scripts: &[Value]) -> Call {
@@ -92,18 +139,57 @@ pub fn without(actions: &[ProjectAction], id: &str) -> Vec<Value> {
     kept.map(|action| action.raw.clone()).collect()
 }
 
-/// An action as the form leaves it: what it does not show stays.
-#[must_use]
-pub fn edited(raw: &Value, name: &str, command: &str, setup: bool) -> Value {
-    let mut raw = raw.clone();
-    raw["name"] = name.into();
-    raw["command"] = command.into();
-    raw["runOnWorktreeCreate"] = setup.into();
-    // Only a setup script is waited for.
-    if !setup && let Some(fields) = raw.as_object_mut() {
-        fields.remove("async");
+/// What the form of an action says.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Draft {
+    pub name: String,
+    pub command: String,
+    pub setup: bool,
+    /// The agent waits for the setup.
+    pub wait: bool,
+    pub on_settle: bool,
+    pub stop_on_settle: bool,
+}
+
+impl Draft {
+    /// What the form of this action starts with.
+    #[must_use]
+    pub fn of(action: &ProjectAction) -> Self {
+        let setup = action.flag("runOnWorktreeCreate");
+        Self {
+            name: action.name.clone(),
+            command: action.command.clone(),
+            setup,
+            wait: setup && action.raw["async"] == false,
+            on_settle: action.flag("runOnSettle"),
+            stop_on_settle: action.flag("stopOnSettle"),
+        }
     }
-    raw
+
+    /// The action `raw` with what the form says (`buildProjectScript`). What the form does not show,
+    /// the icon and the preview, stays.
+    #[must_use]
+    pub fn over(&self, raw: &Value) -> Value {
+        let mut raw = raw.clone();
+        let Some(fields) = raw.as_object_mut() else {
+            return raw;
+        };
+        fields.insert("name".to_owned(), self.name.as_str().into());
+        fields.insert("command".to_owned(), self.command.as_str().into());
+        fields.insert("runOnWorktreeCreate".to_owned(), self.setup.into());
+        for (key, value, set) in [
+            ("async", false, self.setup && self.wait),
+            ("runOnSettle", true, self.on_settle),
+            ("stopOnSettle", true, self.stop_on_settle),
+        ] {
+            if set {
+                fields.insert(key.to_owned(), value.into());
+            } else {
+                fields.remove(key);
+            }
+        }
+        raw
+    }
 }
 
 /// A script of the repository's `t3.json`.
@@ -251,6 +337,12 @@ pub fn importable<'a>(file: &'a [Offered], actions: &[ProjectAction]) -> Vec<&'a
 }
 
 impl Offered {
+    /// Its name with when it would run by itself.
+    #[must_use]
+    pub fn label(&self) -> String {
+        labelled(&self.name, self.setup, self.on_settle)
+    }
+
     /// The action it becomes (`buildProjectScript`), with an id none of `others` has.
     #[must_use]
     pub fn action(&self, others: &[ProjectAction]) -> Value {

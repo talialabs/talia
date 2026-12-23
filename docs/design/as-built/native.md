@@ -14,7 +14,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | Sending | the access mode first, pictures stored with `assets.persistChatAttachments`, then `message.dispatch` with the model | `client/src/send.rs` |
 | Steer, queue | Return steers, Ctrl or ⌘ with Return queues; a queued message is removed or sent now | `app/src/composer.rs`, `field.rs` |
 | "vs main" | `review.getDiffPreview` when the status changes, else the status' counts | `client/src/vcs.rs` |
-| Project actions | `terminal.open`, `write`, `attach`; a new one saved with `projects.mutate` | `client/src/client/run.rs`, `app/src/actions.rs` |
+| Project actions | the settings' list (`resolveProjectScripts`), saved with `server.updateSettings`; `t3.json` offers; run with `terminal.open`, `write`, `attach` | `client/src/places/actions.rs`, `client/run.rs`, `app/src/actions.rs` |
 | Under an answer and a table | copy, and the time | `app/src/rows.rs`, `tables.rs` |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 
@@ -113,6 +113,20 @@ reading only).
   editor across starts; merging, commenting and reviewing on a pull request,
   its diff.
 - Of several open links the web names the top of a stack; here the newest wins.
+
+## Project actions
+
+Every row says the command a press would start, all of it, also for what
+`t3.json` offers: that file comes with the repository. The form saves only when
+the server has answered, and nothing else is saved while one is on its way (the
+web app queues). Deleting asks first, and no button of the question answers
+until a double click would be over.
+
+Missing against the web app: the icon picker, the preview address and opening
+it, an action's keyboard shortcut (deleting an action leaves a shortcut the web
+app gave it), stopping the server an action started, and the action run last is
+forgotten when the app ends. The form keeps the icon and the preview fields of an
+action it changes.
 
 ## What is missing
 

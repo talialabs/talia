@@ -37,6 +37,13 @@ pub struct State {
     pub editing: Option<super::project::Editing>,
     /// The folder whose `t3.json` was read, and what it offers.
     pub(crate) offered: (String, Vec<Offered>),
+    /// The action each project ran last.
+    pub(crate) last_run: HashMap<String, String>,
+    /// A changed list of actions is on its way to the server: a second change would be made from
+    /// the list it replaces.
+    pub(crate) saving_actions: bool,
+    /// How many forms for an action were opened.
+    pub(crate) action_forms: u64,
     /// A project that was added and whose new thread opens once the list has it.
     added: Option<String>,
 }

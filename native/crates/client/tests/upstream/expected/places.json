@@ -5392,5 +5392,505 @@
     "runOnSettle": false
    }
   }
+ ],
+ "menus": [
+  {
+   "scripts": [],
+   "labels": [],
+   "primary": null
+  },
+  {
+   "scripts": [
+    {
+     "id": "k0",
+     "name": "k0",
+     "command": "run k0",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "labels": [
+    "k0"
+   ],
+   "primary": "k0"
+  },
+  {
+   "scripts": [
+    {
+     "id": "k1",
+     "name": "k1",
+     "command": "run k1",
+     "icon": "play",
+     "runOnWorktreeCreate": true
+    }
+   ],
+   "labels": [
+    "k1 (setup)"
+   ],
+   "primary": "k1"
+  },
+  {
+   "scripts": [
+    {
+     "id": "k2",
+     "name": "k2",
+     "command": "run k2",
+     "icon": "play",
+     "runOnWorktreeCreate": false,
+     "runOnSettle": true
+    }
+   ],
+   "labels": [
+    "k2 (on settle)"
+   ],
+   "primary": null
+  },
+  {
+   "scripts": [
+    {
+     "id": "k3",
+     "name": "k3",
+     "command": "run k3",
+     "icon": "play",
+     "runOnWorktreeCreate": true,
+     "runOnSettle": true
+    }
+   ],
+   "labels": [
+    "k3 (setup, on settle)"
+   ],
+   "primary": null
+  },
+  {
+   "scripts": [
+    {
+     "id": "k2",
+     "name": "k2",
+     "command": "run k2",
+     "icon": "play",
+     "runOnWorktreeCreate": false,
+     "runOnSettle": true
+    },
+    {
+     "id": "k1",
+     "name": "k1",
+     "command": "run k1",
+     "icon": "play",
+     "runOnWorktreeCreate": true
+    },
+    {
+     "id": "k0",
+     "name": "k0",
+     "command": "run k0",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "labels": [
+    "k2 (on settle)",
+    "k1 (setup)",
+    "k0"
+   ],
+   "primary": "k0"
+  },
+  {
+   "scripts": [
+    {
+     "id": "k2",
+     "name": "k2",
+     "command": "run k2",
+     "icon": "play",
+     "runOnWorktreeCreate": false,
+     "runOnSettle": true
+    },
+    {
+     "id": "k1",
+     "name": "k1",
+     "command": "run k1",
+     "icon": "play",
+     "runOnWorktreeCreate": true
+    }
+   ],
+   "labels": [
+    "k2 (on settle)",
+    "k1 (setup)"
+   ],
+   "primary": "k1"
+  },
+  {
+   "scripts": [
+    {
+     "id": "k1",
+     "name": "k1",
+     "command": "run k1",
+     "icon": "play",
+     "runOnWorktreeCreate": true
+    },
+    {
+     "id": "k2",
+     "name": "k2",
+     "command": "run k2",
+     "icon": "play",
+     "runOnWorktreeCreate": false,
+     "runOnSettle": true
+    },
+    {
+     "id": "k3",
+     "name": "k3",
+     "command": "run k3",
+     "icon": "play",
+     "runOnWorktreeCreate": true,
+     "runOnSettle": true
+    }
+   ],
+   "labels": [
+    "k1 (setup)",
+    "k2 (on settle)",
+    "k3 (setup, on settle)"
+   ],
+   "primary": "k1"
+  }
+ ],
+ "built": [
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "waitForSetup": false,
+    "runOnSettle": false,
+    "stopOnSettle": false,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "waitForSetup": false,
+    "runOnSettle": false,
+    "stopOnSettle": true,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "stopOnSettle": true
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "waitForSetup": false,
+    "runOnSettle": true,
+    "stopOnSettle": false,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "runOnSettle": true
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "waitForSetup": false,
+    "runOnSettle": true,
+    "stopOnSettle": true,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "runOnSettle": true,
+    "stopOnSettle": true
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "waitForSetup": true,
+    "runOnSettle": false,
+    "stopOnSettle": false,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "waitForSetup": true,
+    "runOnSettle": false,
+    "stopOnSettle": true,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "stopOnSettle": true
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "waitForSetup": true,
+    "runOnSettle": true,
+    "stopOnSettle": false,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "runOnSettle": true
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "waitForSetup": true,
+    "runOnSettle": true,
+    "stopOnSettle": true,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "runOnSettle": true,
+    "stopOnSettle": true
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "waitForSetup": false,
+    "runOnSettle": false,
+    "stopOnSettle": false,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "waitForSetup": false,
+    "runOnSettle": false,
+    "stopOnSettle": true,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "stopOnSettle": true
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "waitForSetup": false,
+    "runOnSettle": true,
+    "stopOnSettle": false,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "runOnSettle": true
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "waitForSetup": false,
+    "runOnSettle": true,
+    "stopOnSettle": true,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "runOnSettle": true,
+    "stopOnSettle": true
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "waitForSetup": true,
+    "runOnSettle": false,
+    "stopOnSettle": false,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "async": false
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "waitForSetup": true,
+    "runOnSettle": false,
+    "stopOnSettle": true,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "async": false,
+    "stopOnSettle": true
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "waitForSetup": true,
+    "runOnSettle": true,
+    "stopOnSettle": false,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "async": false,
+    "runOnSettle": true
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "waitForSetup": true,
+    "runOnSettle": true,
+    "stopOnSettle": true,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "async": false,
+    "runOnSettle": true,
+    "stopOnSettle": true
+   }
+  }
  ]
 }

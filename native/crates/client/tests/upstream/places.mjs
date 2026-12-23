@@ -139,7 +139,11 @@ try {
   // The actions of a project, from the checkout itself: these files are the same there and in WEB.
   const { resolveProjectScripts } = await import(join(upstream, "packages/shared/src/projectScripts.ts"));
   const { parseT3ProjectFile } = await import(join(upstream, "packages/shared/src/t3ProjectFile.ts"));
-  const { releaseClaimedRoles } = await import(join(upstream, "apps/web/src/projectScripts.ts"));
+  const { buildProjectScript, primaryProjectScript, releaseClaimedRoles } = await import(join(upstream, "apps/web/src/projectScripts.ts"));
+  const { projectScriptMenuLabel } = await import(join(upstream, "packages/shared/src/projectScriptsCopy.ts"));
+  // Its translation library answers in English once it is set up without a translation.
+  const { initializeGT } = await import(join(upstream, "packages/shared/node_modules/gt-i18n/dist/index.mjs"));
+  initializeGT({ defaultLocale: "en-US", locales: ["en-US"] });
   const action = (id, extra = {}) => ({ id, name: id, command: `run ${id}`, icon: "play", runOnWorktreeCreate: false, ...extra });
   const lists = { none: undefined, empty: [], one: [action("o")] };
   answers.scripts = [undefined, [], [action("set")]].flatMap((override) =>
@@ -170,6 +174,25 @@ try {
       const saved = action("saved", mine);
       return { script, saved, left: releaseClaimedRoles(script, { runOnSettle: false, ...saved }) };
     }),
+  );
+
+  const kinds = flags.map((flag, at) => action(`k${at}`, flag));
+  const [plain, setup, settle, both] = kinds;
+  answers.menus = [[], [plain], [setup], [settle], [both], [settle, setup, plain], [settle, setup], [setup, settle, both]].map((scripts) => ({
+    scripts,
+    labels: scripts.map((script) => projectScriptMenuLabel(script)),
+    primary: primaryProjectScript(scripts)?.id ?? null,
+  }));
+  const yes = [false, true];
+  answers.built = yes.flatMap((runOnWorktreeCreate) =>
+    yes.flatMap((waitForSetup) =>
+      yes.flatMap((runOnSettle) =>
+        yes.map((stopOnSettle) => {
+          const input = { name: "n", command: "c", icon: "play", runOnWorktreeCreate, waitForSetup, runOnSettle, stopOnSettle, previewUrl: null, autoOpenPreview: false };
+          return { input, script: buildProjectScript("i", input) };
+        }),
+      ),
+    ),
   );
 
   mkdirSync(new URL("expected/", import.meta.url), { recursive: true });

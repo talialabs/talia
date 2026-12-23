@@ -320,6 +320,7 @@ async fn the_card_counts_against_the_base_and_runs_an_action() {
         cwd: row.cwd.clone(),
         root: row.root.clone(),
         worktree: row.worktree,
+        stop_on_settle: false,
     }));
     until(&mut client, "what the action printed", |view| {
         let run = view.run.as_ref();

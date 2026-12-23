@@ -30,6 +30,8 @@ pub struct Script {
     /// The project's folder, and the worktree's where the thread has one.
     pub root: String,
     pub worktree: bool,
+    /// The server ends it when the thread settles.
+    pub stop_on_settle: bool,
 }
 
 pub(super) struct Run {
@@ -96,7 +98,7 @@ impl Run {
         json!({
             "threadId": script.thread, "terminalId": self.terminal, "cwd": script.cwd,
             "worktreePath": script.worktree.then_some(&script.cwd),
-            "cols": 120, "rows": 30, "env": env,
+            "cols": 120, "rows": 30, "env": env, "stopOnSettle": script.stop_on_settle,
         })
     }
 
@@ -170,6 +172,7 @@ mod tests {
                 cwd: "/repo/wt".to_owned(),
                 root: "/repo".to_owned(),
                 worktree: true,
+                stop_on_settle: true,
             },
             "terminal:1".to_owned(),
         )
@@ -181,6 +184,7 @@ mod tests {
         let open = run().open();
         assert_eq!(open["env"]["T3CODE_PROJECT_ROOT"], "/repo");
         assert_eq!(open["env"]["T3CODE_WORKTREE_PATH"], "/repo/wt");
+        assert_eq!(open["stopOnSettle"], true);
     }
 
     #[test]

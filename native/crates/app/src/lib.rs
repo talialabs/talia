@@ -14,6 +14,7 @@ use talia_native_client::Store;
 use talia_native_client::time::Millis;
 
 pub mod actions;
+pub mod actions_scenes;
 pub mod add_project;
 pub mod app;
 pub mod approval;
@@ -183,6 +184,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     row_menu::view(app, main, dark, &mut menus);
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
+    actions::question(app, main, dark, &mut questions);
     row()
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| {
             let now = app.time();

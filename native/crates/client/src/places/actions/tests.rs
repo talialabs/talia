@@ -53,18 +53,63 @@ fn others_give_up_what_a_saved_action_claims() {
 }
 
 #[test]
-fn an_action_is_edited_and_taken_out() {
+fn the_menu_names_the_actions_and_picks_the_first_as_upstream_does() {
+    let cases = &expected()["menus"];
+    for case in cases.as_array().expect("cases") {
+        let actions = listed(&case["scripts"]).expect("a list");
+        let labels: Vec<String> = actions.iter().map(ProjectAction::label).collect();
+        assert_eq!(json!(labels), case["labels"]);
+        let found = primary(&actions, None).map(|at| actions[at].id());
+        assert_eq!(json!(found), case["primary"], "{}", case["scripts"]);
+    }
+}
+
+#[test]
+fn the_form_builds_the_action_upstream_builds() {
+    let cases = &expected()["built"];
+    for case in cases.as_array().expect("cases") {
+        let input = &case["input"];
+        let flag = |key: &str| input[key] == true;
+        let draft = Draft {
+            name: "n".to_owned(),
+            command: "c".to_owned(),
+            setup: flag("runOnWorktreeCreate"),
+            wait: flag("waitForSetup"),
+            on_settle: flag("runOnSettle"),
+            stop_on_settle: flag("stopOnSettle"),
+        };
+        // An edit of an action that had everything on: what is off now is taken out again.
+        let before = json!({"id": "i", "name": "o", "command": "o", "icon": "play",
+            "runOnWorktreeCreate": true, "async": false, "runOnSettle": true, "stopOnSettle": true});
+        assert_eq!(draft.over(&before), case["script"], "{input}");
+        let built = listed(&json!([case["script"]])).expect("a list");
+        let again = Draft::of(&built[0]);
+        assert_eq!(again.over(&case["script"]), case["script"], "{input}");
+    }
+}
+
+#[test]
+fn an_edit_keeps_what_the_form_does_not_show() {
     let actions = listed(&json!([
-        {"id": "a", "name": "A", "command": "a", "runOnWorktreeCreate": true, "async": false,
+        {"id": "a", "name": "A", "command": "a", "icon": "build", "runOnWorktreeCreate": false,
          "previewUrl": "http://localhost:1"},
         {"id": "b", "name": "B", "command": "b"},
     ]))
     .expect("a list");
-    let changed = edited(&actions[0].raw, "C", "c", false);
+    let mut draft = Draft::of(&actions[0]);
+    draft.name = "C".to_owned();
+    let changed = draft.over(&actions[0].raw);
     assert_eq!(changed["previewUrl"], "http://localhost:1");
-    assert_eq!(changed.get("async"), None);
+    assert_eq!(changed["icon"], "build");
     assert_eq!(with(&actions, &changed)[0], changed);
     assert_eq!(without(&actions, "a"), [actions[1].raw.clone()]);
+    // The one run last stands for the list, while it is there.
+    assert_eq!(primary(&actions, Some("b")), Some(1));
+    assert_eq!(primary(&actions, Some("gone")), Some(0));
+}
+
+#[test]
+fn saving_keeps_the_projects_other_settings() {
     let settings = json!({"projectSettingsOverrides": {"p": {"defaultThreadEnvMode": "local"}}});
     let call = save(&settings, "p", &[]);
     assert_eq!(

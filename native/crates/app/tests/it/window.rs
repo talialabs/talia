@@ -145,14 +145,18 @@ fn a_new_project_action_is_written_and_saved() {
     enter(&mut runtime, "cargo test");
     settle(&mut runtime);
     let last = actions(&runtime).last();
-    let Some(Action::SaveScripts { project, scripts }) = last else {
+    let Some(Action::Call { call, .. }) = last else {
         panic!("{last:?}");
     };
-    assert_eq!(project, "p1");
-    assert_eq!(scripts.len(), 1);
+    assert_eq!(call.method, "server.updateSettings");
+    let payload = &call.payload;
+    let entry = &payload["patch"]["projectSettingsOverrides"]["p1"];
+    let scripts = &entry["defaultProjectScripts"];
+    assert_eq!(scripts.as_array().map(Vec::len), Some(1));
     assert_eq!(scripts[0]["name"], "Test");
     assert_eq!(scripts[0]["command"], "cargo test");
-    assert!(runtime.find("action-form").is_none());
+    // The form stays until the server has taken it.
+    assert!(runtime.find("action-form").is_some());
 }
 
 #[test]
