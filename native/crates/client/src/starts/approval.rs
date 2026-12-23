@@ -40,6 +40,16 @@ impl Command {
         }
     }
 
+    /// What stands over it: when it runs, or the kind's own name where this client knows no
+    /// more of it.
+    #[must_use]
+    pub fn heading(&self) -> &str {
+        match self.when() {
+            "" => &self.kind,
+            when => when,
+        }
+    }
+
     /// Said outside the box that shows the command, so that nothing below its edge goes
     /// unnoticed: none for a command of one short line.
     #[must_use]
@@ -65,14 +75,14 @@ impl Command {
         }
     }
 
-    /// The command as it is drawn: a character that would not be seen, or that turns the text
-    /// around it, stands there by its number instead.
+    /// The command as it is drawn: a character that would not be seen, that looks like a space
+    /// and is none to a shell, or that turns the text around it, stands there by its number.
     #[must_use]
     pub fn shown(&self) -> String {
         let mut shown = String::with_capacity(self.command.len());
         for one in self.command.chars() {
             let hidden = (one.is_control() && !matches!(one, '\n' | '\t'))
-                || matches!(one, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{206f}' | '\u{feff}' | '\u{e0000}'..='\u{e007f}');
+                || matches!(one, '\u{a0}' | '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}' | '\u{180b}'..='\u{180f}' | '\u{2000}'..='\u{200f}' | '\u{2028}'..='\u{202f}' | '\u{205f}'..='\u{206f}' | '\u{2800}' | '\u{3000}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{ffa0}' | '\u{e0000}'..='\u{e007f}' | '\u{e0100}'..='\u{e01ef}');
             if hidden {
                 shown.push_str(&format!("<U+{:04X}>", u32::from(one)));
             } else {
@@ -185,6 +195,13 @@ mod tests {
             command: "a\u{202e}b\r\nc\u{1b}[2K".to_owned(),
         };
         assert_eq!(command.shown(), "a<U+202E>b<U+000D>\nc<U+001B>[2K");
+        let command = Command {
+            kind: "restore".to_owned(),
+            command: "rm -rf\u{a0}x\u{3000}\u{3164}y".to_owned(),
+        };
+        assert_eq!(command.shown(), "rm -rf<U+00A0>x<U+3000><U+3164>y");
+        // A kind this client does not know is still named.
+        assert_eq!(command.heading(), "restore");
     }
 
     #[test]

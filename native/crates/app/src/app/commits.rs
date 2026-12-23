@@ -218,7 +218,7 @@ impl Main {
     #[must_use]
     pub fn git_busy(&self) -> bool {
         self.running_here().is_some() || { self.git_cwd() }
-            .is_some_and(|cwd| self.commits.plain.contains(cwd))
+            .is_some_and(|cwd| self.commits.plain.contains(cwd) || self.publishing_in(cwd))
     }
 
     /// How the action in the open folder goes on.

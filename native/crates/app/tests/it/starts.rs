@@ -603,6 +603,8 @@ fn a_folder_with_no_origin_is_published_once_and_says_what_came_of_it() {
     runtime.click("publish-name");
     type_in(&mut runtime, "x");
     let main = main_of(&runtime);
+    // Commit and push wait for it.
+    assert!(main.git_busy());
     let dialog = main.starts.publishing.dialog.as_ref().expect("the dialog");
     assert!(!dialog.public && !dialog.https);
     assert_eq!(dialog.name.text, "lighthouse");

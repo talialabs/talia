@@ -1,4 +1,4 @@
-//! A repository that is already there, published to a code host (`PublishRepositoryDialog.tsx`
+//! A repository that is already there, published to a code host (`GitActionsControl.tsx`
 //! of the web app): the hosts, whom the repository is for and the request.
 
 use std::time::Duration;

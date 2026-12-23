@@ -376,8 +376,16 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   cannot be read does not hold the send back (the web does the same): the server
   refuses unapproved commands itself. `client/src/starts/approval.rs`,
   `app/src/app/starts/approval.rs`, `starts_view/approval.rs`. Beyond the web:
-  control and direction characters in a command are shown as `<U+XXXX>`. Only
-  this send asks: the project settings, where the web also approves, are row 73.
+  control and direction characters and look-alike blanks in a command are shown
+  as `<U+XXXX>`. Only this send asks: the project settings, where the web also
+  approves, are row 73.
+- Missing with it: an approval cannot be seen or withdrawn. The web's project
+  settings list the commands as Approved or Needs approval and withdraw with
+  `command: null` (`ProjectWorktreeLayoutSettings.tsx`); here a `remove` that
+  needs approval can be approved only by starting another worktree thread.
+- Also left from the review: no cancel while the commands are read; a start that
+  became ready while another server was shown goes when that one is shown again;
+  a publish closed and opened again shows its outcome only as a notice.
 - The settings page "Projects" (row 73, area `project_setup`) is not begun: its
   files are empty and `NOT_BUILT` hides it.
 - For tests: the folder of `Home::new()` is not a git repository until the test

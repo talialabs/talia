@@ -1,4 +1,4 @@
-//! A repository that is already there, published from the Git menu (`PublishRepositoryDialog.tsx`).
+//! A repository that is already there, published from the Git menu (`GitActionsControl.tsx`).
 
 use std::collections::HashSet;
 
@@ -66,6 +66,12 @@ impl Main {
         status.is_some_and(|status| status.is_repo && !status.has_primary_remote)
     }
 
+    /// The folder's publish has no answer yet, so nothing else changes it.
+    #[must_use]
+    pub(crate) fn publishing_in(&self, cwd: &str) -> bool {
+        self.starts.publishing.running.contains(cwd)
+    }
+
     /// Opens the dialog for the open thread's folder.
     pub fn open_publish(&mut self) {
         self.commits.menu = false;
@@ -99,7 +105,7 @@ impl Main {
                 Err(refusal) => {
                     if let Some(dialog) = &mut main.starts.publishing.dialog {
                         dialog.error = Some(Failure {
-                            title: "Publish failed",
+                            title: "Code hosts could not be read",
                             why: refusal.text,
                         });
                     }

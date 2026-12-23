@@ -35,7 +35,7 @@ fn command(look: &Look, one: &Command) -> El {
     let well = col()
         .key(format!("layout-command:{}", one.kind))
         .role("group")
-        .label(one.when())
+        .label(one.heading().to_owned())
         .max_h(192.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
@@ -62,7 +62,12 @@ fn command(look: &Look, one: &Command) -> El {
         .key(format!("layout-kind:{}", one.kind))
         .gap(4.0)
         .min_w(0.0)
-        .child(text(one.when()).font(TINY).color(look.muted).wrap())
+        .child(
+            text(one.heading().to_owned())
+                .font(TINY)
+                .color(look.muted)
+                .wrap(),
+        )
         .children(length)
         .child(well)
 }

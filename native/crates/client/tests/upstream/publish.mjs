@@ -1,6 +1,6 @@
 // Writes expected/publish.json: what the web app's definitions say of each code host in the dialog
 // that publishes a repository. The order of the tiles and their two short names are copied from
-// `PublishRepositoryDialog.tsx` (TILE_ORDER, TILE_LABELS), which only React can run. Needs
+// `GitActionsControl.tsx` (TILE_ORDER, TILE_LABELS), which only React can run. Needs
 // `. scripts/upstream-env.sh`, then `node publish.mjs`.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
