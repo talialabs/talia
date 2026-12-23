@@ -530,6 +530,9 @@ fn version(look: &Look, main: &Main, instance: &str) -> Option<El> {
 
 /// The About page: this app's version and the server's.
 pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
+    if app.about.licenses {
+        return crate::about_view::licenses_page(look, app, main);
+    }
     // A build with a release version says that one and looks for newer ones.
     let own = version_row(look, app).unwrap_or_else(|| {
         setting(
@@ -569,7 +572,18 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
         .key("about-page")
         .gap(10.0)
         .child(heading(look, "App"))
-        .child(card(look, vec![own, server]))
+        .child(card(
+            look,
+            [
+                Some(own),
+                crate::about_view::command_row(look, app),
+                Some(server),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+        ))
+        .child(crate::about_view::legal(look))
 }
 
 /// The question before the desktop app of a server is updated.

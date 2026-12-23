@@ -2,8 +2,9 @@
 //! methods here. Nothing here waits: the server is on a thread of its own ([`talia_native_client`])
 //! and [`poll`] takes what it has published.
 
+pub mod about;
 pub mod access;
-pub mod acp_registry;
+mod acp_registry;
 pub mod activity;
 pub mod alerts;
 pub mod appearance;
@@ -185,6 +186,8 @@ pub struct App {
     parting_drafts: Vec<String>,
     /// The clipboard's picture, for a paste. Tests give their own.
     pub clipboard: fn() -> Option<Picture>,
+    /// The About page's own state.
+    pub about: about::State,
     /// Where a file that is downloaded goes. Without one there is nothing to download with.
     pub downloads: Option<PathBuf>,
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
@@ -553,6 +556,7 @@ impl App {
             parting: None,
             parting_drafts: Vec::new(),
             releases: releases::State::new(store.dismissed_release()),
+            about: about::State::default(),
             math: rune_kit::math::Client::default(),
             store,
             choices_seen: 0,
@@ -1102,6 +1106,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     {
         tx.wake_at_unix_key(upkeep::diagnostics::WAKE, due);
     }
+    changed |= app.about_tick();
     if let Some(main) = app.main_mut() {
         changed |= main.code_blocks.expire(now);
         changed |= main.browse.file.expire(now);

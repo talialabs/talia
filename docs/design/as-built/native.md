@@ -1900,12 +1900,26 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 - Providers, also compact idle threads, usage providers, text generators, automatic CLI updates,
   health check interval: 72. Source control, all rows: 74. Access, all rows: 75. Secrets: 76.
   Worktree submodules, background activity, diagnostics, telemetry export: 77.
-- Maintenance: agent feedback, git fetch interval: no row, not built.
+- Maintenance: agent feedback is not drawn, the server offers agents none (it could send it
+  nowhere). The git fetch interval is in the dialog of background activity.
 - Browser but the agents' access: profiles, defaults, recording, link target (the browser's own
   settings); Devices, the whole page; Layout; SnapShots: no row, not built.
 - Labs: only workflows, MCP gateway and guest links have something here to switch.
-- About: update track, `t3` command, mobile app, welcome page, privacy policy, licenses.
+- About: welcome page. Not drawn: update track (talia's releases have one track), mobile app,
+  privacy policy (talia has no text of one).
 - Connections: local and remote environments, load balancing, pull request sharing (78).
+
+## Settings: About
+
+- `app/about.rs`, `about_view.rs`, `client/{command_link,about_licenses}.rs`. The command is a link
+  `~/.local/bin/talia` to the program the app uses. A link or file of something else is never
+  touched; a link of an older installation is replaced. Only the running app has a computer to
+  install on (`About::computer`): a test says its own. No "Add to PATH" (it would write a shell's
+  files); the row says which folder to add. Not on Windows.
+- The licences are `client/data/licenses.json.gz`, made by `native/scripts/licenses` from both lock
+  files, Rune's notices and the server's compiled-in files. Run it after a dependency changes; a
+  test fails on an entry whose version is in no lock file. The JavaScript libraries of the web app
+  that a server serves are not in it (the web app's own page lists them).
 
 ## Settings: Worktrees, Maintenance and Diagnostics (`upkeep`)
 
