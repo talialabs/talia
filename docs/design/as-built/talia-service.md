@@ -1,7 +1,7 @@
 # talia-service
 
-`talia service install | status | restart | stop | uninstall | update`: the server as a systemd service of the
-user. Upstream: `cli/service.ts`, `cloud/bootService.ts`. How a person uses it: `docs/running.md`,
+`talia service install | status | restart | stop | uninstall | update`: the server as a service of the
+user, with systemd or, on a Mac, with launchd. Upstream: `cli/service.ts`, `cloud/bootService.ts`. How a person uses it: `docs/running.md`,
 "As a service".
 
 ## What exists
@@ -9,6 +9,8 @@ user. Upstream: `cli/service.ts`, `cloud/bootService.ts`. How a person uses it: 
 - `unit.rs`: the unit file, written and read back. `ExecStart` is the only place where the options are;
   a unit that does not read back is left alone and named. Values are quoted for systemd (`%`, `$`, `"`,
   `\`), and a control character is refused, so that no value can add a line.
+- `manager.rs`: what the commands need from either of the two, and what is the same for both.
+- `launchd.rs`: every call of `launchctl`, always in `gui/<uid>`. See "On a Mac".
 - `systemd.rs`: every call of `systemctl --user`, `loginctl show-user` and `journalctl --user`. Never
   `sudo`, never another unit.
 - `server.rs`: the record `server-runtime.json`, the ownership lock, the last errors of the log, the
@@ -76,6 +78,26 @@ list of its launchers for the last.
 **Another version:** `scripts/install` refuses one whose `--help` does not name `talia service` while the
 unit is there, because it would be down after its next restart.
 
+## On a Mac
+
+The plist is `~/Library/LaunchAgents/dev.talialabs.talia.service.plist`. `unit.rs` writes and reads both kinds.
+What launchd answers was measured on GitHub's Mac (macOS 15, Intel), because its manual does not say:
+
+- It reads the plist only when the job is taken in, so every restart is `bootout`, waiting until `print` no
+  longer finds the job (two to three seconds, `bootout` does not wait), and `bootstrap`. `bootout` kills
+  the job's process group, and with it a `talia service restart` typed in a terminal inside talia. So these
+  steps run in a shell that goes on when the asker is gone. It needs a session of its own, not only a group:
+  the server ends all that is in the session of a terminal. macOS has no `setsid`, so its `perl` does that.
+- A program that is not there and a server that ends with 78 look the same (`last exit code = 78: EX_CONFIG`).
+  The record of the owner tells them apart. launchd has no word for "do not try again", so both are tried for
+  ever, as upstream's; `status` says why.
+- `bootstrap` of a job that is there, and of one that was disabled, both answer 5 "Input/output error".
+  So a job is enabled first.
+- No `EnvironmentFile`: `service_env.rs` in `talia-server` reads `service.env` as systemd does (its test has
+  systemd's own answers) and starts itself again with it, once, before anything else is done. The variables
+  are in no plist.
+- No journal: the output goes to `logs/service.log`, which is cut at the next start when it is over 1 MiB.
+
 ## Where it differs from upstream
 
 - The unit runs the server itself through the link `~/.local/share/talia-app`. Upstream has a launcher
@@ -101,10 +123,8 @@ In the order in which a person would miss it:
 
 1. An update from the web app (`serviceLauncher.ts`, `serverInstallation`), and one that fetches the new
    version: talia has no releases yet, so `service update` wants the folder of a package.
-2. macOS (launchd). There, `talia service` says that it needs systemd. Not begun, because nothing of it
-   could be tried: launchd has no word for "do not start again" (exit 78) and starts a failing server for
-   ever, a restart from inside the service is two steps of which the first ends the asker, and on macOS
-   talia does not yet end agents that left its process group (`macos.md`), so they would outlive a restart.
+2. On a Mac: agents that left talia's process group outlive a restart (`macos.md`), and nobody has seen it
+   come back after a sign-out and sign-in, which GitHub's machine cannot do.
 3. `service protect` and the memory settings of the unit (`MemoryLow`, `OOMScoreAdjust`): the
    memory limit has another owner. Upstream reserves memory for the server alone, which needs its agents in
    a scope of their own: here they share the service's group.
@@ -116,11 +136,16 @@ In the order in which a person would miss it:
 - `tests/it`: every command against a scripted `systemctl` and `loginctl`, in a temporary home. The
   programs are found by a `PATH` of the test's own, so the machine's systemd is never asked.
 - `crates/talia-server/tests/it/service.rs`: the real server with `--service`.
+- `tests/it/mac.rs`: the same against a scripted `launchctl` that answers what was measured. It runs on Linux too.
+- `tests/trial/run-mac`: the real launchd, on GitHub's Mac. It refuses to run where talia is installed.
 - `tests/trial/run`: the real systemd, on a machine to throw away. It refuses to run where T3 Code or
   talia is installed, and removes everything. See its head.
 
 ## What surprised me
 
+- The journal finds the unit of a line by asking for the process that wrote it. One that ended at once is
+  gone by then, and its last words have no unit: seen on a machine with a load of 69. So they are also looked
+  for by the name of the program.
 - `systemctl restart` is one job of the manager, so `talia service restart` in a terminal inside talia
   works although it is killed on the way. `uninstall` would be killed half way and is refused there.
 - systemd takes `~/.local/share/talia-app/talia` through the link at each start, and the server resolves

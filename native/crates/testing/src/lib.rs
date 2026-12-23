@@ -222,13 +222,22 @@ impl Server {
         port.and_then(|port| port.parse().ok()).expect("a port")
     }
 
-    /// Stops it where it is, like a machine that hangs: nothing is answered until it is killed.
+    /// Stops it where it is, as a server that hangs: what it is sent waits, and nothing is
+    /// answered until [`Server::go_on`] or it is killed.
     pub fn freeze(&self) {
-        let id = self.child.id().expect("it runs").to_string();
-        let done = std::process::Command::new("kill")
-            .args(["-STOP", &id])
+        self.signal("-STOP");
+    }
+
+    pub fn go_on(&self) {
+        self.signal("-CONT");
+    }
+
+    fn signal(&self, signal: &str) {
+        let process = self.child.id().expect("it runs").to_string();
+        let sent = std::process::Command::new("kill")
+            .args([signal, &process])
             .status();
-        assert!(done.is_ok_and(|status| status.success()), "not stopped");
+        assert!(sent.is_ok_and(|status| status.success()), "kill {signal}");
     }
 
     /// Without a chance to put anything in order.
