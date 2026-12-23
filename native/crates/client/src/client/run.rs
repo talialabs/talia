@@ -25,6 +25,9 @@ pub struct RunView {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Script {
     pub thread: String,
+    /// The id of the new terminal it runs in: one that no terminal of the thread has, so the
+    /// tab of it has a number for a name.
+    pub terminal: String,
     pub name: String,
     pub command: String,
     /// The folder it runs in: the thread's.
@@ -76,7 +79,7 @@ struct Snapshot {
 }
 
 impl Run {
-    pub(super) fn new(script: Script, terminal: String) -> Self {
+    pub(super) fn new(script: Script) -> Self {
         let view = RunView {
             thread: script.thread.clone(),
             name: script.name.clone(),
@@ -84,8 +87,8 @@ impl Run {
             typed: None,
         };
         Self {
+            terminal: script.terminal.clone(),
             script,
-            terminal,
             request: None,
             opened: false,
             tail: Tail::default(),
@@ -173,19 +176,17 @@ mod tests {
     use super::*;
 
     fn run() -> Run {
-        Run::new(
-            Script {
-                thread: "t".to_owned(),
-                name: "Test".to_owned(),
-                command: "cargo test\necho done".to_owned(),
-                cwd: "/repo/wt".to_owned(),
-                root: "/repo".to_owned(),
-                worktree: true,
-                stop_on_settle: true,
-                tag: 1,
-            },
-            "terminal:1".to_owned(),
-        )
+        Run::new(Script {
+            thread: "t".to_owned(),
+            terminal: "term-1".to_owned(),
+            name: "Test".to_owned(),
+            command: "cargo test\necho done".to_owned(),
+            cwd: "/repo/wt".to_owned(),
+            root: "/repo".to_owned(),
+            worktree: true,
+            stop_on_settle: true,
+            tag: 1,
+        })
     }
 
     #[test]

@@ -55,6 +55,7 @@ use crate::html_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
 use crate::link_scenes;
+use crate::linked_scenes;
 use crate::links_scenes;
 use crate::mcp_frame_scenes;
 use crate::mcp_sign_in_scenes;
@@ -103,6 +104,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::tabs_scenes::ALL,
     crate::drag_scenes::ALL,
     crate::appearance_scenes::ALL,
+    crate::server_themes_scenes::ALL,
     crate::window_frame_scenes::ALL,
     crate::shortcuts_scenes::ALL,
     crate::snapshot_settings_scenes::ALL,
@@ -354,6 +356,7 @@ const FIRST: &[(&str, Scene)] = &[
         usage_rest_scenes::prices(app, true)
     }),
     ("usage-limits", |app| usage_scenes::limits(app, false)),
+    ("usage-credit", usage_scenes::credit),
     ("usage-limits-dark", |app| usage_scenes::limits(app, true)),
     ("issues", |app| issues_scenes::page(app, false)),
     ("issues-dark", |app| issues_scenes::page(app, true)),
@@ -795,6 +798,20 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("subagent-panel-linked-dark", |app| {
         subagent_scenes::linked(app, true)
+    }),
+    ("linked-thread", |app| linked_scenes::running(app, false)),
+    ("linked-thread-dark", |app| {
+        linked_scenes::running(app, true)
+    }),
+    ("linked-thread-reading", |app| {
+        linked_scenes::reading(app, false)
+    }),
+    ("linked-thread-away", |app| linked_scenes::away(app, false)),
+    ("linked-thread-away-dark", |app| {
+        linked_scenes::away(app, true)
+    }),
+    ("linked-thread-unlinked", |app| {
+        linked_scenes::unlinked(app, false)
     }),
     ("subagent-asks", |app| subagent_scenes::asking(app, false)),
     ("subagent-approvals", |app| {

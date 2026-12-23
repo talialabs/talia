@@ -1393,11 +1393,11 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   say "Unavailable", as the web app's do.
 - The price fields offer the model names seen in the sessions of the chosen
   machines, behind a button beside the field (the web uses `datalist`s).
-- Not built yet (web files under `apps/web/src/components/usage/` unless said):
-  - Redeeming a reset credit (they are only counted; it spends a credit, so ask
-    first and send once): `UsageLimits.tsx` (`useResetCredit`, `OUTCOME_TEXT`),
-    `UsageLimitsPooled.tsx`, and `consumeResetCredit` in
-    `packages/client-runtime/src/state/server.ts`.
+- A banked reset credit is redeemed after a question, once (`app/usage_credit.rs`).
+  After an unsure answer the login (driver and address; without one the machine,
+  instance and key) waits on every machine. The list is kept on disk
+  (`credit-locks.json`) and opens only on a person's refresh that reads that
+  login, anywhere, a minute after the redemption ended.
 
 ## Provider instances
 
@@ -1409,8 +1409,11 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   a turn on it.
 - A typed secret is in its secure field, then in one `Call` marked `private()`
   (not printed). The app keeps the redacted entry until the answer, and shows
-  its own words when a refusal repeats a secret. A secret is saved by Return or
-  "Save", never by leaving its field as the web app does.
+  its own words when a refusal repeats a secret. A secret is saved by Return,
+  "Save" and by every way out of its field, as the web app saves it on blur. A
+  quit asks first when a typed one cannot be sent, and waits (500 ms at most)
+  until what was sent has been written to the connection; a refusal that comes
+  after the quit is not seen.
 - While a change with a typed secret is unanswered, the next change of that
   instance waits, is made on the entry the server then has
   (`providers::rebase`), and is dropped, saying so, if the connection broke or
@@ -2662,8 +2665,8 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
 
 Missing or not tried:
 
-- **No Mac build updates itself yet**: `TEAM` in `client/src/store.rs` is empty, so every Mac copy keeps the notice. The
-  Mac's way was never run with a signed app; its decisions are tested with stand-ins for `codesign`, `spctl` and `plutil`.
+- **No Mac build has updated itself yet**: `TEAM` in `client/src/store.rs` names the team since Dec 23, but no signed app was
+  made so far. The Mac's way was never run with one; its decisions are tested with stand-ins for `codesign`, `spctl` and `plutil`.
 - Upstream's managed policy for updates (`DesktopUpdatePolicy.ts`): talia's server has none.
 - On a Mac whose displays sleep the first frame may not count as shown. A good version would then be ended after 60 s and
   the one before come back. To be tried on a Mac before `TEAM` is set.
@@ -2910,9 +2913,28 @@ has no surface style and animates no panel, so neither setting is shown, and no
 "HTML preview width": a page is drawn in the column.
 
 Missing against the web app: `lab()`, `lch()` and `color()` in a file; a theme's
-style sheet and code colours; the themes a server publishes (`t3 theme set`);
+style sheet and code colours;
 editing a theme's name into another installed one does not merge them; black
 chrome; the search of Open VSX and VS Code theme files.
+
+### The themes of a server
+
+As in the web app, one server speaks for the themes: the one on this computer
+(the one the app looks after, else another saved at a loopback address),
+whichever server is shown. A server elsewhere is not asked for its themes.
+
+- What it publishes is kept in the device's settings (`environmentThemes`), so
+  the chosen theme is still worn while it is not there. A theme that does not
+  read is left out; all together stay within 2 MiB. One installed under the same
+  id stands for the server's.
+- Its default theme and mode are applied once for each time they were set
+  (`defaultThemeApplied`, `defaultAppearanceApplied`, by server). A default that
+  names a theme that is not there yet waits for it.
+- `client/src/themes/published.rs`, `app/src/app/appearance/server_themes.rs`;
+  what the web app's code makes of both is recorded by
+  `tests/upstream/environment_themes.mjs`. The image published beside a theme
+  is not fetched: the web app shows it only where the theme's style sheet asks,
+  and that sheet is not applied here.
 
 ## Compacting idle threads
 
@@ -3184,6 +3206,10 @@ merge method (`trackers_writing_view.rs`, rows of `client/src/preferences.rs`); 
 account rules per host, owner and repository, and the tracker scopes a project reads
 (`client/src/trackers_rules.rs`, held against the web app's code, `app/trackers/rules.rs`,
 `trackers_view/rules.rs`).
+
+An account's login is neither drawn nor said until it is asked for: a "Signed in as" line
+or a GitHub account line is a button that shows its own, and the account rules have one eye
+for all of theirs, as in the web app. Leaving the page hides them again.
 
 What is left, with the web files (`apps/web/src/components/settings/`, commit `6deba9acf3`):
 

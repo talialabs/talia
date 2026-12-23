@@ -81,6 +81,7 @@ mod lenient;
 pub mod limits;
 pub mod link_request;
 pub mod link_subject;
+pub mod linked;
 pub mod linking;
 pub mod links;
 pub mod local_env;
