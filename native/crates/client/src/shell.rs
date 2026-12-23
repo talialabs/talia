@@ -1,9 +1,11 @@
 //! The list of threads: upstream's `state/shellReducer.ts`, and the rows of the sidebar.
 
+pub mod across;
 mod asking;
 
 pub use self::asking::Asking;
 
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -18,6 +20,7 @@ use crate::palette::{Opens, Used};
 use crate::thread_pulls::identity;
 use crate::threads::snooze;
 use crate::time::{Millis, optional};
+use crate::turns::banners::{Goal, Limited};
 use crate::wire::{Location, ModelSelection, Project, ShellItem, ShellSnapshot, Thread};
 
 /// What the sidebar shows. A thread that did not change is the same `Arc` as before.
@@ -53,7 +56,7 @@ pub struct ProjectAction {
 }
 
 impl ProjectAction {
-    fn read(raw: &Value) -> Option<Self> {
+    pub(crate) fn read(raw: &Value) -> Option<Self> {
         Some(Self {
             name: raw["name"].as_str()?.to_owned(),
             command: raw["command"].as_str()?.to_owned(),
@@ -64,7 +67,7 @@ impl ProjectAction {
     /// A new one, as the web app's form makes it: its id from its name, one nobody has yet
     /// (`nextProjectScriptId`), the play icon, not run by itself.
     #[must_use]
-    pub fn new(name: &str, command: &str, others: &[Self]) -> Self {
+    pub fn new(name: &str, command: &str, others: &[Value]) -> Self {
         let mut base = String::new();
         for sign in name.trim().chars().map(|sign| sign.to_ascii_lowercase()) {
             if sign.is_ascii_alphanumeric() {
@@ -76,7 +79,7 @@ impl ProjectAction {
         base.truncate(SCRIPT_ID);
         let base = base.trim_end_matches('-');
         let base = if base.is_empty() { "script" } else { base };
-        let taken = |id: &str| others.iter().any(|other| other.raw["id"] == *id);
+        let taken = |id: &str| others.iter().any(|other| other["id"] == *id);
         let numbered = |number: usize| {
             let tail = format!("-{number}");
             let room = SCRIPT_ID - tail.len();
@@ -136,7 +139,7 @@ pub struct ThreadRow {
     /// The project's folder.
     pub root: String,
     /// The project's actions.
-    pub actions: Arc<Vec<ProjectAction>>,
+    pub actions: Arc<Vec<Value>>,
     /// The issues it is linked to.
     pub issues: Arc<Vec<crate::issues::Link>>,
     pub state: ThreadState,
@@ -160,6 +163,8 @@ pub struct ThreadRow {
     pub pulls: Arc<Vec<crate::thread_pulls::Link>>,
     /// Listed first, apart from how it is doing.
     pub pinned: bool,
+    /// The server and the thread it goes on as, once it has been handed over (`across.rs`).
+    pub moved_to: Option<(String, String)>,
     /// What the thread's row says still runs. None while a run is live, when the row leaves it
     /// out: then [`crate::background::Work::derive`] says.
     pub background: Option<Arc<[Task]>>,
@@ -173,6 +178,10 @@ pub struct ThreadRow {
     pub can_mark_unread: bool,
     /// The snooze it is under, while its section is [`Section::Snoozed`].
     pub snooze: Option<Snooze>,
+    /// What its agent works towards.
+    pub goal: Option<Arc<Goal>>,
+    /// A usage limit ended its latest run.
+    pub limited: Option<Arc<Limited>>,
     /// Nothing of it waits on the user or is about to run.
     may_be_snoozed: bool,
     /// When a message was written that no run has taken up.
@@ -223,12 +232,15 @@ impl ThreadRow {
             pull: None,
             pulls: Arc::default(),
             pinned: false,
+            moved_to: None,
             background: None,
             settled: false,
             retitling: false,
             can_archive: !matches!(state, ThreadState::Working | ThreadState::Starting),
             can_mark_unread: matches!(state, ThreadState::Completed | ThreadState::Failed),
             snooze: None,
+            goal: None,
+            limited: None,
             may_be_snoozed: !matches!(state, ThreadState::NeedsApproval | ThreadState::Starting),
             unadopted: None,
             pin_key: None,
@@ -347,14 +359,25 @@ fn due(row: &ThreadRow, now: Millis) -> bool {
 
 /// Sections in their order; the pinned first, except among the snoozed, which wake in turn.
 fn sort(threads: &mut [Arc<ThreadRow>]) {
-    threads.sort_unstable_by(|a, b| {
-        let place = |row: &ThreadRow| {
-            let pinned = row.pinned && row.section != Section::Snoozed;
-            let pin = row.pin_key.clone().filter(|_| pinned);
-            (row.section, !pinned, pin.is_none(), pin)
-        };
-        (place(a), b.order, &a.id).cmp(&(place(b), a.order, &b.id))
-    });
+    threads.sort_unstable_by(|a, b| before(a, b));
+}
+
+/// Which of two rows the list has first, of one server or of two.
+fn before(a: &ThreadRow, b: &ThreadRow) -> Ordering {
+    fn place(row: &ThreadRow) -> (Section, bool, bool, Option<&String>) {
+        let pinned = row.pinned && row.section != Section::Snoozed;
+        let pin = row.pin_key.as_ref().filter(|_| pinned);
+        (row.section, !pinned, pin.is_none(), pin)
+    }
+    (place(a), b.order, &a.id).cmp(&(place(b), a.order, &b.id))
+}
+
+fn moved_to(thread: &Thread) -> Option<(String, String)> {
+    let handoff = thread
+        .handoff
+        .as_ref()
+        .filter(|it| it.state == "departed")?;
+    Some((handoff.environment_id.clone(), handoff.thread_id.clone()?))
 }
 
 /// The times of a thread as the server writes them, for telling it that they were seen.
@@ -519,7 +542,27 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         thread.linked_pull_request.as_ref(),
         thread.branch_pull_request.as_ref(),
     );
+    let limited = (thread.status == "failed"
+        && thread.last_error_class.as_deref() == Some("usage_limit"))
+    .then(|| thread.latest_run_id.clone())
+    .flatten()
+    .map(|run| {
+        Arc::new(Limited {
+            run,
+            reset_at: thread.usage_limit_reset_at.clone(),
+            stopped: completed
+                .or(requested)
+                .or_else(|| crate::time::millis(&thread.updated_at))
+                .unwrap_or_default(),
+            recovery: thread.limit_recovery.clone(),
+            snoozed_until: optional(thread.snoozed_until.as_ref()),
+            code: thread.last_error_code.clone(),
+            settled: thread.settled_override.as_deref() == Some("settled"),
+        })
+    });
     ThreadRow {
+        goal: thread.goal.clone().map(Arc::new),
+        limited,
         pull,
         pulls: Arc::new(thread.pull_requests.clone()),
         id: thread.id.clone(),
@@ -549,13 +592,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         project_id: thread.project_id.clone(),
         kin: Kin::of(thread),
         root: project.map_or_else(String::new, |project| project.workspace_root.clone()),
-        actions: project.map_or_else(Arc::default, |project| {
-            Arc::new(
-                { project.scripts.iter() }
-                    .filter_map(ProjectAction::read)
-                    .collect(),
-            )
-        }),
+        actions: project.map_or_else(Arc::default, |project| Arc::new(project.scripts.clone())),
         issues: Arc::new(thread.issues.clone()),
         state,
         error: thread.last_error.clone().filter(|error| !error.is_empty()),
@@ -573,6 +610,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         facts,
         glance,
         pinned,
+        moved_to: moved_to(thread),
         background: (thread.active_run_id.is_none() && thread.status != "queued")
             .then(|| background::roster(&thread.pending_background_tasks).into()),
         settled: thread.settled_override.as_deref() == Some("settled"),
@@ -845,7 +883,7 @@ mod tests {
         assert_eq!(first.raw["id"], "run-the-tests");
         assert_eq!(first.raw["icon"], "play");
         assert_eq!(first.name, "Run the tests!");
-        let second = ProjectAction::new("run the tests", "x", std::slice::from_ref(&first));
+        let second = ProjectAction::new("run the tests", "x", std::slice::from_ref(&first.raw));
         assert_eq!(second.raw["id"], "run-the-tests-2");
         assert_eq!(ProjectAction::new("!!", "x", &[]).raw["id"], "script");
         let long = ProjectAction::new(&"a".repeat(40), "x", &[]);

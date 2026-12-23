@@ -1,6 +1,7 @@
 //! The client against the real server with a scripted `claude`.
 
 mod glance;
+mod merged;
 mod tls;
 
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -306,30 +307,25 @@ async fn the_card_counts_against_the_base_and_runs_an_action() {
     assert_eq!(changes.base.as_deref(), Some("main"));
     assert_eq!((changes.insertions, changes.deletions), (2, 1));
 
-    // An action is saved with the project, then run in the thread's folder.
+    // An action is run in the thread's folder.
     let row = view.shell.thread(THREAD).expect("the thread");
-    let action = ProjectAction::new("Say", "echo from-the-action-$((40+2))", &row.actions);
-    client.act(Action::SaveScripts {
-        project: row.project_id.clone(),
-        scripts: vec![action.raw.clone()],
-    });
-    let view = until(&mut client, "the action is listed", |view| {
-        let row = view.shell.thread(THREAD);
-        row.is_some_and(|row| row.actions.len() == 1)
-    })
-    .await;
-    let row = view.shell.thread(THREAD).expect("the thread");
+    let action = ProjectAction::new("Say", "echo from-the-action-$((40+2))", &[]);
     client.act(Action::Run(Script {
         thread: THREAD.to_owned(),
-        name: row.actions[0].name.clone(),
-        command: row.actions[0].command.clone(),
+        name: action.name.clone(),
+        command: action.command.clone(),
         cwd: row.cwd.clone(),
         root: row.root.clone(),
         worktree: row.worktree,
+        stop_on_settle: false,
+        tag: 7,
     }));
     until(&mut client, "what the action printed", |view| {
         let run = view.run.as_ref();
-        run.is_some_and(|run| run.detail.output.text.contains("from-the-action-42"))
+        // The run says whose it is once the server has taken the command.
+        run.is_some_and(|run| {
+            run.typed == Some(7) && run.detail.output.text.contains("from-the-action-42")
+        })
     })
     .await;
     client.act(Action::CloseRun);

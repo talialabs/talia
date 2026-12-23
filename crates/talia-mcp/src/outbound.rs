@@ -8,10 +8,6 @@ use std::time::Duration;
 use http_body_util::Full;
 use hyper::body::{Bytes, Incoming};
 use hyper::{Method, Request, Response, Uri};
-use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
-use hyper_util::client::legacy::Client;
-use hyper_util::client::legacy::connect::HttpConnector;
-use hyper_util::rt::TokioExecutor;
 use talia_prims::{Clock, timeout};
 use tower_service::Service;
 use url::{Host, Url};
@@ -54,7 +50,7 @@ pub(crate) enum Reach {
 }
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
-type Connector = HttpsConnector<HttpConnector>;
+type Connector = talia_net::Connector;
 
 /// A connector that gives up after [`CONNECT_WAIT`].
 #[derive(Clone)]
@@ -82,30 +78,23 @@ impl Service<Uri> for Bounded {
     }
 }
 
-type Pool = Client<Bounded, Full<Bytes>>;
+type Pool = talia_net::Client<Full<Bytes>, Bounded>;
 
 /// The client, made when first needed. It follows no redirects.
 #[derive(Default)]
 pub(crate) struct Outbound(OnceLock<Option<Pool>>);
 
-#[allow(
-    deprecated,
-    reason = "ring: aws-lc-rs is a C library that takes minutes to build"
-)]
 fn connect(clock: &Arc<dyn Clock>) -> Option<Pool> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let connector = HttpsConnectorBuilder::new()
-        .with_provider_and_native_roots(provider)
-        .map_err(|error| tracing::warn!(%error, "no TLS for MCP servers"))
-        .ok()?
-        .https_or_http()
-        .enable_http1()
-        .build();
+    let connector = talia_net::connector(
+        talia_tls::client_config()
+            .map_err(|error| tracing::warn!(%error, "no TLS for MCP servers"))
+            .ok()?,
+    );
     let connector = Bounded {
         inner: connector,
         clock: Arc::clone(clock),
     };
-    Some(Client::builder(TokioExecutor::new()).build(connector))
+    Some(talia_net::client(connector))
 }
 
 impl Outbound {
