@@ -420,7 +420,9 @@ mod tests {
     #[test]
     fn one_app_runs_also_where_no_socket_can_be() {
         let folder = tempfile::tempdir().expect("a folder");
-        let store = Store::new(folder.path().join("a".repeat(120)));
+        let store = Store::new(folder.path().join("app"));
+        // A folder stands where the socket would be: none is made there.
+        std::fs::create_dir_all(store.folder().join("running.sock")).expect("in its place");
         let running = first(&store);
         assert!(running.trouble().is_some());
         let second = claim(&store, &asking("/srv/tower")).expect("a claim");

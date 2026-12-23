@@ -299,7 +299,14 @@ fn a_link_clones_a_repository_and_puts_its_task_in_the_new_projects_thread() {
         .expect("the project");
     let folder = PathBuf::from(&tower.workspace_root);
     assert!(folder.starts_with(home.path()), "{}", folder.display());
-    assert!(folder.join("lamp.txt").is_file());
+    let held = std::fs::read_dir(&folder)
+        .map(|all| all.flatten().map(|one| one.file_name()).collect::<Vec<_>>());
+    assert!(
+        folder.join("lamp.txt").is_file(),
+        "{}: {held:?} {:?}",
+        folder.display(),
+        alerts(&runtime)
+    );
     assert_eq!(main.view.shell.threads.len(), 1, "nothing was sent");
     assert_eq!(alerts(&runtime), Vec::<String>::new());
     drop(runtime);
