@@ -328,7 +328,16 @@ fn a_sent_message_names_its_comments_and_shows_them() {
         main.show_at_once(view);
     });
     settle(&mut runtime);
-    assert!(says(&runtime, "See signal.rs L2 and Terminal."));
+    // The words are Markdown: a chip has the Markdown's own marks and spaces around its name.
+    let plain = |words: &str| {
+        let marks = ['\u{202f}', '\u{2066}', '\u{2068}', '\u{2069}'];
+        words.replace(marks, "")
+    };
+    let mut elements = runtime.elements().into_iter();
+    assert!(elements.any(|one| {
+        one.text
+            .is_some_and(|words| plain(&words) == "See signal.rs L2 and Terminal.")
+    }));
     assert!(says(&runtime, "Comment on signal.rs L2"));
     assert!(says(&runtime, "Why 900?"));
     assert!(says(&runtime, "src/signal.rs"));

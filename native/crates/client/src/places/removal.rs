@@ -119,6 +119,8 @@ mod tests {
             Arc::new(row)
         });
         ShellView {
+            lists: 1,
+            settled: Arc::default(),
             projects: vec![Arc::new(Project {
                 id: "p".into(),
                 title: "Lantern".into(),
@@ -132,6 +134,7 @@ mod tests {
                 tracks_folders: false,
                 pinned: false,
                 archived: false,
+                created_at: String::new(),
             })],
             threads: rows.collect(),
             loaded: true,

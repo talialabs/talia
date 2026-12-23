@@ -85,6 +85,8 @@ def there(command):
         # As `testing::server_environment`: not git's own file of the system, and no `https`.
         "GIT_CONFIG_NOSYSTEM": "1",
         "GIT_ALLOW_PROTOCOL": "file:ssh",
+        # Never the machine's own systemd.
+        "TALIA_AGENT_SCOPES": "",
     }
     os.chdir(home)
     os.execve("/bin/sh", ["sh", "-c", " ".join(command)], env)
@@ -94,6 +96,10 @@ def ask(words):
     """As ssh asks: the script also gets a second end of the answer's pipe, which nothing may keep."""
     read, write = os.pipe()
     second = fcntl.fcntl(write, fcntl.F_DUPFD, 5)
+    # Where the askpass script keeps its pipe: beside it, which for a long temporary folder (a
+    # Mac's) is not the folder the test gave.
+    with open(os.path.join(here, "asked"), "w") as file:
+        file.write(os.path.dirname(os.environ["SSH_ASKPASS"]))
     script = subprocess.Popen(
         [os.environ["SSH_ASKPASS"], words], stdout=write, pass_fds=(second,)
     )

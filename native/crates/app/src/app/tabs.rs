@@ -738,7 +738,9 @@ impl Main {
         thread.environment == self.tabs.environment
             // A side chat stands beside its thread's conversation.
             && self.side_parent(id).is_none()
-            && (self.view.shell.thread(id).is_some() || self.threads.row(id).is_some())
+            && (self.view.shell.thread(id).is_some()
+                || self.threads.row(id).is_some()
+                || self.may_be_left_out(id))
     }
 
     /// Closes the tabs of threads that `before` had and the list has no more, such as the side

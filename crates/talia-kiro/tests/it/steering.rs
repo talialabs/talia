@@ -43,13 +43,21 @@ fn said(session: &Session, text: &str) {
 }
 
 fn steer(session: &mut Session) -> JoinHandle<Result<(), AdapterError>> {
-    let like = session.next_turn("and this");
+    steer_saying(session, "and this", "steer-1")
+}
+
+fn steer_saying(
+    session: &mut Session,
+    text: &str,
+    id: &str,
+) -> JoinHandle<Result<(), AdapterError>> {
+    let like = session.next_turn(text);
     let steer = SteerTurn {
         thread_id: like.thread_id,
         run_id: like.run_id,
         provider_thread: session.thread.clone(),
         provider_turn_id: session.turn.clone().expect("a turn has begun"),
-        message: session.message("and this", "steer-1"),
+        message: session.message(text, id),
         model_selection: None,
         app_context: Vec::new(),
         requeued_if_unread: false,
@@ -280,6 +288,218 @@ async fn a_message_with_a_file_is_not_steered() {
         matches!(refused, Err(AdapterError::SteerUnsupported { .. })),
         "{refused:?}"
     );
+}
+
+/// Stop must not wait for a steer: one that Kiro has not answered would keep
+/// the turn running for ever. Upstream's `steerTurn` takes no permit that
+/// `interruptTurn` waits for, and both outboxes let a Stop pass a steer.
+#[tokio::test]
+async fn a_stop_does_not_wait_for_a_steer_kiro_never_answers() {
+    let (mut session, prompt) = running().await;
+    said(&session, "Working.");
+    let steered = steer(&mut session);
+    let _unanswered = session.agent.heard("_session/steer").await;
+    let stop = session.stop();
+    // Far past every bound that a steer or a Stop has.
+    for _ in 0..60 {
+        session.clock.advance(Duration::from_secs(10)).await;
+        settle().await;
+    }
+    assert_eq!(
+        session.agent.count("session/cancel"),
+        1,
+        "ten minutes after Stop the agent was not told to stop"
+    );
+    session
+        .agent
+        .reply(&prompt, json!({"stopReason": "cancelled"}));
+    soon("the Stop", stop).await.unwrap().unwrap();
+    session.clock.advance(Duration::from_secs(2)).await;
+    failed(steered).await;
+}
+
+/// The call of a steer that did not end as sent.
+async fn failed(steered: JoinHandle<Result<(), AdapterError>>) {
+    let failed = soon("the steer", steered).await.expect("the call ends");
+    assert!(
+        matches!(failed, Err(AdapterError::Steer { .. })),
+        "{failed:?}"
+    );
+}
+
+/// Ends the turn and begins the next, which the steer of the first must
+/// neither hold back nor take for its own.
+async fn next_turn_begins(session: &mut Session, prompt: &Heard, stop_reason: &str) -> Heard {
+    session
+        .agent
+        .reply(prompt, json!({"stopReason": stop_reason}));
+    session.terminal().await;
+    let turn = session.next_turn("next");
+    session.start(turn).await
+}
+
+/// While its turn runs a steer waits for Kiro's answer however long that
+/// takes; once the turn is over, two seconds more. Upstream waits for ever,
+/// and the thread's next turn behind the steer with it.
+#[tokio::test]
+async fn a_steer_kiro_never_answers_is_given_up_after_its_turn() {
+    let (mut session, prompt) = running().await;
+    said(&session, "Working.");
+    let steered = steer(&mut session);
+    let _unanswered = session.agent.heard("_session/steer").await;
+    session.clock.advance(Duration::from_secs(60)).await;
+    assert!(!steered.is_finished());
+    let _next = next_turn_begins(&mut session, &prompt, "end_turn").await;
+    session.clock.advance(Duration::from_millis(1999)).await;
+    assert!(!steered.is_finished());
+    session.clock.advance(Duration::from_millis(1)).await;
+    failed(steered).await;
+    assert_eq!(session.agent.count("_session/steer"), 1);
+}
+
+/// Unread, so the message is sent after the turn, although Kiro has a prompt
+/// again: that one is the next turn's.
+#[tokio::test]
+async fn a_steer_answered_in_the_next_turn_is_not_taken_as_sent() {
+    let (mut session, prompt) = running().await;
+    said(&session, "Working.");
+    let steered = steer(&mut session);
+    let heard = session.agent.heard("_session/steer").await;
+    let _next = next_turn_begins(&mut session, &prompt, "end_turn").await;
+    session
+        .agent
+        .reply(&heard, json!({"queued": true, "messageId": "m1"}));
+    failed(steered).await;
+}
+
+/// But one Kiro says it read is sent, also when the turn is over.
+#[tokio::test]
+async fn a_steer_kiro_read_is_sent_although_the_next_turn_runs() {
+    let (mut session, prompt) = running().await;
+    said(&session, "Working.");
+    let steered = steer(&mut session);
+    let heard = session.agent.heard("_session/steer").await;
+    info(
+        &session,
+        json!({"kind": "steering_injected", "messageId": "m1"}),
+    );
+    let _next = next_turn_begins(&mut session, &prompt, "end_turn").await;
+    session
+        .agent
+        .reply(&heard, json!({"queued": true, "messageId": "m1"}));
+    soon("the steer", steered).await.unwrap().unwrap();
+}
+
+/// Also while Kiro is given the time to read it.
+#[tokio::test]
+async fn a_stop_does_not_wait_for_kiro_to_read_a_steer() {
+    let (mut session, prompt) = running().await;
+    said(&session, "Working.");
+    let steered = steer(&mut session);
+    let heard = session.agent.heard("_session/steer").await;
+    session
+        .agent
+        .reply(&heard, json!({"queued": true, "messageId": "m1"}));
+    settle().await;
+    let stop = session.stop();
+    session.agent.heard("session/cancel").await;
+    assert!(!steered.is_finished());
+    session
+        .agent
+        .reply(&prompt, json!({"stopReason": "cancelled"}));
+    soon("the Stop", stop).await.unwrap().unwrap();
+    failed(steered).await;
+}
+
+/// A message that takes the turn's place stops it the same way.
+#[tokio::test]
+async fn a_restart_of_the_turn_does_not_wait_for_a_steer() {
+    let (mut session, prompt) = running().await;
+    said(&session, "Working.");
+    let steered = steer(&mut session);
+    let _unanswered = session.agent.heard("_session/steer").await;
+    let replaced = session.replace();
+    session.agent.heard("session/cancel").await;
+    let _next = next_turn_begins(&mut session, &prompt, "cancelled").await;
+    soon("the interrupt", replaced).await.unwrap().unwrap();
+    session.clock.advance(Duration::from_secs(2)).await;
+    failed(steered).await;
+}
+
+/// A steer that still waits for the prompt to run when Stop comes is not sent:
+/// Kiro could keep it for the next prompt.
+#[tokio::test]
+async fn a_steer_a_stop_overtakes_before_the_prompt_runs_is_not_sent() {
+    let (mut session, prompt) = running().await;
+    let steered = steer(&mut session);
+    settle().await;
+    let stop = session.stop();
+    settle().await;
+    info(&session, json!({"kind": "turn_start"}));
+    session.agent.heard("session/cancel").await;
+    failed(steered).await;
+    assert_eq!(session.agent.count("_session/steer"), 0);
+    session
+        .agent
+        .reply(&prompt, json!({"stopReason": "cancelled"}));
+    soon("the Stop", stop).await.unwrap().unwrap();
+}
+
+/// Nor one whose turn ends before the prompt showed that it runs.
+#[tokio::test]
+async fn a_steer_whose_turn_ends_before_the_prompt_runs_fails() {
+    let (mut session, prompt) = running().await;
+    let steered = steer(&mut session);
+    settle().await;
+    let _next = next_turn_begins(&mut session, &prompt, "end_turn").await;
+    session.clock.advance(Duration::from_secs(2)).await;
+    failed(steered).await;
+}
+
+/// Each of two steers at once is told apart by the id Kiro gave it.
+#[tokio::test]
+async fn two_steers_at_once_each_end_as_kiro_read_them() {
+    let (mut session, prompt) = running().await;
+    said(&session, "Working.");
+    let first = steer_saying(&mut session, "one", "steer-1");
+    let one = session.agent.heard("_session/steer").await;
+    let second = steer_saying(&mut session, "two", "steer-2");
+    let two = session.agent.heard("_session/steer").await;
+    assert_eq!(two.params()["message"], "two");
+    session
+        .agent
+        .reply(&one, json!({"queued": true, "messageId": "m1"}));
+    session
+        .agent
+        .reply(&two, json!({"queued": true, "messageId": "m2"}));
+    info(
+        &session,
+        json!({"kind": "steering_injected", "messageId": "m1"}),
+    );
+    soon("the first steer", first).await.unwrap().unwrap();
+    assert!(!second.is_finished());
+    session
+        .agent
+        .reply(&prompt, json!({"stopReason": "end_turn"}));
+    failed(second).await;
+}
+
+#[tokio::test]
+async fn a_session_closed_while_a_steer_is_out_fails_it() {
+    for answered in [false, true] {
+        let (mut session, _prompt) = running().await;
+        said(&session, "Working.");
+        let steered = steer(&mut session);
+        let heard = session.agent.heard("_session/steer").await;
+        if answered {
+            session
+                .agent
+                .reply(&heard, json!({"queued": true, "messageId": "m1"}));
+            settle().await;
+        }
+        soon("the close", session.runtime.close()).await;
+        failed(steered).await;
+    }
 }
 
 /// Kiro can drop a cancel sent just after the prompt, so Stop holds it until

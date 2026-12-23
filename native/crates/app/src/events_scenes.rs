@@ -124,6 +124,27 @@ pub(crate) fn happened(app: &mut App, dark: bool) {
     }
 }
 
+/// Messages that were sent with Markdown of their own, read as the web app reads a user's words.
+pub(crate) fn markdown(app: &mut App, dark: bool) {
+    let context = json!({"records": [
+        {"kind": "mention", "contextId": "a", "path": "src/signal/horn_bell.rs"},
+    ]});
+    let first = "Look **at** this:\n\n- one [the site](https://example.com/a)\n- two `horn`\n\n\
+                 ```rust\nfn horn() -> u8 {\n    2\n}\n```\nsay: Seen.";
+    let second = "Use $tide-tables, not $nope, on [signal.rs](src/signal.rs).\n\n\
+                  Read [horn_bell.rs](t3-context://v1/mention/a) in ~/tide/log, then (~/b.md).\n\
+                  A new line stays <b>as typed</b>, and $x$ too.\n  \
+                  two spaces before\n\n3. three\n5. five";
+    let items = vec![
+        sent("first", "r1", first, Author::You, Value::Null),
+        answer("answer", "r1", "Seen."),
+        sent("second", "r2", second, Author::You, context),
+        answer("again", "r2", "Seen."),
+    ];
+    let runs = [("r1", RunStatus::Completed), ("r2", RunStatus::Completed)];
+    show(app, dark, thread_of(items, &runs));
+}
+
 /// A run whose workspace could not be made, and after it a turn that runs with two warnings.
 pub(crate) fn running(app: &mut App, dark: bool) {
     let unprepared = Failure {
