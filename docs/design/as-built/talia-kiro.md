@@ -19,6 +19,11 @@ Upstream: `packages/provider-kiro/src/server/`.
   A message with files restarts the turn, as upstream. The `[STEERING …]` note
   Kiro's model adds is cut out of the reply (as upstream: from then on also in
   later turns, and a `[` that ends a turn's last piece is lost).
+- `/compact` is Kiro's `_kiro/session/compact`, listed as a command; refused
+  where the greeting does not list that request.
+- A fork at an earlier turn sends the `userMessageId` Kiro gave that turn's
+  prompt as `_meta` of `session/fork`, where the greeting says it can; a turn
+  Kiro named none for cannot be forked at.
 - A Stop sent before Kiro shows that it runs the prompt waits for that, at most
   2 s: Kiro 2.27.1 can drop it.
 - Errors: only a prompt's error shows Kiro's own text, as upstream; a session it refuses to open gets the
@@ -28,17 +33,14 @@ Upstream: `packages/provider-kiro/src/server/`.
 
 ## Missing
 
-Each is said to the app as not possible, so none is offered and then fails:
-
-- `/compact` (`_kiro/session/compact`): the command is not listed.
-- Forking at a turn (a whole thread can be forked).
 - Text generation: upstream's Kiro has none either.
 
 ## Elsewhere
 
 `talia-acp` got hooks for Kiro (`session_config`, `owns_option`,
 `model_option_arrives_late`, `Runtime::set_unlisted_option`; `native.rs` with
-`steering` and `prompt_start`, used by `session/native.rs`), and
+`steering`, `compaction`, `turn_fork` and `prompt_start`, used by
+`session/native.rs`), and
 `talia-acp-registry` gives out its bounded command runner, its environment and
 custom-model helpers and its listener that grants nothing.
 

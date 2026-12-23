@@ -1,5 +1,6 @@
 //! What some agents do with requests and updates of their own, beside the
-//! protocol's (`steering`, `cancelAfterPromptStarts` of `AcpAdapterFlavor`).
+//! protocol's (`steering`, `compactSession`, `forkFromTurn`,
+//! `cancelAfterPromptStarts` of `AcpAdapterFlavor`).
 
 use std::time::Duration;
 
@@ -25,4 +26,25 @@ pub trait PromptStart: Send + Sync {
     fn shows(&self, update: &Value) -> bool;
     /// The longest a Stop or a steer waits for that.
     fn bound(&self) -> Duration;
+}
+
+/// Shortens the history with the agent's own request, for an agent that
+/// answers a `/compact` prompt as chat.
+pub trait Compaction: Send + Sync {
+    /// Whether the agent that greeted so has the request.
+    fn supported(&self, initialized: &Value) -> bool;
+    fn request(&self, session: &str) -> (&'static str, Value);
+    /// Whether the answer says it was done.
+    fn compacted(&self, answer: &Value) -> Result<(), AcpError>;
+}
+
+/// Forks from an earlier turn, which the agent names.
+pub trait TurnFork: Send + Sync {
+    /// Whether the agent that greeted so can.
+    fn supported(&self, initialized: &Value) -> bool;
+    /// The agent's id for the running turn's prompt, from an update.
+    fn native_turn(&self, update: &Value) -> Option<String>;
+    /// The `_meta` of the `session/fork` that keeps the session up to the
+    /// turn of that id.
+    fn meta(&self, native: &str) -> Value;
 }

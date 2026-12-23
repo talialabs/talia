@@ -10,7 +10,7 @@ use talia_acp::error::AcpError;
 use talia_acp::flavor::{Rewrite, SubagentStatus};
 use talia_acp::js::Object;
 use talia_acp::model::{CallStatus, ToolCall};
-use talia_acp::native::{PromptStart, Steering};
+use talia_acp::native::{Compaction, PromptStart, Steering, TurnFork};
 use talia_acp::policy::{Disposition, Policy};
 use talia_acp_registry::spawner::Marked;
 use talia_claude_cli::Env;
@@ -70,11 +70,9 @@ fn status(case: &Value, home: &Path) -> Status {
     }
 }
 
-/// Without what talia does not offer (`/compact`) and what upstream's driver
-/// adds around the check.
+/// Without what upstream's driver adds around the check.
 fn comparable(mut snapshot: Value) -> Value {
     let record = snapshot.as_object_mut().expect("an object");
-    record.remove("slashCommands");
     record.remove("continuation");
     record.remove("checkedAt");
     if let Some(advisory) = snapshot["versionAdvisory"].as_object_mut() {
@@ -246,4 +244,52 @@ fn a_steer_and_a_running_prompt_are_read_as_upstream_reads_them() {
             Err(error) => panic!("{error} for {case}"),
         }
     }
+}
+
+#[test]
+fn compaction_is_offered_asked_for_and_answered_as_upstreams_is() {
+    let kiro = crate::session::flavor();
+    for case in list(&fixture(), "greetings") {
+        let initialized = &case["initialize"];
+        assert_eq!(
+            json!(Compaction::supported(&kiro, initialized)),
+            case["compacts"],
+            "{case}"
+        );
+    }
+    for case in list(&fixture(), "compactions") {
+        let (method, params) = Compaction::request(&kiro, "s");
+        assert_eq!(
+            json!({"method": method, "params": params}),
+            case["asked"],
+            "{case}"
+        );
+        match kiro.compacted(&case["answer"]) {
+            Ok(()) => assert_eq!(case["error"], Value::Null, "{case}"),
+            Err(AcpError::Request { code, message, .. }) => {
+                assert_eq!(json!(code), case["code"], "{case}");
+                assert_eq!(json!(message), case["error"], "{case}");
+            }
+            Err(error) => panic!("{error} for {case}"),
+        }
+    }
+}
+
+#[test]
+fn turns_to_fork_from_are_named_as_upstream_names_them() {
+    let kiro = crate::session::flavor();
+    let fixture = fixture();
+    for case in list(&fixture, "forks") {
+        let initialized = &case["initialize"];
+        assert_eq!(
+            json!(TurnFork::supported(&kiro, initialized)),
+            case["forks"],
+            "{case}"
+        );
+    }
+    for case in list(&fixture, "turnIds") {
+        let id = kiro.native_turn(&case["update"]);
+        assert_eq!(json!(id), case["id"], "{case}");
+    }
+    assert_eq!(kiro.meta("u1"), fixture["forkMeta"]);
 }

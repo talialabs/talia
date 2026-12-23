@@ -1,6 +1,7 @@
-//! Steering with the agent's own request (`steerTurn` with `steering`), and
-//! the wait for an agent that drops what comes too early
-//! (`cancelAfterPromptStarts`).
+//! Steering with the agent's own request (`steerTurn` with `steering`), the
+//! wait for an agent that drops what comes too early
+//! (`cancelAfterPromptStarts`) and what names a turn to fork from
+//! (`forkFromTurn`).
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -9,7 +10,7 @@ use std::time::Duration;
 use serde_json::Value;
 use talia_claude::prompt::{is_slash_command, text_with_attachments};
 use talia_model::*;
-use talia_provider::{AdapterError, AppContext, SteerTurn};
+use talia_provider::{AdapterError, AppContext, ForkThread, SteerTurn};
 use tokio::sync::watch;
 
 use super::{Shared, State};
@@ -51,6 +52,13 @@ impl State {
             turn.running = true;
             news = true;
         }
+        if let Some(fork) = flavor.turn_fork()
+            && let Some(turn) = self.turn.as_mut()
+            && turn.session == session
+            && turn.native_prompt.is_none()
+        {
+            turn.native_prompt = fork.native_turn(update);
+        }
         if news {
             self.waited.heard.send_replace(());
         }
@@ -58,6 +66,42 @@ impl State {
 }
 
 impl Shared {
+    /// The `_meta` that makes `session/fork` stop at the turn asked for, or
+    /// none for a fork of the session as it is (`forkFromTurnMetaFor`).
+    pub(super) fn fork_meta(
+        &self,
+        runtime: &Runtime,
+        input: &ForkThread,
+    ) -> Result<Option<Value>, AdapterError> {
+        let Some(wanted) = &input.turn else {
+            return Ok(None);
+        };
+        let source = &input.source.id;
+        let turns = input.source_turns.iter();
+        let turns: Vec<&ProviderTurn> = turns
+            .filter(|turn| &turn.provider_thread_id == source)
+            .collect();
+        let head_only = || {
+            let text = "ACP session/fork can only fork the current session head";
+            self.adapter.protocol(text)
+        };
+        let target = turns.iter().find(|turn| turn.id == *wanted);
+        let target = target.ok_or_else(head_only)?;
+        if turns.iter().all(|turn| turn.ordinal <= target.ordinal) {
+            return Ok(None);
+        }
+        let fork =
+            self.adapter.flavor.turn_fork().filter(|fork| {
+                runtime.session_can("fork") && fork.supported(&runtime.initialized())
+            });
+        // The name of the turn as the agent gave it, and none of another's.
+        let named = serde_json::to_value(&target.native_turn_ref).unwrap_or_default();
+        let ours = named["driver"] == self.adapter.driver.as_str() && named["strength"] == "strong";
+        let native = named["nativeId"].as_str().filter(|_| ours);
+        let (fork, native) = fork.zip(native).ok_or_else(head_only)?;
+        Ok(Some(fork.meta(native)))
+    }
+
     /// Waits for what `done` tells of the state, at most `bound`, and not
     /// past the answer of the prompt.
     async fn await_agent(&self, runtime: &Runtime, bound: Duration, done: impl Fn(&State) -> bool) {

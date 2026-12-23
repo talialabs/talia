@@ -6,7 +6,9 @@
 //                 read; one with REFUSE is not queued
 //   PARITY SLOW   starts the prompt late and, as Kiro 2.27.1, drops a cancel
 //                 that comes before that
-//   anything else answer
+//   anything else answer, naming the session and, of a fork, what it was forked at
+//
+// `_kiro/session/compact` succeeds once and fails after that.
 import { createInterface } from "node:readline";
 
 const args = process.argv.slice(2);
@@ -29,6 +31,8 @@ const later = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 let sessions = 0;
 let messages = 0;
+let compactions = 0;
+const forked = new Map();
 /** The steer a prompt waits for. */
 let waiting;
 /** Set while a slow prompt runs and honours a cancel. */
@@ -37,20 +41,24 @@ let cancel;
 const updates = (sessionId) => {
   const update = (value) => send({ method: "session/update", params: { sessionId, update: value } });
   return {
+    plan: () =>
+      update({ sessionUpdate: "plan", entries: [{ content: "Think it over", priority: "medium", status: "pending" }] }),
     info: (kiro) => update({ sessionUpdate: "session_info_update", _meta: { kiro } }),
     say: (text) => update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } }),
   };
 };
 
 async function prompt(sessionId, text) {
-  const { info, say } = updates(sessionId);
+  const { info, say, plan } = updates(sessionId);
   const started = () => {
     messages += 1;
     info({ kind: "user_message_id_assigned", userMessageId: `user-message-${messages}` });
     info({ kind: "turn_start" });
   };
   if (text.includes("PARITY SLOW")) {
-    await later(1000);
+    // Seen by the app, and no sign that the prompt runs.
+    plan();
+    await later(1500);
     started();
     const cancelled = new Promise((resolve) => (cancel = () => resolve("cancelled")));
     const stopReason = await Promise.race([cancelled, later(5000).then(() => "end_turn")]);
@@ -76,7 +84,7 @@ async function prompt(sessionId, text) {
     say(`ING ${steer.id}: noted]`);
     return "end_turn";
   }
-  say("Hello from Kiro.");
+  say(`Hello from Kiro. ${forked.get(sessionId) ?? ""}`);
   return "end_turn";
 }
 
@@ -100,7 +108,12 @@ for await (const line of createInterface({ input: process.stdin })) {
   if (method === "initialize") {
     reply({
       protocolVersion: 1,
-      agentCapabilities: { loadSession: true, promptCapabilities: { image: true } },
+      agentCapabilities: {
+        loadSession: true,
+        promptCapabilities: { image: true },
+        sessionCapabilities: { fork: { _meta: { kiro: { messageId: true } } } },
+        _meta: { kiro: { extensionMethods: ["_kiro/session/compact"] } },
+      },
       agentInfo: { name: "Kiro", version: "2.31.0" },
       authMethods: [],
     });
@@ -114,6 +127,13 @@ for await (const line of createInterface({ input: process.stdin })) {
   } else if (method === "session/prompt") {
     const text = params.prompt.map((block) => block.text ?? "").join("\n");
     prompt(params.sessionId, text).then((stopReason) => reply({ stopReason }));
+  } else if (method === "session/fork") {
+    const session = `kiro-fork-of-${params.sessionId}`;
+    forked.set(session, `Forked from ${params.sessionId} at ${params._meta?.kiro?.messageId ?? "the head"}.`);
+    reply({ sessionId: session, configOptions: config() });
+  } else if (method === "_kiro/session/compact") {
+    compactions += 1;
+    reply({ success: compactions === 1 });
   } else if (method === "session/cancel") {
     cancel?.();
   } else if (method === "_session/steer") {

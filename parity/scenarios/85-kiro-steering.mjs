@@ -38,6 +38,9 @@ export default {
 
     await sendMessage(t, threadId, "slow", "PARITY SLOW please");
     const running = await thread.waitFor(runIs("running", 4), "the fourth run");
+    // The prompt is with Kiro, which has yet to show that it runs it.
+    await thread.waitFor((item) => JSON.stringify(item).includes("Think it over"), "Kiro's plan");
+    await t.settle();
     await t.dispatch("stop", {
       type: "run.interrupt",
       commandId: t.id("stop"),

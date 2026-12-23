@@ -21,7 +21,7 @@ use talia_provider::{OpenSession, RuntimePolicy};
 use crate::error::AcpError;
 use crate::js::Object;
 use crate::model::ToolCall;
-use crate::native::{PromptStart, Steering};
+use crate::native::{Compaction, PromptStart, Steering, TurnFork};
 use crate::policy::{Disposition, Policy};
 use crate::runtime::{Runtime, Startup, model_option, offers};
 
@@ -426,6 +426,14 @@ pub trait Flavor: Send + Sync {
     fn steering(&self) -> Option<&dyn Steering> {
         None
     }
+    /// The agent's request that shortens its history.
+    fn compaction(&self) -> Option<&dyn Compaction> {
+        None
+    }
+    /// How the agent forks from an earlier turn.
+    fn turn_fork(&self) -> Option<&dyn TurnFork> {
+        None
+    }
     /// Set where a cancel or a steer waits for the agent to start the prompt.
     fn prompt_start(&self) -> Option<&dyn PromptStart> {
         None
@@ -444,7 +452,7 @@ pub trait Flavor: Send + Sync {
     }
     /// Whether the agent shortens its history when it gets `/compact`.
     fn compacts(&self) -> bool {
-        self.compacts_by_command()
+        self.compacts_by_command() || self.compaction().is_some()
     }
     /// Whether `/compact` is a prompt that only a session which lists the
     /// command `compact` understands (`compactViaAdvertisedCommand`).

@@ -828,6 +828,30 @@ impl Runtime {
         (id, answer)
     }
 
+    /// A request that stands where a prompt would: it counts as one, so that
+    /// a Stop cancels it and waits for its answer.
+    pub fn prompt_by_request(
+        self: &Arc<Self>,
+        method: &str,
+        params: Value,
+    ) -> (
+        i64,
+        impl Future<Output = Result<Value, AcpError>> + Send + use<>,
+    ) {
+        self.prompts.send_modify(|count| *count += 1);
+        let answer = self.request(method, params);
+        let runtime = Arc::clone(self);
+        let answer = async move {
+            let answer = answer.await;
+            runtime
+                .prompts
+                .send_modify(|count| *count = count.saturating_sub(1));
+            answer
+        };
+        // No prompt of the wire has this number.
+        (0, answer)
+    }
+
     fn ending(&self) -> MutexGuard<'_, Option<(i64, oneshot::Sender<Value>)>> {
         self.ending.lock().unwrap_or_else(PoisonError::into_inner)
     }

@@ -1,5 +1,6 @@
 //! The calls of a session: turns, steering, Stop, and the threads behind them.
 
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -59,12 +60,17 @@ fn is_busy(error: &AcpError) -> bool {
     matches!(error, AcpError::Request { message, .. } if message.starts_with("Agent is already processing"))
 }
 
+/// What the agent answers a prompt with, when it does.
+type Answer = Pin<Box<dyn Future<Output = Result<Value, AcpError>> + Send>>;
+
 /// A prompt, and what the session knows once the agent has read it.
 struct Prompt {
     blocks: Vec<Value>,
     /// The `_meta` it is sent with.
     meta: Option<Value>,
     told: Told,
+    /// A request of the agent's own that is sent in its place, to compact.
+    request: Option<(&'static str, Value)>,
 }
 
 /// A prompt that was written, and where it stands in its turn.
@@ -334,7 +340,16 @@ impl State {
         let sequence = running.prompts;
         running.held.watched.sent(sequence, sent, now, steered);
         let handled = CancellationToken::new();
-        let (id, answer) = runtime.prompt_with(prompt.blocks.clone(), prompt.meta.clone());
+        let (id, answer): (i64, Answer) = match &prompt.request {
+            Some((method, params)) => {
+                let (id, answer) = runtime.prompt_by_request(method, params.clone());
+                (id, Box::pin(answer))
+            }
+            None => {
+                let (id, answer) = runtime.prompt_with(prompt.blocks.clone(), prompt.meta.clone());
+                (id, Box::pin(answer))
+            }
+        };
         let earlier = running.newest.replace((id, handled.clone()));
         Some(Posted {
             sequence: running.prompts,
@@ -540,6 +555,7 @@ impl Shared {
             blocks,
             meta: None,
             told,
+            request: None,
         })
     }
 
@@ -665,6 +681,17 @@ impl Shared {
                 });
             }
         }
+        let compaction = self.adapter.flavor.compaction();
+        let compaction = compaction.filter(|_| is_compaction(message));
+        if let Some(compaction) = compaction {
+            let initialized = self.runtime().map(|it| it.initialized());
+            if !compaction.supported(&initialized.unwrap_or_default()) {
+                return Err(AdapterError::CompactionUnsupported {
+                    driver: self.adapter.driver.clone(),
+                    thread: input.provider_thread.id.clone(),
+                });
+            }
+        }
         let by_agent = message.created_by == "agent";
         let works = self.adapter.flavor.works_after_prompt();
         // The agent went on by itself: its turn takes what it said and sends
@@ -674,6 +701,13 @@ impl Shared {
         let apps_own = by_agent && message.creation_source == "server";
         let prompt = if wake {
             None
+        } else if let Some(compaction) = compaction {
+            Some(Prompt {
+                blocks: Vec::new(),
+                meta: None,
+                told: Told::default(),
+                request: Some(compaction.request(&native)),
+            })
         } else {
             let prompt = self
                 .compose(&native, message, &input.app_context, Some(&input))
@@ -871,7 +905,10 @@ impl Shared {
         let runtime = Arc::clone(runtime);
         tokio::spawn(async move {
             let mut answer = answer.await;
-            while answer.as_ref().is_err_and(is_busy) && shared.is_current(&turn, sequence) {
+            while prompt.request.is_none()
+                && answer.as_ref().is_err_and(is_busy)
+                && shared.is_current(&turn, sequence)
+            {
                 shared.adapter.host.env.clock.sleep(BUSY_RETRY).await;
                 if !shared.is_current(&turn, sequence) {
                     break;
@@ -886,6 +923,13 @@ impl Shared {
                 dealt_with.cancelled().await;
             }
             let _handled = handled.drop_guard();
+            // A compaction by request ends as a prompt that ended its turn.
+            let compaction = shared.adapter.flavor.compaction();
+            if let Some(compaction) = compaction.filter(|_| prompt.request.is_some()) {
+                answer = answer
+                    .and_then(|answer| compaction.compacted(&answer))
+                    .map(|()| json!({"stopReason": "end_turn"}));
+            }
             match answer {
                 Ok(answer) => {
                     shared
@@ -1574,22 +1618,14 @@ impl Shared {
                 .adapter
                 .protocol("ACP driver did not negotiate session/fork"));
         }
-        if let Some(turn) = &input.turn {
-            let turns = input
-                .source_turns
-                .iter()
-                .filter(|it| it.provider_thread_id == source.id);
-            let turns: Vec<_> = turns.collect();
-            let target = turns.iter().find(|it| it.id == *turn);
-            if target.is_none_or(|target| turns.iter().any(|it| it.ordinal > target.ordinal)) {
-                let text = "ACP session/fork can only fork the current session head";
-                return Err(self.adapter.protocol(text));
-            }
-        }
+        let fork_meta = self.fork_meta(&runtime, input)?;
         let Some(native) = native_id(source) else {
             return Err(self.adapter.protocol(no_native(source)));
         };
-        let meta = self.adapter.flavor.session_meta(&runtime.initialized());
+        let meta = fork_meta.or_else(|| {
+            let initialized = runtime.initialized();
+            self.adapter.flavor.session_meta(&initialized)
+        });
         let forked = runtime
             .fork(native, meta)
             .await

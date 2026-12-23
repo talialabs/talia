@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_acp::testing::{Agent, Heard, Reply, Session, open_input, settle, soon};
-use talia_provider::{AdapterError, SteerTurn, TerminalStatus};
+use talia_provider::{AdapterError, AdapterEvent, ForkThread, SteerTurn, TerminalStatus};
 use tokio::task::JoinHandle;
 
 use crate::session::flavor;
@@ -153,6 +153,109 @@ async fn a_steer_kiro_does_not_queue_fails() {
     );
 }
 
+/// `/compact` is Kiro's own request and no prompt, where its greeting lists
+/// that request.
+#[tokio::test]
+async fn compaction_is_asked_for_with_kiros_request() {
+    let agent = Agent::new(|method, _| match method {
+        "initialize" => Reply::Result(json!({"protocolVersion": 1, "agentCapabilities":
+            {"_meta": {"kiro": {"extensionMethods": ["_kiro/session/compact"]}}}})),
+        "session/new" => Reply::Result(json!({"sessionId": SESSION, "configOptions": []})),
+        "_kiro/session/compact" => Reply::Later,
+        _ => Reply::Result(json!({})),
+    });
+    let mut session = Session::open(&agent, flavor(), open_input("full-access", None))
+        .await
+        .expect("the session opens");
+    let turn = session.next_turn("/compact");
+    let compacting = Arc::clone(&session.runtime);
+    soon("the turn to start", compacting.compact_thread(turn))
+        .await
+        .expect("the turn starts");
+    let heard = session.agent.heard("_kiro/session/compact").await;
+    assert_eq!(*heard.params(), json!({"sessionId": SESSION}));
+    session.agent.reply(&heard, json!({"success": true}));
+    let events = session
+        .until(|event| matches!(event, AdapterEvent::TurnTerminal { .. }))
+        .await;
+    let all = format!("{events:?}");
+    assert!(all.contains("Context compacted"), "{all}");
+    assert_eq!(session.agent.count("session/prompt"), 0);
+}
+
+#[tokio::test]
+async fn compaction_is_refused_where_kiro_does_not_list_it() {
+    let (mut session, prompt) = running().await;
+    session
+        .agent
+        .reply(&prompt, json!({"stopReason": "end_turn"}));
+    session.terminal().await;
+    let turn = session.next_turn("/compact");
+    let refused = session.runtime.compact_thread(turn).await;
+    assert!(
+        matches!(refused, Err(AdapterError::CompactionUnsupported { .. })),
+        "{refused:?}"
+    );
+    assert_eq!(session.agent.count("session/prompt"), 1);
+}
+
+/// A fork at an earlier turn carries the id Kiro gave that turn's prompt; one
+/// at the newest turn is a fork of the session as it is.
+#[tokio::test]
+async fn a_fork_at_a_turn_names_the_prompt_kiro_gave_it() {
+    let agent = Agent::new(|method, _| match method {
+        "initialize" => Reply::Result(json!({"protocolVersion": 1, "agentCapabilities":
+            {"sessionCapabilities": {"fork": {"_meta": {"kiro": {"messageId": true}}}}}})),
+        "session/new" => Reply::Result(json!({"sessionId": SESSION, "configOptions": []})),
+        "session/fork" => Reply::Result(json!({"sessionId": "native-2", "configOptions": []})),
+        "session/prompt" => Reply::Later,
+        _ => Reply::Result(json!({})),
+    });
+    let mut session = Session::open(&agent, flavor(), open_input("full-access", None))
+        .await
+        .expect("the session opens");
+    let mut turns = Vec::new();
+    for id in ["user-1", "user-2"] {
+        let turn = session.next_turn("go");
+        let prompt = session.start(turn).await;
+        info(
+            &session,
+            json!({"kind": "user_message_id_assigned", "userMessageId": id}),
+        );
+        session
+            .agent
+            .reply(&prompt, json!({"stopReason": "end_turn"}));
+        let events = session
+            .until(|event| matches!(event, AdapterEvent::TurnTerminal { .. }))
+            .await;
+        let ran = events.iter().rev().find_map(|event| match event {
+            AdapterEvent::TurnUpdated { turn, .. } => Some(turn.clone()),
+            _ => None,
+        });
+        turns.push(*ran.expect("the turn is told"));
+    }
+    for (turn, meta) in [
+        (0, json!({"kiro": {"messageId": "user-1"}})),
+        (1, Value::Null),
+    ] {
+        let fork = ForkThread {
+            source: session.thread.clone(),
+            source_turns: turns.clone(),
+            turn: Some(turns[turn].id.clone()),
+            message: None,
+            target_thread: serde_json::from_value(json!("thread-2")).expect("an id"),
+            owner_node: None,
+            model_selection: None,
+            runtime_policy: None,
+        };
+        soon("the fork", session.runtime.fork_thread(fork))
+            .await
+            .expect("Kiro forks");
+        let heard = session.agent.heard("session/fork").await;
+        assert_eq!(heard.params()["_meta"], meta, "from turn {turn}");
+    }
+}
+
 /// Kiro's request takes words only: with files the turn is restarted.
 #[tokio::test]
 async fn a_message_with_a_file_is_not_steered() {
@@ -224,7 +327,7 @@ async fn the_steering_note_is_left_out_of_the_reply() {
         .agent
         .reply(&prompt, json!({"stopReason": "end_turn"}));
     let events = session
-        .until(|event| matches!(event, talia_provider::AdapterEvent::TurnTerminal { .. }))
+        .until(|event| matches!(event, AdapterEvent::TurnTerminal { .. }))
         .await;
     let all = format!("{events:?}");
     assert!(all.contains("Done."), "{all}");

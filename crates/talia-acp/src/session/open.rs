@@ -172,7 +172,10 @@ fn negotiate(can: &mut ProviderCapabilities, runtime: &Runtime, flavor: &dyn Fla
         || runtime.models().is_some();
     can.threads.can_read_thread_snapshot = loads;
     can.threads.can_fork_thread = runtime.session_can("fork");
-    can.threads.can_fork_from_turn = false;
+    can.threads.can_fork_from_turn = can.threads.can_fork_thread
+        && flavor
+            .turn_fork()
+            .is_some_and(|fork| fork.supported(&initialized));
     can.turns.supports_active_steering |= flavor.steers_with_prompt(&initialized);
     can.tools.supports_mcp_tools = true;
     can.checkpointing.provider_can_read_conversation_snapshot = loads;

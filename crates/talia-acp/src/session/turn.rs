@@ -105,6 +105,8 @@ pub(crate) struct Turn {
     pub running: bool,
     pub posted: i64,
     pub offered: HashMap<String, String>,
+    /// The agent's own id for the prompt (`TurnFork::native_turn`).
+    pub native_prompt: Option<String>,
     pub boundary: Option<Box<dyn SteerBoundary>>,
     /// The step before a steer is over; holds the reply it ended with.
     pub completed_step: Option<Option<String>>,
@@ -213,6 +215,7 @@ impl Turn {
             running: false,
             posted: 0,
             offered: HashMap::new(),
+            native_prompt: None,
             stopped_calls: HashSet::new(),
             tool_started: HashMap::new(),
             skipped: HashMap::new(),
@@ -378,8 +381,10 @@ impl Turn {
         }
         let native = format!("{}:compaction", self.native);
         let ordinal = self.ordinal(&native);
+        // Upstream names this row without the instance, unlike the others.
+        let id = derive::turn_item_from_provider_item(&emit.names.driver, &native);
         emit.item(json!({
-            "id": emit.names.item(&native),
+            "id": id,
             "threadId": self.input.thread_id,
             "runId": self.input.run_id,
             "nodeId": self.input.root_node_id,
@@ -664,7 +669,10 @@ impl Turn {
             "providerThreadId": self.input.provider_thread.id,
             "nodeId": self.input.root_node_id,
             "runAttemptId": self.input.attempt_id,
-            "nativeTurnRef": names.native(&self.native, "weak"),
+            "nativeTurnRef": match &self.native_prompt {
+                Some(prompt) => names.native(prompt, "strong"),
+                None => names.native(&self.native, "weak"),
+            },
             "ordinal": self.input.provider_turn_ordinal,
             "status": ending.map_or("running", |(ending, _)| ending.name()),
             "startedAt": self.started,

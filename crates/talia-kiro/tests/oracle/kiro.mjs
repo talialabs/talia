@@ -17,6 +17,8 @@ exposing("packages/provider-kiro/src/server/adapter.ts", [
   "makeKiroCloudConfigFilter",
   "makeKiroSteeringNoteFilter",
   "kiroSteering",
+  "kiroCompactSession",
+  "kiroForkFromTurn",
   "isKiroPromptActivity",
 ]);
 const adapter = await load("packages/provider-kiro/src/server/adapter.ts");
@@ -315,6 +317,61 @@ for (const answer of queued) {
   answers.push({ answer, asked, ...id });
 }
 
+const listed_methods = (extensionMethods) => ({ _meta: { kiro: { extensionMethods } } });
+const greetings = [
+  listed_methods(["_kiro/session/compact"]),
+  listed_methods(["_other", "_kiro/session/compact"]),
+  listed_methods(["_kiro/session/compact", 3]),
+  listed_methods(["_other"]),
+  listed_methods("_kiro/session/compact"),
+  { _meta: { kiro: {} } },
+  {},
+].map((agentCapabilities) => {
+  const initialize = { protocolVersion: 1, agentCapabilities };
+  return { initialize, compacts: adapter.kiroCompactSession.supported(initialize) };
+});
+const compactions = [];
+for (const answer of [{ success: true }, { success: false }, { success: "true" }, {}, null]) {
+  let asked;
+  const runtime = {
+    request: (method, params) => {
+      asked = { method, params };
+      return Effect.succeed(answer);
+    },
+  };
+  const failed = await Effect.runPromise(
+    adapter.kiroCompactSession.compact(runtime, "s").pipe(
+      Effect.map(() => ({ error: null })),
+      Effect.catch((error) => Effect.succeed({ code: error.code, error: error.errorMessage })),
+    ),
+  );
+  compactions.push({ answer, asked, ...failed });
+}
+
+const forks = [
+  { fork: { _meta: { kiro: { messageId: true } } } },
+  { fork: { _meta: { kiro: { messageId: false } } } },
+  { fork: { _meta: { kiro: { messageId: "true" } } } },
+  { fork: {} },
+  {},
+].map((sessionCapabilities) => {
+  const initialize = { protocolVersion: 1, agentCapabilities: { sessionCapabilities } };
+  return { initialize, forks: adapter.kiroForkFromTurn.supported(initialize) };
+});
+const turnIds = [
+  { kind: "user_message_id_assigned", userMessageId: "u1" },
+  { kind: "user_message_id_assigned" },
+  { kind: "user_message_id_assigned", userMessageId: 2 },
+  { kind: "turn_start", userMessageId: "u1" },
+  {},
+]
+  .map((kiro) => ({ sessionUpdate: "session_info_update", _meta: { kiro } }))
+  .concat({ sessionUpdate: "agent_message_chunk", _meta: { kiro: { kind: "user_message_id_assigned", userMessageId: "u1" } } })
+  .map((update) => ({
+    update,
+    id: adapter.kiroForkFromTurn.nativeTurnId(notification(update)) ?? null,
+  }));
+
 fs.writeFileSync(
   path.join(crate, "tests/fixtures/kiro.json"),
   json({
@@ -333,6 +390,11 @@ fs.writeFileSync(
     notes,
     seen,
     answers,
+    greetings,
+    compactions,
+    forks,
+    turnIds,
+    forkMeta: adapter.kiroForkFromTurn.forkMeta("u1"),
   }),
 );
 process.exit(0);

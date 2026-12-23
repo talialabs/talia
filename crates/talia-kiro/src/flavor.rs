@@ -12,7 +12,7 @@ use talia_acp::error::{AcpError, INTERNAL_ERROR};
 use talia_acp::flavor::{Card, Flavor, Rewrite, Start, SubagentReport, SubagentStatus};
 use talia_acp::js::Object;
 use talia_acp::model::{CallStatus, ToolCall, tool_call};
-use talia_acp::native::{PromptStart, Steering};
+use talia_acp::native::{Compaction, PromptStart, Steering, TurnFork};
 use talia_acp::permission;
 use talia_acp::policy::{Disposition, Policy};
 use talia_acp::runtime::{Runtime, choices};
@@ -43,6 +43,7 @@ const MODEL_OFFERED: Duration = Duration::from_secs(2);
 const LOOK_AGAIN: Duration = Duration::from_millis(20);
 /// The call of its own with which Kiro fetches an account's cloud settings.
 const CLOUD_CONFIG: &str = "fetch_cloud_config";
+const COMPACT_METHOD: &str = "_kiro/session/compact";
 const STEER_METHOD: &str = "_session/steer";
 /// Past the 0-0.5 s in which cancels were seen dropped.
 const CANCEL_HOLD: Duration = Duration::from_secs(2);
@@ -72,12 +73,8 @@ pub fn client_capabilities() -> Value {
 fn capabilities() -> &'static ProviderCapabilities {
     static CAPABILITIES: OnceLock<ProviderCapabilities> = OnceLock::new();
     CAPABILITIES.get_or_init(|| {
-        let mut all: ProviderCapabilities =
-            serde_json::from_str(include_str!("../data/capabilities.json"))
-                .expect("the embedded capabilities are generated and tested");
-        // Upstream forks at a turn; that is not built here yet.
-        all.threads.can_fork_from_turn = false;
-        all
+        serde_json::from_str(include_str!("../data/capabilities.json"))
+            .expect("the embedded capabilities are generated and tested")
     })
 }
 
@@ -426,6 +423,57 @@ impl Rewrite for Updates {
     }
 }
 
+/// Kiro answers a `/compact` prompt as chat, so its own request compacts, on
+/// deployments whose greeting lists it (`kiroCompactSession`).
+impl Compaction for Kiro {
+    fn supported(&self, initialized: &Value) -> bool {
+        let methods = &initialized["agentCapabilities"]["_meta"]["kiro"]["extensionMethods"];
+        let methods = methods.as_array();
+        methods.is_some_and(|methods| {
+            methods.iter().all(Value::is_string) && methods.iter().any(|it| it == COMPACT_METHOD)
+        })
+    }
+
+    fn request(&self, session: &str) -> (&'static str, Value) {
+        (COMPACT_METHOD, json!({"sessionId": session}))
+    }
+
+    fn compacted(&self, answer: &Value) -> Result<(), AcpError> {
+        match answer["success"] == true {
+            true => Ok(()),
+            false => Err(AcpError::request(
+                INTERNAL_ERROR,
+                "Kiro could not compact the conversation.",
+            )),
+        }
+    }
+}
+
+/// Kiro gives each prompt an id, and `session/fork` with it keeps the session
+/// up to and including the reply to that prompt (`kiroForkFromTurn`).
+impl TurnFork for Kiro {
+    fn supported(&self, initialized: &Value) -> bool {
+        let fork = &initialized["agentCapabilities"]["sessionCapabilities"]["fork"];
+        fork["_meta"]["kiro"]["messageId"] == true
+    }
+
+    fn native_turn(&self, update: &Value) -> Option<String> {
+        if update["sessionUpdate"] != "session_info_update" {
+            return None;
+        }
+        let kiro = &update["_meta"]["kiro"];
+        let assigned = kiro["kind"] == "user_message_id_assigned";
+        kiro["userMessageId"]
+            .as_str()
+            .filter(|_| assigned)
+            .map(str::to_owned)
+    }
+
+    fn meta(&self, native: &str) -> Value {
+        json!({"kiro": {"messageId": native}})
+    }
+}
+
 /// Kiro queues a steer, then reports `steering_injected` with its id once the
 /// model reads it (`kiroSteering`).
 impl Steering for Kiro {
@@ -505,6 +553,14 @@ impl Flavor for Kiro {
             client_info: json!({"name": "t3-code", "version": "0.0.0"}),
             client_capabilities: client_capabilities(),
         })
+    }
+
+    fn compaction(&self) -> Option<&dyn Compaction> {
+        Some(self)
+    }
+
+    fn turn_fork(&self) -> Option<&dyn TurnFork> {
+        Some(self)
     }
 
     fn steering(&self) -> Option<&dyn Steering> {

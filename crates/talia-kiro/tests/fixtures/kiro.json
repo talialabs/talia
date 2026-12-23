@@ -7396,5 +7396,310 @@
    "code": -32603,
    "error": "Kiro did not queue the steering message."
   }
- ]
+ ],
+ "greetings": [
+  {
+   "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+     "_meta": {
+      "kiro": {
+       "extensionMethods": [
+        "_kiro/session/compact"
+       ]
+      }
+     }
+    }
+   },
+   "compacts": true
+  },
+  {
+   "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+     "_meta": {
+      "kiro": {
+       "extensionMethods": [
+        "_other",
+        "_kiro/session/compact"
+       ]
+      }
+     }
+    }
+   },
+   "compacts": true
+  },
+  {
+   "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+     "_meta": {
+      "kiro": {
+       "extensionMethods": [
+        "_kiro/session/compact",
+        3
+       ]
+      }
+     }
+    }
+   },
+   "compacts": false
+  },
+  {
+   "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+     "_meta": {
+      "kiro": {
+       "extensionMethods": [
+        "_other"
+       ]
+      }
+     }
+    }
+   },
+   "compacts": false
+  },
+  {
+   "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+     "_meta": {
+      "kiro": {
+       "extensionMethods": "_kiro/session/compact"
+      }
+     }
+    }
+   },
+   "compacts": false
+  },
+  {
+   "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+     "_meta": {
+      "kiro": {}
+     }
+    }
+   },
+   "compacts": false
+  },
+  {
+   "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {}
+   },
+   "compacts": false
+  }
+ ],
+ "compactions": [
+  {
+   "answer": {
+    "success": true
+   },
+   "asked": {
+    "method": "_kiro/session/compact",
+    "params": {
+     "sessionId": "s"
+    }
+   },
+   "error": null
+  },
+  {
+   "answer": {
+    "success": false
+   },
+   "asked": {
+    "method": "_kiro/session/compact",
+    "params": {
+     "sessionId": "s"
+    }
+   },
+   "code": -32603,
+   "error": "Kiro could not compact the conversation."
+  },
+  {
+   "answer": {
+    "success": "true"
+   },
+   "asked": {
+    "method": "_kiro/session/compact",
+    "params": {
+     "sessionId": "s"
+    }
+   },
+   "code": -32603,
+   "error": "Kiro could not compact the conversation."
+  },
+  {
+   "answer": {},
+   "asked": {
+    "method": "_kiro/session/compact",
+    "params": {
+     "sessionId": "s"
+    }
+   },
+   "code": -32603,
+   "error": "Kiro could not compact the conversation."
+  },
+  {
+   "answer": null,
+   "asked": {
+    "method": "_kiro/session/compact",
+    "params": {
+     "sessionId": "s"
+    }
+   },
+   "code": -32603,
+   "error": "Kiro could not compact the conversation."
+  }
+ ],
+ "forks": [
+  {
+   "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+     "sessionCapabilities": {
+      "fork": {
+       "_meta": {
+        "kiro": {
+         "messageId": true
+        }
+       }
+      }
+     }
+    }
+   },
+   "forks": true
+  },
+  {
+   "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+     "sessionCapabilities": {
+      "fork": {
+       "_meta": {
+        "kiro": {
+         "messageId": false
+        }
+       }
+      }
+     }
+    }
+   },
+   "forks": false
+  },
+  {
+   "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+     "sessionCapabilities": {
+      "fork": {
+       "_meta": {
+        "kiro": {
+         "messageId": "true"
+        }
+       }
+      }
+     }
+    }
+   },
+   "forks": false
+  },
+  {
+   "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+     "sessionCapabilities": {
+      "fork": {}
+     }
+    }
+   },
+   "forks": false
+  },
+  {
+   "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+     "sessionCapabilities": {}
+    }
+   },
+   "forks": false
+  }
+ ],
+ "turnIds": [
+  {
+   "update": {
+    "sessionUpdate": "session_info_update",
+    "_meta": {
+     "kiro": {
+      "kind": "user_message_id_assigned",
+      "userMessageId": "u1"
+     }
+    }
+   },
+   "id": "u1"
+  },
+  {
+   "update": {
+    "sessionUpdate": "session_info_update",
+    "_meta": {
+     "kiro": {
+      "kind": "user_message_id_assigned"
+     }
+    }
+   },
+   "id": null
+  },
+  {
+   "update": {
+    "sessionUpdate": "session_info_update",
+    "_meta": {
+     "kiro": {
+      "kind": "user_message_id_assigned",
+      "userMessageId": 2
+     }
+    }
+   },
+   "id": null
+  },
+  {
+   "update": {
+    "sessionUpdate": "session_info_update",
+    "_meta": {
+     "kiro": {
+      "kind": "turn_start",
+      "userMessageId": "u1"
+     }
+    }
+   },
+   "id": null
+  },
+  {
+   "update": {
+    "sessionUpdate": "session_info_update",
+    "_meta": {
+     "kiro": {}
+    }
+   },
+   "id": null
+  },
+  {
+   "update": {
+    "sessionUpdate": "agent_message_chunk",
+    "_meta": {
+     "kiro": {
+      "kind": "user_message_id_assigned",
+      "userMessageId": "u1"
+     }
+    }
+   },
+   "id": null
+  }
+ ],
+ "forkMeta": {
+  "kiro": {
+   "messageId": "u1"
+  }
+ }
 }
