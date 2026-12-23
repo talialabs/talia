@@ -43,6 +43,7 @@ pub mod devices_tools;
 pub mod dictation;
 pub(crate) mod drag;
 pub mod drawing;
+mod families;
 pub mod favicons;
 pub mod file_tools;
 pub mod find;
@@ -426,6 +427,7 @@ pub struct Main {
     pub links: links::State,
     pub thread_pulls: thread_pulls::State,
     pub handoff: handoff::State,
+    families: families::State,
     /// Moves that link a machine first.
     pub handoff_link: handoff_link::State,
     pub(crate) thread_drop: thread_drop::State,
@@ -1426,6 +1428,7 @@ impl Main {
             links: links::State::default(),
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),
+            families: families::State::default(),
             handoff_link: handoff_link::State::default(),
             thread_drop: thread_drop::State::default(),
             browser: browser::State::default(),
@@ -1673,6 +1676,7 @@ impl Main {
             main.open_panels_unasked();
         });
         self.every_pane(Self::follow_checkout);
+        self.read_families();
         self.close_gone_tabs(&before);
         self.sync_archive();
         self.watch_workspace();

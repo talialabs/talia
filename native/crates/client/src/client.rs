@@ -144,6 +144,12 @@ pub enum Action {
     Run(Script),
     /// Puts the terminal of the action away.
     CloseRun,
+    /// The server's answer to `orchestration.getThreadFamily` of `thread`: the list takes the
+    /// idle subagents it names.
+    HoldFamily {
+        thread: String,
+        answer: Value,
+    },
     /// Loads the turns before those of the open thread.
     LoadOlder,
     /// [`Action::LoadOlder`] of a thread that may be another one.
@@ -741,6 +747,7 @@ impl Worker {
                         self.fail("Not connected.");
                     }
                     Action::CloseRun => self.drop_run(),
+                    Action::HoldFamily { thread, answer } => self.hold_family(&thread, &answer),
                     Action::Call { number, .. } => self.call_offline(number),
                     Action::Access { number, ask } => self.access(number, ask),
                     Action::Fetch {
@@ -842,6 +849,7 @@ impl Worker {
                     }
                     Action::Keep(done) => self.keep_now(done),
                     Action::CloseRun => self.drop_run(),
+                    Action::HoldFamily { thread, answer } => self.hold_family(&thread, &answer),
                     Action::Call { number, .. } => self.call_offline(number),
                     Action::Access { number, ask } => self.access(number, ask),
                     Action::Fetch {
@@ -1267,6 +1275,12 @@ impl Worker {
     fn drop_run(&mut self) {
         self.run = None;
         self.publish_run();
+    }
+
+    fn hold_family(&mut self, thread: &str, answer: &Value) {
+        if self.shell.hold_family(thread, answer) {
+            self.publish_shell();
+        }
     }
 
     /// The list as it is now, with what is seen of it now ([`ShellFold::observe`]).

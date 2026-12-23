@@ -569,6 +569,12 @@ task).
   or an answer: for the others the parent's row says it. A deletion
   takes side chats and subagents along (`orchestration.getThreadFamily`, which
   does not name archived ones), and the question says so.
+- The server's list leaves a subagent at rest out (`omitIdleSubagents`). The
+  family of each open thread is read once for each list the server sends
+  (`app/families.rs`), and its rows are held beside the list's. Until such a read
+  is back, a subagent the list does not have is not said to be gone. A family
+  is every thread of one root, so it serves the tabs beside and under an open
+  thread too. A read that failed is not tried again before the next list.
 - A worktree is removed only after its own question, and only if
   `orchestration.getWorktreeThreadIds` names nobody who stays, asked again
   after the thread is gone, and without force. No button of a question answers

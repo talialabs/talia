@@ -1186,6 +1186,8 @@ fn shell(first: ThreadState) -> ShellView {
         })
     };
     ShellView {
+        lists: 1,
+        settled: std::sync::Arc::default(),
         projects: vec![project("p1", "Lighthouse"), project("p2", "Harbour map")],
         threads: vec![
             row("t1", "Fog signal starts too late", "Lighthouse", first, 0),
