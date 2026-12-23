@@ -44,6 +44,7 @@ pub mod devices_tools;
 pub mod dictation;
 pub(crate) mod drag;
 pub mod drawing;
+mod families;
 pub mod favicons;
 pub mod file_tools;
 pub mod find;
@@ -232,6 +233,7 @@ pub struct App {
     /// Takes what is typed into a field that has just gone.
     pub nowhere: TextEdit,
     pub(crate) caret_left: Option<crate::pane_view::Left>,
+    pub(crate) split: crate::pane_view::Split,
     /// Stands for the diff of a screen that has none.
     pub(crate) no_diff: rune_kit::diff::DiffState,
     /// Read once per change, so that a picture of a scene is always the same.
@@ -440,6 +442,7 @@ pub struct Main {
     pub links: links::State,
     pub thread_pulls: thread_pulls::State,
     pub handoff: handoff::State,
+    families: families::State,
     /// Moves that link a machine first.
     pub handoff_link: handoff_link::State,
     pub(crate) thread_drop: thread_drop::State,
@@ -659,6 +662,7 @@ impl App {
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
             caret_left: None,
+            split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
             clock,
@@ -1239,6 +1243,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tell_keys();
     changed |= app.window_asks(tx);
     changed |= crate::pane_view::settle_caret(app, tx);
+    crate::pane_view::note_split(app, tx);
     changed |= app.share_choices();
     changed |= app.next_change().is_some_and(|due| due <= now);
     // After whatever changed: it looks for itself whether there is something to write.
@@ -1445,6 +1450,7 @@ impl Main {
             links: links::State::default(),
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),
+            families: families::State::default(),
             handoff_link: handoff_link::State::default(),
             thread_drop: thread_drop::State::default(),
             browser: browser::State::default(),
@@ -1698,6 +1704,7 @@ impl Main {
             main.open_panels_unasked();
         });
         self.every_pane(Self::follow_checkout);
+        self.read_families();
         self.close_gone_tabs(&before);
         self.sync_archive();
         self.watch_workspace();

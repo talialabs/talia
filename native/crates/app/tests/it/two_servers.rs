@@ -9,12 +9,13 @@ use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
 use talia_native_client::commits::Stacked;
 use talia_native_client::pull_list::Sort;
+use talia_native_client::requests::Decision;
 use talia_native_client::thread::Kind;
 use talia_native_client::{Session, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::one_list::{pair_both, started};
-use crate::server::until;
+use crate::server::{now, until};
 use crate::threads::{choose, right_click, wait_out_a_double_click};
 use crate::{FRAME, enter, settle};
 
@@ -1200,5 +1201,66 @@ fn a_key_is_for_the_server_with_the_caret_when_another_got_the_keyboard() {
     assert_eq!(two.front(), A);
     assert_eq!(two.draft(B), "of the second");
     assert_eq!(two.talk(B), Vec::<String>::new());
+    two.end();
+}
+
+/// Finding 224: what has the focus in the pane of one server goes away, and the other's thread
+/// runs with a button to stop it. Nothing goes on in there.
+#[test]
+fn what_goes_away_in_the_pane_of_a_server_leaves_no_key_to_the_other() {
+    let mut two = Two::side_by_side();
+    two.click(B, "message");
+    enter(&mut two.runtime, "wait for me");
+    two.types("half");
+    two.until("the second works", |two| two.find(B, "stop").is_some());
+    let has_caret = |two: &mut Two, at: usize| {
+        let pane = { two.of(at) }.and_then(|main| main.pane_ref(main.keyboard_pane()));
+        let key = format!("pane:{}", pane.expect("its pane").place());
+        let mut there = false;
+        two.runtime.update(|_, tx| there = tx.focus_within(&key));
+        there
+    };
+    // The page comes last: it takes the place of the thread.
+    for way in ["menu", "dialog", "card", "page"] {
+        two.change(A, |main| main.draft = rune::TextEdit::new(""));
+        two.click(A, "message");
+        if way == "card" {
+            enter(&mut two.runtime, "need a permission");
+            two.until("the approval", |two| two.asks(A));
+            let path = two.find(A, "approve").expect("its button");
+            two.runtime.update(|_, tx| tx.focus(&path, true));
+            settle(&mut two.runtime);
+        }
+        assert!(has_caret(&mut two, A), "{way}");
+        match way {
+            "menu" => two.change(A, |main| main.open_title_menu("one", None, now())),
+            "dialog" => two.change(A, |main| main.open_snooze_form("one", now())),
+            "card" => {
+                two.change(A, |main| {
+                    let request = main.approvals().next().map(|one| one.request.to_string());
+                    main.decide(&request.expect("it asks"), Decision::Accept);
+                });
+                two.until("it is allowed", |two| two.has_said(A, "I was allowed to."));
+            }
+            _ => two.change(A, |main| main.open_page(Page::Pulls)),
+        }
+        settle(&mut two.runtime);
+        if matches!(way, "menu" | "dialog") {
+            key(&mut two, Key::Escape);
+            assert!(has_caret(&mut two, A), "{way}");
+        }
+        assert!(!has_caret(&mut two, B), "{way}");
+        assert_eq!(two.front(), A, "{way}");
+        key(&mut two, Key::Text(" ".to_owned()));
+        key(&mut two, Key::Escape);
+        // It closes the tab of the first, which is there to be closed only with the page.
+        if way == "page" {
+            held(&mut two, Key::Command('w'), false);
+        }
+        let other = two.of(B).expect("the second stays");
+        assert_eq!(other.thread_id(), Some("two"), "{way}");
+        assert!(other.is_running(), "{way}");
+        assert_eq!(two.draft(B), "half", "{way}");
+    }
     two.end();
 }

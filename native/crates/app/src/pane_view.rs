@@ -233,6 +233,38 @@ pub(crate) fn follow_caret(app: &mut App, tx: &mut Tx) {
     }
 }
 
+/// Whether there are panes beside each other, or were until this frame.
+#[derive(Default)]
+pub(crate) enum Split {
+    #[default]
+    No,
+    Yes,
+    /// Since this frame there is only one left.
+    Ended(u64),
+}
+
+/// For [`loses_focus`]: in every `poll`.
+pub(crate) fn note_split(app: &mut App, tx: &Tx) {
+    app.split = match app.split {
+        _ if is_split(app) => Split::Yes,
+        Split::Yes => Split::Ended(tx.frame_id()),
+        Split::Ended(frame) if frame == tx.frame_id() => Split::Ended(frame),
+        Split::Ended(_) | Split::No => Split::No,
+    };
+}
+
+/// Whether what has the focus and goes away leaves it nowhere. Rune would give it to what comes
+/// next in the window, which can be a button of the pane beside: the pane would get the keyboard,
+/// and Space, Escape and ⌘W would do something in a thread nobody went to. What closes a menu or a
+/// dialog gives the focus back all the same. Also in the frame in which the pane itself goes away.
+pub(crate) fn loses_focus(app: &App) -> bool {
+    is_split(app) || !matches!(app.split, Split::No)
+}
+
+fn is_split(app: &App) -> bool {
+    app.side_by_side() || app.main().is_some_and(|main| main.panes().len() > 1)
+}
+
 /// Whether nothing else in the window has the same keys: beside the only pane is its card, which
 /// is not in it, and the usage page is drawn instead of the panes. Any other page is a tab in one.
 fn alone(main: &Main) -> bool {

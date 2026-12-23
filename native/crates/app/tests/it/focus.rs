@@ -18,10 +18,11 @@ use talia_native_client::tabs::Direction;
 use talia_native_client::thread::Kind;
 
 use crate::panes::{both, main_mut, path_in, press};
+use crate::requests::resolve;
 use crate::server::now;
 use crate::terminal::{answer, calls};
 use crate::wake_keys::sources;
-use crate::window::{actions, main_of};
+use crate::window::{actions, main_of, stops_of};
 use crate::{scene, scene_timed, settle};
 
 /// What takes the first of a key in the whole window.
@@ -689,4 +690,129 @@ fn the_caret_stays_where_tab_took_it_after_a_menu_was_open() {
     settle(&mut runtime);
     assert!(has_caret(&mut runtime, left));
     assert_eq!(main_of(&runtime).keyboard_pane(), left);
+}
+
+/// How what has the focus in the left pane goes away.
+#[derive(Clone, Copy, Debug)]
+enum Gone {
+    /// A page is opened in the pane.
+    Page,
+    /// A menu, and a dialog, over the pane closes.
+    Menu,
+    Dialog,
+    /// The approval is answered in another client.
+    Card,
+    /// Another client deletes the thread: its tab goes, and another of the pane is shown.
+    Tab,
+    /// The same, and the pane goes with it.
+    Pane,
+}
+
+/// Gives the focus to something in the left pane and takes that away.
+fn take_away(runtime: &mut Runtime<App>, gone: Gone) {
+    let (left, right) = both(runtime);
+    if matches!(gone, Gone::Tab) {
+        main_mut(runtime).open_in_tab("t4");
+        main_mut(runtime).open_row("t1");
+        settle(runtime);
+    }
+    if matches!(gone, Gone::Card) {
+        let path = path_in(runtime, left, "approve").expect("the approval");
+        runtime.update(|_, tx| tx.focus(&path, true));
+        settle(runtime);
+    } else {
+        press(runtime, left, "message");
+    }
+    assert!(has_caret(runtime, left), "{gone:?}");
+    let delete = |main: &mut Main| {
+        let mut view = main.view.clone();
+        let shell = Arc::make_mut(&mut view.shell);
+        shell.threads.retain(|row| row.id != "t1");
+        main.show_at_once(view);
+    };
+    match gone {
+        Gone::Page => main_mut(runtime).open_page(Page::Pulls),
+        Gone::Menu => {
+            main_mut(runtime).open_title_menu("t1", None, now());
+            settle(runtime);
+            key(runtime, Key::Down);
+            key(runtime, Key::Escape);
+        }
+        Gone::Dialog => {
+            main_mut(runtime).open_snooze_form("t1", now());
+            settle(runtime);
+            key(runtime, Key::Escape);
+        }
+        Gone::Card => {
+            let main = main_mut(runtime);
+            let mut view = main.view.clone();
+            let thread = Arc::make_mut(view.thread.as_mut().expect("the left thread"));
+            let mut items = thread.items.to_vec();
+            for item in &mut items {
+                if matches!(&item.kind, Kind::Approval(one) if one.waiting.pending) {
+                    resolve(&mut Arc::make_mut(item).kind);
+                }
+            }
+            thread.items = items.into();
+            main.show_at_once(view);
+        }
+        Gone::Tab | Gone::Pane => delete(main_mut(runtime)),
+    }
+    settle(runtime);
+    assert!(!has_caret(runtime, right), "{gone:?}");
+    // What closes over the pane gives the focus back.
+    if matches!(gone, Gone::Menu | Gone::Dialog) {
+        assert!(has_caret(runtime, left), "{gone:?}");
+    }
+}
+
+/// Finding 224. Rune gives the focus of what goes away to what comes next in the window.
+#[test]
+fn what_goes_away_in_a_pane_leaves_the_keyboard_to_nothing_in_the_one_beside() {
+    let ways = [
+        Gone::Page,
+        Gone::Menu,
+        Gone::Dialog,
+        Gone::Card,
+        Gone::Tab,
+        Gone::Pane,
+    ];
+    for gone in ways {
+        let mut runtime = scene("beside-streaming");
+        if matches!(gone, Gone::Card) {
+            let asks = main_of(&scene("approval")).view.thread.clone();
+            let main = main_mut(&mut runtime);
+            let mut view = main.view.clone();
+            view.thread = asks;
+            main.show_at_once(view);
+            settle(&mut runtime);
+        }
+        let (_, right) = both(&runtime);
+        take_away(&mut runtime, gone);
+        let alone = main_of(&runtime).panes().len() == 1;
+        assert_eq!(alone, matches!(gone, Gone::Pane), "{gone:?}");
+        // The only pane that is left has the keyboard, but no button of it.
+        let fronted = main_of(&runtime).keyboard_pane() == right;
+        assert_eq!(fronted, alone, "{gone:?}");
+        key(&mut runtime, Key::Text(" ".to_owned()));
+        key(&mut runtime, Key::Escape);
+        if !alone {
+            held(&mut runtime, Key::Command('w'), false);
+        }
+        let main = main_of(&runtime);
+        assert_eq!(main.pane_of("t3"), Some(right), "{gone:?}");
+        assert!(stops_of(&runtime, "t3").is_empty(), "{gone:?}");
+        assert_eq!(sent(&runtime), [""; 0], "{gone:?}");
+    }
+}
+
+/// Without a pane beside it the focus goes to what is next, as ever.
+#[test]
+fn what_goes_away_in_the_only_pane_hands_the_keyboard_on() {
+    let mut runtime = scene("tabs");
+    runtime.click("message");
+    settle(&mut runtime);
+    main_mut(&mut runtime).open_page(Page::Pulls);
+    settle(&mut runtime);
+    assert!(runtime.has_focus());
 }
