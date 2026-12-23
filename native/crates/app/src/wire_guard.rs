@@ -14,9 +14,6 @@ use talia_native_client::attached::Source;
 use talia_native_client::browser_files::Job;
 use talia_native_client::{Action, Event, News, Refusal};
 
-/// Sent under a name the server does not have, and being repaired. Take each out with its repair.
-const KNOWN_WRONG: [&str; 1] = ["pullRequests.diff"];
-
 /// A request the scripted server was sent. `name` is a method of the RPC or, from a `/`, the
 /// path of an HTTP route; `payload` is what goes with it.
 fn request(name: &str, payload: &Value) {
@@ -52,7 +49,7 @@ fn has(name: &str) -> bool {
         assert!(!methods.is_empty(), "no methods in {path}");
         methods
     });
-    KNOWN_WRONG.contains(&name) || methods.iter().any(|one| one == name)
+    methods.iter().any(|one| one == name)
 }
 
 /// Whether the server has a route for `path`. A `{…}` on either side stands for any one part, a
