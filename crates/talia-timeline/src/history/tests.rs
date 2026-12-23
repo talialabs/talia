@@ -227,8 +227,9 @@ fn thread(
             serde_json::from_value::<talia_model::RunAttempt>(payload.clone())?;
             conn.execute(
                 "INSERT INTO orchestration_v2_projection_run_attempts (attempt_id, thread_id,
-                   run_id, attempt_ordinal, root_node_id, provider, status, payload_json)
-                 VALUES (?1, ?2, ?3, 1, ?4, 'codex', 'superseded', ?5)",
+                   run_id, attempt_ordinal, root_node_id, provider, provider_thread_id, status,
+                   payload_json)
+                 VALUES (?1, ?2, ?3, 1, ?4, 'codex', 'provider-thread:1', 'superseded', ?5)",
                 params![attempt, id, run, root, payload.to_string()],
             )?;
         }
@@ -249,23 +250,29 @@ fn page(
     Ok(talia_json::stringify(&Value::Object(page)))
 }
 
-/// Compares the ways over `count` cursors of one thread.
+/// Compares the ways over one thread: the cursors on its first and last rows,
+/// on `marked` ones and on `count` others.
 fn compare(
     conn: &Connection,
     dice: &mut Dice,
     made: &Made,
     cache: &HistoryCache,
     count: u64,
+    marked: &[usize],
 ) -> Result<()> {
     let thread = ThreadId::new(made.thread.as_str()).map_err(crate::error::invalid)?;
+    let mut cursors = vec![0, made.rows.len() - 1];
+    cursors.extend_from_slice(marked);
     for _ in 0..count {
         let at = dice.below(made.rows.len() as u64) as usize;
         // Mostly the deep ones.
-        let at = if dice.one_in(2) {
+        cursors.push(if dice.one_in(2) {
             at.max(made.rows.len() * 3 / 4)
         } else {
             at
-        };
+        });
+    }
+    for at in cursors {
         let row = &made.rows[at];
         let request = HistoryRequest {
             cursor: Cursor {
@@ -311,9 +318,9 @@ async fn the_ways_cut_the_same_page() -> anyhow::Result<()> {
         .write(move |conn| {
             let mut dice = Dice(7);
             let cache = HistoryCache::default();
-            for round in 0..12 {
+            for round in 0..4 {
                 let turns = if round % 4 == 0 {
-                    120
+                    60
                 } else {
                     1 + dice.below(30)
                 };
@@ -322,24 +329,40 @@ async fn the_ways_cut_the_same_page() -> anyhow::Result<()> {
                 if made.rows.is_empty() {
                     continue;
                 }
-                compare(conn, &mut dice, &made, &cache, 25)?;
+                compare(conn, &mut dice, &made, &cache, 10, &[])?;
                 // A fork of it, whose pages reach into it.
                 let name = format!("f{round}");
                 let turns = 1 + dice.below(8);
                 let fork = self::thread(conn, &mut dice, &name, turns, Some(&made))?;
                 if !fork.rows.is_empty() {
-                    compare(conn, &mut dice, &fork, &cache, 8)?;
+                    compare(conn, &mut dice, &fork, &cache, 6, &[])?;
                 }
-                // An event after a change: the kept index is read again.
-                let row = &made.rows[made.rows.len() / 2];
+                // An event after a change: the kept index is read again. The
+                // cursor of the row now gone still has its page.
+                let gone = made.rows.len() / 2;
                 conn.execute(
                     "DELETE FROM orchestration_v2_projection_turn_items WHERE turn_item_id = ?1",
-                    [&row.id],
+                    [&made.rows[gone].id],
                 )?;
                 event(conn, &made.thread)?;
-                compare(conn, &mut dice, &made, &cache, 4)?;
+                let near = [
+                    gone.saturating_sub(1),
+                    gone,
+                    (gone + 1).min(made.rows.len() - 1),
+                ];
+                compare(conn, &mut dice, &made, &cache, 2, &near)?;
+                // And after an undo.
+                let run = &made.runs[made.runs.len() / 2];
+                conn.execute(
+                    "UPDATE orchestration_v2_projection_runs SET status = 'rolled_back',
+                       payload_json = json_set(payload_json, '$.status', 'rolled_back')
+                     WHERE run_id = ?1",
+                    [run],
+                )?;
+                event(conn, &made.thread)?;
+                compare(conn, &mut dice, &made, &cache, 4, &near)?;
                 if !fork.rows.is_empty() {
-                    compare(conn, &mut dice, &fork, &cache, 4)?;
+                    compare(conn, &mut dice, &fork, &cache, 2, &[])?;
                 }
             }
             Ok::<_, Error>(())

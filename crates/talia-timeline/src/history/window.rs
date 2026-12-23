@@ -118,6 +118,7 @@ pub(super) fn read(
     let requests = named_items(
         conn,
         "SELECT payload_json FROM orchestration_v2_projection_turn_items
+           INDEXED BY orchestration_v2_projection_turn_items_stop_request_idx
          WHERE thread_id = :thread AND type = 'run_interrupt_request'
          ORDER BY ordinal ASC, turn_item_id ASC",
         &params,
@@ -230,6 +231,7 @@ fn facts_below(
         let found = conn
             .prepare_cached(&format!(
                 "SELECT 1 FROM orchestration_v2_projection_turn_items AS item
+                   INDEXED BY orchestration_v2_projection_turn_items_user_message_idx
                  LEFT JOIN orchestration_v2_projection_runs AS run ON run.run_id = item.run_id
                  WHERE item.thread_id = ?1 AND item.type = 'user_message' AND item.ordinal < ?2
                    AND json_extract(item.payload_json, '$.createdBy') = 'user'
@@ -260,6 +262,7 @@ fn facts_below(
         let ids = id_list(runs.keys().copied());
         let mut statement = conn.prepare_cached(&format!(
             "SELECT DISTINCT item.run_id FROM orchestration_v2_projection_turn_items AS item
+               INDEXED BY orchestration_v2_projection_turn_items_run_ordinal_idx
              LEFT JOIN orchestration_v2_projection_runs AS run ON run.run_id = item.run_id
              WHERE item.run_id IN (SELECT value FROM json_each(?1))
                AND item.thread_id = ?2 AND item.ordinal < ?3
