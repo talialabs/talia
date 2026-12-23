@@ -8,8 +8,10 @@ use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use talia_agent_scope::{AgentGroup, AgentGroups};
 use talia_prims::Clock;
 
 use super::levels::{Levels, Sample, next_levels};
@@ -18,7 +20,7 @@ use super::sampler::{Agent, Agents, Disks, Files, Sampler};
 const CASES: &str = include_str!("../../tests/upstream/pressure.json");
 const EXPECTED: &str = include_str!("../../tests/upstream/expected/pressure.json");
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Case {
     name: String,
     files: HashMap<String, Vec<String>>,
@@ -29,7 +31,7 @@ struct Case {
     samples: usize,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct MadeAgent {
     scope: String,
     agent: String,
@@ -72,10 +74,25 @@ impl Disks for MadeDisks {
 
 struct MadeAgents {
     agents: Vec<MadeAgent>,
+    in_scopes: bool,
     read: AtomicUsize,
 }
 
+#[async_trait]
 impl Agents for MadeAgents {
+    async fn groups(&self) -> Option<AgentGroups> {
+        let scopes = self.agents.iter().map(|made| AgentGroup {
+            path: format!("/agents/{}", made.scope),
+            thread: made.thread.clone(),
+            agent: made.agent.clone(),
+        });
+        let slice = "/agents".to_owned();
+        (self.in_scopes && !self.agents.is_empty()).then(|| AgentGroups {
+            slice,
+            scopes: scopes.collect(),
+        })
+    }
+
     fn read(&self) -> Vec<Agent> {
         let read = self.read.fetch_add(1, Ordering::SeqCst);
         self.agents
@@ -116,7 +133,7 @@ impl Clock for Steps {
 }
 
 /// What somebody who listens gets from `case`, as the recording has it.
-async fn streamed(case: Case) -> Vec<Value> {
+async fn streamed(case: Case, in_scopes: bool) -> Vec<Value> {
     let sampler = Sampler::new(
         Arc::new(Served {
             files: case.files,
@@ -128,6 +145,7 @@ async fn streamed(case: Case) -> Vec<Value> {
         }),
         Arc::new(MadeAgents {
             agents: case.agents,
+            in_scopes,
             read: AtomicUsize::new(0),
         }),
     );
@@ -161,12 +179,16 @@ async fn made_up_machines_read_as_upstream_reads_them() {
     assert_eq!(recorded.len(), cases.len());
     for case in cases {
         let name = case.name.clone();
-        let ours = Value::Array(streamed(case).await);
-        assert_eq!(
-            talia_json::stringify(&ours),
-            talia_json::stringify(&recorded[&name]),
-            "{name}"
-        );
+        let expected = talia_json::stringify(&recorded[&name]);
+        // Without scopes the agents are read from their processes, to the same
+        // end as long as their slice has nothing to say.
+        let slice = "/sys/fs/cgroup/agents/memory.pressure";
+        if !case.files.contains_key(slice) {
+            let ours = Value::Array(streamed(case.clone(), false).await);
+            assert_eq!(talia_json::stringify(&ours), expected, "{name}: processes");
+        }
+        let ours = Value::Array(streamed(case, true).await);
+        assert_eq!(talia_json::stringify(&ours), expected, "{name}");
     }
 }
 
@@ -182,6 +204,7 @@ fn levels_follow_upstream_sample_after_sample() {
         let sample = Sample {
             memory_some: number("memorySome"),
             memory_full: number("memoryFull"),
+            agents_memory_full: number("agentsMemoryFull"),
             memory_available_share: number("memoryAvailableShare"),
             cpu_some: number("cpuSome"),
             io_full: number("ioFull"),

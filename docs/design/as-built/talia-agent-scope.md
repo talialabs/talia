@@ -19,8 +19,10 @@ uses two scripts (`src/scripted.sh`) in a folder that is the whole `PATH`.
   threads: `shared`, no thread), Pi, Muse, and as `acp` the agents of `talia-acp` (fx, Kiro, Antigravity, the ACP
   registry), wrapped in `talia-acp/src/session/open.rs`. Short-lived starts are not wrapped, as upstream has
   them: versions, models and sign-in states, and the text generation of ACP agents, Pi, Kiro and Muse.
+- Terminals (`terminal`, no thread) and the preview's browser (`preview-browser`), as upstream. Nothing stops a
+  terminal's scope: it ends with its last process, and it survives a restart.
 - Asked by `talia-run` ("Killed: out of memory."), `talia-sessions` (`clear` before a thread gets another agent)
-  and `talia-cmd-control` (force stop).
+  `talia-cmd-control` (force stop) and `talia-host` (`groups()`: what the agents use, for the host's pressure).
 
 ## Leftovers of an earlier server
 
@@ -75,7 +77,7 @@ runs the same scenarios with the same scripts, and only the names may differ. `t
 
 ## Missing
 
-- Terminals, the preview's browser and the resource view: see the last section. Also the raised OOM score of `git`.
+- The raised OOM score of `git`. Cursor and the service of OpenCode 2, which upstream wraps too, talia does not have.
 - A `claude` that is a script of JavaScript, which `node` or `bun` runs, is not wrapped.
 - Keeping a session while a server that its agent started still listens.
 
@@ -83,10 +85,7 @@ runs the same scenarios with the same scripts, and only the names may differ. `t
 
 `docs/design/agent-scopes-trial.md` has the steps.
 
-## What the rest needs
+## Another agent
 
 Pattern (`talia-claude/src/session/open.rs`): `Want<AgentScopes>` in the feature, `wrap` before the start,
 `stop_after(unit, gone)` behind it, a test with `Scripted` as the whole `PATH`. The marks in the environment stay.
-- Terminals: name `terminal`, `survives_restart: true`, no thread, no stop.
-- Preview browser: name `preview-browser`; `talia-preview/src/chrome/launch.rs` can start the wrapped command.
-- Resource view: `groups()` for `HostResources.ts:1083`, in `talia-host/src/pressure`.

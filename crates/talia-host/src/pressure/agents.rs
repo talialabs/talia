@@ -1,12 +1,15 @@
-//! The agents running below the server and what each uses. Upstream puts every
-//! agent in a systemd scope and reads the scope's cgroup; talia starts none, so
-//! it follows the processes below the server, each agent with all it has
-//! started. They are told apart by what talia itself put in the environment
+//! The agents of this server and what each uses. Upstream puts every agent in a
+//! systemd scope and reads the scope's cgroup, and so does talia where scopes
+//! are on. Otherwise it follows the processes below the server, each agent with
+//! all it has started. They are told apart by what talia itself put in the environment
 //! they were started with. No command line is read.
 
 use std::fs;
 use std::path::PathBuf;
 
+use async_trait::async_trait;
+use talia_agent_scope::{AgentGroups, AgentScopes};
+use talia_app::Want;
 use talia_claude_cli::process::PROCESS_MARKER as CLAUDE_MARKER;
 use talia_codex_client::PROCESS_MARKER as CODEX_MARKER;
 
@@ -122,7 +125,24 @@ impl Processes {
     }
 }
 
-impl Agents for Processes {
+/// The agents of this server.
+pub(crate) struct Here {
+    pub processes: Processes,
+    pub scopes: Want<AgentScopes>,
+}
+
+#[async_trait]
+impl Agents for Here {
+    async fn groups(&self) -> Option<AgentGroups> {
+        self.scopes.get()?.groups().await
+    }
+
+    fn read(&self) -> Vec<Agent> {
+        self.processes.read()
+    }
+}
+
+impl Processes {
     fn read(&self) -> Vec<Agent> {
         let own = self.file(self.server, "environ");
         let mut agents = Vec::new();

@@ -592,5 +592,300 @@
     "usage_usec 12000000\n"
    ]
   }
+ },
+ {
+  "name": "agents stall at their own limit",
+  "disk": [
+   [
+    536870912000,
+    1073741824000
+   ]
+  ],
+  "samples": 5,
+  "agents": [
+   {
+    "scope": "a",
+    "agent": "claude",
+    "thread": "thread-1",
+    "memory": 0,
+    "cpu": [
+     0
+    ]
+   },
+   {
+    "scope": "b",
+    "agent": "codex",
+    "thread": null,
+    "memory": 0,
+    "cpu": [
+     0
+    ]
+   }
+  ],
+  "files": {
+   "/proc/meminfo": [
+    "MemTotal: 33554432 kB\nMemAvailable: 16777216 kB\n"
+   ],
+   "/proc/pressure/memory": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/cpu": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/io": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/sys/fs/cgroup/agents/a/memory.current": [
+    "6442450944\n"
+   ],
+   "/sys/fs/cgroup/agents/a/cpu.stat": [
+    "usage_usec 1000\n",
+    "usage_usec 9000000\n"
+   ],
+   "/sys/fs/cgroup/agents/b/memory.current": [
+    "2147483648\n"
+   ],
+   "/sys/fs/cgroup/agents/b/cpu.stat": [
+    "usage_usec 1000\n"
+   ],
+   "/sys/fs/cgroup/agents/memory.pressure": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=6.00 avg60=0.00 avg300=0.00 total=1\n",
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=25.00 avg60=0.00 avg300=0.00 total=1\n",
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=3.00 avg60=0.00 avg300=0.00 total=1\n",
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=1.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/sys/fs/cgroup/agents/memory.high": [
+    "max\n"
+   ],
+   "/sys/fs/cgroup/agents/memory.max": [
+    "8589934592\n"
+   ],
+   "/sys/fs/cgroup/agents/memory.current": [
+    "8589934592\n"
+   ],
+   "/sys/fs/cgroup/agents/memory.stat": [
+    "inactive_file 1048576\n"
+   ]
+  }
+ },
+ {
+  "name": "agents wait for their page cache",
+  "disk": [
+   [
+    536870912000,
+    1073741824000
+   ]
+  ],
+  "samples": 4,
+  "agents": [
+   {
+    "scope": "a",
+    "agent": "claude",
+    "thread": "thread-1",
+    "memory": 0,
+    "cpu": [
+     0
+    ]
+   },
+   {
+    "scope": "b",
+    "agent": "codex",
+    "thread": null,
+    "memory": 0,
+    "cpu": [
+     0
+    ]
+   }
+  ],
+  "files": {
+   "/proc/meminfo": [
+    "MemTotal: 33554432 kB\nMemAvailable: 16777216 kB\n"
+   ],
+   "/proc/pressure/memory": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/cpu": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/io": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/sys/fs/cgroup/agents/a/memory.current": [
+    "6442450944\n"
+   ],
+   "/sys/fs/cgroup/agents/a/cpu.stat": [
+    "usage_usec 1000\n",
+    "usage_usec 9000000\n"
+   ],
+   "/sys/fs/cgroup/agents/b/memory.current": [
+    "2147483648\n"
+   ],
+   "/sys/fs/cgroup/agents/b/cpu.stat": [
+    "usage_usec 1000\n"
+   ],
+   "/sys/fs/cgroup/agents/memory.pressure": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=6.00 avg60=0.00 avg300=0.00 total=1\n",
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=25.00 avg60=0.00 avg300=0.00 total=1\n",
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=6.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/sys/fs/cgroup/agents/memory.high": [
+    "10737418240\n"
+   ],
+   "/sys/fs/cgroup/agents/memory.max": [
+    "max\n"
+   ],
+   "/sys/fs/cgroup/agents/memory.current": [
+    "10737418240\n"
+   ],
+   "/sys/fs/cgroup/agents/memory.stat": [
+    "inactive_file 4294967296\n"
+   ]
+  }
+ },
+ {
+  "name": "agents with no limit to be read",
+  "disk": [
+   [
+    536870912000,
+    1073741824000
+   ]
+  ],
+  "samples": 2,
+  "agents": [
+   {
+    "scope": "a",
+    "agent": "claude",
+    "thread": "thread-1",
+    "memory": 0,
+    "cpu": [
+     0
+    ]
+   },
+   {
+    "scope": "b",
+    "agent": "codex",
+    "thread": null,
+    "memory": 0,
+    "cpu": [
+     0
+    ]
+   }
+  ],
+  "files": {
+   "/proc/meminfo": [
+    "MemTotal: 33554432 kB\nMemAvailable: 16777216 kB\n"
+   ],
+   "/proc/pressure/memory": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/cpu": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/io": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/sys/fs/cgroup/agents/a/memory.current": [
+    "6442450944\n"
+   ],
+   "/sys/fs/cgroup/agents/a/cpu.stat": [
+    "usage_usec 1000\n",
+    "usage_usec 9000000\n"
+   ],
+   "/sys/fs/cgroup/agents/b/memory.current": [
+    "2147483648\n"
+   ],
+   "/sys/fs/cgroup/agents/b/cpu.stat": [
+    "usage_usec 1000\n"
+   ],
+   "/sys/fs/cgroup/agents/memory.pressure": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=6.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/sys/fs/cgroup/agents/memory.current": [
+    "10737418240\n"
+   ],
+   "/sys/fs/cgroup/agents/memory.stat": [
+    "inactive_file 4294967296\n"
+   ]
+  }
+ },
+ {
+  "name": "the disk waits of agents, not the server's",
+  "disk": [
+   [
+    536870912000,
+    1073741824000
+   ]
+  ],
+  "samples": 4,
+  "agents": [
+   {
+    "scope": "a",
+    "agent": "claude",
+    "thread": "thread-1",
+    "memory": 0,
+    "cpu": [
+     0
+    ]
+   },
+   {
+    "scope": "b",
+    "agent": "codex",
+    "thread": null,
+    "memory": 0,
+    "cpu": [
+     0
+    ]
+   }
+  ],
+  "files": {
+   "/proc/meminfo": [
+    "MemTotal: 33554432 kB\nMemAvailable: 16777216 kB\n"
+   ],
+   "/proc/pressure/memory": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/cpu": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/pressure/io": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/sys/fs/cgroup/agents/a/memory.current": [
+    "6442450944\n"
+   ],
+   "/sys/fs/cgroup/agents/a/cpu.stat": [
+    "usage_usec 1000\n",
+    "usage_usec 9000000\n"
+   ],
+   "/sys/fs/cgroup/agents/b/memory.current": [
+    "2147483648\n"
+   ],
+   "/sys/fs/cgroup/agents/b/cpu.stat": [
+    "usage_usec 1000\n"
+   ],
+   "/sys/fs/cgroup/agents/io.pressure": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=40.00 avg300=0.00 total=1\n",
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=11.00 avg300=0.00 total=1\n",
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=3.00 avg300=0.00 total=1\n"
+   ],
+   "/sys/fs/cgroup/agents/memory.pressure": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/proc/self/cgroup": [
+    "0::/t3.slice/server.scope\n"
+   ],
+   "/sys/fs/cgroup/t3.slice/server.scope/memory.pressure": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=50.00 avg60=0.00 avg300=0.00 total=1\n"
+   ],
+   "/sys/fs/cgroup/t3.slice/server.scope/memory.max": [
+    "1073741824\n"
+   ],
+   "/sys/fs/cgroup/t3.slice/server.scope/memory.current": [
+    "1073741824\n"
+   ],
+   "/sys/fs/cgroup/t3.slice/server.scope/io.pressure": [
+    "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"
+   ]
+  }
  }
 ]
