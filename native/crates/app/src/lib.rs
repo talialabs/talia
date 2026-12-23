@@ -139,6 +139,7 @@ pub mod plan;
 mod preferences_scenes;
 mod preferences_view;
 pub mod printed;
+mod project_mark;
 pub mod project_menu;
 mod project_setup_scenes;
 mod project_setup_view;

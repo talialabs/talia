@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use rune::{
-    El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, PointerPress, ScrollSpec, TextEdit, Tx, col,
-    el, icon, memo, row, text,
+    Color, El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, PointerPress, ScrollSpec, TextEdit,
+    Tx, col, el, icon, memo, row, text,
 };
 use rune_kit::TextInput;
 use talia_native_client::glance::{self, Link, Mark, Shown};
@@ -1050,14 +1050,19 @@ fn jump_hint(look: &Look, slot: El, keys: &str) -> El {
     )
 }
 
+/// The letters and the colour that stand for a project.
+pub fn identity(look: &Look, project: &str) -> (String, Color) {
+    (monogram(project), look.project(colour(project)))
+}
+
 /// Two letters on a tile of the project's colour, the web app's both (`deriveProjectIdentity`).
 pub fn badge(look: &Look, project: &str) -> El {
-    let ink = look.project(colour(project));
+    let (letters, ink) = identity(look, project);
     el().size(16.0, 16.0)
         .radius(4.0)
         .center()
         .fill(ink.alpha(0.14))
-        .child(text(monogram(project)).font(BADGE.mono()).color(ink))
+        .child(text(letters).font(BADGE.mono()).color(ink))
 }
 
 /// `projectMonogram`, but by characters, not by the clusters of the scripts that join them.
