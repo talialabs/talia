@@ -2,6 +2,7 @@
 
 mod agent;
 mod failure;
+mod folders;
 mod late;
 mod parity;
 mod prepared;
