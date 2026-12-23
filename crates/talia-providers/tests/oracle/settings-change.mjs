@@ -58,6 +58,9 @@ const mine = [
   "local/mine",
   { slug: "local/other", name: "Other" },
 ];
+const label = { displayName: "Mine", accentColor: "#123456" };
+// `kept`: upstream goes on with the running instance, so the one entry it
+// shows is the one a server has to show at once.
 const steps = [
   { name: "a CLI that does not answer", entry: claude("fails") },
   { name: "the first one again", entry: claude("full") },
@@ -69,6 +72,13 @@ const steps = [
   { name: "the program again", entry: claude("full") },
   { name: "turned off", entry: claude("full", {}, { enabled: false }) },
   { name: "turned on", entry: claude("full") },
+  { name: "a new name and colour", entry: claude("full", {}, label), kept: true },
+  {
+    name: "usage access granted",
+    entry: claude("full", {}, { ...label, accentColor: "#654321", usageAccess: "allowed" }),
+    kept: true,
+  },
+  { name: "name and colour taken away", entry: claude("full", {}, { usageAccess: "allowed" }), kept: true },
   { name: "settings that do not read", entry: claude("full", { customModels: 5 }) },
   { name: "readable again", entry: claude("full") },
   { name: "another home", entry: claude("fails", { homePath: "<root>/elsewhere" }) },

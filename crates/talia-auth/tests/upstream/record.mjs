@@ -181,13 +181,19 @@ const probeMcp = HttpRouter.add(
   }),
 );
 
-const start = async (config) => {
-  const { state, clock, random } = deterministic();
+/** A fresh state directory, clock and random source. */
+const prepare = () => {
   const base = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "auth-")));
   const stateDir = NodePath.join(base, "userdata");
   NodeFS.mkdirSync(NodePath.join(stateDir, "secrets"), { recursive: true, mode: 0o700 });
   NodeFS.writeFileSync(NodePath.join(stateDir, "secrets/server-signing-key.bin"), SIGNING_KEY);
   NodeFS.writeFileSync(NodePath.join(stateDir, "environment-id"), `${ENVIRONMENT_ID}\n`);
+  return { ...deterministic(), base };
+};
+
+/** Starts upstream's server; with `previous`, again on what that one had. */
+const start = async (config, previous = prepare()) => {
+  const { state, clock, random, base } = previous;
 
   const layerClock = Layer.succeed(Clock.Clock, clock);
   const layerRandom = Layer.succeed(SecureRandom.SecureRandom, random);
@@ -241,9 +247,10 @@ const start = async (config) => {
   const cookieName = await runtime.runPromise(
     Effect.map(SessionStore.SessionStore, (sessions) => sessions.cookieName),
   );
-  state.uuids.length = 0;
-  state.bytes.length = 0;
-  return { state, runtime, nodeServer, cookieName, base };
+  // New arrays: after a restart the last step still holds the old ones.
+  state.uuids = [];
+  state.bytes = [];
+  return { state, clock, random, runtime, nodeServer, cookieName, base };
 };
 
 const KEPT_HEADERS = [
@@ -306,8 +313,8 @@ const dump = (sql) =>
   });
 
 /** What a case uses; every call becomes one recorded step. */
-const makeTools = (running, steps) => {
-  const { state, runtime, nodeServer, cookieName } = running;
+const makeTools = (running, config, steps) => {
+  const { state, cookieName } = running;
   const step = async (kind, input, run) => {
     state.uuids = [];
     state.bytes = [];
@@ -316,11 +323,11 @@ const makeTools = (running, steps) => {
     steps.push({ kind, at, ...input, uuids: state.uuids, bytes: state.bytes, ...output });
     return output;
   };
-  const auth = (use) => runtime.runPromise(Effect.flatMap(EnvironmentAuth.EnvironmentAuth, use));
-  const sessions = (use) => runtime.runPromise(Effect.flatMap(SessionStore.SessionStore, use));
-  const links = (use) =>
-    runtime.runPromise(Effect.flatMap(PairingGrantStore.PairingGrantStore, use));
-  const sql = (use) => runtime.runPromise(Effect.flatMap(SqlClient.SqlClient, use));
+  const run = (effect) => running.runtime.runPromise(effect);
+  const auth = (use) => run(Effect.flatMap(EnvironmentAuth.EnvironmentAuth, use));
+  const sessions = (use) => run(Effect.flatMap(SessionStore.SessionStore, use));
+  const links = (use) => run(Effect.flatMap(PairingGrantStore.PairingGrantStore, use));
+  const sql = (use) => run(Effect.flatMap(SqlClient.SqlClient, use));
 
   let watchers = 0;
 
@@ -339,7 +346,7 @@ const makeTools = (running, steps) => {
     else if (method === "POST") headers["content-length"] = "0";
     const request = { method, path, headers, ...(body === undefined ? {} : { body }) };
     const { response } = await step("http", { note: options.note, request }, async () => ({
-      response: await send(nodeServer.address().port, request),
+      response: await send(running.nodeServer.address().port, request),
     }));
     return {
       ...response,
@@ -400,7 +407,7 @@ const makeTools = (running, steps) => {
       };
       let fiber;
       await step("subscribe", { sessionId, watcher }, async () => {
-        fiber = runtime.runFork(
+        fiber = running.runtime.runFork(
           Effect.gen(function* () {
             const handler = yield* ws.AuthAccessWsRpcGroup.accessHandler(
               contracts.WS_METHODS.subscribeAuthAccess,
@@ -418,7 +425,7 @@ const makeTools = (running, steps) => {
           await settle();
           steps.push({ kind: "events", watcher, events: events.splice(0) });
         },
-        close: () => runtime.runPromise(Fiber.interrupt(fiber)),
+        close: () => run(Fiber.interrupt(fiber)),
       };
     },
     /** A token over any claims, signed with the server's key. */
@@ -426,6 +433,22 @@ const makeTools = (running, steps) => {
       const payload = base64url(typeof claims === "string" ? claims : JSON.stringify(claims));
       const signature = NodeCryptoBuiltin.createHmac("sha256", key).update(payload).digest();
       return `${payload}.${base64url(signature)}`;
+    },
+    /**
+     * Stops the server and starts it again on the same files. Its database is in
+     * memory, so the rows are carried over; the proofs used are files.
+     */
+    restart: async () => {
+      const kept = await sql(dumpAsWritten);
+      await running.runtime.dispose();
+      Object.assign(running, await start(config, running));
+      await sql((db) =>
+        Effect.forEach(
+          Object.entries(kept).flatMap(([table, rows]) => rows.map((row) => [table, row])),
+          ([table, row]) => db`INSERT INTO ${db(table)} ${db.insert(row)}`,
+        ),
+      );
+      steps.push({ kind: "restart" });
     },
     contracts,
   };
@@ -451,7 +474,7 @@ for (const [name, definition] of Object.entries(cases)) {
   const running = await start(config);
   const steps = [];
   try {
-    await definition.run(makeTools(running, steps));
+    await definition.run(makeTools(running, config, steps));
     const rows = await running.runtime.runPromise(Effect.flatMap(SqlClient.SqlClient, dump));
     writeCase(name, { host: config.host ?? null, cookieName: running.cookieName, steps, rows });
     console.log(`${name}: ${steps.length} steps`);

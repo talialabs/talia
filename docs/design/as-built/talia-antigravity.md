@@ -62,6 +62,12 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
 - `status.rs`: its place in the provider list. `catalog.rs`: models, modes and commands
   learnt from sessions, kept in `<profile>/talia-catalog.json`.
 
+`agy` cuts the inline result of an MCP tool at about 10 KB. Upstream meets that in two
+places, and talia in both: `tool_search` keeps its schemas under 8000 bytes (`talia-mcp`,
+`exposure.rs`), and what a thread shows of a call of the server's own tools comes from the
+MCP endpoint where `agy` reports nothing or a summary (`talia-acp`, `session/recovery.rs`,
+also through `tool_call`). The model itself reads the cut result, as upstream.
+
 ## What differs from upstream
 
 - The profile is talia's own, so a login made in T3 Code or in a terminal is not in it:
@@ -77,6 +83,10 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
 - A pre-release such as `1.5.22-rc.1` counts as 1.5.22; upstream refuses it, here `agy` answers
   for itself.
 - `agy usage` runs without `DISPLAY`, so that no browser can open on the server's machine.
+- A turn of an earlier run that is still open when the thread's next run starts is stopped
+  first (`end_orphan`, `talia-acp`, so every ACP agent): a Stop can end a run before the
+  server has read that its turn began. Upstream refuses the new turn with
+  `previous_turn_active`; a turn the agent goes on with by itself is still refused so.
 - The follower of a subagent's record is one for all its runs; a reply that a parked worker
   wrote between turns is read when it is seen to have ended.
 
