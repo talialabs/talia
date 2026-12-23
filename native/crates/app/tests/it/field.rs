@@ -342,3 +342,34 @@ fn a_card_that_waits_after_its_turn_leaves_the_field_idle() {
     assert_eq!(hears("waiting"), (true, true));
     assert_eq!(hears("completed"), (false, false));
 }
+
+/// A picture larger than the 10 MB that is sent, copied with words, is brought down like one
+/// pasted alone, not dropped.
+#[test]
+fn a_large_picture_copied_with_words_is_brought_down() {
+    // Noise does not pack: the PNG of it is as large as its pixels.
+    let (side, mut seed) = (1800_u32, 0x2545_f491_u32);
+    let rgba: Vec<u8> = (0..side * side * 4)
+        .map(|at| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            if at % 4 == 3 {
+                255
+            } else {
+                seed.to_le_bytes()[0]
+            }
+        })
+        .collect();
+    let large = ClipboardImage::from_rgba(side, side, &rgba).expect("a picture");
+    assert!(large.png().len() > 10 * 1024 * 1024);
+
+    let mut runtime = scene("tools");
+    runtime.click("message");
+    let html = r#"<p>look at this <img src="https://example.com/p.png"></p>"#;
+    pasted(&mut runtime, copied("look at this", html).with_image(large));
+    assert_eq!(words(&runtime), "look at this");
+    let pictures = main_of(&runtime).pictures();
+    assert_eq!(pictures.len(), 1, "the picture is gone");
+    assert!(pictures[0].bytes.len() <= 10 * 1024 * 1024);
+}
