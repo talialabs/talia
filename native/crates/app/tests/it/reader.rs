@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use rune::{Env, Runtime};
+use rune::{Env, Key, KeyEvent, LiveRegion, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
+use talia_native::app::notices::Notice;
 use talia_native::app::settings::Page;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
@@ -368,8 +369,67 @@ fn a_keybindings_file_that_cannot_be_read_is_warned_of_once() {
             .count()
     };
     assert_eq!(told(&mut runtime, broken("expected a list")), 1);
-    assert_eq!(told(&mut runtime, broken("expected a list")), 1, "not twice");
+    assert_eq!(
+        told(&mut runtime, broken("expected a list")),
+        1,
+        "not twice"
+    );
     let fine = json!({"type": "keybindingsUpdated", "payload": {"keybindings": [], "issues": []}});
     told(&mut runtime, fine);
     assert_eq!(told(&mut runtime, broken("expected a list")), 2);
+}
+
+fn focused(runtime: &Runtime<App>) -> Option<String> {
+    let mut path = None;
+    let elements = runtime.elements().into_iter();
+    for element in elements.filter(|element| element.focused) {
+        path = Some(element.path);
+    }
+    path
+}
+
+#[test]
+fn a_message_is_said_once_with_its_buttons_and_the_keyboard_goes_back_from_it() {
+    let folder = folder();
+    let mut runtime = window(&folder, "tools");
+    heard(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a window");
+        main.notify(Notice::success("Thread archived").action("Undo", |_| ()));
+        main.notify(Notice::error("Failed to rename thread").text("No such thread"));
+    });
+    pass(&mut runtime, 0);
+    let mut said = runtime.take_announcements();
+    said.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(
+        said,
+        [
+            (
+                "Failed to rename thread. No such thread".to_owned(),
+                LiveRegion::Assertive
+            ),
+            ("Thread archived. Undo".to_owned(), LiveRegion::Polite),
+        ]
+    );
+    pass(&mut runtime, 0);
+    assert_eq!(heard(&mut runtime), Vec::<String>::new(), "once");
+
+    // To the messages with the keyboard and out again.
+    runtime.key(KeyEvent::from(Key::Tab));
+    pass(&mut runtime, 0);
+    let before = focused(&runtime).expect("something has the keyboard");
+    runtime.update(|app, tx| {
+        app.main_mut().expect("a window").focus_notices(tx);
+    });
+    pass(&mut runtime, 0);
+    let on = focused(&runtime).expect("a button of a message");
+    assert!(
+        on.contains("/notices/") || on.starts_with("notices/"),
+        "{on}"
+    );
+    for _ in 0..2 {
+        runtime.key(KeyEvent::from(Key::Escape));
+        pass(&mut runtime, 0);
+    }
+    assert_eq!(focused(&runtime), Some(before));
 }

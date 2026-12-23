@@ -2,7 +2,9 @@
 //! more peek under it, and all of them are spread out while the pointer is over them. The state is
 //! in `app/notices.rs`.
 
-use rune::{LiveRegion, Edge, El, Icon, Key, KeyEvent, ScrollSpec, Transition, Tx, col, el, icon, row, text};
+use rune::{
+    Edge, El, Icon, Key, KeyEvent, LiveRegion, ScrollSpec, Transition, Tx, col, el, icon, row, text,
+};
 use talia_native_client::notices::{Hold, VISIBLE, is_long};
 
 use crate::app::notices::{Kind, Notice};

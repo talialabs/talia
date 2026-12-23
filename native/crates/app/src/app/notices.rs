@@ -510,8 +510,13 @@ fn said(notice: &Notice) -> String {
     let kept = notice.kept.iter().map(|(label, _)| label.as_str());
     let buttons = [&notice.other, &notice.button].into_iter().flatten();
     let buttons = kept.chain(buttons.map(|(label, _)| label.as_str()));
-    let words = notice.text.as_deref().filter(|words| !words.trim().is_empty());
-    let parts = std::iter::once(notice.title.as_str()).chain(words).chain(buttons);
+    let words = notice
+        .text
+        .as_deref()
+        .filter(|words| !words.trim().is_empty());
+    let parts = std::iter::once(notice.title.as_str())
+        .chain(words)
+        .chain(buttons);
     let mut all = String::new();
     for part in parts {
         let part = part.trim();
