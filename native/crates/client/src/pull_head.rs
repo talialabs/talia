@@ -281,7 +281,8 @@ mod tests {
         for one in &cases {
             let input = &one["input"];
             let text = |name: &str| input[name].as_str().expect("words");
-            let checks: Vec<Check> = serde_json::from_value(input["checks"].clone()).expect("checks");
+            let checks: Vec<Check> =
+                serde_json::from_value(input["checks"].clone()).expect("checks");
             let pull = Subject {
                 number: 12,
                 title: text("title"),

@@ -271,9 +271,14 @@ fn more(main: &Main) -> Option<Menu> {
         .open(true)
         .on_toggle(|app: &mut App| act(app, |main| main.show_pull_more(false)))
         .item(
-            item("pull-ask-question", "Ask a question", &icons::QUESTION, &adds)
-                .aria_disabled(busy)
-                .on_select(asks(Ask::Question)),
+            item(
+                "pull-ask-question",
+                "Ask a question",
+                &icons::QUESTION,
+                &adds,
+            )
+            .aria_disabled(busy)
+            .on_select(asks(Ask::Question)),
         )
         .item(
             item(
@@ -356,8 +361,13 @@ fn more(main: &Main) -> Option<Menu> {
     }
     let host = issues::provider_name(&detail.provider);
     menu = menu.item(
-        item("pull-open-host", format!("Open on {host}"), &icons::ARROW_UP_RIGHT, "")
-            .on_select_tx(open(detail.url.clone())),
+        item(
+            "pull-open-host",
+            format!("Open on {host}"),
+            &icons::ARROW_UP_RIGHT,
+            "",
+        )
+        .on_select_tx(open(detail.url.clone())),
     );
     if let Some(repository) = pull_head::repository_url(&detail.url) {
         let words = format!("Open {}", detail.repository);

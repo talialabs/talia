@@ -168,7 +168,7 @@ impl Main {
         if !there.contains(&format!("]({})", reference.href())) {
             records.insert(0, reference);
         }
-        self.write_for_thread(&thread, "", records, "Read it over, then send.");
+        self.write_for_thread(&thread, "", records, ADDED, "Read it over, then send.");
     }
 
     /// "Add to agent" beside lines of the diff: what was written about them into the message of
@@ -199,7 +199,7 @@ impl Main {
             records.insert(0, reference);
         }
         self.end_pull_comment(page);
-        self.write_for_thread(&thread, &prompt, records, "Read it over, then send.");
+        self.write_for_thread(&thread, &prompt, records, ADDED, "Read it over, then send.");
     }
 
     fn own_draft_words_of(&mut self, thread: &str) -> String {

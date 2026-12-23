@@ -2,8 +2,8 @@
 
 use rune::{Runtime, clipboard};
 use serde_json::{Value, json};
-use talia_native::app::{App, Main};
 use talia_native::app::pages::Page;
+use talia_native::app::{App, Main};
 use talia_native::issues_scenes;
 use talia_native::pull_head_scenes::detail;
 use talia_native::pull_review_scenes::talk_activity;
@@ -254,7 +254,10 @@ fn fix_findings_checks_the_request_out_and_puts_the_task_into_the_new_thread() {
     assert!(says(&runtime, "Preparing the pull request checkout..."));
     reply(&mut runtime, PREPARE, Ok(prepared(&detail()["url"])));
     let words = beside::talk(&runtime, Main::draft_words);
-    assert!(words.contains("Fix the actionable findings on PR #44"), "{words}");
+    assert!(
+        words.contains("Fix the actionable findings on PR #44"),
+        "{words}"
+    );
     assert!(words.contains("Work in the prepared checkout"), "{words}");
     assert!(says(&runtime, "Checkout ready"));
 }
