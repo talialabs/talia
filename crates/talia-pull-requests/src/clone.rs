@@ -14,11 +14,12 @@ use regex::Regex;
 use serde_json::{Value, json};
 use talia_git::{Env, GitDriver, Invoke};
 use talia_kernel::{CloneProgress, CloneSource, RepositoryCloner};
-use talia_prims::{Clock, SystemClock};
+use talia_prims::{Clock, Random, SystemClock, SystemRandom};
 use tokio::sync::mpsc::UnboundedSender;
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
+use crate::branch::gitcafe;
 use crate::clone_url::{self, Protocol};
 use crate::github::HostSettings;
 use crate::github::{Context, GitHub, GitHubError, RestRequest};
@@ -46,7 +47,9 @@ pub struct Repositories {
     pub(crate) hosted: Option<Hosted>,
     pub(crate) api: Option<Arc<Api>>,
     /// Waits between looks at what Git LFS has downloaded.
-    clock: Arc<dyn Clock>,
+    pub(crate) clock: Arc<dyn Clock>,
+    /// The key a new `GitCafe` repository is asked for under.
+    pub(crate) random: Arc<dyn Random>,
 }
 
 /// The wire form of the error.
@@ -250,6 +253,7 @@ impl Repositories {
             hosted: None,
             api: None,
             clock: Arc::new(SystemClock::new()),
+            random: Arc::new(SystemRandom),
         }
     }
 
@@ -287,6 +291,12 @@ impl Repositories {
         if let Some(hosted) = &mut self.hosted {
             hosted.origin.set_api(api);
         }
+        self
+    }
+
+    #[must_use]
+    pub fn with_random(mut self, random: Arc<dyn Random>) -> Self {
+        self.random = random;
         self
     }
 
@@ -336,6 +346,16 @@ impl Repositories {
                     name_with_owner: found.name,
                     url: found.url.clone(),
                     ssh_url: found.url,
+                }
+            }
+            "gitcafe" => {
+                let api = self.api.as_ref().ok_or(None)?;
+                let url = self.primary_url(cwd).await;
+                let found = gitcafe::looked_up(api, url.as_deref(), asked).await?;
+                Urls {
+                    name_with_owner: found.repository.clone(),
+                    url: found.url(),
+                    ssh_url: found.ssh_url(),
                 }
             }
             _ => {
@@ -416,6 +436,19 @@ impl Repositories {
             .json()
             .and_then(|user| user["login"].as_str().map(str::to_owned))
             .ok_or(None)
+    }
+
+    /// The address of the folder's primary remote, if it has one.
+    pub(crate) async fn primary_url(&self, cwd: &Path) -> Option<String> {
+        let name = self.git.primary_remote_name(cwd).await.ok()?;
+        let key = format!("remote.{name}.url");
+        let args = ["config", "--get", &key];
+        let invoke = Invoke::new("GitCafeSourceControlProvider.resolveTarget", cwd, args)
+            .allow_failure()
+            .timeout(Duration::from_secs(5));
+        let url = self.git.run(invoke).await.ok()?.stdout;
+        let url = talia_prims::js::trim(&url);
+        (!url.is_empty()).then(|| url.to_owned())
     }
 
     /// The host of the folder's repository, else the one `gh` is told to use.

@@ -8,6 +8,7 @@ use talia_native_client::secrets_page::Provider;
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::opened::opened;
 use crate::preferences_view::marked;
 use crate::settings_page::{card, heading};
 use crate::sign_in_view::{alert, button, over_window, words};
@@ -224,7 +225,7 @@ fn field(look: &Look, edit: &TextEdit, one: &Field, wrong: Option<&str>) -> El {
     let input = if one.account {
         input
     } else {
-        input.autofocus()
+        opened(input, one.key.to_owned())
     };
     col()
         .key(format!("{}-field", one.key))

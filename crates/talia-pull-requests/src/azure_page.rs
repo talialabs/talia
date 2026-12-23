@@ -517,6 +517,7 @@ impl Listing {
             limit: asked.limit,
             skip: cursor.map_or(0, |cursor| cursor.delivered),
         };
+        let observed = self.clock.now_millis();
         let found = match pages.az.list(&repository.root, &wanted).await {
             Ok(found) => found,
             Err(error) => {
@@ -529,7 +530,6 @@ impl Listing {
                 };
             }
         };
-        let observed = self.clock.now_millis();
         let rows: Vec<ListRow> = found.items.iter().map(row).collect();
         // What the list does not say passes a filter on it.
         let filters = asked.filters().map(|filters| {
@@ -707,6 +707,7 @@ impl Listing {
         number: u64,
     ) -> Result<Value, AzError> {
         let cwd = &repository.root;
+        let observed_at = self.clock.now_millis();
         let pull = pages.pull(cwd, number).await?;
         let location = pull.location.as_ref();
         // The head and the number of files; the trial merge's source commit can
@@ -778,7 +779,7 @@ impl Listing {
             "baseBranch": pull.base_branch,
             "createdAt": pull.created_at,
             "updatedAt": pull.updated_at,
-            "observedAt": self.clock.now_millis(),
+            "observedAt": observed_at,
             "mergedAt": pull.merged_at(),
             "closedAt": pull.closed_at(),
             "reviewers": pull.reviewers,
@@ -894,6 +895,7 @@ impl Listing {
         repository: &Repository,
         number: u64,
     ) -> Result<Value, AzError> {
+        let observed_at = self.clock.now_millis();
         let pull = pages.pull(&repository.root, number).await?;
         let checks = pages
             .az
@@ -912,7 +914,7 @@ impl Listing {
             "closedAt": pull.closed_at(),
             "mergedAt": pull.merged_at(),
             "updatedAt": pull.updated_at,
-            "observedAt": self.clock.now_millis(),
+            "observedAt": observed_at,
             "isDraft": pull.is_draft,
             "author": pull.author,
             "mergeability": pull.mergeability,
