@@ -224,6 +224,7 @@ fn messages_and_steps_are_read_once_each_as_far_as_the_setting_says() {
         json!("everything"),
     );
     assert_eq!(heard(&mut runtime), Vec::<String>::new(), "no replay");
+    pass(&mut runtime, 15_000);
     let second = command("s2", "cargo doc");
     let next = [look.clone(), written.clone(), first.clone(), second.clone()];
     turn(&mut runtime, &open, &next, true);
@@ -368,6 +369,10 @@ fn a_keybindings_file_that_cannot_be_read_is_warned_of_once() {
             .filter(|label| label.contains("Invalid keybindings configuration"))
             .count()
     };
+    told(
+        &mut runtime,
+        json!({"type": "snapshot", "config": {"keybindings": []}}),
+    );
     assert_eq!(told(&mut runtime, broken("expected a list")), 1);
     assert_eq!(
         told(&mut runtime, broken("expected a list")),
