@@ -142,7 +142,9 @@ submodules and 26 folders of tasks under each of the three rules about local fil
 compares each reason and what is left, and names where talia keeps more. `tests/it/recorded.rs` cleans up a copy of a database and repository that upstream's server wrote (turns of
 parity's scripted `claude`, a fork, three deletions): the dry run counts what goes, the real run removes just that, and what
 is left is what upstream's own "Delete now" left. `tests/upstream/logs.mjs` runs upstream's cleanup on made-up threads and their logs, and `tests/it/logs.rs` compares which
-files are left. `tests/it` runs the rules against real repositories. The walk step "worktrees that a rule cleans up" passes on talia in
+files are left. `tests/it` runs the rules against real repositories. They
+read the running programs from a folder of their own (`VcsFeature::with_processes`), or a hidden program on the
+machine, such as a crash reporter, would keep what they expect to go; that the real `/proc` is read is tested in `talia-vcs`. The walk step "worktrees that a rule cleans up" passes on talia in
 both looks and on upstream's server (`--upstream`), so the page and the report's words are the same for it. There is
 no recording of upstream's sweep of worktrees: every other rule is compared with its code by reading only.
 

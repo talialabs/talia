@@ -7,6 +7,7 @@ use std::sync::{Arc, LazyLock};
 
 use regex::Regex;
 
+use super::times::{Stamps, stamp};
 use super::{Calls, Row, edited, shown_state};
 use crate::changes;
 use crate::thread::agent::State;
@@ -117,8 +118,12 @@ pub(super) fn window(
     let mut last_reply = None;
     for item in thread.items.iter() {
         let again = item.run.as_deref().is_some_and(|run| !seen.insert(run));
+        let within = match item.kind {
+            Kind::User { .. } => steers(&thread.stamps, item, again),
+            _ => again,
+        };
         match item.kind {
-            Kind::User { .. } | Kind::Wake(_) if !again => {
+            Kind::User { .. } | Kind::Wake(_) if !within => {
                 begins.push(item.id.as_str());
                 last_reply = None;
             }
@@ -261,8 +266,10 @@ struct Turns<'a> {
     steer_replies: HashSet<usize>,
 }
 
-fn created(item: &Item) -> Option<Millis> {
-    item.started.or(item.completed)
+/// A word sent into a turn under way, which begins none (`timelineEntryIsSteer`). Where nothing
+/// says how it was sent, its turn having begun already does.
+fn steers(stamps: &Stamps, item: &Item, again: bool) -> bool {
+    stamps.get(item.id.as_str()).map_or(again, |stamp| stamp.steer)
 }
 
 /// Whether an item belongs to a turn (`timelineEntryTurnId`): a message of the agent, a step it
@@ -280,7 +287,7 @@ fn member(item: &Item) -> bool {
     )
 }
 
-fn turns<'a>(shown: &'a [Arc<Item>]) -> Turns<'a> {
+fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps) -> Turns<'a> {
     let key = |run: Option<&'a str>, boundary: usize| match run {
         Some(run) => (Some(run), 0),
         None => (None, boundary),
@@ -316,8 +323,12 @@ fn turns<'a>(shown: &'a [Arc<Item>]) -> Turns<'a> {
         let wake = matches!(item.kind, Kind::Wake(_));
         let next = (index + 1 < shown.len()).then_some(index + 1);
         // One that arrives while its turn runs begins nothing, nor does a word sent into it.
-        if (user || wake) && !again {
-            pending = next.map(|next| (created(item), next));
+        let within = match user {
+            true => steers(stamps, item, again),
+            false => again,
+        };
+        if (user || wake) && !within {
+            pending = next.map(|next| (stamp(stamps, item).created, next));
             response = Some((run, index));
             opened = Some(index);
             latest_boundary = Some(index);
@@ -357,12 +368,13 @@ fn turns<'a>(shown: &'a [Arc<Item>]) -> Turns<'a> {
             _ => continue,
         };
         let at = *by_key.entry(turn).or_insert_with(|| {
-            let (started, anchor) = pending.take().unwrap_or((created(item), index));
+            let created = stamp(stamps, item).created;
+            let (started, anchor) = pending.take().unwrap_or((created, index));
             turns.push(Turn {
                 run: turn.0,
                 boundary: turn.1,
                 prompt: opened,
-                started: started.or(created(item)),
+                started: started.or(created),
                 anchor,
                 ..Turn::default()
             });
@@ -759,18 +771,21 @@ fn fold_of(
         .rev()
         .find(|&(position, &at)| !late(position, at))
         .map_or(last, |(_, &at)| at);
-    let end_of = |item: &Item| match (&item.kind, item.status) {
-        (Kind::Assistant { .. }, _) => item.completed.max(item.started),
-        // A step that was cut off ends when it was cut off; a card counts from when it came.
-        (Kind::Stopped(_) | Kind::Agent(_), _) => created(item),
-        (_, Status::Cancelled) => item.completed.max(item.started),
-        _ => created(item),
+    let end_of = |item: &Item| {
+        let at = stamp(&thread.stamps, item);
+        match item.kind {
+            // A card counts from when it came.
+            Kind::Stopped(_) | Kind::Agent(_) => at.created,
+            _ => at.end,
+        }
     };
     let stopped_at = { turn.entries.iter() }
         .filter(|&&at| matches!(shown[at].kind, Kind::Stopped(_)))
-        .filter_map(|&at| created(&shown[at]))
+        .filter_map(|&at| stamp(&thread.stamps, &shown[at]).created)
         .max();
-    let reply_end = turn.reply.and_then(|at| end_of(&shown[at]));
+    let reply_end = turn
+        .reply
+        .and_then(|at| stamp(&thread.stamps, &shown[at]).updated);
     let ran = times
         .filter(|_| is_latest)
         .and_then(|times| Some(times.completed? - times.started?));
@@ -833,7 +848,7 @@ pub(super) fn rows(
     asking: &HashSet<String>,
     calls: Calls,
 ) {
-    let found = turns(shown);
+    let found = turns(shown, &thread.stamps);
     let mut folds: Vec<Fold> = Vec::new();
     // "Zen" has nothing to fold.
     if calls != Calls::Zen {
@@ -864,7 +879,7 @@ pub(super) fn rows(
             retained(&entries, &mut kept);
         }
         if shown.len() != thread.items.len() {
-            let all = turns(&thread.items);
+            let all = turns(&thread.items, &thread.stamps);
             for turn in &all.turns {
                 let mut entries = Vec::with_capacity(turn.entries.len());
                 let mut steers = turn.steers.iter().peekable();
