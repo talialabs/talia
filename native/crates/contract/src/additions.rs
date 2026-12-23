@@ -1,0 +1,240 @@
+//! What is right although the schema of the pin does not have it: the redesign's additions
+//! (`docs/upstream/redesign-delta.md`, the section is named at each). Everything else that the
+//! schema does not name is refused. Each line goes when the pin has it.
+
+use serde_json::{Map, Value, json};
+
+const NUMBER: &str = r#"{"type":"integer","minimum":0}"#;
+const TEXT: &str = r#"{"type":"string"}"#;
+const FLAG: &str = r#"{"type":"boolean"}"#;
+/// A field whose shape the delta describes in words only.
+const ANY: &str = "{}";
+
+/// Definition, field, what it holds. All of them may be left out.
+const FIELDS: &[(&str, &str, &str)] = &[
+    // §2 `retryOfRunId`
+    (
+        "OrchestrationV2CommandMessageDispatch",
+        "retryOfRunId",
+        TEXT,
+    ),
+    ("OrchestrationV2ConversationMessage", "retryOfRunId", TEXT),
+    ("OrchestrationV2TurnItemUserMessage", "retryOfRunId", TEXT),
+    // §2 `messageCount` on the thread shell
+    ("OrchestrationV2ThreadShell", "messageCount", NUMBER),
+    ("OrchestrationV2ThreadShellPatch", "messageCount", NUMBER),
+    // §2 `breakdown` on token usage
+    ("ThreadTokenUsageSnapshot", "breakdown", BREAKDOWN),
+    (
+        "OrchestrationV2ProviderTurnTokenUsage",
+        "breakdown",
+        BREAKDOWN,
+    ),
+    // §2 what the wire projection derives
+    (
+        "OrchestrationV2TurnItemCommandExecution",
+        "failedTestCount",
+        NUMBER,
+    ),
+    // §3 Terminal
+    (
+        "TerminalSummary",
+        "lastCommandExitCode",
+        r#"{"type":"integer"}"#,
+    ),
+    (
+        "TerminalAttachStreamEventActivity",
+        "lastCommandExitCode",
+        r#"{"type":"integer"}"#,
+    ),
+    // §4 Git and source control
+    (
+        "VcsStatusLocalResultWorkingTreeFilesItem",
+        "status",
+        FILE_STATUS,
+    ),
+    ("VcsRef", "lastCommitAt", NUMBER),
+    ("PullRequestCheck", "startedAt", TEXT),
+    ("PullRequestCheck", "completedAt", TEXT),
+    ("PullRequestReviewThread", "snippet", ANY),
+    ("PullRequestReviewerCandidate", "suggestion", SUGGESTION),
+    ("PullRequestReviewerCandidate", "requestedAt", TEXT),
+    ("PullRequestCommit", "checks", ANY),
+    ("PullRequestActivity", "reviewRequests", ANY),
+    // §5 server settings
+    ("ServerSettings", "layout", ANY),
+    // §1 the capability of the new method
+    (
+        "ExecutionEnvironmentCapabilities",
+        "agentSessionImportProgress",
+        FLAG,
+    ),
+    // §8 Relay client installation
+    (
+        "RelayClientInstallProgressEventSchemaProgress",
+        "downloadedBytes",
+        NUMBER,
+    ),
+    (
+        "RelayClientInstallProgressEventSchemaProgress",
+        "checksumVerified",
+        FLAG,
+    ),
+    // talia's own: what an update of it says while it runs (`talia-service`, its as-built note)
+    ("ServerSelfUpdateProgressEventProgress", "updateId", TEXT),
+    (
+        "ServerSelfUpdateProgressEventProgress",
+        "targetVersion",
+        TEXT,
+    ),
+    // talia's own: the content a save expects to replace (`talia-files`)
+    ("ProjectWriteFileInput", "expected", TEXT),
+];
+
+const BREAKDOWN: &str = r#"{"type":"array","maxItems":16,"items":{"type":"object",
+    "additionalProperties":false,"required":["kind","tokens"],"properties":{
+    "tokens":{"type":"integer","minimum":0},
+    "kind":{"enum":["system_prompt","system_tools","mcp_tools","t3_tools","memory_files",
+    "skills","custom_agents","messages","other"]}}}}"#;
+const FILE_STATUS: &str = r#"{"enum":["added","modified","deleted","renamed","untracked"]}"#;
+const SUGGESTION: &str =
+    r#"{"enum":["touched these files","commented on these files","suggested by GitHub"]}"#;
+
+/// §5 Keybindings: the commands added to `KeybindingCommandVariant0`, `layout.*` apart.
+const COMMANDS: &[&str] = &[
+    "pullRequests.toggle",
+    "tab.new",
+    "tab.next",
+    "tab.previous",
+    "tab.close",
+    "git.commitPush",
+];
+/// §5 the `layout.*` commands.
+const LAYOUT: &[&str] = &[
+    "centerColumn",
+    "cycleColumnWidth",
+    "fill",
+    "focusDown",
+    "focusFirstColumn",
+    "focusLastColumn",
+    "focusLeft",
+    "focusRight",
+    "focusUp",
+    "focusWorkspaceDown",
+    "focusWorkspaceUp",
+    "moveDown",
+    "moveLeft",
+    "moveRight",
+    "moveToWorkspaceDown",
+    "moveToWorkspaceUp",
+    "moveUp",
+    "moveWorkspaceDown",
+    "moveWorkspaceUp",
+    "overview",
+    "pullLeft",
+    "pullRight",
+    "shortcutSheet",
+    "splitDown",
+    "splitRight",
+];
+
+#[expect(
+    clippy::expect_used,
+    reason = "written here: it parses or no test passes"
+)]
+pub(crate) fn add(methods: &mut Vec<Value>, definitions: &mut Map<String, Value>) {
+    for (definition, field, schema) in FIELDS {
+        let schema: Value = serde_json::from_str(schema).expect("a schema");
+        let properties = definitions
+            .get_mut(*definition)
+            .and_then(|found| found.get_mut("properties"))
+            .and_then(Value::as_object_mut)
+            .expect(definition);
+        properties.insert((*field).to_owned(), schema);
+    }
+    let commands = definitions
+        .get_mut("KeybindingCommandVariant0")
+        .and_then(|found| found.get_mut("enum"))
+        .and_then(Value::as_array_mut)
+        .expect("the commands of the keybindings");
+    commands.extend(COMMANDS.iter().map(|one| Value::from(*one)));
+    commands.extend(
+        LAYOUT
+            .iter()
+            .map(|one| Value::from(format!("layout.{one}"))),
+    );
+    // §1: the import that says how far it is.
+    let plain = methods
+        .iter()
+        .find(|method| method["method"] == "agentSessions.import")
+        .expect("the plain import")
+        .clone();
+    let progress = json!({"anyOf": [
+        {"type": "object", "additionalProperties": false, "required": ["type", "processedCount"],
+         "properties": {"type": {"const": "progress"},
+                        "processedCount": {"type": "integer", "minimum": 0}}},
+        {"type": "object", "additionalProperties": false, "required": ["type", "result"],
+         "properties": {"type": {"const": "complete"}, "result": plain["success"]}},
+    ]});
+    file_changed(methods);
+    diff_route(methods, definitions);
+    methods.push(json!({
+        "method": "agentSessions.importWithProgress",
+        "stream": true,
+        "payload": plain["payload"],
+        "success": progress,
+        "error": plain["error"],
+    }));
+}
+
+/// talia's own error of a save over a file that changed since it was read (`talia-files`).
+#[expect(
+    clippy::expect_used,
+    reason = "written here: it parses or no test passes"
+)]
+fn file_changed(methods: &mut [Value]) {
+    let write = methods
+        .iter_mut()
+        .find(|method| method["method"] == "projects.writeFile")
+        .expect("the save");
+    let changed = json!({"type": "object", "additionalProperties": false,
+        "required": ["_tag", "cwd", "relativePath", "message"], "properties": {
+        "_tag": {"const": "ProjectFileChangedError"}, "cwd": {"type": "string"},
+        "relativePath": {"type": "string"}, "message": {"type": "string"}}});
+    write["error"] = json!({"anyOf": [write["error"].take(), changed]});
+}
+
+/// The one request of the app that goes over HTTP by a `Call`, with its path as the name: upstream
+/// has its types in `packages/contracts/src/pullRequest.ts`, which the export does not reach. Its
+/// refusals are HTTP's and are not held against a list.
+#[expect(
+    clippy::expect_used,
+    reason = "written here: it parses or no test passes"
+)]
+fn diff_route(methods: &mut Vec<Value>, definitions: &Map<String, Value>) {
+    let mut input = definitions
+        .get("PullRequestRef")
+        .expect("a reference to a pull request")
+        .clone();
+    for name in ["cursor", "commit", "path"] {
+        input["properties"][name] =
+            json!({"type": "string", "minLength": 1, "x-talia-undefined-or": true});
+    }
+    let omitted = json!({"type": "object", "additionalProperties": false,
+    "required": ["path", "additions", "deletions"], "properties": {
+        "path": {"type": "string", "minLength": 1},
+        "additions": {"type": "number"}, "deletions": {"type": "number"}}});
+    methods.push(json!({
+        "method": "/api/pull-requests/diff",
+        "stream": false,
+        "payload": input,
+        "success": {"type": "object", "additionalProperties": false,
+            "required": ["patch", "truncated", "nextCursor"], "properties": {
+            "patch": {"type": "string"},
+            "truncated": {"type": "boolean"},
+            "nextCursor": {"anyOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
+            "omittedFileStats": {"type": "array", "items": omitted},
+            "withheldFilesReadable": {"type": "boolean"}}},
+        "error": {},
+    }));
+}
