@@ -17,6 +17,7 @@ macro_rules! icons {
 }
 
 icons! {
+    LIST_TREE r#"<path d="M2.5 3h6M8.5 8.25h5M8.5 13.25h5M3.5 3v8.750a1.5 1.5 0 0 0 1.5 1.5h1M3.5 7a1.25 1.25 0 0 0 1.25 1.250H6"/>"#
     BELL r#"<path d="M4 11.25V7a4 4 0 0 1 8 0v4.25l1.25 1.25H2.75zM6.75 14.25h2.5"/>"#
     ERASER r#"<path d="M9.25 2.75l4 4-6.5 6.5h-2l-2-2a1.4 1.4 0 0 1 0-2zM6 6l4 4M6.75 13.25h6.5"/>"#
     MONITOR_UP r#"<rect x="2" y="2.75" width="12" height="8.5" rx="1.5"/><path d="M8 9V5M6 6.75L8 4.75l2 2M5.75 13.75h4.5M8 11.25v2.5"/>"#

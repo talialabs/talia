@@ -30,6 +30,7 @@ pub struct RowMenu {
 pub enum Submenu {
     Snooze,
     Copy,
+    Organize,
 }
 
 /// What of a thread is put on the clipboard.

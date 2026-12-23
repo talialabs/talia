@@ -48,6 +48,21 @@ pub struct Member {
     pub(crate) stamped: Option<Millis>,
 }
 
+impl Member {
+    /// A group for pictures and tests that have no server.
+    #[must_use]
+    pub fn sample(id: &str, name: &str) -> Self {
+        Self {
+            group: Group {
+                id: id.to_owned(),
+                name: name.to_owned(),
+                icon: None,
+            },
+            ..Self::default()
+        }
+    }
+}
+
 /// Whether a server has the switch on, by its config.
 #[must_use]
 pub fn enabled(config: &Value) -> bool {

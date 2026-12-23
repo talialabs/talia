@@ -164,6 +164,8 @@ mod tabs_view;
 pub mod terminal_scenes;
 pub mod terminal_view;
 pub mod thread;
+mod thread_groups_scenes;
+mod thread_groups_view;
 mod thread_menu_scenes;
 mod thread_menu_view;
 mod thread_pulls_scenes;
@@ -482,6 +484,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     snooze_dialog::view(app, main, dark, &mut questions);
     many_view::question(app, main, dark, &mut questions);
     starts_view::dialog(app, main, dark, &mut questions);
+    thread_groups_view::dialog(app, main, dark, &mut questions);
     questions.extend(file_tools_view::quit_dialog(app, dark));
     row()
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))

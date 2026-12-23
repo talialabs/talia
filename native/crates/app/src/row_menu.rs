@@ -59,6 +59,14 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         {
             menu = menu.separator().item(item);
         }
+        // "Organize" ends the block of the thread's name.
+        if entry.separated
+            && matches!(entry.action, RowAction::CopyLink | RowAction::CopyOther)
+            && let Some(item) =
+                crate::thread_groups_view::menu_entry(main, &server, row, open.open, KEY)
+        {
+            menu = menu.item(item);
+        }
         if entry.separated {
             menu = menu.separator();
         }

@@ -71,6 +71,7 @@ pub mod sign_in;
 pub mod starts;
 pub mod tabs;
 pub mod terminal;
+pub mod thread_groups;
 pub mod thread_menu;
 pub mod thread_pulls;
 pub mod threads;
@@ -166,6 +167,8 @@ pub struct App {
     pub(crate) outside: outside::Waiting,
     /// A quit that waits for files to be written.
     quitting: Option<file_tools::Quitting>,
+    /// The window about a group of threads.
+    pub(crate) groups: thread_groups::Groups,
     /// The window does not have the user's eyes.
     pub(crate) away: bool,
 }
@@ -430,6 +433,7 @@ impl App {
     pub fn new(store: Store, clock: fn() -> Millis) -> Self {
         Self {
             quitting: None,
+            groups: thread_groups::Groups::default(),
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
             downloads: None,
