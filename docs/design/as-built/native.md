@@ -274,10 +274,10 @@ task).
 - An ended command opens to its output only when the message that woke the
   agent carries it (codex), as in the web app.
 - A command's words are coloured (`printed::shell_words`), in its open row and
-  here. A script handed to a shell, Python or Node with `-c` or `-e` has its own
+  here. A script handed to a shell, Python or Node with `-c`, `-e` or a heredoc has its own
   (`client/src/inline_scripts.rs`, compared with the web app's `embeddedScripts`,
   `client/tests/upstream/inline-scripts.mjs`). The web app parses the shell; this
-  reads words and quotes only, so a heredoc, a script with a `\` in double quotes,
+  reads words, quotes and heredocs only, so a script with a `\` in double quotes,
   a command with `$(…)` beside it and the web app's other programs keep the
   shell's colours. PowerShell is told only by how a command starts. The row that tells of an
   ended subagent has "Open subagent" (`events_view::woken`).
