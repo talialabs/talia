@@ -64,6 +64,7 @@ nix = { version = "0.32.0", default-features = false, features = ["net", "user"]
 # fff-search builds against: 0.11.0 does not compile with a later one.
 notify = "=9.0.0-rc.4"
 p256 = { version = "0.14.0", default-features = false, features = ["ecdsa"] }
+percent-encoding = "2.3.2"
 portable-pty = "0.9.0"
 process-wrap = { version = "11.1.0", default-features = false, features = ["tokio1", "process-session"] }
 psl = "2.1.276"
