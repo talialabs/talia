@@ -84,6 +84,7 @@ mod tests {
             omitted: true,
             description: description.into(),
             declined: false,
+            changes: Vec::new(),
         }
     }
 

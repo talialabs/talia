@@ -6,6 +6,7 @@ mod beside;
 mod files;
 pub(crate) mod in_thread;
 pub(crate) mod keys;
+pub(crate) mod opening;
 mod pickers;
 mod run;
 
@@ -432,12 +433,36 @@ fn list_column(
             (false, _) if snapshot.questions.is_empty() => "Nothing waits on you.",
             (false, _) => "No question matches the filter.",
         };
+        // "Needs you" says what the filter hides, with the way to it.
+        let hidden = if all || !narrowed {
+            0
+        } else {
+            main.hidden_waiting()
+        };
+        let outside = (hidden > 0).then(|| {
+            let waits = if hidden == 1 { "waits" } else { "wait" };
+            col()
+                .key("workflows-outside")
+                .gap(8.0)
+                .items_center()
+                .child(
+                    text(format!("{hidden} more {waits} outside this filter."))
+                        .font(TINY)
+                        .color(look.muted)
+                        .wrap(),
+                )
+                .child(small_button(look, "workflows-show-all", "Show all", |main| {
+                    main.show_every_question();
+                }))
+        });
         col()
             .grow(1.0)
             .px(12.0)
             .py(24.0)
+            .gap(8.0)
             .items_center()
             .child(text(words).font(TINY).color(look.muted).wrap())
+            .children(outside)
     } else {
         let lines = rows.iter().map(|row| {
             let node = nodes.iter().find_map(|node| node.find(&row.run_id));
@@ -697,7 +722,10 @@ fn detail(app: &App, main: &Main, dark: bool, snapshot: &Snapshot, none: bool) -
         .grow(1.0)
         .min_w(0.0)
         .min_h(0.0);
-    let Some(picked) = main.picked_workflow_row() else {
+    let Some(picked) = main
+        .picked_workflow_row()
+        .filter(|_| !main.kind_hides_all())
+    else {
         let words = if main.workflows_scope() == Scope::NeedsYou && none {
             "Nothing here waits on you."
         } else {

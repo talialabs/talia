@@ -4,7 +4,8 @@ mod lineage;
 mod side;
 
 pub use lineage::section as lineage;
-pub use side::{beside as beside_pane, pane as side_pane, section as side_chats};
+pub use side::{actions as side_actions, pane as side_pane, section as side_chats};
+pub use side::beside as beside_pane;
 
 use rune::{El, icon, row, text};
 

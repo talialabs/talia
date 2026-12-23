@@ -115,6 +115,10 @@ pub fn user(item: &Item, shown: &Shown) -> El {
             .pt(16.0)
             .child(line(look, &icons::ERASER, "New session", ""))
     });
+    // The script of a workflow's own thread is shown as its plan, whoever sent it.
+    if let Some(opening) = &shown.aside.opening {
+        return crate::workflows_view::opening::block(shown, &item.id, words, opening);
+    }
     let message = match author {
         Author::Moved(from) => moved(shown, from.as_deref()),
         Author::Agent(_) | Author::Automation(_) => folded(item, shown, words, context, author),

@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use talia_native_client::thread::Kind;
 use talia_native_client::workflows::tool::Workflow;
 
 use crate::app::pages::Page;
@@ -43,7 +44,8 @@ pub fn list() -> Value {
         "step": {"name": "review", "kind": "agent", "status": "running",
                  "startedAt": at("11:55:00")}});
     working["subject"] = json!({"kind": "pullRequest", "key": "harbor/lamps#41",
-        "address": {"number": 41}, "title": "Brighter catalogue",
+        "address": {"projectId": "p1", "host": "example.com", "repository": "harbor/lamps",
+            "number": 41}, "title": "Brighter catalogue",
         "url": "https://example.com/harbor/lamps/pull/41"});
     let mut asking = run(
         "r-release",
@@ -259,4 +261,91 @@ pub fn question(app: &mut App, dark: bool) {
         main.set_workflows_scope(Scope::NeedsYou);
         main.set_workflow_detail(&release());
     }
+}
+
+/// The run that asks, once it has touched an issue and a thread.
+#[must_use]
+pub fn release_with_links() -> Value {
+    let mut release = release();
+    release["references"] = json!([
+        {"kind": "issue", "key": "github.com/harbor/lamps#41", "address":
+         {"projectId": "p1", "tracker": "github", "host": "github.com",
+          "scope": "harbor/lamps", "key": "41"}, "title": "The lamp stays dark",
+         "url": "https://github.com/harbor/lamps/issues/41", "state": "open",
+         "steps": ["notes"], "origin": "step"},
+        {"kind": "thread", "key": "thread-notes", "address": {"threadId": "thread-notes"},
+         "title": "Release notes", "url": null, "state": null, "steps": ["notes"],
+         "origin": "step"}]);
+    release
+}
+
+/// A question with the issue its run touched beside it.
+pub fn linked(app: &mut App, dark: bool) {
+    question(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.set_workflow_detail(&release_with_links());
+    let first = main.workflow_links(None).in_app.first().copied().cloned();
+    if let Some(first) = first {
+        main.toggle_workflow_beside(first);
+    }
+    crate::issues_scenes::answer(main, "issues.linkedThreads", Ok(json!({"threads": []})));
+    crate::issues_scenes::answer(main, "issues.detail", Ok(crate::issues_scenes::detail()));
+}
+
+/// A definition that does not load, its line marked.
+pub fn problem(app: &mut App, dark: bool) {
+    definitions(app, dark, Some("tides.ts"));
+}
+
+/// The script of the workflow whose own thread [`opening`] shows.
+const SCRIPT: &str = "export const meta = {
+  name: 'signal-review',
+  description: 'Review the fog signal',
+  phases: [{ title: 'Read' }, { title: 'Judge' }],
+}
+
+phase('Read')
+const read = await parallel([
+  () => agent('Read the sources of the timing.', { label: 'read the sources' }),
+  () => agent('Read the tests of the timing.', { label: 'read the tests' }),
+])
+
+phase('Judge')
+return await agent(`Judge the change: ${read.join()}`, { label: 'judge the change' })
+";
+
+/// The open thread as a workflow's own: the script it was started with stands as its plan.
+pub fn opening(app: &mut App, dark: bool) {
+    settings_scenes::limits(app, dark, 46);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let mut view = main.view.clone();
+    let Some(thread) = &mut view.thread else {
+        return;
+    };
+    let id = thread.id.clone();
+    if let Some(row) = view.shell.threads.iter_mut().find(|row| row.id == id) {
+        Arc::make_mut(row).runs_under = Some("thread-parent".to_owned());
+    }
+    let thread = Arc::make_mut(thread);
+    let mut items = thread.items.to_vec();
+    let first = items
+        .iter_mut()
+        .find(|item| matches!(item.kind, Kind::User { .. }));
+    if let Some(first) = first
+        && let Kind::User { text, script, .. } = &mut Arc::make_mut(first).kind
+    {
+        SCRIPT.clone_into(text);
+        *script = Some(true);
+    }
+    // The script and what came of it, not the thread the scene started from.
+    items.truncate(1);
+    thread.items = items.into();
+    main.show_at_once(view);
+    let mut workflow = thread_workflow();
+    workflow["childThreadId"] = id.into();
+    main.set_opening_workflow(&workflow);
 }

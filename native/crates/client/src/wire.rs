@@ -619,6 +619,8 @@ pub struct TurnItem {
     pub linked_sender: Value,
     /// The message started the agent anew.
     pub fresh_context: Option<bool>,
+    /// The message is the script of a workflow, or is said not to be.
+    pub workflow_script: Option<bool>,
     /// An object on an `error` item, words on a card that failed.
     pub failure: Value,
     pub steps: Option<Vec<Step>>,
@@ -650,6 +652,13 @@ pub struct NativeRef {
 pub struct FileOperation {
     pub path: String,
     pub operation: Option<String>,
+    /// Where a moved file was.
+    #[serde(rename = "oldPath")]
+    pub old_path: Option<String>,
+    #[serde(rename = "fileType")]
+    pub file_type: Option<String>,
+    #[serde(rename = "mimeType")]
+    pub mime_type: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

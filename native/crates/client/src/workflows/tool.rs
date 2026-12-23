@@ -15,6 +15,38 @@ pub fn stop(thread: &str, workflow: &str) -> Value {
     json!({ "threadId": thread, "subagentId": workflow })
 }
 
+/// The words begin as a workflow's script does: `export const meta`, after comments only. For
+/// a server that does not say which message is one (`isWorkflowScriptMessage`).
+#[must_use]
+pub fn is_script(words: &str) -> bool {
+    let mut rest = words.trim_start();
+    loop {
+        rest = if let Some(comment) = rest.strip_prefix("//") {
+            comment.split_once(['\n', '\r', '\u{2028}', '\u{2029}']).map_or("", |(_, rest)| rest)
+        } else if let Some(comment) = rest.strip_prefix("/*") {
+            match comment.split_once("*/") {
+                Some((_, rest)) => rest,
+                None => return false,
+            }
+        } else {
+            break;
+        }
+        .trim_start();
+    }
+    let mut words = ["export", "const", "meta"].into_iter();
+    words.all(|word| {
+        let Some(after) = rest.strip_prefix(word) else {
+            return false;
+        };
+        rest = after.trim_start();
+        // `meta` ends there; the others have a space after them.
+        match word {
+            "meta" => !after.starts_with(|next: char| next.is_ascii_alphanumeric() || next == '_'),
+            _ => after.starts_with(char::is_whitespace),
+        }
+    })
+}
+
 /// How an agent of a workflow, or the workflow, stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
@@ -208,7 +240,7 @@ impl Workflow {
             .chain(&self.unphased)
     }
 
-    /// `2 agents · 1 working, 1 done`, as the opening of its thread says it.
+    /// `2 agents · 1 working · 1 done`, as the opening of its thread says it.
     #[must_use]
     pub fn tally(&self) -> Option<String> {
         let count = self.members().count();
@@ -229,7 +261,7 @@ impl Workflow {
             .map(|(count, word)| format!("{count} {word}"))
             .collect();
         let agents = if count == 1 { "agent" } else { "agents" };
-        Some(format!("{count} {agents} · {}", parts.join(", ")))
+        Some(format!("{count} {agents} · {}", parts.join(" · ")))
     }
 }
 
@@ -303,7 +335,7 @@ mod tests {
         assert_eq!(workflow.phases[1].word(), "running");
         assert_eq!(
             workflow.tally().as_deref(),
-            Some("2 agents · 1 working, 1 done")
+            Some("2 agents · 1 working · 1 done")
         );
 
         subagent["status"] = "interrupted".into();
@@ -314,5 +346,23 @@ mod tests {
 
         subagent["workflow"] = Value::Null;
         assert!(Workflow::read(&subagent).is_none());
+    }
+
+    #[test]
+    fn a_script_is_told_by_how_it_begins() {
+        for words in [
+            "export const meta = {}",
+            "  // a\n/* b\n */\n export  const\nmeta={name: 'x'}",
+        ] {
+            assert!(is_script(words), "{words}");
+        }
+        for words in [
+            "Please export const meta",
+            "export const metadata = {}",
+            "exportconst meta",
+            "/* export const meta",
+        ] {
+            assert!(!is_script(words), "{words}");
+        }
     }
 }

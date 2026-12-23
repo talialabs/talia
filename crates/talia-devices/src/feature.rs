@@ -19,13 +19,12 @@ use talia_app::{
 };
 use talia_auth::SessionCheck;
 use talia_contracts::SshDeviceHostConfig;
-use talia_kernel::OrchestrationRegistry as _;
 use talia_kernel::{
-    Cause, DeviceHostFilter, Env, ProjectFolders, Reactor, SecretReader, SettingsReader,
-    SettingsWriter, ThreadShells,
+    Cause, DeviceHostFilter, Env, ProjectFolders, SecretReader, SettingsReader, SettingsWriter,
+    ThreadDeviceClaims, ThreadShells,
 };
 use talia_mcp::{Tool, ToolCall, ToolError, ToolOutput, add_tool};
-use talia_model::{EventBody, StoredEvent, ThreadId};
+use talia_model::ThreadId;
 use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -263,29 +262,17 @@ impl Default for DeviceFeature {
     }
 }
 
-/// A deleted or archived thread stops watching its devices (`cleanupDevices`
-/// of `terminal.cleanup`); they stay booted.
-struct Closed(Devices);
+/// A deleted or archived thread stops watching its devices; they stay booted.
+/// The claims are in memory: a server that has not used devices holds none.
+struct Claims(Devices);
 
 #[async_trait]
-impl Reactor for Closed {
-    fn name(&self) -> &'static str {
-        "device-thread-closed"
-    }
-
-    fn wants(&self, event: &StoredEvent) -> bool {
-        matches!(
-            event.event.body,
-            EventBody::ThreadDeleted(_) | EventBody::ThreadArchived(_)
-        )
-    }
-
-    async fn handle(&self, event: &StoredEvent) -> Result<(), Cause> {
-        // A server that never used devices has nothing to close.
+impl ThreadDeviceClaims for Claims {
+    async fn release(&self, thread_id: &ThreadId) -> Result<(), Cause> {
         let Some(service) = self.0.service.get() else {
             return Ok(());
         };
-        let closed = service.close_thread(event.event.thread_id.as_str()).await;
+        let closed = service.close_thread(thread_id.as_str()).await;
         closed.map_err(talia_kernel::cause)
     }
 }
@@ -556,7 +543,7 @@ impl Feature for DeviceFeature {
 
         app.provides::<dyn DeviceHostFilter>(Arc::new(Saved(devices.clone())));
         hub_routes(app, &devices);
-        app.reactor(Arc::new(Closed(devices.clone())));
+        app.provides::<dyn ThreadDeviceClaims>(Arc::new(Claims(devices.clone())));
         for name in tools::NAMES {
             let tool = AgentTool {
                 name,

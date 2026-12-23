@@ -15,7 +15,8 @@ const REASON: &str = "workflow-reason";
 
 /// The open question of the picked row, where it is on screen.
 fn question(main: &Main) -> Option<Arc<Question>> {
-    if main.workflows_narrow() && !main.workflows_detail_open() {
+    let hidden = main.workflows_narrow() && !main.workflows_detail_open();
+    if hidden || main.kind_hides_all() {
         return None;
     }
     let question = main.picked_workflow_row()?.ask?;

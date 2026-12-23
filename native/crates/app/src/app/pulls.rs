@@ -31,6 +31,7 @@ pub enum Dropdown {
     Sort,
     Filters,
     Views,
+    Host,
 }
 
 /// A list beside one line of the menu "Filters".
@@ -509,6 +510,7 @@ impl Main {
             }
             main.pulls.sizes.clear();
             main.pulls.sizing.clear();
+            main.pull_review.forget_hosts();
             for read in &mut main.pulls.reads {
                 read.request = Value::Null;
             }
@@ -552,6 +554,7 @@ impl Main {
                     });
                 match listing {
                     Ok(mut listing) => {
+                        main.pull_review.remember(&listing.providers);
                         if !wanted["cursors"].is_null() {
                             listing.entries = continued(&main.pulls.before, listing.entries);
                         }
@@ -604,7 +607,7 @@ impl Main {
     }
 
     /// The list is narrowed or ordered otherwise.
-    fn filter_pulls(&mut self, change: impl FnOnce(&mut Filter)) {
+    pub(super) fn filter_pulls(&mut self, change: impl FnOnce(&mut Filter)) {
         let mut filter = self.pulls.filter.clone();
         change(&mut filter);
         if filter == self.pulls.filter {

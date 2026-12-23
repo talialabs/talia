@@ -5,10 +5,12 @@ mod beside;
 mod doing;
 mod files;
 mod in_thread;
+pub(super) mod opening;
 mod view;
 
 pub use doing::Deciding;
 pub use files::{Deleted, Leave, Open};
+pub use opening::Opening;
 pub use view::Picker;
 
 use rune::TextEdit;
@@ -409,8 +411,9 @@ impl Main {
     pub(super) fn workflows_changes_at(&self, now: Millis) -> Option<Millis> {
         // An agent of a workflow in the open thread's details counts its seconds.
         let counting = self.page().is_none()
-            && (self.thread())
-                .is_some_and(|thread| thread.workflows.iter().any(|one| !one.state.is_over()));
+            && (self.opening_counts()
+                || (self.thread())
+                    .is_some_and(|thread| thread.workflows.iter().any(|one| !one.state.is_over())));
         if counting {
             return Some(now - now % 1_000 + 1_000);
         }

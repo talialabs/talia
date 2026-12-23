@@ -2,28 +2,19 @@
 //! then the thread's events as they are stored.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use async_trait::async_trait;
-use futures_util::{FutureExt as _, StreamExt as _};
 use serde_json::{Value, json};
 use talia_app::{Need, RpcError, RpcRequest, RpcSink, Streaming, Want};
-use talia_kernel::{
-    EventFilter, EventSink, EventStream, LegacyTranscripts, SinkError, Subscription,
-};
+use talia_kernel::{EventFilter, EventSink, EventStream, LegacyTranscripts, Subscription};
 use talia_model::{StoredEvent, ThreadId};
 use talia_store::Store;
-use tokio::time::Instant;
 
 use crate::backlog::Backlog;
-use crate::coalesce::Coalescer;
 use crate::encode::Encoder;
 use crate::input::Input;
 use crate::replay::replay;
 use crate::{Live, StreamError};
-
-/// How long an update waits for a later one that replaces it.
-pub(crate) const COALESCE_WINDOW: Duration = Duration::from_millis(50);
 
 /// The handler of `orchestration.subscribeThread`.
 pub struct ThreadStream {
@@ -78,7 +69,7 @@ pub(crate) fn read_cause(thread_id: &ThreadId, error: &StreamError) -> Value {
     })
 }
 
-fn live(stored: &StoredEvent) -> Live {
+pub(crate) fn live(stored: &StoredEvent) -> Live {
     let mut event = stored.event.clone();
     talia_timeline::wire::event(&mut event.draft.body);
     Live {
@@ -168,79 +159,8 @@ pub(crate) fn subscription(thread_id: &ThreadId, after: i64) -> Subscription {
         through_sequence: None,
         kind: None,
         filter: EventFilter::All,
-        bounded: true,
-    }
-}
-
-/// The live events for a guest, with the updates merged that arrive close together.
-pub(crate) struct Paced {
-    events: EventStream,
-    coalescer: Coalescer,
-    deadline: Option<Instant>,
-    ended: bool,
-}
-
-impl Paced {
-    pub fn new(events: EventStream) -> Self {
-        Self {
-            events,
-            coalescer: Coalescer::default(),
-            deadline: None,
-            ended: false,
-        }
-    }
-
-    /// What goes out next, never empty. `None` when the events ended.
-    pub async fn next(&mut self) -> Result<Option<Vec<Live>>, SinkError> {
-        loop {
-            if self.ended {
-                return Ok(None);
-            }
-            let deadline = self.deadline;
-            let flush = async {
-                match deadline {
-                    Some(deadline) => tokio::time::sleep_until(deadline).await,
-                    None => std::future::pending().await,
-                }
-            };
-            let mut ready = Vec::new();
-            tokio::select! {
-                biased;
-                next = self.events.next() => {
-                    // Whatever has arrived is merged before any of it is sent.
-                    let mut next = Some(next);
-                    while let Some(event) = next {
-                        match event {
-                            Some(Ok(stored)) => ready.extend(self.coalescer.offer(live(&stored)).0),
-                            Some(Err(error)) => return Err(error),
-                            None => {
-                                self.ended = true;
-                                break;
-                            }
-                        }
-                        if ready.len() >= crate::coalesce::MAX_PENDING {
-                            break;
-                        }
-                        next = self.events.next().now_or_never();
-                    }
-                }
-                () = flush => ready = self.coalescer.flush(),
-            }
-            if self.ended || deadline.is_some_and(|deadline| Instant::now() >= deadline) {
-                ready.extend(self.coalescer.flush());
-            }
-            self.deadline = if self.coalescer.is_empty() {
-                None
-            } else if ready.is_empty() {
-                deadline.or_else(|| Some(Instant::now() + COALESCE_WINDOW))
-            } else {
-                // What is held arrived after the flush.
-                Some(Instant::now() + COALESCE_WINDOW)
-            };
-            if !ready.is_empty() {
-                return Ok(Some(ready));
-            }
-        }
+        // `Backlog::fill` takes each event at once.
+        bounded: false,
     }
 }
 
@@ -288,11 +208,8 @@ impl Streaming for ThreadStream {
                 first.push(json!({ "kind": "synchronized" }));
             }
             out.send(first).await?;
-            let events = self.sink.get().subscribe(Subscription {
-                // `Backlog::fill` takes each event at once.
-                bounded: false,
-                ..subscription(&input.thread_id, after)
-            });
+            let events = self.sink.get();
+            let events = events.subscribe(subscription(&input.thread_id, after));
             follow(events, encoder, &input.thread_id, out).await
         };
         tokio::select! {

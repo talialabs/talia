@@ -20,6 +20,7 @@ fn place(row: &ThreadRow) -> Place<'_> {
 
 impl Main {
     pub(super) fn refold(&mut self) {
+        self.follow_opening();
         let asks = { self.thread_row() }.is_some_and(|row| row.state == ThreadState::NeedsInput);
         let thread = self.thread();
         let mut rows = thread.map_or_else(Vec::new, |thread| {
@@ -76,11 +77,19 @@ impl Main {
         aside.events = self.told_events(item);
         let detail = |item: &str| self.own_detail(item).cloned();
         match &item.kind {
-            Kind::User { .. } => aside.rewind = self.rewind_button(&item.id),
+            Kind::User { .. } => {
+                aside.rewind = self.rewind_button(&item.id);
+                aside.opening = self.opening_of(item);
+            }
             Kind::Agent(agent) => aside.agent = Some(self.told(agent)),
             Kind::Plan { .. } => aside.said = self.turns.plan_said.get(&item.id).cloned(),
             Kind::Tool(_) if self.open.contains(&item.id) => {
                 aside.details = vec![detail(&item.id)];
+                let thread = self.thread();
+                aside.call = thread.map(|thread| {
+                    let other = thread.origins.inherited.get(&item.id);
+                    other.unwrap_or(&thread.id).clone()
+                });
                 aside.whole = { self.open.iter() }
                     .any(|key| key.strip_prefix(WHOLE) == Some(item.id.as_str()));
             }

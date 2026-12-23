@@ -1,7 +1,9 @@
 //! The definition files (`WorkflowDefinitionEditor`): their list, and one in a code editor.
 
-use rune::{El, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, CodeEditor, ControlSize, TextInput};
+use rune::{El, KeyEvent, TextDecoration, TextEdit, Tx, col, el, icon, row, text};
+use rune_kit::{
+    Button, ButtonVariant, CodeEditor, ControlSize, GutterMarker, MarkerTone, TextInput,
+};
 use talia_native_client::workflows::definitions::{self, Files, Problem};
 
 use super::{empty, small_button};
@@ -11,6 +13,8 @@ use crate::icons;
 use crate::keys;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::sign_in_view::button;
+
+const EDITOR: &str = "definition-editor";
 
 /// "Workflows / Definitions / file" in the page's header, and the open file's actions.
 pub(super) fn header(look: &Look, main: &Main) -> Vec<El> {
@@ -102,8 +106,31 @@ pub(super) fn view(app: &App, main: &Main, dark: bool) -> El {
     }
 }
 
-/// What is wrong, under its title.
-fn problems(look: &Look, key: &str, title: &str, problems: &[Problem]) -> El {
+/// A problem of the open file that names a line: a press goes there.
+fn at_line(look: &Look, key: &str, index: usize, problem: &Problem) -> El {
+    let words = text(problem.said()).font(TINY).color(look.text).wrap();
+    let Some(line) = problem.line else {
+        return words;
+    };
+    row()
+        .key(format!("{key}-{index}"))
+        .role("button")
+        .focusable(true)
+        .label(problem.said())
+        .help("Go to the line")
+        .radius(4.0)
+        .hover_fill(look.hover)
+        .child(words.grow(1.0).min_w(0.0))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.go_to_definition_line(line);
+                tx.focus(EDITOR, false);
+            }
+        })
+}
+
+/// What is wrong, under its title. `open`: these are of the file in the editor.
+fn problems(look: &Look, key: &str, title: &str, problems: &[Problem], open: bool) -> El {
     col()
         .key(key.to_owned())
         .role("alert")
@@ -120,9 +147,38 @@ fn problems(look: &Look, key: &str, title: &str, problems: &[Problem]) -> El {
         .children(
             problems
                 .iter()
-                .map(|problem| text(problem.said()).font(TINY).color(look.text).wrap())
+                .enumerate()
+                .map(|(index, problem)| {
+                    if open {
+                        at_line(look, key, index, problem)
+                    } else {
+                        text(problem.said()).font(TINY).color(look.text).wrap()
+                    }
+                })
                 .collect::<Vec<_>>(),
         )
+}
+
+/// The wavy lines and the signs beside the numbers, at the lines the problems name.
+fn marked(look: &Look, editor: CodeEditor, source: &str, problems: &[Problem]) -> CodeEditor {
+    let lines: Vec<_> = (problems.iter())
+        .filter_map(|problem| {
+            let line = problem.line?;
+            let range = definitions::line_range(source, line)?;
+            Some((line, range, problem.message.clone()))
+        })
+        .collect();
+    let under = (lines.iter()).map(|(_, range, _)| {
+        TextDecoration::underline(range.clone())
+            .wavy()
+            .color(look.failed)
+    });
+    let signs = lines.iter().enumerate().filter_map(|(index, (line, _, message))| {
+        let at = usize::try_from(*line).ok()?.checked_sub(1)?;
+        let sign = GutterMarker::new(format!("problem-{index}"), at, &icons::CIRCLE_DOT);
+        Some(sign.tone(MarkerTone::Error).label(message.clone()).help(message.clone()))
+    });
+    editor.text_decorations(under).markers(signs)
 }
 
 /// What stands above the list and above the editor.
@@ -138,6 +194,7 @@ fn strips(look: &Look, main: &Main, files: &Files) -> Vec<El> {
             "definitions-unread",
             "Could not read the workflow files",
             &[error],
+            false,
         )
     }));
     if let Some(said) = main.delete_said() {
@@ -153,6 +210,7 @@ fn strips(look: &Look, main: &Main, files: &Files) -> Vec<El> {
             "definition-delete-said",
             title,
             &said.problems,
+            false,
         ));
     } else if !files.problems.is_empty() {
         strips.push(problems(
@@ -160,6 +218,7 @@ fn strips(look: &Look, main: &Main, files: &Files) -> Vec<El> {
             "definitions-problems",
             "These files do not fit together. What ran before keeps running.",
             &files.problems,
+            false,
         ));
     }
     strips
@@ -357,6 +416,7 @@ fn editor(app: &App, main: &Main, dark: bool, files: &Files) -> El {
             "definition-unloaded",
             "The file on disk does not load. The last version that did keeps running.",
             on_disk,
+            true,
         ));
     }
     if !open.problems.is_empty() {
@@ -365,7 +425,7 @@ fn editor(app: &App, main: &Main, dark: bool, files: &Files) -> El {
         } else {
             "Not saved. Nothing changed on the server."
         };
-        above.push(problems(look, "definition-problems", title, &open.problems));
+        above.push(problems(look, "definition-problems", title, &open.problems, true));
     }
     if open.unanswered() {
         above.push(problems(
@@ -373,6 +433,7 @@ fn editor(app: &App, main: &Main, dark: bool, files: &Files) -> El {
             "definition-unanswered",
             "No answer came; it may have been done.",
             &[],
+            false,
         ));
     }
     if let Some(failure) = &open.failure {
@@ -385,6 +446,7 @@ fn editor(app: &App, main: &Main, dark: bool, files: &Files) -> El {
             "definition-failure",
             "Could not save",
             &[failure],
+            false,
         ));
     }
     let code = CodeEditor::new(draft)
@@ -400,8 +462,18 @@ fn editor(app: &App, main: &Main, dark: bool, files: &Files) -> El {
             }
             save
         })
+        .reveal_caret_on_focus(true);
+    // What the file on disk says of its lines fits only while the editor holds that text.
+    let listed = if !open.problems.is_empty() {
+        &open.problems[..]
+    } else if main.definition_dirty() {
+        &[]
+    } else {
+        on_disk
+    };
+    let code = marked(look, code, &draft.text, listed)
         .build(&look.kit)
-        .key("definition-editor");
+        .key(EDITOR);
     col()
         .grow(1.0)
         .min_h(0.0)
