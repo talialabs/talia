@@ -10,6 +10,7 @@
 
 mod keep;
 mod supervisor;
+pub mod welcome;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

@@ -295,6 +295,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Screen::Pairing(form) => return pairing::view(app, form, dark),
         Screen::Main(main) => main,
     };
+    if let Some(welcome) = &main.first_run.welcome {
+        return first_run_view::welcome(app, main, welcome, dark, cx.window_size());
+    }
     let width = cx.window_size().0;
     let new = main.new_draft();
     let page = pages_view::view(app, main, dark);

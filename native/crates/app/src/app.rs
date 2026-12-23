@@ -678,6 +678,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.note_time(heard);
         changed |= main.take_news(tx);
     }
+    changed |= app.tend_welcome();
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
     // Nothing of the server says that a snooze is over.
