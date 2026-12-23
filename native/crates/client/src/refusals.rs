@@ -189,7 +189,8 @@ fn known(tag: &str, error: &Value) -> Option<String> {
         }
         "PullRequestUnavailableError" => Some(unavailable(error)),
         "SecretRequestError" => secret::failure(&error.to_string()),
-        "ServerSettingsError" => Some(trackers::settings_error(error)),
+        // The contract has no `detail` here; what a server says there is still the better answer.
+        "ServerSettingsError" if field("detail").is_none() => Some(trackers::settings_error(error)),
         _ => { SENTENCES.iter() }
             .filter(|(of, when, _)| *of == tag && (when.is_empty() || *when == kind))
             .find_map(|(_, _, sentence)| filled(sentence, error)),
@@ -321,6 +322,12 @@ mod tests {
     fn an_error_of_a_later_server_says_its_detail_its_reason_or_its_name() {
         let said = |error: Value| refused(&error).text;
         let json = |text: &str| serde_json::from_str(text).expect("JSON");
+        assert_eq!(
+            said(json(
+                r#"{"_tag":"ServerSettingsError","operation":"write-file","detail":"The disk is full."}"#
+            )),
+            "The disk is full."
+        );
         assert_eq!(
             said(json(r#"{"_tag":"LampError","detail":"No oil."}"#)),
             "No oil."
