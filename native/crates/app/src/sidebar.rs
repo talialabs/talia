@@ -14,6 +14,7 @@ use serde_json::Value;
 use talia_native_client::glance::{self, Link, Mark, Shown};
 use talia_native_client::settings::Machine;
 use talia_native_client::shell::{self, Section, ThreadRow};
+use talia_native_client::thread_groups::Part;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::time::{Millis, age, working};
@@ -335,7 +336,6 @@ fn cards(key: &str, threads: Threads, lines: Lines, dark: bool) -> El {
                 key.unwrap_or_default().into()
             },
             move |app: &App, index| {
-                // With headings a line is not a row's place, and no card is dragged.
                 let index = match lines.as_ref().map(|lines| lines.get(index)) {
                     Some(Some(Entry::Head(head))) => {
                         return thread_groups_view::heading(app, head, &threads, dark);
@@ -344,7 +344,6 @@ fn cards(key: &str, threads: Threads, lines: Lines, dark: bool) -> El {
                     Some(None) => return el(),
                     None => index,
                 };
-                let grouped = lines.is_some();
                 let Some(it) = threads.get(index) else {
                     return el();
                 };
@@ -373,7 +372,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, dark: bool) -> El {
                 let active = thread.section == Section::Active
                     && (app.main())
                         .is_some_and(|main| main.device().on("sidebarWorkingShelfEnabled"));
-                let (lifted, line) = if active && !grouped {
+                let (lifted, line) = if active {
                     app.dragged(server, &thread.id, index)
                 } else {
                     (false, None)
@@ -405,7 +404,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, dark: bool) -> El {
                         chosen,
                         dark,
                     ),
-                    (lifted, line.map(|line| (line.after, line.verb))),
+                    (lifted, line.as_ref().map(|line| (line.after, line.verb))),
                     (
                         it.group.is_some(),
                         behind.get(&index).map(Value::to_string),
@@ -464,10 +463,9 @@ fn cards(key: &str, threads: Threads, lines: Lines, dark: bool) -> El {
                             .h(PITCH)
                             .pt(CARD_TOP)
                             .child(card)
-                            .children(line.map(|line| drop_line(look, line)));
+                            .children(line.as_ref().map(|line| drop_line(look, line, PITCH)));
                         let place = thread_groups_view::member(look, place, member, tint);
-                        // With headings a line is not a row's place.
-                        if active && !grouped {
+                        if active {
                             takes_row(place, server, &thread.id)
                         } else {
                             place
@@ -500,6 +498,7 @@ fn takes_row(place: El, server: &Arc<str>, thread: &str) -> El {
             let over = hover.point().map(|point| Over {
                 server: &over_server,
                 thread: &over_thread,
+                heading: None,
                 y: point.y,
             });
             app.aim_row(over);
@@ -508,14 +507,15 @@ fn takes_row(place: El, server: &Arc<str>, thread: &str) -> El {
             app.drop_row(Over {
                 server: &server,
                 thread: &thread,
+                heading: None,
                 y: point.y,
             });
         })
 }
 
 /// Between two cards, where the dragged one goes.
-fn drop_line(look: &Look, line: Line) -> El {
-    let top = if line.after { PITCH - 2.0 } else { 0.0 };
+pub(crate) fn drop_line(look: &Look, line: &Line, height: f32) -> El {
+    let top = if line.after { height - 2.0 } else { 0.0 };
     let verb = line.verb.map(|verb| {
         el().px(6.0)
             .radius(6.0)
@@ -699,6 +699,8 @@ fn surface(look: &Look, row: El, it: Row) -> El {
 pub(crate) struct ThreadDrag {
     pub(crate) server: Arc<str>,
     pub(crate) thread: String,
+    /// A group's heading is carried instead, with the whole group.
+    pub(crate) heading: Option<(Part, String)>,
 }
 
 /// What a press does on a row, on the screen of its server.
@@ -717,9 +719,19 @@ fn presses(row: El, server: &Arc<str>, thread: &str) -> El {
     let carried = ThreadDrag {
         server: Arc::clone(server),
         thread: thread.to_owned(),
+        heading: None,
     };
-    let row = row
-        .drag_payload(carried)
+    let row = draggable(row, carried);
+    let (of, id) = one();
+    row.on_press(move |app: &mut App, tx: &mut Tx| {
+        app.open_there(&of, tx, |main| main.open_row(&id));
+        composer::focus_shown(app, tx);
+    })
+}
+
+/// A row or a heading that can be taken to another place.
+pub(crate) fn draggable(row: El, carried: ThreadDrag) -> El {
+    row.drag_payload(carried)
         .drag_threshold(DISTANCE)
         .click_slop(DISTANCE)
         .on_payload_drag_start(|app: &mut App, payload, _: &mut Tx| {
@@ -727,12 +739,7 @@ fn presses(row: El, server: &Arc<str>, thread: &str) -> El {
                 app.lift_row(row);
             }
         })
-        .on_payload_drag_end(|app: &mut App, _, _: &mut Tx| app.end_drag());
-    let (of, id) = one();
-    row.on_press(move |app: &mut App, tx: &mut Tx| {
-        app.open_there(&of, tx, |main| main.open_row(&id));
-        composer::focus_shown(app, tx);
-    })
+        .on_payload_drag_end(|app: &mut App, _, _: &mut Tx| app.end_drag())
 }
 
 /// Project and status, title, and where it runs with which agent.

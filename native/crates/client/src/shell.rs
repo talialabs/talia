@@ -212,7 +212,7 @@ pub struct ThreadRow {
     /// Where the user put it among the active ones, as the server has it.
     pub(crate) active_key: Option<String>,
     /// When the server last wrote that place.
-    active_at: Option<Millis>,
+    pub(crate) active_at: Option<Millis>,
     /// What the Active list sorts it by (`order.rs`), smallest first.
     pub(crate) active_sort: String,
     /// The same without a Working section (`activeThreadSortKey`): where the user put it, and

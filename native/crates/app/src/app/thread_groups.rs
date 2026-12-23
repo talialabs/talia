@@ -376,7 +376,7 @@ impl App {
         main.is_some_and(|main| thread_groups::enabled(main.server_config().value()))
     }
 
-    fn toggled_groups(&self) -> &[String] {
+    pub(super) fn toggled_groups(&self) -> &[String] {
         self.groups
             .toggled
             .get_or_init(|| self.store.toggled_groups())

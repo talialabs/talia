@@ -306,13 +306,14 @@ fn member_keys<'a>(
     keys
 }
 
-/// `sortActiveThreadsByOrderKey` with the keys of [`member_keys`].
-fn sort_active<'a>(
-    active: &mut [Placed<'a>],
+/// What each of the Active threads is sorted by, in their order (`activeSortKeys`): a member of
+/// a group by the key of [`member_keys`], any other by its own.
+pub(crate) fn active_keys<'a>(
+    active: &[Placed<'a>],
     context: &[Placed<'a>],
     group: &impl Fn(&Placed<'a>) -> Option<&'a str>,
-) {
-    let keys = member_keys(active, context, group, |it, member, oldest| {
+) -> Vec<String> {
+    let mut keys = member_keys(active, context, group, |it, member, oldest| {
         // The oldest thread's last return before the group formed (`inboxOriginAt`).
         let origin = oldest.map_or(0, |formed| match formed {
             Some(formed) if member.run > formed => formed,
@@ -327,12 +328,29 @@ fn sort_active<'a>(
             first: Some(order::implied(placed)),
         }
     });
-    active.sort_by_cached_key(|it| {
-        let id = (it.server, it.row.id.as_str());
-        let key = keys.get(&id).cloned().flatten();
-        let key = key.unwrap_or_else(|| it.row.active_sort.clone());
-        (key, id.1, id.0)
+    { active.iter() }
+        .map(|it| {
+            let key = keys.remove(&(it.server, it.row.id.as_str())).flatten();
+            key.unwrap_or_else(|| it.row.active_sort.clone())
+        })
+        .collect()
+}
+
+/// `sortActiveThreadsByOrderKey` with the keys of [`active_keys`].
+fn sort_active<'a>(
+    active: &mut [Placed<'a>],
+    context: &[Placed<'a>],
+    group: &impl Fn(&Placed<'a>) -> Option<&'a str>,
+) {
+    let keys = active_keys(active, context, group);
+    let mut keyed: Vec<(String, Placed<'a>)> =
+        keys.into_iter().zip(active.iter().copied()).collect();
+    keyed.sort_by(|(a, x), (b, y)| {
+        (a, x.row.id.as_str(), x.server).cmp(&(b, y.row.id.as_str(), y.server))
     });
+    for (place, (_, it)) in active.iter_mut().zip(keyed) {
+        *place = it;
+    }
 }
 
 /// `sortPinnedThreadsByOrderKey`: those with a key by it, then the others newest first, the

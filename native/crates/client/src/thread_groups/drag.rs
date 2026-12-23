@@ -4,8 +4,12 @@
 //! names the caller gives them, one per thread across all servers.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
-use crate::shell::order::{between, implied, plan};
+use super::{Group, Member};
+use crate::shell::across::Placed;
+use crate::shell::order::{self, between, implied, plan};
+use crate::shell::{Section as Lists, ThreadRow};
 use crate::time::Millis;
 
 /// The parts of the list, from the top. "Working" holds no grouped thread and takes no drop.
@@ -743,4 +747,326 @@ fn moves(source: Section, target: &Target, order: &[String], current: &[String])
         || target.heir.is_some()
         || order != current
         || target.section == Section::Settled
+}
+
+/// A row of the Pinned or the Active list as the screen shows it.
+#[derive(Clone, Copy, Debug)]
+pub struct Shown<'a> {
+    pub placed: Placed<'a>,
+    pub group: Option<&'a str>,
+    /// Listed among the pinned: pinned itself, or a member of a group with one that is.
+    pub pinned: bool,
+}
+
+/// What a row goes by.
+#[must_use]
+pub fn row_name(server: &str, thread: &str) -> String {
+    format!("{server}:{thread}")
+}
+
+/// What a heading goes by.
+#[must_use]
+pub fn heading_name(pinned: bool, group: &str) -> String {
+    let part = if pinned { "pinned" } else { "active" };
+    format!("heading {part} {group}")
+}
+
+fn part_of(pinned: bool) -> Section {
+    if pinned {
+        Section::Pinned
+    } else {
+        Section::Active
+    }
+}
+
+/// A row's group, where its server has groups on.
+fn group_in<'a>(grouping: &HashSet<&str>) -> impl Fn(&Placed<'a>) -> Option<&'a str> {
+    |it: &Placed<'a>| {
+        let member = it.row.group.as_deref();
+        let member = member.filter(|_| grouping.contains(it.server));
+        member.map(|member| member.group.id.as_str())
+    }
+}
+
+/// The list to drag in. `shown` are its pinned and active rows in order, `every` all rows of
+/// every server. `closed` says whether a heading is closed, `open` whether a row is the open
+/// thread's, `grouping` and `writable` whether a server has groups on and can be told now.
+#[must_use]
+pub fn world(
+    shown: &[Shown<'_>],
+    every: &[(&str, &[Arc<ThreadRow>])],
+    closed: impl Fn(Section, &str) -> bool,
+    open: impl Fn(&Placed) -> bool,
+    grouping: impl Fn(&str) -> bool,
+    writable: impl Fn(&str) -> bool,
+) -> World {
+    let mut world = World::default();
+    let group_of = |server: &str, row: &ThreadRow| {
+        let member = row.group.as_deref().filter(|_| grouping(server));
+        member.map(|member| member.group.id.clone())
+    };
+    for &(server, rows) in every {
+        for row in rows {
+            let held = Row {
+                pinned: row.pinned,
+                settled: row.settled,
+                group: group_of(server, row),
+                pin_key: row.pin_key.clone(),
+                active_key: row.active_key.clone(),
+                writable: writable(server),
+                listed: None,
+            };
+            world.rows.insert(row_name(server, &row.id), held);
+        }
+    }
+    // What the Active threads are sorted by, the keys of groups' members among them.
+    let active: Vec<Placed<'_>> = { shown.iter() }
+        .filter(|it| !it.pinned)
+        .map(|it| it.placed)
+        .collect();
+    let context: Vec<Placed<'_>> = (every.iter())
+        .flat_map(|&(server, rows)| rows.iter().map(move |row| Placed { server, row }))
+        .filter(|it| !matches!(it.row.section, Lists::Unlisted))
+        .collect();
+    let grouped: HashSet<&str> = (every.iter().map(|(server, _)| *server))
+        .filter(|server| grouping(server))
+        .collect();
+    let in_group = group_in(&grouped);
+    for (it, key) in active
+        .iter()
+        .zip(super::active_keys(&active, &context, &in_group))
+    {
+        if let Some(row) = world.rows.get_mut(&row_name(it.server, &it.row.id)) {
+            row.active_key = Some(key);
+        }
+    }
+    world.items.push(Item::Marker {
+        id: "marker pinned".to_owned(),
+        marker: Marker::PinnedHeader,
+    });
+    for pinned in [true, false] {
+        if !pinned {
+            world.items.push(Item::Marker {
+                id: "marker divider".to_owned(),
+                marker: Marker::PinnedDivider,
+            });
+        }
+        let section = part_of(pinned);
+        let mut headed = HashSet::new();
+        for it in shown.iter().filter(|it| it.pinned == pinned) {
+            let name = row_name(it.placed.server, &it.placed.row.id);
+            let group = it.group.map(str::to_owned);
+            let shut = it.group.is_some_and(|group| closed(section, group));
+            if let Some(group) = it.group
+                && headed.insert(group)
+            {
+                world.items.push(Item::Heading {
+                    id: heading_name(pinned, group),
+                    section,
+                    group: group.to_owned(),
+                    closed: shut,
+                });
+            }
+            if let Some(row) = world.rows.get_mut(&name) {
+                row.listed = Some(section);
+            }
+            if pinned {
+                world.pinned.push(name.clone());
+            } else {
+                world.active.push(name.clone());
+            }
+            world.items.push(Item::Thread {
+                id: name,
+                section,
+                group,
+                hidden: shut && !open(&it.placed),
+            });
+        }
+    }
+    world
+}
+
+/// The group of that id as a thread of it carries it.
+fn group_named(every: &[(&str, &[Arc<ThreadRow>])], id: &str) -> Option<Group> {
+    let members = every.iter().flat_map(|(_, rows)| rows.iter());
+    let mut members = members.filter_map(|row| row.group.as_deref());
+    let mut found: Option<&Group> = None;
+    for member in members.by_ref().filter(|member| member.group.id == id) {
+        if found.is_none_or(|group| group.icon.is_none()) {
+            found = Some(&member.group);
+        }
+    }
+    found.cloned()
+}
+
+/// A drop as it is told to the servers, each step about one thread.
+#[must_use]
+pub fn steps(drop: &Drop, every: &[(&str, &[Arc<ThreadRow>])]) -> Vec<order::Step> {
+    let rows: HashMap<String, (&str, &Arc<ThreadRow>)> = (every.iter())
+        .flat_map(|&(server, rows)| rows.iter().map(move |row| (server, row)))
+        .map(|(server, row)| (row_name(server, &row.id), (server, row)))
+        .collect();
+    let step = |(name, told): &(String, Told)| {
+        let &(server, row) = rows.get(name)?;
+        let told = match told {
+            Told::Unpin => order::Told::Unpin,
+            Told::Pin(Some(key)) => order::Told::Pin(key.clone()),
+            Told::Pin(None) => order::Told::PinTop,
+            Told::PinnedKey(key) => order::Told::PinnedKey(key.clone()),
+            Told::ActiveKey(key) => order::Told::ActiveKey(key.clone()),
+            Told::Group(to) => order::Told::Group(Box::new((
+                to.as_deref().and_then(|id| group_named(every, id)),
+                row.group.as_deref().map(|member| member.group.clone()),
+            ))),
+            // The list drags nothing to the settled threads.
+            Told::Settle => return None,
+        };
+        Some(order::Step {
+            server: server.to_owned(),
+            thread: row.id.clone(),
+            told,
+        })
+    };
+    drop.steps.iter().filter_map(step).collect()
+}
+
+/// What one thread is told to become.
+#[derive(Clone, Debug, Default)]
+struct Change {
+    pinned: Option<bool>,
+    pin_key: Option<(Option<String>, String)>,
+    /// The key it had, the one it gets, and when its old one was written.
+    active_key: Option<(Option<String>, String, Option<Millis>)>,
+    group: Option<(Option<String>, Option<Group>)>,
+}
+
+/// A drop among headings the servers have not caught up with: the rows are shown as it leaves
+/// them.
+#[derive(Clone, Debug)]
+pub struct Pending {
+    changes: HashMap<(String, String), Change>,
+    at: Millis,
+}
+
+fn group_id(row: &ThreadRow) -> Option<&str> {
+    row.group.as_deref().map(|member| member.group.id.as_str())
+}
+
+impl Pending {
+    #[must_use]
+    pub fn new(steps: &[order::Step], every: &[(&str, &[Arc<ThreadRow>])], at: Millis) -> Self {
+        let mut changes: HashMap<(String, String), Change> = HashMap::new();
+        for step in steps {
+            let row = find(every, &step.server, &step.thread);
+            let change = changes
+                .entry((step.server.clone(), step.thread.clone()))
+                .or_default();
+            let had_pin = || row.and_then(|row| row.pin_key.clone());
+            match &step.told {
+                order::Told::Unpin => change.pinned = Some(false),
+                order::Told::PinTop => change.pinned = Some(true),
+                order::Told::Pin(key) => {
+                    change.pinned = Some(true);
+                    change.pin_key = Some((had_pin(), key.clone()));
+                }
+                order::Told::PinnedKey(key) => change.pin_key = Some((had_pin(), key.clone())),
+                order::Told::ActiveKey(key) => {
+                    let had = row.and_then(|row| row.active_key.clone());
+                    let stamped = row.and_then(|row| row.active_at);
+                    change.active_key = Some((had, key.clone(), stamped));
+                }
+                order::Told::Group(groups) => {
+                    let (to, was) = &**groups;
+                    let was = was.as_ref().map(|group| group.id.clone());
+                    change.group = Some((was, to.clone()));
+                }
+            }
+        }
+        Self { changes, at }
+    }
+
+    /// Shows each row as it is to be. The list is put in order afterwards.
+    pub fn apply(&self, listed: &mut [(Arc<str>, Arc<ThreadRow>)]) {
+        for (server, row) in listed.iter_mut() {
+            let name = (server.to_string(), row.id.clone());
+            let Some(change) = self.changes.get(&name) else {
+                continue;
+            };
+            let row = Arc::make_mut(row);
+            if let Some(pinned) = change.pinned {
+                row.pinned = pinned;
+            }
+            if let Some((_, key)) = &change.pin_key {
+                row.pin_key = Some(key.clone());
+            }
+            if let Some((_, group)) = &change.group {
+                row.group = group.clone().map(|group| {
+                    let mut member = row.group.as_deref().cloned().unwrap_or_else(|| Member {
+                        created: self.at,
+                        ..Member::drafted(Group::default())
+                    });
+                    member.group = group;
+                    Arc::new(member)
+                });
+            }
+            if let Some((_, key, _)) = &change.active_key {
+                row.active_key = Some(key.clone());
+                row.active_sort.clone_from(key);
+                if let Some(member) = &mut row.group {
+                    Arc::make_mut(member).stamped = Some(self.at);
+                }
+            }
+        }
+    }
+
+    /// Whether the servers' rows say enough to be shown as they are: all has landed, or another's
+    /// write has, or a thread is gone.
+    #[must_use]
+    pub fn over(&self, every: &[(&str, &[Arc<ThreadRow>])]) -> bool {
+        let mut landed = true;
+        for ((server, thread), change) in &self.changes {
+            let Some(row) = find(every, server, thread) else {
+                return true;
+            };
+            if change.pinned.is_some_and(|pinned| row.pinned != pinned) {
+                landed = false;
+            }
+            if let Some((had, key)) = &change.pin_key
+                && row.pin_key.as_ref() != Some(key)
+            {
+                landed = false;
+                if row.pin_key != *had {
+                    return true;
+                }
+            }
+            if let Some((had, key, stamped)) = &change.active_key {
+                let unstamped = had.as_ref() == Some(key) && row.active_at == *stamped;
+                if row.active_key.as_ref() != Some(key) || unstamped {
+                    landed = false;
+                    if row.active_key != *had {
+                        return true;
+                    }
+                }
+            }
+            if let Some((was, to)) = &change.group {
+                let now = group_id(row);
+                if now != to.as_ref().map(|group| group.id.as_str()) {
+                    landed = false;
+                    if now != was.as_deref() {
+                        return true;
+                    }
+                }
+            }
+        }
+        landed
+    }
+}
+
+fn find<'a>(
+    every: &[(&str, &'a [Arc<ThreadRow>])],
+    server: &str,
+    thread: &str,
+) -> Option<&'a Arc<ThreadRow>> {
+    let (_, rows) = every.iter().find(|(of, _)| *of == server)?;
+    rows.iter().find(|row| row.id == thread)
 }

@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use rune::{Color, El, Tx, col, el, icon, row, text};
+use rune::{Color, El, PayloadHover, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::glance::{self, Link, Mark};
 use talia_native_client::shell::ThreadRow;
@@ -11,12 +11,14 @@ use talia_native_client::thread_groups::{self, Group, Part};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 
+use crate::app::drag::Over;
 use crate::app::one_list::Listed;
 use crate::app::thread_group_actions::Place;
 use crate::app::thread_groups::Beside;
 use crate::app::thread_groups::{Asks, Head};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::sidebar::{ThreadDrag, draggable, drop_line};
 use crate::{composer, glance_view, group_icon_view, icons};
 
 /// The height of a group's heading in the list.
@@ -155,12 +157,68 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: boo
     let tinted = (app.main()).is_some_and(|main| main.device().on("sidebarThreadGroupTint"));
     let icon = head.group.icon.as_ref().filter(|_| tinted);
     let line = row().h(HEADING).pt(4.0).gap(2.0).items_center();
-    let line = match icon.and_then(|icon| group_icon_view::tint(look, icon)) {
-        Some(tint) => line.fill(tint),
+    // A heading of the pinned or the active block takes its group along when dragged, and
+    // takes what is dragged over it.
+    let arranged = matches!(head.part, Part::Pinned | Part::Active)
+        && (app.main()).is_some_and(|main| main.device().on("sidebarWorkingShelfEnabled"));
+    let (lifted, dropped) = if arranged {
+        app.dragged_heading(head.part, &head.group.id)
+    } else {
+        (false, None)
+    };
+    let toggle = if arranged {
+        draggable(toggle, carried(head))
+    } else {
+        toggle
+    };
+    let line = match icon.filter(|_| !lifted) {
+        Some(icon) => match group_icon_view::tint(look, icon) {
+            Some(tint) => line.fill(tint),
+            None => line,
+        },
         None => line,
     };
-    line.child(toggle)
+    let line = if lifted { line.opacity(0.5) } else { line };
+    let line = line
+        .child(toggle)
         .child(menu(app, look, head.part, &head.group).build_trigger(&look.kit))
+        .children(dropped.map(|dropped| drop_line(look, &dropped, HEADING)));
+    if arranged {
+        takes_group_row(line, head)
+    } else {
+        line
+    }
+}
+
+fn carried(head: &Head) -> ThreadDrag {
+    ThreadDrag {
+        server: "".into(),
+        thread: String::new(),
+        heading: Some((head.part, head.group.id.clone())),
+    }
+}
+
+/// A heading's place in the list, where what is dragged can be let go.
+fn takes_group_row(line: El, head: &Head) -> El {
+    let (part, hovered) = (head.part, head.group.id.clone());
+    let dropped = hovered.clone();
+    line.on_payload_hover(move |app: &mut App, hover: &PayloadHover, _: &mut Tx| {
+        let over = hover.point().map(|point| Over {
+            server: "",
+            thread: "",
+            heading: Some((part, &hovered)),
+            y: point.y,
+        });
+        app.aim_row(over);
+    })
+    .on_payload_drop_as(move |app: &mut App, _: &ThreadDrag, point, _: &mut Tx| {
+        app.drop_row(Over {
+            server: "",
+            thread: "",
+            heading: Some((part, &dropped)),
+            y: point.y,
+        });
+    })
 }
 
 /// "New thread in group", then what is done to every thread under the heading.

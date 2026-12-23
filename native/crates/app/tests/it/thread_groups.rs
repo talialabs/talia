@@ -417,3 +417,101 @@ fn a_group_that_is_all_settled_keeps_its_heading() {
         "{said:?}"
     );
 }
+
+/// The type, thread and group of every command that was sent.
+fn told(runtime: &Runtime<App>) -> Vec<(String, String, Value)> {
+    let calls = actions(runtime).iter().filter_map(|action| match action {
+        Action::Call { call, .. } => {
+            let said = |name: &str| call.payload[name].as_str().map(str::to_owned);
+            let group = call.payload["group"]["id"].clone();
+            Some((said("type")?, said("threadId")?, group))
+        }
+        _ => None,
+    });
+    calls.collect()
+}
+
+/// Drags the element of one key onto that of another, and lets it go.
+fn drag(runtime: &mut Runtime<App>, from: &str, onto: &str) {
+    let rect = |runtime: &Runtime<App>, key: &str| {
+        let elements = runtime.elements();
+        let found = elements.iter().find(|one| one.path.ends_with(key));
+        found.unwrap_or_else(|| panic!("no {key}")).rect
+    };
+    let [x, y, _, h] = rect(runtime, from);
+    let [_, to, _, height] = rect(runtime, onto);
+    let to = to + height / 2.0;
+    runtime.pointer_down(x + 40.0, y + h / 2.0);
+    runtime.frame(1.0 / 60.0);
+    runtime.pointer_move(x + 40.0, to);
+    settle(runtime);
+    assert!(runtime.find("drop-line").is_some(), "no line over {onto}");
+    runtime.pointer_up(x + 40.0, to);
+    settle(runtime);
+}
+
+#[test]
+fn a_thread_dragged_between_the_members_of_a_group_joins_it() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    drag(&mut runtime, "t4/card", "t3/card");
+    // It stands in the group at once, and the server is told its place, then its group.
+    assert_eq!(headings(&runtime), ["Lamps, 3", "Harbour, 1"]);
+    let first = told(&runtime);
+    assert!(
+        first
+            .iter()
+            .any(|(kind, ..)| kind == "thread.active.reorder"),
+        "{first:?}"
+    );
+    answer(&mut runtime, Ok(json!({})));
+    let all = told(&runtime);
+    let (_, thread, group) = all.last().expect("a command");
+    assert_eq!(
+        (thread.as_str(), group),
+        ("t4", &json!("g-lamps")),
+        "{all:?}"
+    );
+}
+
+#[test]
+fn a_thread_dragged_out_of_its_group_leaves_it() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    drag(&mut runtime, "t2/card", "t4/card");
+    assert_eq!(headings(&runtime), ["Lamps, 1", "Harbour, 1"]);
+    for _ in 0..3 {
+        if asked(&runtime, "orchestration.dispatchCommand").is_some() {
+            answer(&mut runtime, Ok(json!({})));
+        }
+    }
+    let all = told(&runtime);
+    assert!(
+        all.iter()
+            .any(|(kind, thread, group)| kind == "thread.group.set"
+                && thread == "t2"
+                && group.is_null()),
+        "{all:?}"
+    );
+}
+
+#[test]
+fn a_heading_takes_its_group_along() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    drag(
+        &mut runtime,
+        "group-active-g-lamps",
+        "group-active-g-harbour",
+    );
+    let names = headings(&runtime);
+    assert!(names[0].starts_with("Harbour,"), "{names:?}");
+    for _ in 0..4 {
+        if asked(&runtime, "orchestration.dispatchCommand").is_some() {
+            answer(&mut runtime, Ok(json!({})));
+        }
+    }
+    let all = told(&runtime);
+    let moved: Vec<&str> = (all.iter())
+        .filter(|(kind, ..)| kind == "thread.active.reorder")
+        .map(|(_, thread, _)| thread.as_str())
+        .collect();
+    assert_eq!(moved, ["t2", "t3"], "{all:?}");
+}
