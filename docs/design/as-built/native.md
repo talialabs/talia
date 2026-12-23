@@ -713,6 +713,8 @@ is said of a refusal; held against the web's code by
   within 3 s.
 - A comment the host lets the viewer edit is rewritten in place, and saved as a
   description is.
+- A title, description or comment being rewritten and not saved is lost at a quit, as in the
+  web app.
 - Not built: comments on lines of the code from this page.
 
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
@@ -2256,3 +2258,21 @@ server, and its refusals are said thread by thread (a preset's are said once, wi
 a count). The Labs warning is not drawn over the blurred rows. "Background
 compaction" is left off: the server obeys it, this app does not read it. No group
 command has been tried against a real server.
+
+## Where the session's token goes
+
+- `client/src/store/keys.rs` opens a connection, asks on it who the server is and
+  sends the signed request or upgrade on that same connection. Nothing else can
+  read the token (`store::Token`).
+- A proxy that closes the connection after every answer can no longer be used:
+  the request would need a second connection, on which nothing says who answers,
+  so it fails with "The server closed the connection before anything was sent."
+- Left open: a server that copies the public id still gets the token, and plain
+  http is open to anybody on the way. https is the answer to both.
+- A video or a sound is played by the system's program from a signed address. The
+  server is checked just before; the program's own connections are not.
+- TCP keepalive ends a request on a dead connection in about a minute while it
+  waits for the answer. One that is still sending ends when the system gives up
+  retransmitting, or when its own time is over.
+- Cancelling a dictation still forgets the recording, also while it is being
+  written down. Keeping it needs a place and a button for it: not built.
