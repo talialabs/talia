@@ -1,7 +1,7 @@
 //! The first start: a server on this computer, then agents and projects: the state, and what
 //! changes it.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc;
 
 use serde_json::json;
@@ -23,6 +23,8 @@ pub struct State {
     pub welcome: Option<Welcome>,
     /// The project to open once the list has it.
     land: Option<String>,
+    /// The agents whose installations the welcome shows.
+    watched: Vec<String>,
 }
 
 /// The welcome, while it is shown: agents, then projects and their threads.
@@ -50,6 +52,9 @@ pub struct Welcome {
     /// "Set up all": the agents still to go through, and the one whose sign-in was opened.
     pub setup: VecDeque<String>,
     setup_open: Option<String>,
+    /// Those of them whose installation was asked for, and whether the agents were looked at
+    /// again once it was over.
+    setup_installs: HashMap<String, bool>,
 }
 
 #[derive(Default)]
@@ -89,6 +94,7 @@ impl Default for Welcome {
             again: false,
             setup: VecDeque::new(),
             setup_open: None,
+            setup_installs: HashMap::new(),
         }
     }
 }
@@ -185,7 +191,8 @@ impl Main {
         });
     }
 
-    /// "Set up all": turns on what is off, and opens one sign-in after another.
+    /// "Set up all": turns on what is off, installs what is missing, and opens one sign-in after
+    /// another.
     pub fn welcome_set_up_all(&mut self) {
         let all = welcome::to_set_up(self.server_config().value());
         let Some(welcome) = self.welcome_mut() else {
@@ -194,9 +201,10 @@ impl Main {
         let new: Vec<Agent> = { all.into_iter() }
             .filter(|one| !welcome.setup.contains(&one.instance))
             .collect();
-        welcome
-            .setup
-            .extend(new.iter().map(|one| one.instance.clone()));
+        for agent in &new {
+            welcome.setup_installs.remove(&agent.instance);
+            welcome.setup.push_back(agent.instance.clone());
+        }
         for agent in new {
             if agent.state == welcome::State::Off {
                 self.welcome_turn_on(&agent);
@@ -205,8 +213,83 @@ impl Main {
         self.welcome_next_setup();
     }
 
+    /// "Set up all" installs at once all that is missing, each as soon as it can be asked for.
+    fn welcome_start_installs(&mut self) {
+        let Some(welcome) = &self.first_run.welcome else {
+            return;
+        };
+        let waiting: Vec<String> = { welcome.setup.iter() }
+            .filter(|one| !welcome.setup_installs.contains_key(*one))
+            .cloned()
+            .collect();
+        if waiting.is_empty() {
+            return;
+        }
+        let (first, others) = welcome::agents(self.server_config().value());
+        for instance in waiting {
+            let mut all = first.iter().chain(&others);
+            let missing = all.any(|one| {
+                one.instance == instance && one.state == welcome::State::Install && one.installs
+            });
+            if !missing {
+                continue;
+            }
+            // Nothing is asked while that cannot be done; one that runs already is waited for.
+            self.start_install(&instance);
+            if self.updates.installs.busy(&instance)
+                && let Some(welcome) = self.welcome_mut()
+            {
+                welcome.setup_installs.insert(instance, false);
+            }
+        }
+    }
+
+    /// Whether "Set up all" still has to wait for this agent's installation. Not where it did
+    /// not work, or cannot be asked for: what there is to do then is on the agent's own part.
+    fn welcome_waits_for_install(&mut self, instance: &str) -> bool {
+        let welcome = self.first_run.welcome.as_ref();
+        let asked = welcome.and_then(|one| one.setup_installs.get(instance).copied());
+        let Some(looked) = asked else {
+            // The session, or the sign-in that holds it, may still be on the way.
+            return self.install_part(instance).is_some_and(|part| {
+                !part.read_only && part.lost.is_none() && part.shown.install.is_some()
+            });
+        };
+        if self.updates.installs.busy(instance) {
+            return true;
+        }
+        if !self.updates.installs.succeeded(instance) {
+            return false;
+        }
+        if !looked {
+            if let Some(welcome) = self.welcome_mut() {
+                welcome.setup_installs.insert(instance.to_owned(), true);
+            }
+            self.refresh_provider(instance);
+        }
+        true
+    }
+
+    /// The installations that the welcome shows are followed while it is there.
+    fn welcome_watch_installs(&mut self) {
+        let wanted: Vec<String> = if self.welcome_shown() {
+            let (first, others) = welcome::agents(self.server_config().value());
+            { first.into_iter().chain(others) }
+                .filter(|one| one.state == welcome::State::Install && one.installs)
+                .map(|one| one.instance)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        if wanted != self.first_run.watched {
+            self.first_run.watched.clone_from(&wanted);
+            self.watch_installs(wanted);
+        }
+    }
+
     /// The next sign-in of "Set up all", when none is open. One that was closed is left.
     pub(crate) fn welcome_next_setup(&mut self) {
+        self.welcome_start_installs();
         loop {
             let waiting = self.first_run.welcome.as_ref();
             if waiting.is_none_or(|one| one.setup.is_empty()) || self.sign_in_dialog().is_some() {
@@ -221,20 +304,26 @@ impl Main {
             };
             let mut all = first.iter().chain(&others);
             let agent = all.find(|one| one.instance == next);
-            match agent.map(|one| (one.state, one.signs_in)) {
+            match agent.map(|one| (one.state, one.signs_in, one.installs)) {
                 // Its state is still to come.
-                Some((welcome::State::Off | welcome::State::Checking, _)) => return,
-                Some((welcome::State::SignIn, true))
+                Some((welcome::State::Off | welcome::State::Checking, ..)) => return,
+                Some((welcome::State::SignIn, true, _))
                     if welcome.setup_open.as_ref() != Some(&next) =>
                 {
                     welcome.setup_open = Some(next.clone());
                     self.open_sign_in(&next, false);
                     return;
                 }
-                _ => {
-                    welcome.setup.pop_front();
-                    welcome.setup_open = None;
+                Some((welcome::State::Install, _, true))
+                    if self.welcome_waits_for_install(&next) =>
+                {
+                    return;
                 }
+                _ => {}
+            }
+            if let Some(welcome) = self.welcome_mut() {
+                welcome.setup.pop_front();
+                welcome.setup_open = None;
             }
         }
     }
@@ -615,6 +704,7 @@ impl App {
         let Some(main) = self.main_mut() else {
             return changed;
         };
+        main.welcome_watch_installs();
         main.welcome_next_setup();
         if let Some(run) = main
             .first_run
