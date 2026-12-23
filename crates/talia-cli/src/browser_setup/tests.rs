@@ -3,6 +3,8 @@
 //! whose programs are scripts that note how they were called: nothing of the
 //! real one is asked or changed.
 
+use std::os::unix::fs::PermissionsExt as _;
+
 use serde_json::Value;
 use talia_prims::SystemClock;
 

@@ -49,6 +49,7 @@
 //! ```
 
 mod body_deadline;
+mod invocation;
 mod lifecycle;
 mod registry;
 mod route;
@@ -56,6 +57,7 @@ mod rpc;
 mod server;
 
 pub use body_deadline::BodyDeadline;
+pub use invocation::{browser_setup_command, shell_word};
 pub use lifecycle::{HookError, HookFuture, Phase, StartHook, StopHook};
 pub use registry::{
     App, Feature, HttpRoute, Need, Problem, Problems, Registry, SocketClosedHook, Want, assemble,
