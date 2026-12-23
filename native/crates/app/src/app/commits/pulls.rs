@@ -120,12 +120,12 @@ impl State {
 
 /// The open tab's pull request.
 #[derive(Clone)]
-struct Shown {
+pub(crate) struct Shown {
     /// Of its page.
-    key: String,
+    pub(crate) key: String,
     project: String,
-    number: u64,
-    payload: Value,
+    pub(crate) number: u64,
+    pub(crate) payload: Value,
 }
 
 impl Shown {
@@ -228,7 +228,7 @@ impl Main {
 
     /// The one beside the list of all pull requests while that page is open, else the one of the
     /// thread's tab.
-    fn shown_pull(&self) -> Option<Shown> {
+    pub(crate) fn shown_pull(&self) -> Option<Shown> {
         if self.page() == Some(Open::Pulls) {
             let one = self.pulls.chosen()?;
             return Some(Shown::new(
@@ -254,6 +254,41 @@ impl Main {
         Some(Shown::new(project, host.as_deref(), repository, *number))
     }
 
+    /// The pull request the open thread's card names, as a page is read for it.
+    pub(crate) fn card_shown(&self) -> Option<Shown> {
+        if self.page().is_some() {
+            return None;
+        }
+        let pull = self.thread_pull()?;
+        let project = &self.thread_row()?.project_id;
+        Some(Shown::new(
+            project,
+            pull.host.as_deref(),
+            &pull.repository,
+            pull.number,
+        ))
+    }
+
+    /// The page read for the card's pull request.
+    pub(crate) fn card_pull_page(&self) -> Option<&Page> {
+        let shown = self.card_shown()?;
+        self.commits.pulls.pages.get(&shown.key)
+    }
+
+    /// The page kept under this key.
+    pub(crate) fn pull_page_of(&self, key: &str) -> Option<&Page> {
+        self.commits.pulls.pages.get(key)
+    }
+
+    /// Reads it, or reads it again from the host, unless it is being read or merged.
+    pub(crate) fn read_shown(&mut self, shown: Shown, again: bool) {
+        let page = self.commits.pulls.pages.get(&shown.key);
+        if page.is_some_and(|page| !again || page.reading || page.merging) {
+            return;
+        }
+        self.read_pull(shown, again, Then::Show);
+    }
+
     /// The page of the tab that is shown.
     #[must_use]
     pub fn pull_page(&self) -> Option<&Page> {
@@ -274,6 +309,11 @@ impl Main {
     /// The clock on the wall, before what the server has said is taken.
     pub(crate) fn note_time(&mut self, now: Millis) {
         self.commits.pulls.now = now;
+    }
+
+    /// The time last noted.
+    pub(crate) fn time_noted(&self) -> Millis {
+        self.commits.pulls.now
     }
 
     /// Reads the shown pull request, unless it is read or being read.

@@ -505,8 +505,14 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - The panel's "Linked items" tab (`thread_pulls_view.rs`): rows with stacks,
   copy, open, unlink or dismiss, and "Link pull request". The details card has
   the other links below the one it names.
-- Not there yet: watch and stop watching, mark ready, "Fix" checks and
-  conflicts, publishing a repository, linked issues in this tab, the dialog's
+- `client/src/pullwork.rs`, `app/src/app/pullwork.rs`: beside the card's row
+  "Resolve", "Ready" or "Fix" as the web app chooses, and "Resolve conflicts"
+  and "Ready for review" on the page. "Fix" and "Resolve" write the web app's
+  words into the message field (nothing is sent), "Fix" with the chip of the
+  pull request. A row's menu watches and stops watching. Held against the web
+  app's code (`tests/upstream/pullwork.mjs`). The page has no "Fix": the web's
+  there also carries the review threads.
+- Not there yet: publishing a repository, linked issues in this tab, the dialog's
   preview of the pull request's title and author, live state (the rows show what
   the server last synced), and the sort is not remembered after a restart.
 
@@ -568,6 +574,15 @@ The issues page (`issues_view.rs`, `app/issues.rs`, `client/issues.rs`) and one 
 Surprises: the web app has no "start a thread from an issue". A multi-line field of rune posts on Return unless `return_inserts_newline` is set. A refusal in `main.notice` is only drawn in the message field, so a page has to draw it itself.
 
 Only tried with scripted answers, not against a server with a fake GitHub: reactions, rewriting title or text, assignees.
+
+## Settings: defaults, theme, accounts
+
+- The web app's switch "Start from remote" (Worktrees, "Creation") is under "New threads" on the Threads page until
+  this app has that page: `settings_page::start_from_remote_row`.
+- A Codex the server runs itself is told from the user's own by the way `chatgpt-change-account` in its sign-in
+  state: both have a way `chatgpt`. Its card lists the saved ChatGPT accounts. It cannot be installed from here.
+- The rows carry the web app's setting ids (`preferences_view::marked`); the search finds them once
+  `preferences::BUILT` has `color-scheme`, `default-model`, `fallback-model`, `default-permissions`, `new-threads`.
 
 ## What is missing
 

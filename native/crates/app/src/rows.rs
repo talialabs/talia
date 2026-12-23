@@ -302,7 +302,13 @@ fn user(item: &Item, words: &str, attached: &[Attached], comments: Vec<El>, show
                 .color(look.muted)
                 .font_features([(*b"tnum", 1)])
         }))
-        .child(row().gap(2.0).children(user_buttons(item, words, shown)));
+        // A moved thread's message can come without its time.
+        .child(
+            row()
+                .key("buttons")
+                .gap(2.0)
+                .children(user_buttons(item, words, shown)),
+        );
     col()
         .hover_group()
         .pt(24.0)
