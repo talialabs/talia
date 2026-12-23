@@ -650,8 +650,20 @@ fn take_away(runtime: &mut Runtime<App>, gone: Gone) {
         settle(runtime);
     }
     if matches!(gone, Gone::Card) {
-        let path = path_in(runtime, left, "approve").expect("the approval");
-        runtime.update(|_, tx| tx.focus(&path, true));
+        // As a person comes to it without a pointer.
+        let mut ways = Vec::new();
+        while !ways
+            .last()
+            .is_some_and(|path: &String| path.ends_with("approve"))
+        {
+            assert!(
+                ways.len() < 200,
+                "Tab never comes to the approval: {ways:?}"
+            );
+            runtime.key(KeyEvent::from(Key::Tab));
+            runtime.frame(crate::FRAME);
+            runtime.update(|_, tx| ways.push(tx.focused().unwrap_or_default().to_owned()));
+        }
         settle(runtime);
     } else {
         press(runtime, left, "message");
@@ -728,10 +740,15 @@ fn what_goes_away_in_a_pane_leaves_the_keyboard_to_nothing_in_the_one_beside() {
         let fronted = main_of(&runtime).keyboard_pane() == right;
         assert_eq!(fronted, alone, "{gone:?}");
         key(&mut runtime, Key::Text(" ".to_owned()));
-        key(&mut runtime, Key::Escape);
-        if !alone {
-            held(&mut runtime, Key::Command('w'), false);
+        assert!(stops_of(&runtime, "t3").is_empty(), "{gone:?}");
+        assert_eq!(sent(&runtime), [""; 0], "{gone:?}");
+        if alone {
+            // Escape and ⌘W are now for the one conversation of the window, as if it had been
+            // opened alone.
+            continue;
         }
+        key(&mut runtime, Key::Escape);
+        held(&mut runtime, Key::Command('w'), false);
         let main = main_of(&runtime);
         assert_eq!(main.pane_of("t3"), Some(right), "{gone:?}");
         assert!(stops_of(&runtime, "t3").is_empty(), "{gone:?}");
