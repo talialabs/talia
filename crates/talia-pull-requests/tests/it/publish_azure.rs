@@ -51,9 +51,12 @@ impl Shop {
             let code = reply["code"].as_i64().unwrap_or(0).to_string();
             std::fs::write(home.join(format!("code-{turn}")), code)?;
         }
-        let path = format!("{}:/usr/bin:/bin", home.display());
+        // Its own folder alone: a real `az` of this machine must not run.
+        for tool in ["cat", "dirname"] {
+            std::os::unix::fs::symlink(format!("/usr/bin/{tool}"), home.join(tool))?;
+        }
         let env = HashMap::from([
-            ("PATH".to_owned(), path),
+            ("PATH".to_owned(), home.to_string_lossy().into_owned()),
             ("HOME".to_owned(), home.to_string_lossy().into_owned()),
         ]);
         let repositories = Repositories::new(
