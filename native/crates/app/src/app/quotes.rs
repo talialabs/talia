@@ -382,7 +382,7 @@ impl Main {
         let after = self.draft.text.len() - caret;
         let words = self.draft_words();
         self.set_draft_words(&words);
-        self.draft
-            .set_caret(self.draft.text.len().saturating_sub(after));
+        let caret = self.draft.text.len().saturating_sub(after);
+        self.draft.set_caret(caret);
     }
 }

@@ -1,6 +1,8 @@
 //! A project's actions: which of the settings' lists it shows (`resolveProjectScripts`), how a
 //! changed list is saved, and the scripts a repository's `t3.json` offers for it.
 
+pub mod address;
+
 use serde_json::{Map, Value, json};
 
 use crate::client::Call;
@@ -8,6 +10,17 @@ use crate::shell::ProjectAction;
 
 /// The file in a repository that offers actions.
 pub const FILE: &str = "t3.json";
+
+/// The icons an action can have, with what the form calls them (`SCRIPT_ICONS`). The first is the
+/// one of a new action.
+pub const ICONS: [(&str, &str); 6] = [
+    ("play", "Play"),
+    ("test", "Test"),
+    ("lint", "Lint"),
+    ("configure", "Configure"),
+    ("build", "Build"),
+    ("debug", "Debug"),
+];
 
 fn entries(value: &Value) -> Option<Vec<Value>> {
     value.as_array().cloned()
@@ -60,6 +73,25 @@ impl ProjectAction {
 
     fn flag(&self, name: &str) -> bool {
         self.raw[name] == true
+    }
+
+    /// Which of [`ICONS`] it has.
+    #[must_use]
+    pub fn icon(&self) -> &str {
+        self.raw["icon"].as_str().unwrap_or(ICONS[0].0)
+    }
+
+    /// The address it serves at, as it is saved.
+    #[must_use]
+    pub fn preview_url(&self) -> Option<&str> {
+        let url = self.raw["previewUrl"].as_str()?;
+        (!url.trim().is_empty()).then_some(url)
+    }
+
+    /// The address that is opened when it is run.
+    #[must_use]
+    pub fn opens(&self) -> Option<&str> {
+        self.preview_url().filter(|_| self.flag("autoOpenPreview"))
     }
 
     /// When it runs by itself, as its name is marked with it.
@@ -189,6 +221,12 @@ pub struct Draft {
     pub wait: bool,
     pub on_settle: bool,
     pub stop_on_settle: bool,
+    /// One of [`ICONS`]; empty leaves the action's as it is.
+    pub icon: String,
+    /// The address it serves at; empty for none.
+    pub preview_url: String,
+    /// That address is opened when the action is run.
+    pub open_preview: bool,
 }
 
 impl Draft {
@@ -203,11 +241,14 @@ impl Draft {
             wait: setup && action.raw["async"] == false,
             on_settle: action.flag("runOnSettle"),
             stop_on_settle: action.flag("stopOnSettle"),
+            icon: action.icon().to_owned(),
+            preview_url: action.preview_url().unwrap_or_default().to_owned(),
+            open_preview: action.opens().is_some(),
         }
     }
 
-    /// The action `raw` with what the form says (`buildProjectScript`). What the form does not show,
-    /// the icon and the preview, stays.
+    /// The action `raw` with what the form says (`buildProjectScript`). What the form does not show
+    /// stays.
     #[must_use]
     pub fn over(&self, raw: &Value) -> Value {
         let mut raw = raw.clone();
@@ -217,6 +258,17 @@ impl Draft {
         fields.insert("name".to_owned(), self.name.as_str().into());
         fields.insert("command".to_owned(), self.command.as_str().into());
         fields.insert("runOnWorktreeCreate".to_owned(), self.setup.into());
+        if !self.icon.is_empty() {
+            fields.insert("icon".to_owned(), self.icon.as_str().into());
+        }
+        let url = self.preview_url.trim();
+        if url.is_empty() {
+            fields.remove("previewUrl");
+            fields.remove("autoOpenPreview");
+        } else {
+            fields.insert("previewUrl".to_owned(), url.into());
+            fields.insert("autoOpenPreview".to_owned(), self.open_preview.into());
+        }
         for (key, value, set) in [
             ("async", false, self.setup && self.wait),
             ("runOnSettle", true, self.on_settle),
@@ -233,7 +285,7 @@ impl Draft {
 }
 
 /// A script of the repository's `t3.json`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub struct Offered {
     pub name: String,
     pub command: String,
@@ -276,8 +328,8 @@ fn script(value: &Value) -> Option<Offered> {
     let icon = match value.get("icon") {
         None => "play",
         Some(icon) => {
-            let icons = ["play", "test", "lint", "configure", "build", "debug"];
-            icons.into_iter().find(|one| icon == one)?
+            let mut icons = ICONS.iter().map(|(icon, _)| *icon);
+            icons.find(|one| icon == one)?
         }
     };
     let preview_url = match value.get("previewUrl") {
@@ -377,6 +429,13 @@ pub fn importable<'a>(file: &'a [Offered], actions: &[ProjectAction]) -> Vec<&'a
 }
 
 impl Offered {
+    /// The address that would be opened when it is run.
+    #[must_use]
+    pub fn opens(&self) -> Option<&str> {
+        let url = self.preview_url.as_deref();
+        url.filter(|_| self.open_preview)
+    }
+
     /// When it would run by itself.
     #[must_use]
     pub fn mark(&self) -> Option<&'static str> {

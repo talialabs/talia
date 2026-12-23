@@ -90,6 +90,7 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
     // The question has its own way out.
     let connect_shown = connect.is_some();
     col()
+        .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
         .w_full()
         .h_full()
         .center()

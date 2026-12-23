@@ -163,7 +163,7 @@ impl Main {
     }
 
     /// The editor's text, for the field to change.
-    pub fn editor_mut(&mut self, path: &str) -> Option<&mut TextEdit> {
+    pub fn file_editor_mut(&mut self, path: &str) -> Option<&mut TextEdit> {
         let key = self.key_of(path)?;
         let editing = self.file_tools.editing.get_mut(&key)?;
         Some(&mut editing.edit)
@@ -795,7 +795,7 @@ mod unsaved_text {
     }
 
     fn types(main: &mut Main, text: &str) {
-        main.editor_mut(PATH).expect("the editor").text = text.to_owned();
+        main.file_editor_mut(PATH).expect("the editor").text = text.to_owned();
         let key = main.key_of(PATH).expect("a key");
         main.notice_typing(&key);
     }

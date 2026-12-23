@@ -229,7 +229,7 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
         .text_highlights(lit)
         .layout_handle(&editing.layout)
         .use_tabs(editing.indents_with_tabs())
-        .on_edit_opt(move |app: &mut App| app.main_mut().and_then(|main| main.editor_mut(&of)))
+        .on_edit_opt(move |app: &mut App| app.main_mut().and_then(|main| main.file_editor_mut(&of)))
         .on_change(move |app: &mut App, tx: &mut Tx| {
             let now = app.time();
             if let Some(main) = app.main_mut() {

@@ -653,6 +653,29 @@ async fn a_switch_and_a_pull_beside_the_thread_wait_for_an_undo() -> Result<()> 
     Ok(())
 }
 
+/// The undo puts one back that somebody checked out in the folder since, too.
+#[tokio::test]
+async fn a_switch_in_a_later_checkout_waits_for_an_undo() -> Result<()> {
+    let shop = shop(false, &[]).await?;
+    let (server, late) = (&shop.server, format!("{}/web", shop.made));
+    repository(server, "shop/web")?;
+    server.sh(&format!(
+        "git -C shop/web branch other; git -C shop/web worktree add -q -b task '{late}'"
+    ))?;
+    let undo = server.leases.undo(&shop.made, true).await;
+    let payload = json!({ "cwd": late, "refName": "other" });
+    let mut switch = std::pin::pin!(server.call("vcs.switchRef", payload));
+    tokio::select! {
+        biased;
+        early = switch.as_mut() => panic!("{early}"),
+        waited = let_the_others_wait(server) => waited?,
+    }
+    drop(undo);
+    let switched = switch.await;
+    assert_eq!(switched["_tag"], "Success", "{switched}");
+    Ok(())
+}
+
 /// A command that waits until the test says to go on.
 const WAIT: &str = "echo > \"$T3_PROJECT_ROOT/../started\"; \
     read line < \"$T3_PROJECT_ROOT/../go\"";
