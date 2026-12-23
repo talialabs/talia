@@ -9,7 +9,7 @@ use talia_native_client::issues::{
 };
 use talia_native_client::reactions::{self, Reaction};
 use talia_native_client::time::Millis;
-use talia_native_client::{Refusal, Store};
+use talia_native_client::{NOT_REACHED, Refusal, Store};
 
 use super::Main;
 use super::pages::Page;
@@ -990,12 +990,20 @@ impl Main {
             match answer {
                 Ok(_) => {
                     main.issues.drafts.remove(&of);
+                    // The next one is an internal note again until the user says otherwise.
+                    main.issues.public.remove(&of);
                     // The field may hold another issue's comment by now.
                     if main.issues.writing(&of) {
                         main.issues.writing = None;
                         main.issues.comment = TextEdit::default();
                     }
                     main.issue_changed(&of);
+                }
+                Err(refusal) if refusal.tag == NOT_REACHED && !refusal.never_sent() => {
+                    main.issue_changed(&of);
+                    let words = "No answer came; the comment may have been posted. Look before \
+                                 posting it again.";
+                    main.issue_refused(&of, words.to_owned());
                 }
                 Err(refusal) => {
                     let why = issues::why(&refusal);

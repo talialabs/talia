@@ -1,0 +1,349 @@
+[
+ {
+  "words": "Euler: $e^{i\\pi} + 1 = 0$.",
+  "math": [
+   {
+    "kind": "inline",
+    "tex": "𝑒𝑖𝜋+1=0"
+   }
+  ]
+ },
+ {
+  "words": "It costs $5.",
+  "math": []
+ },
+ {
+  "words": "From $5 to $10 a month.",
+  "math": []
+ },
+ {
+  "words": "$0.60 to $12.50 per million",
+  "math": []
+ },
+ {
+  "words": "$5.00/$6.00",
+  "math": []
+ },
+ {
+  "words": "Pay $5, get $x$ back.",
+  "math": [
+   {
+    "kind": "inline",
+    "tex": "𝑥"
+   }
+  ]
+ },
+ {
+  "words": "echo $HOME and $PATH",
+  "math": []
+ },
+ {
+  "words": "$HOME/bin:$PATH",
+  "math": [
+   {
+    "kind": "inline",
+    "tex": "𝐻𝑂𝑀𝐸/𝑏𝑖𝑛:"
+   }
+  ]
+ },
+ {
+  "words": "a $ b $ c",
+  "math": []
+ },
+ {
+  "words": "$ x $",
+  "math": []
+ },
+ {
+  "words": "$x $",
+  "math": []
+ },
+ {
+  "words": "$ x$",
+  "math": []
+ },
+ {
+  "words": "$x$y",
+  "math": [
+   {
+    "kind": "inline",
+    "tex": "𝑥"
+   }
+  ]
+ },
+ {
+  "words": "$x$1",
+  "math": []
+ },
+ {
+  "words": "$x$th",
+  "math": [
+   {
+    "kind": "inline",
+    "tex": "𝑥"
+   }
+  ]
+ },
+ {
+  "words": "a$x$",
+  "math": [
+   {
+    "kind": "inline",
+    "tex": "𝑥"
+   }
+  ]
+ },
+ {
+  "words": "5$x$",
+  "math": [
+   {
+    "kind": "inline",
+    "tex": "𝑥"
+   }
+  ]
+ },
+ {
+  "words": "$(2+1)$D",
+  "math": [
+   {
+    "kind": "inline",
+    "tex": "(2+1)"
+   }
+  ]
+ },
+ {
+  "words": "\\$x$",
+  "math": []
+ },
+ {
+  "words": "$x\\$y$",
+  "math": [
+   {
+    "kind": "inline",
+    "tex": "𝑥$𝑦"
+   }
+  ]
+ },
+ {
+  "words": "$$\nx^2\n$$",
+  "math": [
+   {
+    "kind": "display",
+    "tex": "𝑥2"
+   }
+  ]
+ },
+ {
+  "words": "$$x^2$$",
+  "math": [
+   {
+    "kind": "display",
+    "tex": "𝑥2"
+   }
+  ]
+ },
+ {
+  "words": "text $$x^2$$ text",
+  "math": [
+   {
+    "kind": "display",
+    "tex": "𝑥2"
+   }
+  ]
+ },
+ {
+  "words": "$$\nx^2",
+  "math": []
+ },
+ {
+  "words": "\\(a+b\\)",
+  "math": [
+   {
+    "kind": "inline",
+    "tex": "𝑎+𝑏"
+   }
+  ]
+ },
+ {
+  "words": "\\[a+b\\]",
+  "math": [
+   {
+    "kind": "display",
+    "tex": "𝑎+𝑏"
+   }
+  ]
+ },
+ {
+  "words": "\\[\na+b\n\\]",
+  "math": [
+   {
+    "kind": "display",
+    "tex": "𝑎+𝑏"
+   }
+  ]
+ },
+ {
+  "words": "`$x$`",
+  "math": []
+ },
+ {
+  "words": "```\n$x$\n```",
+  "math": []
+ },
+ {
+  "words": "```math\nx^2\n```",
+  "math": [
+   {
+    "kind": "display",
+    "tex": "𝑥2"
+   }
+  ]
+ },
+ {
+  "words": "```latex\nx^2\n```",
+  "math": []
+ },
+ {
+  "words": "$$",
+  "math": []
+ },
+ {
+  "words": "$$$",
+  "math": []
+ },
+ {
+  "words": "$a$ and $b$",
+  "math": [
+   {
+    "kind": "inline",
+    "tex": "𝑎"
+   },
+   {
+    "kind": "inline",
+    "tex": "𝑏"
+   }
+  ]
+ },
+ {
+  "words": "($x$)",
+  "math": [
+   {
+    "kind": "inline",
+    "tex": "𝑥"
+   }
+  ]
+ },
+ {
+  "words": "\"$x$\"",
+  "math": [
+   {
+    "kind": "inline",
+    "tex": "𝑥"
+   }
+  ]
+ },
+ {
+  "words": "$x$.",
+  "math": [
+   {
+    "kind": "inline",
+    "tex": "𝑥"
+   }
+  ]
+ },
+ {
+  "words": "**$x$**",
+  "math": [
+   {
+    "kind": "inline",
+    "tex": "𝑥"
+   }
+  ]
+ },
+ {
+  "words": "[$x$](https://example.com)",
+  "math": [
+   {
+    "kind": "inline",
+    "tex": "𝑥"
+   }
+  ]
+ },
+ {
+  "words": "| $a$ | b |\n|---|---|\n| 1 | $c$ |",
+  "math": [
+   {
+    "kind": "inline",
+    "tex": "𝑎"
+   },
+   {
+    "kind": "inline",
+    "tex": "𝑐"
+   }
+  ]
+ },
+ {
+  "words": "$a\nb$",
+  "math": []
+ },
+ {
+  "words": "cost: $1,000 and $2,000",
+  "math": []
+ },
+ {
+  "words": "US$5 and CA$6",
+  "math": []
+ },
+ {
+  "words": "$10^6$",
+  "math": [
+   {
+    "kind": "inline",
+    "tex": "106"
+   }
+  ]
+ },
+ {
+  "words": "$-1$",
+  "math": [
+   {
+    "kind": "inline",
+    "tex": "−1"
+   }
+  ]
+ },
+ {
+  "words": "$1$",
+  "math": [
+   {
+    "kind": "inline",
+    "tex": "1"
+   }
+  ]
+ },
+ {
+  "words": "$100",
+  "math": []
+ },
+ {
+  "words": "$5$",
+  "math": [
+   {
+    "kind": "inline",
+    "tex": "5"
+   }
+  ]
+ },
+ {
+  "words": "the $5-$10 range",
+  "math": []
+ },
+ {
+  "words": "$5 - $10",
+  "math": []
+ },
+ {
+  "words": "`a` costs $3 `b` $4",
+  "math": []
+ }
+]

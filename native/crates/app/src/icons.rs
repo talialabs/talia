@@ -131,6 +131,8 @@ icons! {
     GUARDED r#"<path d="M8 2.25l4.75 1.75v3.75c0 2.9-2 5-4.75 6-2.75-1-4.75-3.1-4.75-6V4z"/>"#
     CHECK r#"<path d="M3.5 8.5l3 3 6-7"/>"#
     MINUS r#"<path d="M4 8h8"/>"#
+    PAUSE r#"<rect x="4.5" y="3.5" width="2.5" height="9" rx=".5" fill="currentColor"/><rect x="9" y="3.5" width="2.5" height="9" rx=".5" fill="currentColor"/>"#
+    VOLUME r#"<path d="M7.25 3.5L4.5 5.75H2.25v4.5H4.5l2.75 2.25zM10 5.75a3.25 3.25 0 0 1 0 4.5M11.75 3.75a5.75 5.75 0 0 1 0 8.5"/>"#
     PLAY r#"<path d="M5 3.5v9l7.25-4.5z"/>"#
     PLUS r#"<path d="M8 3.25v9.5M3.25 8h9.5"/>"#
     SCAN r#"<path d="M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3"/>"#

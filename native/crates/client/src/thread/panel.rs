@@ -188,14 +188,17 @@ fn without_addresses(text: &str) -> String {
     let mut rest = text;
     while let Some(open) = rest.find('[') {
         let inside = &rest[open + 1..];
-        let link = inside.find(']').filter(|&close| close > 0).and_then(|close| {
-            let address = inside[close + 1..].strip_prefix('(')?;
-            let after = match address.find(|sign: char| sign == ')' || sign.is_whitespace()) {
-                Some(end) => address[end..].strip_prefix(')')?,
-                None => "",
-            };
-            Some((&inside[..close], after))
-        });
+        let link = inside
+            .find(']')
+            .filter(|&close| close > 0)
+            .and_then(|close| {
+                let address = inside[close + 1..].strip_prefix('(')?;
+                let after = match address.find(|sign: char| sign == ')' || sign.is_whitespace()) {
+                    Some(end) => address[end..].strip_prefix(')')?,
+                    None => "",
+                };
+                Some((&inside[..close], after))
+            });
         out.push_str(&rest[..open]);
         if let Some((words, after)) = link {
             out.push_str(words);

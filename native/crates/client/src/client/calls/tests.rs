@@ -63,6 +63,7 @@ pub(in crate::client) fn worker() -> (
         followed: Vec::new(),
         watches: Default::default(),
         dictation: Default::default(),
+        reading: Default::default(),
         kept: None,
         wakes: Default::default(),
         hurried: false,

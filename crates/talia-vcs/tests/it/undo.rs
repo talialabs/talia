@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use anyhow::{Result, anyhow};
 use serde_json::json;
-use talia_kernel::{FolderLease, MissingWorktree, ReplacedFolder, UndoAttempt};
+use talia_kernel::{FolderLease, MissingWorktree, ReplacedFolder, UndoAttempt, WorktreeLocked};
 use talia_model::{CommandId, Thread, ThreadId};
 
 use crate::fixture::Server;
@@ -1156,6 +1156,324 @@ async fn a_lock_goes_unless_a_person_made_it() -> Result<()> {
         let is_locked = if way == "person" { "= mine" } else { "= ''" };
         server.sh(&format!(
             "[ \"$(cat {record}/locked 2> /dev/null)\" {is_locked} ]; [ ! -e {record}/talia-lock ]"
+        ))?;
+    }
+    Ok(())
+}
+
+/// It can be on a disk that is away, or have been moved: only a person knows that it is
+/// gone for good.
+#[tokio::test]
+async fn a_lock_stays_when_nothing_says_what_it_is_for() -> Result<()> {
+    let server = server().await?;
+    leave_files(&server)?;
+    let replaced = made(&server, MissingWorktree::Leftover).await?;
+    // The ref for the commit cannot be made beside this one.
+    server.sh(&format!(
+        "git -C repo update-ref refs/talia/undo one
+         cd {TREE}; git checkout -q --detach; echo work > a.txt; git commit -qam work"
+    ))?;
+    drop(replaced);
+    assert_eq!(named(&server, UNDO, false).await?.len(), 1);
+    let folder = aside(&server)?[0].clone();
+    let folder = folder.display();
+    server.sh(&format!(
+        "rm -r {TREE}; git -C repo update-ref -d refs/talia/undo"
+    ))?;
+    let work = "git --git-dir=repo/.git/worktrees/one log -1 --format=%s";
+    let thread = thread(&server)?;
+    let turn = async || {
+        let restored = server.restores.restore(&thread).await;
+        restored.map_or_else(|error| error.to_string(), |()| String::new())
+    };
+    let undo = async || {
+        let lease = Some(Arc::new(FolderLease::new(())));
+        let attempt = only_attempt();
+        let made = { &server.restores }.make_again_for_undo(
+            &thread,
+            MissingWorktree::Gone,
+            lease,
+            attempt,
+        );
+        let error = made.await.err().map(|error| {
+            let shown = error.downcast_ref::<WorktreeLocked>();
+            shown.map_or_else(|| "git's".to_owned(), ToString::to_string)
+        });
+        error.unwrap_or_default()
+    };
+
+    // An empty folder where the disk was, the worktrees moved, or only this folder.
+    for (away, back) in [
+        ("mv other away; mkdir other", "rm -r other; mv away other"),
+        (
+            "cd other; mv worktrees away",
+            "cd other; rm -r worktrees; mv away worktrees",
+        ),
+        (
+            &format!("mv {folder} away") as &str,
+            &format!("mv away {folder}") as &str,
+        ),
+    ] {
+        server.sh(away)?;
+        for said in [turn().await, undo().await] {
+            assert!(said.contains(&format!("{}/{TREE}", server.root)), "{said}");
+            assert!(said.contains("was not found beside it"), "{said}");
+        }
+        server.sh(&format!("[ \"$({work})\" = work ]; {back}"))?;
+    }
+    // The lock of a person says something else.
+    let lock = "repo/.git/worktrees/one/locked";
+    server.sh(&format!(
+        "mv {folder} away; cp {lock} ours; echo mine > {lock}"
+    ))?;
+    let said = turn().await;
+    assert!(said.ends_with(&format!("{TREE}.")), "{said}");
+    assert_eq!(undo().await, "git's");
+    server.sh(&format!("[ $(cat {lock}) = mine ]; mv ours {lock}"))?;
+
+    // What it says to do helps, also beside a folder that nobody can read.
+    let said = turn().await;
+    let commands: Vec<_> = said.split('`').skip(1).step_by(2).collect();
+    let [keep, unlock] = commands[..] else {
+        panic!("{said}")
+    };
+    assert!(unlock.contains(" worktree unlock "), "{said}");
+    server.sh(&format!(
+        "{keep}; {unlock}; [ $(git -C repo log -1 --format=%s rescued) = work ]
+         mkdir {folder}; chmod 000 {folder}"
+    ))?;
+    assert_eq!(turn().await, "");
+    server.sh(&format!("[ ! -e {lock} ]; [ -f {TREE}/a.txt ]"))?;
+    Ok(())
+}
+
+/// An undo that could not save [`WORK`] in the checkout that gave way, which is only
+/// in the folder that this answers and in git's record. Now it could.
+async fn not_saved(server: &Server) -> Result<PathBuf> {
+    server.sh(SUBMODULE)?;
+    leave_files(server)?;
+    let replaced = made(server, MissingWorktree::Leftover).await?;
+    server.sh(&format!(
+        "git -C repo update-ref refs/talia/undo one; cd {TREE}; {WORK}"
+    ))?;
+    drop(replaced);
+    assert_eq!(named(server, UNDO, false).await?.len(), 1);
+    server.sh(&format!(
+        "rm -r {TREE}; git -C repo update-ref -d refs/talia/undo"
+    ))?;
+    Ok(aside(server)?[0].clone())
+}
+
+/// The start of a turn, and what it says if it does not work.
+async fn turn_in(server: &Server, project: &str) -> Result<String> {
+    let thread = thread_at(project, Some("one"), &format!("{}/{TREE}", server.root))?;
+    let restored = server.restores.restore(&thread).await;
+    Ok(restored.map_or_else(|error| error.to_string(), |()| String::new()))
+}
+
+/// Git's record then says that the worktree is somewhere else.
+#[tokio::test]
+async fn a_checkout_is_saved_when_its_folders_were_moved() -> Result<()> {
+    for moved in [
+        "mv other/worktrees disk; ln -s ../disk other/worktrees",
+        "git -C $(echo $PWD/other/worktrees/repo/.replaced-one-*)/changed worktree repair",
+    ] {
+        let server = server().await?;
+        not_saved(&server).await?;
+        server.sh(moved)?;
+        assert_eq!(turn_in(&server, "project").await?, "", "{moved}");
+        is_saved(&server)?;
+    }
+    Ok(())
+}
+
+/// The person took it out, or nobody can read it now.
+#[tokio::test]
+async fn commits_are_saved_without_the_checkout_that_they_were_made_in() -> Result<()> {
+    let server = server().await?;
+    let folder = not_saved(&server).await?;
+    let folder = folder.display();
+    server.sh(&format!("chmod 000 {folder}/changed"))?;
+    let said = turn_in(&server, "project").await?;
+    assert!(said.contains("could not be saved"), "{said}");
+    server.sh(&format!(
+        "[ -f repo/.git/worktrees/one/locked ]; chmod 700 {folder}/changed; mv {folder}/changed away"
+    ))?;
+    assert_eq!(turn_in(&server, "project").await?, "");
+    assert_eq!(named(&server, "command:next", false).await?.len(), 1);
+    server.sh(&format!(
+        "mv away {folder}/changed; mv {folder}/changed/.git {folder}/changed/.git-was"
+    ))?;
+    is_saved(&server)?;
+    // One that is long done with does not matter, also if it cannot be read.
+    server.sh(&format!("rm -r {TREE}; chmod 000 {folder}/changed"))?;
+    assert_eq!(turn_in(&server, "project").await?, "");
+    server.sh(&format!("chmod 700 {folder}/changed"))?;
+    Ok(())
+}
+
+/// The link can lead to what git has of a later worktree, if a person removed the lock
+/// and git's record right after it was saved.
+#[tokio::test]
+async fn what_was_saved_is_not_replaced_by_what_is_saved_later() -> Result<()> {
+    let server = server().await?;
+    let folder = not_saved(&server).await?;
+    let folder = folder.display();
+    let link = format!("ln -s $PWD/repo/.git/worktrees/one {folder}/record");
+    assert_eq!(turn_in(&server, "project").await?, "");
+    // The same again, as after a kill before the lock went, changes nothing.
+    server.sh(&format!(
+        "{link}; git -C {TREE} checkout -q $(git -C repo for-each-ref --format='%(objectname)' refs/talia)
+         rm -r {TREE} repo/.git/worktrees/one/modules"
+    ))?;
+    assert_eq!(turn_in(&server, "project").await?, "");
+    server.sh("[ $(git -C repo for-each-ref refs/talia | wc -l) = 1 ]")?;
+    for (nth, name) in [("-2", "second"), ("-3", "third")] {
+        server.sh(&format!(
+            "{link}; cd {TREE}; git checkout -q --detach; echo {name} > a.txt
+             git commit -qam {name}; cd sub; git checkout -q -b {name}; echo {name} > x
+             git commit -qam {name}; cd ..; rm -r $PWD"
+        ))?;
+        assert_eq!(turn_in(&server, "project").await?, "", "{name}");
+        is_saved(&server)?;
+        server.sh(&format!(
+            "[ ! -L {folder}/record ]; random=$(echo {folder} | sed 's/.*-//')
+             [ $(git -C repo log -1 --format=%s refs/talia/undo/$random{nth}) = {name} ]
+             [ $(git --git-dir={folder}/modules{nth}/sub --work-tree=. log -1 --format=%s {name}) = {name} ]"
+        ))?;
+    }
+    // Also the last of them is no rest that nobody needs.
+    server.sh(&format!("rm -r {folder}/changed {folder}/modules"))?;
+    assert_eq!(named(&server, "command:next", false).await?.len(), 1);
+    Ok(())
+}
+
+/// Whose record a `.git` that is a folder, or that nobody can read, has is not known.
+#[tokio::test]
+async fn in_doubt_nothing_is_taken_from_git() -> Result<()> {
+    for there in [
+        "git init -q",
+        "git -C $OLDPWD/repo rev-parse HEAD > .git; chmod 000 .git",
+    ] {
+        let server = server().await?;
+        let folder = not_saved(&server).await?;
+        let folder = folder.display();
+        server.sh(&format!("mkdir {TREE}; cd {TREE}; {there}"))?;
+        assert!(made(&server, MissingWorktree::SetAside).await?.is_none());
+        server.sh(&format!(
+            "[ -f repo/.git/worktrees/one/locked ]; [ -f {folder}/changed/.git ]
+             [ -L {folder}/record ]; rm -rf {TREE}"
+        ))?;
+        assert_eq!(turn_in(&server, "project").await?, "", "{there}");
+        is_saved(&server)?;
+    }
+    Ok(())
+}
+
+/// Git answers with a path from where the link leads.
+#[tokio::test]
+async fn a_project_can_be_a_link_into_its_repository() -> Result<()> {
+    let server = server().await?;
+    server.sh(
+        "cd repo; git checkout -q one; mkdir -p packages/app; echo x > packages/app/x
+         git add -A; git commit -qm app; git checkout -q -; git merge -q one
+         ln -s repo/packages/app ../linked",
+    )?;
+    server.project("linked", "linked", &json!([])).await?;
+    leave_files(&server)?;
+    let replaced = made(&server, MissingWorktree::Leftover).await?;
+    server.sh(&format!("cd {TREE}; echo work > a.txt"))?;
+    drop(replaced);
+    assert_eq!(named(&server, UNDO, false).await?.len(), 1);
+    let folder = aside(&server)?[0].clone();
+    server.sh(&format!(
+        "[ -f {0}/changed/.git-was ]; [ ! -L {0}/record ]; rm -r {TREE}",
+        folder.display()
+    ))?;
+    assert_eq!(turn_in(&server, "linked").await?, "");
+    server.sh(&format!("[ -f {TREE}/a.txt ]"))
+}
+
+/// A clone can have a record of the same name for the same worktree, also in the place
+/// of a repository that is away.
+#[tokio::test]
+async fn the_record_of_another_repository_is_left_alone() -> Result<()> {
+    for (clone, project) in [("clone", "clone"), ("repo", "project")] {
+        let server = server().await?;
+        let folder = not_saved(&server).await?;
+        let folder = folder.display();
+        let record = format!("{clone}/.git/worktrees/one");
+        server.sh(&format!(
+            "mv repo away; git clone -q away {clone}; git -C {clone} branch one origin/one
+             git -C {clone} worktree add -q ../{TREE} one 2> /dev/null
+             git -C {TREE} submodule --quiet update --init; rm -r {TREE}
+             printf 'an undo of talia moves this checkout other' > {record}/locked"
+        ))?;
+        if project == "clone" {
+            server.project("clone", "clone", &json!([])).await?;
+        }
+        let said = turn_in(&server, project).await?;
+        assert!(said.contains("was not found beside it"), "{said}");
+        server.sh(&format!(
+            "[ -d {record}/modules/sub ]; [ -L {folder}/record ]; [ ! -e {folder}/modules ]
+             grep -q other {record}/locked"
+        ))?;
+        if project == "clone" {
+            server.sh(&format!("rm {record}/locked"))?;
+            assert_eq!(turn_in(&server, "clone").await?, "");
+            server.sh(&format!("[ ! -e {folder}/modules ]; rm -r {TREE}"))?;
+        }
+        server.sh(&format!("mv {clone} clone.away; mv away repo"))?;
+        assert_eq!(turn_in(&server, "project").await?, "");
+        is_saved(&server)?;
+    }
+    Ok(())
+}
+
+/// What git knows of the checkout is not where the links lead any more.
+#[tokio::test]
+async fn a_checkout_is_saved_when_its_repository_was_moved() -> Result<()> {
+    for way in ["turn", "undo", "away"] {
+        let server = server().await?;
+        server.sh(SUBMODULE)?;
+        leave_files(&server)?;
+        let replaced = made(&server, MissingWorktree::Leftover).await?;
+        server.sh(&format!(
+            "git -C repo update-ref refs/talia/undo one; cd {TREE}; {WORK}"
+        ))?;
+        drop(replaced);
+        assert_eq!(named(&server, UNDO, false).await?.len(), 1);
+        let folder = aside(&server)?[0].clone();
+        server.sh(&format!(
+            "rm -r {TREE}; git -C repo update-ref -d refs/talia/undo; mv repo moved"
+        ))?;
+        let path = format!("{}/{TREE}", server.root);
+        if way == "away" {
+            // Meanwhile the project has another repository, and works.
+            server.sh("git clone -q moved clone; git -C clone branch one origin/one")?;
+            server.project("clone", "clone", &json!([])).await?;
+            let thread = thread_at("clone", Some("one"), &path)?;
+            let restored = server.restores.restore(&thread).await;
+            restored.map_err(|error| anyhow!("{error}"))?;
+            server.sh(&format!("[ -f {TREE}/a.txt ]; rm -r {TREE}"))?;
+        }
+        server.project("moved", "moved", &json!([])).await?;
+        let thread = thread_at("moved", Some("one"), &path)?;
+        if way == "undo" {
+            let lease = Some(Arc::new(FolderLease::new(())));
+            let missing = MissingWorktree::Gone;
+            let made =
+                { &server.restores }.make_again_for_undo(&thread, missing, lease, only_attempt());
+            made.await.map_err(|error| anyhow!("{error}"))?;
+        } else {
+            let restored = server.restores.restore(&thread).await;
+            restored.map_err(|error| anyhow!("{error}"))?;
+        }
+        server.sh("[ ! -e moved/.git/worktrees/one/locked ]; ln -s moved repo")?;
+        is_saved(&server)?;
+        server.sh(&format!(
+            "cd {}; [ ! -L record ]; [ -f changed/sub/.git-was ]",
+            folder.display()
         ))?;
     }
     Ok(())

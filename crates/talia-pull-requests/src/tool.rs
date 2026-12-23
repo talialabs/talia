@@ -39,6 +39,15 @@ pub(crate) struct Tool<'a> {
 
 impl Tool<'_> {
     pub(crate) async fn run(self, clock: &dyn Clock) -> Result<Output, Unrun> {
+        self.ran(clock, OutputMode::Error).await
+    }
+
+    /// As [`Tool::run`], keeping the start of a stream that is over the limit.
+    pub(crate) async fn run_cut(self, clock: &dyn Clock) -> Result<Output, Unrun> {
+        self.ran(clock, OutputMode::Truncate).await
+    }
+
+    async fn ran(self, clock: &dyn Clock, output_mode: OutputMode) -> Result<Output, Unrun> {
         let mut env: Env = self
             .env
             .iter()
@@ -57,7 +66,7 @@ impl Tool<'_> {
             // The injected clock limits it: a dropped run ends its group.
             timeout: None,
             max_output_bytes: self.max_bytes,
-            output_mode: OutputMode::Error,
+            output_mode,
             truncated_marker: "",
             stop_at_limit: false,
             cancel: &never,

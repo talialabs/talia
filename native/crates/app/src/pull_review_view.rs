@@ -35,7 +35,7 @@ pub(crate) fn quick(look: &Look, main: &Main, one: &Entry) -> Option<El> {
         return None;
     }
     let offered = main.pull_review.offered(one);
-    if offered.is_empty() {
+    if offered.is_empty() || !main.pull_may_write() {
         return None;
     }
     let buttons = offered.into_iter().map(|action| {

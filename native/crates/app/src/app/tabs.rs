@@ -849,7 +849,7 @@ impl Main {
     pub fn close_tab_menu(&mut self) {
         // For a tab with a thread it is the first part of the thread's menu.
         if self.tabs.menu.take().is_some() {
-            self.threads.row_menu = None;
+            self.drop_title_menu();
         }
     }
 

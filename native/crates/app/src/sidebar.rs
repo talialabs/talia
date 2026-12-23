@@ -747,6 +747,7 @@ fn title_field(look: &Look, server: &Arc<str>, title: &TextEdit) -> El {
             }
             escape
         })
+        // The field's own handler: one on the box around it never hears.
         .on_blur(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.server_mut(&left) {
                 main.commit_rename();

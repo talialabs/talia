@@ -121,15 +121,16 @@ pub(crate) fn panel(app: &mut App, dark: bool) {
         ),
         ("log", "Read the log", "completed", "Nothing since Sunday."),
     ];
-    let records = (records.iter().zip(1..)).filter_map(|((id, title, status, said), nth): (_, i64)| {
-        let over = !matches!(*status, "running");
-        let record = json!({"id": id, "threadId": "t1", "childThreadId": format!("{id}-thread"),
+    let records =
+        (records.iter().zip(1..)).filter_map(|((id, title, status, said), nth): (_, i64)| {
+            let over = !matches!(*status, "running");
+            let record = json!({"id": id, "threadId": "t1", "childThreadId": format!("{id}-thread"),
             "origin": "app_owned", "driver": "claudeAgent", "runId": "r1", "status": status,
             "title": title, "startedAt": at(nth + 3), "updatedAt": at(nth),
             "completedAt": over.then(|| at(nth)),
             "result": over.then_some(said), "progress": (!over).then_some(said)});
-        serde_json::from_value::<Record>(record).ok().map(Arc::new)
-    });
+            serde_json::from_value::<Record>(record).ok().map(Arc::new)
+        });
     let records: Arc<[Arc<Record>]> = records.collect();
     if let Some(open) = main.view.thread.as_mut() {
         Arc::make_mut(open).subagents = records;

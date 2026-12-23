@@ -10,6 +10,7 @@ use talia_native_client::preferences::{
     self, Control, Device, Held, Item, Return, SCOPED, Setting, TABLE,
 };
 use talia_native_client::settings::Config;
+use talia_native_client::thread_pulls::Sort;
 use talia_native_client::{Store, settings};
 
 use super::settings::Page;
@@ -196,6 +197,12 @@ impl Main {
         }
     }
 
+    /// A choice of this device as the file has it now; none where nothing is kept.
+    pub(crate) fn kept_choice(&self, key: &str) -> Option<Value> {
+        let store = self.preferences.store.as_ref()?;
+        Some(store.device().value(key))
+    }
+
     /// Changes a setting of the server for the page's scope.
     pub fn change_scoped(&mut self, key: &str, value: Value) {
         if SCOPED.contains(&key) && self.settings_scope().is_some() {
@@ -322,6 +329,10 @@ impl Main {
 
     /// Keeps a choice of this device, by its key in the web app's client settings.
     pub fn keep_preference(&mut self, key: &str, value: Value) {
+        // Another server's screen may have kept a choice since this one read the file.
+        if let Some(store) = &self.preferences.store {
+            self.preferences.device = store.device();
+        }
         self.preferences.device.set(key, value);
         if let Some(store) = &self.preferences.store
             && let Err(error) = store.keep_device(&self.preferences.device)
@@ -337,6 +348,7 @@ impl Main {
         let split = device.value("diffLayout") == "split";
         let spaces = !device.on("diffIgnoreWhitespace");
         let expanded = !device.on("diffFilesCollapsed");
+        self.thread_pulls.sort = Sort::of_id(device.value(Sort::KEPT).as_str());
         self.diff_defaults(split, spaces, expanded);
     }
 
