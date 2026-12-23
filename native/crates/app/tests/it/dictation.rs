@@ -2353,3 +2353,29 @@ fn the_line_of_levels_floats_from_the_first_word_to_the_last_one_written() {
     written(&mut runtime, "Heard.");
     assert!(drawn(&runtime, "dictation-level").is_none());
 }
+
+/// The caret is in the comment of a pull request's page, and the conversation of that page's
+/// thread is in the pane beside.
+#[test]
+fn the_keys_of_dictation_speak_into_a_comment_beside_its_conversation() {
+    let mut runtime = crate::scene_in("pull-help-right", (2800.0, 2400.0), || scenes::NOW);
+    let main = runtime.state.main_mut().expect("the main screen");
+    dictation_scenes::able(main, dictation_scenes::microphone());
+    let page = talia_native::comment_help_scenes::page_pane(main).expect("the page");
+    let talk = main
+        .in_pane(page, |main| main.talk_pane())
+        .expect("the pane");
+    assert_ne!(talk, page, "the conversation is beside the page");
+    settle(&mut runtime);
+    click(&mut runtime, "pull-draft");
+    runtime.key(dictation_keys());
+    settle(&mut runtime);
+    heard(&mut runtime, Heard::Transcript("Heard.".to_owned()));
+    let main = runtime.state.main_mut().expect("the main screen");
+    let comment = main.in_pane(page, |main| main.pull_draft().text.to_string());
+    let message = main.in_pane(talk, |main| main.draft_words());
+    assert_eq!(
+        [comment.as_deref(), message.as_deref()],
+        [Some("Heard."), Some("")]
+    );
+}
