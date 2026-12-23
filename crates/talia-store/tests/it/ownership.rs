@@ -72,6 +72,13 @@ async fn protects_the_state_directory_and_names_the_machine() {
 
     let mode = fs::metadata(directory.path()).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o700);
+    // Which machine owns a home is said on Linux only, as upstream says it
+    // (`serverOwnerMachine.ts`): elsewhere a claim is left as it is.
+    if !cfg!(target_os = "linux") {
+        assert!(claims.join("gone@elsewhere.sqlite").exists());
+        store.close().await;
+        return;
+    }
     let names: Vec<String> = fs::read_dir(&claims)
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())

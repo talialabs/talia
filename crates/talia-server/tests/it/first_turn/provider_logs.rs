@@ -95,8 +95,12 @@ async fn what_passed_is_recorded_and_no_secret_is_in_the_logs() {
     let end = watch.ended(&mut path.client, &run).await;
     assert_eq!(end, "completed", "{}", path.trouble());
     // The agent had the secrets, so there was something to take out.
-    let stored = Stored::read(&home).describe();
-    assert!(stored.contains(&secrets[0]), "{stored}");
+    // In the whole of each event: the description cuts them short, and how far
+    // in a message's text stands depends on what else the event says.
+    let stored = Stored::read(&home);
+    let has_it =
+        |(_, payload): &(String, Value)| talia_json::stringify(payload).contains(&secrets[0]);
+    assert!(stored.events.iter().any(has_it), "{}", stored.describe());
 
     server.stop().await;
 

@@ -109,15 +109,15 @@ async fn files_changed_after_preparing_are_captured() {
     let world = World::new(&format!(
         "{BASE}\n\
          git config core.trustctime false\n\
-         touch -d @1700000000 dir/a && git update-index --refresh -q\n\
-         touch -d @1700000000 .git/index"
+         touch -d 2023-11-14T22:13:20Z dir/a && git update-index --refresh -q\n\
+         touch -d 2023-11-14T22:13:20Z .git/index"
     ));
     assert!(world.prepare(&world.repo).await);
     let env = env(&world.temp.path().join("home"));
     sh(
         &env,
         &world.repo,
-        "printf 'two\\n' > dir/a && touch -d @1700000000 dir/a && echo typed > new",
+        "printf 'two\\n' > dir/a && touch -d 2023-11-14T22:13:20Z dir/a && echo typed > new",
     );
     assert!(!world.capture(1).await, "the prepared index was not used");
     let snapshot = format!("git show {0}:dir/a {0}:new", checkpoint_ref("scope", 1));
