@@ -471,6 +471,9 @@ pub trait ProviderSnapshots: Send + Sync {
     ) -> Vec<ProviderSnapshot> {
         self.current()
     }
+    /// Reads `cwd` again for every instance that has read it or is reading it,
+    /// after something wrote into it (`rescanWorkspace`). Does not wait.
+    fn rescan_workspace(&self, _cwd: &str) {}
     /// [`ProviderSnapshots::refresh_folder`] that asks again, after dropping
     /// what the other instances know of the folder (`fresh`).
     async fn rescan_folder(
@@ -825,6 +828,25 @@ pub trait WorktreeRestore: Send + Sync {
     async fn restore_held(&self, thread: &Thread, _lease: Arc<FolderLease>) -> Result<(), Cause> {
         self.restore(thread).await
     }
+    /// What an undo finds instead of the thread's worktree, when it needs one and
+    /// this server would have made it.
+    async fn missing_for_undo(
+        &self,
+        _thread: &Thread,
+        _restores_files: bool,
+    ) -> Option<MissingWorktree> {
+        None
+    }
+    /// Checks the thread's branch out again for an undo that has the folder. A
+    /// folder that is still there is moved aside and given back.
+    async fn make_again_for_undo(
+        &self,
+        _thread: &Thread,
+        _missing: MissingWorktree,
+        _lease: Option<Arc<FolderLease>>,
+    ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
+        Ok(None)
+    }
     /// Whether [`Self::set_up`] has something to do.
     async fn needs_set_up(&self, _thread: &Thread) -> bool {
         false
@@ -841,6 +863,50 @@ pub trait WorktreeRestore: Send + Sync {
     }
 }
 
+/// See [`WorktreeRestore::missing_for_undo`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MissingWorktree {
+    Gone,
+    /// A folder without its checkout, as a failed removal leaves it. It can have
+    /// files of the user's.
+    Leftover,
+    /// The worktree is there, but an undo that was cut off, as by the end of the
+    /// server, left files of the folder before it set aside.
+    SetAside,
+    /// The thread works in the folder of a task: what is gone of its checkouts is
+    /// made again, and what is there stays. That can be all of it.
+    OfTask {
+        is_own_gone: bool,
+    },
+}
+
+impl MissingWorktree {
+    /// Whether the thread's own checkout is made anew, without what an earlier
+    /// attempt of the undo did in it.
+    pub fn is_own_made_again(self) -> bool {
+        match self {
+            Self::Gone | Self::Leftover => true,
+            Self::SetAside => false,
+            Self::OfTask { is_own_gone } => is_own_gone,
+        }
+    }
+}
+
+/// The folder that was in the way of a new checkout. Dropped before
+/// [`Self::merge`] it goes back in the place of that, unless an earlier undo made
+/// the checkout; dropped after it, the rest stays aside, the log says where, and
+/// the next undo that puts files back takes it up. So an undo that fails, is
+/// stopped or dies with the server loses nothing.
+#[async_trait]
+pub trait ReplacedFolder: Send {
+    /// Moves into the new checkout what that does not have, such as ignored
+    /// files. What is left are other contents of files that it has.
+    async fn merge(&mut self);
+    /// Removes what is left, once the undo has put the files back. Not another
+    /// version of a file that git ignores: no checkpoint has it.
+    async fn discard(self: Box<Self>);
+}
+
 /// Keeps those who use a folder apart (`workspaceLease.ts`): what one of them
 /// writes must not be lost to another who puts files back, switches the branch
 /// or removes the folder. Every method waits until the folder is free; to stop
@@ -851,7 +917,8 @@ pub trait FolderLeases: Send + Sync {
     /// For an undo, from before the agent forgets its turns to the last file
     /// (`withWorkspaceLease`): the folder is not removed or used meanwhile. When
     /// it `restores_files`, also no turn starts in a folder above or below it
-    /// (`withCheckpointRestoreReservation`).
+    /// (`withCheckpointRestoreReservation`). In the folder of a task the same goes
+    /// for its other repositories.
     async fn undo(&self, worktree: &str, restores_files: bool) -> FolderLease;
     /// For the start of a turn, until its run is shown as running
     /// (`withTurnStartReservation`, `withTurnStartLeases`). No branch switch, pull
@@ -2725,6 +2792,14 @@ pub trait ServerLaunches: Send + Sync {
         Err(AgentLaunchError::Unavailable)
     }
 
+    /// The new thread of a workflow's agent step (`WorkflowAgentThreads.start`):
+    /// from the system, its title chosen. A launch with the same ids as an
+    /// earlier one answers with that one's thread and starts nothing.
+    async fn launch_for_workflow(&self, launch: WorkflowLaunch) -> Result<ThreadId, String> {
+        let _ = launch;
+        Err("This server launches no threads for workflows.".to_owned())
+    }
+
     /// The registered git worktree of the repository at `root` that `path`
     /// is, as git names it.
     async fn registered_worktree(&self, root: &str, path: &str) -> Option<String> {
@@ -2739,6 +2814,17 @@ pub trait ServerLaunches: Send + Sync {
         let _ = root;
         None
     }
+}
+
+/// See [`ServerLaunches::launch_for_workflow`].
+#[derive(Debug, Clone)]
+pub struct WorkflowLaunch {
+    pub input: talia_contracts::OrchestrationV2ThreadLaunchInput,
+    /// The schema of the result the first message asks for.
+    pub output_schema: Option<serde_json::Value>,
+    /// The run and step the thread works for (`OrchestrationV2WorkflowOrigin`),
+    /// upstream's JSON.
+    pub origin: serde_json::Value,
 }
 
 /// See [`ServerLaunches::launch_for_agent`].

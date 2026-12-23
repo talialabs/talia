@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 async-trait.workspace = true
 serde_json.workspace = true
+talia-agent-scope = { path = "../talia-agent-scope" }
 talia-app = { path = "../talia-app" }
 talia-contracts = { path = "../talia-contracts" }
 talia-kernel = { path = "../talia-kernel" }

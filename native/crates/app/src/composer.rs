@@ -4,6 +4,7 @@
 use rune::{El, FileDialogOptions, Key, KeyEvent, Tx, col, el, icon, row, text};
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::places::clones::ProjectClone;
 use talia_native_client::thread::Queued;
 
 use talia_native_client::requests::Reply;
@@ -59,6 +60,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .fill(look.raised)
         .box_shadow(look.raised_shadow)
         .children(crate::failed::strip(look, main))
+        .children(crate::clone_banner::view(look, main))
         .children(crate::sign_in_view::notice(look, main))
         .children(limits::notice(look, main, app.now))
         .children(queue(look, main))
@@ -256,8 +258,9 @@ fn action(look: &Look, main: &Main) -> El {
             }
         });
     }
-    // A message waits until the server has its files.
-    let can = has_text && connected && main.files_ready();
+    // A message waits until the server has its files, and the project its repository.
+    let held = main.open_clone().and_then(ProjectClone::holds_back);
+    let can = has_text && connected && main.files_ready() && held.is_none();
     // Into the turn that runs, as the web app sends by default.
     let (name, sign) = if main.is_running() {
         ("Steer message", &icons::STEER)
@@ -265,10 +268,10 @@ fn action(look: &Look, main: &Main) -> El {
         ("Send", &icons::SEND)
     };
     let send = round(look, "send", name, sign, can);
-    let send = if main.is_running() {
-        send.help("Ctrl or ⌘ with Return queues it instead")
-    } else {
-        send
+    let send = match held {
+        Some(why) => send.help(why),
+        None if main.is_running() => send.help("Ctrl or ⌘ with Return queues it instead"),
+        None => send,
     };
     if can {
         send.on_press(|app: &mut App, tx: &mut Tx| {

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use rune::{Key, KeyEvent, Pixels, TextEdit, Tx};
 use serde_json::Value;
 use talia_native_client::attached::{Decoded, Source};
+use talia_native_client::places::clones::ProjectClone;
 use talia_native_client::places::files::{self, File, Kind as FileKind, LARGEST_FILE, Upload};
 use talia_native_client::places::projects::{self, Folder};
 use talia_native_client::places::{
@@ -34,6 +35,8 @@ pub struct State {
     /// The sidebar's menu of projects is open.
     pub menu: bool,
     pub editing: Option<super::project::Editing>,
+    /// The clones the server knows of.
+    pub(crate) clones: Vec<ProjectClone>,
     /// A project that was added and whose new thread opens once the list has it.
     added: Option<String>,
 }
