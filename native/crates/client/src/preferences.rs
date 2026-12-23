@@ -66,6 +66,12 @@ pub const BUILT: &[&str] = &[
     "hide-whitespace-changes",
     "default-diff-file-state",
     "diff-color-scheme",
+    // Worktrees and Maintenance
+    "storage-worktrees-location",
+    "worktree-branch-naming",
+    "storage-worktrees",
+    "storage-worktree-keep-when",
+    "storage-delete-now",
 ];
 
 /// A setting as the search knows it.

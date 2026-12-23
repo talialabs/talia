@@ -319,6 +319,9 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("usage.period.quarter", Reach::List, |main, _| {
         commands::usage_days(main, 90)
     }),
+    ("thread.undo", Reach::List, |main, _| {
+        main.undo_last_thread_action()
+    }),
     ("usage.period.week", Reach::List, |main, _| {
         commands::usage_days(main, 7)
     }),
@@ -363,8 +366,6 @@ pub const WAITING: &[&str] = &[
     // No themes beyond light and dark.
     "theme.select",
     "themeEditor.toggle",
-    // Nothing keeps what a thread action undid.
-    "thread.undo",
     // The next piece of row 57.
     "workspace.focusNext",
     "workspace.focusPrevious",

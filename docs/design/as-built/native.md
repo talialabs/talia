@@ -1050,6 +1050,28 @@ bring it:
 - Threads: prompt suggestions (43), snooze presets (the snooze menu does not read them), "Clone
   into host folders" (the server has no such thing).
 
+## Settings: Worktrees and Maintenance (`upkeep`)
+
+- Both pages (`upkeep_view.rs`, `app/upkeep.rs`, `client/upkeep.rs`): the cleanup rules, place of
+  worktrees, branch names, ages of browser artifacts and rotated logs, "Delete now", the last run.
+- A setting is shown as **last sent** (`upkeep_settings`), so a second press undoes the first and
+  "Off" goes out while the age before it is on its way. A refusal takes it back; a broken connection
+  says it may not be saved.
+- The server cleans up **at once when a rule changes**, so turning a rule on can delete without a
+  further question (as in the web app); a line above the rules says so. "Delete now" asks first (the
+  web app does not), and asks again when the rules changed meanwhile. It waits while a change of
+  the rules is not answered: the server may still go by the old ones.
+- A field of days is saved when the focus leaves its **row** (`leave_age_row`), not its input: a
+  half-typed "1" must not be saved on the way to the list. The list is outside the row for focus, so
+  an open list of that row counts as inside. Other fields save when the input is left; the handler
+  has to be on the input itself (`on_blur` before `build`), the box around it never has the focus.
+  Unlike the web app, leaving the window does not save a field of days.
+- Missing: "Start from remote" and submodules (Worktrees), "Updates" and "Background activity"
+  (Maintenance), Diagnostics, the choice of machines or a project (belongs above the first section;
+  `client/upkeep.rs` reads only the machine's rules), the database notice, locks by a managed policy.
+- Tried against a real server: the "unchanged" rule on a branch that was merged, and a worktree with
+  an untracked file. "Pull request is merged" needs a forge and is not tried from this app.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).

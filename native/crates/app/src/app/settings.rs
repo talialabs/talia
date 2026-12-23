@@ -41,10 +41,8 @@ pub enum Page {
 /// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
 const NOT_BUILT: &[Page] = &[
     Page::Projects,
-    Page::Worktrees,
     Page::Access,
     Page::Secrets,
-    Page::Maintenance,
     Page::Diagnostics,
 ];
 
@@ -223,6 +221,7 @@ impl Main {
         }
         self.sync_providers();
         self.sync_tools();
+        self.sync_upkeep();
         self.sync_archive();
         self.sync_trackers();
     }
@@ -239,6 +238,7 @@ impl Main {
         self.sync_scheduled();
         self.sync_providers();
         self.sync_tools();
+        self.sync_upkeep();
         self.sync_archive();
         self.sync_trackers();
     }
@@ -372,6 +372,7 @@ impl Main {
             self.sync_providers();
             self.sync_browser();
             self.sync_updates();
+            self.fill_upkeep();
             self.usage_settings_arrived();
             self.sync_tools();
             if event["type"] == "snapshot" {
