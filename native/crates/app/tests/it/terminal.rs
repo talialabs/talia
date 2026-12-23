@@ -12,6 +12,7 @@ use talia_native_client::Store;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::tabs::{Content, Tab};
 use talia_native_client::terminal::Color;
+use talia_native_client::terminal::kept::Split;
 use talia_native_client::thread::Kind;
 use talia_native_client::{Action, Call, Event, NOT_REACHED, News, Refusal};
 use talia_native_testing::{Home, PATIENCE, Server as Talia};
@@ -727,6 +728,23 @@ impl Real {
         }
     }
 
+    /// Gives the keyboard to another part of the tab, which [`Real::run`] then types into.
+    fn use_part(&mut self, part: &str) {
+        part.clone_into(&mut self.id);
+        self.runtime.click(&format!("screen:{part}"));
+        self.until_shown("$");
+    }
+
+    /// The app is closed and started again on the same device.
+    fn restart(&mut self) {
+        let store = Store::in_home(&self.home.path().join("home"));
+        let host = host_with(store, now);
+        self.runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+        until(&mut self.runtime, "the terminal's tab again", |runtime| {
+            shown_surface(runtime).is_some()
+        });
+    }
+
     fn run(&mut self, command: &str, wanted: &str) {
         enter(&mut self.runtime, command);
         self.until_shown(wanted);
@@ -1260,4 +1278,59 @@ fn a_web_link_opens_as_the_apps_other_links_do() {
     settle(&mut runtime);
     press_at(&mut runtime, link);
     assert_eq!(runtime.take_url_requests(), ["https://example.com/notes"]);
+}
+
+#[test]
+fn two_parts_are_two_shells_of_the_server_and_come_back_after_a_restart() {
+    let mut real = Real::new();
+    let first = real.id.clone();
+    real.runtime.update(|app, _| {
+        app.main_mut().expect("main").split_terminal(false);
+    });
+    until(&mut real.runtime, "the second part", |runtime| {
+        parts(runtime).0.len() == 2
+    });
+    let second = parts(&real.runtime).0[1].clone();
+
+    // Each shell gets what is typed into its own part, and nothing else.
+    real.use_part(&second);
+    real.run("echo who-${WHO:-right}", "who-right");
+    real.use_part(&first);
+    real.run("export WHO=left; echo who-$WHO", "who-left");
+    assert!(!real.shown().contains("who-right"), "{}", real.shown());
+    real.use_part(&second);
+    real.run("echo still-${WHO:-unset}", "still-unset");
+    assert!(!real.shown().contains("who-left"), "{}", real.shown());
+    real.use_part(&first);
+
+    // A part that the server has no shell for is left out of what comes back.
+    let file = real.home.path().join("home");
+    let file = Store::in_home(&file);
+    let (server, mut split) = kept(&file);
+    split.parts.push("term-9".to_owned());
+    split.vertical = true;
+    file.keep_terminal_splits(&server, &[split]).expect("kept");
+
+    real.restart();
+    until(&mut real.runtime, "the parts the server has", |runtime| {
+        parts(runtime).0 == [first.clone(), second.clone()]
+    });
+    let main = real.runtime.state.main().expect("main");
+    assert!(main.terminal_stacked(&first));
+    assert_eq!(main.terminal_active(&first), first);
+    // The same shells, not new ones.
+    real.use_part(&first);
+    real.run("echo again-$WHO", "again-left");
+    real.use_part(&second);
+    real.run("echo again-${WHO:-right}", "again-right");
+    real.end();
+}
+
+/// The one split tab that the device keeps, and at which server.
+fn kept(store: &Store) -> (String, Split) {
+    let session = store.load().expect("the sessions");
+    let server = session.expect("a session").environment_id;
+    let mut splits = store.terminal_splits(&server);
+    assert_eq!(splits.len(), 1);
+    (server, splits.remove(0))
 }

@@ -4,7 +4,7 @@
 //! shown meanwhile.
 
 use crate::app::notices::Notice;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 use rune::{Key, KeyEvent};
@@ -74,6 +74,8 @@ pub struct State {
     pub closing: Option<Closing>,
     /// The tabs that were split, by the thread and the tab's id.
     groups: HashMap<Id, split::Group>,
+    /// Parts of split tabs of the last time, until the server's list has come.
+    unconfirmed: HashSet<Id>,
     /// How wide a letter is, once the view has measured it.
     cell: Option<f32>,
     /// The room a drawn terminal has for its letters, and how high a line is.
@@ -237,6 +239,9 @@ impl Main {
     pub fn hear_terminals(&mut self, event: &serde_json::Value) {
         wire::list(&mut self.terminal.listed, event);
         self.terminal.known = true;
+        if event["type"] == "snapshot" {
+            self.confirm_splits();
+        }
     }
 
     /// Follows the server's list of terminals, once.
@@ -430,6 +435,10 @@ impl Main {
             return;
         };
         self.follow_terminals();
+        // The view measures again when the list has come.
+        if self.terminal.unconfirmed.contains(&id) {
+            return;
+        }
         self.terminal.terms.insert(id.clone(), Term::new(size));
         // Opened first: only that brings back a terminal of an id that was closed before.
         let payload = wire::open(&id.0, &id.1, &place, size);
