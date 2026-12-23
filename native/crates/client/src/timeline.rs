@@ -992,6 +992,7 @@ mod tests {
             work: Arc::default(),
             origins: Arc::default(),
             stop: None,
+            continuation: None,
             tasks: None,
             task_line: None,
             resume: Default::default(),

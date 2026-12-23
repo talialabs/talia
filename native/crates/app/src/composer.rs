@@ -5,7 +5,7 @@ use rune::{
     El, FileDialogOptions, Icon, Key, KeyEvent, PointerPress, TextDecoration, Tx, col, el, icon,
     row, text,
 };
-use rune_kit::TextArea;
+use rune_kit::{Spinner, TextArea};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::places::clones::ProjectClone;
 use talia_native_client::preferences::Return;
@@ -15,6 +15,7 @@ use talia_native_client::ways::{self, Files};
 use talia_native_client::requests::Reply;
 use talia_native_client::turns::resume;
 
+use crate::app::continuation::Resume;
 use crate::app::pasted::Place;
 use crate::app::threads::Stage;
 use crate::app::{App, Main};
@@ -436,6 +437,9 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
             }
         });
     }
+    if let Some(offer) = main.resume_offer() {
+        return resume(look, &offer);
+    }
     // A message waits until the project has its repository, and none goes into a thread that is
     // being rewound. While files are on their way it can be pressed all the same, and goes when
     // they are up.
@@ -492,10 +496,41 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     }
 }
 
+/// "Resume thread", in the place of the button that sends.
+fn resume(look: &Look, offer: &Resume) -> El {
+    let on = offer.status.is_none();
+    let name = if offer.busy {
+        "Submitting message"
+    } else {
+        "Resume thread"
+    };
+    let button = if offer.busy {
+        let spinner = Spinner::new().size(14.0).color(look.muted);
+        el().key("resume")
+            .role("button")
+            .label(name)
+            .aria_disabled(true)
+            .size(32.0, 32.0)
+            .radius(10.0)
+            .center()
+            .fill(look.code)
+            .child(spinner.build(&look.kit))
+    } else {
+        round(look, "resume", name, &icons::RESUME, on)
+    };
+    let button = button.help(offer.status.unwrap_or(name));
+    if on {
+        button.on_press(|app: &mut App, tx: &mut Tx| sends(app, tx, Main::resume_thread))
+    } else {
+        button
+    }
+}
+
 /// The history whose prompt cache has run out: whether Send compacts it first.
 fn compaction(look: &Look, main: &Main) -> Option<El> {
     let offer = main.compaction_offer()?;
-    if main.editing_queued().is_some() {
+    // Nor beside "Resume thread", which compacts nothing.
+    if main.editing_queued().is_some() || main.resume_offer().is_some() {
         return None;
     }
     let tokens = resume::tokens(offer.tokens);

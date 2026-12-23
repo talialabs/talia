@@ -455,6 +455,9 @@ pub struct Sent {
 #[serde(rename_all = "camelCase")]
 pub struct ProviderTurn {
     pub id: String,
+    /// The provider did not take the message of this turn.
+    #[serde(default)]
+    pub prompt_dropped: bool,
     #[serde(default)]
     pub provider_thread_id: Option<String>,
     #[serde(default)]
@@ -657,6 +660,9 @@ pub struct Run {
     pub workspace_preparation: serde_json::Value,
     pub model_selection: Option<ModelSelection>,
     pub context_handoff_id: Option<String>,
+    pub provider_instance_id: Option<String>,
+    /// Of a run that goes on where another was stopped.
+    pub manual_continuation_of_run_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -668,6 +674,9 @@ pub struct Attempt {
     pub root_node_id: String,
     pub status: String,
     pub completed_at: Option<String>,
+    pub attempt_ordinal: i64,
+    /// `initial`, `steering_restart`, …
+    pub reason: String,
 }
 
 /// Any item of a turn. Upstream has a type for each kind; they share the fields up to

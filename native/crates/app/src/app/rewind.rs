@@ -156,7 +156,7 @@ impl Main {
 
     /// Whether a message is going into the open thread that it does not show yet. The server takes a
     /// rewind all the same, and the message would land in what is left.
-    fn message_on_its_way(&self) -> bool {
+    pub(super) fn message_on_its_way(&self) -> bool {
         let Some(id) = self.thread_id() else {
             return false;
         };

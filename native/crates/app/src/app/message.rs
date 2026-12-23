@@ -137,6 +137,11 @@ impl Main {
             self.save_queued_edit();
             return;
         }
+        // With nothing written, Return does what "Resume thread" does.
+        if self.resume_offer().is_some() {
+            self.resume_thread(tx);
+            return;
+        }
         self.send_then(tx, queue, None);
     }
 
