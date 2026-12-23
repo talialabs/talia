@@ -115,7 +115,7 @@ fn button(
 }
 
 /// The dot that says where the buttons are; they come with the pointer.
-fn pill(look: &Look, width: f32) -> El {
+fn pill(look: &Look, width: f32, recording: bool) -> El {
     let buttons = row()
         .gap(2.0)
         .padding(2.0)
@@ -124,6 +124,15 @@ fn pill(look: &Look, width: f32) -> El {
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
         .group_opacity(0.0, 1.0)
+        .children(recording.then(|| {
+            button(
+                look,
+                "float-stop-recording",
+                &icons::STOP,
+                "Stop recording",
+                Main::stop_float_recording,
+            )
+        }))
         .child(button(
             look,
             "float-dock",
@@ -209,7 +218,11 @@ pub fn view(look: &Look, main: &Main, can_save: bool) -> Option<El> {
             .hover_group()
             .child(page)
             .children(Edge::ALL.map(|edge| handle(edge, width, height)))
-            .child(pill(look, width)),
+            .child(pill(
+                look,
+                width,
+                tab.is_some_and(|tab| main.page_recording_time(&tab.id).is_some()),
+            )),
     )
 }
 

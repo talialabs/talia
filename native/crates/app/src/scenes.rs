@@ -36,6 +36,7 @@ use crate::background_scenes;
 use crate::browser_draw_scenes;
 use crate::browser_extras_scenes;
 use crate::browser_float_scenes;
+use crate::browser_record_scenes;
 use crate::browser_scenes;
 use crate::code_blocks_scenes;
 use crate::devices_scenes;
@@ -117,6 +118,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::viewer_scenes::ALL,
     crate::details_card_scenes::ALL,
     crate::preferences_scenes::ALL,
+    crate::browser_settings_scenes::ALL,
     crate::providers_scenes::ALL,
     crate::codex_setup_scenes::ALL,
     crate::model_picker_scenes::ALL,
@@ -349,6 +351,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("site-icons", |app| favicons_scenes::sites(app, false)),
     ("links", |app| links_scenes::answered(app, false)),
     ("links-dark", |app| links_scenes::answered(app, true)),
+    ("links-icons", |app| links_scenes::icons(app, false)),
+    ("links-icons-dark", |app| links_scenes::icons(app, true)),
     ("links-pull", |app| links_scenes::pull(app, false)),
     ("links-comment", |app| links_scenes::comment(app, false)),
     ("links-commit", |app| links_scenes::commit(app, true)),
@@ -440,6 +444,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("source-control", |app| trackers_scenes::page(app, false)),
     ("source-control-dark", |app| {
         trackers_scenes::page(app, true)
+    }),
+    ("source-control-accounts", |app| {
+        trackers_scenes::rules(app, false)
+    }),
+    ("source-control-teams", |app| {
+        trackers_scenes::bindings(app, false)
     }),
     ("source-control-token", |app| {
         trackers_scenes::host(app, false)
@@ -612,6 +622,12 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("browser-float-dark", |app| {
         browser_float_scenes::floating(app, true)
+    }),
+    ("browser-record", |app| {
+        browser_record_scenes::running(app, false)
+    }),
+    ("browser-record-dark", |app| {
+        browser_record_scenes::running(app, true)
     }),
     ("browser-files", |app| {
         browser_extras_scenes::files(app, false)
@@ -789,6 +805,15 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("release-about-newer-dark", |app| {
         release_scenes::about(app, true, true)
+    }),
+    ("release-fetched", |app| {
+        release_scenes::fetched(app, false, false)
+    }),
+    ("release-question", |app| {
+        release_scenes::fetched(app, false, true)
+    }),
+    ("release-question-dark", |app| {
+        release_scenes::fetched(app, true, true)
     }),
     ("clone", |app| cloning(app, false, "running")),
     ("clone-dark", |app| cloning(app, true, "running")),
@@ -1189,6 +1214,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         origins: Arc::default(),
         stop: None,
         tasks: None,
+        resume: Default::default(),
     }
 }
 

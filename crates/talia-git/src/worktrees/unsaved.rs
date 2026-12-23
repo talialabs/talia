@@ -185,6 +185,17 @@ impl GitDriver {
         worktree: &Path,
         nested: &[String],
     ) -> Result<Option<UnsavedWork>> {
+        self.unsaved_work_of(worktree, nested, true).await
+    }
+
+    /// [`Self::unsaved_work_beside`]; without `commits` no commit counts, for a
+    /// submodule whose commits the caller asks about itself.
+    pub(super) async fn unsaved_work_of(
+        &self,
+        worktree: &Path,
+        nested: &[String],
+        commits: bool,
+    ) -> Result<Option<UnsavedWork>> {
         let is_nested = |path: &str| nested.iter().any(|it| it == path.trim_end_matches('/'));
         // Bound, so that neither `core.worktree` nor a repository around the
         // folder answers for it.
@@ -264,15 +275,17 @@ impl GitDriver {
             "--tags",
         ];
         // Whatever else it says, it is not "none".
-        let unreachable = js_trim(&git(&args).await?).parse().unwrap_or(u64::MAX);
+        let unreachable = match commits {
+            true => js_trim(&git(&args).await?).parse().unwrap_or(u64::MAX),
+            false => 0,
+        };
         if files > 0 {
             return Ok(Some(UnsavedWork::Changes { files, unreachable }));
         }
         if unreachable > 0 {
             return Ok(Some(UnsavedWork::Commits(unreachable)));
         }
-        let left_behind = self.commits_left_behind(worktree, &env).await?;
-        if left_behind > 0 {
+        if commits && let left_behind @ 1.. = self.commits_left_behind(worktree, &env).await? {
             return Ok(Some(UnsavedWork::LeftBehind(left_behind)));
         }
 

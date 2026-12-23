@@ -96,10 +96,14 @@ pub(super) async fn open(
         history: super::history::History::default(),
         told: HashMap::new(),
         foreground: None,
+        work: super::work::Work::default(),
         skipped_servers: HashMap::new(),
         requests: IndexMap::new(),
         grants: Grants::default(),
+        waited: Default::default(),
         elicitations: 0,
+        offered_terminals: false,
+        owners: HashMap::new(),
     };
     let shared = Arc::new(Shared {
         opened: session,
@@ -110,6 +114,7 @@ pub(super) async fn open(
         draining: tokio::sync::Mutex::new(()),
         changed: Arc::new(Notify::new()),
         rewrite: Mutex::new(None),
+        terminals: std::sync::OnceLock::new(),
         ended: CancellationToken::new(),
         native: NativeLog::current(),
         input,
@@ -134,6 +139,7 @@ pub(super) async fn open(
         if let Some(runtime) = shared.runtime() {
             runtime.kill();
         }
+        shared.end_terminals(true).await;
         return Err(AdapterError::OpenSession {
             driver: shared.adapter.driver.clone(),
             session: shared.input.provider_session_id.clone(),
@@ -172,7 +178,10 @@ fn negotiate(can: &mut ProviderCapabilities, runtime: &Runtime, flavor: &dyn Fla
         || runtime.models().is_some();
     can.threads.can_read_thread_snapshot = loads;
     can.threads.can_fork_thread = runtime.session_can("fork");
-    can.threads.can_fork_from_turn = false;
+    can.threads.can_fork_from_turn = can.threads.can_fork_thread
+        && flavor
+            .turn_fork()
+            .is_some_and(|fork| fork.supported(&initialized));
     can.turns.supports_active_steering |= flavor.steers_with_prompt(&initialized);
     can.tools.supports_mcp_tools = true;
     can.checkpointing.provider_can_read_conversation_snapshot = loads;
@@ -225,17 +234,22 @@ impl Shared {
     /// Whether the agent may work under `policy`, by what is known of it now.
     /// One that may not does not go on running either.
     pub(super) async fn permitted(&self, policy: &RuntimePolicy) -> Result<(), AcpError> {
-        let live = self.runtime();
-        let greeting = live.as_ref().map(|live| live.initialized());
-        let flavor = &self.adapter.flavor;
-        let Some(why) = flavor.policy_refusal(policy, &greeting.unwrap_or_default()) else {
+        let (live, offered) = {
+            let state = self.lock();
+            (state.runtime.clone(), state.offered_terminals)
+        };
+        let Some(live) = live else {
             return Ok(());
         };
-        if let Some(live) = live {
-            self.lock().restart = true;
-            live.kill();
-            live.gone().await;
-        }
+        let flavor = &self.adapter.flavor;
+        let asks = offered && !live.is_v2();
+        let Some(why) = flavor.policy_refusal(policy, &live.initialized(), asks) else {
+            return Ok(());
+        };
+        self.lock().restart = true;
+        live.kill();
+        live.gone().await;
+        self.end_terminals(false).await;
         Err(AcpError::Refused(why))
     }
 
@@ -243,9 +257,14 @@ impl Shared {
     pub(super) async fn launch(self: &Arc<Self>) -> Result<(), AcpError> {
         let flavor = &self.adapter.flavor;
         let host = &self.adapter.host;
-        self.permitted(&self.input.runtime_policy).await?;
         let mut start = flavor.start(&self.input, &self.cwd).await?;
         let _keep = start.keep;
+        let terminals = flavor.client_terminals(&start.command).await;
+        let offered = terminals.is_some();
+        if let Some(options) = terminals {
+            self.offer_terminals(options);
+            start.client_capabilities["terminal"] = json!(true);
+        }
         let session = host.mcp.read(&self.input.thread_id);
         let program = servers::program();
         if let (Some(session), Some(program)) = (&session, &program) {
@@ -294,7 +313,9 @@ impl Shared {
         let launched = clock.now_millis();
         let runtime = Runtime::start(&spawner, launch, clock, ear).await?;
         let greeting = runtime.initialized();
-        if let Some(why) = flavor.policy_refusal(&self.input.runtime_policy, &greeting) {
+        let asks = offered && !runtime.is_v2();
+        let policy = &self.input.runtime_policy;
+        if let Some(why) = flavor.policy_refusal(policy, &greeting, asks) {
             runtime.kill();
             runtime.gone().await;
             return Err(AcpError::Refused(why));
@@ -303,6 +324,7 @@ impl Shared {
             runtime.require_advertised_http_mcp();
         }
         runtime.bridge_mcp(bridges, flavor.mcp_over_http());
+        let follows = flavor.follows_work_state() && runtime.initialized()["protocolVersion"] == 2;
         if let Some(startup) = startup {
             runtime.hold_first_prompt(startup);
         }
@@ -312,6 +334,7 @@ impl Shared {
             // the process or has said so here.
             if !self.ended.is_cancelled() {
                 state.runtime = Some(runtime);
+                state.offered_terminals = asks;
                 state.restart = false;
                 state.launched = launched;
                 state.active = None;
@@ -319,6 +342,7 @@ impl Shared {
                 state.configured = None;
                 state.told.clear();
                 state.foreground = None;
+                state.work = super::work::Work::new(follows);
                 return Ok(());
             }
         }
@@ -345,6 +369,7 @@ impl Shared {
             old.kill();
             old.gone().await;
         }
+        self.end_terminals(false).await;
         self.launch().await?;
         self.activate(None).await?;
         let mut state = self.lock();
@@ -409,6 +434,9 @@ impl Shared {
             state.loading = None;
             // Only now: an opening that is given up leaves no session behind.
             state.active = opened.as_ref().ok().cloned();
+            if let Ok(native) = &opened {
+                state.belongs(native, &self.input.thread_id);
+            }
             if native.is_some() && runtime.reopen_method() == Some("session/resume") {
                 state.unprompted = opened.as_ref().ok().cloned();
             }
