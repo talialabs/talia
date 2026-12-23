@@ -555,6 +555,7 @@ fn the_header_menu_offers_a_guide_and_waits_for_the_first_on_its_tab() {
     press(&mut runtime, "pull-write-guide");
     assert_eq!(asked(&runtime, WRITE).len(), 1);
     assert_eq!(main_of(&runtime).pull_tab(), Tab::Guide);
+    reach(&mut runtime, "pull-tab-summary");
     press(&mut runtime, "pull-more-actions");
     assert!(says(&runtime, "Writing guide..."));
 }
