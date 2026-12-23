@@ -34,8 +34,8 @@ pub mod code_path;
 pub mod codex_setup;
 pub mod command_link;
 pub mod commands;
-pub mod composer_tokens;
 pub mod commits;
+pub mod composer_tokens;
 pub mod connection;
 #[cfg(test)]
 mod contract_tests;

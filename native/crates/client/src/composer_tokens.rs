@@ -179,7 +179,8 @@ static NO_FILE: LazyLock<Regex> = LazyLock::new(|| {
 
 /// `stripTrailingMentionPunctuation`.
 fn stripped(path: &str) -> &str {
-    let marks = |letter: char| ".,!?;:…’”»›".contains(letter) || PUNCT.is_match(&letter.to_string());
+    let marks =
+        |letter: char| ".,!?;:…’”»›".contains(letter) || PUNCT.is_match(&letter.to_string());
     let count = |of: char| path.chars().filter(|letter| *letter == of).count();
     let mut extra = count(')').saturating_sub(count('('));
     let mut wide = count('）').saturating_sub(count('（'));
@@ -235,8 +236,7 @@ fn mentions(text: &str, found: &mut Vec<Token>) {
     }
 }
 
-static PUNCT: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(PUNCTUATION).expect("a fixed pattern"));
+static PUNCT: LazyLock<Regex> = LazyLock::new(|| Regex::new(PUNCTUATION).expect("a fixed pattern"));
 static CURRENCY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\p{Sc}").expect("a fixed pattern"));
 /// Amounts and ranges of them (`$20k`, `$50-100k`) are money.
@@ -296,7 +296,8 @@ fn formulas(text: &str) -> Vec<Range<usize>> {
     while let Some(one) = FORMULA.find_at(text, from) {
         let before = text[..one.end() - 1].chars().next_back();
         let after = text[one.end()..].chars().next();
-        if after.is_some_and(char::is_alphanumeric) || before.is_some_and(|c| "*~(（".contains(c)) {
+        if after.is_some_and(char::is_alphanumeric) || before.is_some_and(|c| "*~(（".contains(c))
+        {
             from = one.start() + 1;
         } else {
             found.push(one.range());
@@ -330,7 +331,8 @@ pub fn tokens(text: &str) -> Vec<Token> {
         .collect();
     found.retain(|one| {
         !formulas.iter().any(|formula| {
-            let over = |range: &Range<usize>| range.start < formula.end && range.end > formula.start;
+            let over =
+                |range: &Range<usize>| range.start < formula.end && range.end > formula.start;
             // A `$` inside a link to a file is part of its path.
             over(&one.range) && !links.iter().any(|link| link.contains(&formula.start))
         })
