@@ -169,7 +169,8 @@ impl Main {
                 };
                 if refusal.tag == NOT_REACHED {
                     main.browser_settings.reported = None;
-                } else {
+                } else if refusal.tag != "EnvironmentAuthorizationError" {
+                    // A session that may not operate is told nothing on every connection.
                     let title = "The server did not take the browser settings";
                     main.notify(Notice::error(title).text(refusal.text));
                 }

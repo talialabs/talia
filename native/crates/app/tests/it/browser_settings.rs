@@ -377,7 +377,13 @@ fn far_clears(runtime: &mut Runtime<App>, answer: Result<Value, Refusal>) {
 fn a_profile_leaves_only_when_every_server_has_deleted_its_data() {
     let (_home, mut runtime) = two_servers();
     press(&mut runtime, "browser-profile-new");
-    confirm(&mut runtime, "browser-profile-remove:profile-1");
+    press(&mut runtime, "browser-profile-remove:profile-1");
+    assert_eq!(
+        text_of(&runtime, "browser-profile-also").as_deref(),
+        Some("Also on: Far.")
+    );
+    read_the_question(&mut runtime);
+    press(&mut runtime, "browser-profile-confirm");
     answer(&mut runtime, "preview.clearProfile", Ok(Value::Null));
     assert!(runtime.find("browser-profile:profile-1").is_some());
     let refused = Refusal {
@@ -405,6 +411,7 @@ fn a_server_that_is_not_reached_is_named_in_the_question() {
         far.set_config(&json!({}));
     });
     press(&mut runtime, "browser-profile-clear:default");
+    assert_eq!(text_of(&runtime, "browser-profile-also"), None);
     assert_eq!(
         text_of(&runtime, "browser-profile-unreached").as_deref(),
         Some("Not reached, so its data stays there: Far.")

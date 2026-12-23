@@ -7,6 +7,7 @@ use talia_native_client::browser_settings::profiles::{self, COUNT_MAX, INCOGNITO
 use talia_native_client::browser_settings::{self, CUSTOM_URL, ENGINE};
 
 use crate::app::browser_settings::Field;
+use crate::app::browser_settings_profiles::Named;
 use crate::app::settings::Choice;
 use crate::app::{App, Main, Screen};
 use crate::icons;
@@ -416,8 +417,16 @@ fn question(look: &Look, main: &Main, layer: &mut Vec<El>) {
             .color(look.muted)
             .wrap()
     };
+    let names = |of: &[Named]| {
+        let names = of.iter().map(|one| one.name.as_str());
+        names.collect::<Vec<_>>().join(", ")
+    };
+    let also = (!asking.also.is_empty()).then(|| {
+        let words = format!("Also on: {}.", names(&asking.also));
+        line("browser-profile-also", words)
+    });
     let unreached = (!asking.unreached.is_empty()).then(|| {
-        let names = asking.unreached.join(", ");
+        let names = names(&asking.unreached);
         line(
             "browser-profile-unreached",
             format!("Not reached, so its data stays there: {names}."),
@@ -467,6 +476,7 @@ fn question(look: &Look, main: &Main, layer: &mut Vec<El>) {
         })
         .child(text(title).font(TITLE).color(look.text).wrap())
         .child(text(said).font(SMALL.lh(18.0)).color(look.muted).wrap())
+        .children(also)
         .children(unreached)
         .children(lost)
         .children(error)

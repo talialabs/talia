@@ -18,6 +18,20 @@ use crate::app::notices::Notice;
 /// A second press sooner than this is the first one's double click.
 const DOUBLE_CLICK: f64 = 0.4;
 
+/// A server by its environment, which tells two of one name apart, and its name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Named {
+    pub id: String,
+    pub name: String,
+}
+
+/// The servers besides the one that is shown: those that are asked, and those that cannot be.
+#[derive(Default)]
+struct Others {
+    also: Vec<Named>,
+    unreached: Vec<Named>,
+}
+
 /// What one server said of deleting a profile's data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Outcome {
@@ -82,8 +96,10 @@ pub struct Asking {
     pub remove: bool,
     /// Why the last try did not do it.
     pub error: Option<String>,
-    /// The servers that are not reached now, by name: their data stays.
-    pub unreached: Vec<String>,
+    /// The servers that are not reached now: their data stays.
+    pub unreached: Vec<Named>,
+    /// The other servers whose data goes too.
+    pub also: Vec<Named>,
     /// When the question came up.
     shown: Option<f64>,
 }
@@ -189,7 +205,7 @@ impl Main {
     }
 
     /// Asks before a profile's data goes, and with `remove` the profile.
-    pub(super) fn ask_about_profile(&mut self, id: &str, remove: bool, unreached: Vec<String>) {
+    fn ask_about_profile(&mut self, id: &str, remove: bool, others: Others) {
         self.commit_profile_names();
         let all = profiles::all(self.device());
         let Some(profile) = all.into_iter().find(|one| one.id == id) else {
@@ -203,7 +219,8 @@ impl Main {
             name: profile.name,
             remove,
             error: None,
-            unreached,
+            unreached: others.unreached,
+            also: others.also,
             shown: None,
         });
     }
@@ -245,48 +262,61 @@ fn takes_clearing(main: &Main) -> Option<bool> {
 }
 
 impl App {
-    /// The names of the servers whose data of a profile cannot be deleted now.
-    fn unreached_servers(&mut self) -> Vec<String> {
+    fn other_servers(&mut self) -> Others {
         self.read_machines();
         let current = self.machines.current.clone().unwrap_or_default();
-        let shown = self.main().map(|main| (current.as_str(), main));
-        let screens: Vec<(&str, &Main)> = (shown.into_iter())
-            .chain(self.machines.every_parked_by_id())
-            .collect();
-        let mut unreached: Vec<String> = (screens.iter())
-            .filter(|(_, main)| takes_clearing(main) == Some(false))
-            .map(|(id, main)| self.machine_name(id, main))
-            .collect();
-        let has_screen = |id: &str| screens.iter().any(|(on, _)| *on == id);
+        let mut others = Others::default();
+        for (id, main) in self.machines.every_parked_by_id() {
+            let named = Named {
+                id: id.to_owned(),
+                name: self.machine_name(id, main),
+            };
+            match takes_clearing(main) {
+                Some(true) => others.also.push(named),
+                Some(false) => others.unreached.push(named),
+                None => {}
+            }
+        }
+        // Those that have no screen were never reached.
+        let has_screen = |id: &str| id == current || self.machines.parked(id).is_some();
         let never = self.machines.known.iter();
         let never = never.filter(|one| !has_screen(&one.environment_id));
-        unreached.extend(never.map(|one| one.label.clone()));
-        unreached
+        others.unreached.extend(never.map(|one| Named {
+            id: one.environment_id.clone(),
+            name: one.label.clone(),
+        }));
+        others
     }
 
     pub fn ask_about_profile(&mut self, id: &str, remove: bool) {
-        let unreached = self.unreached_servers();
+        let others = self.other_servers();
         if let Some(main) = self.main_mut() {
-            main.ask_about_profile(id, remove, unreached);
+            main.ask_about_profile(id, remove, others);
         }
     }
 
     /// The question was answered with yes: every server that is reached deletes the data.
     pub fn clear_profile_confirmed(&mut self, clock: f64) {
-        let unreached = self.unreached_servers();
+        let others = self.other_servers();
         let Some(main) = self.main_mut() else {
             return;
         };
         let Some(asking) = main.browser_settings.profiles.asking.as_mut() else {
             return;
         };
-        // A server that was lost since the question came up is named first.
-        if unreached.iter().any(|one| !asking.unreached.contains(one)) {
-            asking.unreached = unreached;
+        // A server that was lost or found since the question came up is named first.
+        let new = |now: &[Named], said: &[Named]| {
+            now.iter()
+                .any(|one| !said.iter().any(|was| was.id == one.id))
+        };
+        if new(&others.unreached, &asking.unreached) || new(&others.also, &asking.also) {
+            asking.unreached = others.unreached;
+            asking.also = others.also;
             asking.shown = Some(clock);
             return;
         }
         let asking = asking.clone();
+        let unreached: Vec<String> = others.unreached.into_iter().map(|one| one.name).collect();
         if !main.clears_profiles() || main.removing_profile(&asking.id) {
             return;
         }
@@ -346,6 +376,10 @@ impl App {
 
     /// Acts on the deletions that every server has answered. True when there was one.
     pub(super) fn settle_profile_deletions(&mut self) -> bool {
+        // On the pairing screen there is nowhere to say it: it waits.
+        if self.main().is_none() {
+            return false;
+        }
         let answered = |one: &Deletion| one.said.borrow().len() >= one.asked;
         let (done, waiting) = std::mem::take(&mut self.profile_deletions)
             .into_iter()
@@ -480,5 +514,69 @@ mod tests {
             said[0].1,
             "No answer came from Far about Default; it may have been done"
         );
+    }
+
+    fn settings(app: &mut App) {
+        let (_, fill) = { crate::scenes::ALL.iter() }
+            .find(|(name, _)| *name == "settings-browser")
+            .expect("the scene");
+        fill(app);
+    }
+
+    fn asked(main: &Main) -> u64 {
+        let Server::Scripted(actions) = &main.server else {
+            unreachable!("a script")
+        };
+        let number = { actions.iter().rev() }.find_map(|action| match action {
+            Action::Call { number, call } if call.method == "preview.clearProfile" => Some(*number),
+            _ => None,
+        });
+        number.expect("asked")
+    }
+
+    #[test]
+    fn an_answer_that_comes_on_the_pairing_screen_waits_for_a_screen() {
+        let folder = std::env::temp_dir().join("talia-native-profiles-no-session");
+        let mut app = App::new(Store::new(folder), || 0);
+        settings(&mut app);
+        app.machines.current = Some("one".into());
+        app.ask_about_profile("default", false);
+        app.clear_profile_confirmed(1.0);
+        app.add_machine();
+        assert!(app.main().is_none());
+        let one = app.scripted_aside("one").expect("put aside");
+        let number = asked(one);
+        let answer = Ok(Value::Null);
+        one.heard(Event::Answered { number, answer });
+        assert!(!app.settle_profile_deletions());
+        let one = app.machines.take("one").expect("put aside");
+        app.screen = super::super::Screen::Main(one);
+        assert!(app.settle_profile_deletions());
+        let said = app.main().expect("the screen").notices_said();
+        assert_eq!(said[0].1, "Cleared Default's cookies and cache");
+    }
+
+    /// A second server of the same name that is lost after the question came up is not the first.
+    #[test]
+    fn servers_of_one_name_are_told_apart() {
+        let folder = std::env::temp_dir().join("talia-native-profiles-no-session");
+        let mut app = App::new(Store::new(folder), || 0);
+        for id in ["first", "second"] {
+            settings(&mut app);
+            app.put_aside_scripted(id);
+            app.scripted_aside(id).expect("parked").environment = "Twin".into();
+        }
+        settings(&mut app);
+        let lose = |app: &mut App, id: &str| {
+            let main = app.scripted_aside(id).expect("parked");
+            main.set_config(&serde_json::json!({}));
+        };
+        lose(&mut app, "first");
+        app.ask_about_profile("default", false);
+        lose(&mut app, "second");
+        app.clear_profile_confirmed(1.0);
+        let asked = app.main().expect("the screen").profile_question();
+        let unreached = &asked.expect("still asked").unreached;
+        assert_eq!(unreached.len(), 2);
     }
 }
