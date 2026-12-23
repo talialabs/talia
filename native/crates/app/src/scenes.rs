@@ -49,6 +49,7 @@ use crate::sign_in_scenes;
 use crate::subagent_scenes;
 use crate::terminal_scenes;
 use crate::thread_pulls_scenes;
+use crate::pullwork_scenes;
 use crate::threads_scenes;
 use crate::turns_scenes;
 use crate::usage_scenes;
@@ -243,6 +244,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("linked-pulls-card", |app| {
         thread_pulls_scenes::card(app, false)
     }),
+    ("pull-fix", |app| pullwork_scenes::fix(app, false)),
+    ("pull-ready", |app| pullwork_scenes::ready(app, false)),
+    ("pull-resolve", |app| pullwork_scenes::resolve(app, false)),
+    ("pull-watch", |app| pullwork_scenes::watch(app, false)),
     ("link-pull", |app| thread_pulls_scenes::dialog(app, false)),
     ("link-pull-dark", |app| {
         thread_pulls_scenes::dialog(app, true)

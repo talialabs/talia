@@ -45,6 +45,7 @@ pub mod project;
 pub mod project_setup;
 pub mod providers;
 pub mod pulls;
+pub mod pullwork;
 pub mod quotes;
 pub mod read_aloud;
 pub mod review;
@@ -282,6 +283,7 @@ pub struct Main {
     pub browse: browse::State,
     pub file_tools: file_tools::State,
     pub details_card: details_card::State,
+    pub pullwork: pullwork::State,
     pub preferences: preferences::State,
     pub providers: providers::State,
     pub project_setup: project_setup::State,
@@ -836,6 +838,7 @@ impl Main {
             browse: browse::State::default(),
             file_tools: file_tools::State::default(),
             details_card: details_card::State::default(),
+            pullwork: pullwork::State::default(),
             preferences: preferences::State::default(),
             providers: providers::State::default(),
             project_setup: project_setup::State::default(),
@@ -940,6 +943,7 @@ impl Main {
         self.open_fork();
         self.name_relatives();
         self.follow_checkout();
+        self.load_card_pull();
         self.sync_archive();
         self.watch_workspace();
         self.sync_browser();

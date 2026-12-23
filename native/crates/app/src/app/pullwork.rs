@@ -1,0 +1,282 @@
+//! What is done with a thread's pull request: "Fix" and "Resolve", which write into the message
+//! field, marking a draft ready, and watching it.
+
+use std::collections::HashMap;
+use std::time::Duration;
+
+use talia_native_client::commits::pulls::Detail;
+use talia_native_client::commits::refusal_words;
+use talia_native_client::pullwork::{self, Subject};
+use talia_native_client::{Call, NOT_REACHED};
+
+use super::Main;
+use super::commits::pulls::Shown;
+use super::notices::Notice;
+use super::thread_pulls::Which;
+
+/// The host's work, which can take a while.
+const ACTS_WITHIN: Duration = Duration::from_secs(120);
+
+const READY_REFUSED: &str =
+    "The host refused it. Check that you have write access to this repository.";
+
+/// What "Fix" and "Resolve" hand to the message field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Task {
+    Fix,
+    Resolve,
+}
+
+#[derive(Default)]
+pub struct State {
+    /// The requests under way, by page or by thread and pull request, with the number of each.
+    pending: HashMap<String, u64>,
+    tries: u64,
+    /// What the shell last said of the pull request a page was read for.
+    seen: HashMap<String, String>,
+}
+
+impl State {
+    fn start(&mut self, key: &str) -> Option<u64> {
+        if self.pending.contains_key(key) {
+            return None;
+        }
+        self.tries += 1;
+        self.pending.insert(key.to_owned(), self.tries);
+        Some(self.tries)
+    }
+
+    fn end(&mut self, key: &str, number: u64) -> bool {
+        let ours = self.pending.get(key) == Some(&number);
+        if ours {
+            self.pending.remove(key);
+        }
+        ours
+    }
+}
+
+/// Where a button stands: on the card or on the page of the panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum At {
+    Card,
+    Page,
+}
+
+impl Main {
+    fn pullwork_shown(&self, at: At) -> Option<Shown> {
+        match at {
+            At::Card => self.card_shown(),
+            At::Page => self.shown_pull(),
+        }
+    }
+
+    /// What was read of the pull request a button stands at.
+    #[must_use]
+    pub fn pullwork_detail(&self, at: At) -> Option<&Detail> {
+        let page = match at {
+            At::Card => self.card_pull_page(),
+            At::Page => self.pull_page(),
+        };
+        page?.detail.as_ref()
+    }
+
+    /// Reads the pull request the card names, and again when the shell says something new of it.
+    pub(crate) fn load_card_pull(&mut self) {
+        let Some(shown) = self.card_shown() else {
+            return;
+        };
+        let links = self.linked_pulls();
+        let said = links
+            .iter()
+            .find(|link| {
+                link.number == shown.number
+                    && shown.payload["repository"]
+                        .as_str()
+                        .is_some_and(|one| one.eq_ignore_ascii_case(&link.repository))
+            })
+            .and_then(|link| link.snapshot.as_ref())
+            .map(|one| {
+                format!(
+                    "{}/{}/{:?}/{:?}/{:?}",
+                    one.state, one.is_draft, one.checks_state, one.mergeability, one.updated_at
+                )
+            })
+            .unwrap_or_default();
+        let read = self.pull_page_of(&shown.key).is_some();
+        let before = self.pullwork.seen.get(&shown.key);
+        let changed = read && before.is_some_and(|before| *before != said);
+        let busy = self
+            .pull_page_of(&shown.key)
+            .is_some_and(|page| page.reading || page.merging);
+        // What changed while the page was busy is taken up afterwards.
+        if changed && busy {
+            return;
+        }
+        self.pullwork.seen.insert(shown.key.clone(), said);
+        self.read_shown(shown, changed);
+    }
+
+    /// Whether "Fix" and "Resolve" have a message field to write into: a thread is open.
+    #[must_use]
+    pub fn hands_off(&self) -> bool {
+        self.page().is_none() && self.thread().is_some()
+    }
+
+    /// Puts the task into the message field, to be read over and sent.
+    pub fn hand_off(&mut self, at: At, task: Task) {
+        if !self.hands_off() {
+            return;
+        }
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let Some(shown) = self.pullwork_shown(at) else {
+            return;
+        };
+        let Some(detail) = self.pullwork_detail(at) else {
+            return;
+        };
+        let pull = Subject::of(detail, shown.number);
+        let (prompt, record) = match task {
+            Task::Fix => (
+                pullwork::fix_prompt(&pull),
+                Some(pullwork::context_record(&pull)),
+            ),
+            Task::Resolve => (pullwork::resolve_prompt(&pull), None),
+        };
+        if !self.takes_quote() {
+            let notice = Notice::warning("The composer is not ready");
+            self.notify(notice.text(
+                "Try again after the connection or pending input is resolved. Nothing was added.",
+            ));
+            return;
+        }
+        let words = pullwork::handed(&self.draft_words(), &prompt, record.as_ref());
+        if let Some(record) = record {
+            self.keep_line_comment(&thread, record);
+        }
+        self.set_draft_words(&words);
+        self.notify(
+            Notice::success("Added to the composer")
+                .text("The task is in the composer. Read it over, then send."),
+        );
+    }
+
+    /// Whether "Ready" was pressed and not yet answered.
+    #[must_use]
+    pub fn marking_ready(&self, at: At) -> bool {
+        self.pullwork_shown(at)
+            .is_some_and(|shown| self.pullwork.pending.contains_key(&shown.key))
+    }
+
+    /// Marks a draft ready for review. One press, one request.
+    pub fn mark_ready(&mut self, at: At) {
+        let Some(shown) = self.pullwork_shown(at) else {
+            return;
+        };
+        if !self.pullwork_detail(at).is_some_and(pullwork::may_mark_ready) {
+            return;
+        }
+        let Some(number) = self.pullwork.start(&shown.key) else {
+            return;
+        };
+        let (method, payload) = pullwork::ready_payload(shown.payload.clone());
+        let call = Call::change(method, payload).within(ACTS_WITHIN);
+        self.call(call, move |main, answer| {
+            if !main.pullwork.end(&shown.key, number) {
+                return;
+            }
+            let pull = shown.number;
+            match answer {
+                Ok(_) => main.notify(Notice::success("Marked ready for review")),
+                Err(refusal) => {
+                    let words = refusal_words(&refusal);
+                    let notice = if refusal.never_sent() {
+                        Notice::error(format!("Could not mark #{pull} ready for review"))
+                            .text(words)
+                    } else if refusal.tag == NOT_REACHED {
+                        Notice::error(format!(
+                            "No answer came; #{pull} may have been marked ready"
+                        ))
+                    } else {
+                        let words = if words.is_empty() {
+                            READY_REFUSED.to_owned()
+                        } else {
+                            words
+                        };
+                        Notice::error(format!("Could not mark #{pull} ready for review"))
+                            .text(words)
+                    };
+                    main.notify(notice);
+                }
+            }
+            // Done or not, the host may have something new to say.
+            main.read_shown(shown, true);
+        });
+    }
+
+    /// Whether the server has pull request watches.
+    #[must_use]
+    pub fn watches_pulls(&self) -> bool {
+        let capabilities = &self.server_config().value()["environment"]["capabilities"];
+        capabilities["threadPullRequestWatch"].as_bool() == Some(true)
+    }
+
+    /// What the row's menu offers: `Some(true)` for "Stop watching", `Some(false)` for "Watch for
+    /// changes".
+    #[must_use]
+    pub fn watch_entry(&self, which: &Which) -> Option<bool> {
+        if !self.watches_pulls() {
+            return None;
+        }
+        let links = self.linked_pulls();
+        let link = links.iter().find(|link| Which::of(link) == *which)?;
+        if link.snapshot.as_ref().is_some_and(|one| one.state != "open") {
+            return None;
+        }
+        let row = self.thread_row()?;
+        let may = pullwork::may_watch(
+            false,
+            row.settled || row.section == talia_native_client::shell::Section::Settled,
+            row.kin.agent,
+        );
+        (link.watch || may).then_some(link.watch)
+    }
+
+    /// "Watch for changes" and "Stop watching".
+    pub fn set_watching(&mut self, which: &Which, watching: bool) {
+        self.close_linked_menu();
+        if self.watch_entry(which) == Some(watching) || self.watch_entry(which).is_none() {
+            return;
+        }
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let key = format!("watch:{thread}:{}", which.key());
+        let Some(number) = self.pullwork.start(&key) else {
+            return;
+        };
+        let command = pullwork::watch_command(
+            &thread,
+            &which.host,
+            &which.repository,
+            which.number,
+            watching,
+        );
+        let pull = which.number;
+        self.call(Call::command(command), move |main, answer| {
+            if !main.pullwork.end(&key, number) {
+                return;
+            }
+            if let Err(refusal) = answer {
+                let what = if watching { "watch" } else { "stop watching" };
+                let title = if refusal.tag == NOT_REACHED && !refusal.never_sent() {
+                    format!("No answer came for #{pull}; it may have been done")
+                } else {
+                    format!("Could not {what} #{pull}")
+                };
+                main.notify(Notice::error(title).text(refusal_words(&refusal)));
+            }
+        });
+    }
+}
