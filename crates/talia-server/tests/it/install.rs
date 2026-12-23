@@ -247,6 +247,33 @@ fn a_version_that_something_of_the_user_starts_is_not_removed() {
 }
 
 #[test]
+fn versions_in_a_folder_of_another_name_are_kept_and_installed_over_half_a_removal() {
+    let home = Home::new();
+    let [one, two, three] = ["1111111", "2222222", "3333333"].map(|it| package(&home.top(), it));
+    let versions = home.top().join("versions");
+    std::fs::create_dir_all(home.share()).unwrap();
+    // What a removal left that did not get through.
+    let half = versions.join(".1111111.installing/web");
+    std::fs::create_dir_all(&half).unwrap();
+    std::fs::write(half.join("file"), "").unwrap();
+    let mode = |mode| {
+        std::fs::set_permissions(&half, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    mode(0o555);
+    std::os::unix::fs::symlink(&versions, home.share().join("talia-apps")).unwrap();
+    home.installs(&one);
+    let bin = home.top().join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    std::fs::write(bin.join("old"), "exec ~/versions/1111111/talia\n").unwrap();
+    home.installs(&two);
+    home.age("1111111");
+    let said = home.installs(&three);
+    mode(0o755);
+    assert!(said.contains("bin/old names it"), "{said}");
+    assert_eq!(home.versions(), ["1111111", "2222222", "3333333"]);
+}
+
+#[test]
 fn a_version_that_is_there_is_never_written_to() {
     let home = Home::new();
     let package = package(&home.top(), "1111111");

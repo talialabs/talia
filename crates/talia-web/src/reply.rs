@@ -2,6 +2,7 @@
 //! (`http.ts:600-640`, `httpCors.ts`) and compression.
 
 use std::path::PathBuf;
+use std::sync::LazyLock;
 
 use axum::body::{Body as AxumBody, Bytes, HttpBody as _};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
@@ -190,6 +191,9 @@ pub(crate) fn is_json(headers: &HeaderMap) -> bool {
         .is_some_and(|kind| kind.starts_with("application/json"))
 }
 
+/// What compressing the answers of all routes may cost together.
+pub(crate) static ROUTES: LazyLock<Packer> = LazyLock::new(Packer::default);
+
 /// [`Reply::send`] for an answer already made. One of unknown length goes out
 /// without a length.
 pub(crate) async fn around(response: Response, method: &Method, request: &HeaderMap) -> Response {
@@ -204,7 +208,7 @@ pub(crate) async fn around(response: Response, method: &Method, request: &Header
             reply = Reply::empty(StatusCode::INTERNAL_SERVER_ERROR);
         }
     }
-    let mut response = reply.send(method, request, &Packer::default()).await;
+    let mut response = reply.send(method, request, &ROUTES).await;
     // A new response: what the route said beside the wire stays with it.
     response.extensions_mut().extend(parts.extensions);
     if !streamed {
