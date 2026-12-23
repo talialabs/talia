@@ -10,7 +10,7 @@ use talia_native_client::appearance::{
     CONTRAST, Face, Width, black_chrome, chat_width, contrast, size,
 };
 use talia_native_client::layout_prefs::SHARED_WIDTH;
-use talia_native_client::preferences::effort_bars;
+use talia_native_client::preferences::{HIDE_WINDOW_CONTROLS, effort_bars};
 use talia_native_client::settings::{Appearance, UPDATE, text_generation_default};
 use talia_native_client::themes::open_vsx::Extension;
 use talia_native_client::themes::{self, Mode, color};
@@ -151,6 +151,37 @@ fn the_shared_panel_width_is_turned_on_listed_and_reset() {
     assert!(listed.iter().any(|(name, _)| *name == "Shared panel width"));
     click(&mut runtime, "reset-shared-panel-width");
     assert!(!main_of(&runtime).device().on(SHARED_WIDTH));
+}
+
+#[test]
+fn the_window_buttons_leave_with_a_collapsed_sidebar() {
+    let (_home, mut runtime) = alone();
+    let button = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        let found = elements
+            .iter()
+            .find(|one| one.path.ends_with("/show-sidebar"));
+        found.expect("the rail").rect[1]
+    };
+    click(&mut runtime, "close-settings");
+    runtime.update(|app, _| app.main_mut().expect("main").sidebar_hidden = true);
+    settle(&mut runtime);
+    let below = button(&runtime);
+    assert!(!main_of(&runtime).window_controls_hidden());
+    // Its row is only on a Mac; what it does is the same wherever it is turned on.
+    runtime.update(|app, _| app.set_look(HIDE_WINDOW_CONTROLS, true.into()));
+    settle(&mut runtime);
+    assert!(main_of(&runtime).window_controls_hidden());
+    assert!(button(&runtime) < below, "nothing to stand below");
+    let listed = runtime.state.restore_lines(main_of(&runtime));
+    assert!(
+        listed
+            .iter()
+            .any(|(name, _)| *name == "Hide window controls")
+    );
+    // With the sidebar open the buttons are there.
+    runtime.update(|app, _| app.main_mut().expect("main").sidebar_hidden = false);
+    assert!(!main_of(&runtime).window_controls_hidden());
 }
 
 #[test]

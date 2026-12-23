@@ -49,6 +49,8 @@ pub const BUILT: &[&str] = &[
     "color-scheme",
     "theme",
     "setting-appearance-contrast",
+    #[cfg(target_os = "macos")]
+    "hide-window-controls",
     "shared-panel-width",
     "chat-width",
     "interface-font",
@@ -446,6 +448,9 @@ const EFFORT_DISPLAY: &str = "effortDisplay";
 pub fn effort_bars(device: &Device) -> bool {
     device.value(EFFORT_DISPLAY) == "bars"
 }
+
+/// "Hide window controls when the sidebar is collapsed": the Mac's three buttons.
+pub const HIDE_WINDOW_CONTROLS: &str = "hideWindowControlsWhenSidebarCollapsed";
 
 /// The settings that draw themselves, in the order of their pages.
 pub const TABLE: &[Setting] = &[
