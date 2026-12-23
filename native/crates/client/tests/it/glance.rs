@@ -152,3 +152,31 @@ fn a_draft_says_what_the_web_apps_says() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     assert!(cases.len() > 50);
 }
+
+#[test]
+fn a_row_names_the_accounts_it_was_handed_off_from() {
+    let chosen = json!({"instanceId": "claudeAgent", "model": "claude-opus-5-5"});
+    let thread = |more: Value| {
+        let mut thread = json!({
+            "id": "a", "projectId": "p", "title": "A thread", "status": "idle",
+            "modelSelection": chosen, "providerInstanceId": "codex",
+            "providerInstanceHistory": ["codex", "claudeAgent", "other"],
+            "createdAt": "2026-12-21T09:00:00Z", "updatedAt": "2026-12-21T09:00:00Z",
+        });
+        if let (Some(thread), Value::Object(more)) = (thread.as_object_mut(), more) {
+            thread.extend(more);
+        }
+        row(&thread, None, 0).handed_off_from.to_vec()
+    };
+    // Nothing has run: the account that is chosen is the one it is on.
+    assert_eq!(thread(json!({})), ["codex", "other"]);
+    // After a run it is the run's account.
+    assert_eq!(
+        thread(json!({"latestRunId": "r"})),
+        ["claudeAgent", "other"]
+    );
+    assert_eq!(
+        thread(json!({"providerInstanceHistory": []})),
+        [] as [String; 0]
+    );
+}

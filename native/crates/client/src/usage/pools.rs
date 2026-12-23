@@ -3,14 +3,14 @@
 //! `collectLimitPools`, `collectLimitNotices`). Recorded from upstream's own code by
 //! `tests/upstream/pools.mjs`.
 //!
-//! One environment only, and no reset credit is ever redeemed: they are only counted.
+//! Several environments are pooled as one: a login signed in on two of them is one account.
 
 use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
 use crate::limits::{self, Kind, Pace, Window};
-use crate::time::Millis;
+use crate::time::{Millis, millis};
 
 /// Has the server read the limits again.
 pub const REFRESH: &str = "server.refreshProviders";
@@ -23,6 +23,15 @@ fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
     value[key].as_array().map_or(&[], Vec::as_slice)
 }
 
+/// One environment to pool: its id, what it is called, and its `server.getConfig`, `Null` until it
+/// has said it.
+#[derive(Clone, Copy, Debug)]
+pub struct Place<'a> {
+    pub id: &'a str,
+    pub label: &'a str,
+    pub config: &'a Value,
+}
+
 /// One login's share of a window.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Segment {
@@ -33,7 +42,7 @@ pub struct Segment {
     pub initials: Option<String>,
     pub accent: Option<String>,
     pub plan: Option<String>,
-    /// The environment it is signed in on, or else the source that reports it.
+    /// The environments it is signed in on, or else the source that reports it.
     pub place: String,
     pub signed_in: bool,
     pub remaining: u8,
@@ -200,7 +209,8 @@ struct Account {
     email: String,
     plan: Option<String>,
     accent: Option<String>,
-    signed_in: bool,
+    /// Where it is signed in: each environment's id and name.
+    places: Vec<(String, String)>,
     source: Option<String>,
     report: Report,
 }
@@ -291,8 +301,15 @@ impl Keys {
     }
 
     /// From every enabled login, also the ones that cannot be read.
-    fn read(config: &Value, hidden: &[&str]) -> Self {
+    fn read(places: &[Place<'_>], hidden: &[&str]) -> Self {
         let mut workspaces: HashMap<String, HashSet<String>> = HashMap::new();
+        for place in places {
+            Self::add(&mut workspaces, place.config, hidden);
+        }
+        Self { workspaces }
+    }
+
+    fn add(workspaces: &mut HashMap<String, HashSet<String>>, config: &Value, hidden: &[&str]) {
         let native = list(config, "providers")
             .iter()
             .filter(|one| one["enabled"] == true && !hidden.contains(&text(one, "driver")))
@@ -312,18 +329,84 @@ impl Keys {
                     .insert(workspace.to_owned());
             }
         }
-        Self { workspaces }
     }
 }
 
-fn native_row(keys: &Keys, provider: &Value) -> String {
+fn native_row(keys: &Keys, place: &str, provider: &Value) -> String {
     keys.provider(provider)
-        .unwrap_or_else(|| format!("env:{}", text(provider, "instanceId")))
+        .unwrap_or_else(|| format!("{place}:{}", text(provider, "instanceId")))
 }
 
-/// The key of a hub's account among its source's, and in the list of all.
-fn hub_key(source: &Value, account: &Value) -> String {
-    let mut key = format!("env:{}:{}", text(source, "id"), text(account, "id"));
+/// The same hub in two environments is one only when it is elsewhere: what a machine reaches as
+/// itself names another service on each (`hubIdentity`).
+fn hub_identity(place: &str, source: &Value) -> String {
+    let endpoint = source["endpoint"].as_str();
+    let host = endpoint.and_then(host_of);
+    match (endpoint, host) {
+        (Some(endpoint), Some(host)) if !is_own(&host) => endpoint.to_owned(),
+        _ => format!("{place}:{}", text(source, "id")),
+    }
+}
+
+/// The host of an `http` address, as the web app's pattern takes it.
+fn host_of(endpoint: &str) -> Option<String> {
+    let rest =
+        { endpoint.strip_prefix("http://") }.or_else(|| endpoint.strip_prefix("https://"))?;
+    let (host, rest) = if let Some(inner) = rest.strip_prefix('[') {
+        let at = inner.find(']')?;
+        let within = &inner[..at];
+        if within.is_empty()
+            || !(within.chars()).all(|one| one.is_ascii_hexdigit() || ":.".contains(one))
+        {
+            return None;
+        }
+        (&rest[..at + 2], &rest[at + 2..])
+    } else {
+        let at = rest.find([':', '/', '?', '#', '@']).unwrap_or(rest.len());
+        (&rest[..at], &rest[at..])
+    };
+    if host.is_empty() {
+        return None;
+    }
+    let rest = match rest.strip_prefix(':') {
+        Some(port) => {
+            let digits = port.chars().take_while(char::is_ascii_digit).count();
+            if digits == 0 {
+                return None;
+            }
+            &port[digits..]
+        }
+        None => rest,
+    };
+    (rest.is_empty() || rest.starts_with('/')).then(|| host.to_owned())
+}
+
+/// A host that names the machine itself, or every address of it.
+fn is_own(host: &str) -> bool {
+    let host = host.to_lowercase();
+    let bare = host.trim_start_matches('[').trim_end_matches(']');
+    let loopback = bare == "localhost"
+        || bare == "::1"
+        || bare == "0:0:0:0:0:0:0:1"
+        || bare
+            .parse::<std::net::Ipv4Addr>()
+            .is_ok_and(|one| one.is_loopback());
+    let wildcard = matches!(bare, "0.0.0.0" | "::" | "0:0:0:0:0:0:0:0");
+    let dotted = host.trim_end_matches('.').ends_with(".localhost");
+    let mapped = host.strip_prefix("[::ffff:").is_some_and(|rest| {
+        rest.starts_with("127.")
+            || rest.len() > 4
+                && rest.starts_with("7f")
+                && rest.as_bytes()[2..4].iter().all(u8::is_ascii_hexdigit)
+                && rest.as_bytes()[4] == b':'
+    });
+    loopback || wildcard || dotted || mapped
+}
+
+/// The key of a hub's account among its source's, and in the list of all. `hub`: what names the
+/// source.
+fn hub_key(hub: &str, account: &Value) -> String {
+    let mut key = format!("{hub}:{}", text(account, "id"));
     let workspace = text(account, "workspaceId");
     if !workspace.is_empty() {
         key.push(':');
@@ -367,11 +450,10 @@ impl Accounts {
             self.rows.push((row, next));
             return;
         };
-        let signed_in = previous.signed_in || next.signed_in;
         // A hub's e-mail address names the account better than the driver's own name does.
         let hub_email = [&*previous, &next]
             .iter()
-            .any(|one| !one.signed_in && !one.email.is_empty());
+            .any(|one| one.places.is_empty() && !one.email.is_empty());
         let called = limits::driver_name(&previous.driver);
         let is_driver =
             |name: &str| called != previous.driver && name.to_lowercase() == called.to_lowercase();
@@ -388,11 +470,15 @@ impl Accounts {
             .or_else(|| previous.plan.take())
             .or(next.plan);
         previous.accent = previous.accent.take().or(next.accent);
-        previous.signed_in = signed_in;
-        previous.source = if signed_in {
-            None
-        } else {
+        for place in next.places {
+            if !previous.places.iter().any(|one| one.0 == place.0) {
+                previous.places.push(place);
+            }
+        }
+        previous.source = if previous.places.is_empty() {
             previous.source.take().or(next.source)
+        } else {
+            None
         };
         if checked > previous.report.limits.checked_at {
             previous.report = next.report;
@@ -401,55 +487,70 @@ impl Accounts {
     }
 }
 
-fn accounts(config: &Value, hidden: &[&str]) -> Vec<Account> {
-    let keys = Keys::read(config, hidden);
+fn accounts(places: &[Place<'_>], hidden: &[&str]) -> Vec<Account> {
+    let keys = Keys::read(places, hidden);
     let mut all = Accounts::default();
-    for provider in providers(config, hidden) {
-        let Some(report) = report(&provider["usageLimits"]) else {
-            continue;
-        };
-        if report.failure().is_some() {
-            continue;
-        }
-        let auth = &provider["auth"];
-        let account = Account {
-            key: format!("env:{}", text(provider, "instanceId")),
-            driver: text(provider, "driver").to_owned(),
-            name: some(text(provider, "displayName").trim()),
-            email: text(auth, "email").to_owned(),
-            plan: some(text(auth, "label")),
-            accent: some(text(provider, "accentColor")),
-            signed_in: true,
-            source: None,
-            report,
-        };
-        all.merge(native_row(&keys, provider), account);
-    }
-    for (source, theirs) in sources(config, hidden) {
-        for account in theirs {
-            let Some(report) = report(&account["usageLimits"]) else {
+    for place in places {
+        for provider in providers(place.config, hidden) {
+            let Some(report) = report(&provider["usageLimits"]) else {
                 continue;
             };
             if report.failure().is_some() {
                 continue;
             }
-            let email = text(account, "email").to_owned();
-            let key = hub_key(source, account);
-            let row = keys.hub(account).unwrap_or_else(|| key.clone());
-            let one = Account {
-                key,
-                driver: text(account, "driver").to_owned(),
-                name: email
-                    .is_empty()
-                    .then(|| hub_name(text(account, "id")).to_owned()),
-                email,
-                plan: some(text(account, "plan")),
-                accent: None,
-                signed_in: false,
-                source: some(text(source, "label")),
+            let auth = &provider["auth"];
+            let account = Account {
+                key: format!("{}:{}", place.id, text(provider, "instanceId")),
+                driver: text(provider, "driver").to_owned(),
+                name: some(text(provider, "displayName").trim()),
+                email: text(auth, "email").to_owned(),
+                plan: some(text(auth, "label")),
+                accent: some(text(provider, "accentColor")),
+                places: vec![(place.id.to_owned(), place.label.to_owned())],
+                source: None,
                 report,
             };
-            all.merge(row, one);
+            all.merge(native_row(&keys, place.id, provider), account);
+        }
+    }
+    let several = places.len() > 1;
+    for place in places {
+        for (source, theirs) in sources(place.config, hidden) {
+            let label = text(source, "label");
+            let label = if several {
+                format!("{} · {label}", place.label)
+            } else {
+                label.to_owned()
+            };
+            for account in theirs {
+                let Some(report) = report(&account["usageLimits"]) else {
+                    continue;
+                };
+                if report.failure().is_some() {
+                    continue;
+                }
+                let email = text(account, "email").to_owned();
+                let resolved = keys.hub(account);
+                // An account with an identity has a key of its own in every environment.
+                let own = format!("{}:{}", place.id, text(source, "id"));
+                let elsewhere = hub_identity(place.id, source);
+                let key = hub_key(if resolved.is_some() { &own } else { &elsewhere }, account);
+                let row = resolved.unwrap_or_else(|| hub_key(&elsewhere, account));
+                let one = Account {
+                    key,
+                    driver: text(account, "driver").to_owned(),
+                    name: email
+                        .is_empty()
+                        .then(|| hub_name(text(account, "id")).to_owned()),
+                    email,
+                    plan: some(text(account, "plan")),
+                    accent: None,
+                    places: Vec::new(),
+                    source: some(&label),
+                    report,
+                };
+                all.merge(row, one);
+            }
         }
     }
     all.rows.into_iter().map(|(_, account)| account).collect()
@@ -668,7 +769,6 @@ fn pool_window(
     pooled: &Pooled<'_>,
     accounts: &[Account],
     now: Millis,
-    place: &str,
 ) -> Option<PoolWindow> {
     let first = &pooled.members.first()?.window;
     let kind = first.kind;
@@ -735,12 +835,13 @@ fn pool_window(
                 initials: initials(&account.email),
                 accent: account.accent.clone(),
                 plan: account.plan.clone(),
-                place: if account.signed_in {
-                    place.to_owned()
-                } else {
+                place: if account.places.is_empty() {
                     account.source.clone().unwrap_or_default()
+                } else {
+                    let all: Vec<&str> = account.places.iter().map(|one| one.1.as_str()).collect();
+                    all.join(", ")
                 },
-                signed_in: account.signed_in,
+                signed_in: !account.places.is_empty(),
                 remaining: limits::left(window),
                 time_left: limits::elapsed(window, now).map(|gone| round((1.0 - gone) * 100.0)),
                 resets: resets_text,
@@ -825,7 +926,7 @@ fn cursor(windows: &mut Vec<PoolWindow>, pooled: &[Pooled<'_>]) {
     }
 }
 
-fn pools(accounts: Vec<Account>, now: Millis, place: &str) -> Vec<Pool> {
+fn pools(accounts: Vec<Account>, now: Millis) -> Vec<Pool> {
     let mut drivers: Vec<(String, Vec<Account>)> = Vec::new();
     for account in accounts {
         match drivers.iter_mut().find(|one| one.0 == account.driver) {
@@ -879,7 +980,7 @@ fn pools(accounts: Vec<Account>, now: Millis, place: &str) -> Vec<Pool> {
             });
             let mut windows: Vec<PoolWindow> = pooled
                 .iter()
-                .filter_map(|one| pool_window(&driver, one, &accounts, now, place))
+                .filter_map(|one| pool_window(&driver, one, &accounts, now))
                 .collect();
             if driver == "cursor" {
                 cursor(&mut windows, &pooled);
@@ -893,96 +994,126 @@ fn pools(accounts: Vec<Account>, now: Millis, place: &str) -> Vec<Pool> {
         .collect()
 }
 
-fn notices(config: &Value, hidden: &[&str]) -> Vec<String> {
-    let keys = Keys::read(config, hidden);
-    let sources = sources(config, hidden);
-    // A failed hub read needs no notice when another report already shows the account.
-    let mut shown: HashSet<String> = providers(config, hidden)
-        .filter(|one| report(&one["usageLimits"]).is_some_and(|one| one.failure().is_none()))
-        .map(|one| native_row(&keys, one))
-        .collect();
-    let row = |source: &Value, account: &Value| {
+/// The hubs' accounts whose read failed and that nothing else shows as a row, each by the place of
+/// its environment, its source and itself.
+fn unshown_failures(places: &[Place<'_>], hidden: &[&str]) -> HashSet<(usize, usize, usize)> {
+    let keys = Keys::read(places, hidden);
+    let readable =
+        |value: &Value| report(&value["usageLimits"]).is_some_and(|one| one.failure().is_none());
+    let row = |place: &str, source: &Value, account: &Value| {
         keys.hub(account)
-            .unwrap_or_else(|| hub_key(source, account))
+            .unwrap_or_else(|| hub_key(&hub_identity(place, source), account))
     };
-    for (source, accounts) in &sources {
-        for account in accounts {
-            if report(&account["usageLimits"]).is_some_and(|one| one.failure().is_none()) {
-                shown.insert(row(source, account));
+    let mut shown: HashSet<String> = HashSet::new();
+    for place in places {
+        shown.extend(
+            providers(place.config, hidden)
+                .filter(|one| readable(one))
+                .map(|one| native_row(&keys, place.id, one)),
+        );
+        for (source, accounts) in sources(place.config, hidden) {
+            for account in accounts.into_iter().filter(|one| readable(one)) {
+                shown.insert(row(place.id, source, account));
             }
         }
     }
+    let mut failed = HashSet::new();
+    for (at, place) in places.iter().enumerate() {
+        for (number, (source, accounts)) in sources(place.config, hidden).into_iter().enumerate() {
+            for (of, account) in accounts.into_iter().enumerate() {
+                let why = &account["usageLimits"]["unavailable"]["reason"];
+                if why == "probeFailed" && shown.insert(row(place.id, source, account)) {
+                    failed.insert((at, number, of));
+                }
+            }
+        }
+    }
+    failed
+}
+
+fn notices(places: &[Place<'_>], hidden: &[&str]) -> Vec<String> {
+    let failed = unshown_failures(places, hidden);
     let mut said: Vec<String> = Vec::new();
     let mut say = |notice: String| {
         if !said.contains(&notice) {
             said.push(notice);
         }
     };
-    for provider in providers(config, hidden) {
-        let Some(report) = report(&provider["usageLimits"]) else {
-            continue;
-        };
-        // A bare "unsupported" means there are none; a link to elsewhere says it itself.
-        if let Some((reason, message)) = &report.limits.unavailable
-            && reason == "unsupported"
-            && (message.is_none() || provider["usageLimits"]["externalUsage"].is_object())
-        {
-            continue;
-        }
-        if let Some(notice) = report.notice() {
-            let name = text(provider, "displayName").trim();
-            let name = if name.is_empty() {
-                text(provider, "driver")
+    for (at, place) in places.iter().enumerate() {
+        let of = |subject: &str| {
+            if places.len() > 1 {
+                format!("{} · {subject}", place.label)
             } else {
-                name
-            };
-            say(format!("{name}: {notice}"));
-        }
-    }
-    for (source, accounts) in &sources {
-        let label = text(source, "label");
-        let reported = if source["kind"] == "http" {
-            list(source, "quotaAccounts").len()
-        } else {
-            accounts.len()
+                subject.to_owned()
+            }
         };
-        let unread: Vec<_> = { list(source, "unreadProviders").iter() }
-            .filter_map(Value::as_str)
-            .collect();
-        if let Some(error) = source["error"].as_str() {
-            say(format!("{label}: {error}"));
-        } else if accounts.is_empty() && !unread.is_empty() {
-            say(format!(
-                "{label}: No Codex, Claude, or Grok accounts. Skipped {}.",
-                unread.join(", ")
-            ));
-        } else if reported == 0 {
-            say(format!("{label}: No accounts reported."));
-        }
-        for account in accounts {
-            let Some(report) = report(&account["usageLimits"]) else {
+        for provider in providers(place.config, hidden) {
+            let Some(report) = report(&provider["usageLimits"]) else {
                 continue;
             };
-            let failed =
-                matches!(&report.limits.unavailable, Some((why, _)) if why == "probeFailed");
-            if !failed || !shown.insert(row(source, account)) {
+            // A bare "unsupported" means there are none; a link to elsewhere says it itself.
+            if let Some((reason, message)) = &report.limits.unavailable
+                && reason == "unsupported"
+                && (message.is_none() || provider["usageLimits"]["externalUsage"].is_object())
+            {
                 continue;
             }
-            let name = match text(account, "email") {
-                "" => hub_name(text(account, "id")),
-                email => email,
-            };
             if let Some(notice) = report.notice() {
-                say(format!("{label} · {name}: {notice}"));
+                let name = text(provider, "displayName").trim();
+                let name = if name.is_empty() {
+                    text(provider, "driver")
+                } else {
+                    name
+                };
+                say(format!("{}: {notice}", of(name)));
+            }
+        }
+        for (number, (source, accounts)) in sources(place.config, hidden).into_iter().enumerate() {
+            let label = of(text(source, "label"));
+            let reported = if source["kind"] == "http" {
+                list(source, "quotaAccounts").len()
+            } else {
+                accounts.len()
+            };
+            let unread: Vec<_> = { list(source, "unreadProviders").iter() }
+                .filter_map(Value::as_str)
+                .collect();
+            if let Some(error) = source["error"].as_str() {
+                say(format!("{label}: {error}"));
+            } else if accounts.is_empty() && !unread.is_empty() {
+                say(format!(
+                    "{label}: No Codex, Claude, or Grok accounts. Skipped {}.",
+                    unread.join(", ")
+                ));
+            } else if reported == 0 {
+                say(format!("{label}: No accounts reported."));
+            }
+            for (index, account) in accounts.iter().enumerate() {
+                if !failed.contains(&(at, number, index)) {
+                    continue;
+                }
+                let Some(report) = report(&account["usageLimits"]) else {
+                    continue;
+                };
+                let name = match text(account, "email") {
+                    "" => hub_name(text(account, "id")),
+                    email => email,
+                };
+                if let Some(notice) = report.notice() {
+                    say(format!("{label} · {name}: {notice}"));
+                }
             }
         }
     }
     said
 }
 
-fn links(config: &Value, hidden: &[&str], place: &str) -> Vec<Link> {
+fn links(places: &[Place<'_>], hidden: &[&str]) -> Vec<Link> {
     let mut links: Vec<Link> = Vec::new();
-    for provider in providers(config, hidden) {
+    let all = places
+        .iter()
+        .flat_map(|place| providers(place.config, hidden).map(move |one| (place.label, one)));
+    for (place, provider) in all {
         let external = &provider["usageLimits"]["externalUsage"];
         let (Some(label), Some(url)) = (external["label"].as_str(), external["url"].as_str())
         else {
@@ -1018,38 +1149,64 @@ fn links(config: &Value, hidden: &[&str], place: &str) -> Vec<Link> {
     links
 }
 
-fn quotas(config: &Value, now: Millis) -> Vec<Quotas> {
-    list(config, "usageLimitSources")
-        .iter()
-        .filter(|source| source["kind"] == "http" && !list(source, "quotaAccounts").is_empty())
-        .map(|source| Quotas {
-            label: text(source, "label").to_owned(),
-            accounts: list(source, "quotaAccounts")
-                .iter()
-                .map(|account| {
-                    let windows = list(account, "windows")
-                        .iter()
-                        .filter_map(limits::window)
-                        .map(|one| {
-                            let resets = limits::resets_in(&one, now);
-                            (one.label.clone(), limits::left(&one), resets)
-                        });
-                    (text(account, "label").to_owned(), windows.collect())
-                })
-                .collect(),
+fn quotas(places: &[Place<'_>], now: Millis) -> Vec<Quotas> {
+    // Each hub once, as last read, and the environments that have it.
+    let mut all: Vec<(String, &Value, Vec<&str>)> = Vec::new();
+    for place in places {
+        let theirs = list(place.config, "usageLimitSources")
+            .iter()
+            .filter(|source| source["kind"] == "http" && !list(source, "quotaAccounts").is_empty());
+        for source in theirs {
+            let key = hub_identity(place.id, source);
+            let checked = |one: &Value| millis(text(one, "checkedAt")).unwrap_or_default();
+            match all.iter_mut().find(|one| one.0 == key) {
+                Some((_, seen, labels)) => {
+                    if checked(source) > checked(seen) {
+                        *seen = source;
+                    }
+                    if !labels.contains(&place.label) {
+                        labels.push(place.label);
+                    }
+                }
+                None => all.push((key, source, vec![place.label])),
+            }
+        }
+    }
+    all.into_iter()
+        .map(|(_, source, labels)| {
+            let label = text(source, "label");
+            Quotas {
+                label: match labels.as_slice() {
+                    [one] if places.len() > 1 => format!("{one} · {label}"),
+                    _ => label.to_owned(),
+                },
+                accounts: list(source, "quotaAccounts")
+                    .iter()
+                    .map(|account| {
+                        let windows = list(account, "windows")
+                            .iter()
+                            .filter_map(limits::window)
+                            .map(|one| {
+                                let resets = limits::resets_in(&one, now);
+                                (one.label.clone(), limits::left(&one), resets)
+                            });
+                        (text(account, "label").to_owned(), windows.collect())
+                    })
+                    .collect(),
+            }
         })
         .collect()
 }
 
-/// What the tab shows of the answer of `server.getConfig` at `now`. `place`: what the environment
-/// is called. `hidden`: the drivers of the providers the user hides.
+/// What the tab shows of the environments' answers of `server.getConfig` at `now`. `hidden`: the
+/// drivers of the providers the user hides.
 #[must_use]
-pub fn read(config: &Value, place: &str, hidden: &[&str], now: Millis) -> View {
+pub fn read(places: &[Place<'_>], hidden: &[&str], now: Millis) -> View {
     View {
-        pools: pools(accounts(config, hidden), now, place),
-        notices: notices(config, hidden),
-        links: links(config, hidden, place),
-        quotas: quotas(config, now),
+        pools: pools(accounts(places, hidden), now),
+        notices: notices(places, hidden),
+        links: links(places, hidden),
+        quotas: quotas(places, now),
     }
 }
 
@@ -1141,7 +1298,24 @@ mod tests {
                 .expect("expectations");
         let now = said["now"].as_i64().expect("a time");
         for (name, case) in said["cases"].as_object().expect("cases") {
-            let view = read(&case["config"], "This machine", &[], now);
+            let place = Place {
+                id: "env",
+                label: "This machine",
+                config: &case["config"],
+            };
+            let view = read(&[place], &[], now);
+            assert_eq!(whole(&written(&view)), whole(&case["said"]), "{name}");
+        }
+        for (name, case) in said["together"].as_object().expect("cases") {
+            let places: Vec<Place<'_>> = list(case, "places")
+                .iter()
+                .map(|one| Place {
+                    id: text(one, "id"),
+                    label: text(one, "label"),
+                    config: &one["config"],
+                })
+                .collect();
+            let view = read(&places, &[], now);
             assert_eq!(whole(&written(&view)), whole(&case["said"]), "{name}");
         }
     }

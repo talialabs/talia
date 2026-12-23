@@ -27,9 +27,21 @@ pub struct Pulls {
     found: HashMap<(String, String), Found>,
     /// The open requests of a project, for its list of refs.
     open: Option<(String, Vec<Entry>)>,
-    /// How many dialogs there were: an answer for a closed one is let go.
+    /// How many dialogs and checkouts there were: an answer for one that is over is let go.
     opened: u64,
+    /// The checkout that each new thread waits for, the last one asked for it
+    /// (`trackPendingDraftCheckout`).
+    running: HashMap<String, Running>,
 }
+
+struct Running {
+    number: u64,
+    /// The message over the window that says it, for a link's checkout: put away, the checkout
+    /// is let go.
+    said: Option<u64>,
+}
+
+const MOVED: &str = "Draft changed while preparing this message. Review it and send again.";
 
 pub struct Dialog {
     number: u64,
@@ -224,6 +236,10 @@ impl Main {
         dialog.preparing = Some(worktree);
         dialog.refused = None;
         let (number, draft) = (dialog.number, dialog.draft.clone());
+        let run = self.begin_checkout(&draft, None);
+        let Some(dialog) = &self.starts.pulls.dialog else {
+            return;
+        };
         let payload = pull::prepare(&dialog.cwd, &reference, worktree, &draft);
         let forge = self.starts.folders.get(&dialog.cwd);
         let forge = forge.and_then(|one| one.provider.as_ref());
@@ -233,6 +249,7 @@ impl Main {
         self.drop_picks();
         let call = Call::change("git.preparePullRequestThread", payload);
         self.call(call, move |main, answer| {
+            let current = main.end_checkout(&draft, run);
             let dialog = main.starts.pulls.dialog.as_mut();
             let dialog = dialog.filter(|one| one.number == number);
             let refusal = match answer.map(|answer| Prepared::read(&answer)) {
@@ -240,7 +257,11 @@ impl Main {
                     if dialog.is_some() {
                         main.starts.pulls.dialog = None;
                     }
-                    main.checked_out(&draft, prepared, term);
+                    // A later checkout of the same thread has the last word.
+                    if current {
+                        main.release_held(&draft);
+                        main.checked_out(&draft, prepared, term);
+                    }
                     return;
                 }
                 Ok(None) => "The server's answer names no branch.".to_owned(),
@@ -258,8 +279,66 @@ impl Main {
         });
     }
 
+    /// A checkout for the new thread begins. One that ran before changes nothing any more.
+    pub(in crate::app) fn begin_checkout(&mut self, draft: &str, said: Option<u64>) -> u64 {
+        let before = self.starts.pulls.running.get(draft);
+        if let Some(said) = before.and_then(|one| one.said) {
+            self.notices.stack.remove(said);
+        }
+        self.cancel_held(draft);
+        self.starts.pulls.opened += 1;
+        let number = self.starts.pulls.opened;
+        let running = Running { number, said };
+        self.starts.pulls.running.insert(draft.to_owned(), running);
+        number
+    }
+
+    pub(in crate::app) fn awaits_checkout(&self, draft: &str) -> bool {
+        self.starts.pulls.running.contains_key(draft)
+    }
+
+    /// Whether the new thread still waits for a checkout: not for one whose message the person
+    /// put away.
+    pub(in crate::app) fn checkout_runs(&mut self, draft: &str) -> bool {
+        let Some(said) = self.starts.pulls.running.get(draft).map(|one| one.said) else {
+            return false;
+        };
+        said.is_none_or(|said| self.has_notice(said))
+    }
+
+    /// A checkout answered. False where the thread waits for another one or for none, and its
+    /// answer is to change nothing.
+    pub(in crate::app) fn end_checkout(&mut self, draft: &str, number: u64) -> bool {
+        let running = self.starts.pulls.running.get(draft);
+        if running.is_none_or(|one| one.number != number) {
+            return false;
+        }
+        let running = self.starts.pulls.running.remove(draft);
+        let said = running.and_then(|one| one.said);
+        if said.is_some_and(|said| self.notices.stack.remove(said).is_none()) {
+            self.cancel_held(draft);
+            return false;
+        }
+        true
+    }
+
+    /// The new thread goes to another project or machine: what is checked out for it where it
+    /// was is not for it, and a send that waited does not go.
+    pub(in crate::app) fn leave_checkout(&mut self, draft: &str) {
+        let Some(running) = self.starts.pulls.running.remove(draft) else {
+            return;
+        };
+        if let Some(said) = running.said {
+            self.notices.stack.remove(said);
+        }
+        if self.holds_send_of(draft) {
+            self.cancel_held(draft);
+            self.notice = Some(MOVED.into());
+        }
+    }
+
     /// The draft takes the branch and the folder of the checkout.
-    fn checked_out(&mut self, draft: &str, prepared: Prepared, term: Term) {
+    pub(in crate::app) fn checked_out(&mut self, draft: &str, prepared: Prepared, term: Term) {
         // One that was thrown away while the server worked takes it for its way back.
         let found = match self.threads.draft_mut(draft) {
             Some(draft) => Some(draft),

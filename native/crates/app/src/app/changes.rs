@@ -348,9 +348,13 @@ impl Main {
     /// scope that was last chosen in general, whatever the thread showed before.
     pub fn open_diff(&mut self) {
         if let Some(thread) = self.thread_id().map(str::to_owned) {
-            self.changes.scopes.insert(thread, self.changes.opens_at);
+            self.scope_of_the_start(thread);
         }
         self.open_surface(Surface::Diff);
+    }
+
+    pub(super) fn scope_of_the_start(&mut self, thread: String) {
+        self.changes.scopes.insert(thread, self.changes.opens_at);
     }
 
     pub fn choose_scope(&mut self, scope: Scope) {

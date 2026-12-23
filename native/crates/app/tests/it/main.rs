@@ -22,6 +22,7 @@ mod browser_draw;
 mod browser_extras;
 mod browser_float;
 mod browser_record;
+mod browser_settings;
 mod calls;
 mod cards_beside;
 mod changes;
@@ -46,6 +47,7 @@ mod file_page;
 mod file_tools;
 mod find;
 mod first_run;
+mod focus;
 mod forges;
 mod forks;
 mod glance;
@@ -53,12 +55,14 @@ mod handoff;
 mod handoff_link;
 mod handoff_request;
 mod html;
+mod idle_compaction;
 mod issue_links;
 mod issues;
 mod kept_words;
 mod keyboard;
 mod keychain;
 mod keys;
+mod layout_page;
 mod link;
 mod links;
 mod live_html;
@@ -69,6 +73,7 @@ mod math;
 mod mcp_frame;
 mod mcp_sign_in;
 mod models;
+mod names;
 mod narrow;
 mod navigate;
 mod notes_kept;
@@ -84,18 +89,22 @@ mod pasted;
 mod pdf;
 mod places;
 mod preferences;
+mod proactive;
 mod project_setup;
 mod provider_models;
 mod providers;
 mod publish;
+mod pull_branch;
 mod pull_code;
 mod pull_lines;
 mod pull_review;
+mod pull_sharing;
 mod pull_timeline;
 mod pulls;
 mod pullwork;
 mod quotes;
 mod read_aloud;
+mod reader;
 mod releases;
 mod requests;
 mod rewind;
@@ -107,6 +116,7 @@ mod settings;
 mod settings_chat;
 mod shortcuts;
 mod sign_in;
+mod snapshot;
 mod split;
 mod spread;
 mod ssh;
@@ -126,9 +136,11 @@ mod tidy;
 mod tools;
 mod trackers;
 mod turns;
+mod updater;
 mod updates;
 mod upkeep;
 mod usage;
+mod usage_last;
 mod usage_rest;
 mod viewer;
 mod waiting;
@@ -142,6 +154,16 @@ mod workflows;
 mod writing;
 
 const FRAME: f64 = 1.0 / 60.0;
+
+/// Where the app of this home folder keeps what is its own, as `Store::in_home` has it: not the
+/// same folder on macOS.
+pub(crate) fn kept_folder(home: &std::path::Path) -> std::path::PathBuf {
+    home.join(if cfg!(target_os = "macos") {
+        "Library/Application Support/talia desktop"
+    } else {
+        ".local/share/talia-desktop"
+    })
+}
 
 fn scene(name: &str) -> Runtime<App> {
     scene_timed(name, || scenes::NOW)

@@ -2,6 +2,8 @@
 //! `device.ts` and the web app's `components/device`). The screen and its input are in [`screen`].
 
 mod avcc;
+pub mod duo;
+pub mod fold;
 pub mod hub;
 pub mod input;
 pub mod screen;
@@ -378,6 +380,12 @@ pub fn follow_state() -> Follow {
 #[must_use]
 pub fn list_again() -> Call {
     Call::read("device.list", json!({})).within(SLOW)
+}
+
+/// The same, after the host's tools failed to start (`DeviceHostUpdates`, `supportsHostRetry`).
+#[must_use]
+pub fn retry(host: &str) -> Call {
+    Call::change("device.list", json!({"retryHostId": host})).within(SLOW)
 }
 
 /// What the setup steps switch.

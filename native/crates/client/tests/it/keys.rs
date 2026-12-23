@@ -229,6 +229,7 @@ fn everything(client: &Client, file: &std::path::Path, from: u64) {
             language: String::new(),
             words: Vec::new(),
             hints: Vec::new(),
+            ..Options::default()
         },
         pcm16: true,
     }));

@@ -1,12 +1,13 @@
-//! What of projects' icons stays on this device, and the icons of other sites beside links and on
-//! the browser's tabs. What a site's icon is drawn from is held on a shelf that every look holds.
+//! What of projects' icons stays on this device, the icons of other sites beside links and on the
+//! browser's tabs, and those of the ACP registry's agents. What they are drawn from is held on a
+//! shelf that every look holds.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use rune::{Pixels, Waker};
-use talia_native_client::attached::Source;
+use rune::{Color, Pixels, Waker};
+use talia_native_client::attached::{Decoded, Source};
 use talia_native_client::favicons::{self, Kept};
 use talia_native_client::time::Millis;
 
@@ -18,6 +19,44 @@ const SIDE: u32 = 64;
 /// The most sites whose icons are asked for in one run of the app.
 const MOST_SITES: usize = 500;
 
+/// The most agents whose icons are asked for in one run of the app.
+const MOST_AGENTS: usize = 500;
+
+/// What agents' icons are kept under: no server's address.
+const AGENTS: &str = "acp-registry";
+
+/// An agent's icon: its shape, and the pictures of it in the colours it was drawn in.
+struct Shape {
+    drawn: Decoded,
+    inked: Vec<([u8; 4], Pixels)>,
+}
+
+impl Shape {
+    /// The shape filled with `ink`, as the web app draws it in the colour of the text around.
+    /// Each is made once, so that it keeps one identity.
+    fn inked(&mut self, ink: Color) -> Option<Pixels> {
+        let ink = u32::from_str_radix(ink.hex().get(1..)?, 16)
+            .ok()?
+            .to_be_bytes();
+        if let Some((_, made)) = self.inked.iter().find(|(of, _)| *of == ink) {
+            return Some(made.clone());
+        }
+        let mut rgba = self.drawn.rgba.clone();
+        for pixel in rgba.as_chunks_mut::<4>().0 {
+            let alpha = u16::from(pixel[3]) * u16::from(ink[3]) / 255;
+            *pixel = [
+                ink[0],
+                ink[1],
+                ink[2],
+                u8::try_from(alpha).unwrap_or(u8::MAX),
+            ];
+        }
+        let made = Pixels::from_rgba(self.drawn.size.0, self.drawn.size.1, rgba);
+        self.inked.push((ink, made.clone()));
+        Some(made)
+    }
+}
+
 #[derive(Default)]
 struct Shelf {
     kept: Kept,
@@ -28,7 +67,11 @@ struct Shelf {
     sites: HashMap<String, Option<Pixels>>,
     /// Hosts that were drawn without having been asked for.
     wanted: Vec<String>,
-    /// Counts the pictures of sites that have arrived.
+    /// By address: an agent's icon, or nothing while it is asked for and where there is none.
+    agents: HashMap<String, Option<Shape>>,
+    /// Agents' icons that were drawn without having been asked for.
+    agents_wanted: Vec<String>,
+    /// Counts the pictures of sites and agents that have arrived.
     arrived: u64,
     waker: Option<Waker>,
 }
@@ -105,7 +148,35 @@ impl Icons {
         None
     }
 
-    /// What the drawn links depend on besides their address.
+    /// The agent's icon at `address` in `ink`, when it is here. Else it is noted and asked for.
+    #[must_use]
+    pub fn agent(&self, address: &str, ink: Color) -> Option<Pixels> {
+        let mut shelf = self.lock();
+        if let Some(held) = shelf.agents.get_mut(address) {
+            return held.as_mut()?.inked(ink);
+        }
+        if shelf.agents.len() >= MOST_AGENTS {
+            return None;
+        }
+        shelf.agents.insert(address.to_owned(), None);
+        shelf.agents_wanted.push(address.to_owned());
+        if let Some(waker) = &shelf.waker {
+            waker();
+        }
+        None
+    }
+
+    fn agent_arrived(&self, address: &str, drawn: Decoded) {
+        let mut shelf = self.lock();
+        shelf.arrived += 1;
+        let shape = Shape {
+            drawn,
+            inked: Vec::new(),
+        };
+        shelf.agents.insert(address.to_owned(), Some(shape));
+    }
+
+    /// What the drawn links depend on besides their address, and the rows that show an agent.
     #[must_use]
     pub fn sites_arrived(&self) -> u64 {
         self.lock().arrived
@@ -135,6 +206,37 @@ impl Icons {
     }
 }
 
+/// An agent's icon as a square, centred, as `object-contain` sets it; `None` for one that is too
+/// large, cannot be drawn or has nothing to see, where the general sign stays.
+fn agent_shape(file: &[u8]) -> Option<Decoded> {
+    if file.len() > favicons::LARGEST_ICON {
+        return None;
+    }
+    let drawn = super::project_setup::drawn(file, SIDE)?;
+    let (width, height) = drawn.size;
+    if drawn
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .all(|pixel| pixel[3] == 0)
+    {
+        return None;
+    }
+    let side = width.max(height);
+    let mut rgba = vec![0; side as usize * side as usize * 4];
+    let (left, top) = ((side - width) / 2, (side - height) / 2);
+    for (y, line) in drawn.rgba.chunks_exact(width as usize * 4).enumerate() {
+        let at = ((top as usize + y) * side as usize + left as usize) * 4;
+        rgba[at..at + line.len()].copy_from_slice(line);
+    }
+    Some(Decoded {
+        natural: drawn.natural,
+        size: (side, side),
+        rgba,
+    })
+}
+
 /// The pixels of a site's icon; `None` for what is too large or cannot be drawn. An SVG is drawn
 /// by Rune, which fetches nothing it names.
 fn drawn(file: &[u8]) -> Option<talia_native_client::attached::Decoded> {
@@ -145,6 +247,36 @@ fn drawn(file: &[u8]) -> Option<talia_native_client::attached::Decoded> {
 }
 
 impl Main {
+    /// Gets the icons of the agents that were drawn without one: of what this device kept, else of
+    /// the registry. True when one is here now.
+    fn ask_agents(&mut self, icons: &Icons) -> bool {
+        let wanted = std::mem::take(&mut icons.lock().agents_wanted);
+        let mut here = false;
+        for address in wanted {
+            let kept = icons.kept(AGENTS, &address, None);
+            if let Some(drawn) = kept.and_then(|(_, file)| agent_shape(&file)) {
+                icons.agent_arrived(&address, drawn);
+                here = true;
+                continue;
+            }
+            let icons = icons.clone();
+            let source = Source::AgentIcon(address.clone());
+            self.get_file(source, agent_shape, move |_, file| {
+                let Ok(file) = file else {
+                    return;
+                };
+                if let Some(drawn) = file.decoded {
+                    icons.change_kept(|all| {
+                        all.put(AGENTS, &address, None, "", &file.bytes);
+                        true
+                    });
+                    icons.agent_arrived(&address, drawn);
+                }
+            });
+        }
+        here
+    }
+
     /// Gets the icons of the sites that were drawn without one.
     fn ask_sites(&mut self, icons: &Icons) {
         for (host, asked) in icons.take_wanted() {
@@ -172,7 +304,7 @@ impl App {
         self.icons.ask_sites_of(service);
     }
 
-    /// Looks after every server's project pictures and asks for the sites' icons. True when
+    /// Looks after every server's project pictures and asks for the sites' and agents' icons. True when
     /// something is drawn differently.
     pub(crate) fn icons_tick(&mut self, now: Millis) -> bool {
         let icons = self.icons.clone();
@@ -182,6 +314,7 @@ impl App {
         }
         if let Some(main) = self.main_mut() {
             changed = main.follow_project_pictures(&icons, now);
+            changed |= main.ask_agents(&icons);
             main.ask_sites(&icons);
         }
         changed

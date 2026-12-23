@@ -4,13 +4,11 @@
 use rune::{El, Icon, ScrollSpec, Tx, col, icon, row, text};
 use talia_native_client::places::{self, Kind, Sign, State};
 
-use crate::app::App;
+use crate::agent_sign;
 use crate::app::places::Suggestions;
+use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-
-/// The field's card, which the list stands over.
-pub const ANCHOR: &str = "composer";
 
 fn sign(sign: Sign) -> &'static Icon {
     match sign {
@@ -65,7 +63,8 @@ fn state(state: State) -> (&'static str, bool) {
     }
 }
 
-pub fn view(look: &Look, shown: &Suggestions<'_>) -> El {
+/// The list, over the element with the key `over`: the card of the field it is for.
+pub fn view(look: &Look, main: &Main, shown: &Suggestions<'_>, over: String) -> El {
     let mut rows = Vec::new();
     let mut group = None;
     // `#` lists threads at once, but the forge can take seconds: the pull requests' place is held.
@@ -127,6 +126,16 @@ pub fn view(look: &Look, shown: &Suggestions<'_>) -> El {
                 .filter(|line| !line.is_empty())
                 .map(|line| text(line.clone()).font(TINY).color(look.muted).truncate()),
         );
+        let ink = match one.sign {
+            Sign::Claude => look.claude,
+            _ if active => look.text,
+            _ => look.muted,
+        };
+        // A model of an agent of the registry has that agent's icon.
+        let own = one.id.strip_prefix("model:").and_then(|rest| {
+            let (instance, _) = rest.split_once(':')?;
+            agent_sign::of(look, main, instance, 15.0, ink)
+        });
         let line = row()
             .key(format!("suggestion:{}", one.id))
             .role("option")
@@ -141,11 +150,7 @@ pub fn view(look: &Look, shown: &Suggestions<'_>) -> El {
             .radius(8.0)
             .items_center()
             .hover_fill(look.hover)
-            .child(icon(sign(one.sign), 15.0).color(match one.sign {
-                Sign::Claude => look.claude,
-                _ if active => look.text,
-                _ => look.muted,
-            }))
+            .child(own.unwrap_or_else(|| icon(sign(one.sign), 15.0).color(ink)))
             .child(words)
             .children(
                 (!one.metadata.is_empty())
@@ -204,7 +209,7 @@ pub fn view(look: &Look, shown: &Suggestions<'_>) -> El {
         .key("suggestions")
         .role("listbox")
         .label(name(shown.kind))
-        .anchored_fit(ANCHOR, rune::Side::Top, rune::Align::Start, 8.0)
+        .anchored_fit(over, rune::Side::Top, rune::Align::Start, 8.0)
         .w(520.0)
         .radius(14.0)
         .fill(look.raised)

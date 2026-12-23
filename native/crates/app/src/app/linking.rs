@@ -14,7 +14,7 @@ use super::settings::Page;
 
 /// An answer that comes sooner is the second press of a double click, which has not read the
 /// question.
-const DOUBLE_CLICK: f64 = 500.0;
+const DOUBLE_CLICK: f64 = 0.5;
 
 /// Before this machine's name in the other one's list of clients (`LINK_CLIENT_NAME_PREFIX`,
 /// a string of the wire).

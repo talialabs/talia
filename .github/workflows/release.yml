@@ -51,9 +51,13 @@ jobs:
       app: ${{ steps.plan.outputs.app }}
       desktop: ${{ steps.plan.outputs.desktop }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: scripts/release
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
+          TEAM: ${{ vars.APPLE_TEAM_ID }}
           VERSION: ${{ inputs.version }}
           COMMIT: ${{ inputs.commit }}
           PUBLISH: ${{ inputs.publish }}
@@ -85,7 +89,7 @@ jobs:
           if [ "$PUBLISH" = true ]; then
             [ "$GITHUB_REF" = refs/heads/main ] ||
               { echo "::error::publish with --ref main: the environment 'release' is for main only"; exit 1; }
-            [ "$ONLY" = all ] || { echo "::error::a release holds all five downloads: publish with only=all"; exit 1; }
+            [ "$ONLY" = all ] || { echo "::error::a release holds all downloads: publish with only=all"; exit 1; }
             # Both ask for what must not be there: any answer but "not found" stops the run.
             for what in "releases/tags/v$VERSION" "git/ref/tags/v$VERSION"; do
               if answer=$(gh api "repos/$GITHUB_REPOSITORY/$what" 2>&1); then
@@ -113,6 +117,13 @@ jobs:
               esac
             done
           done
+          # Before the app is built that `sign-mac` signs. Without the variable nothing is signed.
+          if [ "$app" = true ] && [ -n "$TEAM" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/contents/native/crates/client/src/store.rs?ref=$sha" \
+              -H 'Accept: application/vnd.github.raw' > store.rs
+            scripts/release/mac-team "$TEAM" store.rs ||
+              { echo "::error::TEAM in the app's store.rs and APPLE_TEAM_ID differ: no Mac could update a signed app"; exit 1; }
+          fi
           [ ${#servers[@]} -gt 0 ] || [ "$app" = true ] || [ "$desktop" = true ] || { echo "::error::nothing to build"; exit 1; }
           {
             echo "version=$VERSION"
@@ -309,6 +320,10 @@ jobs:
           record="$HOME/.talia/userdata/server-runtime.json"
           [ ! -f "$record" ] || kill "$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["pid"])' "$record")" || true
           echo "PASS"
+      # What a person first installs it from. The app's own updates take the zip.
+      - name: The disk image
+        timeout-minutes: 5
+        run: tools/scripts/release/mac-dmg out/staging/talia-mac-app-arm64 out/talia-mac-app-arm64.dmg
       # What native/scripts/sign-mac will ask of it: the hardened runtime, with the microphone
       # as its one entitlement. Signed for this machine only, here, to see that the app still draws and
       # starts so.
@@ -338,7 +353,9 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: talia-mac-app-arm64
-          path: out/talia-mac-app-arm64.zip
+          path: |
+            out/talia-mac-app-arm64.zip
+            out/talia-mac-app-arm64.dmg
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
@@ -471,15 +488,15 @@ jobs:
         with:
           name: SHA256SUMS
           path: dist
-      - name: All five downloads and their sums, before anything is made
+      - name: All six downloads and their sums, before anything is made
         run: |
           set -euo pipefail
-          five="talia-desktop-linux-x64.tar.gz talia-linux-arm64.tar.gz talia-linux-x64.tar.gz"
-          five="$five talia-mac-app-arm64.zip talia-macos-arm64.tar.gz"
+          six="talia-desktop-linux-x64.tar.gz talia-linux-arm64.tar.gz talia-linux-x64.tar.gz"
+          six="$six talia-mac-app-arm64.dmg talia-mac-app-arm64.zip talia-macos-arm64.tar.gz"
           there=$(ls -A dist | LC_ALL=C sort | tr '\n' ' ')
-          [ "$there" = "SHA256SUMS $five " ] || { echo "::error::not the five downloads and their sums: $there"; exit 1; }
+          [ "$there" = "SHA256SUMS $six " ] || { echo "::error::not the six downloads and their sums: $there"; exit 1; }
           listed=$(awk '{print $2}' dist/SHA256SUMS | LC_ALL=C sort | tr '\n' ' ')
-          [ "$listed" = "$five " ] || { echo "::error::SHA256SUMS lists: $listed"; exit 1; }
+          [ "$listed" = "$six " ] || { echo "::error::SHA256SUMS lists: $listed"; exit 1; }
           (cd dist && shasum -a 256 -c SHA256SUMS)
       # A signed Mac app (native/scripts/sign-mac) waits in a draft release of this version. This log
       # is public: what names the signer goes into files and is not printed.
@@ -502,9 +519,13 @@ jobs:
           fi
           mac="The Mac app is **not signed** by Apple: its README says how to open it."
           if [ "$draft" != none ]; then
-            [ "$draft" = talia-mac-app-arm64.zip ] ||
-              fail "the draft v$VERSION is to hold the signed talia-mac-app-arm64.zip and nothing else, not: $draft"
+            draft=$(tr ' ' '\n' <<<"$draft" | LC_ALL=C sort | xargs)
+            [ "$draft" = "talia-mac-app-arm64.dmg talia-mac-app-arm64.zip" ] ||
+              fail "the draft v$VERSION is to hold the signed talia-mac-app-arm64.dmg and .zip and nothing else, not: $draft"
             [ -n "$TEAM" ] || fail "set the repository variable APPLE_TEAM_ID to the Team ID that signs talia"
+            gh api "repos/$GITHUB_REPOSITORY/contents/native/crates/client/src/store.rs?ref=$SHA" \
+              -H 'Accept: application/vnd.github.raw' > store.rs
+            scripts/release/mac-team "$TEAM" store.rs || fail "no Mac could update this signed app"
             gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --dir signed
             mkdir unpacked
             ditto -x -k signed/talia-mac-app-arm64.zip unpacked
@@ -528,7 +549,15 @@ jobs:
             spctl -a -vv -t exec "$app" >spctl.txt 2>&1 || { grep -v '^origin=' spctl.txt; fail "Gatekeeper refuses it"; }
             grep -qx 'source=Notarized Developer ID' spctl.txt || fail "Gatekeeper does not see it as notarized"
             python3 scripts/release/check-private unpacked
-            cp signed/talia-mac-app-arm64.zip dist/talia-mac-app-arm64.zip
+            # The disk image: notarized by itself, and in it the same app and papers and nothing else.
+            image=signed/talia-mac-app-arm64.dmg
+            xcrun stapler validate "$image"
+            spctl -a -vv -t open --context context:primary-signature "$image" >spctl.txt 2>&1 ||
+              { grep -v '^origin=' spctl.txt; fail "Gatekeeper refuses the disk image"; }
+            grep -qx 'source=Notarized Developer ID' spctl.txt || fail "Gatekeeper does not see the disk image as notarized"
+            scripts/release/mac-dmg --check "$folder" "$image" ||
+              fail "the disk image holds something else than the app and the papers of the zip"
+            cp signed/talia-mac-app-arm64.zip signed/talia-mac-app-arm64.dmg dist/
             (cd dist && shasum -a 256 talia-* > SHA256SUMS)
             mac="The Mac app is signed with a Developer ID and notarized by Apple."
           fi
@@ -542,7 +571,7 @@ jobs:
         run: |
           mkdir attest
           cp dist/* attest/
-          [ "${{ steps.signed.outputs.draft }}" = none ] || rm attest/talia-mac-app-arm64.zip
+          [ "${{ steps.signed.outputs.draft }}" = none ] || rm attest/talia-mac-app-arm64.*
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: attest/*
@@ -558,11 +587,9 @@ jobs:
           (cd dist && shasum -a 256 -c SHA256SUMS)
           sed -e "s/@VERSION@/$VERSION/g" -e "s/@MAC_APP@/$MAC/" scripts/release/notes.md > notes.md
           if [ "$DRAFT" = none ]; then
-            printf '\n%s\n\n' "**Open the unsigned Mac app**, in the folder with the zip:" >> notes.md
-            printf '    %s\n' "ditto -x -k talia-mac-app-arm64.zip ." \
-              "xattr -dr com.apple.quarantine talia-mac-app-arm64/talia.app" \
-              "open talia-mac-app-arm64/talia.app" >> notes.md
-            printf '\n%s\n' "Safari unpacks the zip by itself: then only the last two lines." >> notes.md
+            printf '\n%s\n\n' "**Open the unsigned Mac app**: open talia-mac-app-arm64.dmg, drag talia to Applications, then" >> notes.md
+            printf '    %s\n' "xattr -dr com.apple.quarantine /Applications/talia.app" \
+              "open /Applications/talia.app" >> notes.md
           fi
           [ "$(wc -l < notes.md)" -le 30 ]
           # It refuses a version that has a release; a tag without one would be taken over.

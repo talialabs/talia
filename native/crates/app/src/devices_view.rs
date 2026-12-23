@@ -2,7 +2,8 @@
 //! device's screen with its buttons. The frame around a screen is flat.
 
 use rune::{
-    Cursor, Drag, El, Icon, Key, KeyEvent, Phase, SurfaceFit, Tx, col, el, icon, row, text,
+    Cursor, Drag, El, Icon, Ime, Key, KeyEvent, Mods, Phase, PhysicalInput, SurfaceFit, Tx, col,
+    el, icon, row, text,
 };
 use rune_kit::{Button, ButtonVariant, Menu, MenuItem};
 use talia_native_client::devices::input::{self, Held, Key as Press, Touch};
@@ -11,7 +12,8 @@ use talia_native_client::devices::{
     Configure, Device, Host, HostKind, Platform, Service, Status, Target,
 };
 
-use crate::app::devices::{DeviceTab, Live, MenuOf};
+use crate::app::devices::{DeviceTab, FLOAT_OVER, Live, MenuOf};
+use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::{devices_tools_view, icons, pane_view, settings_page};
@@ -21,18 +23,33 @@ pub const SCREEN: &str = "device-screen";
 const RAIL: f32 = 48.0;
 const PAD: f32 = 12.0;
 
-pub fn view(look: &Look, main: &Main, tab: Option<&DeviceTab>) -> El {
+pub fn view(look: &Look, main: &Main, tab: Option<&DeviceTab>, can_save: bool) -> El {
     let mut layer = Vec::new();
-    let content = content(look, main, tab, &mut layer);
+    let content = content(look, main, tab, can_save, &mut layer);
+    // The setup shows them inside itself.
+    let updates = main.devices.service.as_ref();
+    let updates = updates.filter(|service| service.onboarded && service.status != Status::Disabled);
     col()
         .grow(1.0)
         .min_h(0.0)
         .w_full()
+        .children(updates.map(|service| {
+            col()
+                .w_full()
+                .gap(8.0)
+                .children(host_updates(look, main, service))
+        }))
         .child(content)
         .children(layer)
 }
 
-fn content(look: &Look, main: &Main, tab: Option<&DeviceTab>, layer: &mut Vec<El>) -> El {
+fn content(
+    look: &Look,
+    main: &Main,
+    tab: Option<&DeviceTab>,
+    can_save: bool,
+    layer: &mut Vec<El>,
+) -> El {
     let Some(service) = &main.devices.service else {
         return loading(look, "Devices", &[], "Finding devices…");
     };
@@ -45,7 +62,7 @@ fn content(look: &Look, main: &Main, tab: Option<&DeviceTab>, layer: &mut Vec<El
         service.device(&session.target())
     });
     if let Some(device) = open {
-        return workspace(look, main, service, device, layer);
+        return workspace(look, main, service, device, can_save, layer);
     }
     let pending = main.devices.pending.as_ref();
     let pending = pending.filter(|one| one.thread == thread);
@@ -95,7 +112,7 @@ fn centred(children: Vec<El>) -> El {
         .children(children)
 }
 
-fn loading(look: &Look, name: &str, lines: &[&str], words: &str) -> El {
+pub(crate) fn loading(look: &Look, name: &str, lines: &[&str], words: &str) -> El {
     let lines = lines.iter().map(|line| small(look, *line));
     let mut children = vec![
         icon(&icons::PHONE, 24.0).color(look.muted),
@@ -178,6 +195,68 @@ fn alert(look: &Look, words: &str, key: &'static str, press: impl Fn(&mut Main) 
 
 // The setup, before anything is shown.
 
+/// The hosts whose tools are being installed or started, or failed to (`DeviceHostUpdates`).
+fn host_updates(look: &Look, main: &Main, service: &Service) -> Vec<El> {
+    let mut boxes = Vec::new();
+    if service.status == Status::Disabled {
+        return boxes;
+    }
+    for host in &service.hosts {
+        let Some(state) = service.host_states.get(&host.id) else {
+            continue;
+        };
+        let (failed, words) = match state.status {
+            Status::Failed => (true, "Device support could not start."),
+            Status::Installing => (false, "Installing device tools…"),
+            Status::Starting => (false, "Starting device tools…"),
+            _ => continue,
+        };
+        let words = state.detail.clone().unwrap_or_else(|| words.to_owned());
+        let again = (failed && service.offers.host_retry).then(|| {
+            let id = host.id.clone();
+            let mine = main.devices.retrying.as_ref() == Some(&host.id);
+            button(
+                look,
+                if mine { "Retrying…" } else { "Retry" },
+                ButtonVariant::Neutral,
+                main.devices.retrying.is_some(),
+                move |main| main.retry_device_host(&id),
+            )
+            .key(format!("device-host-retry:{}", host.id))
+        });
+        boxes.push(
+            row()
+                .key(format!("device-host-update:{}", host.id))
+                .role(if failed { "alert" } else { "status" })
+                .label(format!("{}: {words}", host.label))
+                .w_full()
+                .gap(12.0)
+                .px(12.0)
+                .py(8.0)
+                .items_center()
+                .radius(8.0)
+                .fill(look.card)
+                .border(1.0, look.edge)
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .child(strong(look, host.label.clone()))
+                        .child(muted(look, words))
+                        .children(failed.then(|| {
+                            muted(
+                                look,
+                                "Check the host connection and network access, then retry. Your \
+                                 device settings are saved.",
+                            )
+                        })),
+                )
+                .children(again),
+        );
+    }
+    boxes
+}
+
 fn setup(look: &Look, main: &Main, service: &Service) -> El {
     let step = main.devices.step.min(2);
     let enabled = service.status != Status::Disabled;
@@ -214,7 +293,7 @@ fn setup(look: &Look, main: &Main, service: &Service) -> El {
     let local_missing = service.hosts.iter().any(|host| {
         host.kind == HostKind::Local && !host.platforms.iter().any(|one| one.available)
     });
-    let mut body = Vec::new();
+    let mut body = host_updates(look, main, service);
     if step == 0 {
         body.push(strong(look, "Enable the device hub"));
         let switch = switch(look, "Enable device hub", enabled, locked, move |main| {
@@ -463,7 +542,20 @@ fn list(look: &Look, main: &Main, service: &Service, layer: &mut Vec<El>) -> El 
     let groups = service.groups(shown.map(|host| host.id.as_str()));
     let (ready, busy) = service.readiness();
     let mut children = notices(look, main, service);
-    children.extend(shown.map(|shown| hosts(look, main, service, shown, layer)));
+    let on = main.device().on(FLOAT_OVER);
+    let float = switch(look, "Float over chat", on, false, move |main| {
+        main.change_preference(FLOAT_OVER, |_| (!on).into());
+    });
+    children.push(
+        row()
+            .w_full()
+            .gap(8.0)
+            .items_center()
+            .children(shown.map(|shown| hosts(look, main, service, shown, layer)))
+            .child(el().grow(1.0))
+            .child(small(look, "Float over chat"))
+            .child(float),
+    );
     if groups.is_empty() {
         let failed = service.status == Status::Failed;
         let (title, words) = if failed {
@@ -893,6 +985,7 @@ fn workspace(
     main: &Main,
     service: &Service,
     device: &Device,
+    can_save: bool,
     layer: &mut Vec<El>,
 ) -> El {
     let host = service.host(&device.host);
@@ -930,7 +1023,7 @@ fn workspace(
                 .w_full()
                 .min_h(0.0)
                 .child(stage(look, main, device, host, live))
-                .child(rail(look, main, device, kind, live, layer))
+                .child(rail(look, main, device, kind, live, can_save, layer))
                 .on_layout_tx(devices_tools_view::measured)
                 .children(devices_tools_view::panel(
                     look, main, service, device, layer,
@@ -961,45 +1054,10 @@ fn stage(look: &Look, main: &Main, device: &Device, host: &str, live: Option<&Li
             .child(loading(look, &device.name, &[host, &device.version], words).children(again));
     };
     let (wide, high) = fitted(main.device.room, size);
-    let name = match device.platform {
-        Platform::Ios => "iOS Simulator screen",
-        Platform::Android => "Android Emulator screen",
-    };
-    let screen = el()
-        .key(SCREEN)
-        .role("application")
-        .label(name)
-        .focusable(true)
-        .size(wide, high)
+    let screen = screen(main, device.platform, live, (wide, high))
         .radius(18.0)
         .border(4.0, look.text.alpha(0.85))
-        .clip_rounded(18.0)
-        .cursor(Cursor::Default)
-        .on_drag(|app: &mut App, drag: &mut Drag, tx: &mut Tx| {
-            let phase = match drag.phase {
-                Phase::Down => {
-                    if let Some(main) = app.main() {
-                        tx.focus_in(main.pane_key(), SCREEN, false);
-                    }
-                    Touch::Begin
-                }
-                Phase::Move => Touch::Move,
-                Phase::Up => Touch::End,
-            };
-            if drag.w <= 0.0 || drag.h <= 0.0 {
-                return;
-            }
-            let at = (f64::from(drag.x / drag.w), f64::from(drag.y / drag.h));
-            if let Some(main) = app.main_mut() {
-                main.device_touch(phase, at);
-            }
-        })
-        .on_key(typed)
-        .child(
-            el().w_full()
-                .h_full()
-                .pixels_fit(&live.picture, SurfaceFit::Fit),
-        );
+        .clip_rounded(18.0);
     let lost = live.lost.as_ref().filter(|_| !live.input);
     let lost = lost.map(|detail| format!("Input disconnected ({detail}), reconnecting…"));
     let over = |words: String, extra: Option<El>| {
@@ -1022,16 +1080,69 @@ fn stage(look: &Look, main: &Main, device: &Device, host: &str, live: Option<&Li
                     .children(extra),
             )
     };
+    let composing = main.device.composing.as_deref();
+    let composing = composing.map(|words| over(format!("Composing: {words}"), None));
     let slow = live.slow.as_deref();
     let slow = slow.map(|why| format!("One picture a second: {why}."));
     let frames = devices_tools_view::overlay(look, main, wide - 8.0, high - 8.0);
     room.child(screen.children(frames))
+        .children(composing)
         .children(match (&live.error, lost, slow) {
             (Some(error), ..) => Some(over(error.clone(), Some(reconnect(look)))),
             (None, Some(lost), _) => Some(over(lost, None)),
             (None, None, Some(slow)) => Some(over(slow, Some(reconnect(look)))),
             (None, None, None) => None,
         })
+}
+
+/// The device's picture, which takes the pointer and the keys: in the panel and floating.
+pub(crate) fn screen(main: &Main, platform: Platform, live: &Live, (wide, high): (f32, f32)) -> El {
+    let name = match platform {
+        Platform::Ios => "iOS Simulator screen",
+        Platform::Android => "Android Emulator screen",
+    };
+    el().key(SCREEN)
+        .role("application")
+        .label(name)
+        .focusable(true)
+        .size(wide, high)
+        .cursor(Cursor::Default)
+        .on_drag(|app: &mut App, drag: &mut Drag, tx: &mut Tx| {
+            let phase = match drag.phase {
+                Phase::Down => {
+                    if let Some(main) = app.main() {
+                        tx.focus_in(main.pane_key(), SCREEN, false);
+                    }
+                    Touch::Begin
+                }
+                Phase::Move => Touch::Move,
+                Phase::Up => Touch::End,
+            };
+            if drag.w <= 0.0 || drag.h <= 0.0 {
+                return;
+            }
+            let at = (f64::from(drag.x / drag.w), f64::from(drag.y / drag.h));
+            if let Some(main) = app.main_mut() {
+                main.device_touch(phase, at);
+            }
+        })
+        .on_key(typed)
+        .on_physical_input(dead)
+        .on_focus_change(|app: &mut App, typing: bool, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.device_focus(typing);
+            }
+        })
+        // Where an input method composes: an emulator takes any text, a simulator key places only.
+        .children(
+            (main.device.typing && platform == Platform::Android)
+                .then(|| el().size(1.0, 18.0).ime_cursor()),
+        )
+        .child(
+            el().w_full()
+                .h_full()
+                .pixels_fit(&live.picture, SurfaceFit::Fit),
+        )
 }
 
 fn reconnect(look: &Look) -> El {
@@ -1077,18 +1188,8 @@ fn typed(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         });
         return true;
     }
-    let mac = cfg!(target_os = "macos");
-    // Off macOS Rune reports Control as `cmd` too.
-    let held = Held {
-        control: mods.ctrl || !mac && mods.cmd,
-        shift: mods.shift,
-        alt: mods.alt,
-        meta: mods.logo || mac && mods.cmd,
-        alt_graph: tx.key_modifier_state().alt_graph(),
-    };
-    let code = tx.physical_key().map(|code| format!("{code:?}"));
-    // Rune's name for the Super keys is not the web's.
-    let code = code.map(|code| code.replace("Super", "Meta"));
+    let held = held(mods, tx);
+    let code = tx.physical_key().map(|code| web_code(&format!("{code:?}")));
     let key = match &event.key {
         Key::Text(text) => Press::Text(text.clone()),
         // A letter typed with ⌘ or Control.
@@ -1111,6 +1212,55 @@ fn typed(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     main.device_key(&key, code.as_deref(), held)
 }
 
+/// Which modifiers are down, as the web app's `sendKey` reads them off the event.
+fn held(mods: Mods, tx: &Tx) -> Held {
+    let mac = cfg!(target_os = "macos");
+    // Off macOS Rune reports Control as `cmd` too.
+    Held {
+        control: mods.ctrl || !mac && mods.cmd,
+        shift: mods.shift,
+        alt: mods.alt,
+        meta: mods.logo || mac && mods.cmd,
+        alt_graph: tx.key_modifier_state().alt_graph(),
+    }
+}
+
+/// Rune's name of a key's place, as the web's `KeyboardEvent.code` has it.
+fn web_code(code: &str) -> String {
+    // Rune's name for the Super keys is not the web's.
+    code.replace("Super", "Meta")
+}
+
+/// A dead key gives no key event, only its place: a simulator hears that.
+fn dead(app: &mut App, event: &PhysicalInput, tx: &mut Tx) -> bool {
+    let PhysicalInput::Key {
+        key,
+        mods,
+        pressed: true,
+        repeat: false,
+        text: None,
+        ..
+    } = event
+    else {
+        return false;
+    };
+    let held = held(*mods, tx);
+    if held.control || held.meta {
+        return false;
+    }
+    let code = web_code(&format!("{key:?}"));
+    app.main_mut()
+        .is_some_and(|main| main.device_dead_key(&code, held))
+}
+
+/// What an input method composes while an emulator's screen has the keyboard.
+pub(crate) fn composed(app: &mut App, ime: &Ime, tx: &mut Tx) -> bool {
+    if tx.focused() != Some(SCREEN) {
+        return false;
+    }
+    app.main_mut().is_some_and(|main| main.device_composed(ime))
+}
+
 /// The buttons beside the screen.
 fn rail(
     look: &Look,
@@ -1118,6 +1268,7 @@ fn rail(
     device: &Device,
     kind: HostKind,
     live: Option<&Live>,
+    can_save: bool,
     layer: &mut Vec<El>,
 ) -> El {
     let deaf = !live.is_some_and(|live| live.input);
@@ -1193,18 +1344,39 @@ fn rail(
             },
         ));
     }
+    let time = main.device_recording_time();
+    let seen = live.is_some_and(|live| live.size.is_some());
+    if time.is_some() || seen && can_save {
+        let (name, sign_of) = match &time {
+            Some(time) => (format!("Stop recording ({time})"), &icons::STOP),
+            None => ("Record screen".to_owned(), &icons::CIRCLE),
+        };
+        buttons.push(sign(
+            look,
+            "device:record",
+            &name,
+            sign_of,
+            false,
+            |app: &mut App, _: &mut Tx| app.toggle_device_recording(),
+        ));
+    }
     buttons.push(more(look, main, kind, layer));
-    col().w(RAIL).h_full().center().child(
-        col()
-            .role("toolbar")
-            .label("Device controls")
-            .gap(4.0)
-            .padding(6.0)
-            .radius(24.0)
-            .fill(look.card)
-            .border(1.0, look.edge)
-            .children(buttons),
-    )
+    col()
+        .w(RAIL)
+        .h_full()
+        .center()
+        .child(
+            col()
+                .role("toolbar")
+                .label("Device controls")
+                .gap(4.0)
+                .padding(6.0)
+                .radius(24.0)
+                .fill(look.card)
+                .border(1.0, look.edge)
+                .children(buttons),
+        )
+        .children(crate::devices_fold_view::rail(look, main))
 }
 
 pub(crate) fn trigger(
@@ -1241,6 +1413,20 @@ fn more(look: &Look, main: &Main, kind: HostKind, layer: &mut Vec<El>) -> El {
         .open(main.devices.menu == Some(MenuOf::More))
         .on_toggle(|app: &mut App| toggle(app, MenuOf::More))
         .on_close(close_menu)
+        .item(
+            MenuItem::new("Float device over chat")
+                .key("device-float")
+                .icon(&icons::PIP)
+                .on_select(|app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.devices.menu = None;
+                        if let Some(Surface::Device(Some(tab))) = main.surface() {
+                            let tab = tab.clone();
+                            main.float_device(tab);
+                        }
+                    }
+                }),
+        )
         .item(
             MenuItem::new("Close device panel")
                 .key("device-close")

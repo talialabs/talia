@@ -1,6 +1,8 @@
 //! The message being written: sent, taken back, stopped.
 
+use talia_native_client::side;
 use talia_native_client::thread::RunStatus;
+use talia_native_client::turns::resume;
 use talia_native_client::ways::{self, Files};
 use talia_native_client::{Call, background};
 
@@ -125,6 +127,13 @@ impl Main {
             return;
         }
         if self.editing_queued().is_some() {
+            // A queued message stays in its thread, so saving `/side` would send it there.
+            if side::parse(&self.draft_words()).is_some() {
+                let why = "A queued message can't move to a side chat. \
+                           Remove /side or /btw to save it.";
+                self.notify(Notice::warning("Queued message not updated").text(why));
+                return;
+            }
             self.save_queued_edit();
             return;
         }
@@ -175,6 +184,12 @@ impl Main {
             }
             Files::Up => {}
         }
+        // A new thread's message waits for the checkout that the thread was opened for: it would
+        // start in the project's own folder (`readPendingWorkspaceDefault`).
+        if self.checkout_runs(&thread) {
+            self.hold(&thread, queue, then);
+            return true;
+        }
         // Nothing works in a folder whose repository is not there yet.
         if self.open_clone().is_some() {
             return true;
@@ -224,6 +239,10 @@ impl Main {
             self.notice = Some("The answer to the approval is still on its way.".into());
             return true;
         }
+        // Whether it goes behind a compaction is what the field showed.
+        let compact_first = self
+            .compaction_offer()
+            .is_some_and(|offer| resume::compacts_first(offer.keep, &text));
         self.leave_quotes();
         // Another `TextEdit` would lose the keyboard's focus.
         self.draft.replace_text("");
@@ -255,6 +274,7 @@ impl Main {
             files: self.take_files(&thread),
             model,
             access,
+            compact_first,
         };
         self.message_sent_off(&thread);
         self.sending(&thread, &message);

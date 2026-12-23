@@ -217,11 +217,6 @@ pub fn tested(summary: &Value) -> Tested {
     )
 }
 
-#[must_use]
-pub fn retry(host: &str) -> Call {
-    Call::change("device.list", json!({"retryHostId": host})).within(SLOW)
-}
-
 /// A new host's id as the server takes it: the app's new id without its kind, whose colon the
 /// contract refuses.
 #[must_use]

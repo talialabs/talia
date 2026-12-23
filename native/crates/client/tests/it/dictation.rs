@@ -9,9 +9,10 @@ use base64::prelude::BASE64_STANDARD;
 use futures_util::{SinkExt as _, StreamExt as _};
 use serde_json::{Value, json};
 use talia_native_client::connection::State;
+use talia_native_client::dictation::vocabulary::{Word, vocabulary};
 use talia_native_client::dictation::{
     ApiKey, Ask, Capabilities, Capture, Chosen, Draft, Engine, Failure, Heard, Offer, Options,
-    Provider, Spoken, Way, commit, hints, request_body,
+    Provider, Spoken, Way, commit, request_body,
 };
 use talia_native_client::{Action, Client, Event, Session, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
@@ -130,7 +131,9 @@ fn the_project_is_hinted_and_the_upload_is_written_as_the_web_app_writes_it() {
     for case in recorded["vocabularies"].as_array().expect("cases") {
         let words = case["words"].as_array().expect("words");
         let project = case["project"].as_str().expect("a name");
-        assert_eq!(json!(hints(words, project)), case["hints"], "{project:?}");
+        let words: Vec<Word> = serde_json::from_value(json!(words)).expect("words");
+        let (_, hints) = vocabulary(&words, &[], &[project]);
+        assert_eq!(json!(hints), case["hints"], "{project:?}");
     }
     let uploads = &recorded["uploads"];
     let samples: Vec<f32> = serde_json::from_value(uploads["samples"].clone()).expect("samples");
@@ -138,6 +141,7 @@ fn the_project_is_hinted_and_the_upload_is_written_as_the_web_app_writes_it() {
         language: String::new(),
         words: uploads["words"].as_array().expect("words").clone(),
         hints: serde_json::from_value(uploads["hints"].clone()).expect("hints"),
+        ..Options::default()
     };
     for (pcm16, name) in [(true, "pcm16"), (false, "float32")] {
         let body = request_body(&samples, &options, pcm16);

@@ -309,7 +309,7 @@ fn setting_up(look: &Look, main: &Main, service: &Service) -> Option<El> {
             if waiting { "Retrying…" } else { "Retry" },
             ButtonVariant::Neutral,
             waiting || !main.changes_devices(),
-            move |main| main.retry_device_host(LOCAL_HOST, &label_),
+            move |main| main.retry_saved_host(LOCAL_HOST, &label_),
         )
     });
     let advice = failed.then(|| {
@@ -505,7 +505,7 @@ fn ssh_row(look: &Look, main: &Main, host: &SshHost) -> El {
             if retrying { "Retrying…" } else { "Retry" },
             ButtonVariant::Neutral,
             retrying || !main.changes_devices(),
-            move |main| main.retry_device_host(&id, &label),
+            move |main| main.retry_saved_host(&id, &label),
         )
     });
     if testing {

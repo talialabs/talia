@@ -48,6 +48,20 @@ impl Listing {
         {
             input.remove("commit");
         }
+        if input["commit"].is_string() && self.on_gitcafe(&input).await.is_some() {
+            return Err(json!({
+                "_tag": "PullRequestOperationError",
+                "operation": "diffFileContents",
+                "detail": "GitCafe commit diff contents are not supported yet.",
+            }));
+        }
+        if input["commit"].is_string() && self.on_tanstack(&input).await.is_some() {
+            return Err(json!({
+                "_tag": "PullRequestOperationError",
+                "operation": "diffFileContents",
+                "detail": "TanStack Source cannot list one commit's files here yet.",
+            }));
+        }
         if let Some(wanted) = input["commit"].as_str() {
             let wanted = wanted.to_lowercase();
             let found = self.listed_commit(&input, "diffFileContents", &wanted);
@@ -63,6 +77,12 @@ impl Listing {
         }
         if let Some((pages, repository)) = self.on_azure(&input).await {
             return self.azure_file_contents(pages, &repository, &input).await;
+        }
+        if let Some((api, repository)) = self.on_gitcafe(&input).await {
+            return self.gitcafe_file_contents(api, &repository, &input).await;
+        }
+        if let Some((api, repository)) = self.on_tanstack(&input).await {
+            return self.tanstack_contents(api, &repository, &input).await;
         }
         self.origin_lacks("diffFileContents", &input).await?;
         let repository = self.addressed(&input).await?;
