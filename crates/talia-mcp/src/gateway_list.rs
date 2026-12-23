@@ -7,9 +7,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::stream::{self, StreamExt};
+use hyper::header::{AUTHORIZATION, HeaderMap, HeaderName, HeaderValue};
 use serde_json::Value;
 use talia_app::{RpcError, RpcRequest};
-use talia_contracts::{McpServerTransport, TrimmedNonEmptyString};
+use talia_contracts::{McpServerTransport, McpServerVariable, TrimmedNonEmptyString};
 use talia_contracts_rpc::{
     McpGatewayServer, McpGatewayServerSignIn, McpGatewayServers, McpGatewayServersInput,
     McpGatewayUnavailableReason, McpServerIcons,
@@ -169,7 +170,38 @@ impl GatewayList {
         };
         let clock = Arc::clone(&self.env.get().clock);
         let url = http.url.to_string();
-        self.icons.of(&url, &self.outbound, &clock).await
+        let signed_in = self.signed_in(server, &http.headers).await;
+        self.icons.of(&url, signed_in, &self.outbound, &clock).await
+    }
+
+    /// The headers of an MCP request to a server a grant is held for: the
+    /// configured ones and the token (`iconOf`).
+    async fn signed_in(
+        &self,
+        server: &McpServer,
+        configured: &[McpServerVariable],
+    ) -> Option<HeaderMap> {
+        let sign_ins = self.sign_ins.get()?;
+        if !sign_ins.holds_token(server).await {
+            return None;
+        }
+        let token = sign_ins.access_token(server, None).await?;
+        let mut headers = HeaderMap::new();
+        for variable in configured {
+            if variable.value_redacted == Some(true) && variable.value.is_empty() {
+                continue;
+            }
+            let name = HeaderName::from_bytes(variable.name.as_bytes());
+            let value = HeaderValue::from_str(&variable.value);
+            if let (Ok(name), Ok(value)) = (name, value) {
+                headers.insert(name, value);
+            }
+        }
+        let bearer = format!("Bearer {}", token.reveal());
+        let mut authorization = HeaderValue::from_str(&bearer).ok()?;
+        authorization.set_sensitive(true);
+        headers.insert(AUTHORIZATION, authorization);
+        Some(headers)
     }
 
     async fn servers(&self, input: McpGatewayServersInput) -> McpGatewayServers {
