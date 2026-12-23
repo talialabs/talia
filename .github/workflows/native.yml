@@ -105,22 +105,26 @@ jobs:
           workspaces: |
             native
             .
-      # First word `client_lib` or `client_it`: tests of the client crate, all of them when no name follows.
-      - name: The client's tests
-        if: ${{ startsWith(inputs.named, 'client_') }}
+      # First word `client_lib`, `client_it` or `client_all`: tests of the client crate, all of them when no name follows; `app_lib`: the app's own.
+      - name: Tests of the client, or of the app's library
+        if: ${{ startsWith(inputs.named, 'client_') || startsWith(inputs.named, 'app_lib') }}
         run: |
           read -ra names <<< "$NAMED"
-          case "${names[0]}" in client_lib) what=(--lib) ;; client_it) what=(--test it) ;; *) exit 1 ;; esac
-          tests() { cargo test --locked --no-fail-fast -p talia-native-client "${what[@]}" -- "${names[@]:1}" 2>&1 | tee "$RUNNER_TEMP/out"; return "${PIPESTATUS[0]}"; }
+          crate=talia-native-client
+          case "${names[0]}" in
+            client_lib) what=(--lib) ;; client_it) what=(--test it) ;; client_all) what=() ;;
+            app_lib) crate=talia-native; what=(--lib) ;; *) exit 1 ;;
+          esac
+          tests() { cargo test --locked --no-fail-fast -p "$crate" "${what[@]}" -- "${names[@]:1}" 2>&1 | tee "$RUNNER_TEMP/out"; return "${PIPESTATUS[0]}"; }
           tests && exit 0
           grep -q "is missing: run native/scripts/server-programs" "$RUNNER_TEMP/out" || exit 1
           (cd .. && cargo build -p talia-server --bins --locked) && tests
         working-directory: native
       - run: cargo test --locked -p talia-native --test it --no-run
-        if: ${{ !startsWith(inputs.named, 'client_') }}
+        if: ${{ !startsWith(inputs.named, 'client_') && !startsWith(inputs.named, 'app_lib') }}
         working-directory: native
       - name: The tests
-        if: ${{ !startsWith(inputs.named, 'client_') }}
+        if: ${{ !startsWith(inputs.named, 'client_') && !startsWith(inputs.named, 'app_lib') }}
         run: |
           read -ra names <<< "$NAMED"
           cargo test --locked -p talia-native --test it -- --list --format terse "${names[@]}" | sed -n 's/: test$//p' > "$RUNNER_TEMP/mine"

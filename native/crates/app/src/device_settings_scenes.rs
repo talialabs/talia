@@ -1,6 +1,7 @@
 //! Settings, Devices: made-up data for its pictures.
 
 use serde_json::{Value, json};
+use talia_native_client::device_settings_clouds::Kind;
 
 use crate::app::App;
 use crate::app::settings::Page;
@@ -13,6 +14,9 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-devices-off", |app| off(app, false)),
     ("settings-devices-add", |app| add(app, false)),
     ("settings-devices-add-dark", |app| add(app, true)),
+    ("settings-devices-expo", |app| expo(app, false)),
+    ("settings-devices-pool", |app| pool(app, false)),
+    ("settings-devices-pool-dark", |app| pool(app, true)),
 ];
 
 fn config(on: bool) -> Value {
@@ -25,8 +29,21 @@ fn config(on: bool) -> Value {
         {"kind": "ssh", "id": "attic", "label": "Attic Mac", "target": "builder@attic.test"},
         {"kind": "ssh", "id": "barn", "label": "Barn", "target": "barn", "port": 2222},
     ]);
+    settings["easDeviceHosts"] = json!([
+        {"kind": "eas", "id": "cloud", "label": "Cloud phones", "accessToken": SAVED,
+         "maxConcurrentSessions": 2, "maxSessionMinutes": 30, "idleMinutes": 10},
+    ]);
+    settings["simlockDeviceHostsEnabled"] = true.into();
+    settings["simlockDeviceHosts"] = json!([
+        {"kind": "simlock", "id": "pool", "label": "Shared pool",
+         "gatewayUrl": "https://gateway.example.test:4700", "agentToken": SAVED,
+         "maxLeases": 2, "maxLeaseMinutes": 60},
+    ]);
     config
 }
+
+/// What the server sends for a saved key.
+const SAVED: &str = "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}";
 
 /// What the server says of its devices: its own machine, one that cannot be reached and one
 /// that is ready.
@@ -44,6 +61,7 @@ pub fn state() -> Value {
         ])
     };
     json!({
+        "supportsEasHosts": true, "supportsSimlockHosts": true,
         "supportsHostRetry": true, "supportsToolUpdate": true, "supportsToolInspection": true,
         "hostStatus": "ready",
         "hostStatuses": {
@@ -93,5 +111,24 @@ fn add(app: &mut App, dark: bool) {
             editor.name.replace_text("Cellar");
             editor.target.replace_text("me@cellar.test");
         }
+    }
+}
+
+/// The dialog of a new Expo host.
+fn expo(app: &mut App, dark: bool) {
+    page(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.edit_cloud_host(Kind::Eas, None);
+        if let Some(editor) = main.cloud_editor_mut() {
+            editor.key.replace_text("made-up-key");
+        }
+    }
+}
+
+/// The dialog of a saved Simlock host.
+fn pool(app: &mut App, dark: bool) {
+    page(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.edit_cloud_host(Kind::Simlock, Some("pool"));
     }
 }

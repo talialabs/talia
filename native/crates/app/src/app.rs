@@ -35,6 +35,7 @@ pub mod conversation;
 pub mod details_card;
 mod device;
 pub mod device_settings;
+pub mod device_settings_clouds;
 pub mod devices;
 pub mod devices_fold;
 pub mod devices_rename;
@@ -1321,6 +1322,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= updates::tick(app, now, tx);
     changed |= outside::tick(app, now, tx);
     changed |= window_frame::tick(app, now, tx);
+    device_settings::tick(app, now, tx);
     activity::tick(app, now, tx);
     if let Some(main) = app.main_mut() {
         changed |= main.tick_dictation(now, tx);
