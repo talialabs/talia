@@ -68,15 +68,11 @@ async fn left_running(folder: &tempfile::TempDir) -> (Agent, Session, std::path:
     let agent = agent();
     let (mut session, prompt, profile) = prompted(folder.path(), &agent).await;
     agent.update(prompt.process, "native-1", command("in_progress"));
-    let words = json!({"type": "text", "text": "It runs."});
-    let words = json!({"sessionUpdate": "agent_message_chunk", "content": words});
-    agent.update(prompt.process, "native-1", words);
     log(
         &profile,
         &[(USER_INPUT, 3, b"go"), (PLANNER_RESPONSE, 3, &REPLY)],
     );
-    let usage = json!({"sessionUpdate": "usage_update", "used": 1, "size": 100});
-    agent.update(prompt.process, "native-1", usage);
+    replies(&agent, &mut session, "It runs.").await;
     pass(&mut session, 11).await;
     let events = completes(&mut session).await;
     assert_eq!(listed(&mut session, &events), waited_for());
@@ -98,7 +94,11 @@ async fn a_command_left_running_is_listed_until_the_turn_its_end_asks_for() {
     // A message meanwhile is answered beside it.
     let next = turn(&mut session, "and?", "antigravity-default");
     let prompt = session.start(next).await;
+    replies(&agent, &mut session, "It still runs.").await;
     agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    session
+        .until(|event| matches!(event, AdapterEvent::MessageUpdated(message) if !message.streaming))
+        .await;
     pass(&mut session, 3).await;
     let events = completes(&mut session).await;
     assert_eq!(listed(&mut session, &events), waited_for());
@@ -113,7 +113,7 @@ async fn a_command_left_running_is_listed_until_the_turn_its_end_asks_for() {
     session.start_woken(wake).await;
     let events = session.rest().await;
     assert_eq!(listed(&mut session, &events), json!([]));
-    replies(&agent, "The command is done.");
+    replies(&agent, &mut session, "The command is done.").await;
     pass(&mut session, 3).await;
     let events = completes(&mut session).await;
     assert_eq!(listed(&mut session, &events), json!([]));
@@ -170,13 +170,19 @@ async fn stop_after_the_turn_ends_the_commands_and_the_list() {
     assert!(!session.runtime.has_background_work(None).await);
 }
 
-/// Words and the usage that ends a reply.
-fn replies(agent: &Agent, text: &str) {
+/// Words and the usage that ends a reply. What follows from it has happened
+/// then: agy's records are read on another thread, so the test waits for what is
+/// said after that before it moves the clock.
+async fn replies(agent: &Agent, session: &mut Session, text: &str) {
+    session.rest().await;
     let words = json!({"type": "text", "text": text});
     let words = json!({"sessionUpdate": "agent_message_chunk", "content": words});
     agent.update(0, "native-1", words);
     let usage = json!({"sessionUpdate": "usage_update", "used": 2, "size": 100});
     agent.update(0, "native-1", usage);
+    session
+        .until(|event| matches!(event, AdapterEvent::ThreadUpdated { .. }))
+        .await;
 }
 
 /// Upstream's #60043.
@@ -197,14 +203,14 @@ async fn a_command_of_a_turn_that_was_asked_for_keeps_agy_after_its_hold() {
         "kind": "execute", "status": "in_progress",
     });
     agent.update(0, "native-1", build);
-    replies(&agent, "The build runs.");
+    replies(&agent, &mut session, "The build runs.").await;
     log(&profile, &[(PLANNER_RESPONSE, 3, &REPLY)]);
     pass(&mut session, 31 * 60).await;
     completes(&mut session).await;
 
     let question = turn(&mut session, "is it done?", "antigravity-default");
     session.start(question).await;
-    replies(&agent, "It still runs.");
+    replies(&agent, &mut session, "It still runs.").await;
     log(
         &profile,
         &[
