@@ -10,14 +10,22 @@ What exists (web: `ThreadHandoffDialog`, `ThreadHandoffBanner`, `LinkedEnvironme
   where this app is paired with that machine), failed (Try again, Dismiss). The message field
   sends nothing while the thread moves or once it has left.
 - Settings, "Linked machines": `peerLinks.list` with each link's state, access and addresses.
+  "Link a machine" (address, the other machine's pairing code, what agents may do there) and
+  "Forget" after a question (`peerLinks.link`, `.unlink`, sent once), where the session holds
+  `access:write`. The code is in the open dialog only: another address or sending takes it out of
+  the field, and a call's `Debug` hides it.
 
 - A request that was sent and not answered is not called a failure. Move waits until the branch
   and the changes are read (`localOnly`). The project the server found is sent with the start and
   named where this app has opened that machine. A session without `orchestration:operate` is not
   offered the entry.
 
-Missing: linking and forgetting a machine, "Add project and move", picking a project where the
+Missing: getting the pairing code from a machine the app is paired with, linking back, linking
+several at once, linking through another link, "Add project and move", picking a project where the
 server offers none (the machine cannot be chosen then), "Make it a normal thread"
 (`threadHandoff.adopt`), the agent's request card, taking unsent drafts along, reading a moved
 thread over the link without being paired, following a moved thread by itself ("Open on …" is
 pressed), file names in the question, adding over SSH, load balancing.
+
+Surprised: settings is an overlay, so a dialog of a settings page has to be drawn inside it, or it
+lies under the page and takes no keys.

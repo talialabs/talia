@@ -182,9 +182,7 @@ fn move_button(look: &Look, dialog: &Dialog) -> El {
 
 /// The question of where the thread goes on.
 pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
-    let Some(dialog) = main.handoff.dialog.as_ref() else {
-        return crate::links_view::dialog(app, main, dark);
-    };
+    let dialog = main.handoff.dialog.as_ref()?;
     let look = app.look(dark);
     let targets = match &dialog.targets {
         None => col()
