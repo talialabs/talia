@@ -6,11 +6,13 @@
 
 use rune::TextEdit;
 use serde_json::Value;
+use talia_native_client::providers::{self, Reference};
 use talia_native_client::trackers::{self, Account, Keyed, Tool};
 use talia_native_client::{NOT_REACHED, Refusal};
 
 use super::Main;
 use super::notices::Notice;
+use super::providers::{SourceAt, SourceDraft};
 use super::settings::Page;
 
 const UNREADABLE: &str = "The server's answer could not be read.";
@@ -89,6 +91,12 @@ pub struct Form {
     pub of: Target,
     pub host: TextEdit,
     pub token: TextEdit,
+    /// The secret provider a host's token can be read from instead.
+    pub source: SourceDraft,
+    /// What the path's field was last filled from.
+    seen: Option<Reference>,
+    /// The reference that was committed here and is not saved, with the host it was for.
+    pub picked: Option<(String, Option<Reference>)>,
     /// What a tracker needs beside its key, in its order.
     pub fields: Vec<(String, TextEdit)>,
     pub saving: bool,
@@ -217,6 +225,12 @@ impl Main {
         self.trackers.form.as_mut().map(|form| &mut form.token)
     }
 
+    /// The path of the secret provider, in the host's form.
+    pub fn tracker_path_mut(&mut self) -> Option<&mut TextEdit> {
+        let form = self.trackers.form.as_mut()?;
+        Some(&mut form.source.reference)
+    }
+
     pub fn tracker_host_mut(&mut self) -> Option<&mut TextEdit> {
         self.trackers.form.as_mut().map(|form| &mut form.host)
     }
@@ -275,10 +289,76 @@ impl Main {
             host: TextEdit::new(host),
             of: target,
             token: hidden(),
+            source: SourceDraft::new(None),
+            seen: None,
+            picked: None,
             fields,
             saving: false,
             problem: None,
         });
+        self.reseed_forge_source();
+    }
+
+    /// The reference the token form stands for: the one committed there, else the host's own.
+    #[must_use]
+    pub fn forge_reference(&self) -> Option<Reference> {
+        let form = self.trackers.form.as_ref()?;
+        let Target::Host(kind) = &form.of else {
+            return None;
+        };
+        let host = trackers::host_name(&form.host.text);
+        match &form.picked {
+            Some((of, from)) if *of == host => from.clone(),
+            _ => trackers::saved_reference(&self.server_config().value()["settings"], kind, &host),
+        }
+    }
+
+    /// Follows a change of the host or of the saved tokens.
+    pub(super) fn reseed_forge_source(&mut self) {
+        let now = self.forge_reference();
+        if let Some(form) = &mut self.trackers.form {
+            form.source.reseed(form.seen.as_ref(), now.as_ref());
+            form.seen = now;
+        }
+    }
+
+    /// The host was typed in: the path beside it is the new host's.
+    pub fn tracker_host_typed(&mut self) {
+        let shown = self.trackers.form.as_mut();
+        if let Some(form) = shown {
+            // What was picked or typed for another host does not move to this one.
+            form.source = SourceDraft::new(None);
+            form.picked = None;
+            form.seen = None;
+        }
+        self.reseed_forge_source();
+    }
+
+    pub(super) fn forge_source(&mut self) -> Option<(&mut SourceDraft, Option<Reference>)> {
+        let committed = self.forge_reference();
+        let form = self.trackers.form.as_mut()?;
+        Some((&mut form.source, committed))
+    }
+
+    pub(super) fn set_forge_source(&mut self, from: Option<Reference>) {
+        if let Some(form) = &mut self.trackers.form {
+            form.picked = Some((trackers::host_name(&form.host.text), from));
+        }
+    }
+
+    /// Whether there is a token to save: one that was typed, or a path that reads.
+    #[must_use]
+    pub fn has_token_to_save(&self) -> bool {
+        let Some(form) = &self.trackers.form else {
+            return false;
+        };
+        let committed = self.forge_reference();
+        let Some(provider) = form.source.provider(committed.as_ref()) else {
+            return !form.token.text.trim().is_empty();
+        };
+        let sources = providers::sources(self.server_config().value());
+        let known = sources.iter().any(|one| one.id == provider);
+        providers::parse(known, provider, &form.source.reference.text).is_some()
     }
 
     /// Sends the typed token; the field is empty from here on.
@@ -293,11 +373,20 @@ impl Main {
             return;
         }
         let adds = self.adds_accounts();
+        // A path that is still being typed is taken as it stands.
+        self.commit_reference(SourceAt::Forge);
+        let committed = self.forge_reference();
         let Some(form) = &mut self.trackers.form else {
             return;
         };
+        // A provider that is picked holds the save until its path reads.
+        let referenced = form.source.provider(committed.as_ref()).is_some();
+        if referenced && (form.source.picked.is_some() || form.source.invalid) {
+            return;
+        }
+        let from = committed.filter(|_| referenced);
         let token = form.token.text.trim().to_owned();
-        if form.saving || token.is_empty() {
+        if form.saving || (token.is_empty() && from.is_none()) {
             return;
         }
         let serial = form.serial;
@@ -311,10 +400,11 @@ impl Main {
                     form.problem = Some("Enter the host first.".to_owned());
                     return;
                 }
-                (
-                    trackers::set_token(kind, &host, &token),
-                    keyed.label.to_owned(),
-                )
+                let call = match &from {
+                    Some(from) => trackers::set_token_reference(kind, &host, from),
+                    None => trackers::set_token(kind, &host, &token),
+                };
+                (call, keyed.label.to_owned())
             }
             Target::Account(key) | Target::Add(key) => {
                 let add = matches!(form.of, Target::Add(_));
@@ -390,6 +480,10 @@ impl Main {
                 form.problem.clone_from(&failed);
                 if failed.is_none() && matches!(form.of, Target::Add(_)) {
                     self.trackers.form = None;
+                } else if failed.is_none() {
+                    // The settings say from here on what the host has.
+                    form.picked = None;
+                    self.reseed_forge_source();
                 }
             }
             (None, Some(why)) => {
