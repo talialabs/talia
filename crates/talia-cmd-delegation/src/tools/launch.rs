@@ -6,6 +6,7 @@ use talia_kernel::AgentToolFailure;
 use talia_kernel::ProviderSnapshot as Provider;
 use talia_model::*;
 
+use super::folder::with_folder_models;
 use super::{missing, modes, provider};
 use crate::Delegation;
 
@@ -62,21 +63,25 @@ fn checked(
 }
 
 impl Delegation {
-    /// Checks the instance again before refusing a model it may have gained.
+    /// Looks at the folder again before refusing a model it may have gained.
     pub(super) async fn selection_for_launch(
         &self,
         caller: Option<&Thread>,
         caller_runtime_mode: RuntimeMode,
         requested: ModelSelection,
+        folder: Option<&str>,
     ) -> Result<ModelSelection, AgentToolFailure> {
         let providers = self.services().providers.get().ok_or_else(missing)?;
-        let current = providers.current();
-        match checked(&current, caller, caller_runtime_mode, &requested) {
-            Err(refusal) if refusal.code == "model_unavailable" => {
-                let refreshed = providers.refresh(&requested.instance_id).await;
-                checked(&refreshed, caller, caller_runtime_mode, &requested)
+        let check = |found| {
+            let found = with_folder_models(found, folder);
+            checked(&found, caller, caller_runtime_mode, &requested)
+        };
+        match (check(providers.current()), folder) {
+            (Err(refusal), Some(folder)) if refusal.code == "model_unavailable" => {
+                let instance = &requested.instance_id;
+                check(providers.refresh_folder(instance, folder).await)
             }
-            checked => checked,
+            (checked, _) => checked,
         }
     }
 }

@@ -288,6 +288,10 @@ impl Checkpoints {
         let cwd = folder(scope);
         let clean_head = self.git.resolve_clean_head(cwd).await?;
         if clean_head.is_none() {
+            // Git stages the folder: this would only read it beside that.
+            if self.preparations().runs_in(scope.cwd.as_str()) {
+                return Ok(());
+            }
             let baseline = self.ref_of(scope, ordinal);
             if !self.git.has_checkpoint_ref(cwd, &baseline).await? {
                 let capture = Capture {
