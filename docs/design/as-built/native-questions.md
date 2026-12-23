@@ -14,7 +14,7 @@ double click would be over.
 | Question | Keyboard goes to | Double click |
 | --- | --- | --- |
 | Use a reset credit | "Cancel" (tried) | misses (tried) |
-| Switch branch with changes | "Cancel" (tried) | says no (tried; it switched before) |
+| Switch branch with changes | "Cancel" (tried) | waits 0.5 s (tried; it switched before) |
 | Remove a machine, a theme, a side chat | "Cancel" / "Keep" (tried) | asks again or misses |
 | Delete a thread; its worktree | "Cancel"; "Keep worktree" | waits 0.5 s |
 | Delete a project | "Cancel" | confirm is on the other side |
