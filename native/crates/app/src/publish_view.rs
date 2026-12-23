@@ -262,6 +262,14 @@ fn form(look: &Look, main: &Main, dialog: &Dialog) -> Vec<El> {
             .label(place.clone())
             .child(said(place, look.text)),
     );
+    parts.extend(main.publish_signed_in().map(|host| {
+        let words = format!("glab is signed in to {host}");
+        col()
+            .key("publish-signed-in")
+            .role("note")
+            .label(words.clone())
+            .child(said(words, look.muted))
+    }));
     if main.publish_overtaken() {
         parts.push(overtaken(look, main));
     } else if pending.is_none() && main.publish_branch().is_none() {
@@ -292,7 +300,15 @@ fn form(look: &Look, main: &Main, dialog: &Dialog) -> Vec<El> {
 /// Said in the place of a publishing that would now make a second repository. "Push" is up here,
 /// away from where "Publish" was pressed.
 fn overtaken(look: &Look, main: &Main) -> El {
-    let why = main.git_items().push.and_then(|item| item.why);
+    // Not by what the other buttons ask: a folder with only its default branch counts no commit
+    // ahead of anything, and it is all to be pushed.
+    let why = if main.publish_branch().is_none() {
+        Some("No branch is checked out.")
+    } else if main.git().is_some_and(|status| status.has_upstream) {
+        Some("The branch has an upstream already.")
+    } else {
+        None
+    };
     let mut push = Button::new("Push")
         .variant(ButtonVariant::Outline)
         .on_press(|app: &mut App| act(app, Main::publish_push))
@@ -319,7 +335,7 @@ fn place(main: &Main, dialog: &Dialog) -> String {
         return format!("Publishing {repository}. You can close this; the outcome is told.");
     }
     let who = if dialog.private { "private" } else { "public" };
-    let branch = main.publish_branch();
+    let branch = main.publish_branch().filter(|_| main.publish_has_commits());
     let pushes = branch.map_or_else(String::new, |branch| format!(" and pushes branch {branch}"));
     let (owner, name) = (dialog.owner.text.trim(), dialog.name.text.trim());
     let owner = if owner.is_empty() { "…" } else { owner };

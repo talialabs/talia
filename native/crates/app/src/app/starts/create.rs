@@ -3,7 +3,9 @@
 //! open them (`useNewProject.ts` and `CommandPalette.tsx` of the web app).
 
 use rune::TextEdit;
-use serde_json::Value;
+use serde_json::{Value, json};
+use talia_native_client::Call;
+use talia_native_client::commits::refusal_words;
 use talia_native_client::places::projects as folders;
 use talia_native_client::starts::projects::{self, Host, Repository, Target};
 
@@ -276,11 +278,38 @@ impl Main {
                     // offers it again.
                     let notice = Notice::error(title).text(why);
                     let id = main.notify(notice.action("Try again", move |main| {
-                        main.publish_new(&again, &target);
+                        main.publish_new_again(&again, &target);
                     }));
                     main.publish_retry_offered(&root, id);
                 }
             }
+        });
+    }
+
+    /// "Try again": the first try may have left the folder a remote, and then there is nothing
+    /// to create.
+    fn publish_new_again(&mut self, root: &str, target: &Target) {
+        let call = Call::read("vcs.refreshStatus", json!({ "cwd": root }));
+        let (root, target) = (root.to_owned(), target.clone());
+        self.call(call, move |main, answer| {
+            let remote = answer.map(|status| status["hasPrimaryRemote"].as_bool());
+            let why = match remote {
+                Ok(Some(false)) => return main.publish_new(&root, &target),
+                Ok(Some(true)) => {
+                    let words = "Push to it instead of publishing again.";
+                    let notice = Notice::warning("This folder now has a remote");
+                    main.notify(notice.text(words));
+                    return;
+                }
+                Ok(None) => "The folder's state could not be read.".to_owned(),
+                Err(refusal) => refusal_words(&refusal),
+            };
+            let again = root.clone();
+            let notice = Notice::error("Could not check the folder").text(why);
+            let id = main.notify(notice.action("Try again", move |main| {
+                main.publish_new_again(&again, &target);
+            }));
+            main.publish_retry_offered(&root, id);
         });
     }
 

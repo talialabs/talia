@@ -7,8 +7,10 @@ use std::time::Duration;
 use rune::TextEdit;
 use serde_json::json;
 use talia_native_client::attached::Source;
+use talia_native_client::catalog;
 use talia_native_client::commits::{Stacked, refusal_words};
 use talia_native_client::publish::{self, Found, Published, Request};
+use talia_native_client::starts;
 use talia_native_client::usage;
 use talia_native_client::{Call, NOT_REACHED, Refusal};
 
@@ -37,6 +39,8 @@ struct Pending {
 pub struct Dialog {
     /// The folder it was opened for.
     pub(crate) cwd: String,
+    /// Whether the branch has a commit, once the server has listed the branches.
+    commits: Option<bool>,
     /// The host the fields were last filled in for.
     settled: Option<&'static str>,
     chosen: Option<&'static str>,
@@ -196,10 +200,12 @@ impl Main {
         let Some(cwd) = self.git_cwd().map(str::to_owned) else {
             return;
         };
+        let refs = Call::read("vcs.listRefs", starts::list_refs(&cwd, "", None));
         self.publish.tries += 1;
         let opening = self.publish.tries;
         self.publish.dialog = Some(Dialog {
             cwd,
+            commits: None,
             settled: None,
             chosen: None,
             owner: TextEdit::new(String::new()),
@@ -214,6 +220,14 @@ impl Main {
             error: None,
             result: None,
             opening,
+        });
+        self.call(refs, move |main, answer| {
+            let dialog = main.publish.dialog.as_mut();
+            if let Some(dialog) = dialog.filter(|one| one.opening == opening) {
+                dialog.commits = answer
+                    .ok()
+                    .map(|answer| catalog::branches(&answer).iter().any(|one| one.current));
+            }
         });
         let call = Call::read(publish::DISCOVER, json!({}));
         self.call(call, move |main, answer| {
@@ -316,17 +330,27 @@ impl Main {
         let signed_in = self
             .found_host(host.kind)
             .and_then(|one| one.address.as_deref());
-        publish::fixed_address(host.kind, signed_in)
-            .or_else(|| {
-                let (kind, said) = self.publish.dialog.as_ref()?.address.as_ref()?;
-                said.clone().flatten().filter(|_| *kind == host.kind)
-            })
-            // Where the checkout names none, the one that is signed in to.
-            .or_else(|| {
-                signed_in
-                    .filter(|_| host.kind == "gitlab")
-                    .map(str::to_owned)
-            })
+        publish::fixed_address(host.kind, signed_in).or_else(|| {
+            let (kind, said) = self.publish.dialog.as_ref()?.address.as_ref()?;
+            said.clone().flatten().filter(|_| *kind == host.kind)
+        })
+    }
+
+    /// The host `glab` is signed in to, where the place of a new repository is not known. It is
+    /// only the first of its logins, so it says nothing about that place.
+    #[must_use]
+    pub fn publish_signed_in(&self) -> Option<&str> {
+        let host = self.publish_host();
+        if host.kind != "gitlab" || self.publish_address().is_some() {
+            return None;
+        }
+        self.found_host(host.kind)?.address.as_deref()
+    }
+
+    /// Whether publishing has a commit to push; an unborn branch is in no list of branches.
+    #[must_use]
+    pub fn publish_has_commits(&self) -> bool {
+        { self.publish_dialog() }.is_some_and(|one| one.commits != Some(false))
     }
 
     /// Fills in the signed-in account and asks the checkout for the host's address where the app

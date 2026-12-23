@@ -165,7 +165,7 @@ fn git(runtime: &mut Runtime<App>, branch: Option<&'static str>, remote: bool) {
             "local": {"isRepo": true, "refName": branch, "isDefaultRef": true,
                 "hasPrimaryRemote": remote, "hasWorkingTreeChanges": false,
                 "workingTree": {"files": []}},
-            "remote": {"hasUpstream": false, "aheadCount": 2, "behindCount": 0}}));
+            "remote": {"hasUpstream": false, "aheadCount": 0, "behindCount": 0}}));
     });
 }
 
@@ -277,6 +277,8 @@ fn a_folder_that_got_a_remote_is_pushed_and_not_published_again() {
     assert_eq!(sent(&runtime, PUBLISH).len(), 1);
     press(&mut runtime, "publish-push");
     assert!(runtime.find("publish-dialog").is_none());
+    let main = main_of(&runtime);
+    assert!(main.git_progress().is_some() || main.commits.question.is_some());
 }
 
 #[test]
@@ -336,11 +338,11 @@ fn gitlab_waits_for_the_host_and_sends_it_with_its_own_owner() {
     press(&mut runtime, "publish-name");
     type_in(&mut runtime, "lamp");
     press(&mut runtime, "publish-host:gitlab");
-    // The signed-in host, and GitLab's account in the place of what was typed for GitHub.
-    assert!(says(
-        &runtime,
-        "repository at git.example.invalid/tender/lamp"
-    ));
+    // GitLab's account in the place of what was typed for GitHub, and no address until the
+    // checkout names one.
+    assert!(says(&runtime, "repository on GitLab: tender/lamp"));
+    assert!(says(&runtime, "glab is signed in to git.example.invalid"));
+    assert!(!says(&runtime, "git.example.invalid/tender"));
     press(&mut runtime, "publish-submit");
     assert!(sent(&runtime, PUBLISH).is_empty());
     let number = sent(&runtime, "sourceControl.publishHost")[0].0;
@@ -363,7 +365,7 @@ fn a_host_turned_off_gives_the_form_to_the_next() {
         main.set_config(&config);
     });
     assert_eq!(main_of(&runtime).publish_host().kind, "gitlab");
-    assert!(says(&runtime, "git.example.invalid/tender/"));
+    assert!(says(&runtime, "repository on GitLab: tender/"));
     assert_eq!(sent(&runtime, "sourceControl.publishHost").len(), 1);
 }
 
@@ -393,4 +395,18 @@ fn a_host_that_is_not_ready_opens_where_it_is_set_up() {
     let page = main_of(&runtime).settings_page();
     assert_eq!(page, Some(Page::SourceControl));
     assert!(sent(&runtime, PUBLISH).is_empty());
+}
+
+#[test]
+fn a_folder_without_commits_is_not_said_to_push() {
+    let mut runtime = scene("publish");
+    let asked = sent(&runtime, "vcs.listRefs");
+    let number = asked.last().expect("asked").0;
+    answer(
+        &mut runtime,
+        number,
+        Ok(json!({"refs": [], "isRepo": true})),
+    );
+    assert!(says(&runtime, "repository at github.com/keeper/lighthouse"));
+    assert!(!says(&runtime, "pushes branch"));
 }
