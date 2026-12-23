@@ -275,6 +275,21 @@ impl Main {
         self.commits.pulls.pages.get(key)
     }
 
+    /// What was last read of this pull request of the project, if that still holds.
+    pub(crate) fn read_of(
+        &self,
+        project: &str,
+        host: &str,
+        repository: &str,
+        number: u64,
+    ) -> Option<&Detail> {
+        let pages = &self.commits.pulls.pages;
+        let page = [Some(host), None]
+            .into_iter()
+            .find_map(|host| pages.get(&Shown::new(project, host, repository, number).key))?;
+        page.detail.as_ref().filter(|_| page.fresh)
+    }
+
     /// Reads it, or reads it again from the host, unless it is being read or merged.
     pub(crate) fn read_shown(&mut self, shown: Shown, again: bool) {
         let page = self.commits.pulls.pages.get(&shown.key);

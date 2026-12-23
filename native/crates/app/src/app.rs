@@ -728,6 +728,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(palette::WAKE, due);
     }
     if let Some(main) = app.main_mut()
+        && let Some(due) = main.preview_tick(now)
+    {
+        tx.wake_at_unix_key(pullwork::WAKE, due);
+    }
+    if let Some(main) = app.main_mut()
         && let Some(due) = main.visit(now)
     {
         tx.wake_at_unix_key(VISIT, due);

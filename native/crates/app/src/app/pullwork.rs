@@ -2,11 +2,16 @@
 //! field, marking a draft ready, and watching it.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Duration;
 
-use talia_native_client::commits::pulls::Detail;
+use rune::WakeKey;
+use talia_native_client::commits::pulls::{self, Detail};
 use talia_native_client::commits::refusal_words;
 use talia_native_client::pullwork::{self, Subject};
+use talia_native_client::thread_pulls::Link;
+use talia_native_client::thread_pulls::input::Resolved;
+use talia_native_client::time::Millis;
 use talia_native_client::{Call, NOT_REACHED};
 
 use super::Main;
@@ -19,6 +24,20 @@ const ACTS_WITHIN: Duration = Duration::from_secs(120);
 
 const READY_REFUSED: &str =
     "The host refused it. Check that you have write access to this repository.";
+
+/// The wake of the dialog's wait.
+pub(crate) const WAKE: WakeKey = WakeKey::new(90);
+/// The wait after the last letter before the host is asked about a link (the web app's).
+const PREVIEW_AFTER: Millis = 300;
+
+/// What the "Link pull request" dialog shows of the link in its field.
+struct Preview {
+    url: String,
+    due: Millis,
+    asked: bool,
+    number: u64,
+    detail: Option<Detail>,
+}
 
 /// What "Fix" and "Resolve" hand to the message field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,6 +53,7 @@ pub struct State {
     tries: u64,
     /// What the shell last said of the pull request a page was read for.
     seen: HashMap<String, String>,
+    preview: Option<Preview>,
 }
 
 impl State {
@@ -220,6 +240,95 @@ impl Main {
         });
     }
 
+    /// The open thread's links, with what has been read of them since.
+    #[must_use]
+    pub fn live_pulls(&self) -> Arc<Vec<Link>> {
+        let links = self.linked_pulls();
+        let Some(project) = self.thread_row().map(|row| row.project_id.as_str()) else {
+            return links;
+        };
+        let live = |link: &Link| {
+            let read = self.read_of(project, &link.host, &link.repository, link.number)?;
+            pullwork::live(link.snapshot.as_ref(), read)
+        };
+        let changed: Vec<_> = links.iter().map(live).collect();
+        if changed.iter().all(Option::is_none) {
+            return links;
+        }
+        let mut merged = links.as_ref().clone();
+        for (link, now) in merged.iter_mut().zip(changed) {
+            if now.is_some() {
+                link.snapshot = now;
+            }
+        }
+        Arc::new(merged)
+    }
+
+    /// Asks the host about the link in the dialog's field, once the typing has settled. Says when
+    /// it wants to be called again.
+    pub fn preview_tick(&mut self, now: Millis) -> Option<Millis> {
+        let link = match self.link_resolved() {
+            Some(Resolved::Link {
+                url,
+                host,
+                repository,
+                number,
+            }) => Some((url, host, repository, number)),
+            _ => None,
+        };
+        let Some((url, host, repository, number)) = link else {
+            self.pullwork.preview = None;
+            return None;
+        };
+        if self
+            .pullwork
+            .preview
+            .as_ref()
+            .is_none_or(|one| one.url != url)
+        {
+            self.pullwork.tries += 1;
+            self.pullwork.preview = Some(Preview {
+                url: url.clone(),
+                due: now + PREVIEW_AFTER,
+                asked: false,
+                number: self.pullwork.tries,
+                detail: None,
+            });
+        }
+        let preview = self.pullwork.preview.as_mut()?;
+        if preview.asked {
+            return None;
+        }
+        if now < preview.due {
+            return Some(preview.due);
+        }
+        preview.asked = true;
+        let attempt = preview.number;
+        // Only the host of the thread's project can be read from here.
+        if !self.reads_pull_of(&host) {
+            return None;
+        }
+        let project = self.thread_row()?.project_id.clone();
+        let payload = pulls::reference(&project, &repository, number, Some(&host));
+        let call = Call::read(pulls::DETAIL, payload);
+        self.call(call, move |main, answer| {
+            let preview = main.pullwork.preview.as_mut();
+            if let Some(preview) = preview.filter(|one| one.number == attempt)
+                && let Ok(answer) = answer
+            {
+                preview.detail = serde_json::from_value(answer).ok();
+            }
+        });
+        None
+    }
+
+    /// What was read of the link at `url`.
+    #[must_use]
+    pub fn link_preview(&self, url: &str) -> Option<&Detail> {
+        let preview = self.pullwork.preview.as_ref()?;
+        preview.detail.as_ref().filter(|_| preview.url == url)
+    }
+
     /// Whether the server has pull request watches.
     #[must_use]
     pub fn watches_pulls(&self) -> bool {
@@ -234,7 +343,7 @@ impl Main {
         if !self.watches_pulls() {
             return None;
         }
-        let links = self.linked_pulls();
+        let links = self.live_pulls();
         let link = links.iter().find(|link| Which::of(link) == *which)?;
         if link
             .snapshot

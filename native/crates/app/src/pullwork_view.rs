@@ -1,13 +1,14 @@
 //! The buttons of a thread's pull request: "Resolve", "Ready" and "Fix", beside the card's row and
 //! on its page.
 
-use rune::{El, row};
+use rune::{El, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant};
 use talia_native_client::pullwork::{self, Action};
 
 use crate::app::pullwork::{At, Task};
 use crate::app::{App, Main};
-use crate::look::Look;
+use crate::icons;
+use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 
 fn button(
     look: &Look,
@@ -101,4 +102,67 @@ pub fn page(look: &Look, main: &Main) -> Option<El> {
         ));
     }
     (!buttons.is_empty()).then(|| row().key("pull-work").gap(8.0).children(buttons))
+}
+
+/// What the "Link pull request" dialog shows of the link in its field: the pull request once the
+/// host answered, else its repository and number. Both are as tall, so that the buttons below
+/// stay where they are.
+pub fn preview(look: &Look, main: &Main, url: &str, named: &str) -> El {
+    let plate = col()
+        .key("link-pull-found")
+        .role("status")
+        .h(52.0)
+        .justify_center();
+    let Some(detail) = main.link_preview(url) else {
+        return plate.label(named.to_owned()).child(
+            text(named.to_owned())
+                .font(TINY)
+                .color(look.muted)
+                .truncate(),
+        );
+    };
+    let (color, state) = match detail.state.as_str() {
+        "merged" => (look.working, "Merged"),
+        "closed" => (look.failed, "Closed"),
+        _ if detail.is_draft => (look.muted, "Draft"),
+        _ => (look.done, "Open"),
+    };
+    let author = detail
+        .author
+        .as_ref()
+        .map_or("ghost", |author| author.login.as_str());
+    let number = url
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or_default();
+    let merges = format!(
+        "#{number} {author} wants to merge into {}",
+        detail.base_branch
+    );
+    plate
+        .label(format!("{}, {state}. {merges}", detail.title))
+        .px(12.0)
+        .radius(8.0)
+        .border(1.0, look.line)
+        .child(
+            row()
+                .gap(10.0)
+                .items_center()
+                .child(icon(&icons::PULL_REQUEST, 16.0).color(color))
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(2.0)
+                        .child(
+                            text(detail.title.clone())
+                                .font(SMALL_MEDIUM)
+                                .color(look.title)
+                                .truncate(),
+                        )
+                        .child(text(merges).font(TINY).color(look.muted).truncate()),
+                )
+                .child(text(state).font(TINY_MEDIUM).color(color)),
+        )
 }
