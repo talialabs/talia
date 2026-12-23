@@ -172,6 +172,14 @@ pub(crate) fn panel(app: &mut App, dark: bool) {
     main.open_surface(Surface::Subagents);
 }
 
+/// The same thread with the card's "Lineage" beside it, the panel closed.
+pub(crate) fn card(app: &mut App, dark: bool) {
+    panel(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.close_surface(&Surface::Subagents.id());
+    }
+}
+
 /// That panel with a workflow under way: its phases and agents under its row, one of which has
 /// started a subagent of its own.
 pub(crate) fn panel_workflow(app: &mut App, dark: bool) {
