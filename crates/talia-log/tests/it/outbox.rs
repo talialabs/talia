@@ -338,3 +338,22 @@ async fn waiting_for_an_effect_ends_when_it_does() {
     let unsettled = h.log.unsettled_of_command(&command).await.unwrap();
     assert_eq!(unsettled, None);
 }
+
+#[tokio::test]
+async fn a_token_is_held_from_the_claim_until_the_effect_is_over() {
+    let h = Harness::new().await;
+    let effects = vec![
+        turn_start("effect:1", "thread:a"),
+        turn_start("effect:2", "thread:b"),
+    ];
+    add(&h, "command:1", effects).await;
+    claim(&h, Lane::Turns).await.unwrap();
+    claim(&h, Lane::Turns).await.unwrap();
+    assert_eq!(h.log.armed_cancellations(), 2);
+
+    assert!(h.log.succeed("effect:1", "worker:1").await.unwrap());
+    assert_eq!(h.log.armed_cancellations(), 1);
+    // As the worker does for one that was cancelled and is never settled.
+    h.log.clear_cancellation("effect:2");
+    assert_eq!(h.log.armed_cancellations(), 0);
+}

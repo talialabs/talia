@@ -1,5 +1,6 @@
 //! An outbox in memory. Of one thread, one effect of a lane runs at a time.
 
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use async_trait::async_trait;
@@ -46,6 +47,8 @@ struct State {
     /// What the claims left out, without repeats.
     filters: Vec<DelegateFilter>,
     resends: Vec<(String, bool)>,
+    /// The claims whose cancellation token the real outbox would still hold.
+    armed: BTreeSet<String>,
 }
 
 #[derive(Clone)]
@@ -113,6 +116,15 @@ impl FakeOutbox {
         self.with(name, |row| row.cancelled.cancel());
     }
 
+    /// A command ended the effect and its signal has not arrived.
+    pub fn end_elsewhere(&self, name: &str) {
+        self.with(name, |row| row.status = Status::Cancelled);
+    }
+
+    pub fn armed(&self) -> Vec<String> {
+        self.state().armed.iter().cloned().collect()
+    }
+
     pub fn with<T>(&self, name: &str, read: impl FnOnce(&mut Row) -> T) -> T {
         let mut state = self.state();
         let row = state.rows.iter_mut().find(|row| row.effect.id == name);
@@ -155,13 +167,17 @@ impl FakeOutbox {
                 return Err(broken("database is locked"));
             }
         }
-        Ok(self.with(name, |row| {
+        let owned = self.with(name, |row| {
             let owned = row.status == Status::Running;
             if owned {
                 change(row);
             }
             owned
-        }))
+        });
+        if owned {
+            self.state().armed.remove(name);
+        }
+        Ok(owned)
     }
 }
 
@@ -193,7 +209,7 @@ impl Outbox for FakeOutbox {
                 && row.due <= now
                 && !busy.contains(&row.effect.thread_id)
         });
-        Ok(row.map(|row| {
+        let claimed = row.map(|row| {
             row.status = Status::Running;
             row.attempts += 1;
             ClaimedEffect {
@@ -201,7 +217,15 @@ impl Outbox for FakeOutbox {
                 attempt: row.attempts,
                 cancelled: row.cancelled.clone(),
             }
-        }))
+        });
+        if let Some(claimed) = &claimed {
+            state.armed.insert(claimed.effect.id.clone());
+        }
+        Ok(claimed)
+    }
+
+    fn clear_cancellation(&self, name: &str) {
+        self.state().armed.remove(name);
     }
 
     async fn claim_filtered(

@@ -315,6 +315,54 @@ async fn a_cancelled_effect_ends_itself_and_is_not_settled() {
 }
 
 #[tokio::test]
+async fn no_cancellation_token_outlives_its_effect() {
+    let log = Log::default();
+    // Ends only when told to, whatever its token says.
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let late = {
+        let (log, gate) = (log.clone(), gate.clone());
+        does(move |effect, _, _| {
+            let (log, gate) = (log.clone(), gate.clone());
+            async move {
+                log.add(format!("run {}", effect.id));
+                gate.notified().await;
+                Ok(())
+            }
+        })
+    };
+    let server = server(vec![
+        (TURN, hangs(&log)),
+        (CONTROL, late),
+        (TITLE, works(&log)),
+    ])
+    .await;
+
+    // Cancelled while it runs.
+    server.outbox.add("running", "a", turn());
+    log.wait_for("run running").await;
+    assert_eq!(server.outbox.armed(), ["running"]);
+    server.outbox.cancel("running");
+    server.clock.advance(seconds(10)).await;
+    assert!(server.outbox.armed().is_empty());
+
+    // Cancelled before it began.
+    server.outbox.add_silently("unbegun", "c", title());
+    server.outbox.cancel_at_claim("unbegun");
+    server.clock.advance(seconds(60)).await;
+    assert_eq!(server.outbox.with("unbegun", |row| row.attempts), 1);
+    assert!(server.outbox.armed().is_empty());
+
+    // Ended by a command between its work and its settling.
+    server.outbox.add("late", "b", control());
+    log.wait_for("run late").await;
+    server.outbox.end_elsewhere("late");
+    gate.notify_one();
+    server.clock.advance(seconds(1)).await;
+    assert_eq!(server.outbox.status("late"), Status::Cancelled);
+    assert!(server.outbox.armed().is_empty());
+}
+
+#[tokio::test]
 async fn stopping_drops_what_runs_and_leaves_its_rows() {
     let log = Log::default();
     let server = server(vec![(TURN, hangs(&log)), (CONTROL, works(&log))]).await;
