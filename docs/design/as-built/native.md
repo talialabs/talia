@@ -1608,3 +1608,15 @@ are picked in the page's header. Details are in
 - Find's words are marked in answers and plans where their Markdown is made, and
   in the other rows' plain text. Not marked: a question card's Markdown, and a
   part that is folded inside its row, such as a long message's hidden rest.
+
+## The connection after a wake, a lost stream, a large write
+
+- A wake (window seen, another network, a machine that slept: `client/wake.rs`,
+  `app/waking.rs`) tries every server's connection at once and pings a live one. A plain
+  focus wakes too, at most once in five seconds; upstream's never reaches its connection.
+- A thread's stream that the server ends is asked for again after 250 ms, doubled to 30 s,
+  never after "not authorised". The conversation stays, with "Could not sync messages".
+- Messages are written by a task of their own (`client/outbox.rs`), large ones in frames,
+  so reading goes on. A command's 60 s start again when a long message has gone out. On one
+  socket, Stop still follows the large message on the wire, as in the web app.
+- Not tried on a real Mac: Rune's visibility, power, clock and network hooks.

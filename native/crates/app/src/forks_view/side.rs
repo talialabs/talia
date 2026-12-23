@@ -188,7 +188,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
     let Some(chat) = main.side_chat(thread) else {
         return frame.children(words.loading.map(|loading| hint(look, loading)));
     };
-    let read = if let Some(problem) = chat.problem() {
+    let read = if let Some(problem) = chat.problem().filter(|_| !chat.loaded()) {
         hint(look, problem)
     } else {
         conversation(main, dark, chat, thread, words.log)
@@ -211,6 +211,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
     frame
         .children(above.map(|above| above.key("side-above")))
         .child(read)
+        .children((chat.problem().is_some() && chat.loaded()).then(|| thread::not_synced(look)))
         .children(ask::card(look, main, thread))
         .children(under)
 }

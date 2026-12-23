@@ -104,6 +104,12 @@ impl Chat {
     pub fn problem(&self) -> Option<&str> {
         self.view.as_ref()?.problem.as_deref()
     }
+
+    /// Its messages were read, so that a problem stands beside them.
+    #[must_use]
+    pub fn loaded(&self) -> bool {
+        self.view.as_ref().is_some_and(|view| view.loaded)
+    }
 }
 
 /// A side chat of the open thread, as the card lists it.
@@ -581,7 +587,7 @@ impl Main {
         let payload = json!({
             "threadId": thread, "requestCompletionMarker": true, "acceptTextDeltas": true,
         });
-        let follow = Follow::always("orchestration.subscribeThread", payload);
+        let follow = Follow::retrying("orchestration.subscribeThread", payload);
         let heard = thread.clone();
         let number = self.follow(follow, move |main, news| main.side_news(&heard, news));
         self.forks.side.following = Some((number, thread));
@@ -609,8 +615,13 @@ impl Main {
             }
             News::Ended(refusal) => {
                 if let Some(refusal) = refusal {
-                    chat.fold.set_problem(refusal.text);
-                    chat.view = Some(chat.fold.view());
+                    // What was read stays on the screen, also until it is read again.
+                    if let Some(view) = &mut chat.view {
+                        view.problem = Some(refusal.text);
+                    } else {
+                        chat.fold.set_problem(refusal.text);
+                        chat.view = Some(chat.fold.view());
+                    }
                 }
             }
         }

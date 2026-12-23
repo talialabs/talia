@@ -847,6 +847,11 @@ impl ThreadFold {
         self.problem = Some(problem);
     }
 
+    /// The stream that had failed is back.
+    pub(crate) fn clear_problem(&mut self) {
+        self.problem = None;
+    }
+
     /// Whether the view changed.
     ///
     /// # Errors
