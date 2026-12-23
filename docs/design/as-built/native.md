@@ -1235,7 +1235,8 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
   the dialog is open, does not print it, empties the field as it sends and
   sends it once. Add, Change and Remove are off, with the reason, without
   `settings:write` (as the session check says; not asked yet counts as off) and
-  where a policy locks `cloudSpeechCredentials`; both are checked again on send.
+  where a policy locks `cloudSpeechCredentials` or that provider's key; both are
+  checked again on send. What came of a key waits while no server is shown.
   "No connection", "not allowed" (401, 403), "refused" and "no answer" (it may
   have been done) are said apart, never with the server's body. The outcome of a
   save is told also after the page or the server was left. A first key also

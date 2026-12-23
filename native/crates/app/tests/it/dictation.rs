@@ -1190,6 +1190,45 @@ fn a_switch_during_a_save_still_says_what_came_of_it() {
 }
 
 #[test]
+fn what_came_of_a_key_waits_while_another_server_is_paired() {
+    let (mut runtime, _mic) = key_settings();
+    runtime.state.machines.current = Some("atlas".to_owned());
+    click(&mut runtime, "key-remove-openai");
+    click(&mut runtime, "voice-key-save");
+    let number = key_asks(&runtime)[0].0;
+    runtime.update(|app, _| app.add_machine());
+    let heard = Heard::Keyed(Err(KeyFailure::Refused));
+    runtime.update(|app, _| app.parked_hears("atlas", Event::Voice { number, heard }));
+    woken(&mut runtime);
+    runtime.update(App::leave_pairing);
+    woken(&mut runtime);
+    let (title, _) = toasted(&runtime).expect("said once a server is shown");
+    assert!(
+        title.starts_with("atlas refused the change. The OpenAI key"),
+        "{title}"
+    );
+}
+
+#[test]
+fn a_lock_on_one_provider_leaves_the_other_keys() {
+    let (mut runtime, _mic) = ready();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut config = dictation_scenes::config();
+    config["managedPolicy"] = json!({"organization": "Acme",
+        "lockedSettings": ["cloudSpeechCredentials.openai"]});
+    main.set_config(&config);
+    main.open_settings(Page::Voice);
+    usage_scenes::session(main);
+    offered(main, false, vec![Provider::Openai]);
+    settle(&mut runtime);
+    assert!(shown(&runtime).contains("Managed by Acme."));
+    click(&mut runtime, "key-change-openai");
+    assert!(main_of(&runtime).key_form().is_none());
+    click(&mut runtime, "key-add-xai");
+    assert!(main_of(&runtime).key_form().is_some());
+}
+
+#[test]
 fn a_late_yes_does_not_undo_a_newer_choice_or_end_a_recording() {
     for recording in [false, true] {
         let (mut runtime, mic) = key_settings();

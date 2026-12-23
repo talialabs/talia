@@ -65,19 +65,42 @@ pub(super) async fn set(wires: Wires, number: u64, provider: Provider, key: Opti
     let answer = wires
         .send(Method::POST, &path, "application/json", body, PATIENCE)
         .await;
-    let done = match answer {
+    wires.tell(
+        number,
+        Heard::Keyed(outcome(answer.map(|(status, _)| status))),
+    );
+}
+
+/// What the answer, or the lack of one, says of the change.
+fn outcome(answer: Result<StatusCode, Missed>) -> Result<(), KeyFailure> {
+    match answer {
         Err(Missed::NotSent(_)) => Err(KeyFailure::NotSent),
         Err(Missed::Lost) => Err(KeyFailure::Lost),
-        Ok((status, _)) if status.is_success() => Ok(()),
-        Ok((StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN, _)) => Err(KeyFailure::NotAllowed),
+        Ok(status) if status.is_success() => Ok(()),
+        Ok(StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) => Err(KeyFailure::NotAllowed),
         Ok(_) => Err(KeyFailure::Refused),
-    };
-    wires.tell(number, Heard::Keyed(done));
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refusal_is_told_from_a_lost_answer() {
+        let answered = |code| outcome(Ok(StatusCode::from_u16(code).expect("a status")));
+        assert_eq!(answered(200), Ok(()));
+        assert_eq!(answered(204), Ok(()));
+        for code in [401, 403] {
+            assert_eq!(answered(code), Err(KeyFailure::NotAllowed), "{code}");
+        }
+        for code in [400, 404, 409, 500, 503] {
+            assert_eq!(answered(code), Err(KeyFailure::Refused), "{code}");
+        }
+        assert_eq!(outcome(Err(Missed::Lost)), Err(KeyFailure::Lost));
+        let not_sent = Missed::NotSent("closed".to_owned());
+        assert_eq!(outcome(Err(not_sent)), Err(KeyFailure::NotSent));
+    }
 
     #[test]
     fn a_key_is_what_the_server_takes_and_is_never_printed() {

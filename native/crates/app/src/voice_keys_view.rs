@@ -219,11 +219,22 @@ pub fn section(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
         dialog(look, main, form, layers);
     }
     let environment = main.environment.as_str();
-    let off = main.voice_keys_off();
-    let rows = Provider::ALL.into_iter().map(|provider| {
+    let off = Provider::ALL.map(|provider| main.voice_keys_off(provider));
+    let rows = Provider::ALL.into_iter().zip(&off).map(|(provider, off)| {
         let saved = keys.contains(&provider);
         provider_row(look, main, provider, saved, off.as_deref())
     });
+    // One line for all of them, or for the first that is off, by its name.
+    let said = match &off {
+        [first, rest @ ..] if rest.iter().all(|one| one == first) => first.clone(),
+        _ => Provider::ALL
+            .into_iter()
+            .zip(&off)
+            .find_map(|(provider, off)| {
+                let why = off.as_ref()?;
+                Some(format!("{}: {why}", provider.name()))
+            }),
+    };
     Some(
         col()
             .key("voice-keys")
@@ -244,8 +255,8 @@ pub fn section(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
                     .border(1.0, look.line)
                     .children(rows),
             )
-            .children(off.as_ref().map(|why| {
-                text(why.clone())
+            .children(said.map(|why| {
+                text(why)
                     .key("voice-keys-off")
                     .font(TINY)
                     .color(look.muted)
