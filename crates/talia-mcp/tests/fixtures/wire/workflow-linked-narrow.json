@@ -480,6 +480,57 @@
         ],
         "isError": true
       }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "signal",
+      "arguments": {
+        "action": "signal",
+        "runId": "wf:1",
+        "wait": "go",
+        "value": {
+          "choice": "yes"
+        }
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This work was started from T3 Code · auto through a linked environment, so it cannot start or change workflow runs, or read hook paths. A link paired with full access is not limited this way.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "withdraw",
+      "arguments": {
+        "action": "withdraw",
+        "runId": "wf:1",
+        "wait": "go"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This work was started from T3 Code · auto through a linked environment, so it cannot start or change workflow runs, or read hook paths. A link paired with full access is not limited this way.\"}"
+          }
+        ],
+        "isError": true
+      }
     }
   ]
 }

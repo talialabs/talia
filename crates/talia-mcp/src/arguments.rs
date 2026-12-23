@@ -192,7 +192,10 @@ fn options(schema: &Value) -> Option<&Vec<Value>> {
 }
 
 fn allows_null(schema: &Value) -> bool {
-    schema["type"] == "null" || options(schema).is_some_and(|it| it.iter().any(allows_null))
+    // A schema that says nothing is any JSON value, and `null` is one.
+    schema.as_object().is_some_and(Map::is_empty)
+        || schema["type"] == "null"
+        || options(schema).is_some_and(|it| it.iter().any(allows_null))
 }
 
 /// Whether a value is of the kind a schema is about, before its details.
