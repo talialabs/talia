@@ -304,12 +304,12 @@ impl Viewer {
                     .map(|at| at.saturating_sub(page.clock.monotonic()));
                 tokio::select! {
                     event = events.recv() => {
-                        let Some(event) = event else { return };
+                        let Some(event) = event else { break };
                         if event.method == "Page.screencastFrame" {
                             frames.frame(&page, &event.params, &mut settle);
                         }
                     }
-                    () = frames.closed.cancelled() => return,
+                    () = frames.closed.cancelled() => break,
                     () = page.clock.sleep(wait.unwrap_or_default()), if wait.is_some() => {
                         settle = None;
                         let (viewer, tab) = (Arc::clone(&frames), Arc::clone(&page));
@@ -323,6 +323,10 @@ impl Viewer {
                         }
                     }
                 }
+            }
+            // Nobody is left to send it to.
+            if let Some(task) = resting {
+                task.abort();
             }
         });
         if !ask.paused {
