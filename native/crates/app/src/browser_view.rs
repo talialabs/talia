@@ -11,6 +11,7 @@ use talia_native_client::browser::{Act, Button as Mouse, Controller, Input, Tab,
 use crate::app::browser::{ADDRESS, Area, Live, PAGE, Pressed};
 use crate::app::{App, Main, Screen};
 use crate::browser_extras;
+use crate::browser_extras_more;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 
@@ -33,6 +34,7 @@ pub fn view(look: &Look, main: &Main, tab: &str, can_save: bool) -> El {
         .min_h(0.0)
         .child(chrome(look, main, tab, live))
         .children(live.and_then(|live| strip(look, live, tab)))
+        .children(browser_extras_more::toolbar(look, main, tab))
         .child(page(look, main, tab, live, can_save))
 }
 
@@ -138,7 +140,10 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
             yours && tab.forward,
         ))
         .child(reload)
+        .children(browser_extras_more::badge(look, tab))
         .child(col().grow(1.0).min_w(0.0).pl(6.0).child(address))
+        .children(browser_extras_more::external(look, tab))
+        .child(browser_extras_more::more(look, main, tab))
 }
 
 /// Who moves the page, and the button that changes it.
@@ -204,6 +209,9 @@ fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bool
     if blank {
         return room.child(empty(look, main));
     }
+    // Under the download cards, which say where the file went.
+    let mut file = browser_extras_more::not_shown(look, tab, can_save);
+    let covered = file.is_some();
     if let Some(live) = live {
         room = takes_input(room, live).child(
             el().absolute(0.0, 0.0)
@@ -219,11 +227,13 @@ fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bool
         room = room.children(
             browser_extras::sign_in(look, main, yours).or_else(|| dialog(look, live)),
         );
+        room = room.children(file.take());
         room = room.children(browser_extras::overlays(
             look, main, &tab.id, yours, can_save,
         ));
     }
-    room.children(notice(look, tab, live))
+    room.children(file)
+        .children(notice(look, tab, live).filter(|_| !covered))
 }
 
 fn pressed(button: PointerButton) -> Mouse {

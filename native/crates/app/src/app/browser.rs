@@ -244,6 +244,7 @@ impl Main {
         self.watch_shown_tab();
         self.follow_local_servers();
         self.show_address();
+        self.sync_browser_extras();
     }
 
     /// The open thread's tabs, once.
@@ -906,6 +907,14 @@ impl Main {
                         return Pressed::Done;
                     }
                     'v' if shortcut => return if down { Pressed::Paste } else { Pressed::Done },
+                    // The web app has no find bar for a page the server draws.
+                    'f' if shortcut => {
+                        if down {
+                            self.notice =
+                                Some("Find on page isn't available for this page".into());
+                        }
+                        return Pressed::Done;
+                    }
                     _ => typed(&c.to_string(), false),
                 }
             }

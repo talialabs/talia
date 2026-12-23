@@ -125,6 +125,16 @@ pub const ALL: &[(&str, Scene)] = &[
     ("browser-sign-in-dark", |app| {
         browser_extras_scenes::sign_in(app, true)
     }),
+    ("browser-devices", |app| {
+        browser_extras_scenes::devices(app, false)
+    }),
+    ("browser-devices-dark", |app| {
+        browser_extras_scenes::devices(app, true)
+    }),
+    ("browser-more", |app| browser_extras_scenes::more(app, false)),
+    ("browser-more-dark", |app| browser_extras_scenes::more(app, true)),
+    ("browser-file", |app| browser_extras_scenes::file(app, false)),
+    ("browser-file-dark", |app| browser_extras_scenes::file(app, true)),
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
     ("diff-split", |app| diff(app, false, diff_scenes::split)),

@@ -318,6 +318,9 @@ fn a_file_is_given_one_is_saved_and_a_password_lets_in() {
 
     go(&mut runtime, &format!("localhost:{port}/pick"), "Pick");
     runtime.click("browser-page");
+    let page = runtime.state.main().and_then(|main| main.browser.live.as_ref().map(|l| (l.page, l.size, l.control.clone())));
+    eprintln!("DIAG page {page:?} area {:?}", runtime.state.main().and_then(|m| m.browser.area.map(|a| (a.width, a.height))));
+    eprintln!("DIAG rect {:?}", runtime.find("browser-page").map(|e| e.rect));
     until(&mut runtime, "the picker", |runtime| {
         runtime.find("browser-files:choose").is_some()
     });
@@ -367,6 +370,86 @@ fn a_file_is_given_one_is_saved_and_a_password_lets_in() {
     until(&mut runtime, "the page behind it", |runtime| {
         named(runtime, "Inside")
     });
+
+    // The server takes a zoom and a size of the page, and says so.
+    runtime.click("browser-more-trigger");
+    runtime.click("browser-zoom:in");
+    until(&mut runtime, "the zoom", |runtime| {
+        named(runtime, "Preview menu") && runtime.find("browser-zoom:in").is_some() && {
+            let tab = runtime.state.main().and_then(|main| {
+                let live = main.browser.live.as_ref()?;
+                main.browser_tab(&live.tab)
+            });
+            tab.is_some_and(|tab| (tab.shown.zoom() - 1.1).abs() < 1e-9)
+        }
+    });
+    runtime.click("browser-device-toggle");
+    until(&mut runtime, "the device toolbar", |runtime| {
+        runtime.find("browser-rotate").is_some()
+    });
+    runtime.click("browser-devices:close");
+    until(&mut runtime, "a page that fills the panel", |runtime| {
+        runtime.find("browser-rotate").is_none()
+    });
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+fn called(runtime: &Runtime<App>, method: &str) -> Option<Value> {
+    actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Call { call, .. } if call.method == method => Some(call.payload.clone()),
+            _ => None,
+        })
+}
+
+#[test]
+fn the_more_menu_changes_how_the_tab_is_shown() {
+    let mut runtime = scene("browser-more");
+    runtime.click("browser-zoom:in");
+    let asked = called(&runtime, "preview.adjust").expect("a zoom");
+    assert_eq!(asked["zoomFactor"], 1.1, "{asked}");
+    assert_eq!(asked["tabId"], "tab-1");
+    // The row of the zoom leaves the menu open; an item closes it.
+    assert!(runtime.find("browser-zoom:out").is_some());
+    runtime.click("browser-hard-reload");
+    let asked = called(&runtime, "preview.adjust").expect("a reload");
+    assert_eq!(asked["hardReload"], true, "{asked}");
+    assert!(runtime.find("browser-hard-reload").is_none());
+    assert!(named(&runtime, "Preview menu"));
+}
+
+#[test]
+fn the_device_toolbar_gives_the_page_a_size() {
+    let mut runtime = scene("browser-devices");
+    assert!(runtime.find("browser-devices").is_some());
+    runtime.click("browser-rotate");
+    let asked = called(&runtime, "preview.resize").expect("a size");
+    assert_eq!(
+        asked["viewport"],
+        json!({"_tag": "freeform", "width": 760, "height": 600})
+    );
+}
+
+#[test]
+fn closing_the_device_toolbar_fills_the_panel_again() {
+    let mut runtime = scene("browser-devices");
+    runtime.click("browser-devices:close");
+    let asked = called(&runtime, "preview.resize").expect("a size");
+    assert_eq!(asked["viewport"], json!({"_tag": "fill"}));
+}
+
+#[test]
+fn a_file_that_was_downloaded_instead_of_shown_can_be_saved() {
+    let mut runtime = scene("browser-file");
+    assert!(named(&runtime, "Open in browser"));
+    runtime.click("browser-file:download");
+    let (_, asked) = job(&runtime).expect("a download");
+    let Job::Download { path, name, .. } = asked else {
+        panic!("{asked:?}");
+    };
+    assert!(path.ends_with("tabId=tab-1&id=d2"), "{path}");
+    assert_eq!(name, "report.pdf");
 }

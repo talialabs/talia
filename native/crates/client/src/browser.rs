@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
+use crate::browser_extras::{self, Shown};
 use crate::client::{Call, Follow};
 
 pub use stream::{Paint, Seen, Watch};
@@ -39,6 +40,8 @@ pub struct Tab {
     pub reveal: Option<String>,
     /// Whether that asks to show it also over what is shown.
     pub forced: bool,
+    /// Its size, colours and zoom, and the file it turned out to be.
+    pub shown: Shown,
 }
 
 impl Tab {
@@ -63,6 +66,7 @@ impl Tab {
             hidden: snapshot["reveal"] == false,
             reveal: snapshot["revealRequest"]["id"].as_str().map(str::to_owned),
             forced: snapshot["revealRequest"]["force"] == true,
+            shown: Shown::read(snapshot),
         })
     }
 
@@ -165,6 +169,7 @@ impl Tabs {
                         code: event["code"].as_i64().unwrap_or_default(),
                         description: words("description"),
                     });
+                    tab.shown.download = browser_extras::file(&event["download"]);
                     tab.back = event["canGoBack"] == true;
                     tab.forward = event["canGoForward"] == true;
                 }

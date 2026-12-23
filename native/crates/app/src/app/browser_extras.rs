@@ -10,12 +10,14 @@ use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::Refusal;
 use talia_native_client::browser_extras::{
-    self, Chooser, Download, Said, download_path, upload_path,
+    self, Adjust, Chooser, Download, SIDE, Said, Viewport, download_path, held, still_held, takes,
+    upload_path, zoom_step,
 };
 use talia_native_client::browser_files::Job;
 use talia_native_client::time::Millis;
 
 use super::Main;
+use crate::browser_extras_more::TOOLBAR;
 
 /// The web app's: how long the pointer stays bright after it moved.
 const POINTER_ACTIVE: Millis = 700;
@@ -59,7 +61,8 @@ pub struct Pointer {
     pub click: bool,
     /// Moved less than a moment ago.
     pub active: bool,
-    since: Millis,
+    /// When that moment began: the first look at the clock after it moved.
+    since: Option<Millis>,
 }
 
 #[derive(Default)]
@@ -72,6 +75,87 @@ pub struct State {
     sign_in: Option<Asked>,
     pointer: Option<Pointer>,
     pub offered: Vec<Offered>,
+    /// The tab whose "more" menu is open, and whether its "Appearance" is.
+    menu: Option<String>,
+    appearance: bool,
+    /// The tab whose list of devices is open.
+    presets: Option<String>,
+    devices: Devices,
+}
+
+/// The device toolbar's fields, and the shape they are locked to.
+#[derive(Default)]
+pub struct Devices {
+    pub width: TextEdit,
+    pub height: TextEdit,
+    /// The tab and the size that the fields were last filled from.
+    of: Option<(String, u32, u32)>,
+    /// Width over height.
+    lock: Option<f64>,
+    /// A change of size is on its way.
+    pending: bool,
+}
+
+impl Devices {
+    #[must_use]
+    pub fn pending(&self) -> bool {
+        self.pending
+    }
+
+    #[must_use]
+    pub fn locked(&self) -> bool {
+        self.lock.is_some()
+    }
+
+    /// The size the fields say, the locked shape's other side following the one that was typed.
+    /// `None` when the server would not take it.
+    fn typed(&self) -> Option<(u32, u32)> {
+        let (_, width, height) = self.of.as_ref()?;
+        let typed_width: u32 = self.width.text.trim().parse().ok()?;
+        let typed_height: u32 = self.height.text.trim().parse().ok()?;
+        let side = |side| (SIDE.0..=SIDE.1).contains(&side);
+        if !side(typed_width) || !side(typed_height) {
+            return None;
+        }
+        let size = match self.lock {
+            Some(ratio) if typed_width != *width => held(ratio, typed_width, true),
+            Some(ratio) if typed_height != *height => held(ratio, typed_height, false),
+            _ => (typed_width, typed_height),
+        };
+        takes(size.0, size.1).then_some(size)
+    }
+
+    /// Fills the fields for a tab's size. A field that was being typed in keeps its words.
+    fn fill(&mut self, tab: &str, width: u32, height: u32) {
+        let now = (tab.to_owned(), width, height);
+        if self.of.as_ref() == Some(&now) {
+            return;
+        }
+        let same_tab = self.of.as_ref().filter(|of| of.0 == tab).cloned();
+        if let Some((_, old_width, old_height)) = same_tab {
+            if *self.width.text == old_width.to_string() {
+                self.width = TextEdit::new(width.to_string());
+            }
+            if *self.height.text == old_height.to_string() {
+                self.height = TextEdit::new(height.to_string());
+            }
+            self.lock = self.lock.map(|ratio| still_held(ratio, width, height));
+        } else {
+            self.width = TextEdit::new(width.to_string());
+            self.height = TextEdit::new(height.to_string());
+            self.lock = None;
+        }
+        self.of = Some(now);
+    }
+
+    /// The fields say the tab's size again.
+    fn reset(&mut self) {
+        if let Some((tab, width, height)) = self.of.take() {
+            self.width = TextEdit::new(width.to_string());
+            self.height = TextEdit::new(height.to_string());
+            self.of = Some((tab, width, height));
+        }
+    }
 }
 
 impl Main {
@@ -120,7 +204,6 @@ impl Main {
             return;
         };
         let (thread, tab) = (thread.to_owned(), tab.to_owned());
-        let now = self.now;
         let state = &mut self.browser_extras;
         if state.watch != number {
             state.watch = number;
@@ -157,7 +240,7 @@ impl Main {
                     at: (x, y),
                     click: message["phase"] == "click",
                     active: true,
-                    since: now,
+                    since: None,
                 });
             }
             return;
@@ -198,12 +281,12 @@ impl Main {
     /// When the pointer is to fade.
     pub(super) fn browser_extras_due(&self) -> Option<Millis> {
         let pointer = self.browser_extras.pointer.filter(|one| one.active)?;
-        Some(pointer.since + POINTER_ACTIVE)
+        Some(pointer.since? + POINTER_ACTIVE)
     }
 
     pub(super) fn fade_browser_pointer(&mut self, now: Millis) {
         if let Some(pointer) = &mut self.browser_extras.pointer
-            && now >= pointer.since + POINTER_ACTIVE
+            && now >= *pointer.since.get_or_insert(now) + POINTER_ACTIVE
         {
             pointer.active = false;
         }
@@ -294,6 +377,227 @@ impl Main {
         self.browser_extras
             .offered
             .retain(|one| one.download.id != id);
+    }
+
+    #[must_use]
+    pub fn browser_menu_open(&self, tab: &str) -> bool {
+        self.browser_extras.menu.as_deref() == Some(tab)
+    }
+
+    pub fn show_browser_menu(&mut self, tab: Option<&str>) {
+        self.browser_extras.menu = tab.map(str::to_owned);
+        self.browser_extras.appearance = false;
+    }
+
+    #[must_use]
+    pub fn browser_appearance(&self) -> bool {
+        self.browser_extras.appearance
+    }
+
+    pub fn show_browser_appearance(&mut self, open: bool) {
+        self.browser_extras.appearance = open;
+    }
+
+    #[must_use]
+    pub fn browser_presets_open(&self, tab: &str) -> bool {
+        self.browser_extras.presets.as_deref() == Some(tab)
+    }
+
+    pub fn show_browser_presets(&mut self, tab: Option<&str>) {
+        self.browser_extras.presets = tab.map(str::to_owned);
+    }
+
+    #[must_use]
+    pub fn browser_devices(&self) -> &Devices {
+        &self.browser_extras.devices
+    }
+
+    /// A field of the size, for its editing.
+    pub fn browser_device_field(&mut self, width: bool) -> &mut TextEdit {
+        let devices = &mut self.browser_extras.devices;
+        if width {
+            &mut devices.width
+        } else {
+            &mut devices.height
+        }
+    }
+
+    #[must_use]
+    pub fn browser_size_valid(&self) -> bool {
+        self.browser_extras.devices.typed().is_some()
+    }
+
+    /// Fills the toolbar's fields from the tab that is shown.
+    pub(super) fn sync_browser_extras(&mut self) {
+        let Some((_, _, tab)) = self.browser_watched() else {
+            return;
+        };
+        let tab = tab.to_owned();
+        let size = self.browser_tab(&tab).and_then(|tab| tab.shown.viewport.size());
+        match size {
+            Some((width, height)) => self.browser_extras.devices.fill(&tab, width, height),
+            None => {
+                self.browser_extras.devices.of = None;
+                self.browser_extras.devices.lock = None;
+            }
+        }
+    }
+
+    /// Changes how the server's browser shows the tab.
+    pub fn browser_adjust(&mut self, tab: &str, change: Adjust) {
+        let Some(thread) = self.thread_id() else {
+            return;
+        };
+        let call = browser_extras::adjust(thread, tab, change);
+        self.call(call, |main, answer| {
+            if let Err(refusal) = answer {
+                main.notice = Some(format!("Unable to change the browser tab. {}", refusal.text));
+            }
+        });
+    }
+
+    /// A step of zoom in or out; `None` is back to 100%.
+    pub fn browser_zoom(&mut self, tab: &str, inwards: Option<bool>) {
+        let Some(now) = self.browser_tab(tab).map(|tab| tab.shown.zoom()) else {
+            return;
+        };
+        let next = inwards.map_or(1.0, |inwards| zoom_step(now, inwards));
+        self.browser_adjust(tab, Adjust::Zoom(next));
+    }
+
+    /// Gives the tab's page a size, and keeps the lock once the server has taken it.
+    fn resize_browser_page(&mut self, tab: &str, viewport: &Viewport, lock: Option<f64>) {
+        if self.browser_extras.devices.pending {
+            return;
+        }
+        let Some(thread) = self.thread_id() else {
+            return;
+        };
+        let call = browser_extras::resize(thread, tab, viewport);
+        self.browser_extras.devices.pending = true;
+        self.call(call, move |main, answer| {
+            main.browser_extras.devices.pending = false;
+            match answer {
+                Ok(_) => main.browser_extras.devices.lock = lock,
+                Err(refusal) => {
+                    main.notice =
+                        Some(format!("Unable to resize browser viewport. {}", refusal.text));
+                }
+            }
+            main.sync_browser_extras();
+        });
+    }
+
+    fn browser_viewport(&self, tab: &str) -> Option<Viewport> {
+        self.browser_tab(tab).map(|tab| tab.shown.viewport.clone())
+    }
+
+    /// "Show device toolbar" gives the page the room it has as a size of its own; "Hide" lets
+    /// it fill the panel again.
+    pub fn toggle_browser_devices(&mut self, tab: &str) {
+        let Some(viewport) = self.browser_viewport(tab) else {
+            return;
+        };
+        if viewport != Viewport::Fill {
+            self.close_browser_devices(tab);
+            return;
+        }
+        let zoom = self.browser_tab(tab).map_or(1.0, |tab| tab.shown.zoom());
+        let next = self.browser.area.map_or(Viewport::Freeform(1024, 768), |area| {
+            browser_extras::fitted(
+                f64::from(area.width) / zoom,
+                f64::from(area.height - TOOLBAR) / zoom,
+            )
+        });
+        self.resize_browser_page(tab, &next, None);
+    }
+
+    pub fn close_browser_devices(&mut self, tab: &str) {
+        self.resize_browser_page(tab, &Viewport::Fill, None);
+    }
+
+    /// A device of the list; `None` is "Responsive".
+    pub fn browser_pick_preset(&mut self, tab: &str, preset: Option<&str>) {
+        let Some(now) = self.browser_viewport(tab) else {
+            return;
+        };
+        let lock = self.browser_extras.devices.lock;
+        match preset {
+            None => {
+                if let Viewport::Preset(_, width, height) = now {
+                    self.resize_browser_page(tab, &Viewport::Freeform(width, height), lock);
+                }
+            }
+            Some(id) => {
+                if let Some(next) = Viewport::of_preset(id) {
+                    let shape = next.size().map(|(w, h)| f64::from(w) / f64::from(h));
+                    self.resize_browser_page(tab, &next, lock.and(shape));
+                }
+            }
+        }
+    }
+
+    pub fn rotate_browser_page(&mut self, tab: &str) {
+        let Some(now) = self.browser_viewport(tab) else {
+            return;
+        };
+        // What is typed and not yet applied is what is turned.
+        let typed = self.browser_extras.devices.typed();
+        let source = match typed {
+            Some((width, height)) if Some((width, height)) != now.size() => {
+                Viewport::Freeform(width, height)
+            }
+            _ => now,
+        };
+        let lock = self.browser_extras.devices.lock.map(f64::recip);
+        self.resize_browser_page(tab, &source.turned(), lock);
+    }
+
+    pub fn lock_browser_shape(&mut self, tab: &str) {
+        let _ = tab;
+        let devices = &mut self.browser_extras.devices;
+        devices.lock = match devices.lock {
+            Some(_) => None,
+            None => devices.typed().map(|(w, h)| f64::from(w) / f64::from(h)),
+        };
+    }
+
+    /// Enter in a field, or the toolbar left: the typed size, if it is another and can be.
+    pub fn browser_apply_size(&mut self, tab: &str) {
+        let Some(now) = self.browser_viewport(tab).and_then(|viewport| viewport.size()) else {
+            return;
+        };
+        match self.browser_extras.devices.typed() {
+            Some(size) if size != now => {
+                let lock = self.browser_extras.devices.lock;
+                self.resize_browser_page(tab, &Viewport::Freeform(size.0, size.1), lock);
+            }
+            _ => self.browser_extras.devices.reset(),
+        }
+    }
+
+    /// Saves the file an address turned out to be.
+    pub fn save_browser_file(&mut self, tab: &str, id: &str, name: &str, folder: &Path) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let offered = &mut self.browser_extras.offered;
+        if !offered.iter().any(|one| one.download.id == id) {
+            offered.push(Offered {
+                thread,
+                tab: tab.to_owned(),
+                download: Download {
+                    id: id.to_owned(),
+                    name: name.to_owned(),
+                    size: 0,
+                },
+                state: Saving::Offered,
+            });
+            if offered.len() > MOST_OFFERED {
+                offered.remove(0);
+            }
+        }
+        self.save_browser_download(id, folder);
     }
 }
 

@@ -212,6 +212,7 @@ pub fn zoom_step(now: f64, inwards: bool) -> f64 {
 /// The smallest and largest side of a page's size, and the largest area.
 pub const SIDE: (u32, u32) = (240, 3840);
 const AREA: u64 = 3840 * 2160;
+const AREA_F: f64 = 3840.0 * 2160.0;
 
 /// A size the server takes.
 #[must_use]
@@ -320,6 +321,117 @@ pub fn resize(thread: &str, tab: &str, viewport: &Viewport) -> Call {
     Call::change("preview.resize", payload)
 }
 
+/// What a tab's snapshot says of how its page is shown, and of the file it turned out to be.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Shown {
+    pub viewport: Viewport,
+    pub scheme: Scheme,
+    /// In hundredths; none said is 0.
+    percent: u32,
+    /// The tab's profile, of the two that are built in: the others are named in settings
+    /// that the desktop app keeps.
+    pub profile: Option<&'static str>,
+    /// The address was a file, which was downloaded instead: its id and name.
+    pub download: Option<(String, String)>,
+}
+
+impl Shown {
+    #[must_use]
+    pub fn read(snapshot: &Value) -> Self {
+        let percent = snapshot["zoomFactor"].as_f64().map_or(0.0, |zoom| zoom * 100.0);
+        Self {
+            viewport: Viewport::read(&snapshot["viewport"]),
+            scheme: match snapshot["colorScheme"].as_str() {
+                Some("light") => Scheme::Light,
+                Some("dark") => Scheme::Dark,
+                _ => Scheme::System,
+            },
+            // A zoom of the list: small and positive.
+            #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            percent: percent.round() as u32,
+            profile: match snapshot["profileId"].as_str() {
+                None | Some("default") => Some("Default"),
+                Some("incognito") => Some("Incognito"),
+                Some(_) => None,
+            },
+            download: file(&snapshot["navStatus"]["download"]),
+        }
+    }
+
+    #[must_use]
+    pub fn zoom(&self) -> f64 {
+        match self.percent {
+            0 => 1.0,
+            percent => f64::from(percent) / 100.0,
+        }
+    }
+}
+
+/// The `download` of a failed load.
+#[must_use]
+pub fn file(download: &Value) -> Option<(String, String)> {
+    let words = |name: &str| download[name].as_str().map(str::to_owned);
+    Some((words("id")?, words("fileName")?))
+}
+
+/// The size of a locked shape (`ratio` is width over height) when one side is typed: the web
+/// app's `resizeAtAspectRatio`.
+#[must_use]
+pub fn held(ratio: f64, typed: u32, of_width: bool) -> (u32, u32) {
+    // The typed side per one of the other.
+    let k = if of_width { ratio } else { 1.0 / ratio };
+    let (least, most) = (f64::from(SIDE.0), f64::from(SIDE.1));
+    let least = least.max(least * k).ceil();
+    let most = most.min(most * k).min((AREA_F * k).sqrt()).floor();
+    let mut side = f64::from(typed).max(least).min(most);
+    loop {
+        let other = if of_width {
+            side / ratio
+        } else {
+            side * ratio
+        };
+        // Both are within a side's bounds, or a step from them.
+        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let (side_now, other) = (side as u32, other.round() as u32);
+        if u64::from(side_now) * u64::from(other) <= AREA || side <= least {
+            return if of_width {
+                (side_now, other)
+            } else {
+                (other, side_now)
+            };
+        }
+        side -= 1.0;
+    }
+}
+
+/// The lock kept for a size: the one chosen while the size still rounds to it, else the size's own.
+#[must_use]
+pub fn still_held(ratio: f64, width: u32, height: u32) -> f64 {
+    let (w, h) = (f64::from(width), f64::from(height));
+    let rounds = |a: f64, b: f64| (a.round() - b).abs() < 0.5;
+    if rounds(w / ratio, h) || rounds(h * ratio, w) {
+        ratio
+    } else {
+        w / h
+    }
+}
+
+/// A size for a page from the room of the panel: within what the server takes.
+#[must_use]
+pub fn fitted(width: f64, height: f64) -> Viewport {
+    let side = |side: f64| {
+        // Held between the two bounds.
+        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let side = side.round().clamp(f64::from(SIDE.0), f64::from(SIDE.1)) as u32;
+        side
+    };
+    let (width, mut height) = (side(width), side(height));
+    while !takes(width, height) {
+        height -= 1;
+    }
+    Viewport::Freeform(width, height)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -408,5 +520,38 @@ mod tests {
         assert!(!takes(239, 500));
         assert!(!takes(3840, 2161));
         assert_eq!(adjust("t", "u", Adjust::ClearCache).payload["clear"], "cache");
+        assert_eq!(fitted(100.0, 700.4), Viewport::Freeform(240, 700));
+        assert_eq!(fitted(3840.0, 3000.0), Viewport::Freeform(3840, 2160));
+    }
+
+    #[test]
+    fn a_snapshot_says_how_the_page_is_shown() {
+        let shown = Shown::read(&json!({
+            "viewport": {"_tag": "preset", "presetId": "pixel-7", "width": 915, "height": 412},
+            "colorScheme": "dark", "zoomFactor": 0.67, "profileId": "work",
+            "navStatus": {"_tag": "LoadFailed", "download": {"id": "d", "fileName": "a.zip"}},
+        }));
+        assert_eq!(shown.viewport.preset(), Some("Pixel 7"));
+        assert_eq!(shown.scheme, Scheme::Dark);
+        assert_eq!(shown.zoom(), 0.67);
+        assert_eq!(shown.profile, None);
+        assert_eq!(shown.download, Some(("d".into(), "a.zip".into())));
+        let plain = Shown::read(&json!({}));
+        assert_eq!((plain.zoom(), plain.profile), (1.0, Some("Default")));
+        assert_eq!(Shown::default().zoom(), 1.0);
+    }
+
+    #[test]
+    fn a_locked_shape_follows_the_side_that_was_typed() {
+        assert_eq!(held(0.5, 500, true), (500, 1000));
+        assert_eq!(held(0.5, 500, false), (250, 500));
+        // Held within the sides and the area.
+        assert_eq!(held(0.5, 3000, true), (1920, 3840));
+        assert_eq!(held(16.0 / 9.0, 3840, false), (3840, 2160));
+        assert_eq!(held(1.0, 100, true), (240, 240));
+        // A rounded size keeps the lock; another shape replaces it.
+        let ratio = 390.0 / 844.0;
+        assert!((still_held(ratio, 500, 1082) - ratio).abs() < 1e-12);
+        assert!((still_held(ratio, 800, 800) - 1.0).abs() < 1e-12);
     }
 }

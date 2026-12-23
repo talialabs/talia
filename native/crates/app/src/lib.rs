@@ -21,6 +21,7 @@ pub mod ask;
 pub mod attachments;
 pub mod browser_scenes;
 mod browser_extras;
+mod browser_extras_more;
 pub mod browser_extras_scenes;
 mod browser_view;
 pub mod choose;
@@ -171,6 +172,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     });
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
+    browser_extras_more::menus(app, main, dark, &mut menus);
     row()
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| {
             let now = app.time();
