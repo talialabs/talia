@@ -1,6 +1,6 @@
 //! The list against what upstream asked GitHub and answered (`record.sh list`).
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
@@ -87,8 +87,10 @@ pub async fn against_recording(
         let name = case["name"].as_str().unwrap().to_owned();
         let fake = Fake::start().await?;
         let exchanges = case["exchanges"].as_array().unwrap().clone();
+        // The same request asked again is answered as upstream's was then.
+        let answered = Mutex::new(vec![false; exchanges.len()]);
         fake.server.handle(move |seen| {
-            let found = exchanges.iter().find(|exchange| {
+            let asked = |exchange: &Value| {
                 let request = &exchange["request"];
                 request["path"] == seen.path.as_str()
                     && request["body"] == seen.body
@@ -96,7 +98,19 @@ pub async fn against_recording(
                     && request["accept"]
                         .as_str()
                         .is_none_or(|accept| seen.header("accept") == Some(accept))
-            });
+            };
+            let mut answered = answered.lock().unwrap_or_else(PoisonError::into_inner);
+            let next = exchanges
+                .iter()
+                .zip(answered.iter())
+                .position(|(exchange, done)| !done && asked(exchange));
+            let found = match next {
+                Some(at) => {
+                    answered[at] = true;
+                    exchanges.get(at)
+                }
+                None => exchanges.iter().rev().find(|exchange| asked(exchange)),
+            };
             Some(match found {
                 Some(exchange) => Answer {
                     status: exchange["reply"]["status"].as_u64().unwrap_or(200) as u16,
@@ -142,18 +156,36 @@ pub async fn against_recording(
         differ("", &answer, &case["answer"], &mut differences);
         // An action that answers nothing is only right if it sent what upstream sent.
         let seen = fake.server.seen();
-        for exchange in case["exchanges"].as_array().unwrap() {
+        let exchanges = case["exchanges"].as_array().unwrap();
+        for exchange in exchanges {
             let request = &exchange["request"];
-            let writes = match request["body"]["query"].as_str() {
-                Some(query) => query.starts_with("mutation"),
-                None => request["method"] != "GET",
+            if !writes(&request["body"], request["method"].as_str()) {
+                continue;
+            }
+            let same = |path: &Value, body: &Value| {
+                *path == request["path"] && *body == request["body"]
             };
-            if writes
-                && !seen.iter().any(|sent| {
-                    request["path"] == sent.path.as_str() && request["body"] == sent.body
+            let upstream = exchanges
+                .iter()
+                .filter(|other| same(&other["request"]["path"], &other["request"]["body"]))
+                .count();
+            let ours = seen
+                .iter()
+                .filter(|sent| same(&json!(sent.path), &sent.body))
+                .count();
+            if upstream != ours {
+                differences.push(format!("sent {ours} times, not {upstream}: {request}"));
+            }
+        }
+        // Nothing is written that upstream did not.
+        for sent in &seen {
+            if writes(&sent.body, Some(&sent.method))
+                && !exchanges.iter().any(|exchange| {
+                    exchange["request"]["path"] == sent.path.as_str()
+                        && exchange["request"]["body"] == sent.body
                 })
             {
-                differences.push(format!("not sent: {request}"));
+                differences.push(format!("not upstream's: {} {}", sent.path, sent.body));
             }
         }
         if !differences.is_empty() {
@@ -168,6 +200,14 @@ pub async fn against_recording(
     }
     assert!(failed.is_empty(), "{}", failed.join("\n\n"));
     Ok(())
+}
+
+/// Whether a request changes anything.
+fn writes(body: &Value, method: Option<&str>) -> bool {
+    match body["query"].as_str() {
+        Some(query) => query.starts_with("mutation"),
+        None => method != Some("GET"),
+    }
 }
 
 /// Where two answers differ, ours first.

@@ -3,7 +3,7 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::detail::{Pull, allowed_actions, can_write};
+use crate::detail::{Pull, allowed_actions, can_write, missing_pull_ref};
 use crate::github::{Context, GitHubError, GraphQlRequest, Method, RestRequest};
 use crate::list::{Listing, Repository};
 use crate::merge_message::without_agent_credits;
@@ -300,8 +300,18 @@ impl Listing {
         };
         let context = target.context(target.operation);
         let answer = self.github.graphql(&context, request).await;
+        // Without the pull request's ref only the comparison against it fails:
+        // the rest of the state stands, and how far behind it is stays unknown.
         answer
-            .and_then(|answer| answer.strict())
+            .and_then(|answer| {
+                if name == "PullRequestActionState"
+                    && answer.problems.iter().all(missing_pull_ref)
+                {
+                    Ok(answer.data)
+                } else {
+                    answer.strict()
+                }
+            })
             .map_err(refused(target.operation))
     }
 
