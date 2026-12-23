@@ -13,7 +13,11 @@ export default {
       patch: { providerInstances: { codex: { driver: "codex", enabled: true, environment: [old] } } },
     });
     await t.settle(3000);
-    await t.call("the list", "server.refreshProviders", { instanceId: "codex" });
+    // Codex's entry alone: the list also shows providers talia does not have.
+    const list = await t.call("the list", "server.refreshProviders", { instanceId: "codex" }, { recorded: false });
+    const codex = list.value.providers.find((it) => it.instanceId === "codex");
+    const { version, status, compatibilityAdvisory } = codex;
+    t.record("codex in the list", { version, status, message: codex.message ?? null, compatibilityAdvisory });
     const { threadId, thread } = await openThread(t);
     await sendMessage(t, threadId, "first", "PARITY hello");
     await turnEnds(thread, "failed", 1);
