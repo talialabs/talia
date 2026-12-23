@@ -42,6 +42,8 @@ pub mod background_view;
 mod banners_view;
 mod beside_scenes;
 mod beside_view;
+mod broadcast_scenes;
+mod broadcast_view;
 mod browse_scenes;
 mod browse_view;
 mod browser_extras;
@@ -165,6 +167,7 @@ pub mod microphone;
 mod model_editor_view;
 mod model_picker_scenes;
 pub mod model_picker_view;
+mod motion_preview;
 pub mod navigate_scenes;
 pub mod navigate_view;
 mod network_view;
@@ -243,6 +246,7 @@ mod recent_scenes;
 mod recent_view;
 mod release_scenes;
 mod release_view;
+mod rename_view;
 pub mod rest_scenes;
 mod restore_view;
 pub mod rewind_scenes;
@@ -287,8 +291,10 @@ mod ssh_view;
 mod starts_scenes;
 mod starts_view;
 mod strip_view;
+mod style_view;
 pub mod subagent;
 mod subagent_scenes;
+mod surface_style;
 pub mod surfaces;
 mod tables;
 mod tabs_scenes;
@@ -298,6 +304,7 @@ mod task_line_view;
 pub mod terminal_scenes;
 pub mod terminal_view;
 mod text_generators_view;
+mod theme_collections;
 mod theme_previews;
 mod theme_search_view;
 mod themes_view;
@@ -318,6 +325,8 @@ mod tools_view;
 pub mod trackers_scenes;
 pub mod trackers_view;
 mod trackers_writing_view;
+mod turn_fold_scenes;
+mod turn_fold_view;
 pub mod turns_scenes;
 mod updater_view;
 pub mod updates_scenes;
@@ -758,6 +767,11 @@ fn claims(pane: El, id: app::PaneId) -> El {
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    broadcast_view::frame(app);
+    broadcast_view::shown(app, drawn(app, cx))
+}
+
+fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     // Before anything reads the window's size, which is in the app's points.
     // The interface's font size makes everything larger, as the web app's root size does.
     let zoom = app.window_frame.zoom() * app.look(false).scale;
@@ -783,6 +797,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         }
         Screen::Main(main) => main,
     };
+    // The Mac's alone, and in full screen they are the system's.
+    if cfg!(target_os = "macos") {
+        let shown = !main.window_controls_hidden() || cx.is_full_screen();
+        cx.set_titlebar(Titlebar::new(44.0).controls(shown));
+    }
     if pane_view::loses_focus(app) {
         cx.no_focus_rescue();
     }
@@ -867,6 +886,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
+    rename_view::dialog(app, dark, &mut questions);
     pull_stack_view::dialog(app, main, dark, &mut questions);
     restore_view::question(app, main, dark, &mut questions);
     actions::question(app, main, dark, &mut questions);
@@ -937,6 +957,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(
             app.main()
                 .and_then(|main| themes_view::adding(app, main, dark)),
+        )
+        .children(
+            app.main()
+                .and_then(|main| theme_collections::removing(app, main, dark)),
         )
         .children(notices_view::all(app, main, dark, width))
         .children(recent_view::overlay(app, main, dark))

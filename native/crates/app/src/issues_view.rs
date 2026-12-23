@@ -222,6 +222,8 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
+        // A press on a row leaves the caret in the search field.
+        .preserve_focus_on_press(true)
         .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
             if event.key != Key::Escape {
                 return false;
@@ -662,6 +664,7 @@ pub(crate) fn choice(
         .key(key)
         .role("menuitemcheckbox")
         .focusable(true)
+        .preserve_focus_on_press(true)
         .label(words)
         .checked(on)
         .min_h(28.0)
