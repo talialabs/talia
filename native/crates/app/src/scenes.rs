@@ -28,6 +28,7 @@ use crate::app::right::Surface;
 use crate::app::settings::Page;
 use crate::app::usage::{Breakdown, Metric};
 use crate::app::{App, Main, Pairing, Screen, Server};
+use crate::background_scenes;
 use crate::browser_scenes;
 use crate::code_blocks_scenes;
 use crate::devices_scenes;
@@ -224,6 +225,13 @@ const FIRST: &[(&str, Scene)] = &[
     ("limits-low-dark", |app| {
         settings_scenes::limits(app, true, 86)
     }),
+    ("background", |app| background_scenes::one(app, false)),
+    ("background-two", |app| background_scenes::two(app, false)),
+    ("background-open", |app| background_scenes::open(app, false)),
+    ("background-open-dark", |app| {
+        background_scenes::open(app, true)
+    }),
+    ("background-stopping", background_scenes::stopping),
     ("code", |app| code_blocks_scenes::code(app, false)),
     ("code-dark", |app| code_blocks_scenes::code(app, true)),
     ("code-unwrapped", |app| {
@@ -655,6 +663,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         problem: None,
         queued: Arc::default(),
         turns: Arc::default(),
+        work: Arc::default(),
         origins: Arc::default(),
     }
 }
@@ -843,7 +852,7 @@ fn cloning(app: &mut App, dark: bool, phase: &str) {
 }
 
 /// Answers the last request of this kind, as the server would.
-fn answer_call(main: &mut Main, method: &str, value: serde_json::Value) {
+pub(crate) fn answer_call(main: &mut Main, method: &str, value: serde_json::Value) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };

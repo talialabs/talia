@@ -164,6 +164,11 @@ any other lasting yes is Codex's to keep. A completed agent message with
 `delivery: "async"` and questions is a card whose answer is sent as a message.
 Proof: parity scenario `43-codex-forms`, walk step "questions in Codex".
 
+A question of the server's own tools (matched by server and message in
+`McpSessions::approvals`) is shown even in full access, is never remembered and
+carries `pushHooks`; the person's answer is left with the request
+(`it::own_questions`).
+
 ## Subagents
 
 A subagent is a thread of Codex's own on the same app-server. `events/agent.rs`

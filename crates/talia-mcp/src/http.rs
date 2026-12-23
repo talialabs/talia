@@ -2,6 +2,7 @@
 //! versions (`McpHttpServer.ts` and Effect's `mcpRuntime.ts`). The order of the
 //! checks is upstream's, since only the first that fails is answered.
 
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -19,15 +20,17 @@ use talia_app::{Need, Want};
 use talia_auth::LinkSessions;
 use talia_kernel::{Env, SettingsReader};
 use tokio::sync::broadcast::{self, error::RecvError};
+use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::caller::{Caller, Who};
+use crate::client_input::{self, Ask, ClientInput, Requests};
 use crate::credentials::Credentials;
 use crate::exposure::{Exposure, Loaded};
 use crate::linked;
 use crate::methods::{self, Methods, Protocol, VERSIONS};
 use crate::rpc::{self, HEADER_MISMATCH, INVALID_PARAMS, RpcFailure};
-use crate::sessions::Sessions;
+use crate::sessions::{Post, Sessions};
 use crate::tool::Tools;
 
 /// Keeps proxies from closing a silent stream.
@@ -200,9 +203,11 @@ fn decoded(value: &str) -> Option<String> {
 struct Message {
     /// `None` for a notification.
     id: Option<Value>,
-    /// `None` for an answer to a request the server never sends.
+    /// `None` for a response to a request of the server.
     method: Option<String>,
     params: Value,
+    /// The whole message, when it is a response.
+    response: Value,
 }
 
 impl Message {
@@ -229,10 +234,15 @@ impl Message {
                 None
             }
         };
+        let response = match method {
+            None => Value::Object(body.clone()),
+            Some(_) => Value::Null,
+        };
         Some(Self {
             id,
             method,
             params: body.get("params").cloned().unwrap_or_default(),
+            response,
         })
     }
 }
@@ -309,8 +319,65 @@ fn in_session(response: Response) -> Response {
     with_header(response, VERSION_HEADER, Protocol::Sessions.version())
 }
 
+/// A call of a session that is being answered.
+type Run = Pin<Box<dyn Future<Output = (Result<String, RpcFailure>, bool)> + Send>>;
+
+/// A call whose tool has asked its client for input. Dropping it, as when the
+/// client goes, ends the call: a question nobody answers approves nothing.
+struct Asking {
+    run: Run,
+    asks: mpsc::UnboundedReceiver<Ask>,
+    post: Post,
+    id: Value,
+    /// A question still to be sent.
+    next: Option<Ask>,
+    /// The request that waits for the client's response.
+    waits: Option<u64>,
+}
+
+impl Asking {
+    fn stream(self) -> Response {
+        let events = stream::unfold(Some(self), |call| async move {
+            let mut call = call?;
+            loop {
+                if let Some(ask) = call.next.take() {
+                    // A session that has just ended has nobody to ask.
+                    let Some(id) = call.post.ask(ask.reply) else {
+                        continue;
+                    };
+                    call.waits = Some(id);
+                    let event = rpc::event(&client_input::request(id, &ask.params));
+                    return Some((event, Some(call)));
+                }
+                tokio::select! {
+                    biased;
+                    () = call.post.cancelled.cancelled() => {
+                        let id = call.waits?;
+                        return Some((rpc::event(&client_input::withdrawn(id)), None));
+                    }
+                    (answer, changed) = &mut call.run => {
+                        let mut events = String::new();
+                        if changed {
+                            events.push_str(&rpc::event(LIST_CHANGED));
+                        }
+                        let message = match answer {
+                            Ok(result) => rpc::success(&call.id, &result),
+                            Err(error) => rpc::failure(&call.id, &error),
+                        };
+                        events.push_str(&rpc::event(&message));
+                        return Some((events, None));
+                    }
+                    Some(ask) = call.asks.recv() => call.next = Some(ask),
+                }
+            }
+        });
+        let body = Body::from_stream(events.map(Ok::<_, std::convert::Infallible>));
+        rpc::with_type(StatusCode::OK, rpc::EVENT_STREAM, body)
+    }
+}
+
 impl Endpoint {
-    pub async fn handle(&self, request: Request) -> Response {
+    pub async fn handle(self: &Arc<Self>, request: Request) -> Response {
         let (parts, body) = request.into_parts();
         let (caller, expires_at) = match self.caller(&parts).await {
             Err(Refused(response)) => return *response,
@@ -378,7 +445,7 @@ impl Endpoint {
             origin: origin(headers),
             exposure: Exposure::read(headers),
             // Told by the session or the request, which are read later.
-            asks_people: false,
+            input: None,
         });
         Ok((caller, expires_at))
     }
@@ -417,7 +484,7 @@ impl Endpoint {
     }
 
     async fn transport(
-        &self,
+        self: &Arc<Self>,
         parts: &request::Parts,
         body: Body,
         caller: &Arc<Caller>,
@@ -510,17 +577,39 @@ impl Endpoint {
             let error = RpcFailure::invalid_request("Invalid Request");
             return Err(refuse(StatusCode::OK, id, &error));
         };
-        let asks_people = match session {
-            Some(session) => self.sessions.asks_people(session),
-            None => stateless && asks_people(&body["params"]["_meta"][CAPABILITIES_META]),
+        let requests = match &caller.who {
+            Who::Agent(grant) => Some(Requests {
+                credentials: Arc::clone(&self.credentials),
+                thread: grant.thread_id.clone(),
+                instance: grant.instance_id.clone(),
+                ids: Arc::clone(&self.env.get().uuids),
+            }),
+            Who::Outside(_) => None,
         };
-        let caller = &if asks_people {
-            Arc::new(Caller {
-                asks_people,
+        let mut asks = None;
+        let input = match session {
+            Some(session) if self.sessions.asks_people(session) => {
+                let (ask, asked) = mpsc::unbounded_channel();
+                asks = Some(asked);
+                Some(ClientInput::session(ask, requests))
+            }
+            Some(_) => None,
+            None if stateless => {
+                let takes_forms = asks_people(&body["params"]["_meta"][CAPABILITIES_META]);
+                Some(ClientInput::sessionless(
+                    takes_forms,
+                    &message.params,
+                    requests,
+                ))
+            }
+            None => None,
+        };
+        let caller = &match input {
+            Some(input) => Arc::new(Caller {
+                input: Some(Arc::new(input)),
                 ..Caller::clone(caller)
-            })
-        } else {
-            Arc::clone(caller)
+            }),
+            None => Arc::clone(caller),
         };
         if stateless {
             return self.stateless(message, caller).await;
@@ -539,7 +628,7 @@ impl Endpoint {
                     "MCP-Session-Id header is required; send initialize to start a session",
                 ),
             )),
-            Some(session) => Ok(self.in_session(session, message, caller).await),
+            Some(session) => Ok(self.in_session(session, message, caller, asks).await),
         }
     }
 
@@ -582,30 +671,73 @@ impl Endpoint {
         changed
     }
 
-    async fn in_session(&self, session: &str, message: Message, caller: &Arc<Caller>) -> Response {
-        let Some(method) = &message.method else {
+    async fn in_session(
+        self: &Arc<Self>,
+        session: &str,
+        message: Message,
+        caller: &Arc<Caller>,
+        mut asks: Option<mpsc::UnboundedReceiver<Ask>>,
+    ) -> Response {
+        let Message {
+            id,
+            method,
+            params,
+            response,
+        } = message;
+        let Some(method) = method else {
+            if let Some(id) = &id {
+                self.sessions.replied(session, id, response);
+            }
             return rpc::json(StatusCode::ACCEPTED, String::new());
         };
-        let Some(post) = self.sessions.post(session, message.id.as_ref()) else {
+        let Some(post) = self.sessions.post(session, id.as_ref()) else {
             return rpc::empty(StatusCode::NOT_FOUND);
         };
-        if message.id.is_none() && method == CANCELLED {
-            self.sessions.cancel(session, &message.params["requestId"]);
+        if id.is_none() && method == CANCELLED {
+            self.sessions.cancel(session, &params["requestId"]);
         }
-        let methods = self.methods(Protocol::Sessions, caller);
+        let (endpoint, caller) = (Arc::clone(self), Arc::clone(caller));
+        // The answer, and whether to say first that the caller's tools changed.
+        let mut run: Run = Box::pin(async move {
+            let methods = endpoint.methods(Protocol::Sessions, &caller);
+            let answer = methods.answer(&method, &params).await;
+            let changed = answer.is_ok() && endpoint.announce(&methods);
+            (answer, changed)
+        });
+        let asked = async {
+            match &mut asks {
+                Some(asks) => asks.recv().await,
+                None => std::future::pending().await,
+            }
+        };
         let answer = tokio::select! {
             biased;
             () = post.cancelled.cancelled() => None,
-            answer = methods.answer(method, &message.params) => Some(answer),
+            answer = &mut run => Some(answer),
+            // The tool asks its client: the response becomes a stream that
+            // carries the question, then the result.
+            Some(ask) = asked => match (&id, asks) {
+                (Some(id), Some(asks)) => {
+                    let id = id.clone();
+                    let call = Asking { run, asks, post, id, next: Some(ask), waits: None };
+                    return in_session(call.stream());
+                }
+                // A notification has nothing to answer.
+                _ => None,
+            },
         };
-        let response = match (message.id, answer) {
+        let response = match (id, answer) {
             (None, _) => rpc::json(StatusCode::ACCEPTED, String::new()),
             (Some(_), None) => rpc::events(&[]),
-            (Some(id), Some(Ok(result))) if self.announce(&methods) => {
+            (Some(id), Some((Ok(result), true))) => {
                 rpc::events(&[LIST_CHANGED.to_owned(), rpc::success(&id, &result)])
             }
-            (Some(id), Some(Ok(result))) => rpc::json(StatusCode::OK, rpc::success(&id, &result)),
-            (Some(id), Some(Err(error))) => rpc::json(StatusCode::OK, rpc::failure(&id, &error)),
+            (Some(id), Some((Ok(result), false))) => {
+                rpc::json(StatusCode::OK, rpc::success(&id, &result))
+            }
+            (Some(id), Some((Err(error), _))) => {
+                rpc::json(StatusCode::OK, rpc::failure(&id, &error))
+            }
         };
         if !self.sessions.exists(session) {
             return rpc::empty(StatusCode::NOT_FOUND);

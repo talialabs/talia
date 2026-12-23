@@ -611,9 +611,12 @@ fn what_is_said_of_a_pairing_that_was_not_kept_stays() {
     until(&mut runtime, "the server", |runtime| {
         open(runtime).is_some()
     });
-    let main = runtime.state.main().expect("a server is shown");
-    let said = main.notice.clone().unwrap_or_default();
-    assert!(said.starts_with("You will have to pair again"), "{said:?}");
+    let said = crate::window::toasted(&runtime);
+    assert!(
+        said.as_ref()
+            .is_some_and(|(title, _)| title == "You will have to pair again"),
+        "{said:?}"
+    );
     drop(runtime);
     tokio.block_on(server.kill());
 }

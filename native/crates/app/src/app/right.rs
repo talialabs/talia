@@ -233,6 +233,7 @@ impl Main {
 
     /// The tab that is shown is another one: what it needs from the server is asked for.
     fn shown_surface(&mut self) {
+        self.disarm_pulls();
         self.follow_diff();
         self.load_shown_file();
         self.sync_browser();

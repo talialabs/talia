@@ -2,6 +2,7 @@
 //! one. A server that was opened keeps its connection and what was written there, so that going back
 //! to it is at once and loses nothing.
 
+use crate::app::notices::Notice;
 use rune::Tx;
 use talia_native_client::client::{Action, Event};
 use talia_native_client::time::Millis;
@@ -159,7 +160,8 @@ impl App {
             }
         }
         if let Err(error) = kept {
-            main.notice = Some(format!("You will have to pair again: {error}"));
+            let notice = Notice::warning("You will have to pair again").text(error.to_string());
+            main.notify(notice.stays());
         }
     }
 
@@ -220,14 +222,17 @@ impl App {
 
     fn say(&mut self, notice: String) {
         if let Some(main) = self.main_mut() {
-            main.notice = Some(notice);
+            main.notify(Notice::error(notice));
         }
     }
 
     /// What the servers that are not shown have said. True when the open list shows other words.
     pub(super) fn hear_parked(&mut self) -> bool {
         let mut changed = false;
+        let now = self.time();
         for (_, main) in &mut self.machines.parked {
+            // A merge that was confirmed there is not sent late either.
+            main.note_time(now);
             changed |= main.hear_while_away();
         }
         changed && self.machines.open

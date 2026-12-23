@@ -61,6 +61,30 @@ What `native/` does with a thread. The layout of the workspace is in
 - On a Mac, Rune and winit give the app menu, Edit and Window. `app/src/menu.rs`
   adds Settings, New Thread and View. Its entries let the window take their key
   first, so a key is handled once. Nobody has seen the menu bar on a Mac.
+- A key press goes through the server's bindings (`config.keybindings`, so a key changed in the web app works at once) to a command
+  (`client/src/shortcuts.rs`, the web app's matching, recorded from its code by `client/tests/upstream/keys.mjs`) and the command to
+  its function (`DONE` in `app/src/app/shortcuts.rs`; the head of that file says how to add one). `WAITING` there names the commands
+  without a function; a unit test holds the two lists against the defaults. While a terminal or the browser's page has the keyboard,
+  only `thread.previous`/`next` come first; the rest is the app's only if that leaves the key.
+
+Row 57 (every default key) is not finished. Its first slice is the table above. What is left, for whoever goes on:
+
+- Commands in `WAITING` whose function the app already has, each one line in `DONE`: `thread.stop` (`Main::stop`; its `when` keeps
+  it off a terminal and a typed-in field), `modelPicker.toggle`, `composer.effort`, `composer.mode`, `composer.branch`
+  (`Main::open_menu`, `field::Menu`; check in the web app which menu each one opens), `usage.*` (`Main::open_usage`),
+  `preview.toggle`/`refresh`/`focusUrl` (`app/browser.rs`, whose `browser_key` still reads ⌘R and ⌘L itself),
+  `appearance.cycle`. Not looked at: the other `composer.*`, `thread.copyReference` (`lib/copyThreadReference.ts`),
+  `thread.editQueuedMessage`, `thread.steerQueuedMessage`, `terminal.split*`/`next`/`previous`, `tab.new`/`next`/`previous`,
+  `modelPicker.jump`/`nextProvider`/`previousProvider`.
+- `workspace.focusNext`/`Previous` (F6): the areas, and as the last stop the messages over the window while one is shown
+  (`main.focus_notices(tx)`, promised by the builder of the messages; not in the code yet).
+- `filePicker.toggle` and `projectSearch.toggle`: their builder adds them in `keyboard_view.rs`; move them into `DONE`.
+- Switching between recent threads (hold, list, release), as `components/recentThreads/RecentThreadSwitcher.tsx`.
+- The settings page "Keybindings" (take it out of `NOT_BUILT`): list, search, record, conflicts, remove, reset
+  (`server.upsertKeybinding`, `server.removeKeybinding`; `components/settings/KeybindingsSettings.tsx` and `.logic.ts`).
+  It is this row's alone.
+- The menu bar's entries (`app/src/menu.rs`) still show and take the default keys, not the user's.
+- Then every one of the default commands gets its line here: works, or waits for which row of the audit.
 
 ## Quoting an answer
 
@@ -151,6 +175,22 @@ on the right (where the thread runs, its changed lines, the filled context).
 - The comparison reads no fill from the web for some elements (the approval
   card, for one): sample the picture there.
 
+## What runs beside a thread
+
+`client/src/background.rs` has what the web app derives from the thread and
+says of it; `app/src/background_view.rs` draws the lines over the message field
+with their details and the one Stop (`thread.stop`; there is no stop for one
+task).
+
+- The sidebar's row names the tasks only when no run is live; while one is, they
+  are derived from the thread's turn items, as the web app does it.
+- A backgrounded Claude command's item is "completed", so it prints nothing
+  here. Live output was tried with a stand-in scene only.
+- Several ending at once reach the web app's pattern as one, and read
+  `Background task finished: X" and monitor "Y`. Upstream does the same.
+- Missing: "Force stop" for an agent that does not answer Stop, opening a
+  subagent from the details, and the fetched output of an ended one.
+
 ## Threads in the list
 
 `app/src/app/threads.rs` and `threads/`, `client/src/threads/`,
@@ -195,6 +235,41 @@ on the right (where the thread runs, its changed lines, the filled context).
   is said), dismissing "Woke" from the clock button, the link to the settings of
   the listed times, the menu's entries for groups, moving a thread and guests.
 
+## Starting a thread in other ways
+
+Row 60 of the audit, begun. `client/src/starts.rs` (rules, checked against the web
+app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
+`app/src/app/starts.rs`, `starts_view.rs`, `starts_scenes.rs`, `new_thread.rs`,
+`tests/it/starts.rs` (one walk through all of it on the real server).
+
+- Without a project ("No project" in the list of projects):
+  `projects.ensureScratch`; the draft moves once the list has that project, and
+  not if another thread or project was chosen since. The row is not there when the
+  server has no `scratchWorkspaceRoot`.
+- "Previous worktree" under "Work in"; the branch list with search, pages, switch
+  and create; the base branch of a new worktree with "Start from remote".
+- Not built, each with its web file under `apps/web/src/`: a new project
+  (`hooks/useNewProject.ts`, `projects.createNew`); a GitHub or GitLab repository
+  found by search and cloned (`CommandPalette.tsx`, `sourceControl.lookupRepository`,
+  `sourceControl.cloneRepository`; the clone's banner exists); from a pull request
+  (`PullRequestThreadDialog.tsx`, `git.resolvePullRequest`,
+  `git.preparePullRequestThread`; the thread from an issue has the picker); the
+  repositories of a project of several (`hooks/useWorktreeRepositoryChoices.ts`,
+  `workspace.listFolders`); the keyboard command `chat.newWithoutProject`.
+- Not built and needing a reviewer of its own, because it decides which commands
+  run on the machine: approving a project's worktree commands
+  (`WorktreeLayoutApprovalDialogHost.tsx`, `worktreeLayoutApproval.ts`,
+  `workspace.layoutCommands`, `workspace.approveLayoutCommands`). What a launch
+  from this app does meanwhile in a project with unapproved commands has not been
+  tried.
+- The settings page "Projects" (row 73, area `project_setup`) is not begun: its
+  files are empty and `NOT_BUILT` hides it.
+- For tests: the folder of `Home::new()` is not a git repository until the test
+  runs `git init`. A draft that holds an earlier worktree writes it into its row
+  (`Draft::hold`), where the message field's lists read the folder.
+- What surprised: Rune's `El::autofocus` moves the focus only in a modal, so a
+  list that opens from a button has to ask with `tx.focus`.
+
 ## Git, editors and pull requests
 
 `client/src/commits.rs` (what is offered, the run of `git.runStackedAction`, its
@@ -202,13 +277,14 @@ progress, recorded from the web's own code by `tests/upstream/commits.mjs`),
 `app/src/app/commits.rs` and `app/src/git_actions.rs` (the card's buttons, menu,
 commit dialog, default-branch question, list of editors), `…/pulls.rs` and
 `git_actions/pull.rs` (the card's pull request row and its page in the panel:
-reading only).
+reading and merging). The method that was chosen last is kept only while the
+app runs.
 
 - The web hides the card's git actions until they are switched on; the native
   app has no such switch and shows them.
 - Not built: publishing a repository, cancelling a push, keeping the preferred
-  editor across starts; merging, commenting and reviewing on a pull request,
-  its diff.
+  editor across starts, commenting and reviewing on a pull request, its diff,
+  auto-merge and stack merges.
 - Of several open links the web names the top of a stack; here the newest wins.
 
 ## Places: the message field's menus, attachments and projects

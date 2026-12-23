@@ -17,7 +17,8 @@ fs.writeFileSync(
   `${JSON.stringify(
     {
       general:
-        Shared.t3CodeOrchestrationInstructions({ widgetRouting: false }) +
+        // The line on the widget tool goes with the tool: `offered` leaves it out without it.
+        Shared.t3CodeOrchestrationInstructions({ widgetRouting: true }) +
         Adapter.CLAUDE_BACKGROUND_WAIT_INSTRUCTIONS +
         Adapter.CLAUDE_SEND_TO_USER_INSTRUCTIONS,
       browser: Adapter.CLAUDE_BROWSER_INSTRUCTIONS,
