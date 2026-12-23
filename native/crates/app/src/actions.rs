@@ -790,7 +790,7 @@ fn stop_button(
 }
 
 /// Why a server was not stopped.
-fn not_stopped(refusal: &Refusal) -> String {
+pub(crate) fn not_stopped(refusal: &Refusal) -> String {
     if refusal.tag == NOT_REACHED && refusal.text != NOT_CONNECTED {
         return "No answer from the server; it may have been stopped.".to_owned();
     }

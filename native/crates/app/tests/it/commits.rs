@@ -1063,6 +1063,13 @@ fn a_commit_and_a_push_against_the_real_server() {
     runtime.frame(FRAME);
     runtime.click("link");
     enter(&mut runtime, &link);
+    until(&mut runtime, "the main screen", |runtime| {
+        runtime.state.main().is_some()
+    });
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.show_on_card("gitActions", true);
+    });
     until(&mut runtime, "the status of the checkout", |runtime| {
         let main = runtime.state.main();
         main.and_then(|main| main.git())

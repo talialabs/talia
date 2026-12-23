@@ -391,6 +391,18 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("usage.period.quarter", Reach::List, |main, _| {
         commands::usage_days(main, 90)
     }),
+    ("rightPanel.close", Reach::Thread, |main, _| {
+        commands::close_panel_tab(main)
+    }),
+    ("thread.regenerateTitle", Reach::Thread, |main, _| {
+        commands::regenerate_title(main)
+    }),
+    ("thread.toggleRead", Reach::Thread, |main, _| {
+        commands::toggle_read(main)
+    }),
+    // Done in [`press`]: the list is of every server's threads.
+    ("thread.recent.next", Reach::Everywhere, |_, _| false),
+    ("thread.recent.previous", Reach::Everywhere, |_, _| false),
     ("thread.undo", Reach::List, |main, _| {
         main.undo_last_thread_action()
     }),
@@ -406,7 +418,10 @@ const DONE: &[(&str, Reach, Run)] = &[
 /// The default commands whose function the app does not have. Their keys do nothing here.
 pub const WAITING: &[&str] = &[
     // No composer for another machine.
+    "composer.cycleHost",
     "composer.host",
+    // A thread's own window is a Labs feature of the web app, off unless asked for.
+    "thread.popout",
     // Its key can also be held while one talks (`useDictationShortcut.ts`); only the button is built.
     "composer.dictation",
     // Centring a column, the other workspaces and the list of the keys are not built.
@@ -506,12 +521,18 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     {
         return false;
     }
+    // While the list of recent threads is open, every key is its own.
+    if app.switcher_open() {
+        app.recent_key(event, tx);
+        return true;
+    }
     let several = app.several_servers();
     // A new "Undo" has `mod+z` also in a text field. A hidden list does not show it.
-    let claimed = app
-        .main()
-        .is_some_and(|main| !main.sidebar_hidden && main.undo_claims_key())
-        || app.machines.parked_screens().any(Main::undo_claims_key);
+    let claimed = app.main().is_some_and(|main| !main.welcome_shown())
+        && (app
+            .main()
+            .is_some_and(|main| !main.sidebar_hidden && main.undo_claims_key())
+            || app.machines.parked_screens().any(Main::undo_claims_key));
     if first && claimed && !matches!(event.key, Key::Modifier { .. }) {
         let Some(main) = app.main_mut() else {
             return false;
@@ -527,7 +548,8 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
             app.machines.every_parked().for_each(Main::release_undo_key);
         }
     }
-    let Some(main) = app.main_mut() else {
+    // Behind the welcome no command runs: nothing of what it would change is seen.
+    let Some(main) = app.main_mut().filter(|main| !main.welcome_shown()) else {
         return false;
     };
     // A key that is being recorded is nothing else.
@@ -558,6 +580,17 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         return tx.key_repeat() || cycle_appearance(app);
     }
     let (name, number) = numbered(&command);
+    if matches!(name, "thread.recent.next" | "thread.recent.previous") {
+        // Not over the palette or a dialog.
+        let asked = main.palette().is_some()
+            || main.places.adding.is_some()
+            || main.asking_delete().is_some()
+            || main.snooze_form().is_some();
+        if !asked && !tx.key_repeat() {
+            app.recent_threads(name == "thread.recent.previous", event, tx);
+        }
+        return !asked;
+    }
     if name == "thread.undo" && several {
         return main.reaches(name, Reach::List) && (tx.key_repeat() || app.undo_newest());
     }
@@ -785,9 +818,13 @@ impl App {
             main.shortcuts.in_menu = Some(rules.clone());
             rules
         });
+        // The welcome is in front of what the entries are for.
+        let welcome = self
+            .main()
+            .is_some_and(|main| main.first_run.welcome.is_some());
         if let Some(menu_bar) = &self.menu_bar {
             match rules {
-                Some(rules) => menu_bar(true, &rules),
+                Some(rules) => menu_bar(!welcome, &rules),
                 None => menu_bar(false, shortcuts::defaults()),
             }
         }
@@ -857,12 +894,13 @@ mod tests {
 
     #[test]
     fn every_default_command_is_done_or_waits_and_none_both() {
-        let mut commands: BTreeSet<&str> = shortcuts::defaults()
+        // The whole table of the web app, also what has no key until one is given to it.
+        let commands: BTreeSet<&str> = shortcuts::defaults()
             .iter()
-            .map(|rule| numbered(&rule.command).0)
+            .map(|rule| rule.command.as_str())
+            .chain(shortcuts::page::all_commands())
+            .map(|command| numbered(command).0)
             .collect();
-        // These have no key until one is given to them.
-        commands.extend(["git.commitPush", "thread.nextTurn", "thread.previousTurn"]);
         let done: BTreeSet<&str> = DONE.iter().map(|(name, ..)| *name).collect();
         let waiting: BTreeSet<&str> = WAITING.iter().copied().collect();
         assert_eq!(

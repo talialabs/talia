@@ -23,7 +23,6 @@ use crate::pane_view;
 /// The key of the find field.
 pub const FIELD: &str = "file-find";
 
-const LINE: f32 = 18.0;
 /// The width of a character of the code's face, about.
 const CHARACTER: f32 = 7.9;
 
@@ -289,9 +288,11 @@ pub(crate) fn listing(
     let pane = main.pane();
     let count = lines.len();
     let digits = u8::try_from(count.to_string().len()).unwrap_or(9);
-    let gutter = f32::from(digits) * 8.0 + 12.0;
+    let font = look.code_font;
+    let (high, wider) = (font.line_height, font.size / 13.0);
+    let gutter = f32::from(digits) * 8.0 * wider + 12.0;
     #[expect(clippy::cast_precision_loss, reason = "a line's length")]
-    let long = painted.widest as f32 * CHARACTER + gutter + 34.0;
+    let long = painted.widest as f32 * CHARACTER * wider + gutter + 34.0;
     let rows = col()
         .key("lines")
         .role("list")
@@ -301,7 +302,7 @@ pub(crate) fn listing(
         .growth(GrowthSpec::default())
         .virtual_rows(
             count,
-            LINE,
+            high,
             |_: &App, index| line_key(number(index)).into(),
             move |app: &App, index| {
                 let Some(words) = lines.get(index) else {
@@ -319,22 +320,21 @@ pub(crate) fn listing(
                             .find_highlight(one.range.clone(), current == Some(n))
                     });
                 let code = rich_shared(words.as_str(), spans.unwrap_or_else(|| Rc::from([])))
-                    .font(SMALL.mono().lh(LINE))
+                    .font(look.code_font)
                     .color(look.text)
                     .grow(1.0)
                     .min_w(0.0)
                     .selectable(true);
                 let code = lit.fold(code, El::text_highlight);
                 let line = row()
-                    .min_h(LINE)
+                    .min_h(high)
                     .px(8.0)
                     .gap(10.0)
                     .child(
-                        row().w(gutter).justify_end().child(
-                            text(at.to_string())
-                                .font(SMALL.mono().lh(LINE))
-                                .color(look.muted),
-                        ),
+                        row()
+                            .w(gutter)
+                            .justify_end()
+                            .child(text(at.to_string()).font(look.code_font).color(look.muted)),
                     )
                     .child(if wrapped { code.wrap_anywhere() } else { code });
                 let line = if marked == Some(at) {

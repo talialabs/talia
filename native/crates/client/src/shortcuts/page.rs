@@ -837,7 +837,8 @@ pub fn rows(rules: &[Rule], mac: bool, send: &str) -> Vec<Row> {
 }
 
 /// `STATIC_KEYBINDING_COMMANDS`, in the contract's order.
-fn all_commands() -> impl Iterator<Item = &'static str> {
+/// Every command of the web app's table, `thread.jump.1` and its like by number.
+pub fn all_commands() -> impl Iterator<Item = &'static str> {
     let statics = COMMANDS.iter().chain(MORE).map(|(command, _)| *command);
     // `rightPanel.new` has a name and is not among them.
     let statics = statics.filter(|command| *command != "rightPanel.new");

@@ -244,6 +244,7 @@ impl App {
             main.keep_pull_talk();
             main.drop_link_forms();
             main.write_all_files();
+            main.drop_opens();
             main.close_row_menu();
         }
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
@@ -252,6 +253,7 @@ impl App {
                 main.aside = true;
                 main.drop_tracker_form();
                 self.machines.parked.push((id, main));
+                self.sync_forwards();
             }
             screen @ Screen::Pairing(_) => self.screen = screen,
         }
@@ -288,6 +290,7 @@ impl App {
         self.screen = Screen::Main(main);
         self.tell_menu_bar();
         self.machines.current = Some(environment_id.to_owned());
+        self.sync_forwards();
         // What came in meanwhile is at the end.
         if let Some(tx) = tx
             && let Some(main) = self.main()
@@ -643,6 +646,7 @@ impl App {
         self.read_machines();
         self.removed_here(environment_id);
         self.start_here();
+        self.sync_forwards();
         for notice in lost {
             match &mut self.screen {
                 Screen::Main(main) => {
@@ -695,7 +699,7 @@ impl Main {
         old.hear_while_away();
         old.hear_closing();
         old.hear_behind();
-        let unheard = old.tidy_let_go("The connection was replaced.");
+        let untold = old.tidy_let_go("The connection was replaced.");
         let open = old.selected.clone();
         old.stop_writing();
         old.each_pane(|old| {
@@ -739,9 +743,6 @@ impl Main {
             self.switch(&open);
         }
         self.take_over_errors(&mut old.notices);
-        for notice in unheard {
-            self.notify(notice);
-        }
         if let Some(lost) = lost {
             self.notify(Notice::error(lost));
         }
@@ -751,6 +752,9 @@ impl Main {
                     "It may have been done. Look at the pull request before sending it again.",
                 ),
             );
+        }
+        for notice in untold {
+            self.notify(notice);
         }
         self.trackers_taken_over(&old.trackers);
         self.return_launches();

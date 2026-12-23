@@ -14,7 +14,7 @@ use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::{browse_view, composer, find_view, icons, right_panel, sidebar, tabs_view};
 
-const FIELD: &str = "palette-input";
+pub(crate) const FIELD: &str = "palette-input";
 const WIDTH: f32 = 576.0;
 
 /// `commandPalette.toggle`: opens the palette, and closes it.
@@ -47,7 +47,12 @@ fn changed(app: &mut App, tx: &mut Tx) {
     if let Some(due) = app.main_mut().and_then(|main| main.palette_changed(now)) {
         tx.wake_at_unix_key(crate::app::palette::WAKE, due);
     }
-    tx.scroll_into_view(row_key(0));
+    if let Some(first) = commands(app).first()
+        && let Some(main) = app.main_mut()
+    {
+        main.palette_hold(first);
+        tx.scroll_into_view(row_key(0, first));
+    }
 }
 
 /// The rows' commands, in the order shown.
@@ -74,6 +79,9 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     }
     if let Command::Appearance(appearance) = command {
         app.set_appearance(appearance);
+    }
+    if let Command::Ports(act) = command {
+        return crate::app::forwards::run(app, tx, act);
     }
     let now = app.now;
     let Some(main) = app.main_mut() else { return };
@@ -156,12 +164,18 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         | Command::ChooseLayout
         | Command::ChooseSnooze
         | Command::ChooseCopy
+        | Command::Ports(_)
         | Command::Appearance(_) => {}
     }
 }
 
-fn row_key(index: usize) -> String {
-    format!("palette-{index}")
+/// A row of the list of ports is keyed by what it does, not by where it stands: a press must not
+/// reach another port because the list changed under it.
+fn row_key(index: usize, command: &Command) -> String {
+    match command {
+        Command::Ports(act) => format!("palette-port-{act:?}"),
+        _ => format!("palette-{index}"),
+    }
 }
 
 /// The keys of the field.
@@ -171,10 +185,15 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     match event.key {
         Key::Up | Key::Down => {
-            let count = commands(app).len();
+            let commands = commands(app);
             if let Some(main) = app.main_mut() {
-                let next = main.palette_move(event.key == Key::Down, count);
-                tx.scroll_into_view(row_key(next));
+                let from = main.palette_lit(commands.iter());
+                main.palette_point(from);
+                let next = main.palette_move(event.key == Key::Down, commands.len());
+                if let Some(command) = commands.get(next) {
+                    main.palette_hold(command);
+                    tx.scroll_into_view(row_key(next, command));
+                }
             }
             true
         }
@@ -182,7 +201,7 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             let mut commands = commands(app);
             let at = app
                 .main()
-                .map_or(0, |main| main.palette_highlighted(commands.len()));
+                .map_or(0, |main| main.palette_lit(commands.iter()));
             if at < commands.len() && !tx.key_repeat() {
                 run(app, tx, commands.swap_remove(at));
             }
@@ -266,6 +285,7 @@ fn sign_of(command: &Command) -> &'static Icon {
             Some(true) => &icons::MOON,
         },
         Command::Settings(_) => &icons::SETTINGS,
+        Command::Ports(_) => &icons::PLUG,
         Command::ProjectSettings(_) | Command::Project(_) => &icons::FOLDER,
         Command::Copy { .. } => &icons::LINK,
         Command::LinkPull | Command::LinkedItems => &icons::PULL_REQUEST,
@@ -306,7 +326,7 @@ fn drawn(look: &Look, sign: &'static Icon) -> El {
 }
 
 /// The provider's mark, as on the sidebar's rows.
-fn mark(look: &Look, provider: &str) -> El {
+pub(crate) fn mark(look: &Look, provider: &str) -> El {
     let (sign, ink) = if provider == "claudeAgent" {
         (&icons::CLAUDE, look.claude)
     } else {
@@ -363,7 +383,7 @@ pub(crate) fn keycap(look: &Look, words: &str) -> El {
 fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit: bool) -> El {
     let name = entry.name();
     let mut line = row()
-        .key(row_key(index))
+        .key(row_key(index, &entry.command))
         .role("option")
         .checked(lit)
         .label(name)
@@ -445,12 +465,13 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
             )
             .child(time(look, when)),
     };
-    let command = entry.command.clone();
+    let (command, hovered) = (entry.command.clone(), entry.command.clone());
     let line = line
         .on_press(move |app: &mut App, tx: &mut Tx| run(app, tx, command.clone()))
         .on_hover_change(move |app: &mut App, inside, _: &mut Tx| {
             if inside && let Some(main) = app.main_mut() {
                 main.palette_point(index);
+                main.palette_hold(&hovered);
             }
         });
     if lit { line.fill(look.hover) } else { line }
@@ -469,7 +490,10 @@ pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
     let look = app.look(dark);
     let listed = app.palette_rows(main, app.now);
     let rows: usize = listed.groups.iter().map(|group| group.entries.len()).sum();
-    let highlighted = main.palette_highlighted(rows);
+    let commands: Vec<&Command> = (listed.groups.iter())
+        .flat_map(|group| group.entries.iter().map(|entry| &entry.command))
+        .collect();
+    let highlighted = main.palette_lit(commands.into_iter());
     let deeper = palette.page != Page::Root;
     let placeholder = if deeper {
         "Search..."

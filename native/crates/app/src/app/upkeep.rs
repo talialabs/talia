@@ -9,6 +9,7 @@ use rune::TextEdit;
 use serde_json::{Value, json};
 use talia_native_client::attached::Source;
 use talia_native_client::settings;
+use talia_native_client::upkeep::background::Interval;
 use talia_native_client::upkeep::{self, Age, Flag, Keep, Naming, Report, Rules};
 use talia_native_client::usage::SESSION;
 use talia_native_client::{Call, Follow, NOT_REACHED, News, Refusal};
@@ -16,6 +17,9 @@ use talia_native_client::{Call, Follow, NOT_REACHED, News, Refusal};
 use super::Main;
 use super::notices::Notice;
 use super::settings::{Choice, Page};
+
+mod background;
+pub mod diagnostics;
 
 /// A run goes through every worktree and waits for git.
 const LONGEST_RUN: Duration = Duration::from_secs(10 * 60);
@@ -30,10 +34,12 @@ pub enum Field {
     Prefix,
     Instructions,
     Days(Age),
+    /// Seconds of an interval of background activity.
+    Interval(Interval),
 }
 
 impl Field {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 11] = [
         Self::Location,
         Self::Prefix,
         Self::Instructions,
@@ -41,6 +47,10 @@ impl Field {
         Self::Days(Age::Settled),
         Self::Days(Age::Artifacts),
         Self::Days(Age::Logs),
+        Self::Interval(Interval::GitFetch),
+        Self::Interval(Interval::ProviderHealth),
+        Self::Interval(Interval::HostActive),
+        Self::Interval(Interval::HostIdle),
     ];
 
     fn at(self) -> usize {
@@ -115,11 +125,16 @@ enum Session {
 
 #[derive(Default)]
 pub struct State {
-    drafts: [Draft; 7],
+    drafts: [Draft; 11],
     /// The changes on their way, oldest first: number and payload.
     sent: Vec<(u64, Value)>,
     saves: u64,
     session: Session,
+    diagnostics: diagnostics::State,
+    /// The dialog of the background activity's intervals is open.
+    background: bool,
+    /// The fold of the rarer rows of "Creation" is open.
+    creation: bool,
     /// "Custom" was chosen for these, whatever their saved age is.
     custom: Vec<Age>,
     /// The fold of the rarer rules is open.
@@ -189,6 +204,7 @@ impl Main {
                 let days = self.cleanup_rules().age(age);
                 days.unwrap_or(upkeep::CUSTOM_DAYS).to_string()
             }
+            Field::Interval(interval) => self.background_activity().seconds(interval).to_string(),
         }
     }
 
@@ -239,6 +255,13 @@ impl Main {
         }
         let typed = self.upkeep.drafts[field.at()].text.text.clone();
         let key = match field {
+            Field::Interval(interval) => {
+                match typed.trim().parse::<u64>() {
+                    Ok(seconds) => self.set_background_interval(interval, seconds),
+                    Err(_) => self.fill_upkeep(),
+                }
+                return;
+            }
             Field::Location => "worktreesDirectory",
             Field::Prefix => "branchNamePrefix",
             Field::Instructions => "branchNameInstructions",
@@ -372,6 +395,39 @@ impl Main {
     }
 
     #[must_use]
+    pub fn creation_open(&self) -> bool {
+        // A search can lead into the fold.
+        self.upkeep.creation || self.marked_setting() == Some("worktree-submodules")
+    }
+
+    pub fn toggle_creation(&mut self) {
+        self.upkeep.creation = !self.creation_open();
+        self.unmark_setting();
+    }
+
+    pub fn set_start_from_remote(&mut self, on: bool) {
+        self.save_upkeep(settings::patch("newWorktreesStartFromOrigin", json!(on)));
+    }
+
+    /// Whether the server looks for newer versions of the agents' programs.
+    pub fn set_checks_providers(&mut self, on: bool) {
+        self.save_upkeep(settings::patch("enableProviderUpdateChecks", json!(on)));
+    }
+
+    /// Whether threads that were interrupted go on after an update, a crash or a restart.
+    pub fn set_continues_threads(&mut self, on: bool) {
+        self.save_upkeep(settings::patch(
+            "continueThreadsAfterServerUpdate",
+            json!(on),
+        ));
+    }
+
+    /// `recursive`, `top-level` or `none`; null takes it back to what a project's file says.
+    pub fn set_submodules(&mut self, value: Value) {
+        self.save_upkeep(settings::patch("worktreeSubmodules", value));
+    }
+
+    #[must_use]
     pub fn last_run_open(&self) -> bool {
         self.upkeep.last_run
     }
@@ -424,6 +480,12 @@ impl Main {
             Session::Read => Some("This connection does not have permission to run it."),
             Session::Lost => Some("Could not check whether this connection may run it."),
         }
+    }
+
+    /// Whether the session may change settings.
+    #[must_use]
+    pub fn upkeep_may_write(&self) -> bool {
+        self.upkeep.may_run
     }
 
     /// Scenes and tests say it without a server.
@@ -537,8 +599,16 @@ impl Main {
         }
         self.upkeep.custom.clear();
         self.upkeep.asking = None;
-        if matches!(page, Some(Page::Worktrees | Page::Maintenance)) {
+        self.upkeep.background = false;
+        self.sync_diagnostics();
+        if matches!(
+            page,
+            Some(Page::Worktrees | Page::Maintenance | Page::Diagnostics)
+        ) {
             self.fill_upkeep();
+        }
+        if page == Some(Page::Diagnostics) {
+            self.fill_export();
         }
         let shown = page == Some(Page::Maintenance);
         if shown == self.upkeep.following.is_some() {
@@ -573,7 +643,7 @@ impl Main {
         self.read_upkeep_session();
     }
 
-    /// Whether this session may run the cleanup.
+    /// Whether this session may run the cleanup and save the export.
     fn read_upkeep_session(&mut self) {
         self.get_file(
             Source::Own(SESSION.to_owned()),

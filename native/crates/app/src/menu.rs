@@ -7,8 +7,8 @@ use rune::{MenuItem, Tx};
 use talia_native_client::shortcuts::Rule;
 use talia_native_client::shortcuts::page::menu_keys;
 
-use crate::app::App;
 use crate::app::settings::Page;
+use crate::app::{App, Main};
 use crate::{keys, right_panel, terminal_view};
 
 /// The entries, for [`rune::App::menu_item`], with the keys that `rules` give their commands.
@@ -23,7 +23,7 @@ pub fn items(paired: bool, released: bool, rules: &[Rule]) -> Vec<MenuItem<App>>
     let keys = |command, usual| menu_keys(rules, command, usual, mac);
     let items = [
         item("Settings…", Some("mod+,".into()), settings),
-        item("New Thread", keys("chat.new", "mod+n"), keys::new_thread).menu("File"),
+        item("New Thread", keys("chat.new", "mod+n"), new_thread).menu("File"),
         item("Toggle Sidebar", keys("sidebar.toggle", "mod+b"), sidebar).menu("View"),
         item(
             "Toggle Right Panel",
@@ -85,31 +85,45 @@ fn item(title: &str, key: Option<String>, run: fn(&mut App, &mut Tx)) -> MenuIte
     }
 }
 
+/// The shown server, unless the welcome is in front of what these entries change.
+fn behind(app: &mut App) -> Option<&mut Main> {
+    app.main_mut()
+        .filter(|main| main.first_run.welcome.is_none())
+}
+
 fn settings(app: &mut App, _: &mut Tx) {
-    if let Some(main) = app.main_mut() {
+    if let Some(main) = behind(app) {
         main.open_settings(Page::Appearance);
     }
 }
 
+fn new_thread(app: &mut App, tx: &mut Tx) {
+    if behind(app).is_some() {
+        keys::new_thread(app, tx);
+    }
+}
+
 fn sidebar(app: &mut App, _: &mut Tx) {
-    if let Some(main) = app.main_mut() {
+    if let Some(main) = behind(app) {
         main.sidebar_hidden = !main.sidebar_hidden;
     }
 }
 
 /// The panel is behind the settings page: these three leave it alone, as their keys do.
 fn panel(app: &mut App, tx: &mut Tx) {
-    if let Some(main) = app.main_mut().filter(|main| main.settings_page().is_none()) {
+    if let Some(main) = behind(app).filter(|main| main.settings_page().is_none()) {
         right_panel::toggle(main, tx);
     }
 }
 
 fn diff(app: &mut App, _: &mut Tx) {
-    if let Some(main) = app.main_mut().filter(|main| main.settings_page().is_none()) {
+    if let Some(main) = behind(app).filter(|main| main.settings_page().is_none()) {
         right_panel::toggle_diff(main);
     }
 }
 
 fn terminal(app: &mut App, tx: &mut Tx) {
-    terminal_view::toggle(app, tx);
+    if behind(app).is_some() {
+        terminal_view::toggle(app, tx);
+    }
 }

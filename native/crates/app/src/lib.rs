@@ -157,6 +157,8 @@ mod quotes_scenes;
 pub mod quotes_view;
 pub mod read_aloud_scenes;
 mod read_aloud_view;
+mod recent_scenes;
+mod recent_view;
 mod release_scenes;
 mod release_view;
 pub mod rest_scenes;
@@ -239,7 +241,7 @@ pub const SIZE: (f32, f32) = (1360.0, 860.0);
 /// Sans and mono, as the web app's `--font-sans` and `--font-mono` resolve: on a Mac the system's
 /// fonts, elsewhere Inter (the one built into Rune has the widths of the web app's files) and what
 /// Linux has for code. Words of other widths move everything beside them (`native/looks`).
-const FAMILIES: (&str, &str) = if cfg!(target_os = "macos") {
+pub(crate) const FAMILIES: (&str, &str) = if cfg!(target_os = "macos") {
     ("system-ui", "ui-monospace")
 } else {
     ("Inter", "Liberation Mono, ui-monospace")
@@ -308,6 +310,7 @@ fn host_in(
     .on_key_capture(keyboard_view::capture)
     .on_modifiers(|app: &mut App, mods, tx| {
         let now = app.time();
+        app.recent_modifiers(mods, tx);
         if let Some(main) = app.main_mut() {
             main.hold_modifiers(mods, now, tx);
             main.set_pull_speed(mods.shift && !(mods.cmd || mods.ctrl || mods.alt));
@@ -473,7 +476,10 @@ fn claims(pane: El, id: app::PaneId) -> El {
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     // Before anything reads the window's size, which is in the app's points.
-    cx.zoom(app.window_frame.zoom());
+    // The interface's font size makes everything larger, as the web app's root size does.
+    let zoom = app.window_frame.zoom() * app.look(false).scale;
+    cx.zoom(zoom);
+    cx.titlebar_height(44.0 * zoom.max(1.0));
     let dark = app.dark.unwrap_or_else(|| cx.system_dark());
     let look = app.look(dark);
     let main = match &app.screen {
@@ -492,6 +498,17 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         }
         Screen::Main(main) => main,
     };
+    // The settings, when the welcome sent the user there, lie over the app as ever.
+    if let Some(welcome) = &main.first_run.welcome
+        && main.settings_page().is_none()
+    {
+        let page = first_run_view::welcome(app, main, welcome, dark, cx.window_size()).grow(1.0);
+        return (col().w_full().h_full().child(page))
+            .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
+            .children(file_tools_view::quit_dialog(app, dark))
+            .children(workflows_view::parting(app, look, cx.window_size()))
+            .children(window_frame_view::quit_hint(app, dark));
+    }
     let width = cx.window_size().0;
     let new = main.new_draft();
     let page = pages_view::view(app, main, dark, width);
@@ -521,6 +538,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let pane = main.pane();
     menus.extend(browser.into_iter().map(|menu| pane_view::own(pane, menu)));
     drafts_view::menu(app, main, dark, &mut menus);
+    details_card_view::menu(app, main, dark, cx.window_size(), &mut menus);
     tabs_view::menu(app, main, dark, &mut menus);
     thread_pulls_view::menus(app, main, dark, &mut menus);
     code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
@@ -592,6 +610,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(git_actions::layers(app, main, dark))
         .children(questions)
         .children(notices_view::view(app, main, dark, width))
+        .children(recent_view::overlay(app, main, dark))
         // Last, so that it renames nothing when it comes and goes.
         .children(code_blocks_view::picture(look, main))
         .children(window_frame_view::quit_hint(app, dark))
