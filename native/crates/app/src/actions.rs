@@ -437,14 +437,13 @@ impl Main {
         let Some(thread) = self.thread_row() else {
             return;
         };
-        let call = actions::save(
-            &self.server_config().value()["settings"],
-            &thread.project_id,
-            list,
-        );
+        let project = thread.project_id.clone();
+        let call = actions::save(&self.held_settings(), &project, list);
+        let number = self.hold_project_entry(&project, &call.payload);
         self.places.saving_actions = true;
         self.call(call, move |main, answer| {
             main.places.saving_actions = false;
+            main.release_project_entry(&project, number);
             let form = main.action_form.as_mut();
             let form = form
                 .filter(|form| matches!(&change, Change::Form(number) if *number == form.number));
@@ -791,7 +790,7 @@ fn stop_button(
 }
 
 /// Why a server was not stopped.
-fn not_stopped(refusal: &Refusal) -> String {
+pub(crate) fn not_stopped(refusal: &Refusal) -> String {
     if refusal.tag == NOT_REACHED && refusal.text != NOT_CONNECTED {
         return "No answer from the server; it may have been stopped.".to_owned();
     }

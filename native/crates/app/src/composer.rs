@@ -17,20 +17,22 @@ use crate::app::pasted::Place;
 use crate::app::threads::Stage;
 use crate::app::{App, Main};
 use crate::field::Menu;
-use crate::look::{COLUMN, COLUMN_PAD, Look, TINY};
+use crate::look::{COLUMN_PAD, Look, TINY};
 use crate::sidebar::ThreadDrag;
 use crate::{
     ask, attachments, choose, dictation_view, icons, keys, limits, mentions, pasted_view,
-    queue_view, terminal_view,
+    queue_view, surfaces,
 };
 
 pub const FIELD: &str = "message";
 
 /// Gives the message field the keyboard, as the web app does when a thread is opened
-/// (`useFocusComposerOnThreadOpen`), or the terminal where the pane shows one.
+/// (`useFocusComposerOnThreadOpen`), or what the pane shows instead of a conversation.
 pub fn focus(main: &Main, tx: &mut Tx) {
-    let terminal = main.keyboard_terminal().map(terminal_view::key);
-    let field = terminal.unwrap_or_else(|| FIELD.to_owned());
+    let field = main.with_pane(main.keyboard_pane(), |main| {
+        main.surface().map(|surface| surfaces::field(main, surface))
+    });
+    let field = field.flatten().unwrap_or_else(|| FIELD.to_owned());
     tx.focus_when_shown_in(main.keyboard_key(), field, false);
 }
 
@@ -77,6 +79,13 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.draft)))
         .on_key_preview(key)
         .on_input_selection(typed)
+        // Also a press that moves no caret is the person's.
+        .on_input_press(|app: &mut App, _, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.touched_field();
+            }
+            false
+        })
         .on_input_paste(crate::writing_view::pasted)
         // A quoted answer, and another link to what goes with the words, is a chip in the field.
         .pill_icon(pill_sign)
@@ -98,7 +107,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 main.send(tx);
             }
         })
-        .build(&look.kit)
+        .build(&look.field)
         .key(FIELD);
     let notice = main.notice.as_ref().map(|notice| {
         row()
@@ -125,9 +134,14 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .children(crate::banners_view::lines(look, main, app.now))
         .children(crate::background_view::lines(look, main, app.now))
         .children(queue_view::view(look, main))
-        .children(attachments::view(look, main).filter(|_| main.editing_queued().is_none()))
+        .children(
+            (main.thread_id())
+                .filter(|_| main.editing_queued().is_none())
+                .and_then(|thread| attachments::view(look, main, thread)),
+        )
         .children(ask::panel(look, main))
         .children(notice)
+        .children(crate::outside_view::linked(look, main))
         .children(dictation_view::preview(look, main))
         .children(crate::read_aloud_view::bar(look, main))
         .children(crate::ways_view::held(look, main))
@@ -156,7 +170,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 ))
                 .child(action(look, main, app.now)),
         )
-        .children(choose::menu(look, main).filter(|_| !elsewhere));
+        .children(choose::menu(look, main).filter(|_| !elsewhere && main.menu_of().is_none()));
     // The web app's field stands 4 points left of the conversation's words.
     // By key: a subagent's question can appear between the conversation and this.
     col()
@@ -170,7 +184,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
             col()
                 .key("composer")
                 .w_full()
-                .max_w(COLUMN)
+                .max_w(look.column)
                 .radius(18.0)
                 .fill(look.strip)
                 .box_shadow(look.raised_shadow)
@@ -184,7 +198,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 })
                 .child(written)
                 .child(
-                    choose::line(look, main, details, narrow)
+                    choose::line(look, main, None, details, narrow)
                         .children(crate::ways_view::badge(look, main)),
                 )
                 // Keys that were pasted wait under the field.
@@ -205,6 +219,8 @@ fn typed(app: &mut App, _: &mut Tx) {
         .collect();
     if let Some(main) = app.main_mut() {
         main.places.mentions.paired = paired;
+        // Only the person's own keys and pointer come here: what the app writes does not.
+        main.touched_field();
         main.chips_for_links();
         main.typed(now);
     }
@@ -235,18 +251,20 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if event.key == Key::Enter {
         return enter(app, event, tx);
     }
-    if !event.mods.cmd {
+    let thread = app.main().and_then(Main::thread_id).map(str::to_owned);
+    thread.is_some_and(|thread| paste(app, event, &thread))
+}
+
+/// ⌘V with a picture on the clipboard attaches it to the message of `thread`.
+pub(crate) fn paste(app: &mut App, event: &KeyEvent, thread: &str) -> bool {
+    if !event.mods.cmd || keys::letter(event) != Some('v') {
         return false;
     }
-    let pasted = match &event.key {
-        _ if keys::letter(event) == Some('v') => (app.clipboard)(),
-        _ => return false,
-    };
     // Text on the clipboard is the field's to paste.
-    let Some((picture, main)) = pasted.zip(app.main_mut()) else {
+    let Some((picture, main)) = (app.clipboard)().zip(app.main_mut()) else {
         return false;
     };
-    main.attach(picture);
+    main.attach_to(thread, picture);
     true
 }
 
@@ -261,7 +279,12 @@ fn enter(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if !command && main.return_in_code() {
         return true;
     }
-    match main.return_does(command, shift) {
+    let does = main.return_does(command, shift);
+    // A link's words are not sent by a key until the person has touched them.
+    if matches!(does, Return::Send { .. }) && main.holds_linked() {
+        return true;
+    }
+    match does {
         // Lists and quotes go on; elsewhere the field breaks the line itself.
         Return::Line if shift => main.new_list_line(),
         Return::Line => {
@@ -373,7 +396,8 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     let moved = main.handoff_closes_composer();
     let can = has_text && connected && !failed && held.is_none() && !asked && !moved;
     let blocked = main.keys_block();
-    let can = can && !main.sending_is_held() && !main.rewinding() && blocked.is_none();
+    let can = can && !main.sending_is_held() && !main.rewinding() && !main.asks_commands();
+    let can = can && blocked.is_none();
     // Into the turn that runs, or behind it: the "Follow-up behavior".
     let queues = main.follow_up_queues(false);
     let (name, sign) = if editing {
@@ -388,6 +412,7 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     let send = round(look, "send", name, sign, can);
     let send = match blocked.or(held) {
         Some(why) => send.help(why),
+        None if main.asks_commands() => send.help("Waiting for this project's worktree commands."),
         None if moved => send.help("This thread moves to another machine, or has moved there."),
         None if !connected => {
             send.help("Reconnecting to the environment. Try again once it is connected.")

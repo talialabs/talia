@@ -4,6 +4,7 @@ use rune::{Env, Key, KeyEvent, Mods, QuitReason, Runtime, TextEdit};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::issues::IssueViews;
+use talia_native::app::places::Step;
 use talia_native::app::settings::Page;
 use talia_native::{SIZE, host_with};
 use talia_native_client::preferences::{Return, setting};
@@ -90,13 +91,13 @@ fn the_diff_settings_are_what_the_panel_starts_with() {
 
 /// The last change asked of the server: its number and its patch.
 fn asked(runtime: &Runtime<App>) -> (u64, Value) {
-    match actions(runtime).last() {
-        Some(Action::Call { number, call }) => {
-            assert_eq!(call.method, "server.updateSettings");
-            (*number, call.payload["patch"].clone())
-        }
-        other => panic!("no change was asked for: {other:?}"),
-    }
+    let last = { actions(runtime).iter().rev() }.find_map(|action| match action {
+        Action::Call { number, call } => Some((*number, call)),
+        _ => None,
+    });
+    let (number, call) = last.expect("a change was asked for");
+    assert_eq!(call.method, "server.updateSettings");
+    (number, call.payload["patch"].clone())
 }
 
 fn answer(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal>) {
@@ -499,6 +500,37 @@ fn what_is_typed_for_one_server_is_sent_to_it_when_another_is_shown() {
     tokio.block_on(two.kill());
 }
 
+#[test]
+fn the_switches_of_the_server_are_on_their_pages() {
+    let mut runtime = scene("settings-chat");
+    for (page, id, patch) in [
+        (
+            Page::Labs,
+            "workflows-beta",
+            json!({"workflowsEnabled": true}),
+        ),
+        (
+            Page::Labs,
+            "background-compaction-beta",
+            json!({"backgroundCompactionEnabled": true}),
+        ),
+        (
+            Page::Browser,
+            "agent-browser-access",
+            json!({"enableAgentBrowserAccess": false}),
+        ),
+    ] {
+        runtime.update(|app, _| app.main_mut().expect("main").open_settings(page));
+        settle(&mut runtime);
+        // Labs warns once.
+        if runtime.find("labs-accept").is_some() {
+            click(&mut runtime, "labs-accept");
+        }
+        click(&mut runtime, &format!("set-{id}"));
+        assert_eq!(asked(&runtime).1, patch, "{id}");
+    }
+}
+
 /// The web app has one store of client settings and one of each list's saved views, for every
 /// environment.
 #[test]
@@ -594,4 +626,91 @@ fn keep_view(runtime: &mut Runtime<App>, name: &str) {
 fn view_names(runtime: &Runtime<App>) -> Vec<String> {
     let views = main_of(runtime).issues.views.list().iter();
     views.map(|view| view.name.clone()).collect()
+}
+
+/// The snooze choices of the last change.
+fn times(runtime: &Runtime<App>) -> Value {
+    asked(runtime).1["snoozePresets"].clone()
+}
+
+#[test]
+fn the_snooze_choices_are_edited_a_row_at_a_time() {
+    let mut runtime = scene("settings-threads");
+    let after = |minutes: i64| json!({"kind": "after", "minutes": minutes});
+    let at = |day: &str, time: &str| json!({"kind": "at", "day": day, "time": time});
+    // The list as the server has it says nothing, so there is nothing to take back.
+    assert!(runtime.find("reset-snooze-options").is_none());
+
+    click(&mut runtime, "snooze-add");
+    assert_eq!(times(&runtime).as_array().map(Vec::len), Some(6));
+    assert!(runtime.find("reset-snooze-options").is_some());
+    // The row that was added is a length of half an hour; its count is stepped and typed.
+    click(&mut runtime, "snooze-more-6");
+    assert_eq!(times(&runtime)[5], after(31));
+    type_over(&mut runtime, "snooze-amount-6", "45");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(times(&runtime)[5], after(45));
+    // Another day keeps the row's place, and a time that is none goes back.
+    click(&mut runtime, "snooze-when-6-trigger");
+    runtime.click("snooze-when-6-option-2");
+    settle(&mut runtime);
+    assert_eq!(times(&runtime)[5], at("tomorrow", "09:00"));
+    type_over(&mut runtime, "snooze-time-6", "7:30");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(times(&runtime)[5], at("tomorrow", "07:30"));
+    type_over(&mut runtime, "snooze-time-6", "77");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(
+        main_of(&runtime)
+            .snooze_rows(talia_native::scenes::NOW)
+            .len(),
+        6
+    );
+    assert_eq!(times(&runtime)[5], at("tomorrow", "07:30"));
+
+    click(&mut runtime, "snooze-remove-6");
+    assert_eq!(times(&runtime).as_array().map(Vec::len), Some(5));
+    // Refused: the rows are what the server has.
+    let (number, _) = asked(&runtime);
+    click(&mut runtime, "snooze-remove-1");
+    let (second, _) = asked(&runtime);
+    assert!(second > number);
+    let refused = Refusal {
+        tag: "ServerSettingsError".to_owned(),
+        text: "No.".to_owned(),
+    };
+    answer(&mut runtime, second, Err(refused));
+    assert_eq!(
+        main_of(&runtime)
+            .snooze_rows(talia_native::scenes::NOW)
+            .len(),
+        5
+    );
+    assert!(runtime.find("snooze-option-1").is_none(), "a new row");
+}
+
+#[test]
+fn with_host_folders_a_clone_goes_under_the_host_and_owner() {
+    let mut runtime = scene("settings-threads");
+    let now = talia_native::scenes::NOW;
+    let destination = |runtime: &mut Runtime<App>, host_folders: bool| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        let mut config = main.server_config().value().clone();
+        config["settings"]["ghqCloneLayout"] = host_folders.into();
+        main.set_config(&config);
+        main.open_add_project();
+        main.choose_source(Step::Address);
+        let adding = main.places.adding.as_mut().expect("the dialog");
+        adding
+            .input
+            .replace_text("git@github.com:owner/repo.git".to_owned());
+        main.submit_project(now);
+        let adding = main.places.adding.as_ref().expect("the dialog");
+        adding.input.text.to_string()
+    };
+    assert_eq!(destination(&mut runtime, false), "~/repo");
+    assert_eq!(destination(&mut runtime, true), "~/github.com/owner/repo");
 }

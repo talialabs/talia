@@ -7,6 +7,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::probe::{Auth, Ran};
+use crate::forgejo::{default_login, server_of};
 
 /// The first line of `text` that is not about a token.
 fn safe_lines(text: &str) -> impl Iterator<Item = &str> {
@@ -200,7 +201,7 @@ pub(super) fn github(ran: &Ran, choices: &Value) -> Auth {
 }
 
 /// `parseGitLabAuthStatusHosts`: the host and the account of each block.
-pub(super) fn gitlab_hosts(text: &str) -> Vec<(String, Option<String>)> {
+pub(crate) fn gitlab_hosts(text: &str) -> Vec<(String, Option<String>)> {
     let logged_in = Regex::new(r"(?i)Logged in to .+? as\s+([^\s(]+)").ok();
     let mut hosts: Vec<(String, Vec<&str>)> = Vec::new();
     for raw in text.lines() {
@@ -349,17 +350,41 @@ struct GtAccount {
     error: Option<String>,
 }
 
-/// `gtAuth`, for the account `gt` marks as active.
-pub(super) fn gitea(ran: &Ran) -> Auth {
+const NO_DEFAULT_SERVER: &str = "Several gt servers are signed in and gt's default server has no \
+     account. Choose one with `gt config set default_host <server-url>`.";
+
+/// How many servers `gt` says it is signed in to.
+pub(super) fn gitea_servers(ran: &Ran) -> usize {
+    let accounts: Vec<GtAccount> = serde_json::from_str(&ran.stdout).unwrap_or_default();
+    let servers: std::collections::HashSet<String> = accounts
+        .iter()
+        .map(|account| server_of(&account.host))
+        .collect();
+    servers.len()
+}
+
+/// `gtAuth`: with `default_host`, gt's default server's account, else the one
+/// `gt` marks as active.
+pub(super) fn gitea(ran: &Ran, default_host: Option<&str>) -> Auth {
     let Ok(accounts) = serde_json::from_str::<Vec<GtAccount>>(&ran.stdout) else {
         return Auth::new("unknown")
             .detail(first_safe_line(&ran.combined()).unwrap_or("Could not read gt's accounts."));
     };
-    let chosen = accounts
-        .iter()
-        .find(|entry| entry.active && entry.verified == Some(true))
-        .or_else(|| accounts.iter().find(|entry| entry.active))
-        .or_else(|| accounts.first());
+    let chosen = match default_host {
+        Some(default) => {
+            let host = |entry: &GtAccount| entry.host.clone();
+            let chosen = default_login(&accounts, default, host, |entry| entry.active);
+            if chosen.is_none() && !accounts.is_empty() {
+                return Auth::new("unknown").detail(NO_DEFAULT_SERVER);
+            }
+            chosen
+        }
+        None => accounts
+            .iter()
+            .find(|entry| entry.active && entry.verified == Some(true))
+            .or_else(|| accounts.iter().find(|entry| entry.active))
+            .or_else(|| accounts.first()),
+    };
     let Some(account) = chosen else {
         return Auth::new("unauthenticated")
             .detail("Run `gt auth login` to authenticate a Forgejo or Gitea server.");
@@ -423,7 +448,7 @@ mod tests {
     fn a_gitea_login_that_cannot_be_reached_is_not_refused() {
         let text = r#"[{"host":"https://git.example.test","user":"octo","active":true,
             "verified":false,"error":"cannot reach the server"}]"#;
-        let auth = gitea(&ran(0, text));
+        let auth = gitea(&ran(0, text), None);
         assert_eq!(auth.status, "unknown");
         assert_eq!(auth.host.as_deref(), Some("git.example.test"));
     }

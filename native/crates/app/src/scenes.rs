@@ -99,13 +99,16 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::window_frame_scenes::ALL,
     crate::shortcuts_scenes::ALL,
     crate::notices_scenes::ALL,
+    crate::recent_scenes::ALL,
     crate::offline_scenes::ALL,
     crate::first_run_scenes::ALL,
     crate::outside_scenes::ALL,
     crate::updates_scenes::ALL,
     crate::starts_scenes::ALL,
     crate::spread_scenes::ALL,
+    crate::ssh_scenes::ALL,
     crate::browse_scenes::ALL,
+    crate::pdf_scenes::ALL,
     crate::file_tools_scenes::ALL,
     crate::viewer_scenes::ALL,
     crate::details_card_scenes::ALL,
@@ -506,6 +509,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("handoff-card-projects", |app| {
         handoff_request_scenes::projects(app, false)
     }),
+    ("handoff-card-named", |app| {
+        handoff_request_scenes::named(app, false)
+    }),
     ("link", |app| link_scenes::asked(app, false)),
     ("link-dialog", |app| link_scenes::dialog(app, false)),
     ("link-dialog-dark", |app| link_scenes::dialog(app, true)),
@@ -788,6 +794,13 @@ const FIRST: &[(&str, Scene)] = &[
     ("references-dark", |app| references(app, true)),
     ("commands", |app| mentions(app, false, "/")),
     ("skills", |app| mentions(app, false, "$")),
+    ("side-commands", |app| {
+        mentions(app, false, "/");
+        forks_scenes::offers_side_chats(app);
+        if let Some(main) = app.main_mut() {
+            main.typed(NOW);
+        }
+    }),
     ("attached", |app| attached(app, false)),
     ("attached-dark", |app| attached(app, true)),
     ("add-project", |app| adding_project(app, false, None)),
@@ -803,9 +816,8 @@ const FIRST: &[(&str, Scene)] = &[
             main.toggle_projects();
         }
     }),
-    ("project", |app| a_project(app, false, false)),
-    ("remove-project", |app| a_project(app, false, true)),
-    ("remove-project-dark", |app| a_project(app, true, true)),
+    ("remove-project", |app| a_removal(app, false)),
+    ("remove-project-dark", |app| a_removal(app, true)),
     ("models", two_accounts),
     ("actions", |app| actions(app, false)),
     ("actions-menu", |app| actions_scenes::menu(app, false)),
@@ -949,6 +961,8 @@ pub(crate) fn git(app: &mut App, dark: bool) {
         "hasUpstream": true, "aheadCount": 0, "behindCount": 0, "pr": null,
     });
     if let Some(main) = app.main_mut() {
+        // The card starts without them.
+        main.show_on_card("gitActions", true);
         main.heard_git(&serde_json::json!({
             "_tag": "snapshot", "local": local, "remote": remote,
         }));
@@ -1049,6 +1063,8 @@ fn shell(first: ThreadState) -> ShellView {
             updated_at: String::new(),
             scripts: Vec::new(),
             repository_identity: None,
+            favicon_path: None,
+            project_icon: None,
             tracks_folders: false,
             pinned: false,
             workspace_root: format!("/work/{}", title.to_lowercase().replace(' ', "-")),
@@ -1109,6 +1125,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         context: Some(ContextUsage {
             used_tokens: 61_000,
             max_tokens: Some(200_000),
+            ..ContextUsage::default()
         }),
         id: "t1".into(),
         items: items.into(),
@@ -1131,6 +1148,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         work: Arc::default(),
         origins: Arc::default(),
         stop: None,
+        tasks: None,
     }
 }
 
@@ -1432,17 +1450,14 @@ fn adding_project(app: &mut App, dark: bool, source: Option<Step>) {
     main.add_project_key(&KeyEvent::from(Key::Down), NOW);
 }
 
-/// The dialog of a project, or the question before it goes.
-fn a_project(app: &mut App, dark: bool, removing: bool) {
+/// The question before a project goes.
+fn a_removal(app: &mut App, dark: bool) {
     tools(app, dark);
     let Some(main) = app.main_mut() else {
         return;
     };
-    main.edit_project("p1");
-    if removing {
-        // It has stood long enough to be answered.
-        main.ask_removal(NOW - 1000);
-    }
+    // It has stood long enough to be answered.
+    main.ask_removal("p1", NOW - 1000);
 }
 
 /// Makes the pixels that were asked for, as the thread beside the window would.

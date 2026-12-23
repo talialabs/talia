@@ -14,6 +14,7 @@ use crate::diff_stat::grouped;
 use crate::diff_tree::{self, Of};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::pane_view;
 
 const ROW: f32 = 32.0;
 const NAMES_ONLY: f32 = 512.0;
@@ -33,15 +34,18 @@ const TREE: Of = Of {
     set_width: |main, wide| main.pull_code.tree_width = Some(wide),
 };
 
-fn state(app: &App) -> &DiffState {
-    app.main().map_or(&app.no_diff, |main| &main.pull_code.diff)
+/// The diff of the pull request `key`, whichever pane is worked for.
+fn state<'a>(app: &'a App, key: &str) -> &'a DiffState {
+    let code = app.main().and_then(|main| main.pull_code.code.get(key));
+    code.map_or(&app.no_diff, |code| &code.diff)
 }
 
-fn state_mut(app: &mut App) -> &mut DiffState {
-    match &mut app.screen {
-        crate::app::Screen::Main(main) => &mut main.pull_code.diff,
-        crate::app::Screen::Pairing(_) => &mut app.no_diff,
-    }
+fn state_mut<'a>(app: &'a mut App, key: &str) -> &'a mut DiffState {
+    let code = match &mut app.screen {
+        crate::app::Screen::Main(main) => main.pull_code.code.get_mut(key),
+        crate::app::Screen::Pairing(_) => None,
+    };
+    code.map_or(&mut app.no_diff, |code| &mut code.diff)
 }
 
 fn act(app: &mut App, run: impl FnOnce(&mut Main)) {
@@ -517,6 +521,9 @@ fn more(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
 
 /// The list that is open over the tab, and what closes it on a press beside it.
 fn menus(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
+    if !main.is_front() {
+        return Vec::new();
+    }
     let (anchor, label, align, wide, rows) = if let Some(shown) = main.pull_code.menu {
         (
             "pull-code-scope",
@@ -758,38 +765,50 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
     let look = app.look(dark);
     let beside = if main.pull_code.tree { wide * 0.4 } else { 0.0 };
     let narrow = wide - beside < NAMES_ONLY;
-    let list = DiffView::new(state, state_mut)
-        .key("pull-diff")
-        .focusable(true)
-        .header_height(ROW)
-        // "+" beside a line, where one can be commented on and none is being written.
-        .comment_filter({
-            let free = main.pull_takes_lines() && main.pull_writing().is_none();
-            move |_, _| free
-        })
-        .on_comment(|app: &mut App, lines, tx: &mut Tx| {
-            act(app, |main| main.start_pull_comment(lines));
-            tx.focus_when_shown(crate::pull_lines_view::FIELD, false);
-        })
-        .annotation(move |app: &App, mark| {
-            let card = crate::pull_lines_view::card(app, mark, dark);
-            DiffView::<App>::sticky_annotation(state(app), card)
-        })
-        .file_header(move |app: &App, index, _| {
-            let look = app.look(dark);
-            let tab = app.main().and_then(Main::pull_code);
+    let key = main.shown_pull().map(|shown| shown.key).unwrap_or_default();
+    let (of, under) = (key.clone(), key.clone());
+    let pane = main.pane();
+    // "+" beside a line, where one can be commented on and none is being written.
+    let free = main.pull_takes_lines() && main.pull_writing().is_none();
+    let list = DiffView::new(
+        move |app: &App| state(app, &of),
+        move |app: &mut App| state_mut(app, &key),
+    )
+    .key("pull-diff")
+    .focusable(true)
+    .header_height(ROW)
+    .comment_filter(move |_, _| free)
+    .on_comment(move |app: &mut App, lines, tx: &mut Tx| {
+        pane_view::act_in(app, pane, |app| {
+            act(app, |main| {
+                main.start_pull_comment(lines);
+                pane_view::focus(main, tx, crate::pull_lines_view::FIELD);
+            });
+        });
+    })
+    .annotation(move |app: &App, mark| {
+        let card = pane_view::later(app, pane, |main| {
+            crate::pull_lines_view::card(app, main, mark, dark)
+        });
+        DiffView::<App>::sticky_annotation(state(app, &under), card)
+    })
+    .file_header(move |app: &App, index, _| {
+        pane_view::later(app, pane, |main| {
+            let tab = main.pull_code();
             let file = tab.and_then(|tab| Some((tab, tab.files().get(index)?)));
             file.map_or_else(el, |(tab, file)| {
-                header(look, index, tab, file, marks, narrow)
+                header(app.look(dark), index, tab, file, marks, narrow)
             })
         })
-        .file_note(move |app: &App, index| {
-            let look = app.look(dark);
-            let tab = app.main().and_then(Main::pull_code);
+    })
+    .file_note(move |app: &App, index| {
+        pane_view::later(app, pane, |main| {
+            let tab = main.pull_code();
             let file = tab.and_then(|tab| Some((tab, tab.files().get(index)?)));
-            file.map_or_else(el, |(tab, file)| note(look, tab, file))
+            file.map_or_else(el, |(tab, file)| note(app.look(dark), tab, file))
         })
-        .build(app, &look.kit);
+    })
+    .build(app, &look.kit);
     let diff = col()
         .key("pull-diff-files")
         .grow(1.0)

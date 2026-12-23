@@ -78,6 +78,10 @@ pub struct Code {
     version: u64,
     /// The reader asked for all of it again: once the page has been read.
     again: bool,
+    /// What the view draws the files from. Two pull requests can be beside each other.
+    pub diff: DiffState,
+    /// Which version that holds, and whether diffs started open.
+    drawn: Option<(u64, bool)>,
 }
 
 impl Code {
@@ -153,14 +157,10 @@ impl Code {
 pub struct State {
     /// The tab chosen on each page, by the page's key.
     pub(super) tabs: HashMap<String, Tab>,
-    code: HashMap<String, Code>,
+    pub(crate) code: HashMap<String, Code>,
     /// What `pullRequests.activity` answered last, by page.
     pub(super) activity: HashMap<String, Value>,
-    /// What the view draws the files from.
-    pub diff: DiffState,
     pub lines: super::pull_lines::State,
-    /// What it holds: whose, and which version.
-    drawn: Option<(String, u64, bool)>,
     pub tree: bool,
     pub tree_width: Option<f32>,
     closed: HashSet<String>,
@@ -361,8 +361,11 @@ impl Main {
     /// called whenever the view, the tab or an answer changes.
     pub(crate) fn follow_pull_code(&mut self) {
         let Some(shown) = self.shown_pull() else {
-            self.pull_code.menu = None;
-            self.pull_code.more = false;
+            // The lists are of the pane with the keyboard.
+            if self.is_front() {
+                self.pull_code.menu = None;
+                self.pull_code.more = false;
+            }
             return;
         };
         if self.pull_code.tabs.get(&shown.key) != Some(&Tab::Code) {
@@ -379,6 +382,7 @@ impl Main {
         }
         let stamp = (detail.head_sha.clone(), detail.updated_at.clone());
         let marks = detail.capabilities.viewed_files.is_some();
+        let beside = self.of_all_panes(|main| main.shown_pull().map(|shown| shown.key));
         let code = self.pull_code.code.entry(shown.key.clone()).or_default();
         if code.again || code.stamp.as_ref() != Some(&stamp) {
             let again = std::mem::take(&mut code.again);
@@ -389,9 +393,8 @@ impl Main {
             }
             code.stamp = Some(stamp);
             // One that only the other pages hold is not read again for this.
-            let key = shown.key.clone();
             for (other, code) in &mut self.pull_code.code {
-                if *other != key {
+                if *other != shown.key && !beside.contains(&Some(other.clone())) {
                     code.stamp = None;
                     code.slices.clear();
                     code.files.clear();
@@ -764,7 +767,9 @@ impl Main {
         if folded {
             self.toggle_pull_file(index);
         }
-        self.pull_code.diff.scroll_to_file(index, tx);
+        if let Some((_, code)) = self.pull_code_mut() {
+            code.diff.scroll_to_file(index, tx);
+        }
     }
 
     /// Makes the list of files from the pages read, and gives it to the view.
@@ -787,10 +792,10 @@ impl Main {
         } else {
             DiffMode::Unified
         };
-        let drawn = Some((shown.key.clone(), code.version, expanded));
-        if self.pull_code.drawn == drawn {
-            self.pull_code.diff.set_mode(mode);
-            self.pull_code.diff.set_wrap(wrap);
+        let drawn = Some((code.version, expanded));
+        if code.drawn == drawn {
+            code.diff.set_mode(mode);
+            code.diff.set_wrap(wrap);
             return;
         }
         let mut stats = HashMap::new();
@@ -847,7 +852,7 @@ impl Main {
                 patch,
             });
         }
-        let diff = &mut self.pull_code.diff;
+        let diff = &mut code.diff;
         diff.set_files(files.iter().map(|file| file.patch.clone()).collect());
         diff.set_mode(mode);
         diff.set_wrap(wrap);
@@ -855,7 +860,7 @@ impl Main {
             diff.set_collapsed(index, file.folded);
         }
         code.files = files;
-        self.pull_code.drawn = drawn;
+        code.drawn = drawn;
     }
 }
 

@@ -3,11 +3,15 @@
 //! `SourceControlDiscovery.ts` and each provider's discovery.
 
 mod claim;
+mod forgejo;
 mod parse;
 mod probe;
 
 pub use claim::Claims;
+pub(crate) use forgejo::forgejo_account_host;
+pub(crate) use parse::gitlab_hosts;
 
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -17,9 +21,40 @@ use serde_json::{Value, json};
 use talia_prims::Clock;
 
 use self::probe::{Auth, Cli, Probed, Ran, Runner, TIMEOUT, describe, option};
-use crate::github::{APP_NAME, Context, GitHub, GitHubError, HostSettings, RestRequest};
-use crate::hosted::{Configured, bitbucket_configured};
-use talia_kernel::{read_secret, secret_reference};
+use crate::forgejo::ForgejoCli;
+use crate::github::{APP_NAME, Context, GitHub, GitHubError, HostSettings, RestRequest, Transport};
+use crate::hosted::{Asked, Configured, bitbucket_user};
+use talia_kernel::{SecretReader, read_secret, secret_reference};
+
+/// How long a provider with no program may take to say who it is.
+const API_PROBE_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// The account the Bitbucket token is for, asked of the API: an API token's
+/// email address is not the name of a workspace.
+async fn bitbucket_auth(
+    settings: &Value,
+    env: &HashMap<String, String>,
+    secrets: Option<&dyn SecretReader>,
+    http: &Transport,
+) -> Auth {
+    let asked = bitbucket_user(settings, env, secrets, http).await;
+    let auth = match asked {
+        Asked::User(name) => Auth::new("authenticated").account(name.as_deref().unwrap_or_default()),
+        Asked::Not(Configured::Unreadable(provider)) => Auth::new("unauthenticated").detail(format!(
+            "Could not read the credential from the secret provider \"{provider}\". Unlock or fix it in Settings, then try again."
+        )),
+        Asked::Not(Configured::Access) => {
+            Auth::new("unknown").detail("An access token is configured.")
+        }
+        Asked::Not(Configured::Api(email)) => Auth::new("unknown")
+            .account(email.as_str())
+            .detail("An API token is configured."),
+        Asked::Not(Configured::Nothing) => Auth::new("unauthenticated").detail(
+            "Add a Bitbucket token in Settings → Source control & issues, or set the T3CODE_BITBUCKET_* environment variables on the server.",
+        ),
+    };
+    auth.host("bitbucket.org")
+}
 
 /// The hosting providers, in upstream's order.
 pub struct Discovery {
@@ -168,6 +203,102 @@ const BITBUCKET_HINT: &str = "Add a Bitbucket token in Settings → Source contr
 
 const GITLAB_TOKENS: [&str; 3] = ["GITLAB_TOKEN", "GITLAB_ACCESS_TOKEN", "OAUTH_TOKEN"];
 
+/// What one `auth status` run means; a run that did not happen says why.
+async fn asked(
+    runner: &Runner,
+    cli: &Cli,
+    args: &[&str],
+    cwd: &Path,
+    env: &[(&str, &str)],
+    parse: impl Fn(&Ran) -> Auth,
+) -> Auth {
+    let ran = runner.run(cli.executable, args, cwd, env, cli.timeout);
+    match ran.await {
+        Ok(ran) => parse(&ran),
+        Err(failure) => Auth::new("unknown").detail(describe(&failure, AUTH, cli.executable, cwd)),
+    }
+}
+
+/// Who `glab` is signed in as. It reads tokens from the environment for its
+/// default host alone, so they are cleared, and a sign-in that is refused is
+/// asked about again in other forms.
+async fn gitlab_auth(runner: &Runner, cwd: &Path) -> Auth {
+    let cleared = GITLAB_TOKENS.map(|name| (name, ""));
+    let provider = &GITLAB;
+    let ask = |args, env| asked(runner, &provider.cli, args, cwd, env, provider.parse);
+    let first = ask(provider.auth_args, &cleared[..]).await;
+    if first.status != "unauthenticated" {
+        return first;
+    }
+    let retry = ask(&["auth", "status", "--all"], &cleared[..]).await;
+    if retry.status == "authenticated" {
+        return retry;
+    }
+    let with_token = GITLAB_TOKENS
+        .iter()
+        .any(|name| runner.variable(name).is_some_and(|v| !v.trim().is_empty()));
+    if with_token {
+        let host = runner.variable("GITLAB_HOST").map(str::trim);
+        let host = host.filter(|host| !host.is_empty()).unwrap_or("gitlab.com");
+        let host = host.to_lowercase();
+        let host = host.split_once("://").map_or(host.as_str(), |(_, h)| h);
+        let host = host.split('/').next().unwrap_or(host);
+        let retry = ask(&["auth", "status", "--hostname", host], &[]).await;
+        if retry.status == "authenticated" {
+            return retry;
+        }
+    }
+    first
+}
+
+/// The host of the account discovery reports for GitLab, asked as it asks.
+pub(crate) async fn gitlab_account_host(
+    env: &HashMap<String, String>,
+    clock: Arc<dyn Clock>,
+    cwd: &Path,
+) -> Option<String> {
+    let env = env.iter().map(|(name, value)| (name.into(), value.into()));
+    let runner = Runner {
+        env: env.collect(),
+        clock,
+    };
+    let auth = gitlab_auth(&runner, cwd).await;
+    auth.host.filter(|_| auth.status == "authenticated")
+}
+
+async fn probed(
+    runner: &Runner,
+    kind: &'static str,
+    label: &'static str,
+    cli: &Cli,
+    cwd: &Path,
+    auth: impl Future<Output = Auth>,
+) -> Item {
+    if !runner.found(cli.executable) {
+        return Item::missing(kind, label, cli, Probed::absent(cli));
+    }
+    let (probed, auth) = if cli.rejected_version_means_missing {
+        let probed = runner.version(cli, cwd).await;
+        if !probed.available {
+            return Item::missing(kind, label, cli, probed);
+        }
+        (probed, auth.await)
+    } else {
+        tokio::join!(runner.version(cli, cwd), auth)
+    };
+    if !probed.available {
+        return Item::missing(kind, label, cli, probed);
+    }
+    Item {
+        kind,
+        label,
+        executable: Some(cli.executable),
+        probed,
+        auth,
+        app_sign_in: false,
+    }
+}
+
 impl Discovery {
     /// `environment` is what the tools run with, `cwd` where.
     pub fn new(
@@ -263,16 +394,7 @@ impl Discovery {
         env: &[(&str, &str)],
         parse: impl Fn(&Ran) -> Auth,
     ) -> Auth {
-        match self
-            .runner
-            .run(cli.executable, args, cwd, env, cli.timeout)
-            .await
-        {
-            Ok(ran) => parse(&ran),
-            Err(failure) => {
-                Auth::new("unknown").detail(describe(&failure, AUTH, cli.executable, cwd))
-            }
-        }
+        asked(&self.runner, cli, args, cwd, env, parse).await
     }
 
     async fn probe(
@@ -283,29 +405,7 @@ impl Discovery {
         cwd: &Path,
         auth: impl Future<Output = Auth>,
     ) -> Item {
-        if !self.runner.found(cli.executable) {
-            return Item::missing(kind, label, cli, Probed::absent(cli));
-        }
-        let (probed, auth) = if cli.rejected_version_means_missing {
-            let probed = self.runner.version(cli, cwd).await;
-            if !probed.available {
-                return Item::missing(kind, label, cli, probed);
-            }
-            (probed, auth.await)
-        } else {
-            tokio::join!(self.runner.version(cli, cwd), auth)
-        };
-        if !probed.available {
-            return Item::missing(kind, label, cli, probed);
-        }
-        Item {
-            kind,
-            label,
-            executable: Some(cli.executable),
-            probed,
-            auth,
-            app_sign_in: false,
-        }
+        probed(&self.runner, kind, label, cli, cwd, auth).await
     }
 
     async fn tool(&self, provider: &Provider) -> Item {
@@ -326,53 +426,8 @@ impl Discovery {
         .await
     }
 
-    /// `glab` reads tokens from the environment for its default host alone, so
-    /// they are cleared, and a sign-in that is refused is asked about again in
-    /// other forms.
     async fn gitlab(&self) -> Item {
-        let cleared = GITLAB_TOKENS.map(|name| (name, ""));
-        let auth = async {
-            let provider = &GITLAB;
-            let first = self
-                .auth(
-                    &provider.cli,
-                    provider.auth_args,
-                    &self.cwd,
-                    &cleared,
-                    provider.parse,
-                )
-                .await;
-            if first.status != "unauthenticated" {
-                return first;
-            }
-            let all = ["auth", "status", "--all"];
-            let retry = self
-                .auth(&provider.cli, &all, &self.cwd, &cleared, provider.parse)
-                .await;
-            if retry.status == "authenticated" {
-                return retry;
-            }
-            let with_token = GITLAB_TOKENS.iter().any(|name| {
-                self.runner
-                    .variable(name)
-                    .is_some_and(|v| !v.trim().is_empty())
-            });
-            if with_token {
-                let host = self.runner.variable("GITLAB_HOST").map(str::trim);
-                let host = host.filter(|host| !host.is_empty()).unwrap_or("gitlab.com");
-                let host = host.to_lowercase();
-                let host = host.split_once("://").map_or(host.as_str(), |(_, h)| h);
-                let host = host.split('/').next().unwrap_or(host);
-                let named = ["auth", "status", "--hostname", host];
-                let retry = self
-                    .auth(&provider.cli, &named, &self.cwd, &[], provider.parse)
-                    .await;
-                if retry.status == "authenticated" {
-                    return retry;
-                }
-            }
-            first
-        };
+        let auth = gitlab_auth(&self.runner, &self.cwd);
         self.probe(GITLAB.kind, GITLAB.label, &GITLAB.cli, &self.cwd, auth)
             .await
     }
@@ -478,59 +533,12 @@ impl Discovery {
     }
 
     /// `fj` comes first; without a login in it, `gt` when that is there.
-    /// talia reads no `fj` credentials, so an `fj` login is not seen.
     async fn forgejo(&self) -> Item {
-        let fj = cli("fj", &["version"], FORGEJO_HINT);
-        let gt = Cli {
-            rejected_version_means_missing: true,
-            ..cli("gt", &["version"], FORGEJO_HINT)
-        };
-        // `fj` is asked from the home folder, where no repository picks a host.
-        let home = self
-            .runner
-            .variable("HOME")
-            .map_or_else(|| self.cwd.clone(), PathBuf::from);
-        let signed_out = |_: &Ran| {
-            Auth::new("unauthenticated").detail(
-                "Authenticate this server with `fj --host <server-url> auth add-token`. For a server under a URL subpath, such as `https://example.com/forgejo`, use `gt auth login` instead.",
-            )
-        };
-        let first = self
-            .probe(
-                "forgejo",
-                "Forgejo / Gitea",
-                &fj,
-                &home,
-                self.auth(&fj, &["auth", "list"], &home, &[], signed_out),
-            )
-            .await;
-        let second = self
-            .probe(
-                "forgejo",
-                "Forgejo / Gitea",
-                &gt,
-                &self.cwd,
-                self.auth(
-                    &gt,
-                    &[
-                        "auth",
-                        "status",
-                        "--verify",
-                        "--json",
-                        "host,user,active,verified,error",
-                    ],
-                    &self.cwd,
-                    &[],
-                    parse::gitea,
-                ),
-            )
-            .await;
-        let absent = !first.probed.available && first.probed.install_hint == FORGEJO_HINT;
-        if second.probed.available || absent {
-            second
-        } else {
-            first
-        }
+        let env = self.runner.env.iter().filter_map(|(name, value)| {
+            Some((name.to_str()?.to_owned(), value.to_str()?.to_owned()))
+        });
+        let forgejo = ForgejoCli::new(env.collect(), Arc::clone(&self.runner.clock));
+        forgejo::item(&self.runner, &forgejo, &self.cwd).await
     }
 
     /// `src` has no version command: its sign-in status is the only question.
@@ -573,32 +581,27 @@ impl Discovery {
         item(true, auth)
     }
 
-    /// Bitbucket has no tool. talia does not call it here, so a token is
-    /// reported as upstream reports one it could not check.
+    /// Bitbucket has no tool: its API says who the token is for.
     async fn bitbucket(&self) -> Item {
-        let env = [
+        let env: HashMap<String, String> = [
             "T3CODE_BITBUCKET_ACCESS_TOKEN",
             "T3CODE_BITBUCKET_EMAIL",
             "T3CODE_BITBUCKET_API_TOKEN",
+            "T3CODE_BITBUCKET_API_BASE_URL",
         ]
         .into_iter()
         .filter_map(|name| Some((name.to_owned(), self.runner.variable(name)?.to_owned())))
         .collect();
         let (settings, _) = self.settings.bitbucket();
         let secrets = self.settings.secrets();
-        let configured = bitbucket_configured(&settings, &env, secrets.as_deref()).await;
-        let auth = match configured {
-            Configured::Unreadable(provider) => Auth::new("unauthenticated").detail(format!(
-                "Could not read the credential from the secret provider \"{provider}\". Unlock or fix it in Settings, then try again."
-            )),
-            Configured::Access => Auth::new("unknown").detail("An access token is configured."),
-            Configured::Api(email) => Auth::new("unknown")
-                .account(email.as_str())
-                .detail("An API token is configured."),
-            Configured::Nothing => Auth::new("unauthenticated").detail(
-                "Add a Bitbucket token in Settings → Source control & issues, or set the T3CODE_BITBUCKET_* environment variables on the server.",
-            ),
-        };
+        let http = Transport::default();
+        let asked = bitbucket_auth(&settings, &env, secrets.as_deref(), &http);
+        let auth = talia_prims::timeout(self.runner.clock.as_ref(), API_PROBE_TIMEOUT, asked)
+            .await
+            .unwrap_or_else(|| {
+                Auth::new("unknown")
+                    .detail("The hosting service did not answer in time. Refresh to try again.")
+            });
         Item {
             kind: "bitbucket",
             label: "Bitbucket",
@@ -609,7 +612,7 @@ impl Discovery {
                 install_hint: BITBUCKET_HINT.to_owned(),
                 detail: None,
             },
-            auth: auth.host("bitbucket.org"),
+            auth,
             app_sign_in: false,
         }
     }

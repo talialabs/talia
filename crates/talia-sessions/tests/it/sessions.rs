@@ -263,6 +263,42 @@ async fn a_thread_is_loaded_once() {
     assert_eq!(loads(), 4);
 }
 
+/// The run that starts next is stored by whoever loads the thread. An older
+/// "idle" of the agent stored after that would stay in the thread.
+#[tokio::test]
+async fn a_thread_is_loaded_once_what_the_agent_found_there_is_stored() {
+    let world = World::new();
+    let session = world.open("thread:1", S).await;
+    world.settle().await;
+    let storing = CancellationToken::new();
+    *locked(&world.session_events.1) = Some(storing.clone());
+    for _ in 0..2 {
+        let found = AdapterEvent::ThreadUpdated {
+            thread: Box::new(provider_thread(P1, "thread:1", S)),
+            pending_background_work: Some(true),
+            session_scoped: true,
+            retained_native_turn_ids: None,
+        };
+        world.agent(0).emit(found).await;
+    }
+    let resumed = tokio::spawn(async move {
+        let resume = ResumeThread {
+            provider_thread: provider_thread(P1, "thread:1", S),
+            thread_id: None,
+            model_selection: Some(selection()),
+            runtime_policy: Some(policy()),
+            imported_native_session: false,
+            restart_continuation_run: None,
+        };
+        session.resume_thread(resume).await.unwrap();
+    });
+    world.settle().await;
+    assert!(!resumed.is_finished());
+    storing.cancel();
+    resumed.await.unwrap();
+    assert_eq!(locked(&world.session_events.0).len(), 2);
+}
+
 /// Codex takes the effort with each turn. Anything else about the model loads
 /// the thread again.
 #[tokio::test]

@@ -4,14 +4,16 @@
 
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use serde_json::Value;
 use talia_app::Need;
 use talia_import::{Converted, LegacyImporter};
-use talia_kernel::{Env, EventSink};
+use talia_kernel::{Env, EventSink, FirstSweep};
 use talia_log::Log;
 use talia_model::ThreadId;
 use talia_prims::{DateTimeUtc, ManualClock, SystemRandom, Uuids};
 use talia_store::{Error, Options, StateDir, Store};
+use tokio::sync::Notify;
 
 use crate::dump::dump;
 
@@ -274,4 +276,42 @@ async fn a_database_that_cannot_be_written_stops_the_start() {
     )
     .await;
     old.importer.reconcile_shells().await.unwrap_err();
+}
+
+/// Says when it is asked, and lets the asker go on when told to.
+#[derive(Default)]
+struct Sweep {
+    asked: Notify,
+    over: Notify,
+}
+
+#[async_trait]
+impl FirstSweep for Sweep {
+    async fn swept(&self) {
+        self.asked.notify_one();
+        self.over.notified().await;
+    }
+}
+
+/// A thread that settles before its transcript is converted gets its old time
+/// back from it, one that settles afterwards shows as used now
+/// (`talia-server`, `tests/it/legacy.rs`, has what upstream's server leaves).
+#[tokio::test]
+async fn transcripts_wait_for_the_first_sweep_of_settlement() {
+    let old = old().await;
+    old.importer.reconcile_shells().await.unwrap();
+    let pending = old.importer.pending().await.unwrap();
+    let sweep = Arc::new(Sweep::default());
+    let first: Arc<dyn FirstSweep> = sweep.clone();
+
+    let mut converting = std::pin::pin!(old.importer.transcripts_after(Some(&first)));
+    tokio::select! {
+        done = &mut converting => panic!("converted without waiting: {done:?}"),
+        () = sweep.asked.notified() => {}
+    }
+    assert_eq!(old.importer.pending().await.unwrap(), pending);
+    sweep.over.notify_one();
+
+    let summary = &fixture()["cases"]["transcripts"]["summary"];
+    assert_eq!(converting.await, converted(summary));
 }

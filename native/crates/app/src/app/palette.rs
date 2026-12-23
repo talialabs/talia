@@ -15,6 +15,7 @@ use talia_native_client::preferences;
 use talia_native_client::settings::Appearance;
 use talia_native_client::shell::groups::Group as Repository;
 use talia_native_client::shell::{Section, ThreadRow};
+use talia_native_client::themes::{self, Mode};
 use talia_native_client::thread_pulls;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::{self, Preset};
@@ -22,13 +23,14 @@ use talia_native_client::time::{Millis, age, millis};
 use talia_native_client::wire::Project;
 
 use super::find::{Empty, Searcher};
+use super::forwards::PortAct;
 use super::one_list::Names;
 use super::palette_rest::LAYOUT;
 use super::preferences::page_of;
 use super::settings::Page as Settings;
 use super::threads::menu::Copied;
 use super::*;
-use crate::right_panel::beside;
+use crate::surfaces::beside;
 
 /// The wake of the palette's wait before it searches messages.
 pub(crate) const WAKE: WakeKey = WakeKey::new(35);
@@ -72,6 +74,9 @@ pub struct Palette {
     search: Searcher,
     /// The row Return runs, counted through the groups.
     highlighted: usize,
+    /// The lit row of the list of ports, kept by what it does: the list changes under the keys,
+    /// and Return must not act on another port.
+    held: Option<PortAct>,
     pub page: Page,
     /// Ranking is relative to this, so that rows do not move as time passes.
     opened: Millis,
@@ -83,10 +88,14 @@ pub enum Page {
     Root,
     NewThreadIn,
     Appearance,
+    Theme,
     OpenBeside,
     Layout,
     Snooze,
     CopyOther,
+    /// "Forwarded ports", and one forward of it, by its port of this machine.
+    Forwards,
+    Forwarded(u16),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -96,6 +105,10 @@ pub enum Command {
     AddProject,
     ChooseAppearance,
     Appearance(Appearance),
+    ChooseTheme,
+    /// A theme's id; "" is the app's own look.
+    Theme(String),
+    ThemeEditor,
     WithoutProject,
     GoToFile,
     SearchFiles,
@@ -106,6 +119,8 @@ pub enum Command {
     Settings(Settings),
     ProjectSettings(String),
     ChooseWorkspace,
+    /// `chat.find` in the thread.
+    Find,
     ChooseBeside,
     /// What the letter of a row of the launcher opens.
     Beside(char),
@@ -113,6 +128,8 @@ pub enum Command {
     Layout(&'static str),
     /// The keyboard to the next part of the window, or to the one before.
     FocusArea(bool),
+    /// The sheet of every shortcut.
+    ShortcutSheet,
     ChooseSnooze,
     Snooze(String, Preset),
     SnoozeForm(String),
@@ -138,6 +155,8 @@ pub enum Command {
     Thread(String, Option<String>),
     /// The newest thread of a project, or a new one.
     Project(String),
+    /// A row of "Forwarded ports".
+    Ports(PortAct),
     /// On the screen of another server, which is shown for it.
     There(String, Box<Command>),
 }
@@ -330,9 +349,15 @@ impl Main {
             input: TextEdit::default(),
             search: Searcher::default(),
             highlighted: 0,
+            held: None,
             page: Page::Root,
             opened: now,
         });
+        // For "Forwarded ports".
+        self.check_again();
+        self.ask_what_is_allowed();
+        // Its list of ports names the servers, whether the card shows them or not.
+        self.sync_browser();
     }
 
     pub fn close_palette(&mut self) {
@@ -343,6 +368,7 @@ impl Main {
     pub fn palette_changed(&mut self, now: Millis) -> Option<Millis> {
         let palette = self.palette.open.as_mut()?;
         palette.highlighted = 0;
+        palette.held = None;
         let query = find::normalize(&palette.input.text);
         let actions_only = query.starts_with('>');
         let query = if actions_only { String::new() } else { query };
@@ -392,8 +418,16 @@ impl Main {
 
     /// Goes into a list of choices, or back to the first page.
     pub fn palette_enter(&mut self, page: Page) {
+        // The first row of a list of ports is lit from the start.
+        let held = match page {
+            Page::Forwards => self.port_rows(None, ""),
+            Page::Forwarded(of) => self.port_rows(Some(of), ""),
+            _ => Vec::new(),
+        };
+        let held = held.first().map(|row| row.act);
         if let Some(palette) = &mut self.palette.open {
             palette.page = page;
+            palette.held = held;
             palette.highlighted = 0;
             palette.input.replace_text(String::new());
             palette.search.changed(String::new(), 0);
@@ -404,7 +438,11 @@ impl Main {
     pub fn palette_back(&mut self) -> bool {
         let deeper = self.palette().is_some_and(|one| one.page != Page::Root);
         if deeper {
-            self.palette_enter(Page::Root);
+            let one = self.palette().map(|one| one.page);
+            self.palette_enter(match one {
+                Some(Page::Forwarded(_)) => Page::Forwards,
+                _ => Page::Root,
+            });
         }
         deeper
     }
@@ -413,7 +451,32 @@ impl Main {
     pub fn palette_point(&mut self, row: usize) {
         if let Some(palette) = &mut self.palette.open {
             palette.highlighted = row;
+            palette.held = None;
         }
+    }
+
+    /// Keeps `command`'s row lit, however the rows around it change.
+    pub fn palette_hold(&mut self, command: &Command) {
+        if let Some(palette) = &mut self.palette.open {
+            palette.held = match command {
+                Command::Ports(act) => Some(*act),
+                _ => None,
+            };
+        }
+    }
+
+    /// The row that is lit in `commands`, which are the rows as they are now.
+    #[must_use]
+    pub fn palette_lit<'a>(
+        &self,
+        mut commands: impl ExactSizeIterator<Item = &'a Command>,
+    ) -> usize {
+        let count = commands.len();
+        let held = self.palette().and_then(|one| one.held);
+        let at = held.and_then(|held| {
+            commands.position(|command| matches!(command, Command::Ports(act) if *act == held))
+        });
+        at.unwrap_or_else(|| self.palette_highlighted(count))
     }
 
     /// The row Return runs, of `count`.
@@ -579,6 +642,7 @@ impl Main {
                 "Change appearance",
                 appearance_offers(appearance),
             ),
+            (Page::Theme, "Change theme", self.theme_offers(appearance)),
             (Page::Snooze, "Snooze", times),
             (Page::CopyOther, "Copy other", self.copy_offers()),
             (
@@ -587,6 +651,11 @@ impl Main {
                 self.beside_offers(),
             ),
             (Page::Layout, "Layout\u{2026}", self.layout_offers()),
+            (
+                Page::Forwards,
+                "Forwarded ports",
+                self.port_offers(None, ""),
+            ),
         ]
     }
 
@@ -623,6 +692,16 @@ impl Main {
         let command = Command::PinProject(project.id.clone(), !pinned);
         let terms = ["pin", "unpin", "project", "favorite"];
         Some(action(command, words, &terms).under(title))
+    }
+
+    /// The rows of "Forwarded ports" ([`super::forwards`]).
+    fn port_offers(&self, of: Option<u16>, typed: &str) -> Vec<Offer> {
+        let offer = |row: super::forwards::PortRow| {
+            let terms: Vec<&str> = row.terms.iter().map(String::as_str).collect();
+            let offer = action(Command::Ports(row.act), &row.title, &terms).under(&row.under);
+            if row.more { offer.more() } else { offer }
+        };
+        self.port_rows(of, typed).into_iter().map(offer).collect()
     }
 
     /// The commands of the first page.
@@ -675,6 +754,21 @@ impl Main {
         offers.extend(self.open_thread_offers());
         offers.extend(self.thread_offers(now));
         offers.extend(self.file_offers());
+        if self.thread_in_front().is_some() && self.finds() {
+            let terms = ["find", "search", "messages", "plans"];
+            offers.push(action(Command::Find, "Find in current thread", &terms).keys("chat.find"));
+        }
+        if self.has_port_list() {
+            let terms = [
+                "forward port",
+                "port forwarding",
+                "forwarded ports",
+                "ports",
+                "tunnel",
+            ];
+            let list = Command::Ports(PortAct::List);
+            offers.push(action(list, "Forwarded ports", &terms).more());
+        }
         offers.extend(self.split_offers());
         if !self.beside_offers().is_empty() {
             let terms = [
@@ -720,6 +814,17 @@ impl Main {
             )
             .more(),
         );
+        let theme_terms = ["change theme", "appearance", "colors", "palette"];
+        offers.push(
+            action(Command::ChooseTheme, "Change theme", &theme_terms)
+                .keys("theme.select")
+                .more(),
+        );
+        let editor_terms = ["theme", "appearance", "colors", "palette", "customize"];
+        offers.push(
+            action(Command::ThemeEditor, "Toggle theme editor", &editor_terms)
+                .keys("themeEditor.toggle"),
+        );
         offers.push(action(Command::Pulls, "Open pull requests", &pulls_terms()));
         offers.push(action(
             Command::Issues,
@@ -762,6 +867,11 @@ impl Main {
                 offers.push(action(Command::FocusArea(back), title, &terms).keys(keys));
             }
         }
+        let terms = ["shortcuts", "keyboard", "keys", "help", "cheat sheet"];
+        offers.push(
+            action(Command::ShortcutSheet, "Show every shortcut", &terms)
+                .keys("layout.shortcutSheet"),
+        );
         offers.push(action(
             Command::Settings(Settings::Appearance),
             "Open settings",
@@ -810,8 +920,10 @@ impl Main {
             let terms = ["link", "pull request", "pr", "attach", "stack"];
             let title = "Link pull request to thread";
             offers.push(action(Command::LinkPull, title, &terms));
-            // Only where the panel has something to show.
-            if thread_pulls::visible(&self.linked_pulls()).next().is_some() {
+            // Only where the tab has something to show: pull requests or issues.
+            if thread_pulls::visible(&self.linked_pulls()).next().is_some()
+                || !self.linked_issues().is_empty()
+            {
                 let terms = ["pull requests", "issues", "linked", "stack", "prs"];
                 offers.push(action(Command::LinkedItems, "Show linked items", &terms));
             }
@@ -1205,10 +1317,16 @@ impl Main {
         if palette.page != Page::Root {
             let (label, mut offers) = match palette.page {
                 Page::Appearance => ("Change appearance", appearance_offers(appearance)),
+                Page::Theme => ("Change theme", self.theme_offers(appearance)),
                 Page::Snooze => ("Snooze", self.snooze_offers(palette.opened)),
                 Page::CopyOther => ("Copy other", self.copy_offers()),
                 Page::OpenBeside => ("Open beside", self.beside_offers()),
                 Page::Layout => ("Layout", self.layout_offers()),
+                Page::Forwards => (
+                    "Forwarded ports",
+                    self.port_offers(None, &palette.input.text),
+                ),
+                Page::Forwarded(local) => ("Forwarded ports", self.port_offers(Some(local), "")),
                 Page::NewThreadIn | Page::Root => ("Projects", self.project_offers(over, false)),
             };
             if offers.is_empty() && palette.page == Page::NewThreadIn {
@@ -1251,6 +1369,48 @@ impl Main {
             Some(id) => self.open_thread(&id),
             None => self.new_thread_in(project),
         }
+    }
+}
+
+impl Main {
+    /// The themes to change to, the one in use marked.
+    fn theme_offers(&self, appearance: Appearance) -> Vec<Offer> {
+        let device = self.device();
+        let installed = themes::installed(device);
+        // Where the appearance follows the system, either half may be on the screen.
+        let modes = match appearance.dark() {
+            Some(true) => vec![Mode::Dark],
+            Some(false) => vec![Mode::Light],
+            None => Mode::BOTH.to_vec(),
+        };
+        let worn: Vec<String> = modes
+            .into_iter()
+            .map(|mode| themes::chosen(device, mode).map_or_else(String::new, |one| one.id))
+            .collect();
+        let offer = |id: &str, label: &str, under: Option<&str>| {
+            let mut offer = action(
+                Command::Theme(id.to_owned()),
+                label,
+                &[label, "theme", "appearance"],
+            );
+            if let Shape::Action { current, .. } = &mut offer.entry.shape {
+                *current = worn.iter().any(|one| one == id);
+            }
+            match under {
+                Some(words) => offer.under(words),
+                None => offer,
+            }
+        };
+        let mut offers = vec![offer("", "T3 Code", None)];
+        for theme in themes::built_in().iter().chain(&installed) {
+            let only = match (theme.colors(Mode::Light), theme.colors(Mode::Dark)) {
+                (Some(_), None) => Some("For light mode"),
+                (None, Some(_)) => Some("For dark mode"),
+                _ => None,
+            };
+            offers.push(offer(&theme.id, &theme.label, only));
+        }
+        offers
     }
 }
 

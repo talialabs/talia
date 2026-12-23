@@ -1,7 +1,9 @@
 //! Every default key, keys that were changed, and switching between recent threads.
 
-use rune::{Key, KeyEvent, Mods, PhysicalKeyCode, Runtime, clipboard};
+use rune::{Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime, clipboard};
 use serde_json::{Value, json};
+use std::sync::Arc;
+use talia_native::app::notices::Notice;
 use talia_native::app::right::Surface;
 use talia_native::app::settings::Page;
 use talia_native::app::usage::Metric;
@@ -13,6 +15,8 @@ use talia_native_testing::Home;
 use crate::server::until;
 use crate::threads::on_a_real_server;
 use crate::{scene, settle};
+
+const READ_COMMANDS: &str = "workspace.layoutCommands";
 
 /// ⌘ on a Mac and Ctrl elsewhere, with a key.
 fn command(key: Key) -> KeyEvent {
@@ -240,6 +244,10 @@ fn a_new_thread_is_started_in_the_background() {
     write(&mut runtime, "Count the gulls.");
     settle(&mut runtime);
     press(&mut runtime, command(Key::Enter));
+    // Before a new worktree is made, the project's commands are read: it has none here.
+    if !calls(&runtime, READ_COMMANDS).is_empty() {
+        answer(&mut runtime, READ_COMMANDS, Ok(json!({"commands": []})));
+    }
     assert_ne!(open(&runtime), draft, "the next one is being written");
     assert!(main_of(&runtime).new_draft().is_some());
     assert!(main_of(&runtime).draft.text.is_empty());
@@ -457,4 +465,323 @@ fn a_binding_is_changed_on_the_real_server() {
     assert!(id.contains("mod+shift+u"), "{id}");
     drop(runtime);
     tokio.block_on(async { drop(server) });
+}
+
+/// Ctrl and Tab, as the user binds them to the recent threads.
+fn ctrl_tab(back: bool) -> KeyEvent {
+    KeyEvent {
+        key: Key::Tab,
+        mods: Mods {
+            // Off macOS Rune reports Control as `cmd` too.
+            cmd: !cfg!(target_os = "macos"),
+            ctrl: true,
+            shift: back,
+            ..Mods::default()
+        },
+    }
+}
+
+/// A scene whose server binds Ctrl with Tab to the recent threads.
+fn switching() -> Runtime<App> {
+    let mut runtime = scene("tools");
+    let key = |command: &str, back: bool| {
+        json!({"command": command, "shortcut": {"key": "tab", "metaKey": false, "ctrlKey": true,
+            "shiftKey": back, "altKey": false, "modKey": false}})
+    };
+    bound(
+        &mut runtime,
+        json!([
+            key("thread.recent.next", false),
+            key("thread.recent.previous", true)
+        ]),
+    );
+    seen(&mut runtime);
+    runtime
+}
+
+/// The window notes which thread is on screen.
+fn seen(runtime: &mut Runtime<App>) {
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(runtime);
+}
+
+/// Ctrl is let go, which a window hears only of a key it heard go down.
+fn let_go(runtime: &mut Runtime<App>) {
+    for mods in [ctrl_tab(false).mods, Mods::default()] {
+        let held = PhysicalInput::Modifiers(mods);
+        runtime.physical_key_input_with_modifier(held, None, None, None);
+    }
+    settle(runtime);
+}
+
+/// How many rows of a list are on screen.
+fn rows(runtime: &mut Runtime<App>) -> usize {
+    let elements = runtime.elements().into_iter();
+    elements.filter(|one| one.role == "option").count()
+}
+
+#[test]
+fn ctrl_and_tab_let_go_at_once_is_the_thread_before() {
+    let mut runtime = switching();
+    let first = open(&runtime);
+    press(&mut runtime, command(Key::Command('2')));
+    seen(&mut runtime);
+    let second = open(&runtime);
+    press(&mut runtime, ctrl_tab(false));
+    assert_eq!(
+        open(&runtime),
+        second,
+        "nothing is opened while Ctrl is held"
+    );
+    let_go(&mut runtime);
+    assert_eq!(open(&runtime), first);
+    press(&mut runtime, ctrl_tab(false));
+    let_go(&mut runtime);
+    assert_eq!(open(&runtime), second, "and back again");
+}
+
+#[test]
+fn more_presses_go_down_the_recent_threads_and_escape_leaves_them() {
+    let mut runtime = switching();
+    press(&mut runtime, command(Key::Command('2')));
+    seen(&mut runtime);
+    let second = open(&runtime);
+    press(&mut runtime, ctrl_tab(false));
+    press(&mut runtime, ctrl_tab(false));
+    let listed = rows(&mut runtime);
+    assert!(listed >= 3, "the second press shows the list: {listed}");
+    press(&mut runtime, ctrl_tab(true));
+    press(&mut runtime, ctrl_tab(false));
+    press(
+        &mut runtime,
+        KeyEvent {
+            key: Key::Escape,
+            ..ctrl_tab(false)
+        },
+    );
+    assert_eq!(rows(&mut runtime), 0);
+    let_go(&mut runtime);
+    assert_eq!(open(&runtime), second, "nothing was chosen");
+
+    press(&mut runtime, ctrl_tab(false));
+    press(&mut runtime, ctrl_tab(false));
+    let_go(&mut runtime);
+    let further = open(&runtime);
+    assert_ne!(further, second);
+
+    // A press beside the list leaves it, and one on a row opens its thread.
+    press(&mut runtime, ctrl_tab(false));
+    press(&mut runtime, ctrl_tab(false));
+    runtime.pointer_down(4.0, 4.0);
+    runtime.pointer_up(4.0, 4.0);
+    settle(&mut runtime);
+    assert_eq!(rows(&mut runtime), 0);
+    assert_eq!(open(&runtime), further);
+
+    press(&mut runtime, ctrl_tab(false));
+    press(&mut runtime, ctrl_tab(false));
+    let rows = runtime
+        .elements()
+        .into_iter()
+        .filter(|one| one.role == "option");
+    let chosen = rows.map(|one| one.path).nth(2).expect("a third row");
+    runtime.click(&chosen);
+    settle(&mut runtime);
+    assert_ne!(open(&runtime), further, "the row that was pressed");
+}
+
+#[test]
+fn a_key_without_ctrl_switches_to_the_recent_thread_at_once() {
+    let mut runtime = scene("tools");
+    bound(
+        &mut runtime,
+        json!([rule("thread.recent.next", "f7", false)]),
+    );
+    seen(&mut runtime);
+    let first = open(&runtime);
+    press(&mut runtime, command(Key::Command('2')));
+    seen(&mut runtime);
+    let second = open(&runtime);
+    press(&mut runtime, KeyEvent::from(Key::Function(7)));
+    assert_eq!(open(&runtime), first);
+    press(&mut runtime, KeyEvent::from(Key::Function(7)));
+    assert_eq!(open(&runtime), second);
+}
+
+#[test]
+fn a_panel_tab_is_closed_and_a_title_asked_for_by_key() {
+    let mut runtime = scene("tools");
+    bound(
+        &mut runtime,
+        json!([
+            rule("thread.regenerateTitle", "f7", false),
+            rule("diff.toggle", "f8", false),
+            rule("rightPanel.close", "f9", false)
+        ]),
+    );
+    press(&mut runtime, KeyEvent::from(Key::Function(8)));
+    assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+    press(&mut runtime, KeyEvent::from(Key::Function(9)));
+    assert_eq!(main_of(&runtime).surface(), None);
+    press(&mut runtime, KeyEvent::from(Key::Function(7)));
+    let asked = sent(&runtime).last().cloned();
+    assert_eq!(asked.as_deref(), Some("thread.metadata.update"));
+}
+
+#[test]
+fn a_thread_is_marked_unread_and_read_again_by_key() {
+    let mut runtime = scene("tools");
+    bound(
+        &mut runtime,
+        json!([rule("thread.toggleRead", "f6", false)]),
+    );
+    let seen_at = |runtime: &mut Runtime<App>, visited: &str| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            for row in &mut Arc::make_mut(&mut main.view.shell).threads {
+                let row = Arc::make_mut(row);
+                (row.can_mark_unread, row.can_archive) = (true, true);
+                row.marks.completed = Some("2026-01-02T00:00:00.000Z".into());
+                row.marks.visited = Some(visited.into());
+            }
+        });
+    };
+    let visits = |runtime: &Runtime<App>| {
+        let Server::Scripted(actions) = &main_of(runtime).server else {
+            panic!("a scripted server");
+        };
+        let kinds = actions.iter().filter_map(|action| match action {
+            Action::Call { call, .. } => call.payload["type"].as_str(),
+            _ => None,
+        });
+        kinds.map(str::to_owned).collect::<Vec<_>>()
+    };
+    seen_at(&mut runtime, "2026-01-03T00:00:00.000Z");
+    press(&mut runtime, KeyEvent::from(Key::Function(6)));
+    let last = visits(&runtime).pop();
+    assert_eq!(last.as_deref(), Some("thread.mark-unread"), "it was read");
+    seen_at(&mut runtime, "2026-01-01T00:00:00.000Z");
+    press(&mut runtime, KeyEvent::from(Key::Function(6)));
+    let last = visits(&runtime).pop();
+    assert_eq!(last.as_deref(), Some("thread.visit"), "it was unread");
+}
+
+#[test]
+fn f6_stops_at_a_message_and_goes_on_from_it() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.notify(Notice::success("Kept"));
+    });
+    settle(&mut runtime);
+    let message_left = |runtime: &Runtime<App>| main_of(runtime).notices_said().len();
+    let f6 = |runtime: &mut Runtime<App>| press(runtime, KeyEvent::from(Key::Function(6)));
+    // The list, the conversation, the message: Escape closes the one the keyboard is on.
+    for _ in 0..3 {
+        if message_left(&runtime) == 0 {
+            break;
+        }
+        f6(&mut runtime);
+        press(&mut runtime, KeyEvent::from(Key::Escape));
+    }
+    assert_eq!(message_left(&runtime), 0, "F6 never came to the message");
+}
+
+#[test]
+fn what_stands_beside_fills_the_window_by_key_and_goes_back_as_it_was() {
+    let mut runtime = scene("tools");
+    bound(
+        &mut runtime,
+        json!([
+            rule("rightPanel.toggleMaximized", "f8", false),
+            rule("diff.toggle", "f9", false)
+        ]),
+    );
+    let f = |runtime: &mut Runtime<App>, key| press(runtime, KeyEvent::from(Key::Function(key)));
+    let columns = |runtime: &Runtime<App>| main_of(runtime).pane_columns().len();
+    let filled = |runtime: &Runtime<App>| main_of(runtime).is_filled();
+    assert_eq!(columns(&runtime), 1);
+    // Nothing stands beside: it is opened and fills, and goes away with the next press.
+    f(&mut runtime, 8);
+    assert!(filled(&runtime));
+    assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+    f(&mut runtime, 8);
+    assert!(!filled(&runtime));
+    assert_eq!(columns(&runtime), 1);
+    assert_eq!(main_of(&runtime).surface(), None);
+    // What the user had open stays open, and the keyboard is where it was.
+    f(&mut runtime, 9);
+    f(&mut runtime, 8);
+    assert!(filled(&runtime));
+    f(&mut runtime, 8);
+    assert!(!filled(&runtime));
+    assert_eq!(columns(&runtime), 2);
+}
+
+#[test]
+fn the_keys_of_a_projects_action_run_it() {
+    let mut runtime = scene("actions");
+    let actions = main_of(&runtime).project_actions();
+    let action = &actions[1];
+    let command_of = format!("script.{}.run", action.id());
+    let typed = action.command.clone();
+    bound(&mut runtime, json!([rule(&command_of, "f8", false)]));
+    press(&mut runtime, KeyEvent::from(Key::Function(8)));
+    let Server::Scripted(sent) = &main_of(&runtime).server else {
+        panic!("a scripted server");
+    };
+    let ran: Vec<&str> = { sent.iter() }
+        .filter_map(|action| match action {
+            Action::Run(script) => Some(script.command.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ran, [typed.as_str()]);
+}
+
+#[test]
+fn the_providers_of_the_model_list_are_gone_through_by_key() {
+    let mut runtime = scene("tools");
+    let tab = |runtime: &Runtime<App>| main_of(runtime).model_tab().map(str::to_owned);
+    press(&mut runtime, shift(letter('m')));
+    let first = tab(&runtime);
+    press(&mut runtime, shift(command(Key::Down)));
+    let next = tab(&runtime);
+    assert_ne!(next, first);
+    press(&mut runtime, shift(command(Key::Up)));
+    assert_eq!(tab(&runtime), first);
+}
+
+#[test]
+fn every_shortcut_is_shown_on_a_sheet_that_nothing_else_answers_behind() {
+    let mut runtime = scene("tools");
+    let shown = |runtime: &Runtime<App>| main_of(runtime).shows_shortcut_sheet();
+    let hidden = |runtime: &Runtime<App>| main_of(runtime).sidebar_hidden;
+    press(&mut runtime, command(Key::Command('/')));
+    assert!(shown(&runtime) && runtime.find("shortcut-sheet").is_some());
+    press(&mut runtime, command(Key::Command('b')));
+    assert!(!hidden(&runtime), "no other command runs behind the sheet");
+    press(&mut runtime, command(Key::Command('/')));
+    assert!(!shown(&runtime));
+    press(&mut runtime, command(Key::Command('/')));
+    press(&mut runtime, KeyEvent::from(Key::Escape));
+    assert!(!shown(&runtime));
+}
+
+#[test]
+fn no_command_without_a_function_stands_on_the_keybindings_page() {
+    let runtime = scene("keybindings");
+    let rows = main_of(&runtime).binding_rows();
+    let waiting = talia_native::app::shortcuts::WAITING;
+    let listed: Vec<&str> = { rows.iter() }
+        .map(|row| row.command.as_str())
+        .filter(|command| waiting.contains(command))
+        .collect();
+    // The themes' keys come with the themes.
+    assert!(
+        listed.iter().all(|command| command.starts_with("theme")),
+        "{listed:?}"
+    );
 }

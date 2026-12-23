@@ -159,6 +159,9 @@ pub struct ThreadRow {
     pub at: Millis,
     /// When the running turn began.
     pub since: Option<Millis>,
+    /// Its latest run, and what the agent last wrote, for a subagent's row.
+    pub run: crate::thread::panel::LatestRun,
+    pub said: Option<Arc<str>>,
     pub marks: Watermarks,
     /// What it has been used for, for the command palette's order.
     pub used: Used,
@@ -214,7 +217,7 @@ pub struct ThreadRow {
     /// Where the user put it among the active ones, as the server has it.
     pub(crate) active_key: Option<String>,
     /// When the server last wrote that place.
-    active_at: Option<Millis>,
+    pub(crate) active_at: Option<Millis>,
     /// What the Active list sorts it by (`order.rs`), smallest first.
     pub(crate) active_sort: String,
     /// The same without a Working section (`activeThreadSortKey`): where the user put it, and
@@ -256,6 +259,8 @@ impl ThreadRow {
             section: Section::of(state, false, false),
             at,
             since: (state == ThreadState::Working).then_some(at),
+            run: Default::default(),
+            said: None,
             marks: Watermarks::default(),
             used: Used::default(),
             facts: Facts::default(),
@@ -707,10 +712,22 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         since: (awake == Section::Working)
             .then(|| started.or(requested))
             .flatten(),
+        run: crate::thread::panel::LatestRun {
+            requested,
+            started,
+            completed,
+        },
+        said: (thread.latest_visible_message["role"] == "assistant")
+            .then(|| thread.latest_visible_message["text"].as_str())
+            .flatten()
+            .filter(|_| thread.lineage.relationship_to_parent.as_deref() == Some("subagent"))
+            .map(Arc::from),
         marks: Watermarks {
             updated: thread.updated_at.clone(),
             visited: thread.last_visited_at.clone(),
-            completed: thread.latest_run_completed_at.clone(),
+            // A scheduled check that said nothing has no result (`hasUnseenCompletion`).
+            completed: { thread.latest_run_completed_at.clone() }
+                .filter(|_| !thread.latest_run_quiet),
         },
         used: used(thread),
         facts,

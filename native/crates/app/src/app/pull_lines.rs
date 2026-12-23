@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use rune::TextEdit;
-use rune_kit::diff::{Annotation, FileDiff, LineKind, LineRange, LineRef, Side};
+use rune_kit::diff::{Annotation, DiffState, FileDiff, LineKind, LineRange, LineRef, Side};
 use talia_native_client::pull_code::comments::{self, Held, Position};
 use talia_native_client::pull_talk::{self, Item, Thread};
 use talia_native_client::review::{Change, Hunk, Spot};
@@ -113,6 +113,11 @@ fn thread_spot(thread: &Thread) -> Option<Spot> {
 }
 
 impl Main {
+    fn pull_diff_mut(&mut self) -> Option<&mut DiffState> {
+        let key = self.pull_key()?;
+        self.pull_code.code.get_mut(&key).map(|code| &mut code.diff)
+    }
+
     /// Whether a line can be commented on: by the host, by the person, and on the whole change.
     #[must_use]
     pub fn pull_takes_lines(&self) -> bool {
@@ -215,7 +220,9 @@ impl Main {
                 text: TextEdit::new(""),
             },
         );
-        self.pull_code.diff.set_selection(None);
+        if let Some(diff) = self.pull_diff_mut() {
+            diff.set_selection(None);
+        }
         self.mark_pull_lines();
     }
 
@@ -437,6 +444,8 @@ impl Main {
                 marks.push(Annotation::new(file, line(at), WRITING));
             }
         }
-        self.pull_code.diff.set_annotations(marks);
+        if let Some(diff) = self.pull_diff_mut() {
+            diff.set_annotations(marks);
+        }
     }
 }

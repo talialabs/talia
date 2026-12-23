@@ -12,7 +12,7 @@ use axum::http::request::Parts;
 use axum::response::{IntoResponse as _, Response};
 use futures_util::stream::BoxStream;
 use regex::Regex;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 use talia_app::{ClientSession, Feature, Need, Registry, RpcError};
 use talia_auth::{Connection, LinkSessions, SessionCheck, TicketUse};
@@ -24,7 +24,8 @@ use talia_kernel::{
     AgentCaller, AgentLaunch, AgentLaunchError, AgentToolFailure, AttachmentTexts, Cause,
     Dispatcher, Env, EventSink, LinkedCall, LinkedEnvironment, LinkedEnvironments, PolicyResolver,
     ProviderSnapshot, ProviderSnapshots, ScratchFolders, ServerLaunch, ServerLaunches,
-    SignalDelivery, WorkflowFilter, WorkflowRefusal, WorkflowRuns, WorktreeRestore, Write, cause,
+    SignalDelivery, ThreadImport, ThreadMoves, WorkflowFilter, WorkflowRefusal, WorkflowRuns,
+    WorktreeRestore, Write, cause,
 };
 use talia_log::LogFeature;
 use talia_model::{
@@ -393,6 +394,8 @@ struct Stack {
     project_root: String,
     /// A linked environment, when the test has one.
     there: Option<Arc<There>>,
+    /// Threads can be moved here.
+    imports: bool,
 }
 
 impl Feature for Stack {
@@ -407,6 +410,9 @@ impl Feature for Stack {
         }
         app.provides::<dyn PolicyResolver>(Arc::new(Folders));
         app.provides::<dyn LinkSessions>(self.links.clone());
+        if self.imports {
+            app.provides::<dyn ThreadMoves>(Arc::new(Moves));
+        }
         app.provides::<dyn ScratchFolders>(Arc::new(Scratch(Arc::clone(&self.launches))));
         app.provides::<dyn WorktreeRestore>(self.workspaces.clone());
         app.provides::<dyn AttachmentTexts>(self.texts.clone());
@@ -467,6 +473,37 @@ pub struct Stage {
 
 pub async fn stage(name: &str, settings: Value) -> Stage {
     staged(name, settings, false).await
+}
+
+/// [`stage`] on a server that takes the threads another one moves here.
+pub async fn importing_stage(name: &str, settings: Value) -> Stage {
+    let mut recorded = fixture(name);
+    recorded["imports"] = json!(true);
+    staged_from(recorded, settings, false, None).await
+}
+
+/// Takes every import; nothing else is asked of it.
+struct Moves;
+
+#[async_trait]
+impl ThreadMoves for Moves {
+    async fn propose(
+        &self,
+        _: &ThreadId,
+        _: &ProviderInstanceId,
+        _: &Map<String, Value>,
+    ) -> Result<Value, AgentToolFailure> {
+        unreachable!("nobody proposes a move here")
+    }
+    async fn import(&self, _: ThreadImport) -> Result<Value, AgentToolFailure> {
+        Ok(json!({}))
+    }
+    async fn prepare_upload(&self, _: &str, _: &Value) -> Result<Value, AgentToolFailure> {
+        unreachable!("nothing is uploaded here")
+    }
+    async fn discard_upload(&self, _: &str, _: &str) -> Result<(), AgentToolFailure> {
+        unreachable!("nothing is uploaded here")
+    }
 }
 
 /// [`stage`] on a server that signs MCP servers in too.
@@ -572,6 +609,7 @@ async fn staged_from(
             .unwrap_or("/work")
             .to_owned(),
         there,
+        imports: recorded["imports"] == true,
     };
     let world = World::stored(directory.path(), &stack);
     world.set(settings);
@@ -1050,6 +1088,76 @@ fn said(answer: &Value) -> Value {
         *sequence = json!("a sequence");
     }
     json!({ "isError": answer["result"]["isError"], "text": text })
+}
+
+/// An agent's Stop goes no further than its own modes: a helper its user raised
+/// above them, and what that one delegated, goes on, and the caller is told.
+#[tokio::test]
+async fn a_stop_leaves_helpers_above_the_caller_and_names_them() {
+    let replayed = replay("wire/stop-rights.json", json!({})).await;
+    let written = replayed.stack.store.read(|conn| {
+        let sql = "SELECT DISTINCT stream_id FROM orchestration_events \
+             WHERE command_id LIKE 'command:mcp:%' ORDER BY 1";
+        let mut statement = conn.prepare(sql)?;
+        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        Ok::<_, talia_store::Error>(rows.collect::<Result<Vec<_>, _>>()?)
+    });
+    // Nothing was written to a thread above the caller's modes, nor below one.
+    assert_eq!(written.await.unwrap(), ["t-crew", "t-crew-fine"]);
+}
+
+/// Calls to stop `t-crew`, which its user raises while the call is on its way:
+/// after `reads` reads of the store, with the thread's lock held until then.
+async fn raised_on_the_way(stop: bool, reads: u32) -> Value {
+    let stage = stage("wire/stop-rights.json", json!({})).await;
+    let (session, _lease) = stage.world.sign_in("t-boss").await;
+    let seed = stage.recorded["seed"].as_array().unwrap();
+    let created = seed.iter().find(|event| event["payload"]["id"] == "t-crew");
+    let mut raised = created.unwrap().clone();
+    raised["id"] = json!("event:raised");
+    raised["type"] = json!("thread.runtime-mode-updated");
+    raised["payload"]["runtimeMode"] = json!("full-access");
+    let thread = ThreadId::new("t-crew").unwrap();
+    let lock = stage.dispatcher().lock_thread(&thread).await;
+    let arguments = json!({ "threadId": "t-crew", "stop": stop });
+    let params = json!({ "name": "t3_thread_interrupt", "arguments": arguments });
+    let asked = stage.world.ask(&session, "tools/call", params);
+    let meanwhile = async {
+        for _ in 0..reads {
+            let read = stage.stack.store.read(|_| Ok::<_, talia_store::Error>(()));
+            read.await.unwrap();
+        }
+        stage.record(raised).await;
+        drop(lock);
+    };
+    let (answer, ()) = tokio::join!(passing_time(&stage.world, asked), meanwhile);
+    said(&answer)["text"].clone()
+}
+
+/// A person raises the thread while an agent's call to stop it is on its way:
+/// the check under its lock refuses, and the caller is told why.
+#[tokio::test]
+async fn a_stop_of_a_thread_raised_on_its_way_says_why() {
+    let why = "Thread t-crew now runs in full-access/plan mode, above this caller's.";
+    let changed = format!("{why} Its user changed it while this call ran.");
+    for (stop, told) in [(true, why), (false, changed.as_str())] {
+        let mut reads = 200;
+        let answer = loop {
+            let answer = raised_on_the_way(stop, reads).await;
+            // The first check's words: the call had not passed it yet.
+            let message = answer["message"].as_str().unwrap_or_default();
+            if !message.contains("limit") || reads > 100_000 {
+                break answer;
+            }
+            reads *= 4;
+        };
+        let expected = json!({
+            "_tag": "OrchestratorMcpFailure",
+            "code": "runtime_mode_escalation_denied",
+            "message": told,
+        });
+        assert_eq!(answer, expected, "stop: {stop}");
+    }
 }
 
 #[tokio::test]

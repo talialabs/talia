@@ -1,6 +1,8 @@
 //! What no recorded case shows.
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_kernel::SettingsReader;
@@ -101,6 +103,44 @@ async fn a_run_waits_for_a_rewind_of_the_conversation_it_leaves() {
         .settle("effect:command:rewind:rollback", "succeeded");
     assert_eq!(runs(&world.log.next_write().await), starts(RUN_2));
     assert_eq!(world.queue.start_after_rewind(&thread_id), None);
+}
+
+/// The rewind ends while the wait for it cannot read the database: the start
+/// looks for itself, so the message does not stay where it is.
+#[tokio::test]
+async fn a_run_starts_when_the_wait_for_a_rewind_keeps_failing() {
+    let answer = answer("fresh-context");
+    let world = World::of(&answer);
+    let stored = &world.log.stored;
+    stored.forget_recorded();
+    stored.change(THREAD, |thread| {
+        thread["thread"]["rollbackRequestId"] = json!("command:rewind");
+    });
+    stored.effects.lock().unwrap().push(json!({
+        "effect_id": "effect:command:rewind:rollback",
+        "command_id": "command:rewind",
+        "status": "running",
+    }));
+    // The first try and the three after it.
+    world.log.unreadable.store(4, Ordering::Relaxed);
+    replay(&answer, &world).await;
+    assert!(world.writes().is_empty(), "started during the rewind");
+    world
+        .log
+        .settle("effect:command:rewind:rollback", "succeeded");
+    let write = world.log.next_write();
+    tokio::pin!(write);
+    let written = loop {
+        tokio::select! {
+            biased;
+            written = &mut write => break written,
+            () = tokio::task::yield_now() => {
+                world.clock.advance(Duration::from_millis(100)).await;
+            }
+        }
+    };
+    assert_eq!(runs(&written), starts(RUN_2));
+    assert_eq!(world.log.unreadable.load(Ordering::Relaxed), 0);
 }
 
 struct Off;

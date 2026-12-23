@@ -1,5 +1,5 @@
-//! A side chat or a subagent beside its thread: a tab of the right panel, with a stream of its
-//! own that is followed while it is shown (`SideThreadPane`).
+//! A side chat or a subagent beside its thread: a tab of its own there, with a stream of its own
+//! that is followed while it is shown (`SideThreadPane`).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -11,11 +11,12 @@ use talia_native_client::forks::aside;
 use talia_native_client::output::Detail;
 use talia_native_client::preferences::Val;
 use talia_native_client::send::Outgoing;
+use talia_native_client::side;
 use talia_native_client::thread::agent::Stop;
 use talia_native_client::thread::{Item, Kind, ThreadFold, ThreadView};
 use talia_native_client::timeline::{Row, rows};
 use talia_native_client::wire::ThreadItem;
-use talia_native_client::{Action, Call, Follow, NOT_REACHED, News};
+use talia_native_client::{Action, Call, Follow, NOT_REACHED, News, Refusal};
 use talia_native_client::{commands, commits};
 
 use crate::app::notices::Notice;
@@ -25,17 +26,20 @@ use crate::app::right::Surface;
 use crate::app::{Aside, Main, WHOLE};
 
 mod ask;
+mod command;
 mod delete;
+mod keep;
 mod steps;
 
 pub use ask::Ask;
+use command::First;
 
 #[derive(Default)]
 pub struct State {
     /// By thread. Kept when its tab goes, for what is typed in it.
     chats: HashMap<String, Chat>,
-    /// The stream that is followed: its number and the side chat.
-    following: Option<(u64, String)>,
+    /// The streams that are followed, one for each side chat on the screen: their numbers.
+    following: HashMap<String, u64>,
     /// How often rows were made, for what keeps them.
     revision: u64,
     /// The side chat that is being made, until the list has it.
@@ -53,6 +57,10 @@ struct Making {
     child: String,
     /// What its field starts with.
     words: String,
+    /// What it is sent once it is there.
+    first: Option<First>,
+    /// The new tab it was chosen in.
+    launcher: Option<String>,
     /// The server has said yes.
     answered: bool,
     /// The connection went after that: another can be made, while this one may still come.
@@ -69,6 +77,8 @@ pub struct Chat {
     ask: Option<Ask>,
     /// What opened steps have, by item, with the state of the step it was asked in.
     steps: HashMap<String, (String, Arc<Detail>)>,
+    /// The commands whose output is followed while their rows are open.
+    printing: HashMap<String, steps::Followed>,
     /// A message has been sent from this pane, whether or not the server shows it yet.
     wrote: bool,
     /// It is a subagent and no side chat, kept for a thread that has left the list.
@@ -90,6 +100,7 @@ impl Chat {
             field: TextEdit::new(""),
             ask: None,
             steps: HashMap::new(),
+            printing: HashMap::new(),
             wrote: false,
             agent: false,
         }
@@ -242,19 +253,33 @@ impl Main {
         } else if row.kin.agent {
             Some("Subagent threads cannot start side chats.")
         } else {
-            None
+            self.side_waits_for_worktree()
         }
     }
 
     /// Makes a side chat of the open thread, with `words` in its field. It opens as a tab once the
     /// list has it. Its id, unless none can be made.
     pub fn new_side_chat(&mut self, words: String) -> Option<String> {
-        let parent = self.thread_id()?.to_owned();
         let barred = !self.side_chats_offered() || self.side_chat_unavailable().is_some();
-        let under_way = { self.forks.side.making.as_ref() }.is_some_and(|made| !made.lost);
-        if barred || under_way {
+        if barred || self.side_under_way() {
             return None;
         }
+        self.make_side(words, None, String::new())
+    }
+
+    /// Takes the message of a side chat that is being made, with its thread.
+    fn side_unmade(&mut self) -> Option<(String, First)> {
+        let made = self.forks.side.making.as_mut()?;
+        Some((made.parent.clone(), made.first.take()?))
+    }
+
+    fn side_under_way(&self) -> bool {
+        { self.forks.side.making.as_ref() }.is_some_and(|made| !made.lost)
+    }
+
+    /// `typed` is what stood in the message field, for one that was asked for there.
+    fn make_side(&mut self, words: String, first: Option<First>, typed: String) -> Option<String> {
+        let parent = self.thread_id()?.to_owned();
         let child = self.new_id("thread");
         let payload = json!({
             "type": "thread.fork", "createdBy": "user", "creationSource": "web",
@@ -262,39 +287,48 @@ impl Main {
             "sourcePoint": {"type": "latest_stable"}, "sideChat": true, "title": "Side chat",
         });
         self.notice = None;
-        let from = parent.clone();
         self.forks.side.making = Some(Making {
             parent,
             child: child.clone(),
             words,
+            first,
+            launcher: self.right.launcher.clone(),
             answered: false,
             lost: false,
         });
         let asked = child.clone();
         self.call(Call::command(payload), move |main, answer| {
-            let made = { main.forks.side.making.as_mut() }.filter(|made| made.child == asked);
-            match (made, answer) {
-                (Some(made), Ok(_)) => made.answered = true,
-                // Only the answer was lost: it opens if the list gets it, and bars no other.
-                (Some(made), Err(refusal))
-                    if refusal.tag == NOT_REACHED && !refusal.never_sent() =>
-                {
-                    made.lost = true;
-                    let words = format!(
-                        "It is not known whether the side chat was started. {}",
-                        refusal.text
-                    );
-                    main.say(Some(&from), words);
-                }
-                (Some(_), Err(refusal)) => {
-                    main.forks.side.making = None;
-                    let words = format!("Could not start a side chat. {}", refusal.text);
-                    main.say(Some(&from), words);
-                }
-                (None, _) => {}
-            }
+            main.side_answered(&asked, answer.map(|_| ()), &typed);
         });
         Some(child)
+    }
+
+    fn side_answered(&mut self, asked: &str, answer: Result<(), Refusal>, typed: &str) {
+        let made = { self.forks.side.making.as_mut() }.filter(|made| made.child == asked);
+        let Some(made) = made else { return };
+        let parent = made.parent.clone();
+        let (first, said) = match answer {
+            Ok(()) => {
+                made.answered = true;
+                return;
+            }
+            // Only the answer was lost: it opens if the list gets it, and bars no other.
+            Err(refusal) if refusal.tag == NOT_REACHED && !refusal.never_sent() => {
+                made.lost = true;
+                let said = "It is not known whether the side chat was started.";
+                (made.first.take(), format!("{said} {}", refusal.text))
+            }
+            Err(refusal) => {
+                let made = self.forks.side.making.take();
+                let said = format!("Could not start a side chat. {}", refusal.text);
+                (made.and_then(|made| made.first), said)
+            }
+        };
+        // What was typed for it comes back, and goes nowhere by itself.
+        if first.is_some() && !typed.is_empty() {
+            self.side_give_back(&parent, first);
+        }
+        self.say(Some(&parent), said);
     }
 
     /// "Ask in side chat" on a selection: a new side chat with the quote in its field, unsent. Its
@@ -305,11 +339,21 @@ impl Main {
         self.new_side_chat(words)
     }
 
-    /// The side chat that was made opens in its thread's panel, once the list has it.
+    /// The side chat that was made opens beside its thread, once the list has it.
     fn open_made(&mut self) {
         let connected = matches!(self.view.connection, Connection::Connected { .. });
+        let mut unreached = None;
         if let Some(made) = &mut self.forks.side.making {
             made.lost |= made.answered && !connected;
+            if made.lost {
+                let first = made.first.take();
+                unreached = first.map(|first| (made.parent.clone(), first));
+            }
+        }
+        if let Some((parent, first)) = unreached {
+            self.side_give_back(&parent, Some(first));
+            let said = "The side chat was created, but it did not reach this client.";
+            self.say_in(Some(&parent), said.to_owned());
         }
         let made = self.forks.side.making.as_ref();
         if !made.is_some_and(|made| self.view.shell.thread(&made.child).is_some()) {
@@ -322,14 +366,13 @@ impl Main {
         self.field.carry_choice(&made.parent, &made.child);
         let mut chat = Chat::new(&made.child);
         put(&mut chat.field, &made.words);
+        chat.wrote = made.first.is_some();
         self.forks.side.chats.insert(made.child.clone(), chat);
-        let surface = Surface::Side(made.child);
-        if self.thread_id() == Some(made.parent.as_str()) {
-            self.open_surface(surface);
-        } else {
-            // As the web app: it waits in the panel of the thread it was asked for in.
-            self.put_surface(&made.parent, surface.clone(), &surface);
+        if let Some(first) = made.first {
+            self.side_send_first(&made.parent, &made.child, first);
         }
+        let launcher = made.launcher.as_deref();
+        self.surface_made(&made.parent, &Surface::Side(made.child), launcher);
     }
 
     /// The thread a side chat hangs on, if it is one and that thread is there.
@@ -385,13 +428,28 @@ impl Main {
         if self.side_deleting(thread) {
             return;
         }
+        let attached = !self.pictures_for(thread).is_empty() || !self.files_for(thread).is_empty();
+        // A message waits until the server has its files.
+        self.renew_files_of(thread);
         let Some(chat) = self.forks.side.chats.get_mut(thread) else {
             return;
         };
         let text = written(&chat.field).trim().to_owned();
-        if text.is_empty() {
+        if text.is_empty() && !attached || !self.files_ready_of(thread) {
             return;
         }
+        if side::parse(&text).is_some() {
+            let why = if self.side_is_agent(thread) {
+                "Subagent threads cannot start side chats."
+            } else {
+                "Side chats cannot start side chats."
+            };
+            self.notify(Notice::error(format!("Side chat not started. {why}")));
+            return;
+        }
+        let Some(chat) = self.forks.side.chats.get_mut(thread) else {
+            return;
+        };
         chat.field.replace_text(String::new());
         chat.wrote = true;
         let waiting: Vec<String> = (self.side_items(thread))
@@ -412,10 +470,14 @@ impl Main {
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
             context: self.with_thread_context(self.message_context(thread, &text), &text),
             text,
+            pictures: self.field.take(thread),
+            files: self.take_files(thread),
             model,
             access,
             ..Outgoing::default()
         };
+        // Kept on disk until the server has it.
+        self.sending(thread, &message);
         let thread = thread.to_owned();
         self.act(Action::Send { thread, message });
     }
@@ -427,15 +489,23 @@ impl Main {
             .any(|kind| matches!(kind, Kind::User { .. }))
     }
 
-    /// "Add to chat": the side chat goes with the thread's next message, as a chip.
+    /// "Add to chat": the side chat goes with the next message of the thread it is beside, as a
+    /// chip.
     pub fn add_to_chat(&mut self, side: &str) {
         let Some(row) = self.view.shell.thread(side) else {
             return;
         };
         let link = aside::link(&row.title, side);
+        let Some(parent) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        self.in_message_of(&parent, |main| main.add_side_link(&link));
+    }
+
+    fn add_side_link(&mut self, link: &str) {
         let words = self.own_draft_words();
         // One chip for a thread, however often it is added.
-        if words.contains(&link) {
+        if words.contains(link) {
             return;
         }
         let space = if words.is_empty() || words.ends_with(char::is_whitespace) {
@@ -498,17 +568,15 @@ impl Main {
         }
     }
 
-    /// The items whose cards this pane can answer: its thread's, and those of the side chat that
-    /// is beside it. `None` while the thread is not there, which says nothing about a card.
+    /// The items whose cards this pane can answer: its conversation's, or the side chat's. `None`
+    /// while that is not there, which says nothing about a card.
     pub(crate) fn card_items(&self) -> Option<impl Iterator<Item = &Arc<Item>>> {
-        let thread = self.thread()?;
-        let side = match self.surface() {
-            Some(Surface::Side(side)) if self.has_panel() => self.side_chat(side),
-            _ => None,
+        let items = match self.surface() {
+            Some(Surface::Side(side)) => &self.side_chat(side)?.view.as_ref()?.items[..],
+            Some(_) => &[],
+            None => &self.thread()?.items[..],
         };
-        let side = side.and_then(|chat| chat.view.as_ref());
-        let side = side.into_iter().flat_map(|view| view.items.iter());
-        Some(thread.items.iter().chain(side))
+        Some(items.iter())
     }
 
     fn side_items(&self, thread: &str) -> impl Iterator<Item = &Kind> {
@@ -553,50 +621,73 @@ impl Main {
         true
     }
 
-    /// Follows the side chat that is shown, and makes its rows.
+    /// Follows the side chats that are shown, and makes their rows.
     pub(crate) fn refold_side(&mut self) {
         self.open_made();
-        // A thread beside a workflow's run is read as a side chat is, and no panel is in sight.
-        let beside = self.workflow_beside_thread().map(str::to_owned);
-        let shown = beside.or_else(|| match self.surface() {
-            Some(Surface::Side(thread)) => Some(thread.clone()),
+        let shown = self.of_all_panes(|main| match main.surface() {
+            Some(Surface::Side(thread)) => Some((main.pane(), thread.clone())),
             _ => None,
         });
-        let followed = { self.forks.side.following.as_ref() }.map(|(_, thread)| thread.clone());
-        if followed != shown {
+        let mut shown: Vec<_> = shown.into_iter().flatten().collect();
+        // A thread beside a workflow's run is read as a side chat is, on a page over the panes.
+        let beside = self.workflow_beside_thread().map(str::to_owned);
+        shown.extend(beside.map(|thread| (self.pane(), thread)));
+        let following = &mut self.forks.side.following;
+        let is_shown = |thread: &String| shown.iter().any(|(_, one)| one == thread);
+        let (gone, left): (Vec<String>, Vec<u64>) =
+            following.extract_if(|thread, _| !is_shown(thread)).unzip();
+        for thread in gone {
+            self.stop_side_printing(&thread);
+        }
+        if !left.is_empty() {
             // Out of sight, a key is not left in the clear.
             self.hide_keys();
-            if let Some((number, _)) = self.forks.side.following.take() {
-                self.unfollow(number);
-            }
-            if let Some(thread) = &shown {
+        }
+        for number in left {
+            self.unfollow(number);
+        }
+        for (pane, thread) in shown {
+            if !self.forks.side.following.contains_key(&thread) {
                 self.follow_side(thread.clone());
             }
+            self.in_pane(pane, |main| main.side_rows(&thread));
         }
         // A side chat's cards are answered where it is shown; one that went takes what was typed.
-        self.keep_cards();
-        let Some(thread) = shown else { return };
-        self.settle_side_ask(&thread);
-        let asks = { self.view.shell.thread(&thread) }
+        self.every_pane(|main| {
+            if main.held().is_some() {
+                main.keep_cards();
+            }
+        });
+    }
+
+    /// The rows of a side chat, with what is open in its pane.
+    fn side_rows(&mut self, thread: &str) {
+        self.settle_side_ask(thread);
+        let asks = { self.view.shell.thread(thread) }
             .is_some_and(|row| row.state == talia_native_client::shell::ThreadState::NeedsInput);
-        let agent = self.side_is_agent(&thread);
-        if let Some(chat) = self.forks.side.chats.get_mut(&thread) {
+        let agent = self.side_is_agent(thread);
+        if let Some(chat) = self.forks.side.chats.get_mut(thread) {
             chat.agent = agent;
         }
-        let Some(chat) = self.forks.side.chats.get(&thread) else {
+        let Some(chat) = self.forks.side.chats.get(thread) else {
             return;
         };
         let view = chat.view.as_ref();
         let rows = view.map_or_else(Vec::new, |view| rows(view, &self.open, asks));
         let state = &mut self.forks.side;
-        if let Some(chat) = state.chats.get_mut(&thread) {
+        if let Some(chat) = state.chats.get_mut(thread) {
             chat.rows = rows;
             state.revision += 1;
         }
-        self.ask_side_steps(&thread);
+        self.ask_side_steps(thread);
     }
 
     fn follow_side(&mut self, thread: String) {
+        if !self.forks.side.chats.contains_key(&thread) {
+            let chat = Chat::new(&thread);
+            self.forks.side.chats.insert(thread.clone(), chat);
+            self.side_take_draft(&thread);
+        }
         let chats = &mut self.forks.side.chats;
         let chat = chats
             .entry(thread.clone())
@@ -608,7 +699,7 @@ impl Main {
         let follow = Follow::retrying("orchestration.subscribeThread", payload);
         let heard = thread.clone();
         let number = self.follow(follow, move |main, news| main.side_news(&heard, news));
-        self.forks.side.following = Some((number, thread));
+        self.forks.side.following.insert(thread, number);
     }
 
     fn side_news(&mut self, thread: &str, news: News) {
@@ -620,7 +711,7 @@ impl Main {
             News::Values(values) => {
                 if !apply(&mut chat.fold, values) {
                     // Something is missing: ask again from the start.
-                    if let Some((number, _)) = self.forks.side.following.take() {
+                    if let Some(number) = self.forks.side.following.remove(thread) {
                         self.unfollow(number);
                     }
                     self.refold_side();

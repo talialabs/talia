@@ -33,9 +33,8 @@ fn card_of(look: &Look) -> El {
 }
 
 /// One annotation of the diff.
-pub fn card(app: &App, mark: &Annotation, dark: bool) -> El {
+pub fn card(app: &App, main: &Main, mark: &Annotation, dark: bool) -> El {
     let look = app.look(dark);
-    let Some(main) = app.main() else { return col() };
     let Some(detail) = main.pull_page().and_then(|page| page.detail.as_ref()) else {
         return col();
     };

@@ -51,15 +51,18 @@ fn a_sent_picture_opens_over_the_window_and_closes_again() {
     let mut runtime = scene("sent-pictures");
     // Each picture that is not here is asked for once.
     let asked = { actions(&runtime).iter() }
-        .filter(|action| matches!(action, Action::Call { call, .. } if call.method == "assets.createUrl"))
+        // A project's own icon is asked for with the same method.
+        .filter(|action| matches!(action, Action::Call { call, .. }
+            if call.method == "assets.createUrl" && call.payload["resource"]["attachmentId"].is_string()))
         .count();
     assert_eq!(asked, 4);
 
-    assert!(runtime.find("preview").is_none());
+    // Its close button: a file's card has a part named "preview" too.
+    assert!(runtime.find("close-preview").is_none());
     click(&mut runtime, "picture:chart");
-    assert!(runtime.find("preview").is_some());
+    assert!(runtime.find("close-preview").is_some());
     click(&mut runtime, "close-preview");
-    assert!(runtime.find("preview").is_none());
+    assert!(runtime.find("close-preview").is_none());
 }
 
 #[test]

@@ -10,6 +10,7 @@ use talia_native_client::wire::ModelSelection;
 use crate::access_view;
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
+use crate::appearance_view;
 use crate::archive_view;
 use crate::dictation_view;
 use crate::icons;
@@ -31,7 +32,7 @@ use crate::upkeep_view;
 
 const NAV: f32 = 230.0;
 /// The widest the sections are.
-const CONTENT: f32 = 640.0;
+pub(crate) const CONTENT: f32 = 640.0;
 
 /// The pages in the web app's order, under its headings (`settingsSearch.ts`). Where the web app
 /// hides the heading it is empty here.
@@ -78,6 +79,7 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
         &[
             (Page::Maintenance, &icons::HAMMER),
             (Page::Diagnostics, &icons::CHART),
+            (Page::Labs, &icons::FLASK),
             (Page::About, &icons::INFO),
             (Page::Archived, &icons::ARCHIVE),
         ],
@@ -143,7 +145,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                     .then(|| crate::read_aloud_view::settings(look, main, &mut layer)),
             ),
         Page::Providers => providers(look, main, &mut layer),
-        Page::Threads => threads_page::threads(look, main, &mut layer),
+        Page::Threads => threads_page::threads(look, app, main, &mut layer),
         Page::Scheduled => scheduled_view::page(look, main, &mut layer, app.now),
         Page::Chat => preferences_view::chat(look, app, main, &mut layer),
         Page::Diffs => preferences_view::diffs(look, app, main, &mut layer),
@@ -151,12 +153,13 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Browser => preferences_view::browser(look, main, &mut layer),
         Page::Tools => tools_view::tools(look, app, main, &mut layer),
         Page::Projects => project_setup_view::page(look, app, main, &mut layer),
-        Page::SourceControl => trackers_view::page(look, main),
+        Page::SourceControl => trackers_view::page(look, main, &mut layer),
         Page::Worktrees => upkeep_view::worktrees(look, app, main, &mut layer),
         Page::Access => access_view::page(look, app, main, &mut layer),
         Page::Secrets => secrets_page_view::page(look, main),
         Page::Maintenance => upkeep_view::maintenance(look, app, main, &mut layer),
         Page::Diagnostics => upkeep_view::diagnostics(look, app, main, &mut layer),
+        Page::Labs => crate::labs_view::page(look, main, &mut layer),
         Page::About => updates_view::page(look, app, main),
         Page::Archived => archive_view::page(look, app, main, &mut layer),
         Page::Links => col()
@@ -241,6 +244,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .children(secrets_page_view::dialogs(look, main, window))
             .children(scheduled_view::dialogs(look, main, window))
             .children(schedule_form_view::dialog(look, main, window, app.now))
+            .children(project_setup_view::dialogs(look, main, window))
             .children(crate::linking_view::dialog(app, main, dark)),
     )
 }
@@ -484,9 +488,27 @@ pub(crate) fn setting_noted(
         .children(control)
 }
 
+/// The arrow that takes a setting back to what it is when never set.
+pub(crate) fn reset(look: &Look, key: &str, name: &str, press: impl Fn(&mut Main) + 'static) -> El {
+    el().key(key)
+        .size(20.0, 20.0)
+        .radius(5.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label(name)
+        .help(name)
+        .hover_fill(look.hover)
+        .child(icon(&icons::RESET, 12.0).color(look.muted))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                press(main);
+            }
+        })
+}
+
 /// The mock of the window on a card of the appearance's choice.
-fn sketch(dark: bool, width: f32) -> El {
-    let look = Look::new(dark);
+fn sketch(look: &Look, width: f32) -> El {
     let bar = |width: f32| el().w(width).h(4.0).radius(2.0).fill(look.line);
     row()
         .w(width)
@@ -529,8 +551,8 @@ fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
         let on = current == one;
         let inner = width - 16.0;
         let preview = match one {
-            Appearance::Light => sketch(false, inner),
-            Appearance::Dark => sketch(true, inner),
+            Appearance::Light => sketch(app.look(false), inner),
+            Appearance::Dark => sketch(app.look(true), inner),
             // Half of each, as the system may be either.
             Appearance::System => row()
                 .w(inner)
@@ -540,7 +562,7 @@ fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
                         .w(inner / 2.0)
                         .h(104.0)
                         .clip_x()
-                        .child(sketch(false, inner)),
+                        .child(sketch(app.look(false), inner)),
                 )
                 .child(
                     col()
@@ -548,7 +570,7 @@ fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
                         .h(104.0)
                         .clip_x()
                         .items_end()
-                        .child(sketch(true, inner)),
+                        .child(sketch(app.look(true), inner)),
                 ),
         };
         col()
@@ -586,38 +608,10 @@ fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
                 .child(choice(Appearance::Dark, "Dark")),
         );
     let modes = preferences_view::marked(look, main, "color-scheme", modes);
-    let wrap = word_wrap(look, app.word_wrap());
     col()
-        .gap(10.0)
-        .child(modes)
-        .child(preferences_view::marked(look, main, "word-wrap", wrap))
-        .child(preferences_view::appearance(look, main, layer))
-}
-
-fn word_wrap(look: &Look, on: bool) -> El {
-    let words = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(2.0)
-        .child(text("Word wrap").font(SMALL_MEDIUM).color(look.text))
-        .child(
-            text("Wrap long lines in code blocks and diffs by default.")
-                .font(TINY)
-                .color(look.muted)
-                .wrap(),
-        );
-    let switch = switch(look, on)
-        .key("word-wrap")
-        .focusable(true)
-        .label("Wrap code and diffs by default")
-        .on_press(move |app: &mut App| app.set_word_wrap(!on));
-    row()
-        .mt(14.0)
         .gap(16.0)
-        .items_center()
-        .justify_between()
-        .child(words)
-        .child(switch)
+        .child(modes)
+        .child(appearance_view::page(look, app, main, layer))
 }
 
 fn sign(driver: &str) -> &'static Icon {

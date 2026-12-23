@@ -31,6 +31,7 @@ struct Comment {
     created_at: String,
     path: Option<String>,
     review_state: Option<String>,
+    can_edit: Option<bool>,
     reactions: Vec<Reaction>,
 }
 
@@ -70,6 +71,8 @@ pub struct Remark {
     pub path: Option<String>,
     /// What a review concluded, as the host names it.
     pub review: Option<String>,
+    /// The host's word on whether this person may rewrite it, where it has one.
+    pub can_edit: Option<bool>,
     pub reactions: Vec<Reaction>,
 }
 
@@ -116,6 +119,7 @@ fn remark(comment: Comment) -> Remark {
         at: comment.created_at,
         path: comment.path,
         review: comment.review_state,
+        can_edit: comment.can_edit,
         reactions: comment.reactions,
     }
 }
@@ -185,6 +189,16 @@ pub fn read(activity: &Value) -> Talk {
         reactions: activity.reactions,
         items,
     }
+}
+
+/// The words of this comment, wherever it stands.
+#[must_use]
+pub fn body_of(talk: &Talk, id: &str) -> Option<String> {
+    let mut all = talk.items.iter().flat_map(|item| match item {
+        Item::Comment(one) => std::slice::from_ref(one),
+        Item::Thread(thread) => &thread.comments,
+    });
+    all.find(|one| one.id == id).map(|one| one.body.clone())
 }
 
 const DRAFTS: &str = "pull-drafts.json";
@@ -332,6 +346,32 @@ pub fn can_resolve(detail: &Detail, thread: &Thread) -> bool {
     detail.capabilities.review.resolve
         && detail.viewer_permissions.resolve
         && thread.can_resolve != Some(false)
+}
+
+/// `canEditPullRequestComment`.
+#[must_use]
+pub fn can_edit(detail: &Detail, one: &Remark) -> bool {
+    let host_edits = detail
+        .capabilities
+        .edit
+        .as_ref()
+        .is_some_and(|edit| edit.comment);
+    let words = matches!(comment_kind(one), "issue-comment" | "review-comment");
+    let own = || {
+        let same = |viewer: &str| viewer.trim().to_lowercase() == one.author.trim().to_lowercase();
+        detail.viewer.as_deref().is_some_and(same)
+    };
+    host_edits && words && one.can_edit.unwrap_or_else(own)
+}
+
+/// What kind a comment is; inside a thread it is a review's.
+#[must_use]
+pub fn comment_kind(one: &Remark) -> &str {
+    if one.kind.is_empty() {
+        "review-comment"
+    } else {
+        &one.kind
+    }
 }
 
 /// Whether reactions can be put on a comment of this kind.

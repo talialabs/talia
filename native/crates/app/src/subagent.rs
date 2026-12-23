@@ -10,7 +10,7 @@ use talia_native_client::thread::agent_model;
 
 use crate::app::App;
 use crate::icons;
-use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
 
 /// What a subagent's row says that is not in the row itself.
@@ -51,13 +51,17 @@ fn state_mark(look: &Look, state: State) -> El {
 }
 
 /// The hover card's lines (`SubagentTooltipContent`).
-fn hover(line: El, told: &Told, agent: &Agent, took: Option<String>) -> El {
-    let state = agent_model::hover_state(agent.state, agent.interrupted);
+pub(crate) fn hover(
+    line: El,
+    told: &Told,
+    state: &'static str,
+    took: Option<String>,
+    preview: Option<String>,
+) -> El {
     let state = match took {
         Some(took) => format!("{state} · {took}"),
         None => state.to_owned(),
     };
-    let preview = agent_model::preview(agent.state.is_over(), &agent.result, &agent.progress);
     let rows = [told.about.clone(), state]
         .into_iter()
         .chain(told.places.iter().cloned())
@@ -113,7 +117,13 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
         .children(took.map(|(from, to)| small(elapsed(to - from))))
         .child(state_mark(look, agent.state));
     let line = match told {
-        Some(told) => hover(line, told, agent, took.map(|(from, to)| elapsed(to - from))),
+        Some(told) => hover(
+            line,
+            told,
+            agent_model::hover_state(agent.state, agent.interrupted),
+            took.map(|(from, to)| elapsed(to - from)),
+            agent_model::preview(agent.state.is_over(), &agent.result, &agent.progress),
+        ),
         None => line,
     };
     let Some(thread) = agent.thread.clone() else {
@@ -198,7 +208,7 @@ pub fn asks(look: &Look, asking: &Asking) -> El {
             .key("subagent-asks")
             .role("status")
             .w_full()
-            .max_w(COLUMN)
+            .max_w(look.column)
             .h(40.0)
             .px(12.0)
             .gap(8.0)
@@ -239,13 +249,14 @@ pub fn bar(look: &Look, model: &str, driver: &str, parent: Option<&str>) -> El {
                 }
             })
     });
-    col().items_center().px(COLUMN_PAD).pb(12.0).child(
+    let foot = col().key("subagent-foot").items_center();
+    foot.px(COLUMN_PAD).pb(12.0).child(
         row()
             .key("subagent-bar")
             .role("group")
             .label("Subagent")
             .w_full()
-            .max_w(COLUMN)
+            .max_w(look.column)
             .h(44.0)
             .px(12.0)
             .gap(8.0)

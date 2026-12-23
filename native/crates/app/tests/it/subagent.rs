@@ -1,9 +1,10 @@
 //! A subagent's row under the turn that started it, its tab beside that thread, and its own thread,
 //! against the real server.
 
+use std::sync::Arc;
+
 use rune::{Env, Runtime};
 use talia_native::app::App;
-use talia_native::app::right::Surface;
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
 use talia_native_client::preferences::setting;
@@ -12,6 +13,7 @@ use talia_native_client::thread::agent::{Agent, State};
 use talia_native_client::timeline::Row;
 use talia_native_testing::{Home, Server};
 
+use crate::beside;
 use crate::server::{now, until};
 use crate::{FRAME, enter};
 
@@ -88,13 +90,8 @@ fn a_subagent_has_its_row_and_opens_beside_its_parent_from_it() {
     let child = child.expect("the thread of the subagent");
 
     // From the panel "Subagents" it opens beside the thread, and leads back there.
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("main");
-        main.open_surface(Surface::Diff);
-        main.right.adding = true;
-    });
-    runtime.frame(FRAME);
-    runtime.click("open:subagents");
+    beside::new_tab(&mut runtime);
+    runtime.click("open:a");
     runtime.frame(FRAME);
     let line = format!("subagent-open:thread:{child}");
     until(&mut runtime, "its line in the panel", |runtime| {
@@ -111,6 +108,8 @@ fn a_subagent_has_its_row_and_opens_beside_its_parent_from_it() {
     });
     assert_eq!(open_thread(&runtime), Some("one"));
 
+    // The panel is a tab before the conversation, which has the row too.
+    press(&mut runtime, "First thread");
     press(&mut runtime, &open);
     until(&mut runtime, "it beside its parent", |runtime| {
         let chat = runtime.state.main().and_then(|main| main.side_chat(&child));
@@ -275,4 +274,37 @@ fn a_subagents_approval_is_answered_from_the_thread_above_it() {
     assert_eq!(open_thread(&runtime), Some("one"));
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_row_of_the_panel_names_its_branch_and_says_more_under_the_pointer() {
+    let mut runtime = crate::scene("subagent-panel");
+    let told = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        let row = elements.iter().find(|one| {
+            let key = one.key.as_deref();
+            key == Some("subagent-open:thread:oil-thread")
+        });
+        row.and_then(|row| row.help.clone())
+            .expect("the hover text")
+    };
+    let hover = told(&runtime);
+    assert!(hover.starts_with("Measure the oil\n"), "{hover}");
+    assert!(hover.contains("Reading the gauge of the tank"), "{hover}");
+    // A row names its thread's branch only where that is not the one of the thread above.
+    let work_on = |runtime: &mut Runtime<App>, branch: Option<&str>| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("main");
+            let above = main.thread_row().and_then(|row| row.branch.clone());
+            let shell = Arc::make_mut(&mut main.view.shell);
+            let mut rows = shell.threads.iter_mut();
+            let row = rows.find(|row| row.id == "oil-thread").expect("its thread");
+            Arc::make_mut(row).branch = branch.map(str::to_owned).or(above);
+        });
+        runtime.frame(FRAME);
+    };
+    work_on(&mut runtime, None);
+    assert!(runtime.find("subagent-branch:thread:oil-thread").is_none());
+    work_on(&mut runtime, Some("lamp-oil"));
+    assert!(runtime.find("subagent-branch:thread:oil-thread").is_some());
 }

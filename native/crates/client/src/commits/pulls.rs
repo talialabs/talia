@@ -218,6 +218,7 @@ pub struct ReviewerAbilities {
 #[serde(rename_all = "camelCase", default)]
 pub struct EditAbilities {
     pub change_request: bool,
+    pub comment: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
