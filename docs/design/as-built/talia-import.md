@@ -5,10 +5,13 @@ goes on that the other server still does. For users: `docs/running.md`.
 
 | File | |
 |---|---|
-| `lib.rs` | the order of things: checks, copy into `userdata.importing-<time>`, migrate, park, rename |
+| `lib.rs` | the order of things: checks, copy into `userdata.importing-<time>`, migrate, park |
+| `place.rs` | the last step: old and new change places |
 | `source.rs` | reads the source; copies its database |
 | `files.rs`, `settings.rs` | attachments, themes, keybindings, settings; what is left out |
+| `antigravity.rs` | the conversations of `agy`, without its login |
 | `park.rs` | stops all work in the copy |
+| `unreadable.rs` | threads with a record that cannot be read |
 | `shared.rs` | `imported.json` and `ImportedWork`: what both servers still use |
 | `report.rs` | what the command prints |
 | `legacy/` | threads in T3 Code's old format, converted by the server (not by the command) |
@@ -24,20 +27,42 @@ goes on that the other server still does. For users: `docs/running.md`.
   size the new file has: SQLite tells nothing during a backup in one step, and in several steps each write of the
   running app would start it over.
 - **Target**: empty, or `--replace`, which keeps the old state folder as `userdata.backup-<time>`. A server that
-  runs on it is refused. A failed import leaves the target as it was. Only `userdata` is replaced:
+  runs on it is refused, and none can start on it: the import holds its owner lock until the end. A failed import
+  leaves the target as it was. Old and new change places in one step (`RENAME_EXCHANGE`), so an import that is killed
+  leaves one of them there; only on a file system that cannot do that are there two steps, and between them
+  no `userdata`. Only `userdata` is replaced:
   talia's own worktrees stay below its home.
 - **Copied**: the database, `attachments`, `themes`, `keybindings.json`, `settings.json`, the Usage page's saved
   reading and price list (`usage-*.json`, so that deleted transcripts still count). Files are never
   hard-linked, since each server writes and deletes its own; `fs::copy` shares blocks on file systems that
   copy on write. Attachments are addressed by id, so no path needs rewriting.
+- **Antigravity**: `agy` keeps conversations and login in one folder, `providers/antigravity/<sha256 of the
+  instance's id>/antigravity-acp`. talia names it alike, so a thread finds its session there. An allow list copies
+  what upstream's `removeAntigravitySessionFiles` names: `conversations/<id>.db` (by SQLite, as the database, since
+  `agy` may have it open) and `.meta`, `annotations/<id>.pbtxt`, `brain/<id>/`. Links are not followed. All other
+  entries of these three folders are named in the report; the login, settings, logs and everything else beside
+  them stay behind, and the report names the accounts to sign in to again. The saved reading of the Usage page has the
+  conversations under their paths, which are rewritten: talia forgets those outside the folders it reads.
 - **Not copied**: secrets, sessions, pairing links and sign-ins (rows deleted with `secure_delete`), the
   environment id, logs, caches, browser artifacts, workflow definitions. Each secret that settings name is listed.
 - **Settings with their default again**: those that make a server remove, pull or update something shared by itself,
   and those that hold a path or an address outwards.
 - **Parked**: `Recovery::recover` with continuation off ends the turns as after a crash. Then the queue, unread
   steers, delegated tasks, limit waits, guest links and pull request watches are ended by events. Schedules are
-  switched off; outbox effects, wakes, workflow runs and settle scripts that wait are deleted. Queued messages are
+  switched off, and so is "Automatically pull" of each project (in the settings; in the project's row until T3 Code has
+  moved it there). The report names both, and the webhooks, which lose address and secret; outbox effects, wakes, workflow runs and settle scripts that wait are deleted. Queued messages are
   cancelled, not held: a held queue goes on with the next message.
+- **A record that cannot be read** in a thread at work: recovery stops at the first such thread and names it.
+  The import then ends that thread by its rows (every status, in the column and in the JSON) and starts
+  recovery again. Left out (deleted in the copy) is one that still counts as at work afterwards, or that the thread list
+  (`talia-shell`) cannot show: a row it cannot read empties the whole list. So the import reads the list
+  once at the end, and if that fails asks for each thread alone, at work or not. The open runs of a thread that is
+  left out end too: `talia-host` keeps the machine awake for every open run, also of a deleted thread. The report names each with the kind
+  of record, not with the error, which may quote it. If all of the thread can be read, the failure is another one and
+  refuses the import. A broken record that neither
+  recovery nor the list reads is not looked for: it is copied as it is.
+- **Counted**: threads in the old format too, said as such. **Named**: attachments that were there before the
+  database was copied and are gone afterwards, and Codex accounts whose login the app keeps itself (`setupMode: "managed"`).
 
 ## What both servers use
 
@@ -91,6 +116,8 @@ note comes first, so a stop in between leaves a thread without a shell, which th
 - `upstream/prove <talia>`: upstream's server makes a calm and a busy home with the scripted `claude`. The
   import leaves the source as it was, the thread list and the threads answer as upstream's do on the same home,
   each thread takes a message, in a fork, and nothing else starts.
+- `upstream/prove-antigravity <talia>`: upstream's server and the scripted `agy` make a conversation, which is open during
+  the import. In the copy the thread first says to sign in, then the same conversation goes on.
 - `upstream/prove-daily <talia>`: the same clicks on the same home, on upstream's server as it is and on talia after
   an import: a long thread, undo to before the import, undo with files in an old worktree, a new worktree, a thread
   whose worktree is gone, a secret entered again. What a person sees is the same, except that talia refuses
@@ -100,6 +127,12 @@ note comes first, so a stop in between leaves a thread without a shell, which th
   counts as just used. (`talia-settlement/upstream/prove-first-minute` does it with many threads.) In a home that is in use the
   two can differ only for threads that work in T3 Code holds open, since that work has ended in the copy.
 - `tests/home/make <folder> [--turns N] [--threads N]` makes the home of these; `--home <folder>` uses it again.
+
+## Not confirmed
+
+No real `agy` has reopened a copied conversation. From the text in the program of 1.6.1: it keeps an index of the
+conversations (`conversation_summaries.db`) and reconciles it with them, so the index is not copied. Whether a
+conversation needs anything outside the allow list is unknown.
 
 ## Surprises
 

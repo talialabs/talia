@@ -158,6 +158,11 @@ impl Sending {
         (dispatch, payload)
     }
 
+    /// The last request was the message itself, not a step before it.
+    pub fn at_message(&self) -> bool {
+        self.step == Step::Message
+    }
+
     /// Takes the answer to the last request. False when the message itself was taken.
     pub fn goes_on(&mut self, answer: Option<Value>) -> bool {
         match self.step {
