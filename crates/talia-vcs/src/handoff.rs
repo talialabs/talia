@@ -6,11 +6,15 @@
 //! be moved into it.
 
 use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_contracts_rpc::VcsListRefsInput;
-use talia_git::{GitDriver, LocalStatusOptions, NewWorktree, RemoveWorktree, WorktreeSettings};
+use talia_git::{
+    GitDriver, LocalStatusOptions, NewWorktree, RemoveWorktree, WorktreeEvent, WorktreeProgress,
+    WorktreeSettings,
+};
 use talia_kernel::{WorktreeHandoff, WorktreeToolError};
 use talia_model::{ProjectId, ThreadId};
 use tokio_util::sync::CancellationToken;
@@ -112,6 +116,9 @@ pub(crate) async fn load_project(
         )
     })
 }
+
+/// What the handoff made of one checkout, as far as it got.
+type Claimed = Arc<Mutex<Option<String>>>;
 
 /// Git as it may run for the thread now: without the repository's hooks below
 /// Full access.
@@ -255,6 +262,7 @@ async fn single(
     request: &WorktreeHandoff,
     project: &HandoffProject,
     base: &Base,
+    cancel: &CancellationToken,
 ) -> Result<Made, WorktreeToolError> {
     let settings = host.worktree_settings(&project.workspace_root).await;
     let wanted = NewWorktree {
@@ -264,8 +272,31 @@ async fn single(
         base_ref_name: Some(base.merge_base.clone()),
         path: None,
     };
-    let creating = git_for(host, git, &request.thread_id).await;
-    let made = worktree_base::create_worktree(&creating, &wanted, &settings, None).await;
+    let creating = git.with_cancel(cancel.clone());
+    let creating = git_for(host, &creating, &request.thread_id).await;
+    let claimed = Claimed::default();
+    let progress: WorktreeProgress = {
+        let claimed = Arc::clone(&claimed);
+        Arc::new(move |event| {
+            if let WorktreeEvent::Claimed(path) = event {
+                *claimed.lock().unwrap_or_else(PoisonError::into_inner) = Some(path.to_owned());
+            }
+        })
+    };
+    let made = worktree_base::create_worktree(&creating, &wanted, &settings, Some(&progress)).await;
+    if made.is_err() && cancel.is_cancelled() {
+        // Git takes back what it was still making, not a worktree that was
+        // already there when the cancel came: in its submodules.
+        let claimed = claimed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(path) = claimed {
+            let git = git_for(host, git, &request.thread_id).await;
+            let root = Path::new(&project.workspace_root);
+            remove(&git, root, &path, &request.branch).await;
+        }
+    }
     let made = made.map_err(failed("Unable to create the worktree"))?;
     Ok(Made {
         path: made.path,
@@ -291,6 +322,7 @@ async fn task_folder(
     plan: Plan,
     request: &WorktreeHandoff,
     base: &Base,
+    cancel: &CancellationToken,
 ) -> Result<Made, WorktreeToolError> {
     let may_run = host.may_run_project_commands(&request.thread_id).await;
     let creation = Creation {
@@ -301,7 +333,7 @@ async fn task_folder(
         start_from_origin: base.wants_origin,
         asker: asker_of(request),
         hooks: may_run,
-        cancel: CancellationToken::new(),
+        cancel: cancel.clone(),
         progress: None,
         on_claimed: None,
         on_repository: None,
@@ -346,14 +378,16 @@ async fn take_back(
     }
 }
 
-/// `performHandoff`. The caller lets one run at a time per thread, and keeps it
-/// running when the agent goes away.
+/// `performHandoff`. The caller lets one run at a time per thread, and runs it
+/// to its end also when the agent goes away: it cancels `cancel` then, which
+/// stops the move as long as the thread was not moved. What it made is gone.
 pub async fn handoff(
     host: &dyn HandoffHost,
     git: &GitDriver,
     request: &WorktreeHandoff,
+    cancel: &CancellationToken,
 ) -> Result<Value, WorktreeToolError> {
-    handoff_in(host, None, git, request).await
+    handoff_in(host, None, git, request, cancel).await
 }
 
 /// [`handoff`] by a server that makes task folders.
@@ -362,6 +396,7 @@ pub(crate) async fn handoff_in(
     folders: Option<&Services>,
     git: &GitDriver,
     request: &WorktreeHandoff,
+    cancel: &CancellationToken,
 ) -> Result<Value, WorktreeToolError> {
     let thread_id = &request.thread_id;
     let thread = load_thread(host, thread_id).await?;
@@ -379,13 +414,17 @@ pub(crate) async fn handoff_in(
         None => None,
     };
     let is_repository = plan.as_ref().is_none_or(|plan| plan.project_is_repository);
-    let base = base_of(host, git, request, &thread, &project, is_repository).await?;
+    // Ends the fetch too.
+    let until = git.with_cancel(cancel.clone());
+    let base = base_of(host, &until, request, &thread, &project, is_repository).await?;
     let made = match (folders, plan) {
-        (Some(folders), Some(plan)) => task_folder(host, folders, plan, request, &base).await?,
-        _ => single(host, git, request, &project, &base).await?,
+        (Some(folders), Some(plan)) => {
+            task_folder(host, folders, plan, request, &base, cancel).await?
+        }
+        _ => single(host, git, request, &project, &base, cancel).await?,
     };
 
-    let delivery = match bind(host, request, &made.branch, &made.path).await {
+    let delivery = match bind(host, request, &made.branch, &made.path, cancel).await {
         Ok(delivery) => delivery,
         Err(error) => {
             take_back(host, folders, git, request, &project, &made).await;
@@ -445,6 +484,7 @@ async fn bind(
     request: &WorktreeHandoff,
     branch: &str,
     worktree: &str,
+    cancel: &CancellationToken,
 ) -> Result<Option<&'static str>, WorktreeToolError> {
     let thread_id = &request.thread_id;
     let thread = load_thread(host, thread_id).await?;
@@ -455,6 +495,10 @@ async fn bind(
         return Err(invalid(format!(
             "Thread '{thread_id}' was archived while the worktree was being created; the handoff was rolled back."
         )));
+    }
+    // The last look: moving the thread ends the session, and with it the call.
+    if cancel.is_cancelled() {
+        return Err(refused("operation_failed", "The handoff was cancelled."));
     }
     let mut command = json!({
         "type": "thread.metadata.update",

@@ -15,6 +15,7 @@ use talia_kernel::WorktreeHandoff;
 use talia_model::{ProjectId, ThreadId};
 use talia_prims::UuidSource;
 use talia_vcs::{HandoffHost, HandoffProject, HandoffThread, Setup, handoff};
+use tokio_util::sync::CancellationToken;
 
 #[derive(Debug, Default)]
 struct Counter(AtomicU64);
@@ -35,6 +36,8 @@ struct Stubs {
     case: Value,
     reads: AtomicUsize,
     command: Mutex<Value>,
+    /// Cancelled at the look before the binding when the case says so.
+    cancel: CancellationToken,
 }
 
 impl Stubs {
@@ -49,6 +52,9 @@ impl HandoffHost for Stubs {
         let mut change = self.case["thread"].clone();
         if self.reads.fetch_add(1, Ordering::Relaxed) > 0 && !self.case["meanwhile"].is_null() {
             change = self.case["meanwhile"].clone();
+        }
+        if self.case["cancelledAtTheEnd"] == true && self.reads.load(Ordering::Relaxed) > 1 {
+            self.cancel.cancel();
         }
         Ok(Some(HandoffThread {
             project_id: talia_kernel::testing::id("project:handoff"),
@@ -164,6 +170,7 @@ async fn run(all: &Value, case: &Value) -> Result<(Value, String)> {
         case: case.clone(),
         reads: AtomicUsize::new(0),
         command: Mutex::new(Value::Null),
+        cancel: CancellationToken::new(),
     };
     let input = &case["input"];
     let text = |key: &str| input[key].as_str().map(str::to_owned);
@@ -181,7 +188,15 @@ async fn run(all: &Value, case: &Value) -> Result<(Value, String)> {
         continuation_prompt: text("continuationPrompt"),
         resume_run_id: case["run"].as_str().map(talia_kernel::testing::id),
     };
-    let answer = match handoff(&host, &git, &request).await {
+    if case["cancelledInASubmodule"] == true {
+        // The setup's hook says on a pipe that the submodule is checked out.
+        let (pipe, cancel) = (root.join("at"), host.cancel.clone());
+        std::thread::spawn(move || {
+            let _ = std::fs::read(pipe);
+            cancel.cancel();
+        });
+    }
+    let answer = match handoff(&host, &git, &request, &host.cancel).await {
         Ok(value) => json!({ "ok": value }),
         Err(error) => json!({ "error": { "code": error.code, "message": error.message } }),
     };
@@ -215,5 +230,43 @@ async fn a_handoff_answers_and_leaves_what_upstream_does() -> Result<()> {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// A worktree that is there is not git's to take back any more: the handoff
+/// removes it, whether the cancel comes in its submodules or just before the
+/// thread would be moved.
+#[tokio::test]
+async fn a_cancelled_handoff_takes_back_the_worktree_it_made() -> Result<()> {
+    let prelude = json!([
+        "git init -q -b main",
+        "printf 'one\\n' > a.txt",
+        "git add a.txt",
+        "git commit -qm one"
+    ]);
+    let snapshot = json!([
+        "git for-each-ref refs/heads --format='%(refname:short)'",
+        "git worktree list --porcelain | grep -c '^worktree '"
+    ]);
+    let all = json!({ "prelude": prelude, "snapshot": snapshot });
+    let submodule = json!([
+        "git config --global protocol.file.allow always",
+        "git init -q -b main ../lib && git -C ../lib commit -q --allow-empty -m lib",
+        "git submodule --quiet add \"$(cd ../lib && pwd)\" sub && git commit -qm sub",
+        "mkdir ../hooks && mkfifo ../at",
+        "printf '#!/bin/sh\\ncase \"$PWD\" in */worktrees/*/sub) echo > %s; exec sleep 5;; esac\\n' \"$(cd .. && pwd)/at\" > ../hooks/post-checkout",
+        "chmod +x ../hooks/post-checkout",
+        "git config --global core.hooksPath \"$(cd .. && pwd)/hooks\""
+    ]);
+    for (when, setup) in [
+        ("cancelledInASubmodule", submodule),
+        ("cancelledAtTheEnd", json!([])),
+    ] {
+        let case = json!({ when: true, "input": { "branch": "wanted" }, "setup": setup });
+        let (found, _) = run(&all, &case).await?;
+        assert!(found["answer"]["error"].is_object(), "{when}: {found}");
+        assert!(found["command"].is_null(), "{when}: {found}");
+        assert_eq!(found["after"], "main\n1\n", "{when}: {found}");
+    }
     Ok(())
 }

@@ -3429,8 +3429,9 @@ pub trait PullRequestCheckout: Send + Sync {
 /// `talia-vcs`; the tools are `talia-mcp`'s.
 #[async_trait]
 pub trait ThreadWorktrees: Send + Sync {
-    /// Moves a thread into a new worktree. It goes on to its end when the call
-    /// is dropped.
+    /// Moves a thread into a new worktree. A dropped call cancels the move as
+    /// long as the thread was not moved, and what it made is taken back; from
+    /// the move on it goes on to its end.
     async fn handoff(
         &self,
         handoff: WorktreeHandoff,

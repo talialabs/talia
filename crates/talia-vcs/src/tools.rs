@@ -14,6 +14,7 @@ use talia_kernel::{
     DispatchError, DispatchOptions, Dispatcher, ThreadWorktrees, WorktreeHandoff, WorktreeToolError,
 };
 use talia_model::{ClientCommand, Command, EventBody, ProjectId, ThreadId};
+use tokio_util::sync::CancellationToken;
 
 use crate::feature::Shared;
 use crate::handoff::{
@@ -202,12 +203,19 @@ impl ThreadWorktrees for Worktrees {
         }
         let place = Running(Arc::clone(&self.running), thread_id);
         let host = self.clone();
-        // Moving the thread ends the agent's session, and with it the call.
+        // A dropped call (the person pressed Stop) cancels the move. The work
+        // itself is not dropped: it takes back what it made, and moving the
+        // thread ends the agent's session, and with it the call.
+        let cancel = CancellationToken::new();
+        let dropped = cancel.clone().drop_guard();
         let work = tokio::spawn(async move {
             let _place = place;
-            handoff_in(&host, Some(host.shared.get()), host.git(), &request).await
+            let folders = Some(host.shared.get());
+            handoff_in(&host, folders, host.git(), &request, &cancel).await
         });
-        work.await.unwrap_or_else(|_| {
+        let done = work.await;
+        dropped.disarm();
+        done.unwrap_or_else(|_| {
             Err(WorktreeToolError {
                 code: "operation_failed",
                 message: UNAVAILABLE.to_owned(),
