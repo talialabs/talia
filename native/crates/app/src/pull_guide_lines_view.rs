@@ -185,7 +185,7 @@ fn diffs(
     .key(key.clone())
     .whole(true)
     .text_highlights(move |app: &App, file, at| {
-        broadcast_view::line(app, state(app, &hidden).line_text(file, at))
+        broadcast_view::line(app, state(app, pane, &hidden).line_text(file, at))
     })
     .comment_filter(move |_, _| free)
     .on_comment(move |app: &mut App, lines, tx: &mut Tx| begin(app, &plus, lines, tx))
