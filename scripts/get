@@ -129,7 +129,8 @@ get_talia() {
       -A talia -H "Accept: $3" -o "$2" -w '%{http_code}' "$1") || got=$?
     case $got in
       0) ;;
-      18) fail "the download broke off; run this again" ;;
+      # A cut https connection is 18, 56 (newer OpenSSL) or 92 (HTTP/2).
+      18 | 56 | 92) fail "the download broke off; run this again" ;;
       23) fail "the download could not be written: is the disk full?" ;;
       63) fail "the download is larger than it can be" ;;
       *) fail "the download failed (curl ended with $got); run this again" ;;
