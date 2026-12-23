@@ -1,0 +1,341 @@
+{
+ "links": [
+  {
+   "plain": "see the manual now",
+   "html": "see <a href=\"https://example.com/manual\">the manual</a> now",
+   "text": "see [the manual](https://example.com/manual) now"
+  },
+  {
+   "plain": "see the manual now",
+   "html": "<meta charset='utf-8'><html><body><!--StartFragment--><p>see <a href=\"https://example.com/manual\">the manual</a> now</p><!--EndFragment--></body></html>",
+   "text": "see [the manual](https://example.com/manual) now"
+  },
+  {
+   "plain": "see the manual now",
+   "html": "<p>see <A HREF='HTTPS://Example.COM/manual'>the manual</A> now</p>",
+   "text": "see [the manual](https://example.com/manual) now"
+  },
+  {
+   "plain": "Guide: Guide, Guide.",
+   "html": "<p>Guide: <a href=\"https://example.com/start\">Guide</a>, <a href=\"https://example.com/end\">Guide</a>.</p>",
+   "text": "Guide: [Guide](https://example.com/start), [Guide](https://example.com/end)."
+  },
+  {
+   "plain": "First line\n\nRead [the guide] & notes",
+   "html": "<p>First line</p><p>Read <a href=\"https://example.com/guide(part)?a=1&amp;b=2\">[the guide]</a> &amp; notes</p>",
+   "text": "First line\n\nRead [\\[the guide\\]](https://example.com/guide\\(part\\)?a=1&amp;b=2) & notes"
+  },
+  {
+   "plain": "const value = Foo.bar;",
+   "html": "<pre><code>const value = <a href=\"https://example.com/Foo\">Foo</a>.bar;</code></pre>",
+   "text": "const value = Foo.bar;"
+  },
+  {
+   "plain": "call Foo now",
+   "html": "<p>call <code><a href=\"https://example.com/Foo\">Foo</a></code> now</p>",
+   "text": "call Foo now"
+  },
+  {
+   "plain": "Email Jane today",
+   "html": "<p><a href=\"mailto:Jane Doe <jane@example.com>\">Email Jane</a> today</p>",
+   "text": "[Email Jane](mailto:Jane%20Doe%20<jane@example.com>) today"
+  },
+  {
+   "plain": "See https://example.com/api/?view=full",
+   "html": "<p>See <a href=\"https://example.com/api/\">https://example.com/api/</a>?view=full</p>",
+   "text": "See [https://example.com/api/](https://example.com/api/)?view=full"
+  },
+  {
+   "plain": "See https://example.com/api.",
+   "html": "<p>See <a href=\"https://example.com/api\">https://example.com/api</a>.</p>",
+   "text": "See https://example.com/api."
+  },
+  {
+   "plain": "(https://example.com/api)",
+   "html": "<p>(<a href=\"https://example.com/api\">https://example.com/api</a>)</p>",
+   "text": "(https://example.com/api)"
+  },
+  {
+   "plain": "https://example.com/api/x",
+   "html": "<p><a href=\"https://example.com/api\">https://example.com/api</a>/x</p>",
+   "text": "[https://example.com/api](https://example.com/api)/x"
+  },
+  {
+   "plain": "https://example.com/a&amp; b",
+   "html": "<p><a href=\"https://example.com/a\">https://example.com/a</a>&amp;amp; b</p>",
+   "text": "https://example.com/a&amp; b"
+  },
+  {
+   "plain": "https://example.com/ and https://example.com",
+   "html": "<p><a href=\"https://example.com\">https://example.com/</a> and <a href=\"https://example.com/\">https://example.com</a></p>",
+   "text": "https://example.com/ and https://example.com"
+  },
+  {
+   "plain": "1. Docs\n2. Site",
+   "html": "<ol><li><a href=\"https://example.com/docs\">Docs</a></li><li><a href=\"https://example.com/site\">Site</a></li></ol>",
+   "text": "1. [Docs](https://example.com/docs)\n2. [Site](https://example.com/site)"
+  },
+  {
+   "plain": "• Docs\n• Site",
+   "html": "<ul><li><a href=\"https://example.com/docs\">Docs</a></li><li><a href=\"https://example.com/site\">Site</a></li></ul>",
+   "text": "• [Docs](https://example.com/docs)\n• [Site](https://example.com/site)"
+  },
+  {
+   "plain": "10) Docs\n- and Site",
+   "html": "<ol><li><a href=\"https://example.com/docs\">Docs</a><li>and <a href=\"https://example.com/site\">Site</a></ol>",
+   "text": "10) [Docs](https://example.com/docs)\n- and [Site](https://example.com/site)"
+  },
+  {
+   "plain": "- Docs - Site",
+   "html": "<ul><li><a href=\"https://example.com/docs\">Docs</a> - <a href=\"https://example.com/site\">Site</a></li></ul>",
+   "text": "- [Docs](https://example.com/docs) - [Site](https://example.com/site)"
+  },
+  {
+   "plain": "run this now",
+   "html": "<p><a href=\"javascript:alert(1)\">run this</a> now</p>",
+   "text": "run this now"
+  },
+  {
+   "plain": "run this now",
+   "html": "<p><a href=\" JavaScript:alert(1)\">run this</a> now</p>",
+   "text": "run this now"
+  },
+  {
+   "plain": "run this now",
+   "html": "<p><a href=\"java&#x09;script:alert(1)\">run this</a> now</p>",
+   "text": "run this now"
+  },
+  {
+   "plain": "run this now",
+   "html": "<p><a href=\"data:text/html,hi\">run this</a> now</p>",
+   "text": "run this now"
+  },
+  {
+   "plain": "open the file",
+   "html": "<p>open <a href=\"file:///etc/hosts\">the file</a></p>",
+   "text": "open the file"
+  },
+  {
+   "plain": "open the page",
+   "html": "<p>open <a href=\"/docs/page\">the page</a></p>",
+   "text": "open the page"
+  },
+  {
+   "plain": "open the part",
+   "html": "<p>open <a href=\"#part\">the part</a></p>",
+   "text": "open the part"
+  },
+  {
+   "plain": "open the page",
+   "html": "<p>open <a href=\"http://\">the page</a></p>",
+   "text": "open the page"
+  },
+  {
+   "plain": "open the page",
+   "html": "<p>open <a href=\"  http://example.com/x y  \">the page</a></p>",
+   "text": "open [the page](http://example.com/x%20y)"
+  },
+  {
+   "plain": "fn main() {}",
+   "html": "<div style=\"font-family: monospace\"><div><span style=\"color:#569cd6\">fn</span> main() {}</div></div>",
+   "text": "fn main() {}"
+  },
+  {
+   "plain": "$ cargo build\n   Compiling",
+   "html": "<pre>$ cargo build\n   Compiling</pre>",
+   "text": "$ cargo build\n   Compiling"
+  },
+  {
+   "plain": "see [the manual](https://example.com/manual) now",
+   "html": "<p>see <a href=\"https://example.com/manual\">the manual</a> now</p>",
+   "text": "see [the manual](https://example.com/manual) now"
+  },
+  {
+   "plain": "**bold** words",
+   "html": "<p><b>bold</b> words</p>",
+   "text": "**bold** words"
+  },
+  {
+   "plain": "see the manual now",
+   "html": "<p>see <span hidden>not</span><span style=\"display: none !important\">this</span> <a href=\"https://example.com/manual\">the manual</a><style>p { color: red }</style><script>hidden()</script> now</p>",
+   "text": "see [the manual](https://example.com/manual) now"
+  },
+  {
+   "plain": "see the manual now",
+   "html": "<p style=\"visibility:hidden\">gone <span style=\"visibility: visible\">see <a href=\"https://example.com/manual\">the manual</a></span></p><p>now</p>",
+   "text": "see [the manual](https://example.com/manual) now"
+  },
+  {
+   "plain": "see the manual now",
+   "html": "<p>see <span style=\"visibility:collapse\">x</span><a href=\"https://example.com/manual\">the manual</a> now</p>",
+   "text": "see [the manual](https://example.com/manual) now"
+  },
+  {
+   "plain": "see the manual now",
+   "html": "<p>see <b style=\"display:none\">x</b><i style=\"color: red; display: block\"><a href=\"https://example.com/manual\">the manual</a></i> now</p>",
+   "text": "see [the manual](https://example.com/manual) now"
+  },
+  {
+   "plain": "see the manual now",
+   "html": "<p>see <template><a href=\"https://example.com/manual\">the manual</a></template><a href=\"https://example.com/manual\">the manual</a> now</p>",
+   "text": "see [the manual](https://example.com/manual) now"
+  },
+  {
+   "plain": "see the manual",
+   "html": "<p>see <a href=\"https://example.com/manual\">the manual</a> now</p>",
+   "text": "see the manual"
+  },
+  {
+   "plain": "see the manual now and more",
+   "html": "<p>see <a href=\"https://example.com/manual\">the manual</a> now</p>",
+   "text": "see the manual now and more"
+  },
+  {
+   "plain": "see the handbook now",
+   "html": "<p>see <a href=\"https://example.com/manual\">the manual</a> now</p>",
+   "text": "see the handbook now"
+  },
+  {
+   "plain": "wow!the manual",
+   "html": "<p>wow!<a href=\"https://example.com/manual\">the manual</a></p>",
+   "text": "wow\\![the manual](https://example.com/manual)"
+  },
+  {
+   "plain": "a\\the manual",
+   "html": "<p>a\\<a href=\"https://example.com/manual\">the manual</a></p>",
+   "text": "a\\\\[the manual](https://example.com/manual)"
+  },
+  {
+   "plain": "a\\\\!the manual",
+   "html": "<p>a\\\\!<a href=\"https://example.com/manual\">the manual</a></p>",
+   "text": "a\\\\\\![the manual](https://example.com/manual)"
+  },
+  {
+   "plain": "a\\\\the manual",
+   "html": "<p>a\\\\<a href=\"https://example.com/manual\">the manual</a></p>",
+   "text": "a\\\\[the manual](https://example.com/manual)"
+  },
+  {
+   "plain": "**bold** _it_ a_b `x` <tag> &amp; $5 end]",
+   "html": "<a href=\"https://example.com/m\">**bold** _it_ a_b `x` &lt;tag> &amp;amp; $5 end]</a>",
+   "text": "[\\*\\*bold\\*\\* \\_it\\_ a_b \\`x\\` \\<tag> \\&amp; $5 end\\]](https://example.com/m)"
+  },
+  {
+   "plain": "the $x$ formula",
+   "html": "<a href=\"https://example.com/m\">the $x$ formula</a>",
+   "text": "[the \\$x\\$ formula](https://example.com/m)"
+  },
+  {
+   "plain": "C:\\Users\\me\\[a]",
+   "html": "<a href=\"https://example.com/c\">C:\\Users\\me\\[a]</a>",
+   "text": "[C:\\Users\\me\\[a&#93;](https://example.com/c)"
+  },
+  {
+   "plain": "two\nlines of a link",
+   "html": "<p><a href=\"https://example.com/two\">two<br>lines of a link</a></p>",
+   "text": "[two](https://example.com/two)\n[lines of a link](https://example.com/two)"
+  },
+  {
+   "plain": "  padded  \n\n  words  ",
+   "html": "<a href=\"https://example.com/pad\">  padded<br><br>words  </a>",
+   "text": "  [padded](https://example.com/pad)  \n\n  [words](https://example.com/pad)  "
+  },
+  {
+   "plain": "café — the manual 😀",
+   "html": "<p>caf&eacute; &mdash; <a href=\"https://example.com/m\">the&nbsp;manual</a> &#x1F600;</p>",
+   "text": "café — [the manual](https://example.com/m) 😀"
+  },
+  {
+   "plain": "it’s “here”…",
+   "html": "<p>it&rsquo;s <a href=\"https://example.com/h\">&#8220;here&#148;</a>&hellip;</p>",
+   "text": "it’s [“here”](https://example.com/h)…"
+  },
+  {
+   "plain": "a & b < c the manual",
+   "html": "<p>a &amp b &lt c <a href=\"https://example.com/manual\">the manual</a></p>",
+   "text": "a & b < c [the manual](https://example.com/manual)"
+  },
+  {
+   "plain": "see 例え now",
+   "html": "<p>see <a href=\"https://例え.example/路\">例え</a> now</p>",
+   "text": "see [例え](https://xn--r8jz45g.example/%E8%B7%AF) now"
+  },
+  {
+   "plain": "see now",
+   "html": "<p>see <a href=\"https://example.com/x\"><img src=\"https://example.com/p.png\"></a>now</p>",
+   "text": "see now"
+  },
+  {
+   "plain": "see the manual now",
+   "html": "<div><p>see <a href=\"https://example.com/manual\">the manual</a><p>now",
+   "text": "see [the manual](https://example.com/manual) now"
+  },
+  {
+   "plain": "see the manual now",
+   "html": "<p>see <a href=https://example.com/manual>the <a href=\"https://example.com/b\">manual</a> now</p>",
+   "text": "see [the](https://example.com/manual) [manual](https://example.com/b) now"
+  },
+  {
+   "plain": "see the manual now",
+   "html": "<table><tr><td>see <a href=\"https://example.com/manual\">the manual<td>now</td></tr></table>",
+   "text": "see [the manual](https://example.com/manual) now"
+  },
+  {
+   "plain": "see the manual now",
+   "html": "<p>see <a title=\"a > b\" href=\"https://example.com/manual\" href=\"https://example.com/no\">the manual</a><!-- <a href=\"https://example.com/manual\">the manual</a> --> now</p>",
+   "text": "see [the manual](https://example.com/manual) now"
+  }
+ ],
+ "pictures": [
+  {
+   "plain": "",
+   "html": "",
+   "role": "instead"
+  },
+  {
+   "plain": "",
+   "html": "<p><img src=\"https://example.com/p.png\"></p>",
+   "role": "instead"
+  },
+  {
+   "plain": "\n\n",
+   "html": "",
+   "role": "instead"
+  },
+  {
+   "plain": "https://example.com/p.png",
+   "html": "<img src=\"https://example.com/p.png\">",
+   "role": "instead"
+  },
+  {
+   "plain": "https://example.com/p.png",
+   "html": "<meta charset=\"utf-8\"><html><body><!--StartFragment--><img src=\"https://example.com/p.png\"><!--EndFragment--></body></html>",
+   "role": "instead"
+  },
+  {
+   "plain": "look at this",
+   "html": "<p>look at this <img src=\"https://example.com/p.png\"></p>",
+   "role": "beside"
+  },
+  {
+   "plain": "look at this",
+   "html": "<p>look at this</p>",
+   "role": "left"
+  },
+  {
+   "plain": "look at this",
+   "html": "",
+   "role": "left"
+  },
+  {
+   "plain": "look at this",
+   "html": "<div><title>x</title><style>a{}</style><img src=\"https://example.com/p.png\"></div>",
+   "role": "beside"
+  },
+  {
+   "plain": "x",
+   "html": "<html><head><title>x</title></head><body><img src=\"https://example.com/p.png\"></body></html>",
+   "role": "instead"
+  }
+ ]
+}

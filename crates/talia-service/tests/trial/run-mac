@@ -67,7 +67,7 @@ hand = None
 
 
 def talia(*words):
-    return run([app, *words], env={"HOME": home, "PATH": os.environ["PATH"]}, cwd=top)
+    return run([app, *words], env={"HOME": home, "PATH": os.environ["PATH"], "TALIA_AGENT_SCOPES": ""}, cwd=top)
 
 
 def make(commit, program=None):
@@ -146,7 +146,7 @@ try:
     for profile in [".zprofile", ".bash_profile"]:
         with open(f"{home}/{profile}", "w") as file:
             file.write(f'export PATH="{top}/tools:$PATH"\n')
-    environment = f"HOME={home}\nTALIA_TEST_SESSION='{SECRET}'\nTALIA_MODEL_MANIFEST_URL=\n"
+    environment = f"HOME={home}\nTALIA_TEST_SESSION='{SECRET}'\nTALIA_MODEL_MANIFEST_URL=\nTALIA_AGENT_SCOPES=\n"
     with open(f"{data}/service.env", "w") as file:
         file.write(environment)
     with open(f"{data}/userdata/settings.json", "w") as file:
@@ -154,7 +154,7 @@ try:
     package("1111111")
     install = ["service", "install", "--base-dir", data, "--port", str(PORT)]
 
-    hand = subprocess.Popen([app, "serve", "--base-dir", data, "--port", str(PORT)], env={"HOME": home, "PATH": os.environ["PATH"]},
+    hand = subprocess.Popen([app, "serve", "--base-dir", data, "--port", str(PORT)], env={"HOME": home, "PATH": os.environ["PATH"], "TALIA_AGENT_SCOPES": ""},
                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     until("a talia by hand", answers)
     said = talia(*install)
@@ -267,7 +267,7 @@ try:
     said = talia("service", "restart")
     check("a job that somebody disabled is restarted", said.returncode == 0 and pid() not in (0, before), said)
     for seconds in (0.05, 0.2, 0.6):
-        asker = subprocess.Popen([app, "service", "restart"], env={"HOME": home, "PATH": os.environ["PATH"]}, cwd=top,
+        asker = subprocess.Popen([app, "service", "restart"], env={"HOME": home, "PATH": os.environ["PATH"], "TALIA_AGENT_SCOPES": ""}, cwd=top,
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         time.sleep(seconds)
         asker.send_signal(signal.SIGINT)
