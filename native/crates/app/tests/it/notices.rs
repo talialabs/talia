@@ -90,7 +90,7 @@ fn an_error_while_settings_is_open_is_seen_and_copied() {
     );
     let card = keyed(&runtime, "notice-1").expect("the message");
     assert_eq!(card.role, "alert");
-    runtime.click("notice-1/copy");
+    runtime.click("notice-1/content/copy");
     pass(&mut runtime, 0);
     assert_eq!(&*board.text().expect("copied"), "The project has threads.");
     let copy = keyed(&runtime, "notice-1/content/copy").expect("the button");
@@ -155,7 +155,7 @@ fn a_button_does_its_work_once_and_a_message_is_replaced_in_place() {
         &mut runtime,
         Notice::success("Thread archived").action("Undo", move |_| count.set(count.get() + 1)),
     );
-    runtime.click("notice-1/action");
+    runtime.click("notice-1/content/words/actions/action");
     pass(&mut runtime, 0);
     assert_eq!(pressed.get(), 1);
     assert!(keyed(&runtime, "notice-1").is_none());
