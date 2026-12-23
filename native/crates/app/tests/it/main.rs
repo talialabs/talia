@@ -170,6 +170,7 @@ mod tidy;
 mod tool_calls;
 mod tools;
 mod trackers;
+mod turn_fold;
 mod turns;
 mod two_servers;
 mod updater;

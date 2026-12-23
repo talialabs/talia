@@ -2,6 +2,7 @@
 //! `MessagesTimeline.logic.ts`.
 
 mod times;
+pub mod turn_fold;
 
 pub use times::{Stamp, Stamps};
 
@@ -57,6 +58,8 @@ pub enum Row {
         open: bool,
         /// The lines the turn added and removed.
         diff: Option<(u64, u64)>,
+        /// How it ended, where each turn's work is folded as one ([`turn_fold`]).
+        turn: Option<Box<turn_fold::TurnEnd>>,
     },
     /// The subagents of a turn beyond the first few: how many, and whether they are all shown.
     More {
@@ -74,6 +77,8 @@ pub enum Row {
         compacting: bool,
         /// What the turn warns of; they stand on this line while it runs.
         warnings: Vec<Warning>,
+        /// Its work stands under this line ([`turn_fold`]).
+        history: Option<turn_fold::History>,
     },
 }
 
@@ -380,6 +385,20 @@ pub fn rows_shown(
     asking: &HashSet<String>,
     calls: Calls,
 ) -> Vec<Row> {
+    rows_folded(thread, open, asks, asking, calls, false)
+}
+
+/// [`rows_shown`], and with `by_turn` one fold for each turn's work (`turnWorkFoldEnabled`).
+#[must_use]
+#[expect(clippy::implicit_hasher, reason = "the app has one set")]
+pub fn rows_folded(
+    thread: &ThreadView,
+    open: &HashSet<String>,
+    asks: bool,
+    asking: &HashSet<String>,
+    calls: Calls,
+    by_turn: bool,
+) -> Vec<Row> {
     let shown = without_delegation_rows(shown_items(thread, calls, asking));
     let mut rows = Vec::with_capacity(shown.len() + 2);
     if thread.older != Older::None {
@@ -399,6 +418,10 @@ pub fn rows_shown(
     });
     // A segment is what follows one message of the user within one turn.
     let mut items = &shown[..];
+    if by_turn {
+        turn_fold::rows(&mut rows, thread, &shown, open, asking, calls);
+        items = &[];
+    }
     while let Some(first) = items.first() {
         if let Kind::User { retried, .. } = &first.kind {
             // What a retry sends again is above already, under the failed run.
@@ -459,6 +482,8 @@ pub fn rows_shown(
         })
     };
     let worked = latest.filter(|run| run.status == RunStatus::Running && !ahead(&run.id));
+    // Work of the running turn that stands under its line, apart from the rows until the end.
+    let mut under = Vec::new();
     if let Some(run) = worked {
         let warnings = take_warnings(&mut rows, &run.id);
         // It heads the turn: under the message that began it, above the work, as in the web app.
@@ -471,9 +496,17 @@ pub fn rows_shown(
                 matches!(&rows[first], Row::Item(item) if matches!(item.kind, Kind::User { .. }));
             first + usize::from(began)
         });
+        let window = (by_turn && calls != Calls::Zen)
+            .then(|| turn_fold::window(&mut rows, thread, &run.id, open, asking));
+        let at = window.as_ref().map(|window| window.at).or(at);
+        let history = window.map(|window| {
+            under = window.rows;
+            window.history
+        });
         rows.insert(
             at.unwrap_or(rows.len()),
             Row::Working {
+                history,
                 preview: (calls == Calls::Zen)
                     .then(|| preview_line(thread, &run.id))
                     .flatten(),
@@ -499,8 +532,16 @@ pub fn rows_shown(
         !matches!(row, Row::Item(item) if running(item))
     });
     mark_answers(&mut rows, thread);
-    limit_agents(&mut rows, open, asking);
+    if !by_turn {
+        limit_agents(&mut rows, open, asking);
+    }
     let mut rows = gather(rows, thread, open);
+    if let Some(at) = rows
+        .iter()
+        .position(|row| matches!(row, Row::Working { .. }))
+    {
+        rows.splice(at + 1..at + 1, under);
+    }
     rows.extend(unread.into_iter().map(Row::Item));
     rows
 }
@@ -846,6 +887,7 @@ fn segment_rows(
         label,
         open: is_open,
         diff,
+        turn: None,
     });
     for (index, item) in segment.iter().enumerate().skip(woke) {
         if !after(index) && (is_open || !hides(index)) {
@@ -959,6 +1001,7 @@ mod tests {
                     started: Some(0),
                     completed: (*status != RunStatus::Running).then_some(1_600),
                     stop_asked: false,
+                    limited: false,
                     retry_preparation: false,
                 })
                 .collect(),
@@ -1197,6 +1240,7 @@ mod tests {
     fn asked_to_stop(run: RunTimes) -> RunTimes {
         RunTimes {
             stop_asked: true,
+            limited: false,
             ..run
         }
     }
@@ -1230,6 +1274,7 @@ mod tests {
         stopped.runs = runs
             .map(|run| RunTimes {
                 stop_asked: run.id == "a",
+                limited: false,
                 ..run
             })
             .collect();
@@ -1317,7 +1362,8 @@ mod tests {
                 since: Some(0),
                 paused: Some(300),
                 compacting: false,
-                warnings: Vec::new()
+                warnings: Vec::new(),
+                history: None
             })
         );
         // Even in a turn that is over, what still waits is not folded away.
