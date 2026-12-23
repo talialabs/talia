@@ -4,7 +4,7 @@ use rune::{Key, KeyEvent, Tx};
 use talia_native_client::keyboard::{Context, Pressed, command, rules};
 
 use crate::app::{App, Main};
-use crate::{composer, field, find_view, keys, terminal_view};
+use crate::{composer, field, find_view, keys, quotes_view, terminal_view};
 
 /// The key of the sidebar's search field.
 const SEARCH: &str = "search";
@@ -42,6 +42,8 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
                 keys::new_thread(app, tx);
             }
         }
+        // Bound while a part of an answer is selected.
+        "chat.citeSelection" => quotes_view::cite(main, tx),
         // There is no command palette here; its key goes to what searches threads.
         "commandPalette.toggle" => {
             main.sidebar_hidden = false;
@@ -101,6 +103,7 @@ fn context(main: &Main, tx: &Tx, mac: bool) -> Context {
         editable_focus: tx.text_focused(),
         composer_focus: focused == Some("message"),
         model_picker_open: main.menu() == Some(field::Menu::Model),
+        assistant_selection: main.citable().is_some(),
     }
 }
 

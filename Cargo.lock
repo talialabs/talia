@@ -2538,6 +2538,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "talia-acp",
+ "talia-agent-scope",
  "talia-app",
  "talia-claude",
  "talia-claude-cli",
@@ -2558,6 +2559,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-agent-scope"
+version = "0.1.0"
+dependencies = [
+ "indexmap",
+ "serde",
+ "serde_json",
+ "sha2",
+ "talia-app",
+ "talia-json",
+ "talia-kernel",
+ "talia-prims",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "talia-antigravity"
 version = "0.1.0"
 dependencies = [
@@ -2570,6 +2589,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "talia-acp",
+ "talia-agent-scope",
  "talia-app",
  "talia-claude",
  "talia-claude-cli",
@@ -2671,6 +2691,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "talia-agent-scope",
  "talia-app",
  "talia-claude-cli",
  "talia-claude-events",
@@ -2782,6 +2803,7 @@ dependencies = [
  "async-trait",
  "serde",
  "serde_json",
+ "talia-agent-scope",
  "talia-app",
  "talia-cmd-message",
  "talia-contracts",
@@ -2933,6 +2955,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "talia-agent-scope",
  "talia-app",
  "talia-claude",
  "talia-claude-cli",
@@ -4158,6 +4181,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "talia-agent-scope",
  "talia-app",
  "talia-contracts",
  "talia-kernel",
@@ -4276,6 +4300,7 @@ dependencies = [
  "sysinfo",
  "talia-acp-bridge",
  "talia-acp-registry",
+ "talia-agent-scope",
  "talia-antigravity",
  "talia-app",
  "talia-auth",
@@ -4408,6 +4433,7 @@ dependencies = [
  "indexmap",
  "serde",
  "serde_json",
+ "talia-agent-scope",
  "talia-app",
  "talia-cmd-control",
  "talia-cmd-message",
@@ -4688,6 +4714,7 @@ dependencies = [
  "talia-contracts-rpc",
  "talia-json",
  "talia-kernel",
+ "talia-model",
  "talia-prims",
  "talia-settings",
  "tempfile",
@@ -4712,6 +4739,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "talia-acp-registry",
+ "talia-agent-scope",
  "talia-app",
  "talia-contracts",
  "talia-contracts-rpc",

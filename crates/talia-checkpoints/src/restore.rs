@@ -80,12 +80,18 @@ impl Checkpoints {
     }
 
     /// Makes [`Self::restore`] put the files back again for the same request, for
-    /// a folder that was made anew.
-    pub async fn forget_restore(&self, request: &str, scope: &CheckpointScope) {
+    /// a folder that is made anew: the mark outlives it. That folder can be gone, so
+    /// git looks in `repository`, of which it is a worktree.
+    pub async fn forget_restore(
+        &self,
+        request: &str,
+        scope: &CheckpointScope,
+        repository: &Path,
+    ) -> Result<(), talia_git::Error> {
         let done = rewound_ref(&self.ref_of(scope, 0), request);
         let _writer = self.writer(scope).await;
         let git = self.git();
-        let _ = git.delete_checkpoint_refs(folder(scope), &[done]).await;
+        git.delete_checkpoint_refs(repository, &[done]).await
     }
 
     /// Whether the rewind `request` has put the files back, and the refs of how

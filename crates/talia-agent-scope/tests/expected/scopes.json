@@ -1,0 +1,2291 @@
+{
+ "one agent, its end and what it left": [
+  {
+   "start": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "app-talia-agents-<owned>.slice",
+     "--property=ActiveState,ControlGroup"
+    ],
+    [
+     "systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--collect",
+     "--slice=app-talia-agents.slice",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "true"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia-agents.slice",
+     "MemoryHigh=10737418240",
+     "MemoryMax=12884901888"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia.slice",
+     "CPUWeight=10",
+     "IOWeight=10",
+     "TasksMax=25%"
+    ]
+   ]
+  },
+  {
+   "wrap": {
+    "command": "/bin/sh",
+    "args": [
+     "-c",
+     "{ echo 300 >/proc/self/oom_score_adj; } 2>/dev/null\n: \"${XDG_RUNTIME_DIR:=$1}\"\nexport XDG_RUNTIME_DIR\nshift\nexec \"$@\"",
+     "talia-agent",
+     "/run/user/1",
+     "<bin>/systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--no-ask-password",
+     "--slice=app-talia-agents-<owned>.slice",
+     "--unit=talia-claude-<1>.scope",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "<bin>/agent",
+     "--print",
+     "a b",
+     ""
+    ],
+    "unit": "talia-claude-<1>.scope"
+   },
+   "calls": []
+  },
+  {
+   "stop": null,
+   "calls": []
+  },
+  {
+   "stop": null,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ]
+   ]
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "stop": null,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ]
+   ]
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "stop": null,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ]
+   ]
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "stop": null,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ]
+   ]
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "stop": null,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ]
+   ]
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "stop": null,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "stop",
+     "--no-block",
+     "talia-claude-<1>.scope"
+    ]
+   ]
+  },
+  {
+   "oomKilled": false,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ]
+   ]
+  },
+  {
+   "fail": null,
+   "calls": []
+  },
+  {
+   "stop": null,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "stop",
+     "--no-block",
+     "talia-claude-<1>.scope"
+    ]
+   ]
+  }
+ ],
+ "a relative path keeps its dots": [
+  {
+   "start": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "app-talia-agents-<owned>.slice",
+     "--property=ActiveState,ControlGroup"
+    ],
+    [
+     "systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--collect",
+     "--slice=app-talia-agents.slice",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "true"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia-agents.slice",
+     "MemoryHigh=10737418240",
+     "MemoryMax=12884901888"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia.slice",
+     "CPUWeight=10",
+     "IOWeight=10",
+     "TasksMax=25%"
+    ]
+   ]
+  },
+  {
+   "wrap": {
+    "command": "/bin/sh",
+    "args": [
+     "-c",
+     "{ echo 300 >/proc/self/oom_score_adj; } 2>/dev/null\n: \"${XDG_RUNTIME_DIR:=$1}\"\nexport XDG_RUNTIME_DIR\nshift\nexec \"$@\"",
+     "talia-agent",
+     "/run/user/1",
+     "<bin>/systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--no-ask-password",
+     "--slice=app-talia-agents-<owned>.slice",
+     "--unit=talia-claude-<1>.scope",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--collect",
+     "--",
+     "<cwd>/<relative>/agent"
+    ],
+    "unit": "talia-claude-<1>.scope"
+   },
+   "calls": []
+  },
+  {
+   "wrap": {
+    "command": "missing",
+    "args": [
+     "x"
+    ]
+   },
+   "calls": []
+  },
+  {
+   "wrap": {
+    "command": "/nowhere/agent",
+    "args": []
+   },
+   "calls": []
+  }
+ ],
+ "killed for its memory": [
+  {
+   "start": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "app-talia-agents-<owned>.slice",
+     "--property=ActiveState,ControlGroup"
+    ],
+    [
+     "systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--collect",
+     "--slice=app-talia-agents.slice",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "true"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia-agents.slice",
+     "MemoryHigh=10737418240",
+     "MemoryMax=12884901888"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia.slice",
+     "CPUWeight=10",
+     "IOWeight=10",
+     "TasksMax=25%"
+    ]
+   ]
+  },
+  {
+   "oomKilled": false,
+   "calls": []
+  },
+  {
+   "wrap": {
+    "command": "/bin/sh",
+    "args": [
+     "-c",
+     "{ echo 300 >/proc/self/oom_score_adj; } 2>/dev/null\n: \"${XDG_RUNTIME_DIR:=$1}\"\nexport XDG_RUNTIME_DIR\nshift\nexec \"$@\"",
+     "talia-agent",
+     "/run/user/1",
+     "<bin>/systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--no-ask-password",
+     "--slice=app-talia-agents-<owned>.slice",
+     "--unit=talia-claude-<1>.scope",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "<bin>/agent"
+    ],
+    "unit": "talia-claude-<1>.scope"
+   },
+   "calls": []
+  },
+  {
+   "oomKilled": false,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ]
+   ]
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "oomKilled": false,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ]
+   ]
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "oomKilled": true,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "reset-failed",
+     "talia-claude-<1>.scope"
+    ]
+   ]
+  },
+  {
+   "oomKilled": true,
+   "calls": []
+  },
+  {
+   "stop": null,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ]
+   ]
+  },
+  {
+   "wrap": {
+    "command": "/bin/sh",
+    "args": [
+     "-c",
+     "{ echo 300 >/proc/self/oom_score_adj; } 2>/dev/null\n: \"${XDG_RUNTIME_DIR:=$1}\"\nexport XDG_RUNTIME_DIR\nshift\nexec \"$@\"",
+     "talia-agent",
+     "/run/user/1",
+     "<bin>/systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--no-ask-password",
+     "--slice=app-talia-agents-<owned>.slice",
+     "--unit=talia-claude-<2>.scope",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "<bin>/agent"
+    ],
+    "unit": "talia-claude-<2>.scope"
+   },
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ]
+   ]
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "oomKilled": false,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<2>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ]
+   ]
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "oomKilled": true,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<2>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<2>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "reset-failed",
+     "talia-claude-<2>.scope"
+    ]
+   ]
+  },
+  {
+   "clear": null,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<2>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ]
+   ]
+  },
+  {
+   "oomKilled": false,
+   "calls": []
+  },
+  {
+   "clear": null,
+   "calls": []
+  }
+ ],
+ "systemd is slow to say why": [
+  {
+   "start": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "app-talia-agents-<owned>.slice",
+     "--property=ActiveState,ControlGroup"
+    ],
+    [
+     "systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--collect",
+     "--slice=app-talia-agents.slice",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "true"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia-agents.slice",
+     "MemoryHigh=10737418240",
+     "MemoryMax=12884901888"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia.slice",
+     "CPUWeight=10",
+     "IOWeight=10",
+     "TasksMax=25%"
+    ]
+   ]
+  },
+  {
+   "wrap": {
+    "command": "/bin/sh",
+    "args": [
+     "-c",
+     "{ echo 300 >/proc/self/oom_score_adj; } 2>/dev/null\n: \"${XDG_RUNTIME_DIR:=$1}\"\nexport XDG_RUNTIME_DIR\nshift\nexec \"$@\"",
+     "talia-agent",
+     "/run/user/1",
+     "<bin>/systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--no-ask-password",
+     "--slice=app-talia-agents-<owned>.slice",
+     "--unit=talia-claude-<1>.scope",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "<bin>/agent"
+    ],
+    "unit": "talia-claude-<1>.scope"
+   },
+   "calls": []
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "oomKilled": false,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ]
+   ]
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "oomKilled": false,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ]
+   ]
+  },
+  {
+   "fail": null,
+   "calls": []
+  },
+  {
+   "oomKilled": false,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ]
+   ]
+  }
+ ],
+ "a scope that is still stopping when it is forgotten": [
+  {
+   "start": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "app-talia-agents-<owned>.slice",
+     "--property=ActiveState,ControlGroup"
+    ],
+    [
+     "systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--collect",
+     "--slice=app-talia-agents.slice",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "true"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia-agents.slice",
+     "MemoryHigh=10737418240",
+     "MemoryMax=12884901888"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia.slice",
+     "CPUWeight=10",
+     "IOWeight=10",
+     "TasksMax=25%"
+    ]
+   ]
+  },
+  {
+   "wrap": {
+    "command": "/bin/sh",
+    "args": [
+     "-c",
+     "{ echo 300 >/proc/self/oom_score_adj; } 2>/dev/null\n: \"${XDG_RUNTIME_DIR:=$1}\"\nexport XDG_RUNTIME_DIR\nshift\nexec \"$@\"",
+     "talia-agent",
+     "/run/user/1",
+     "<bin>/systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--no-ask-password",
+     "--slice=app-talia-agents-<owned>.slice",
+     "--unit=talia-claude-<1>.scope",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "<bin>/agent"
+    ],
+    "unit": "talia-claude-<1>.scope"
+   },
+   "calls": []
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "clear": null,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ]
+   ]
+  },
+  {
+   "settle": null,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ]
+   ]
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "settle": null,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "reset-failed",
+     "talia-claude-<1>.scope"
+    ]
+   ]
+  }
+ ],
+ "a shared app-server": [
+  {
+   "start": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "app-talia-agents-<owned>.slice",
+     "--property=ActiveState,ControlGroup"
+    ],
+    [
+     "systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--collect",
+     "--slice=app-talia-agents.slice",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "true"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia-agents.slice",
+     "MemoryHigh=10737418240",
+     "MemoryMax=12884901888"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia.slice",
+     "CPUWeight=10",
+     "IOWeight=10",
+     "TasksMax=25%"
+    ]
+   ]
+  },
+  {
+   "wrap": {
+    "command": "/bin/sh",
+    "args": [
+     "-c",
+     "{ echo 300 >/proc/self/oom_score_adj; } 2>/dev/null\n: \"${XDG_RUNTIME_DIR:=$1}\"\nexport XDG_RUNTIME_DIR\nshift\nexec \"$@\"",
+     "talia-agent",
+     "/run/user/1",
+     "<bin>/systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--no-ask-password",
+     "--slice=app-talia-agents-<owned>.slice",
+     "--unit=talia-claude-<1>.scope",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "<bin>/agent"
+    ],
+    "unit": "talia-claude-<1>.scope"
+   },
+   "calls": []
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "wrap": {
+    "command": "/bin/sh",
+    "args": [
+     "-c",
+     "{ echo 300 >/proc/self/oom_score_adj; } 2>/dev/null\n: \"${XDG_RUNTIME_DIR:=$1}\"\nexport XDG_RUNTIME_DIR\nshift\nexec \"$@\"",
+     "talia-agent",
+     "/run/user/1",
+     "<bin>/systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--no-ask-password",
+     "--slice=app-talia-agents-<owned>.slice",
+     "--unit=talia-codex-<2>.scope",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=continue",
+     "--collect",
+     "--",
+     "<bin>/agent",
+     "app-server"
+    ],
+    "unit": "talia-codex-<2>.scope"
+   },
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "reset-failed",
+     "talia-claude-<1>.scope"
+    ]
+   ]
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "oomKilled": false,
+   "calls": []
+  },
+  {
+   "kill": {
+    "killed": false,
+    "written": [
+     "",
+     ""
+    ]
+   },
+   "calls": []
+  },
+  {
+   "stop": null,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-codex-<2>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "stop",
+     "--no-block",
+     "talia-codex-<2>.scope"
+    ]
+   ]
+  }
+ ],
+ "a shared app-server before systemd 253": [
+  {
+   "start": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "app-talia-agents-<owned>.slice",
+     "--property=ActiveState,ControlGroup"
+    ],
+    [
+     "systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--collect",
+     "--slice=app-talia-agents.slice",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "true"
+    ],
+    [
+     "systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--collect",
+     "--slice=app-talia-agents.slice",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--",
+     "true"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia-agents.slice",
+     "MemoryHigh=10737418240",
+     "MemoryMax=12884901888"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia.slice",
+     "CPUWeight=10",
+     "IOWeight=10",
+     "TasksMax=25%"
+    ]
+   ]
+  },
+  {
+   "wrap": {
+    "command": "/bin/sh",
+    "args": [
+     "-c",
+     "{ echo 300 >/proc/self/oom_score_adj; } 2>/dev/null\n: \"${XDG_RUNTIME_DIR:=$1}\"\nexport XDG_RUNTIME_DIR\nshift\nexec \"$@\"",
+     "talia-agent",
+     "/run/user/1",
+     "<bin>/systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--no-ask-password",
+     "--slice=app-talia-agents-<owned>.slice",
+     "--unit=talia-codex-<1>.scope",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--",
+     "<bin>/agent",
+     "app-server"
+    ],
+    "unit": "talia-codex-<1>.scope"
+   },
+   "calls": []
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "oomKilled": false,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-codex-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ]
+   ]
+  },
+  {
+   "kill": {
+    "killed": false,
+    "written": [
+     ""
+    ]
+   },
+   "calls": []
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "stop": null,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-codex-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "stop",
+     "--no-block",
+     "talia-codex-<1>.scope"
+    ]
+   ]
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "oomKilled": true,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-codex-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-codex-<1>.scope",
+     "--property=LoadState,ActiveState,Result,OOMPolicy,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "reset-failed",
+     "talia-codex-<1>.scope"
+    ]
+   ]
+  },
+  {
+   "wrap": {
+    "command": "/bin/sh",
+    "args": [
+     "-c",
+     "{ echo 300 >/proc/self/oom_score_adj; } 2>/dev/null\n: \"${XDG_RUNTIME_DIR:=$1}\"\nexport XDG_RUNTIME_DIR\nshift\nexec \"$@\"",
+     "talia-agent",
+     "/run/user/1",
+     "<bin>/systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--no-ask-password",
+     "--slice=app-talia-agents-<owned>.slice",
+     "--unit=talia-claude-<2>.scope",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--",
+     "<bin>/agent"
+    ],
+    "unit": "talia-claude-<2>.scope"
+   },
+   "calls": []
+  }
+ ],
+ "a force stop": [
+  {
+   "start": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "app-talia-agents-<owned>.slice",
+     "--property=ActiveState,ControlGroup"
+    ],
+    [
+     "systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--collect",
+     "--slice=app-talia-agents.slice",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "true"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia-agents.slice",
+     "MemoryHigh=10737418240",
+     "MemoryMax=12884901888"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia.slice",
+     "CPUWeight=10",
+     "IOWeight=10",
+     "TasksMax=25%"
+    ]
+   ]
+  },
+  {
+   "kill": {
+    "killed": false,
+    "written": []
+   },
+   "calls": []
+  },
+  {
+   "wrap": {
+    "command": "/bin/sh",
+    "args": [
+     "-c",
+     "{ echo 300 >/proc/self/oom_score_adj; } 2>/dev/null\n: \"${XDG_RUNTIME_DIR:=$1}\"\nexport XDG_RUNTIME_DIR\nshift\nexec \"$@\"",
+     "talia-agent",
+     "/run/user/1",
+     "<bin>/systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--no-ask-password",
+     "--slice=app-talia-agents-<owned>.slice",
+     "--unit=talia-claude-<1>.scope",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "<bin>/agent"
+    ],
+    "unit": "talia-claude-<1>.scope"
+   },
+   "calls": []
+  },
+  {
+   "kill": {
+    "killed": false,
+    "written": []
+   },
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=ActiveState,ControlGroup"
+    ]
+   ]
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "kill": {
+    "killed": true,
+    "written": [
+     "1"
+    ]
+   },
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=ActiveState,ControlGroup"
+    ]
+   ]
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "kill": {
+    "killed": true,
+    "written": [
+     null
+    ]
+   },
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=ActiveState,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "kill",
+     "--signal=SIGKILL",
+     "talia-claude-<1>.scope"
+    ]
+   ]
+  },
+  {
+   "fail": null,
+   "calls": []
+  },
+  {
+   "kill": {
+    "killed": false,
+    "written": [
+     null
+    ]
+   },
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=ActiveState,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "kill",
+     "--signal=SIGKILL",
+     "talia-claude-<1>.scope"
+    ]
+   ]
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "kill": {
+    "killed": false,
+    "written": [
+     ""
+    ]
+   },
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "talia-claude-<1>.scope",
+     "--property=ActiveState,ControlGroup"
+    ]
+   ]
+  }
+ ],
+ "the memory of the machine changes": [
+  {
+   "start": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "app-talia-agents-<owned>.slice",
+     "--property=ActiveState,ControlGroup"
+    ],
+    [
+     "systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--collect",
+     "--slice=app-talia-agents.slice",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "true"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia-agents.slice",
+     "MemoryHigh=10737418240",
+     "MemoryMax=12884901888"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia.slice",
+     "CPUWeight=10",
+     "IOWeight=10",
+     "TasksMax=25%"
+    ]
+   ]
+  },
+  {
+   "wrap": {
+    "command": "/bin/sh",
+    "args": [
+     "-c",
+     "{ echo 300 >/proc/self/oom_score_adj; } 2>/dev/null\n: \"${XDG_RUNTIME_DIR:=$1}\"\nexport XDG_RUNTIME_DIR\nshift\nexec \"$@\"",
+     "talia-agent",
+     "/run/user/1",
+     "<bin>/systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--no-ask-password",
+     "--slice=app-talia-agents-<owned>.slice",
+     "--unit=talia-claude-<1>.scope",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "<bin>/agent"
+    ],
+    "unit": "talia-claude-<1>.scope"
+   },
+   "calls": []
+  },
+  {
+   "wrap": {
+    "command": "/bin/sh",
+    "args": [
+     "-c",
+     "{ echo 300 >/proc/self/oom_score_adj; } 2>/dev/null\n: \"${XDG_RUNTIME_DIR:=$1}\"\nexport XDG_RUNTIME_DIR\nshift\nexec \"$@\"",
+     "talia-agent",
+     "/run/user/1",
+     "<bin>/systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--no-ask-password",
+     "--slice=app-talia-agents-<owned>.slice",
+     "--unit=talia-claude-<2>.scope",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "<bin>/agent"
+    ],
+    "unit": "talia-claude-<2>.scope"
+   },
+   "calls": []
+  },
+  {
+   "memory": null,
+   "calls": []
+  },
+  {
+   "fail": null,
+   "calls": []
+  },
+  {
+   "wrap": {
+    "command": "/bin/sh",
+    "args": [
+     "-c",
+     "{ echo 300 >/proc/self/oom_score_adj; } 2>/dev/null\n: \"${XDG_RUNTIME_DIR:=$1}\"\nexport XDG_RUNTIME_DIR\nshift\nexec \"$@\"",
+     "talia-agent",
+     "/run/user/1",
+     "<bin>/systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--no-ask-password",
+     "--slice=app-talia-agents-<owned>.slice",
+     "--unit=talia-claude-<3>.scope",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "<bin>/agent"
+    ],
+    "unit": "talia-claude-<3>.scope"
+   },
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia-agents.slice",
+     "MemoryHigh=17179869184",
+     "MemoryMax=19327352832"
+    ]
+   ]
+  },
+  {
+   "works": null,
+   "calls": []
+  },
+  {
+   "wrap": {
+    "command": "/bin/sh",
+    "args": [
+     "-c",
+     "{ echo 300 >/proc/self/oom_score_adj; } 2>/dev/null\n: \"${XDG_RUNTIME_DIR:=$1}\"\nexport XDG_RUNTIME_DIR\nshift\nexec \"$@\"",
+     "talia-agent",
+     "/run/user/1",
+     "<bin>/systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--no-ask-password",
+     "--slice=app-talia-agents-<owned>.slice",
+     "--unit=talia-claude-<4>.scope",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "<bin>/agent"
+    ],
+    "unit": "talia-claude-<4>.scope"
+   },
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia-agents.slice",
+     "MemoryHigh=17179869184",
+     "MemoryMax=19327352832"
+    ]
+   ]
+  },
+  {
+   "memory": null,
+   "calls": []
+  },
+  {
+   "wrap": {
+    "command": "/bin/sh",
+    "args": [
+     "-c",
+     "{ echo 300 >/proc/self/oom_score_adj; } 2>/dev/null\n: \"${XDG_RUNTIME_DIR:=$1}\"\nexport XDG_RUNTIME_DIR\nshift\nexec \"$@\"",
+     "talia-agent",
+     "/run/user/1",
+     "<bin>/systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--no-ask-password",
+     "--slice=app-talia-agents-<owned>.slice",
+     "--unit=talia-claude-<5>.scope",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "<bin>/agent"
+    ],
+    "unit": "talia-claude-<5>.scope"
+   },
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia-agents.slice",
+     "MemoryHigh=infinity",
+     "MemoryMax=19327352832"
+    ]
+   ]
+  },
+  {
+   "memory": null,
+   "calls": []
+  },
+  {
+   "wrap": {
+    "command": "/bin/sh",
+    "args": [
+     "-c",
+     "{ echo 300 >/proc/self/oom_score_adj; } 2>/dev/null\n: \"${XDG_RUNTIME_DIR:=$1}\"\nexport XDG_RUNTIME_DIR\nshift\nexec \"$@\"",
+     "talia-agent",
+     "/run/user/1",
+     "<bin>/systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--no-ask-password",
+     "--slice=app-talia-agents-<owned>.slice",
+     "--unit=talia-claude-<6>.scope",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "<bin>/agent"
+    ],
+    "unit": "talia-claude-<6>.scope"
+   },
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia-agents.slice",
+     "MemoryHigh=1073743872",
+     "MemoryMax=1610615808"
+    ]
+   ]
+  }
+ ],
+ "where the memory is read": [
+  {
+   "start": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "app-talia-agents-<owned>.slice",
+     "--property=ActiveState,ControlGroup"
+    ],
+    [
+     "systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--collect",
+     "--slice=app-talia-agents.slice",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "true"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia-agents.slice",
+     "MemoryHigh=10737418240",
+     "MemoryMax=12884901888"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia.slice",
+     "CPUWeight=10",
+     "IOWeight=10",
+     "TasksMax=25%"
+    ]
+   ]
+  },
+  {
+   "groups": null,
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "app-talia-agents.slice",
+     "--property=ControlGroup"
+    ]
+   ]
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "groups": {
+    "slice": "/app-talia-agents.slice",
+    "scopes": []
+   },
+   "calls": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "app-talia-agents.slice",
+     "--property=ControlGroup"
+    ]
+   ]
+  },
+  {
+   "wrap": {
+    "command": "/bin/sh",
+    "args": [
+     "-c",
+     "{ echo 300 >/proc/self/oom_score_adj; } 2>/dev/null\n: \"${XDG_RUNTIME_DIR:=$1}\"\nexport XDG_RUNTIME_DIR\nshift\nexec \"$@\"",
+     "talia-agent",
+     "/run/user/1",
+     "<bin>/systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--no-ask-password",
+     "--slice=app-talia-agents-<owned>.slice",
+     "--unit=talia-claude-<1>.scope",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "<bin>/agent"
+    ],
+    "unit": "talia-claude-<1>.scope"
+   },
+   "calls": []
+  },
+  {
+   "wrap": {
+    "command": "/bin/sh",
+    "args": [
+     "-c",
+     "{ echo 300 >/proc/self/oom_score_adj; } 2>/dev/null\n: \"${XDG_RUNTIME_DIR:=$1}\"\nexport XDG_RUNTIME_DIR\nshift\nexec \"$@\"",
+     "talia-agent",
+     "/run/user/1",
+     "<bin>/systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--no-ask-password",
+     "--slice=app-talia-agents-<owned>.slice",
+     "--unit=talia-codex-<2>.scope",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=continue",
+     "--collect",
+     "--",
+     "<bin>/agent"
+    ],
+    "unit": "talia-codex-<2>.scope"
+   },
+   "calls": []
+  },
+  {
+   "wrap": {
+    "command": "/bin/sh",
+    "args": [
+     "-c",
+     "{ echo 300 >/proc/self/oom_score_adj; } 2>/dev/null\n: \"${XDG_RUNTIME_DIR:=$1}\"\nexport XDG_RUNTIME_DIR\nshift\nexec \"$@\"",
+     "talia-agent",
+     "/run/user/1",
+     "<bin>/systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--no-ask-password",
+     "--slice=app-talia-agents-<owned>.slice",
+     "--unit=talia-preview-browser-<3>.scope",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--collect",
+     "--",
+     "<bin>/agent"
+    ],
+    "unit": "talia-preview-browser-<3>.scope"
+   },
+   "calls": []
+  },
+  {
+   "wrap": {
+    "command": "/bin/sh",
+    "args": [
+     "-c",
+     "{ echo 300 >/proc/self/oom_score_adj; } 2>/dev/null\n: \"${XDG_RUNTIME_DIR:=$1}\"\nexport XDG_RUNTIME_DIR\nshift\nexec \"$@\"",
+     "talia-agent",
+     "/run/user/1",
+     "<bin>/systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--no-ask-password",
+     "--slice=app-talia-agents.slice",
+     "--unit=talia-terminal-<4>.scope",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--collect",
+     "--",
+     "<bin>/agent"
+    ],
+    "unit": "talia-terminal-<4>.scope"
+   },
+   "calls": []
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "unit": null,
+   "calls": []
+  },
+  {
+   "groups": {
+    "slice": "/app-talia-agents.slice",
+    "scopes": [
+     {
+      "path": "/app-talia-agents.slice/app-talia-agents-<owned>.slice/talia-claude-<1>.scope",
+      "threadId": "a",
+      "agent": "claude"
+     },
+     {
+      "path": "/app-talia-agents.slice/app-talia-agents-<owned>.slice/talia-codex-<2>.scope",
+      "agent": "codex"
+     },
+     {
+      "path": "/app-talia-agents.slice/app-talia-agents-<owned>.slice/talia-preview-browser-<3>.scope",
+      "agent": "preview-browser"
+     }
+    ]
+   },
+   "calls": []
+  }
+ ],
+ "agents that a killed server left": [
+  {
+   "start": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "app-talia-agents-<owned>.slice",
+     "--property=ActiveState,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "stop",
+     "app-talia-agents-<owned>.slice"
+    ],
+    [
+     "systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--collect",
+     "--slice=app-talia-agents.slice",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "true"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia-agents.slice",
+     "MemoryHigh=10737418240",
+     "MemoryMax=12884901888"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia.slice",
+     "CPUWeight=10",
+     "IOWeight=10",
+     "TasksMax=25%"
+    ]
+   ]
+  }
+ ],
+ "a slice in which nothing is left": [
+  {
+   "start": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "app-talia-agents-<owned>.slice",
+     "--property=ActiveState,ControlGroup"
+    ],
+    [
+     "systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--collect",
+     "--slice=app-talia-agents.slice",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "true"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia-agents.slice",
+     "MemoryHigh=10737418240",
+     "MemoryMax=12884901888"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia.slice",
+     "CPUWeight=10",
+     "IOWeight=10",
+     "TasksMax=25%"
+    ]
+   ]
+  }
+ ],
+ "a slice with somebody in it": [
+  {
+   "start": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "app-talia-agents-<owned>.slice",
+     "--property=ActiveState,ControlGroup"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "stop",
+     "app-talia-agents-<owned>.slice"
+    ],
+    [
+     "systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--collect",
+     "--slice=app-talia-agents.slice",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "true"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia-agents.slice",
+     "MemoryHigh=10737418240",
+     "MemoryMax=12884901888"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia.slice",
+     "CPUWeight=10",
+     "IOWeight=10",
+     "TasksMax=25%"
+    ]
+   ]
+  }
+ ],
+ "the slice of another live server": [
+  {
+   "start": [
+    [
+     "systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--collect",
+     "--slice=app-talia-agents.slice",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "true"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia-agents.slice",
+     "MemoryHigh=10737418240",
+     "MemoryMax=12884901888"
+    ],
+    [
+     "systemctl",
+     "--user",
+     "set-property",
+     "--runtime",
+     "app-talia.slice",
+     "CPUWeight=10",
+     "IOWeight=10",
+     "TasksMax=25%"
+    ]
+   ]
+  }
+ ],
+ "no manager of the user": [
+  {
+   "start": [
+    [
+     "systemctl",
+     "--user",
+     "show",
+     "app-talia-agents-<owned>.slice",
+     "--property=ActiveState,ControlGroup"
+    ],
+    [
+     "systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--collect",
+     "--slice=app-talia-agents.slice",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--property=OOMPolicy=stop",
+     "--",
+     "true"
+    ],
+    [
+     "systemd-run",
+     "--user",
+     "--scope",
+     "--quiet",
+     "--collect",
+     "--slice=app-talia-agents.slice",
+     "--property=TimeoutStopSec=10s",
+     "--property=Delegate=yes",
+     "--",
+     "true"
+    ]
+   ]
+  },
+  {
+   "oomKilled": false,
+   "calls": []
+  },
+  {
+   "kill": {
+    "killed": false,
+    "written": []
+   },
+   "calls": []
+  },
+  {
+   "groups": null,
+   "calls": []
+  }
+ ],
+ "owned slices": {
+  "": "app-talia-agents-e3b0c44298fc.slice",
+  "/home/someone/.talia/userdata": "app-talia-agents-159cf10b346f.slice",
+  "/tmp/ünï": "app-talia-agents-b6834d5bd3eb.slice"
+ }
+}

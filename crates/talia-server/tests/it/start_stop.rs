@@ -129,6 +129,8 @@ async fn the_folder_belongs_to_one_server_and_survives_it() {
         json!(!runtime.exists()),
         recorded["stop"]["runtimeStateRemoved"]
     );
+    // talia's own, for `talia service update`: that one was ready.
+    assert!(state.join("last-ready").is_file());
 
     let mut again = Server::start(&home).await;
     again.signal(Signal::INT);

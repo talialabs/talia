@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use talia_agent_scope::AgentScopes;
 use talia_app::{Feature, HookError, Phase, Registry};
 use talia_kernel::{
     AgentServers, AttachmentTexts, BrokenRuntimes, CommandOutput, Dispatcher, Env, EventSink,
@@ -33,6 +34,7 @@ impl Feature for SessionsFeature {
             sign_ins: app.wants::<dyn SignInGate>(),
             broken: app.wants::<dyn BrokenRuntimes>(),
             attachment_texts: app.wants::<dyn AttachmentTexts>(),
+            scopes: app.wants::<AgentScopes>(),
             agent_servers: app.wants::<dyn AgentServers>(),
             viewers: app.wants::<dyn ThreadViewers>(),
         });

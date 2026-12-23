@@ -966,6 +966,7 @@ impl World {
             sign_ins: Want::ready(Arc::clone(&sign_ins) as _),
             broken: Want::absent(),
             attachment_texts: Want::absent(),
+            scopes: Want::absent(),
             mcp: Want::ready(Arc::clone(&credentials) as _),
             agent_servers: Want::ready(Arc::new(Servers(Arc::clone(&adapter.behaviour))) as _),
             viewers: Want::ready(Arc::new(Viewed(Arc::clone(&adapter.behaviour))) as _),

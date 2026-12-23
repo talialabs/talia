@@ -542,6 +542,69 @@ async fn every_entry_says_whether_its_agent_looks_into_the_checkout() {
     }
 }
 
+/// A script links a skill into a folder: the answer is held until the folder is
+/// read again, and then the instance says so (`rescanWorkspace`).
+#[tokio::test]
+async fn a_folder_something_wrote_into_is_read_again() {
+    let machine = Machine::new();
+    machine.configure(|instances| instances.retain(|_, entry| entry["driver"] != "claudeAgent"));
+    let clock = Arc::new(ManualClock::at(NOW));
+    let providers = machine.providers(&clock, Timeouts::default());
+    providers.refresh(None).await;
+    let [tree, other] = ["tree", "other"].map(|name| machine.root.join(name));
+    let link = |folder: &Path, name: &str| {
+        let skill = folder.join(".claude/skills").join(name);
+        std::fs::create_dir_all(&skill).unwrap();
+        let text = format!("---\ndescription: {name}\n---\n");
+        std::fs::write(skill.join("SKILL.md"), text).unwrap();
+    };
+    let rescan = async |folder: &Path| {
+        providers.rescan_workspace(&folder.to_string_lossy()).await;
+    };
+    let ask = async || {
+        let payload = json!({"instanceId": "claudeAgent", "cwd": tree});
+        refresh(&providers, payload).await.unwrap()
+    };
+    let skills = |list: &[Value]| {
+        let skills = claude(list)["workspaceSnapshots"][0]["skills"].clone();
+        let mut names: Vec<String> = skills
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|skill| skill["name"].as_str().unwrap().to_owned())
+            .collect();
+        names.sort();
+        names
+    };
+
+    link(&tree, "own");
+    assert_eq!(skills(&ask().await), ["own"]);
+    link(&tree, "linked");
+    assert_eq!(skills(&ask().await), ["own"]);
+    rescan(&tree).await;
+    let list = ask().await;
+    assert_eq!(skills(&list), ["linked", "own"]);
+    let rescanned = claude(&list)["workspaceRescannedAt"].clone();
+    assert!(rescanned.is_string(), "{rescanned}");
+    // It stays through a check of the machine.
+    providers.refresh(None).await;
+    assert_eq!(
+        claude(&providers.current())["workspaceRescannedAt"],
+        rescanned
+    );
+
+    // Nothing is read where nobody has read, and nothing said where nothing
+    // changed.
+    clock.advance(FIVE_MINUTES).await;
+    link(&other, "unseen");
+    rescan(&other).await;
+    rescan(&tree).await;
+    let list = providers.current();
+    let folders = claude(&list)["workspaceSnapshots"].as_array().unwrap();
+    assert_eq!(folders.len(), 1);
+    assert_eq!(claude(&list)["workspaceRescannedAt"], rescanned);
+}
+
 /// A driver that learns its models in a session of its own.
 #[derive(Default)]
 struct Learner {

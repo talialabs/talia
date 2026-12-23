@@ -9,6 +9,6 @@ here=crates/talia-claude/tests/oracle
 # A private HOME, so that nothing upstream's code does can touch the real one.
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-for script in apps catalog capabilities elicitation instructions launch manifest ratings routes selections skills tail turns; do
+for script in apps catalog capabilities compaction elicitation instructions launch manifest ratings routes selections skills tail turns; do
   env -i PATH="$PATH" HOME="$tmp" TALIA_UPSTREAM="$TALIA_UPSTREAM" node "$here/$script.mjs"
 done
