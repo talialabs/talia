@@ -458,12 +458,12 @@ fn empty(look: &Look, noticed: bool) -> El {
 pub fn body(look: &Look, main: &Main, wide: bool) -> Vec<El> {
     let now = main.usage.limits_now();
     let hidden: Vec<&str> = main.usage.hidden().iter().map(|one| one.driver()).collect();
-    let view = pools::read(
-        main.server_config().value(),
-        &main.environment,
-        &hidden,
-        now,
-    );
+    let place = pools::Place {
+        id: &main.quotes.environment,
+        label: &main.environment,
+        config: main.server_config().value(),
+    };
+    let view = pools::read(&[place], &hidden, now);
     let noticed = notices(look, &view.notices);
     if !view.has_limits() {
         let none = view.notices.is_empty();

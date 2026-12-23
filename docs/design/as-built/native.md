@@ -796,6 +796,10 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   seen in the sessions are not offered in the fields, as the web's lists do.
 - Period, metric and left-out providers are kept in this device's preferences
   (`client/src/usage/kept.rs`).
+- Under way (row 35, `feat/native2-usage-last`): `usage::merge` and `pools::read` take several
+  machines, recorded from the web's code; not yet compiled, and the page still shows one. Next: the
+  header's choice of machines (`app/src/app/usage_many.rs`), name suggestions in the price dialog,
+  one price for several machines, the reset credit.
 - Not built yet (web files under `apps/web/src/components/usage/` unless said):
   - Model names offered in the price fields: the `datalist`s of
     `UsagePriceOverrides.tsx`.

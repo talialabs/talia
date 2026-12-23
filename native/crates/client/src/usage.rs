@@ -359,8 +359,20 @@ pub struct Usage {
     pub speed_premium: f64,
     /// Lines to be read above the figures.
     pub messages: Vec<String>,
-    /// The server writes another version of these sums, so they are not shown.
+    /// No server that answered writes these sums as they are read here, so none are shown.
     pub mismatch: Option<&'static str>,
+    /// The servers whose sums are left out for that, by their place in what was merged.
+    pub mismatches: Vec<(usize, &'static str)>,
+    /// Directories that two servers read, counted once: "server: directory".
+    pub duplicates: Vec<String>,
+}
+
+/// What one server answered: its environment, what it is called, and its summary.
+#[derive(Clone, Copy, Debug)]
+pub struct Answer<'a> {
+    pub id: &'a str,
+    pub label: &'a str,
+    pub summary: &'a Value,
 }
 
 impl Usage {
@@ -449,11 +461,29 @@ fn list(value: &Value) -> &[Value] {
     value.as_array().map_or(&[], Vec::as_slice)
 }
 
-/// The sources that count: each directory of transcripts once (`claimSources`), by index.
-fn owners(sources: &[&Value]) -> HashSet<usize> {
-    fn find(parent: &HashMap<String, String>, key: &str) -> String {
+/// A provider and a directory, a bucket's columns: what tells records apart.
+type Cell<'a> = (&'a str, &'a str, &'a str, &'a str);
+
+fn cell(bucket: &Value) -> Cell<'_> {
+    let of = |key: &'static str| text(&bucket[key]);
+    (of("day"), of("hourStart"), of("provider"), of("model"))
+}
+
+/// Which directory of transcripts a source is (`sourceIdentity`): two are one when their path on
+/// their machine or their physical id matches.
+struct Identity(HashMap<String, String>);
+
+impl Identity {
+    fn legacy(source: &Value) -> String {
+        let print = &source["fingerprint"];
+        ["hostId", "provider", "resolvedHomePath", "volumeId"]
+            .map(|key| text(&print[key]))
+            .join(" ")
+    }
+
+    fn find(&self, key: &str) -> String {
         let mut at = key;
-        while let Some(next) = parent.get(at) {
+        while let Some(next) = self.0.get(at) {
             if next == at {
                 break;
             }
@@ -461,35 +491,146 @@ fn owners(sources: &[&Value]) -> HashSet<usize> {
         }
         at.to_owned()
     }
-    let legacy = |source: &Value| {
-        let print = &source["fingerprint"];
-        ["hostId", "provider", "resolvedHomePath", "volumeId"]
-            .map(|key| text(&print[key]))
-            .join(" ")
-    };
-    let mut parent = HashMap::new();
-    for source in sources {
-        let print = &source["fingerprint"];
-        let Some(physical) = print["physicalSourceId"].as_str() else {
-            continue;
-        };
-        let one = find(&parent, &legacy(source));
-        let provider = text(&print["provider"]);
-        let other = find(&parent, &format!("\0{provider}\0{physical}"));
-        if one != other {
-            parent.insert(one, other);
+
+    fn new<'a>(sources: impl Iterator<Item = &'a Value>) -> Self {
+        let mut all = Self(HashMap::new());
+        for source in sources {
+            let print = &source["fingerprint"];
+            let Some(physical) = print["physicalSourceId"].as_str() else {
+                continue;
+            };
+            let one = all.find(&Self::legacy(source));
+            let provider = text(&print["provider"]);
+            let other = all.find(&format!("\0{provider}\0{physical}"));
+            if one != other {
+                all.0.insert(one, other);
+            }
         }
+        all
     }
-    let mut taken = HashSet::new();
-    let mut owners = HashSet::new();
+
+    fn of(&self, source: &Value) -> String {
+        self.find(&Self::legacy(source))
+    }
+}
+
+/// One server's answer, without the hidden providers.
+struct Read<'a> {
+    answer: Answer<'a>,
+    at: Millis,
+    sources: Vec<&'a Value>,
+    buckets: Vec<&'a Value>,
+}
+
+impl<'a> Read<'a> {
+    /// The buckets of one source (`bucketsForSource`).
+    fn of_source(&self, source: &'a Value) -> impl Iterator<Item = (usize, &'a Value)> {
+        let provider = &source["fingerprint"]["provider"];
+        let path = &source["fingerprint"]["resolvedHomePath"];
+        let only = { self.sources.iter() }
+            .filter(|one| &one["fingerprint"]["provider"] == provider)
+            .count()
+            == 1;
+        self.buckets
+            .iter()
+            .copied()
+            .enumerate()
+            .filter(move |(_, bucket)| {
+                &bucket["provider"] == provider
+                    && match bucket.get("sourcePath") {
+                        Some(of) => of == path,
+                        None => only,
+                    }
+            })
+    }
+}
+
+/// Who counts what (`claimSources`): each directory of transcripts once over all servers.
+struct Claims {
+    /// The directory's key, and the server and source that count it.
+    owners: HashMap<String, (usize, usize)>,
+    sessions: HashMap<String, f64>,
+    /// The buckets that only a later, partial reading of a directory has: server and bucket.
+    more: HashSet<(usize, usize)>,
+    duplicates: Vec<String>,
+}
+
+fn claim(all: &[Read<'_>], identity: &Identity) -> Claims {
+    let mut claims = Claims {
+        owners: HashMap::new(),
+        sessions: HashMap::new(),
+        more: HashSet::new(),
+        duplicates: Vec::new(),
+    };
+    let mut ordered: Vec<usize> = (0..all.len()).collect();
+    ordered.sort_by(|&a, &b| {
+        { all[b].at.cmp(&all[a].at) }.then_with(|| all[a].answer.id.cmp(all[b].answer.id))
+    });
     for status in ["ok", "partial", "failed"] {
-        for (index, source) in sources.iter().enumerate() {
-            if source["status"] == status && taken.insert(find(&parent, &legacy(source))) {
-                owners.insert(index);
+        for &of in &ordered {
+            for (number, source) in all[of].sources.iter().enumerate() {
+                if source["status"] != status {
+                    continue;
+                }
+                let key = identity.of(source);
+                if claims.owners.contains_key(&key) {
+                    claims.duplicates.push(format!(
+                        "{}: {}",
+                        all[of].answer.label,
+                        text(&source["fingerprint"]["resolvedHomePath"])
+                    ));
+                    continue;
+                }
+                claims.owners.insert(key.clone(), (of, number));
+                claims
+                    .sessions
+                    .insert(key, self::number(&source["distinctSessions"]));
             }
         }
     }
-    owners
+    // What only a newer partial reading has is kept; sums cannot be taken apart further.
+    let mut seen: HashMap<String, HashSet<Cell<'_>>> = HashMap::new();
+    for &of in &ordered {
+        let one = &all[of];
+        for source in &one.sources {
+            if source["status"] != "partial" {
+                continue;
+            }
+            let key = identity.of(source);
+            let Some(&(owner, number)) = claims.owners.get(&key) else {
+                continue;
+            };
+            let owner = &all[owner];
+            let Some(counted) = owner.sources.get(number).copied() else {
+                continue;
+            };
+            // A reading under another model filter counts other records.
+            if counted["status"] != "ok"
+                || one.at <= owner.at
+                || one.answer.summary.get("modelFilter") != owner.answer.summary.get("modelFilter")
+            {
+                continue;
+            }
+            let seen = seen.entry(key.clone()).or_insert_with(|| {
+                owner
+                    .of_source(counted)
+                    .map(|(_, bucket)| cell(bucket))
+                    .collect()
+            });
+            let mut added = false;
+            for (at, bucket) in one.of_source(source) {
+                if seen.insert(cell(bucket)) {
+                    claims.more.insert((of, at));
+                    added = true;
+                }
+            }
+            if added {
+                let most = claims.sessions.entry(key).or_default();
+                *most = most.max(self::number(&source["distinctSessions"]));
+            }
+        }
+    }
+    claims
 }
 
 #[derive(Default)]
@@ -542,143 +683,194 @@ impl Saved {
 /// Sums what one server answered, without the hidden providers.
 #[must_use]
 pub fn read(summary: &Value, hidden: &[Provider]) -> Usage {
-    sums(summary, hidden, None)
+    merge(&[alone(summary)], hidden)
+}
+
+fn alone(summary: &Value) -> Answer<'_> {
+    Answer {
+        id: "",
+        label: "",
+        summary,
+    }
+}
+
+/// Sums what several servers answered (`mergeUsage`), each directory of transcripts once.
+#[must_use]
+pub fn merge(answers: &[Answer<'_>], hidden: &[Provider]) -> Usage {
+    sums(answers, hidden, None)
+}
+
+/// The sums of one model of one server's answer.
+#[must_use]
+pub fn read_model(summary: &Value, provider: Provider, model: &str) -> Usage {
+    merge_model(&[alone(summary)], provider, model)
 }
 
 /// The sums of one model alone, for its dialog.
 #[must_use]
-pub fn read_model(summary: &Value, provider: Provider, model: &str) -> Usage {
-    sums(summary, &[], Some((provider, model)))
+pub fn merge_model(answers: &[Answer<'_>], provider: Provider, model: &str) -> Usage {
+    sums(answers, &[], Some((provider, model)))
 }
 
 #[expect(clippy::too_many_lines, reason = "one walk over the buckets")]
-fn sums(summary: &Value, hidden: &[Provider], only: Option<(Provider, &str)>) -> Usage {
+fn sums(answers: &[Answer<'_>], hidden: &[Provider], only: Option<(Provider, &str)>) -> Usage {
     let mut usage = Usage::default();
-    let version = summary["contractVersion"].as_u64().unwrap_or_default();
-    if !(COMPATIBLE..=CONTRACT).contains(&version) {
-        usage.mismatch = Some(if version < CONTRACT {
-            "serverBehind"
-        } else {
-            "clientBehind"
-        });
-        return usage;
-    }
     let shown = |provider: &Value| {
         Provider::of(text(provider)).is_some_and(|provider| !hidden.contains(&provider))
     };
-    let sources: Vec<&Value> = list(&summary["sources"])
-        .iter()
-        .filter(|source| shown(&source["fingerprint"]["provider"]))
-        .collect();
-    usage.messages = source_messages(&sources);
-    let owners = owners(&sources);
-    let mut owned = HashSet::new();
-    let mut owned_paths = HashSet::new();
-    let mut totals: Vec<ProviderTotals> = Vec::new();
-    for (index, source) in sources.iter().enumerate() {
-        if source["status"] == "missing" || !owners.contains(&index) {
+    let mut current = Vec::new();
+    let mut said = Vec::new();
+    for (place, answer) in answers.iter().enumerate() {
+        let summary = answer.summary;
+        // The warnings are of everything that was read, also of what is left out of the sums.
+        said.extend(
+            list(&summary["sources"])
+                .iter()
+                .filter(|source| shown(&source["fingerprint"]["provider"])),
+        );
+        let version = summary["contractVersion"].as_u64().unwrap_or_default();
+        if !(COMPATIBLE..=CONTRACT).contains(&version) {
+            let direction = if version < CONTRACT {
+                "serverBehind"
+            } else {
+                "clientBehind"
+            };
+            usage.mismatches.push((place, direction));
             continue;
         }
-        let print = &source["fingerprint"];
-        let Some(provider) = Provider::of(text(&print["provider"])) else {
-            continue;
-        };
-        owned.insert(provider);
-        owned_paths.insert((provider, text(&print["resolvedHomePath"])));
-        let sessions = number(&source["distinctSessions"]);
-        usage.sessions += sessions;
-        if sessions > 0.0 {
-            totals_of(&mut totals, provider).sessions += sessions;
-        }
+        current.push(Read {
+            answer: *answer,
+            at: millis(text(&summary["readAt"])).unwrap_or_default(),
+            sources: list(&summary["sources"])
+                .iter()
+                .filter(|source| shown(&source["fingerprint"]["provider"]))
+                .collect(),
+            buckets: list(&summary["buckets"])
+                .iter()
+                .filter(|bucket| shown(&bucket["provider"]))
+                .collect(),
+        });
     }
+    usage.messages = source_messages(&said);
+    if current.is_empty() {
+        usage.mismatch = usage.mismatches.first().map(|one| one.1);
+        return usage;
+    }
+    let identity = Identity::new(current.iter().flat_map(|one| one.sources.iter().copied()));
+    let claims = claim(&current, &identity);
+    usage.duplicates.clone_from(&claims.duplicates);
 
+    let mut totals: Vec<ProviderTotals> = Vec::new();
     let mut saved = Saved::default();
     let mut periods: BTreeMap<Period, (Amount, BTreeMap<Provider, Amount>)> = BTreeMap::new();
-    for bucket in list(&summary["buckets"]) {
-        let Some(provider) = Provider::of(text(&bucket["provider"])) else {
-            continue;
-        };
-        let counts = match bucket["sourcePath"].as_str() {
-            Some(path) => owned_paths.contains(&(provider, path)),
-            None => owned.contains(&provider),
-        };
-        let other = only.is_some_and(|(of, name)| of != provider || bucket["model"] != name);
-        if !counts || hidden.contains(&provider) || other {
-            continue;
-        }
-        let of = |key: &str| number(&bucket["totals"][key]);
-        let tokens = Tokens {
-            uncached_input: of("uncachedInputTokens"),
-            cached_input: of("cachedInputTokens"),
-            cache_creation: of("cacheCreationTokens"),
-            output: of("outputTokens"),
-            reasoning: of("reasoningTokens"),
-        };
-        let cost = number(&bucket["costUsd"]);
-        let records = number(&bucket["records"]);
-        let unpriced = number(&bucket["unpricedRecords"]);
-        usage.cost += cost;
-        usage.tokens.add(&tokens);
-        usage.records += records;
-        usage.unpriced_records += unpriced;
-        saved.add(bucket);
-        let category = &bucket["categoryCostUsd"];
-        for (sum, key) in
-            usage
-                .categories
-                .iter_mut()
-                .zip(["input", "cacheRead", "cacheWrite", "output"])
-        {
-            *sum += number(&category[key]);
-        }
-        usage.fast_cost += number(&bucket["fastCostUsd"]);
-        usage.ultrafast_cost += number(&bucket["ultrafastCostUsd"]);
-        usage.speed_premium += number(&bucket["speedPremiumUsd"]);
-
-        let one = totals_of(&mut totals, provider);
-        one.cost += cost;
-        one.tokens += tokens.total();
-
-        let name = text(&bucket["model"]);
-        let at = usage
-            .models
-            .iter()
-            .position(|model| model.provider == provider && model.name == name);
-        let at = at.unwrap_or_else(|| {
-            usage.models.push(Model {
-                name: name.to_owned(),
-                provider,
-                cost: 0.0,
-                tokens: Tokens::default(),
-                records: 0.0,
-                unpriced_records: 0.0,
-                unpriced_tokens: 0.0,
-                cost_share: 0.0,
-                token_share: 0.0,
-            });
-            usage.models.len() - 1
-        });
-        if let Some(model) = usage.models.get_mut(at) {
-            model.cost += cost;
-            model.tokens.add(&tokens);
-            model.records += records;
-            model.unpriced_records += unpriced;
-            model.unpriced_tokens += match bucket["unpricedTokens"].as_f64() {
-                Some(count) => count,
-                None if records > 0.0 => tokens.total() * unpriced / records,
-                None => 0.0,
+    for (of, one) in current.iter().enumerate() {
+        let mut owned = HashSet::new();
+        let mut owned_paths = HashSet::new();
+        for (number, source) in one.sources.iter().enumerate() {
+            let key = identity.of(source);
+            // By source, not by server: one server can reach a directory twice.
+            if source["status"] == "missing" || claims.owners.get(&key) != Some(&(of, number)) {
+                continue;
+            }
+            let print = &source["fingerprint"];
+            let Some(provider) = Provider::of(text(&print["provider"])) else {
+                continue;
             };
+            owned.insert(provider);
+            owned_paths.insert((provider, text(&print["resolvedHomePath"])));
+            let sessions = (claims.sessions.get(&key).copied()).unwrap_or_default();
+            usage.sessions += sessions;
+            if sessions > 0.0 {
+                totals_of(&mut totals, provider).sessions += sessions;
+            }
         }
+        for (at, bucket) in one.buckets.iter().enumerate() {
+            let Some(provider) = Provider::of(text(&bucket["provider"])) else {
+                continue;
+            };
+            let counts = claims.more.contains(&(of, at))
+                || match bucket["sourcePath"].as_str() {
+                    Some(path) => owned_paths.contains(&(provider, path)),
+                    None => owned.contains(&provider),
+                };
+            let other = only.is_some_and(|(of, name)| of != provider || bucket["model"] != name);
+            if !counts || other {
+                continue;
+            }
+            let of = |key: &str| number(&bucket["totals"][key]);
+            let tokens = Tokens {
+                uncached_input: of("uncachedInputTokens"),
+                cached_input: of("cachedInputTokens"),
+                cache_creation: of("cacheCreationTokens"),
+                output: of("outputTokens"),
+                reasoning: of("reasoningTokens"),
+            };
+            let cost = number(&bucket["costUsd"]);
+            let records = number(&bucket["records"]);
+            let unpriced = number(&bucket["unpricedRecords"]);
+            usage.cost += cost;
+            usage.tokens.add(&tokens);
+            usage.records += records;
+            usage.unpriced_records += unpriced;
+            saved.add(bucket);
+            let category = &bucket["categoryCostUsd"];
+            for (sum, key) in
+                usage
+                    .categories
+                    .iter_mut()
+                    .zip(["input", "cacheRead", "cacheWrite", "output"])
+            {
+                *sum += number(&category[key]);
+            }
+            usage.fast_cost += number(&bucket["fastCostUsd"]);
+            usage.ultrafast_cost += number(&bucket["ultrafastCostUsd"]);
+            usage.speed_premium += number(&bucket["speedPremiumUsd"]);
 
-        let period = match bucket["hourStart"].as_str() {
-            Some(hour) => millis(hour).map(Period::Hour),
-            None => Some(Period::Day(text(&bucket["day"]).to_owned())),
-        };
-        if let Some(period) = period {
-            let (all, by) = periods.entry(period).or_default();
-            for amount in [all, by.entry(provider).or_default()] {
-                amount.cost += cost;
-                amount.tokens += tokens.total();
+            let one = totals_of(&mut totals, provider);
+            one.cost += cost;
+            one.tokens += tokens.total();
+
+            let name = text(&bucket["model"]);
+            let at = usage
+                .models
+                .iter()
+                .position(|model| model.provider == provider && model.name == name);
+            let at = at.unwrap_or_else(|| {
+                usage.models.push(Model {
+                    name: name.to_owned(),
+                    provider,
+                    cost: 0.0,
+                    tokens: Tokens::default(),
+                    records: 0.0,
+                    unpriced_records: 0.0,
+                    unpriced_tokens: 0.0,
+                    cost_share: 0.0,
+                    token_share: 0.0,
+                });
+                usage.models.len() - 1
+            });
+            if let Some(model) = usage.models.get_mut(at) {
+                model.cost += cost;
+                model.tokens.add(&tokens);
+                model.records += records;
+                model.unpriced_records += unpriced;
+                model.unpriced_tokens += match bucket["unpricedTokens"].as_f64() {
+                    Some(count) => count,
+                    None if records > 0.0 => tokens.total() * unpriced / records,
+                    None => 0.0,
+                };
+            }
+
+            let period = match bucket["hourStart"].as_str() {
+                Some(hour) => millis(hour).map(Period::Hour),
+                None => Some(Period::Day(text(&bucket["day"]).to_owned())),
+            };
+            if let Some(period) = period {
+                let (all, by) = periods.entry(period).or_default();
+                for amount in [all, by.entry(provider).or_default()] {
+                    amount.cost += cost;
+                    amount.tokens += tokens.total();
+                }
             }
         }
     }
@@ -1062,72 +1254,95 @@ mod tests {
 
     #[test]
     fn the_sums_are_the_web_apps() {
-        for (name, case) in said()["summaries"].as_object().expect("cases") {
-            let mine = read(&case["summary"], &[]);
-            let theirs = &case["usage"];
-            assert_eq!(
-                mine.mismatch,
-                theirs["mismatch"].as_str(),
-                "{name}: mismatch"
-            );
-            if mine.mismatch.is_some() {
-                continue;
-            }
-            close(mine.cost, &theirs["cost"], name);
-            close(mine.tokens.total(), &theirs["tokens"], name);
-            close(mine.sessions, &theirs["sessions"], name);
-            close(mine.unpriced_share(), &theirs["unpriced"], name);
-            close(mine.cache_savings, &theirs["savings"][0], name);
-            let status = match mine.savings {
-                Savings::Complete => "complete",
-                Savings::Partial => "partial",
-                Savings::Unavailable => "unavailable",
-            };
-            assert_eq!(theirs["savings"][1], status, "{name}");
-            assert_eq!(
-                mine.providers.len(),
-                list(&theirs["providers"]).len(),
-                "{name}"
-            );
-            for (one, other) in mine.providers.iter().zip(list(&theirs["providers"])) {
-                assert_eq!(other[0], one.provider.key(), "{name}");
-                for (mine, at) in [
-                    one.cost,
-                    one.tokens,
-                    one.sessions,
-                    one.cost_share,
-                    one.token_share,
-                ]
-                .into_iter()
-                .zip(1..)
-                {
-                    close(mine, &other[at], name);
-                }
-            }
-            let models: Vec<_> = mine.models.iter().map(|one| one.name.as_str()).collect();
-            let wanted: Vec<_> = list(&theirs["models"])
-                .iter()
-                .map(|one| text(&one[1]))
-                .collect();
-            assert_eq!(models, wanted, "{name}");
-            let periods: Vec<f64> = mine.periods.iter().map(|one| one.all.cost).collect();
-            let hourly = list(&theirs["hourly"]);
-            let wanted = if hourly.is_empty() {
-                list(&theirs["daily"])
-            } else {
-                hourly
-            };
-            assert_eq!(periods.len(), wanted.len(), "{name}");
-            for (mine, other) in periods.into_iter().zip(wanted) {
-                close(mine, &other[1], name);
-            }
-            for (mine, at) in mine.categories.into_iter().zip(0..) {
-                close(mine, &theirs["categories"][at], name);
-            }
-            close(mine.fast_cost, &theirs["fast"], name);
-            let messages: Vec<_> = list(&theirs["messages"]).iter().map(text).collect();
-            assert_eq!(mine.messages, messages, "{name}");
+        let said = said();
+        for (name, case) in said["summaries"].as_object().expect("cases") {
+            alike(name, &read(&case["summary"], &[]), &case["usage"]);
         }
+        for (name, case) in said["together"].as_object().expect("cases") {
+            let answers: Vec<Answer<'_>> = list(&case["answers"])
+                .iter()
+                .map(|one| Answer {
+                    id: text(&one["id"]),
+                    label: text(&one["label"]),
+                    summary: &one["summary"],
+                })
+                .collect();
+            let mine = merge(&answers, &[]);
+            let theirs = &case["usage"];
+            alike(name, &mine, theirs);
+            let duplicates: Vec<&str> = list(&theirs["duplicates"]).iter().map(text).collect();
+            assert_eq!(mine.duplicates, duplicates, "{name}");
+            let mismatches: Vec<(&str, &str)> = (mine.mismatches.iter())
+                .map(|&(at, direction)| (answers[at].id, direction))
+                .collect();
+            let wanted: Vec<(&str, &str)> = list(&theirs["mismatches"])
+                .iter()
+                .map(|one| (text(&one[0]), text(&one[1])))
+                .collect();
+            assert_eq!(mismatches, wanted, "{name}");
+        }
+    }
+
+    fn alike(name: &str, mine: &Usage, theirs: &Value) {
+        let first = mine.mismatches.first().map(|one| one.1);
+        assert_eq!(first, theirs["mismatch"].as_str(), "{name}: mismatch");
+        if mine.mismatch.is_some() {
+            return;
+        }
+        close(mine.cost, &theirs["cost"], name);
+        close(mine.tokens.total(), &theirs["tokens"], name);
+        close(mine.sessions, &theirs["sessions"], name);
+        close(mine.unpriced_share(), &theirs["unpriced"], name);
+        close(mine.cache_savings, &theirs["savings"][0], name);
+        let status = match mine.savings {
+            Savings::Complete => "complete",
+            Savings::Partial => "partial",
+            Savings::Unavailable => "unavailable",
+        };
+        assert_eq!(theirs["savings"][1], status, "{name}");
+        assert_eq!(
+            mine.providers.len(),
+            list(&theirs["providers"]).len(),
+            "{name}"
+        );
+        for (one, other) in mine.providers.iter().zip(list(&theirs["providers"])) {
+            assert_eq!(other[0], one.provider.key(), "{name}");
+            for (mine, at) in [
+                one.cost,
+                one.tokens,
+                one.sessions,
+                one.cost_share,
+                one.token_share,
+            ]
+            .into_iter()
+            .zip(1..)
+            {
+                close(mine, &other[at], name);
+            }
+        }
+        let models: Vec<_> = mine.models.iter().map(|one| one.name.as_str()).collect();
+        let wanted: Vec<_> = list(&theirs["models"])
+            .iter()
+            .map(|one| text(&one[1]))
+            .collect();
+        assert_eq!(models, wanted, "{name}");
+        let periods: Vec<f64> = mine.periods.iter().map(|one| one.all.cost).collect();
+        let hourly = list(&theirs["hourly"]);
+        let wanted = if hourly.is_empty() {
+            list(&theirs["daily"])
+        } else {
+            hourly
+        };
+        assert_eq!(periods.len(), wanted.len(), "{name}");
+        for (mine, other) in periods.into_iter().zip(wanted) {
+            close(mine, &other[1], name);
+        }
+        for (&mine, at) in mine.categories.iter().zip(0..) {
+            close(mine, &theirs["categories"][at], name);
+        }
+        close(mine.fast_cost, &theirs["fast"], name);
+        let messages: Vec<_> = list(&theirs["messages"]).iter().map(text).collect();
+        assert_eq!(mine.messages, messages, "{name}");
     }
 
     #[test]
