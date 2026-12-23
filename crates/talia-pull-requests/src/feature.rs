@@ -1,6 +1,6 @@
 //! What this crate adds to the server.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, OnceLock};
@@ -34,6 +34,7 @@ use talia_contracts_rpc::{
 };
 use talia_git::{GitDriver, GitSettings};
 use talia_prims::feature_flags;
+use talia_provider::Secret;
 use talia_shell::ProjectShells;
 use talia_store::Store;
 use talia_vcs::GitActionHost;
@@ -48,21 +49,22 @@ use crate::list::Listing;
 use talia_kernel::{
     BranchHead, BranchLookup as Lookup, BranchPullRequest, BranchPullRequests, Cause,
     CheckoutPullRequest, CloneProgress, CloneSource, CloneUrls, Dispatcher, Env, EventFilter,
-    EventSink, ForgeFailure, ForgeLogins, HostMedia, HostMediaAnswer, HostMediaRequest,
-    HostMediaUrl, NamedPullRequest, OpenPullRequest, OrchestrationRegistry, ProjectFolders,
-    PublishedHead, PullRequestActions, PullRequestCheckout, PullRequestCreation, PullRequestMerge,
-    PullRequestReference, PullRequestSummary, Reactor, Reads, RepositoryCloner, ReviewGuideModel,
-    SettingsReader, SettlementPullRequests, SignInStore, cause,
+    EventSink, ForgeEnvironment, ForgeFailure, ForgeLogins, HostMedia, HostMediaAnswer,
+    HostMediaRequest, HostMediaUrl, NamedPullRequest, OpenPullRequest, OrchestrationRegistry,
+    ProjectFolders, PublishedHead, PullRequestActions, PullRequestCheckout, PullRequestCreation,
+    PullRequestMerge, PullRequestReference, PullRequestSummary, Reactor, Reads, RepositoryCloner,
+    ReviewGuideModel, SettingsReader, SettlementPullRequests, SignInStore, cause,
 };
 use talia_model::{EventBody, Run, RunStatus, StoredEvent};
 
+use crate::agent_env::AgentLogins;
 use crate::branch::BranchLookup;
 use crate::clone::Repositories;
 use crate::detail::ref_key;
 use crate::discovery::{Claims, Discovery};
 use crate::github::{
     AppConfig, EndpointsFor, GhProcess, GitHub, GitHubConfig, HostSettings, Web, api_endpoints,
-    detached, web_address,
+    decoded_settings, detached, web_address,
 };
 use crate::links::{self, PullRequestCommands};
 use crate::live::Live;
@@ -274,6 +276,7 @@ async fn check_watched(watcher: Arc<Watcher>, env: Env, stopping: CancellationTo
 
 /// What the parts work with, once per server.
 struct Services {
+    agent: AgentLogins,
     github: GitHub,
     branches: Arc<BranchLookup>,
     summaries: Arc<Summaries>,
@@ -499,7 +502,7 @@ impl HostSettings for Hosts {
         let settings = self.0.current();
         let github = settings.source_control_hosts.get("github");
         (
-            serde_json::to_value(github).unwrap_or_default(),
+            decoded_settings(&serde_json::to_value(github).unwrap_or_default()),
             serde_json::to_value(&settings.secret_providers).unwrap_or_default(),
         )
     }
@@ -612,6 +615,7 @@ impl Needs {
         .with_sign_in(Arc::clone(&sign_in));
         let live = Arc::new(Live::new(Arc::clone(&env.clock), env.uuids.v4()));
         let media = Arc::new(media::of(github.clone(), Arc::clone(&env.clock)));
+        let agent = AgentLogins::new(git.clone(), github.clone());
         let settlement = Settlement::new(
             Arc::clone(&summaries),
             Arc::clone(&branches),
@@ -619,6 +623,7 @@ impl Needs {
             Arc::clone(&env.clock),
         );
         Services {
+            agent,
             github,
             branches,
             claims,
@@ -653,6 +658,25 @@ impl HostMedia for Shared {
             request.repository = ours.map(str::to_owned);
         }
         self.0.media.fetch(&request).await
+    }
+}
+
+/// A checkout whose forge is not GitHub, or cannot be told, adds nothing
+/// (`AgentSourceControlEnvironment.forCheckout`).
+#[async_trait]
+impl ForgeEnvironment for Shared {
+    async fn for_checkout(&self, cwd: &str) -> BTreeMap<String, Secret> {
+        let Some(shells) = self.0.shells.get() else {
+            return BTreeMap::new();
+        };
+        let identity = shells.identity(cwd).await;
+        let provider = identity.and_then(|identity| identity.provider);
+        if provider.is_none_or(|provider| provider.as_str() != "github") {
+            return BTreeMap::new();
+        }
+        let token = self.0.agent.token_for(Path::new(cwd)).await;
+        let variable = token.map(|token| ("GH_TOKEN".to_owned(), token));
+        variable.into_iter().collect()
     }
 }
 
@@ -1503,6 +1527,7 @@ impl Feature for PullRequestsFeature {
         app.provides::<dyn RepositoryCloner>(Arc::new(services.clone()));
         app.provides::<dyn HostMedia>(Arc::new(services.clone()));
         app.provides::<dyn ForgeLogins>(Arc::new(services.clone()));
+        app.provides::<dyn ForgeEnvironment>(Arc::new(services.clone()));
         register_methods(app, &services);
         // The list, a pull request, its conversation and diff, and acting on
         // it are built; what the other names stand for is not.
