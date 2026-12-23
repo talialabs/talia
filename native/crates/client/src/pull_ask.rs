@@ -93,9 +93,12 @@ pub fn selection(detail: &Detail, number: u64, path: &str, excerpt: &Excerpt) ->
         title: format!("PR #{number} review ({})", request(&detail.url)),
     };
     // A file's name and its lines are a stranger's: what shows as nothing in them does not go.
-    let path = &visible(path);
-    let mut record = Record::new("selection", &section, path, excerpt, "");
-    record.diff = visible(&record.diff);
+    // Out before the lines are cut to length, so that they take no room.
+    let excerpt = &Excerpt {
+        diff: visible(&excerpt.diff),
+        ..excerpt.clone()
+    };
+    let mut record = Record::new("selection", &section, &visible(path), excerpt, "");
     record.context_id = pullwork::scoped_id(&format!(
         "pull-request-selection:{}:{path}:{}:{}",
         detail.url, excerpt.start_index, excerpt.end_index
