@@ -249,6 +249,7 @@ impl App {
         if let Some(main) = self.main_mut() {
             // A server put aside is not polled: its microphone would stay open, unseen.
             main.dictation_parks();
+            main.close_live_pages();
             main.stop_reading();
             // A setting that was typed is for this server, not for the next one.
             main.commit_typed();
@@ -754,6 +755,7 @@ impl Main {
             of.map(str::to_owned)
         });
         old.stop_writing();
+        old.close_live_pages();
         old.each_pane(|old| {
             // An answer in the field stays with its question; the message comes back.
             old.park();
@@ -774,6 +776,7 @@ impl Main {
             old.in_pane(pane, Self::put_queued_edits_aside);
         }
         self.take_over_files(&mut old);
+        self.take_over_app_sends(&mut old.mcp_frame);
         self.take_over_undos(&mut old);
         self.take_over_records(&mut old);
         let lost = self.take_over_dictation(&mut old);

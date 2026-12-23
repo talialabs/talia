@@ -71,6 +71,7 @@ pub mod links;
 pub mod machines;
 pub mod many;
 pub mod mcp_apps;
+pub mod mcp_frame;
 pub mod mcp_sign_in;
 pub mod model_list;
 pub mod model_names;

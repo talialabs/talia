@@ -56,8 +56,10 @@ pub mod link;
 pub mod link_menu;
 pub mod linking;
 pub mod links;
+pub mod live_html;
 pub mod machines;
 pub mod many;
+pub mod mcp_frame;
 pub mod mcp_sign_in;
 mod message;
 pub mod model_picker;
@@ -356,6 +358,7 @@ pub struct Main {
     pub pages: pages::State,
     /// The pictures of the pages an agent showed.
     pub html: html::State,
+    pub mcp_frame: mcp_frame::State,
     pub palette: palette::State,
     pub pasted: pasted::State,
     pub usage: usage::State,
@@ -1048,6 +1051,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.note_time(heard);
         main.note_ways_time(heard);
         main.note_access_time(heard);
+        main.page_time(heard);
         changed |= main.take_news(tx);
         changed |= main.send_held(tx);
         changed |= main.send_approved(tx);
@@ -1197,6 +1201,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.close_loose_file_pages();
     }
     changed |= app.files_tick_all(now, tx);
+    changed |= live_html::tick(app, now, tx);
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
     changed |= app.step_adding();
@@ -1280,6 +1285,7 @@ impl Main {
             read_aloud: read_aloud::State::default(),
             pages: pages::State::default(),
             html: html::State::default(),
+            mcp_frame: mcp_frame::State::default(),
             palette: palette::State::default(),
             pasted: pasted::State::default(),
             usage: usage::State::default(),
@@ -1367,6 +1373,21 @@ impl Main {
         }
     }
 
+    /// What the pages that run ask of the window.
+    fn apply_pages(&mut self, tx: &mut Tx) {
+        if let Some(copied) = self.take_page_copy() {
+            tx.copy(copied);
+        }
+        for (key, by) in self.take_page_scrolls() {
+            tx.scroll_by_f64(key, None, Some(by));
+        }
+        for url in self.open_page_links() {
+            if tx.open_url(&url).is_err() {
+                self.notify(notices::Notice::error("Unable to open link").text(url));
+            }
+        }
+    }
+
     fn take_news(&mut self, tx: &mut Tx) -> bool {
         let Server::Live(client) = &mut self.server else {
             return false;
@@ -1387,6 +1408,7 @@ impl Main {
         if let Some(copied) = self.take_browser_copy() {
             tx.copy(copied);
         }
+        self.apply_pages(tx);
         for url in self.take_forwarded_urls() {
             if tx.open_url(&url).is_err() {
                 self.notify(Notice::error("Unable to open in browser").text(url));
@@ -1520,6 +1542,8 @@ impl Main {
         self.each_pane(Self::follow_links);
         self.follow_action_form();
         self.settle_moves();
+        // An approval or a question of the thread comes with the view.
+        self.sync_full();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.
@@ -1537,8 +1561,10 @@ impl Main {
                 message,
                 sequence,
             } => {
-                self.sending_ended(&thread, &message);
-                self.message_answered(&thread, Some(sequence));
+                if !self.app_message_ended(&thread, &message, Ok(sequence)) {
+                    self.sending_ended(&thread, &message);
+                    self.message_answered(&thread, Some(sequence));
+                }
             }
             Event::NotSent {
                 thread,
@@ -1546,6 +1572,11 @@ impl Main {
                 reason,
                 maybe_arrived,
             } => {
+                let failed = Err((reason.as_str(), maybe_arrived));
+                if self.app_message_ended(&thread, &message, failed) {
+                    self.sync_full();
+                    return;
+                }
                 self.message_answered(&thread, None);
                 self.sending_ended(&thread, &message);
                 self.field.give_back(&thread, message.pictures);
@@ -1574,7 +1605,9 @@ impl Main {
                 self.every_pane(|main| main.device_seen(number, &seen));
             }
             Event::Seen { number, seen } => {
-                self.every_pane(|main| main.browser_seen(number, &seen));
+                if !self.page_socket(number, &seen) {
+                    self.every_pane(|main| main.browser_seen(number, &seen));
+                }
             }
             Event::NotAnswered {
                 thread,
@@ -1601,6 +1634,8 @@ impl Main {
                 self.each_pane(Self::refold);
             }
         }
+        // What it said may wait for the person, under a full screen.
+        self.sync_full();
     }
 
     #[must_use]

@@ -2436,6 +2436,22 @@ Missing:
 
   A name whose letters are not A to Z or digits keeps the chat sign on a chip.
 
+## A page an agent showed, run
+
+Pointing at (or pressing) the still picture runs the page: `app/live_html.rs`,
+`live_html_view.rs`, `client/src/html.rs` (`live_path`, `told`). The pictures of the server's
+browser lie over the still ones and take the pointer, wheel and keys. A page that moved when it
+was drawn runs without being pointed at. Two run at once here, the one looked at longest ago makes
+room; a page closes when it leaves the screen, changes size, or the server is switched, and the
+still picture is back. A link opens only after a press, and only `http`/`https`, as a message's
+link does. A scroll the page did not take moves the conversation.
+
+Missing next to the web's frame: a picture pressed in a page does not open large; the app's
+shortcuts that are chords the page also hears stay in the app, as in the browser panel, rather
+than by the web's list; a page taller than 4000 pixels stays a picture; a script that sends its own
+frame elsewhere is stopped rather than followed; in the side chat a scroll the page did not take
+goes nowhere.
+
 ## Workflows page: what stands beside a run
 
 A run's linked issue, pull request or thread opens beside it on the page, the
@@ -2556,3 +2572,36 @@ pin; no other group command has been tried there.
   retransmitting, or when its own time is over.
 - Cancelling a dictation still forgets the recording, also while it is being
   written down. Keeping it needs a place and a button for it: not built.
+
+## An app of an MCP server in the answer
+
+`client/src/mcp_frame.rs` is the web's host (`mcpApps/host.ts`) ported message by message and held
+against it under Node (`tests/upstream/mcp_frame.mjs`); `app/src/app/mcp_frame.rs` does what it asks.
+The document runs on the server (`page-live` with `app=1`), after its call's row, when it comes on
+screen; at most two pages or apps run here, and "Show app" runs one by hand.
+
+A tool that does not say it only reads, a message and a file to save wait for "Allow" under the
+app, in room the app cannot draw in. While one waits the app keeps its height; a question takes no
+press for 600 ms after it appears or moves; a long one is shown whole before it can be allowed.
+One "Allow" saves five files and 25 MB at most. A message is queued, with no records attached,
+and the app hears whether the server took it. A link opens only just after a press in the app.
+`resources/read` and the context note go to the server without asking, as in the web. In a side
+chat both the message and the note are the side chat's. An app may ask for full screen just after
+a press in it; a question of any app, or anything of its thread or side chat that waits (a secret
+too), brings it back, as do Escape, the app's own wish to be closed and another side chat in the
+tab. No shortcut acts on what lies behind it. The server draws at most 1144 points wide, so a wider
+window has a margin. An app with something unanswered is not closed to make room, and one that asks for its document again is stopped.
+
+An app whose server declared `clipboardWrite` may put text on the viewer's clipboard, only just
+after a press in it (the server's page lets it only from a click, the window takes it only after a
+press the person made there, a mouse release, Return or Space, one write for one press). The app's
+promise waits for the window's answer. `document.execCommand("copy")` after a press is taken the
+same way from any app, as the web does without a declaration. Both take 200,000 bytes of UTF-8.
+`execCommand` cannot wait: a copy made before the release (on `mousedown`) reports success and is
+dropped.
+
+Missing, against the web: no camera, microphone or place whatever the server declared (the app runs
+on the server, so they would be the server's devices); no reading of the clipboard; an app stops
+after five minutes without input (the server's limit) and when its row is gone, and starts afresh; the app is not told locale or time zone; an approval is shown under the
+app, not as a dialog. Tried only with a scripted server and a made-up document: no real MCP
+server.

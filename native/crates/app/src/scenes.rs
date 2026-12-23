@@ -55,6 +55,7 @@ use crate::issue_links_scenes;
 use crate::issues_scenes;
 use crate::link_scenes;
 use crate::links_scenes;
+use crate::mcp_frame_scenes;
 use crate::mcp_sign_in_scenes;
 use crate::palette_scenes;
 use crate::pasted_scenes;
@@ -379,6 +380,13 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("html-page", |app| html_scenes::page(app, false)),
     ("html-page-dark", |app| html_scenes::page(app, true)),
+    ("html-page-large", |app| html_scenes::large(app, true)),
+    ("mcp-app", |app| mcp_frame_scenes::app(app, false)),
+    ("mcp-app-copier", mcp_frame_scenes::copier),
+    ("mcp-app-dark", |app| mcp_frame_scenes::app(app, true)),
+    ("mcp-app-asks", mcp_frame_scenes::asks),
+    ("mcp-app-full", mcp_frame_scenes::full),
+    ("mcp-app-side", mcp_frame_scenes::side),
     ("pulls", |app| pulls_scenes::page(app, false)),
     ("pulls-dark", |app| pulls_scenes::page(app, true)),
     ("pulls-chosen", |app| pulls_scenes::chosen(app, false)),

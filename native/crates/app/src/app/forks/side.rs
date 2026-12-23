@@ -574,7 +574,7 @@ impl Main {
         Some(items.iter())
     }
 
-    fn side_items(&self, thread: &str) -> impl Iterator<Item = &Kind> {
+    pub(crate) fn side_items(&self, thread: &str) -> impl Iterator<Item = &Kind> {
         let view = self.side_chat(thread).and_then(|chat| chat.view.as_ref());
         view.into_iter()
             .flat_map(|view| view.items.iter().map(|item| &item.kind))
@@ -616,6 +616,16 @@ impl Main {
         true
     }
 
+    /// The side chat that is shown in this pane, or would be with the panel open.
+    pub(crate) fn side_shown(&self) -> Option<&str> {
+        // A thread beside a workflow's run is read as a side chat is, and no panel is in sight.
+        self.workflow_beside_thread()
+            .or_else(|| match self.surface() {
+                Some(Surface::Side(thread)) => Some(thread.as_str()),
+                _ => None,
+            })
+    }
+
     /// Follows the side chats that are shown, and makes their rows.
     pub(crate) fn refold_side(&mut self) {
         self.open_made();
@@ -627,6 +637,7 @@ impl Main {
         // A thread beside a workflow's run is read as a side chat is, on a page over the panes.
         let beside = self.workflow_beside_thread().map(str::to_owned);
         shown.extend(beside.map(|thread| (self.pane(), thread)));
+        self.close_side_apps();
         let following = &mut self.forks.side.following;
         let is_shown = |thread: &String| shown.iter().any(|(_, one)| one == thread);
         let (gone, left): (Vec<String>, Vec<u64>) =
@@ -731,6 +742,8 @@ impl Main {
         }
         self.refold_side();
         self.reask_written();
+        // What waits in the side chat ends a full screen.
+        self.sync_full();
     }
 }
 
