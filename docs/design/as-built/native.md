@@ -1098,12 +1098,19 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   add to chat), `app/drawing.rs`, `draw.rs` and `draw_view.rs` (drawing on a picture of the message being written).
 - A picture with a web address is got when its answer is laid out, without credentials (`http::foreign`). Nothing
   else asks a foreign server.
-- Rune draws only block pictures of Markdown: a picture inside a link stays its alt text. Video and audio need Rune's
-  media crates, which are off: they open in the system's player.
+- Rune draws only block pictures of Markdown: a picture inside a link stays its alt text.
+- Decided, not missing: video and audio stay with the system's player (Rune's media crates are off).
 - The marks are painted into the picture through an SVG of them (`svg-text`, `jpeg-encode`), words in Rune's Inter.
   A picture over 4096 points on a side is not drawn on. The picture is fitted while it is drawn on.
-- Missing: the strip of viewed pictures under a folded group of tool calls; pictures of an answer in the side chat; a
-  picture is not asked for again when the agent writes its file anew.
+- Under a line of steps, opened or not, stand the pictures they looked at (`Row::Viewed`); one a
+  step under way is opening has a place and is not asked for.
+- A side chat's and a subagent's pictures are asked through its thread, with paths told from its
+  folder, and are kept apart from the thread's (`viewer::kept`).
+- A picture that is a file of the host is asked for again when the agent may have written
+  (`pictures::written_mark`, upstream's `deriveWorkspaceMutationId`), and got again only if the
+  server says the file changed. One that failed is asked for again when its row is new, as the web
+  app's are when mounted anew; neither has a button for it.
+- Not done: the thumbnails of pictures sent in a side chat are not got.
 
 ## What is missing
 
