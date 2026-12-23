@@ -619,10 +619,14 @@ fn escape_drops_the_words_first_and_a_lost_page_says_they_are_gone() {
 fn the_dictation_keys_on_the_page_are_the_annotations() {
     let mut runtime = speaking();
     drag(&mut runtime, (0.8, 0.8), (0.8, 0.8));
+    // `mod+shift+d`, the default of `composer.dictation`.
+    let mac = cfg!(target_os = "macos");
     runtime.key(KeyEvent {
-        key: Key::Text("d".to_owned()),
+        key: Key::Command('d'),
         mods: Mods {
-            ctrl: true,
+            cmd: true,
+            ctrl: !mac,
+            logo: mac,
             shift: true,
             ..Mods::default()
         },
