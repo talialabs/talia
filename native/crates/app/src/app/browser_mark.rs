@@ -113,6 +113,12 @@ struct Marking {
     pressing: bool,
 }
 
+impl Marking {
+    fn has_marks(&self) -> bool {
+        self.selected > 0 || !self.marks.regions.is_empty() || !self.marks.strokes.is_empty()
+    }
+}
+
 #[derive(Default)]
 pub struct State {
     /// The socket that was asked to pick and has not answered, and when that is given up, where
@@ -559,7 +565,9 @@ impl Main {
         if (self.browser_mark.kept.as_ref()).is_none_or(|live| live.number() != number) {
             return false;
         }
-        std::mem::swap(&mut self.page.live, &mut self.browser_mark.kept);
+        // It stands in for the shown one while it is heard.
+        let mut other = self.browser_mark.kept.take();
+        std::mem::swap(&mut self.page.live, &mut other);
         match seen {
             Seen::Lost => self.marking_lost("The connection to the page was lost."),
             Seen::Over { .. } => self.marking_lost("The page is gone."),
@@ -578,7 +586,8 @@ impl Main {
             },
             Seen::Open | Seen::Size(..) => {}
         }
-        std::mem::swap(&mut self.page.live, &mut self.browser_mark.kept);
+        std::mem::swap(&mut self.page.live, &mut other);
+        self.browser_mark.kept = other;
         if self.browser_mark.on.is_none() {
             self.drop_kept_marking();
         }
