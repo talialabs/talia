@@ -1032,8 +1032,10 @@ pub fn without_secrets(words: &str, form: &Form) -> String {
     words
 }
 
+mod approvals;
 mod attention;
 
+pub use approvals::*;
 pub use attention::*;
 
 #[cfg(test)]

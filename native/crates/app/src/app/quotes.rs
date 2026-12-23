@@ -497,7 +497,8 @@ fn in_words(words: &mut String, change: impl FnOnce(&mut TextEdit)) {
 
 /// The links in a field that are not chips yet become chips; the caret stays where it was.
 pub(crate) fn links_to_chips(edit: &mut TextEdit) {
-    let marks = ["](t3-citation:", "](t3-context:"];
+    // The last is how a saved key's reference ends.
+    let marks = ["](t3-citation:", "](t3-context:", "never print it)"];
     let raw = marks.iter().any(|mark| edit.text.contains(mark));
     if !raw || quotes::chips(&edit.text).is_empty() {
         return;

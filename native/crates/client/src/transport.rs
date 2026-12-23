@@ -5,13 +5,16 @@
 //! switch the check off.
 
 use std::io;
+use std::net::SocketAddr;
+use std::pin::pin;
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use rustls::pki_types::{CertificateDer, ServerName};
 use rustls::{CertificateError, ClientConfig};
 use rustls_platform_verifier::Verifier;
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::net::TcpStream;
+use tokio::net::{TcpStream, lookup_host};
 use tokio_rustls::TlsConnector;
 use url::Url;
 
@@ -77,7 +80,8 @@ pub(crate) async fn open(url: &Url, trust: &Trust) -> io::Result<Box<dyn Stream>
         .trim_end_matches(']')
         .to_owned();
     let port = url.port_or_known_default().unwrap_or(80);
-    let socket = TcpStream::connect((host.as_str(), port)).await?;
+    let addresses: Vec<SocketAddr> = lookup_host((host.as_str(), port)).await?.collect();
+    let socket = connect(&addresses, TcpStream::connect).await?;
     if !encrypted {
         return Ok(Box::new(socket));
     }
@@ -85,6 +89,57 @@ pub(crate) async fn open(url: &Url, trust: &Trust) -> io::Result<Box<dyn Stream>
     let connector = TlsConnector::from(trust.config()?);
     let secured = connector.connect(name, socket).await.map_err(in_words)?;
     Ok(Box::new(secured))
+}
+
+/// How long the first address is alone with its family before the other family is tried beside
+/// it, as a browser does.
+const HEAD_START: Duration = Duration::from_millis(250);
+
+/// The first connection made to any of `addresses`. Those of the first one's family are tried in
+/// turn; those of the other begin after [`HEAD_START`], or as soon as the first family has failed,
+/// so that an address which answers nothing does not use up the caller's time.
+async fn connect<T, F>(addresses: &[SocketAddr], dial: impl Fn(SocketAddr) -> F) -> io::Result<T>
+where
+    F: Future<Output = io::Result<T>>,
+{
+    let v4 = addresses.first().is_some_and(SocketAddr::is_ipv4);
+    let (ours, others): (Vec<SocketAddr>, Vec<SocketAddr>) =
+        addresses.iter().partition(|one| one.is_ipv4() == v4);
+    let mut ours = pin!(in_turn(&ours, &dial));
+    if others.is_empty() {
+        return ours.await;
+    }
+    match tokio::time::timeout(HEAD_START, &mut ours).await {
+        Ok(Ok(made)) => return Ok(made),
+        Ok(Err(error)) => return in_turn(&others, &dial).await.map_err(|_| error),
+        Err(_) => {}
+    }
+    let mut others = pin!(in_turn(&others, &dial));
+    tokio::select! {
+        made = &mut ours => match made {
+            Ok(made) => Ok(made),
+            Err(error) => others.await.map_err(|_| error),
+        },
+        made = &mut others => match made {
+            Ok(made) => Ok(made),
+            Err(_) => ours.await,
+        },
+    }
+}
+
+/// One address after the other; the last failure when none answers.
+async fn in_turn<T, F>(addresses: &[SocketAddr], dial: &impl Fn(SocketAddr) -> F) -> io::Result<T>
+where
+    F: Future<Output = io::Result<T>>,
+{
+    let mut failed = io::Error::new(io::ErrorKind::NotFound, "The name has no address.");
+    for address in addresses {
+        match dial(*address).await {
+            Ok(made) => return Ok(made),
+            Err(error) => failed = error,
+        }
+    }
+    Err(failed)
 }
 
 /// `errSecCertificateExpired`, at the end of the system's sentence.
@@ -133,4 +188,49 @@ fn in_words(error: io::Error) -> io::Error {
         _ => return error,
     };
     io::Error::new(error.kind(), words)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::future::pending;
+
+    use tokio::time::{Instant, timeout};
+
+    use super::*;
+
+    fn addresses() -> [SocketAddr; 2] {
+        [
+            (std::net::Ipv6Addr::LOCALHOST, 1).into(),
+            (std::net::Ipv4Addr::LOCALHOST, 1).into(),
+        ]
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_address_that_answers_nothing_does_not_hold_up_the_other_family() {
+        let started = Instant::now();
+        let dial = async |address: SocketAddr| {
+            if address.is_ipv6() {
+                pending::<()>().await;
+            }
+            Ok(address)
+        };
+        let made = timeout(Duration::from_secs(15), connect(&addresses(), dial)).await;
+        let made = made.expect("in time").expect("a connection");
+        assert!(made.is_ipv4());
+        assert_eq!(started.elapsed(), HEAD_START);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_family_that_fails_gives_way_at_once() {
+        let started = Instant::now();
+        let dial = async |address: SocketAddr| {
+            if address.is_ipv6() {
+                return Err(io::ErrorKind::NetworkUnreachable.into());
+            }
+            Ok(address)
+        };
+        let made = connect(&addresses(), dial).await.expect("a connection");
+        assert!(made.is_ipv4());
+        assert_eq!(started.elapsed(), Duration::ZERO);
+    }
 }

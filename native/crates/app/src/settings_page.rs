@@ -17,12 +17,12 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::preferences_view;
 use crate::project_setup_view;
 use crate::providers_view;
-use crate::release_view;
 use crate::schedule_form_view;
 use crate::scheduled_view;
 use crate::secrets_page_view;
 use crate::shortcuts_view;
 use crate::sign_in_view;
+use crate::text_generators_view;
 use crate::threads_page;
 use crate::tools_view;
 use crate::trackers_view;
@@ -157,10 +157,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Secrets => secrets_page_view::page(look, main),
         Page::Maintenance => upkeep_view::maintenance(look, app, main, &mut layer),
         Page::Diagnostics => upkeep_view::diagnostics(look, app, main, &mut layer),
-        Page::About => {
-            let rest = updates_view::page(look, app, main, &mut layer);
-            release_view::about(look, app, rest)
-        }
+        Page::About => updates_view::page(look, app, main),
         Page::Archived => archive_view::page(look, app, main, &mut layer),
         Page::Links => col()
             .gap(12.0)
@@ -236,6 +233,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .children(layer)
             .children(providers_view::dialogs(look, main, window))
             .children(crate::codex_setup_view::dialog(look, main, window))
+            .children(text_generators_view::dialogs(look, main, window))
             .children(sign_in_view::dialogs(look, main, window))
             .children(trackers_view::question(look, main, window))
             .children(access_view::dialogs(look, main, window))
@@ -376,14 +374,14 @@ fn nav(look: &Look, main: &Main, page: Page) -> El {
                     .scroll(ScrollSpec {
                         stick_bottom: false,
                     })
-                    .children(failing(look, main))
+                    .children(failing(look, main, page))
                     .children(groups),
             ],
         })
 }
 
 /// Above the pages, when agents could not start an MCP server: to where that is seen to.
-fn failing(look: &Look, main: &Main) -> Option<El> {
+fn failing(look: &Look, main: &Main, page: Page) -> Option<El> {
     let said = match main.mcp_failing() {
         0 => return None,
         1 => "1 MCP server needs attention".to_owned(),
@@ -394,6 +392,8 @@ fn failing(look: &Look, main: &Main) -> Option<El> {
         .role("button")
         .focusable(true)
         .label(said.clone())
+        // At Tools a press leads nowhere else.
+        .checked(page == Page::Tools)
         .px(10.0)
         .py(7.0)
         .gap(9.0)
@@ -749,6 +749,7 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
                     .children(providers_view::sections(look, main, layer, picked)),
             )
         }))
+        .children(text_generators_view::section(look, main, layer))
 }
 
 /// The web app's switch: a dark track and a light knob when on.

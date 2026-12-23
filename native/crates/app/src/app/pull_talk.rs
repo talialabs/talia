@@ -663,10 +663,7 @@ impl Main {
         let number = self.pull_talk.tries;
         let at = (shown.key.clone(), subject.to_owned());
         let held = self.pull_talk.pressed.entry(at.clone()).or_default();
-        // One request for a reaction at a time.
-        if held.iter().any(|one| one.content == content && !one.saved) {
-            return;
-        }
+        // As the web app: the last press counts, and the answer to an earlier one changes nothing.
         held.retain(|one| one.content != content);
         held.push(Pressed {
             content,

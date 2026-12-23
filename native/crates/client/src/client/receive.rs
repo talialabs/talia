@@ -1,5 +1,6 @@
 //! What the server says, on an open socket.
 
+use super::opened::{ask_again_after, denied};
 use super::*;
 
 impl Worker {
@@ -98,8 +99,12 @@ impl Worker {
                 let Some(opened) = opened else {
                     return Ok(());
                 };
+                // Anything of it says that a stream that had failed is back.
+                let mut changed = std::mem::take(&mut opened.failed) > 0;
                 let thread = &mut opened.fold;
-                let mut changed = false;
+                if changed {
+                    thread.clear_problem();
+                }
                 for value in values {
                     let applied = serde_json::from_str::<ThreadItem>(value.get())
                         .map_err(|error| Gap(error.to_string()))
@@ -171,6 +176,11 @@ impl Worker {
                 if let Some(opened) = opened {
                     opened.request = None;
                     if let Err(refusal) = result {
+                        if !denied(&refusal) {
+                            let wait = ask_again_after(opened.failed);
+                            opened.again_at = Some(Instant::now() + wait);
+                        }
+                        opened.failed += 1;
                         opened.fold.drop_copy();
                         opened.fold.set_problem(refusal.text);
                         let thread = opened.fold.id().to_owned();

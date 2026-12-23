@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use serde_json::Value;
 use talia_native_client::attached::{Decoder, File, Source};
 use talia_native_client::browser_files::Job;
-use talia_native_client::{Action, Call, Follow, News, Refusal, usage};
+use talia_native_client::{Action, Call, Follow, News, Refusal, STALLED, usage};
 
 use super::pane::Asker;
 use super::{Main, PaneId, Server};
@@ -35,7 +35,7 @@ pub(super) struct Waiting {
     streams: HashMap<u64, (PaneId, Option<Hear>)>,
     files: HashMap<u64, (Asker, Got)>,
     /// Who waits for the one question about the session that is under way.
-    session: Vec<Known>,
+    session: Vec<(Asker, Known)>,
     ids: u64,
 }
 
@@ -79,10 +79,11 @@ impl Main {
     }
 
     /// Asks what this session may do (`/api/auth/session`). Several parts of the app want to know
-    /// at the same moment, so whoever asks while a question is under way gets its answer. `then`
-    /// gets nothing where the server could not be asked or said nothing that can be read.
+    /// at the same moment, so whoever asks while a question is under way gets its answer, each
+    /// in its own pane. `then` gets nothing where the server could not be asked or said nothing that can be read.
     pub(super) fn with_session(&mut self, then: impl FnOnce(&mut Self, Option<Value>) + 'static) {
-        self.waiting.session.push(Box::new(then));
+        let asker = self.asker();
+        self.waiting.session.push((asker, Box::new(then)));
         if self.waiting.session.len() > 1 {
             return;
         }
@@ -93,8 +94,9 @@ impl Main {
                 let session: Option<Value> = file
                     .ok()
                     .and_then(|file| serde_json::from_slice(&file.bytes).ok());
-                for then in std::mem::take(&mut main.waiting.session) {
-                    then(main, session.clone());
+                for (asker, then) in std::mem::take(&mut main.waiting.session) {
+                    let session = session.clone();
+                    main.answer_in(asker, |main| then(main, session));
                 }
             },
         );
@@ -194,7 +196,9 @@ impl Main {
         let (pane, Some(mut hear)) = (*pane, hear.take()) else {
             return;
         };
-        let ended = matches!(news, News::Ended(_));
+        // One that is asked again stays heard.
+        let ended =
+            matches!(&news, News::Ended(why) if why.as_ref().is_none_or(|why| why.tag != STALLED));
         self.hear_in(pane, |main| hear(main, news));
         if ended {
             self.waiting.streams.remove(&number);

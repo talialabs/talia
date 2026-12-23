@@ -10,13 +10,14 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rune::{App as Host, AppSpec, Cx, El, Titlebar, Tx, col, row};
-use talia_native_client::Store;
+use rune::{App as Host, AppSpec, ClockChangeKind, Cx, El, PowerEvent, Titlebar, Tx, col, row};
 use talia_native_client::first_run::{self, Local};
 use talia_native_client::time::Millis;
+use talia_native_client::{Store, Wake};
 
 mod access_scenes;
 mod access_view;
+mod acp_registry_view;
 pub mod actions;
 pub mod actions_scenes;
 pub mod add_project;
@@ -91,7 +92,8 @@ mod forks_view;
 pub mod git_actions;
 mod glance_scenes;
 mod glance_view;
-mod handoff_card_view;
+mod handoff_card;
+mod handoff_request_scenes;
 mod handoff_scenes;
 mod handoff_view;
 pub mod html_scenes;
@@ -105,7 +107,9 @@ pub mod keyboard_view;
 pub mod keys;
 pub mod kit;
 pub mod limits;
+mod link_card;
 mod link_menu_view;
+mod link_scenes;
 mod linking_view;
 mod links_scenes;
 mod links_view;
@@ -113,6 +117,8 @@ pub mod look;
 mod many_scenes;
 mod many_view;
 mod mcp_apps_view;
+mod mcp_sign_in_card;
+mod mcp_sign_in_scenes;
 mod media;
 pub mod mentions;
 pub mod menu;
@@ -135,6 +141,8 @@ mod palette_scenes;
 pub mod palette_view;
 mod pane_view;
 pub mod panel;
+mod pasted_scenes;
+mod pasted_view;
 pub mod plan;
 mod preferences_scenes;
 mod preferences_view;
@@ -178,6 +186,8 @@ pub mod scenes;
 mod schedule_form_view;
 pub mod scheduled_scenes;
 mod scheduled_view;
+mod secret_card;
+pub mod secret_scenes;
 mod secrets_page_scenes;
 mod secrets_page_view;
 pub mod settings_page;
@@ -202,6 +212,7 @@ mod tabs_scenes;
 mod tabs_view;
 pub mod terminal_scenes;
 pub mod terminal_view;
+mod text_generators_view;
 pub mod thread;
 mod thread_groups_scenes;
 mod thread_groups_view;
@@ -319,13 +330,30 @@ fn host_in(
     })
     .on_key_capture(keyboard_view::capture)
     .on_modifiers(|app: &mut App, mods, tx| {
-        let now = app.time();
+        app.hold_modifiers(mods, tx);
         if let Some(main) = app.main_mut() {
-            main.hold_modifiers(mods, now, tx);
             main.set_pull_speed(mods.shift && !(mods.cmd || mods.ctrl || mods.alt));
             main.alternate_held = mods.cmd || mods.ctrl;
         }
     })
+    // What may have cost a connection, or brought a server back.
+    .on_visibility(|app: &mut App, visible, _| {
+        if visible {
+            app.woke(Wake::Seen);
+        }
+    })
+    .on_power(|app: &mut App, event, _| match event {
+        PowerEvent::DidWake { .. } => app.woke(Wake::Slept),
+        PowerEvent::ScreenUnlocked | PowerEvent::SessionActive => app.woke(Wake::Seen),
+        _ => {}
+    })
+    // A wake is told this way where the above is not (Linux): the client's clocks know it.
+    .on_clock_change(|app: &mut App, kind, _| {
+        if kind != ClockChangeKind::TimeZoneChanged {
+            app.woke(Wake::Seen);
+        }
+    })
+    .on_network_change(|app: &mut App, status, _| app.network_changed(status))
     .on_quit_request(app::quit_requested)
     .on_close_request(app::close_requested)
     .on_quit(app::quit)
@@ -527,6 +555,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     });
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
+    thread_groups_view::menus(app, main, dark, &mut menus);
     // The menus of the browser in the panel, whose presses are of the pane it belongs to.
     let mut browser = Vec::new();
     browser_extras_more::menus(app, main, dark, &mut browser);
@@ -539,6 +568,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     links_view::card(app, main, dark, &mut menus);
     link_menu_view::view(app, main, dark, &mut menus);
     browse_view::menu(app, main, dark, &mut menus);
+    handoff_card::menu(app, main, dark, &mut menus);
+    pasted_view::layers(app, main, dark, &mut menus);
     if details {
         issue_links_view::hover_card(app, main, dark, &mut menus);
     }
@@ -547,6 +578,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     actions::question(app, main, dark, &mut questions);
     snooze_dialog::view(app, main, dark, &mut questions);
     updates_view::dialog(app, main, dark, &mut questions);
+    mcp_sign_in_card::dialog(app, main, dark, &mut questions);
+    link_card::dialog(app, main, dark, &mut questions);
     many_view::question(app, main, dark, &mut questions);
     starts_view::dialog(app, main, dark, &mut questions);
     thread_groups_view::dialog(app, main, dark, &mut questions);
@@ -595,6 +628,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(pull_edit_view::overlay(look, main).into_iter().flatten())
         .children(publish_view::dialog(app, main, dark))
         .children(handoff_view::dialog(app, main, dark))
+        .children(pasted_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
         .children(browse_view::overlay(app, main, dark))

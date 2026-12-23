@@ -23,16 +23,13 @@ What exists (web: `ThreadHandoffDialog`, `ThreadHandoffBanner`, `LinkedEnvironme
   named where this app has opened that machine. A session without `orchestration:operate` is not
   offered the entry.
 
-- An agent's ask to move (`HandoffRequestCard`), among the thread's rows: the machines, a project
-  where the server asks for one, "Move" and "Not now" (`threadHandoff.start` with the item's id,
-  `.cancel`), each sent once; answered, or of a forked-from thread, it is one line.
-  Beyond the web app, the card names the project the work goes into (the agent's or the one the
-  server found) with a way to change it, since the server takes the agent's as it is, and shows the
-  message that is sent there first. A refusal or lost answer is also a notice. The other projects
-  are those the server offers and those of a machine this app is connected to.
+- An agent's ask to move (`HandoffRequestCard`) is team 1's card: `handoff_card.rs`,
+  `app/handoff_request.rs`, `client/src/handoff_request.rs`. Not in it yet, beyond the web app: the
+  name of the project the agent chose, the message that is sent there first, and a notice when the
+  answer is refused or lost while the card is out of sight.
 - "Make it a normal thread" over a thread that came over a limited link (`threadHandoff.adopt`).
 - A link with no answer is a warning that stays, as for Forget. Pairing the same server again says
-  of every move, link, forget, answer on a card and taking over still under way that no answer
+  of every move, link, forget and taking over still under way that no answer
   will come, and keeps the staying warnings.
 
 Missing: "Add project and move", "Link and move" (getting the pairing code from a machine the app
