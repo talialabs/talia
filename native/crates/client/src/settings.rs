@@ -94,6 +94,7 @@ impl Config {
                 return changed;
             }
             Some("providerStatuses") => ("providers", &event["payload"]["providers"]),
+            Some("keybindingsUpdated") => ("keybindings", &event["payload"]["keybindings"]),
             Some("settingsUpdated") => ("settings", &event["payload"]["settings"]),
             Some("usageLimitSourcesUpdated") => ("usageLimitSources", &event["payload"]["sources"]),
             _ => return false,

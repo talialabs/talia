@@ -15,652 +15,782 @@
      {
       "path": "r1.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r10.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r100.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r101.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r102.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r103.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r104.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r105.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r106.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r107.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r108.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r109.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r11.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r110.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r111.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r112.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r113.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r114.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r115.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r116.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r117.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r118.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r119.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r12.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r120.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r121.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r122.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r123.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r124.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r125.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r126.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r127.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r128.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r129.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r13.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r130.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r14.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r15.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r16.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r17.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r18.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r19.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r2.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r20.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r21.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r22.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r23.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r24.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r25.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r26.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r27.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r28.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r29.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r3.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r30.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r31.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r32.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r33.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r34.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r35.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r36.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r37.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r38.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r39.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r4.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r40.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r41.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r42.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r43.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r44.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r45.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r46.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r47.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r48.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r49.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r5.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r50.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r51.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r52.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r53.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r54.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r55.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r56.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r57.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r58.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r59.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r6.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r60.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r61.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r62.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r63.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r64.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r65.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r66.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r67.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r68.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r69.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r7.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r70.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r71.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r72.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r73.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r74.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r75.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r76.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r77.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r78.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r79.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r8.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r80.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r81.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r82.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r83.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r84.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r85.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r86.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r87.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r88.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r89.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r9.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r90.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r91.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r92.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r93.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r94.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r95.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r96.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r97.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r98.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "r99.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      }
     ],
     "insertions": 0,

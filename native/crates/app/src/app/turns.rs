@@ -8,8 +8,11 @@ use std::path::{Path, PathBuf};
 use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::Call;
+use talia_native_client::commands::{self, Delivery};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
+use talia_native_client::turns::compact::{self, Asking};
 use talia_native_client::turns::plan;
 
 use super::Main;
@@ -23,6 +26,8 @@ pub struct State {
     saved_path: String,
     /// What the last action on a plan did, by item, and whether it failed.
     pub(super) plan_said: HashMap<String, (String, bool)>,
+    /// A request to compact is on its way.
+    compacting: bool,
 }
 
 /// The question where in the workspace to save a plan.
@@ -39,6 +44,45 @@ pub struct PlanSave {
 }
 
 impl Main {
+    /// Why the context cannot be compacted now, in the web app's words. `None` when it can.
+    #[must_use]
+    pub fn compact_unavailable(&self) -> Option<&'static str> {
+        let provider = self
+            .selection()
+            .and_then(|selection| self.catalog().provider(&selection.instance_id));
+        let supported = provider.is_some_and(|provider| {
+            let mut commands = provider.provided.machine.commands.iter();
+            commands.any(|command| command.name == "compact")
+        });
+        compact::unavailable(Asking {
+            working: self.is_running(),
+            pending: self.approvals().next().is_some() || self.question().is_some(),
+            supported,
+            compactable: self.thread().is_some_and(compact::has_conversation),
+            other: self.turns.compacting
+                || !matches!(self.view.connection, Connection::Connected { .. }),
+        })
+    }
+
+    /// Sends `/compact` by itself; what is typed stays.
+    pub fn compact(&mut self) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        if self.compact_unavailable().is_some() {
+            return;
+        }
+        let id = self.new_id("command");
+        let message = commands::message(&id, &thread, compact::COMMAND, Delivery::Auto);
+        self.turns.compacting = true;
+        self.call(Call::command(message), |main, answer| {
+            main.turns.compacting = false;
+            if answer.is_err() {
+                main.notice = Some("Failed to compact context.".to_owned());
+            }
+        });
+    }
+
     fn plan_text(&self, id: &str) -> Option<&str> {
         self.rows.iter().find_map(|entry| match &entry.row {
             Row::Item(item) if item.id == id => match &item.kind {
