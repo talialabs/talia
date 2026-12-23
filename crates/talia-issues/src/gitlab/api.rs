@@ -156,7 +156,9 @@ impl Glab<'_> {
                 "GitLab CLI (`glab`) is required but not available on PATH.",
             ),
             Failure::Exit { stderr } => failed(&stderr),
-            Failure::Broken => error(Reason::Failed, "GitLab CLI command failed."),
+            Failure::TimedOut | Failure::Broken => {
+                error(Reason::Failed, "GitLab CLI command failed.")
+            }
         })
     }
 

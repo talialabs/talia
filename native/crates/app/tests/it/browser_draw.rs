@@ -27,7 +27,7 @@ fn a_drawing_goes_into_the_message_with_its_picture() {
     assert!(runtime.find("browser-draw-room").is_some());
     let marks = |runtime: &Runtime<App>| {
         let main = runtime.state.main().expect("the main screen");
-        main.drawing("tab-1").map(|sheet| sheet.marks.len())
+        main.page_drawing("tab-1").map(|sheet| sheet.marks.len())
     };
     assert_eq!(marks(&runtime), Some(2));
     runtime.click("draw-undo");
@@ -76,7 +76,10 @@ fn a_drawing_stays_with_its_tab_until_it_is_thrown_away() {
     runtime.click("browser-draw");
     settle(&mut runtime);
     let main = runtime.state.main().expect("the main screen");
-    assert!(main.drawing("tab-1").is_some_and(|sheet| !sheet.filled()));
+    assert!(
+        main.page_drawing("tab-1")
+            .is_some_and(|sheet| !sheet.filled())
+    );
     runtime.key(rune::Key::Escape.into());
     settle(&mut runtime);
     assert!(runtime.find("browser-draw-room").is_none());

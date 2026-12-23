@@ -175,6 +175,17 @@ impl Main {
         self.workflows.files.editor.as_ref()
     }
 
+    /// Puts the caret at the start of the line a problem names; the editor brings it into sight
+    /// as it takes the keyboard.
+    pub fn go_to_definition_line(&mut self, line: u64) {
+        let Some(editor) = &mut self.workflows.files.editor else {
+            return;
+        };
+        if let Some(range) = definitions::line_range(&editor.text, line) {
+            editor.set_caret(range.start);
+        }
+    }
+
     #[must_use]
     pub fn definition_naming(&self) -> Option<&TextEdit> {
         self.workflows.files.naming.as_ref()

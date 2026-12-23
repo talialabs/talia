@@ -79,11 +79,11 @@ impl Main {
 
     /// The drawing being made on a tab of the open thread.
     #[must_use]
-    pub fn drawing(&self, tab: &str) -> Option<&Sheet> {
+    pub fn page_drawing(&self, tab: &str) -> Option<&Sheet> {
         self.browser_draw.sheets.get(&self.drawing_of(tab)?)
     }
 
-    pub fn drawing_mut(&mut self, tab: &str) -> Option<&mut Sheet> {
+    pub fn page_drawing_mut(&mut self, tab: &str) -> Option<&mut Sheet> {
         let key = self.drawing_of(tab)?;
         self.browser_draw.sheets.get_mut(&key)
     }
@@ -104,7 +104,7 @@ impl Main {
     }
 
     /// Takes the page as it looks, to draw on it.
-    pub fn start_drawing(&mut self, tab: &str) {
+    pub fn start_page_drawing(&mut self, tab: &str) {
         let Some(key) = self.drawing_of(tab) else {
             return;
         };
@@ -139,7 +139,7 @@ impl Main {
 
     /// The pointer on the drawing, at a point of its room.
     pub fn draw_at(&mut self, tab: &str, (x, y): (f32, f32), phase: rune::Phase) {
-        let Some(sheet) = self.drawing_mut(tab) else {
+        let Some(sheet) = self.page_drawing_mut(tab) else {
             return;
         };
         let at = sheet.point(x, y);
@@ -177,7 +177,7 @@ impl Main {
     }
 
     pub fn undo_mark(&mut self, tab: &str) {
-        if let Some(sheet) = self.drawing_mut(tab) {
+        if let Some(sheet) = self.page_drawing_mut(tab) {
             sheet.marks.pop();
             sheet.drawing = false;
         }
@@ -186,14 +186,14 @@ impl Main {
     /// Puts the drawing into the message: its chip into the field, its picture with the others.
     /// False when it stays on the page, with a word why.
     pub fn add_drawing(&mut self, tab: &str) -> bool {
-        if !self.takes_drawing() || !self.drawing(tab).is_some_and(Sheet::filled) {
+        if !self.takes_drawing() || !self.page_drawing(tab).is_some_and(Sheet::filled) {
             return false;
         }
         if !self.room_for_one() {
             return false;
         }
         let id = self.new_id("annotation").replace(':', "-");
-        let Some(sheet) = self.drawing(tab) else {
+        let Some(sheet) = self.page_drawing(tab) else {
             return false;
         };
         let width = WIDTH / sheet.fit(sheet.room).0;

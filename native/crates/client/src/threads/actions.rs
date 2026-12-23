@@ -209,6 +209,21 @@ pub fn unpin(command: &str, thread: &str) -> Value {
     simple("thread.unpin", command, thread)
 }
 
+/// Pins the thread at a place among the pinned ones (`shell::order`).
+#[must_use]
+pub fn pin_at(command: &str, thread: &str, key: &str) -> Value {
+    let mut value = simple("thread.pin", command, thread);
+    value["orderKey"] = key.into();
+    value
+}
+
+#[must_use]
+pub fn reorder_pinned(command: &str, thread: &str, key: &str) -> Value {
+    let mut value = simple("thread.pin.reorder", command, thread);
+    value["orderKey"] = key.into();
+    value
+}
+
 /// Places the thread among the active ones (`shell::order`).
 #[must_use]
 pub fn reorder_active(command: &str, thread: &str, key: &str) -> Value {
