@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use serde_json::json;
 use talia_native_client::shell::ThreadRow;
-use talia_native_client::thread::{Kind, Queued, RunStatus, Status};
+use talia_native_client::thread::{Kind, Queued, RunStatus, Status, ThreadFold};
 use talia_native_client::turns::banners::{Goal, Limited, RunStop};
 
 use crate::app::{App, Main};
@@ -185,15 +185,65 @@ pub(crate) fn banners(app: &mut App, dark: bool) {
         .replace_text("Run the tests for a clear night too.");
 }
 
-/// A usage limit ended the last turn.
+/// A usage limit ended the last turn, with everything a server says of it: the pause, the
+/// refusal and the run's error beside the limit itself. The turn goes through the client, which
+/// leaves out what only says the limit again.
 pub(crate) fn limited(app: &mut App, dark: bool) {
-    let items = vec![
-        user("ask", "r1", "Make the fog signal start at once."),
-        answer("first-words", "r1", "Reading how it decides when to start."),
+    let said = "Claude API rate limit reached. Try again later.";
+    let one = |id: &str, ordinal: i64, kind: &str, more: serde_json::Value| {
+        let mut one = json!({"id": id, "type": kind, "runId": "r1", "nodeId": "node",
+            "providerTurnId": "turn", "ordinal": ordinal, "status": "completed"});
+        if let (Some(one), serde_json::Value::Object(more)) = (one.as_object_mut(), more) {
+            one.extend(more);
+        }
+        one
+    };
+    let turn = [
+        one(
+            "ask",
+            1,
+            "user_message",
+            json!({"text": "Make the fog signal start at once."}),
+        ),
+        one(
+            "first-words",
+            2,
+            "assistant_message",
+            json!({"text":
+            "Reading how it decides when to start."}),
+        ),
+        one(
+            "paused",
+            3,
+            "system_notice",
+            json!({"level": "warning", "message":
+            "Claude usage limit reached. This turn is paused.",
+            "nativeItemRef": {"driver": "claudeAgent", "nativeId": "usage-limit:turn:5h"}}),
+        ),
+        one(
+            "refused",
+            4,
+            "error",
+            json!({"status": "failed",
+            "failure": {"class": "usage_limit", "message": said}}),
+        ),
     ];
+    let rows: Vec<_> = (turn.iter())
+        .map(|item| json!({"position": 0, "visibility": "local", "item": item}))
+        .collect();
+    let snapshot = json!({"kind": "snapshot", "snapshotSequence": 1, "projection": {
+        "runs": [{"id": "r1", "ordinal": 1, "status": "failed", "rootNodeId": "node"}],
+        "turnItems": turn, "visibleTurnItems": rows}});
+    let mut fold = ThreadFold::new("t1");
+    let read = serde_json::from_value(snapshot).ok();
+    let read = read.is_some_and(|snapshot| fold.apply(snapshot).is_ok());
+    debug_assert!(read, "the made-up turn is one the client reads");
+    let items = fold.view().items.to_vec();
     show(app, dark, thread_of(items, &[("r1", RunStatus::Failed)]));
     let Some(main) = app.main_mut() else { return };
     row(main, |row| {
+        row.status = "failed".into();
+        row.error = Some(said.into());
         row.limited = Some(Arc::new(Limited {
             run: "r1".into(),
             reset_at: Some("2026-12-21T14:05:00.000Z".into()),

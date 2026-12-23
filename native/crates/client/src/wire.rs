@@ -641,6 +641,8 @@ pub struct Run {
     pub provider_thread_id: Option<String>,
     pub status: String,
     pub active_attempt_id: Option<String>,
+    /// The node of the turn itself, above those of its subagents.
+    pub root_node_id: Option<String>,
     pub user_message_id: Option<String>,
     pub requested_at: Option<String>,
     pub started_at: Option<String>,
@@ -680,6 +682,7 @@ pub struct TurnItem {
     pub kind: String,
     pub run_id: Option<String>,
     pub node_id: Option<String>,
+    pub parent_item_id: Option<String>,
     pub ordinal: i64,
     pub status: String,
     pub title: Option<String>,

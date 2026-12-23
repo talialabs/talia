@@ -2,6 +2,7 @@
 
 pub mod agent;
 pub mod agent_model;
+mod limit;
 pub mod panel;
 
 use std::cell::OnceCell;
@@ -643,6 +644,12 @@ struct Wire {
     status: String,
     run: Option<String>,
     node: Option<String>,
+    /// The provider's turn it came in.
+    turn: Option<String>,
+    /// It is part of another item.
+    parented: bool,
+    /// Of a failed turn's error.
+    refusal: Option<Box<limit::Refusal>>,
     queued: bool,
     preparation: Option<Preparation>,
     /// The message began its turn.
@@ -730,6 +737,7 @@ impl Entry {
         let (idle, compacted) = (resume::reason(&item), compacted(&item));
         let piece = Piece::of(&item).map(Arc::new);
         let app = shown_app(&item);
+        let refusal = limit::Refusal::of(&item);
         let kind = kind(&mut item, local);
         let message = item.message_id.take();
         let interrupt = item.kind == "run_interrupt_request";
@@ -745,6 +753,9 @@ impl Entry {
             status: item.status,
             run: item.run_id,
             node: item.node_id,
+            turn: item.provider_turn_id,
+            parented: item.parent_item_id.is_some(),
+            refusal,
             queued: item.input_intent.as_deref() == Some("queued_turn"),
             starts: matches!(
                 item.input_intent.as_deref(),
@@ -1545,8 +1556,14 @@ impl ThreadFold {
             Some(of) => named(item, of),
             None => Some(self.with_tail(item)),
         };
+        let repeats = limit::repeats(
+            &self.runs,
+            &self.entries,
+            &self.sessions,
+            &self.record.provider_instance_id,
+        );
         let items = (self.entries.iter())
-            .filter(|entry| self.is_visible(entry, starting))
+            .filter(|entry| self.is_visible(entry, starting) && !repeats.contains(&entry.wire.id))
             .flat_map(|entry| {
                 let item = entry.item.as_ref().and_then(shown);
                 item.into_iter().chain(entry.app.clone())
