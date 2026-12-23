@@ -171,8 +171,8 @@ fn input(look: &Look, panel: &Panel, name: &'static str, field: Field, hint: &st
             match event.key {
                 // As everywhere in the marking: it ends, and the page is as it was.
                 Key::Escape => main.end_element_pick(),
-                Key::ArrowUp if number => main.step_style(field, 1.0),
-                Key::ArrowDown if number => main.step_style(field, -1.0),
+                Key::Up if number => main.step_style(field, 1.0),
+                Key::Down if number => main.step_style(field, -1.0),
                 _ => return false,
             }
             true

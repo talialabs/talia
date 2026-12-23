@@ -2,7 +2,7 @@
 //! sets (`syncStyleControls` and the controls of `PickPreload.ts`). The page is not trusted: what
 //! it tells is text, cut.
 
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::truncated;
 
@@ -239,6 +239,8 @@ pub fn sets(field: Field, value: &str, held: Option<f64>) -> Set {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     const FIELDS: [(&str, Field); 15] = [
