@@ -83,7 +83,7 @@ pub(crate) fn rows(app: &mut App, dark: bool) {
     show(app, dark, thread_of(items, &[("r1", RunStatus::Running)]));
 }
 
-/// A subagent of the turn waits for an approval: the line over the message field says so.
+/// A subagent of the turn waits for an answer: the line over the message field says so.
 pub(crate) fn asking(app: &mut App, dark: bool) {
     rows(app, dark);
     let Some(main) = app.main_mut() else {
@@ -94,7 +94,7 @@ pub(crate) fn asking(app: &mut App, dark: bool) {
         Arc::make_mut(row).asking = Some(Asking {
             thread: "oil-thread".into(),
             title: "Measure the oil".into(),
-            approval: true,
+            approval: false,
         });
     }
 }

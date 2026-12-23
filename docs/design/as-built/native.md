@@ -236,7 +236,8 @@ task).
 - An approval of a subagent or side chat under a thread is answered in that
   thread too (`app/src/app/children.rs`, `client/src/shell/asking.rs`): under
   the subagent's row, else at the end. A question is answered where it was
-  asked, as in the web app. Missing: tasks delegated to a linked machine, and
+  asked, as in the web app, so only a question stands in the line over the
+  message field. Missing: tasks delegated to a linked machine, and
   the web app's "Subagent approval waiting" pill (there is no scroll pill).
 
 ## Threads in the list

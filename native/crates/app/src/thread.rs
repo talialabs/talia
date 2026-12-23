@@ -35,6 +35,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .children(
                     { main.thread_row() }
                         .and_then(|row| row.asking.as_ref())
+                        // An approval is answered on its card in this conversation.
+                        .filter(|asking| !asking.approval)
                         .map(|asking| subagent::asks(app.look(dark), asking)),
                 )
                 .child(under(app, main, dark, details, narrow)),
