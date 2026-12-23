@@ -189,10 +189,8 @@ pub fn providers() -> Value {
 /// The limits tab with the question before a reset credit is used.
 pub fn credit(app: &mut App) {
     limits(app, false);
-    if let Some(main) = app.main_mut()
-        && let Some(offer) = main.credit_offers().into_iter().next()
-    {
-        main.ask_credit(offer);
+    if let Some(offer) = app.credit_offers().into_iter().next() {
+        app.ask_credit(offer);
     }
 }
 

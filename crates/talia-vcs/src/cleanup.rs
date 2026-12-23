@@ -113,7 +113,7 @@ fn at_risk(loss: Loss) -> Stop {
         Loss::Work(UnsavedWork::Unchecked(file)) => {
             return Stop::Kept(format!("has files that git status does not check ({file})"));
         }
-        Loss::Submodule(reason) => return Stop::Kept(reason),
+        Loss::Submodule(reason, _) => return Stop::Kept(reason),
         Loss::Work(UnsavedWork::Submodule) => "has submodules",
         Loss::Work(UnsavedWork::InSubmodule(_)) => "submodule has local files",
     };
@@ -413,6 +413,7 @@ impl Services {
             ignored: request.keep_ignored_files,
             // The undo of a thread that is still there may need them.
             snapshots: !request.threads.is_empty(),
+            main_keeps: false,
         };
         let lost = async || what_would_be_lost_with_submodules(git, &real, count).await;
         lost().await.map_err(at_risk)?;

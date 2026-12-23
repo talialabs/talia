@@ -2077,5 +2077,1349 @@
     "quotas": []
    }
   }
+ },
+ "together": {
+  "one_login_on_two": {
+   "places": [
+    {
+     "id": "b",
+     "label": "Laptop",
+     "config": {
+      "providers": [
+       {
+        "instanceId": "claudeAgent",
+        "driver": "claudeAgent",
+        "enabled": true,
+        "installed": true,
+        "status": "ready",
+        "models": [],
+        "auth": {
+         "status": "authenticated",
+         "email": "one@example.com"
+        },
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:30:00.000Z",
+         "windows": [
+          {
+           "id": "five_hour",
+           "kind": "session",
+           "label": "Session",
+           "usedPercent": 10,
+           "resetsAt": "2026-12-21T15:00:00.000Z",
+           "windowDurationMins": 300
+          }
+         ]
+        }
+       }
+      ],
+      "usageLimitSources": []
+     }
+    },
+    {
+     "id": "a",
+     "label": "Desk",
+     "config": {
+      "providers": [
+       {
+        "instanceId": "claudeAgent",
+        "driver": "claudeAgent",
+        "enabled": true,
+        "installed": true,
+        "status": "ready",
+        "models": [],
+        "auth": {
+         "status": "authenticated",
+         "email": "one@example.com",
+         "label": "Max"
+        },
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:59:00.000Z",
+         "windows": [
+          {
+           "id": "five_hour",
+           "kind": "session",
+           "label": "Session",
+           "usedPercent": 55,
+           "resetsAt": "2026-12-21T15:00:00.000Z",
+           "windowDurationMins": 300
+          }
+         ],
+         "resetCredits": {
+          "availableCount": 2
+         }
+        }
+       },
+       {
+        "instanceId": "codex",
+        "driver": "codex",
+        "enabled": true,
+        "installed": true,
+        "status": "ready",
+        "models": [],
+        "auth": {
+         "status": "authenticated",
+         "email": "codex@example.com"
+        },
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:59:00.000Z",
+         "windows": [
+          {
+           "id": "primary",
+           "kind": "session",
+           "label": "Session",
+           "usedPercent": 20,
+           "resetsAt": "2026-12-21T14:00:00.000Z",
+           "windowDurationMins": 300
+          }
+         ]
+        }
+       }
+      ],
+      "usageLimitSources": []
+     }
+    }
+   ],
+   "said": {
+    "pools": [
+     {
+      "driver": "claudeAgent",
+      "accounts": 1,
+      "windows": [
+       {
+        "label": "Session",
+        "description": null,
+        "remaining": 45,
+        "pace": "ahead",
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "OE: 45% left, resets in 3h 0m, 60% of the window left, 2 reset credits banked",
+          "remaining": 45,
+          "timeLeft": 60,
+          "refill": "↻ 3h 0m",
+          "refillPercent": 55,
+          "restores": 55,
+          "plan": "Max",
+          "name": null,
+          "initials": "OE",
+          "signedIn": true,
+          "via": "Laptop, Desk",
+          "credits": 2
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "driver": "codex",
+      "accounts": 1,
+      "windows": [
+       {
+        "label": "Session",
+        "description": null,
+        "remaining": 80,
+        "pace": "under",
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "CE: 80% left, resets in 2h 0m, 40% of the window left",
+          "remaining": 80,
+          "timeLeft": 40,
+          "refill": "↻ 2h 0m",
+          "refillPercent": 20,
+          "restores": 20,
+          "plan": null,
+          "name": null,
+          "initials": "CE",
+          "signedIn": true,
+          "via": "Desk",
+          "credits": 0
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "notices": [],
+    "links": [],
+    "quotas": []
+   }
+  },
+  "same_instance_ids": {
+   "places": [
+    {
+     "id": "a",
+     "label": "Desk",
+     "config": {
+      "providers": [
+       {
+        "instanceId": "codex",
+        "driver": "codex",
+        "enabled": true,
+        "installed": true,
+        "status": "ready",
+        "models": [],
+        "auth": {
+         "status": "authenticated"
+        },
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:59:00.000Z",
+         "windows": [
+          {
+           "id": "primary",
+           "kind": "session",
+           "label": "Session",
+           "usedPercent": 10,
+           "resetsAt": "2026-12-21T14:00:00.000Z",
+           "windowDurationMins": 300
+          }
+         ]
+        }
+       }
+      ],
+      "usageLimitSources": []
+     }
+    },
+    {
+     "id": "b",
+     "label": "Laptop",
+     "config": {
+      "providers": [
+       {
+        "instanceId": "codex",
+        "driver": "codex",
+        "enabled": true,
+        "installed": true,
+        "status": "ready",
+        "models": [],
+        "auth": {
+         "status": "authenticated"
+        },
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:59:00.000Z",
+         "windows": [
+          {
+           "id": "primary",
+           "kind": "session",
+           "label": "Session",
+           "usedPercent": 90,
+           "resetsAt": "2026-12-21T14:00:00.000Z",
+           "windowDurationMins": 300
+          }
+         ]
+        }
+       }
+      ],
+      "usageLimitSources": []
+     }
+    },
+    {
+     "id": "c",
+     "label": "Cold",
+     "config": null
+    }
+   ],
+   "said": {
+    "pools": [
+     {
+      "driver": "codex",
+      "accounts": 2,
+      "windows": [
+       {
+        "label": "Session",
+        "description": null,
+        "remaining": 50,
+        "pace": "under",
+        "refill": [
+         5,
+         "2h 0m"
+        ],
+        "columns": [
+         {
+          "spoken": "codex: 90% left, resets in 2h 0m, 40% of the window left",
+          "remaining": 90,
+          "timeLeft": 40,
+          "refill": "↻ 2h 0m",
+          "refillPercent": 10,
+          "restores": 5,
+          "plan": null,
+          "name": null,
+          "initials": null,
+          "signedIn": true,
+          "via": "Desk",
+          "credits": 0
+         },
+         {
+          "spoken": "codex: 10% left, resets in 2h 0m, 40% of the window left",
+          "remaining": 10,
+          "timeLeft": 40,
+          "refill": "↻ 2h 0m",
+          "refillPercent": 90,
+          "restores": 45,
+          "plan": null,
+          "name": null,
+          "initials": null,
+          "signedIn": true,
+          "via": "Laptop",
+          "credits": 0
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "notices": [],
+    "links": [],
+    "quotas": []
+   }
+  },
+  "only_one_answered": {
+   "places": [
+    {
+     "id": "a",
+     "label": "Desk",
+     "config": {
+      "providers": [
+       {
+        "instanceId": "claudeAgent",
+        "driver": "claudeAgent",
+        "enabled": true,
+        "installed": true,
+        "status": "ready",
+        "models": [],
+        "auth": {
+         "status": "authenticated",
+         "email": "claudeagent@example.com"
+        },
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:59:00.000Z",
+         "windows": [
+          {
+           "id": "five_hour",
+           "kind": "session",
+           "label": "Session",
+           "usedPercent": 10,
+           "resetsAt": "2026-12-21T15:00:00.000Z",
+           "windowDurationMins": 300
+          }
+         ]
+        }
+       }
+      ],
+      "usageLimitSources": [
+       {
+        "id": "hub",
+        "kind": "cliproxy",
+        "label": "Hub",
+        "checkedAt": "2026-12-21T11:59:00.000Z",
+        "accounts": [
+         {
+          "id": "x.json",
+          "driver": "codex",
+          "usageLimits": {
+           "checkedAt": "2026-12-21T11:59:00.000Z",
+           "windows": [
+            {
+             "id": "primary",
+             "kind": "session",
+             "label": "Session",
+             "usedPercent": 40,
+             "resetsAt": "2026-12-21T14:00:00.000Z",
+             "windowDurationMins": 300
+            }
+           ]
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "b",
+     "label": "Laptop",
+     "config": null
+    }
+   ],
+   "said": {
+    "pools": [
+     {
+      "driver": "claudeAgent",
+      "accounts": 1,
+      "windows": [
+       {
+        "label": "Session",
+        "description": null,
+        "remaining": 90,
+        "pace": "under",
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "CE: 90% left, resets in 3h 0m, 60% of the window left",
+          "remaining": 90,
+          "timeLeft": 60,
+          "refill": "↻ 3h 0m",
+          "refillPercent": 10,
+          "restores": 10,
+          "plan": null,
+          "name": null,
+          "initials": "CE",
+          "signedIn": true,
+          "via": "Desk",
+          "credits": 0
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "driver": "codex",
+      "accounts": 1,
+      "windows": [
+       {
+        "label": "Session",
+        "description": null,
+        "remaining": 60,
+        "pace": "under",
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "x: 60% left, resets in 2h 0m, 40% of the window left",
+          "remaining": 60,
+          "timeLeft": 40,
+          "refill": "↻ 2h 0m",
+          "refillPercent": 40,
+          "restores": 40,
+          "plan": null,
+          "name": "x",
+          "initials": null,
+          "signedIn": false,
+          "via": "Desk · Hub",
+          "credits": 0
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "notices": [],
+    "links": [],
+    "quotas": []
+   }
+  },
+  "workspaces_across": {
+   "places": [
+    {
+     "id": "a",
+     "label": "Desk",
+     "config": {
+      "providers": [
+       {
+        "instanceId": "codex",
+        "driver": "codex",
+        "enabled": true,
+        "installed": true,
+        "status": "ready",
+        "models": [],
+        "auth": {
+         "status": "authenticated",
+         "email": "one@example.com",
+         "workspaceId": "w"
+        },
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:59:00.000Z",
+         "windows": [
+          {
+           "id": "primary",
+           "kind": "session",
+           "label": "Session",
+           "usedPercent": 10,
+           "resetsAt": "2026-12-21T14:00:00.000Z",
+           "windowDurationMins": 300
+          }
+         ]
+        }
+       }
+      ],
+      "usageLimitSources": []
+     }
+    },
+    {
+     "id": "b",
+     "label": "Laptop",
+     "config": {
+      "providers": [
+       {
+        "instanceId": "codex",
+        "driver": "codex",
+        "enabled": true,
+        "installed": true,
+        "status": "ready",
+        "models": [],
+        "auth": {
+         "status": "authenticated",
+         "email": "one@example.com"
+        },
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:59:00.000Z",
+         "windows": [
+          {
+           "id": "primary",
+           "kind": "session",
+           "label": "Session",
+           "usedPercent": 30,
+           "resetsAt": "2026-12-21T14:00:00.000Z",
+           "windowDurationMins": 300
+          }
+         ]
+        }
+       }
+      ],
+      "usageLimitSources": []
+     }
+    }
+   ],
+   "said": {
+    "pools": [
+     {
+      "driver": "codex",
+      "accounts": 1,
+      "windows": [
+       {
+        "label": "Session",
+        "description": null,
+        "remaining": 90,
+        "pace": "under",
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "OE: 90% left, resets in 2h 0m, 40% of the window left",
+          "remaining": 90,
+          "timeLeft": 40,
+          "refill": "↻ 2h 0m",
+          "refillPercent": 10,
+          "restores": 10,
+          "plan": null,
+          "name": null,
+          "initials": "OE",
+          "signedIn": true,
+          "via": "Desk, Laptop",
+          "credits": 0
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "notices": [],
+    "links": [],
+    "quotas": []
+   }
+  },
+  "local_hubs_are_apart": {
+   "places": [
+    {
+     "id": "a",
+     "label": "Desk",
+     "config": {
+      "providers": [],
+      "usageLimitSources": [
+       {
+        "id": "hub",
+        "kind": "cliproxy",
+        "label": "Hub",
+        "checkedAt": "2026-12-21T11:59:00.000Z",
+        "accounts": [
+         {
+          "id": "x.json",
+          "driver": "codex",
+          "usageLimits": {
+           "checkedAt": "2026-12-21T11:59:00.000Z",
+           "windows": [
+            {
+             "id": "primary",
+             "kind": "session",
+             "label": "Session",
+             "usedPercent": 40,
+             "resetsAt": "2026-12-21T14:00:00.000Z",
+             "windowDurationMins": 300
+            }
+           ]
+          }
+         }
+        ],
+        "endpoint": "http://127.0.0.1:8317/"
+       }
+      ]
+     }
+    },
+    {
+     "id": "b",
+     "label": "Laptop",
+     "config": {
+      "providers": [],
+      "usageLimitSources": [
+       {
+        "id": "hub",
+        "kind": "cliproxy",
+        "label": "Hub",
+        "checkedAt": "2026-12-21T11:59:00.000Z",
+        "accounts": [
+         {
+          "id": "x.json",
+          "driver": "codex",
+          "usageLimits": {
+           "checkedAt": "2026-12-21T11:59:00.000Z",
+           "windows": [
+            {
+             "id": "primary",
+             "kind": "session",
+             "label": "Session",
+             "usedPercent": 70,
+             "resetsAt": "2026-12-21T14:00:00.000Z",
+             "windowDurationMins": 300
+            }
+           ]
+          }
+         }
+        ],
+        "endpoint": "http://localhost:8317"
+       }
+      ]
+     }
+    },
+    {
+     "id": "c",
+     "label": "Third",
+     "config": {
+      "providers": [],
+      "usageLimitSources": [
+       {
+        "id": "hub",
+        "kind": "cliproxy",
+        "label": "Hub",
+        "checkedAt": "2026-12-21T11:59:00.000Z",
+        "accounts": [
+         {
+          "id": "x.json",
+          "driver": "codex",
+          "usageLimits": {
+           "checkedAt": "2026-12-21T11:59:00.000Z",
+           "windows": [
+            {
+             "id": "primary",
+             "kind": "session",
+             "label": "Session",
+             "usedPercent": 5,
+             "resetsAt": "2026-12-21T14:00:00.000Z",
+             "windowDurationMins": 300
+            }
+           ]
+          }
+         }
+        ],
+        "endpoint": "http://[::1]:8317"
+       }
+      ]
+     }
+    },
+    {
+     "id": "d",
+     "label": "Fourth",
+     "config": {
+      "providers": [],
+      "usageLimitSources": [
+       {
+        "id": "hub",
+        "kind": "cliproxy",
+        "label": "Hub",
+        "checkedAt": "2026-12-21T11:59:00.000Z",
+        "accounts": [
+         {
+          "id": "x.json",
+          "driver": "codex",
+          "usageLimits": {
+           "checkedAt": "2026-12-21T11:59:00.000Z",
+           "windows": [
+            {
+             "id": "primary",
+             "kind": "session",
+             "label": "Session",
+             "usedPercent": 6,
+             "resetsAt": "2026-12-21T14:00:00.000Z",
+             "windowDurationMins": 300
+            }
+           ]
+          }
+         }
+        ],
+        "endpoint": "http://api.localhost."
+       }
+      ]
+     }
+    },
+    {
+     "id": "e",
+     "label": "Fifth",
+     "config": {
+      "providers": [],
+      "usageLimitSources": [
+       {
+        "id": "hub",
+        "kind": "cliproxy",
+        "label": "Hub",
+        "checkedAt": "2026-12-21T11:59:00.000Z",
+        "accounts": [
+         {
+          "id": "x.json",
+          "driver": "codex",
+          "usageLimits": {
+           "checkedAt": "2026-12-21T11:59:00.000Z",
+           "windows": [
+            {
+             "id": "primary",
+             "kind": "session",
+             "label": "Session",
+             "usedPercent": 8,
+             "resetsAt": "2026-12-21T14:00:00.000Z",
+             "windowDurationMins": 300
+            }
+           ]
+          }
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "said": {
+    "pools": [
+     {
+      "driver": "codex",
+      "accounts": 5,
+      "windows": [
+       {
+        "label": "Session",
+        "description": null,
+        "remaining": 74,
+        "pace": "under",
+        "refill": [
+         8,
+         "2h 0m"
+        ],
+        "columns": [
+         {
+          "spoken": "x: 60% left, resets in 2h 0m, 40% of the window left",
+          "remaining": 60,
+          "timeLeft": 40,
+          "refill": "↻ 2h 0m",
+          "refillPercent": 40,
+          "restores": 8,
+          "plan": null,
+          "name": "x",
+          "initials": null,
+          "signedIn": false,
+          "via": "Desk · Hub",
+          "credits": 0
+         },
+         {
+          "spoken": "x: 30% left, resets in 2h 0m, 40% of the window left",
+          "remaining": 30,
+          "timeLeft": 40,
+          "refill": "↻ 2h 0m",
+          "refillPercent": 70,
+          "restores": 14,
+          "plan": null,
+          "name": "x",
+          "initials": null,
+          "signedIn": false,
+          "via": "Laptop · Hub",
+          "credits": 0
+         },
+         {
+          "spoken": "x: 95% left, resets in 2h 0m, 40% of the window left",
+          "remaining": 95,
+          "timeLeft": 40,
+          "refill": "↻ 2h 0m",
+          "refillPercent": 5,
+          "restores": 1,
+          "plan": null,
+          "name": "x",
+          "initials": null,
+          "signedIn": false,
+          "via": "Third · Hub",
+          "credits": 0
+         },
+         {
+          "spoken": "x: 94% left, resets in 2h 0m, 40% of the window left",
+          "remaining": 94,
+          "timeLeft": 40,
+          "refill": "↻ 2h 0m",
+          "refillPercent": 6,
+          "restores": 1,
+          "plan": null,
+          "name": "x",
+          "initials": null,
+          "signedIn": false,
+          "via": "Fourth · Hub",
+          "credits": 0
+         },
+         {
+          "spoken": "x: 92% left, resets in 2h 0m, 40% of the window left",
+          "remaining": 92,
+          "timeLeft": 40,
+          "refill": "↻ 2h 0m",
+          "refillPercent": 8,
+          "restores": 2,
+          "plan": null,
+          "name": "x",
+          "initials": null,
+          "signedIn": false,
+          "via": "Fifth · Hub",
+          "credits": 0
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "notices": [],
+    "links": [],
+    "quotas": []
+   }
+  },
+  "a_far_hub_is_one": {
+   "places": [
+    {
+     "id": "a",
+     "label": "Desk",
+     "config": {
+      "providers": [],
+      "usageLimitSources": [
+       {
+        "id": "hub",
+        "kind": "cliproxy",
+        "label": "Hub",
+        "checkedAt": "2026-12-21T11:59:00.000Z",
+        "accounts": [
+         {
+          "id": "x.json",
+          "driver": "codex",
+          "usageLimits": {
+           "checkedAt": "2026-12-21T11:59:00.000Z",
+           "windows": [
+            {
+             "id": "primary",
+             "kind": "session",
+             "label": "Session",
+             "usedPercent": 40,
+             "resetsAt": "2026-12-21T14:00:00.000Z",
+             "windowDurationMins": 300
+            }
+           ]
+          }
+         }
+        ],
+        "endpoint": "https://hub.example.com/v0"
+       }
+      ]
+     }
+    },
+    {
+     "id": "b",
+     "label": "Laptop",
+     "config": {
+      "providers": [],
+      "usageLimitSources": [
+       {
+        "id": "hub",
+        "kind": "cliproxy",
+        "label": "Hub",
+        "checkedAt": "2026-12-21T11:59:00.000Z",
+        "accounts": [
+         {
+          "id": "x.json",
+          "driver": "codex",
+          "usageLimits": {
+           "checkedAt": "2026-12-21T11:59:30.000Z",
+           "windows": [
+            {
+             "id": "primary",
+             "kind": "session",
+             "label": "Session",
+             "usedPercent": 70,
+             "resetsAt": "2026-12-21T14:00:00.000Z",
+             "windowDurationMins": 300
+            }
+           ]
+          }
+         }
+        ],
+        "endpoint": "https://hub.example.com/v0"
+       }
+      ]
+     }
+    }
+   ],
+   "said": {
+    "pools": [
+     {
+      "driver": "codex",
+      "accounts": 1,
+      "windows": [
+       {
+        "label": "Session",
+        "description": null,
+        "remaining": 30,
+        "pace": "ahead",
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "x: 30% left, resets in 2h 0m, 40% of the window left",
+          "remaining": 30,
+          "timeLeft": 40,
+          "refill": "↻ 2h 0m",
+          "refillPercent": 70,
+          "restores": 70,
+          "plan": null,
+          "name": "x",
+          "initials": null,
+          "signedIn": false,
+          "via": "Desk · Hub",
+          "credits": 0
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "notices": [],
+    "links": [],
+    "quotas": []
+   }
+  },
+  "quotas_shared_and_not": {
+   "places": [
+    {
+     "id": "a",
+     "label": "Desk",
+     "config": {
+      "providers": [],
+      "usageLimitSources": [
+       {
+        "id": "s",
+        "kind": "http",
+        "label": "Proxy",
+        "checkedAt": "2026-12-21T11:51:00.000Z",
+        "accounts": [],
+        "quotaAccounts": [
+         {
+          "id": "q",
+          "label": "Team",
+          "providerInstanceId": "claudeAgent",
+          "windows": [
+           {
+            "id": "seven_day",
+            "kind": "weekly",
+            "label": "Weekly",
+            "usedPercent": 65,
+            "resetsAt": "2026-12-24T06:40:00.000Z",
+            "windowDurationMins": 10080
+           }
+          ]
+         }
+        ],
+        "endpoint": "https://p.example.com"
+       },
+       {
+        "id": "own",
+        "kind": "http",
+        "label": "Proxy",
+        "checkedAt": "2026-12-21T11:59:00.000Z",
+        "accounts": [],
+        "quotaAccounts": [
+         {
+          "id": "q",
+          "label": "Team",
+          "providerInstanceId": "claudeAgent",
+          "windows": [
+           {
+            "id": "seven_day",
+            "kind": "weekly",
+            "label": "Weekly",
+            "usedPercent": 65,
+            "resetsAt": "2026-12-24T06:40:00.000Z",
+            "windowDurationMins": 10080
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "b",
+     "label": "Laptop",
+     "config": {
+      "providers": [],
+      "usageLimitSources": [
+       {
+        "id": "s",
+        "kind": "http",
+        "label": "Proxy",
+        "checkedAt": "2026-12-21T11:59:00.000Z",
+        "accounts": [],
+        "quotaAccounts": [
+         {
+          "id": "q",
+          "label": "Team",
+          "providerInstanceId": "claudeAgent",
+          "windows": [
+           {
+            "id": "seven_day",
+            "kind": "weekly",
+            "label": "Weekly",
+            "usedPercent": 65,
+            "resetsAt": "2026-12-24T06:40:00.000Z",
+            "windowDurationMins": 10080
+           }
+          ]
+         }
+        ],
+        "endpoint": "https://p.example.com"
+       }
+      ]
+     }
+    }
+   ],
+   "said": {
+    "pools": [],
+    "notices": [],
+    "links": [],
+    "quotas": [
+     {
+      "label": "Proxy",
+      "accounts": [
+       {
+        "label": "Team",
+        "windows": [
+         [
+          "Weekly",
+          35,
+          "resets in 2d 18h"
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "label": "Desk · Proxy",
+      "accounts": [
+       {
+        "label": "Team",
+        "windows": [
+         [
+          "Weekly",
+          35,
+          "resets in 2d 18h"
+         ]
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "links_and_notices": {
+   "places": [
+    {
+     "id": "a",
+     "label": "Desk",
+     "config": {
+      "providers": [
+       {
+        "instanceId": "codex",
+        "driver": "codex",
+        "enabled": true,
+        "installed": true,
+        "status": "ready",
+        "models": [],
+        "auth": {
+         "status": "authenticated",
+         "email": "codex@example.com"
+        },
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:59:00.000Z",
+         "windows": [],
+         "externalUsage": {
+          "label": "ChatGPT usage",
+          "url": "https://chatgpt.com/#settings/Usage"
+         },
+         "unavailable": {
+          "reason": "unsupported",
+          "message": "No limits here."
+         }
+        }
+       },
+       {
+        "instanceId": "b",
+        "driver": "claudeAgent",
+        "enabled": true,
+        "installed": true,
+        "status": "ready",
+        "models": [],
+        "auth": {
+         "status": "authenticated",
+         "email": "b@example.com"
+        },
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:59:00.000Z",
+         "windows": [],
+         "unavailable": {
+          "reason": "probeFailed"
+         }
+        }
+       }
+      ],
+      "usageLimitSources": [
+       {
+        "id": "bad",
+        "kind": "cliproxy",
+        "label": "Hub",
+        "checkedAt": "2026-12-21T11:59:00.000Z",
+        "accounts": [],
+        "error": "No answer."
+       }
+      ]
+     }
+    },
+    {
+     "id": "b",
+     "label": "Laptop",
+     "config": {
+      "providers": [
+       {
+        "instanceId": "codex",
+        "driver": "codex",
+        "enabled": true,
+        "installed": true,
+        "status": "ready",
+        "models": [],
+        "auth": {
+         "status": "authenticated",
+         "email": "codex@example.com"
+        },
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:59:00.000Z",
+         "windows": [],
+         "externalUsage": {
+          "label": "ChatGPT usage",
+          "url": "https://chatgpt.com/#settings/Usage"
+         }
+        }
+       },
+       {
+        "instanceId": "b",
+        "driver": "claudeAgent",
+        "enabled": true,
+        "installed": true,
+        "status": "ready",
+        "models": [],
+        "auth": {
+         "status": "authenticated",
+         "email": "b@example.com"
+        },
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:59:00.000Z",
+         "windows": [],
+         "unavailable": {
+          "reason": "probeFailed"
+         }
+        }
+       }
+      ],
+      "usageLimitSources": [
+       {
+        "id": "empty",
+        "kind": "cliproxy",
+        "label": "Empty",
+        "checkedAt": "2026-12-21T11:59:00.000Z",
+        "accounts": []
+       },
+       {
+        "id": "s",
+        "kind": "cliproxy",
+        "label": "Skip",
+        "checkedAt": "2026-12-21T11:59:00.000Z",
+        "accounts": [],
+        "unreadProviders": [
+         "gemini"
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "said": {
+    "pools": [],
+    "notices": [
+     "Desk · claudeAgent: Could not read limits.",
+     "Desk · Hub: No answer.",
+     "Laptop · codex: No limits reported.",
+     "Laptop · claudeAgent: Could not read limits.",
+     "Laptop · Empty: No accounts reported.",
+     "Laptop · Skip: No Codex, Claude, or Grok accounts. Skipped gemini."
+    ],
+    "links": [
+     {
+      "label": "ChatGPT usage",
+      "url": "https://chatgpt.com/#settings/Usage",
+      "driver": "codex",
+      "message": "No limits here.",
+      "accounts": [
+       "codex on Desk",
+       "codex on Laptop"
+      ]
+     }
+    ],
+    "quotas": []
+   }
+  },
+  "a_failure_shown_elsewhere": {
+   "places": [
+    {
+     "id": "a",
+     "label": "Desk",
+     "config": {
+      "providers": [],
+      "usageLimitSources": [
+       {
+        "id": "hub",
+        "kind": "cliproxy",
+        "label": "Hub",
+        "checkedAt": "2026-12-21T11:59:00.000Z",
+        "accounts": [
+         {
+          "id": "x.json",
+          "driver": "codex",
+          "email": "one@example.com",
+          "usageLimits": {
+           "checkedAt": "2026-12-21T11:59:00.000Z",
+           "windows": [],
+           "unavailable": {
+            "reason": "probeFailed"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "b",
+     "label": "Laptop",
+     "config": {
+      "providers": [
+       {
+        "instanceId": "codex",
+        "driver": "codex",
+        "enabled": true,
+        "installed": true,
+        "status": "ready",
+        "models": [],
+        "auth": {
+         "status": "authenticated",
+         "email": "one@example.com"
+        },
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:59:00.000Z",
+         "windows": [
+          {
+           "id": "primary",
+           "kind": "session",
+           "label": "Session",
+           "usedPercent": 30,
+           "resetsAt": "2026-12-21T14:00:00.000Z",
+           "windowDurationMins": 300
+          }
+         ]
+        }
+       }
+      ],
+      "usageLimitSources": []
+     }
+    },
+    {
+     "id": "c",
+     "label": "Third",
+     "config": {
+      "providers": [],
+      "usageLimitSources": [
+       {
+        "id": "hub",
+        "kind": "cliproxy",
+        "label": "Hub",
+        "checkedAt": "2026-12-21T11:59:00.000Z",
+        "accounts": [
+         {
+          "id": "z.json",
+          "driver": "codex",
+          "email": "two@example.com",
+          "usageLimits": {
+           "checkedAt": "2026-12-21T11:59:00.000Z",
+           "windows": [],
+           "unavailable": {
+            "reason": "probeFailed"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "said": {
+    "pools": [
+     {
+      "driver": "codex",
+      "accounts": 1,
+      "windows": [
+       {
+        "label": "Session",
+        "description": null,
+        "remaining": 70,
+        "pace": "under",
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "OE: 70% left, resets in 2h 0m, 40% of the window left",
+          "remaining": 70,
+          "timeLeft": 40,
+          "refill": "↻ 2h 0m",
+          "refillPercent": 30,
+          "restores": 30,
+          "plan": null,
+          "name": null,
+          "initials": "OE",
+          "signedIn": true,
+          "via": "Laptop",
+          "credits": 0
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "notices": [
+     "Third · Hub · two@example.com: Could not read limits."
+    ],
+    "links": [],
+    "quotas": []
+   }
+  }
  }
 }

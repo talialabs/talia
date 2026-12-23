@@ -5,6 +5,8 @@ use std::io;
 
 use serde::{Deserialize, Serialize};
 
+use super::order::{Entry, order};
+use super::vocabulary::Word;
 use crate::store::Store;
 
 const FILE: &str = "voice-device.json";
@@ -86,8 +88,60 @@ pub struct ChosenMicrophone {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct VoiceDevice {
     pub language: String,
-    /// None: whatever the system records with.
+    /// The one microphone chosen before there was an order of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub microphone: Option<ChosenMicrophone>,
+    /// The order they are preferred in, as it was saved (`voiceMicrophones`).
+    #[serde(default)]
+    pub microphones: Vec<Entry>,
+    /// Names and terms to spell the person's way (`speechCustomWords`).
+    #[serde(default, rename = "speechCustomWords")]
+    pub words: Vec<Word>,
+    #[serde(default, rename = "speechTranslateToEnglish")]
+    pub translate: bool,
+    #[serde(default = "on", rename = "speechSilenceFiltering")]
+    pub silence_filtering: bool,
+    #[serde(default = "on", rename = "speechRemoveFillerWords")]
+    pub remove_fillers: bool,
+    #[serde(rename = "voiceShortcutMode", default)]
+    pub shortcut: Shortcut,
+}
+
+fn on() -> bool {
+    true
+}
+
+/// What a held shortcut does when it is let go (`voiceShortcutMode`).
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Shortcut {
+    /// Held long, it records while held; tapped, it starts and stops.
+    #[default]
+    Auto,
+    Hold,
+    Toggle,
+}
+
+impl VoiceDevice {
+    /// The microphones, preferred first.
+    #[must_use]
+    pub fn order(&self) -> Vec<Entry> {
+        let legacy = self.microphone.as_ref();
+        let mut order = order(&self.microphones, legacy.map(|one| one.id.as_str()));
+        // The one chosen before keeps the name it had.
+        if self.microphones.is_empty()
+            && let Some(Entry::Device { label, .. }) = order.first_mut()
+            && let Some(legacy) = legacy
+        {
+            label.clone_from(&legacy.name);
+        }
+        order
+    }
+
+    pub fn set_order(&mut self, order: Vec<Entry>) {
+        self.microphones = order;
+        self.microphone = None;
+    }
 }
 
 impl Default for VoiceDevice {
@@ -95,6 +149,12 @@ impl Default for VoiceDevice {
         Self {
             language: AUTO.to_owned(),
             microphone: None,
+            microphones: Vec::new(),
+            words: Vec::new(),
+            translate: false,
+            silence_filtering: true,
+            remove_fillers: true,
+            shortcut: Shortcut::Auto,
         }
     }
 }
@@ -107,11 +167,20 @@ impl Store {
         kept.unwrap_or_default()
     }
 
-    /// # Errors
-    /// When the file cannot be written.
-    pub fn keep_voice_device(&self, device: &VoiceDevice) -> io::Result<()> {
-        std::fs::create_dir_all(self.folder())?;
-        std::fs::write(self.folder().join(FILE), serde_json::to_string(device)?)
+    /// Changes what is kept, over what another window or app has written. What it then is, and
+    /// whether it could be kept.
+    pub fn change_voice_device(
+        &self,
+        change: impl FnOnce(&mut VoiceDevice),
+    ) -> (VoiceDevice, io::Result<()>) {
+        let held = self.hold_choices();
+        let mut device = self.voice_device();
+        change(&mut device);
+        let kept = held.and_then(|_held| {
+            let text = serde_json::to_string(&device)?;
+            self.put_choice(FILE, text.as_bytes())
+        });
+        (device, kept)
     }
 }
 

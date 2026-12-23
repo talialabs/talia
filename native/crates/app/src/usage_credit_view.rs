@@ -7,20 +7,26 @@ use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM};
 use crate::sign_in_view::{button, words};
 
-pub fn card(look: &Look, main: &Main) -> Option<El> {
-    let offers = main.credit_offers();
-    let said = main.credit_said();
-    if offers.is_empty() && said.is_none() {
+pub fn card(app: &App, look: &Look, main: &Main) -> Option<El> {
+    let offers = app.credit_offers();
+    let machines = app.usage_machines();
+    let chosen = || machines.iter().filter(|one| one.chosen);
+    let several = chosen().count() > 1;
+    let said: Vec<(&str, &str)> = chosen()
+        .filter_map(|one| Some((one.label.as_str(), one.main?.credit_said()?)))
+        .collect();
+    if offers.is_empty() && said.is_empty() {
         return None;
     }
-    let locked = main.credit_locked();
-    let off = locked.is_some();
+    let mut locked: Option<String> = None;
     let lines = offers.into_iter().enumerate().map(|(at, offer)| {
         let asked = main.credit_asked() == Some(&offer);
         let id = offer.input.to_string();
-        let managed = main.credit_managed(&offer);
-        let held = main.credit_held(&offer);
-        let off = off || managed.is_some() || held.is_some();
+        let managed = app.credit_managed(&offer);
+        let held = app.credit_held(&offer);
+        let not_now = app.credit_off(&offer);
+        let off = not_now.is_some() || managed.is_some() || held.is_some();
+        locked = locked.take().or(not_now);
         let line = col().key(format!("credit:{id}")).gap(6.0).child(
             row()
                 .gap(12.0)
@@ -38,14 +44,12 @@ pub fn card(look: &Look, main: &Main) -> Option<El> {
                 )
                 .children((!asked).then(|| {
                     let offer = offer.clone();
-                    button(
-                        look,
-                        &format!("use-credit:{at}"),
-                        offer.action,
-                        ButtonVariant::Outline,
-                        off,
-                        move |main: &mut Main| main.ask_credit(offer.clone()),
-                    )
+                    Button::new(offer.action)
+                        .variant(ButtonVariant::Outline)
+                        .disabled(off)
+                        .on_press(move |app: &mut App| app.ask_credit(offer.clone()))
+                        .build(&look.kit)
+                        .key(format!("use-credit:{at}"))
                 })),
         );
         line.children(asked.then(|| {
@@ -69,9 +73,7 @@ pub fn card(look: &Look, main: &Main) -> Option<El> {
                                 .disabled(off)
                                 .on_press(|app: &mut App| {
                                     let now = app.time();
-                                    if let Some(main) = app.main_mut() {
-                                        main.use_credit(now);
-                                    }
+                                    app.use_credit(now);
                                 })
                                 .build(&look.kit)
                                 .key(format!("confirm-credit:{id}")),
@@ -87,15 +89,15 @@ pub fn card(look: &Look, main: &Main) -> Option<El> {
                 )
         }))
     });
-    let again = main.credit_unsure().then(|| {
+    let lines: Vec<El> = lines.collect();
+    let again = chosen().any(|one| one.main.is_some_and(Main::credit_unsure));
+    let again = again.then(|| {
         row().child(
             Button::new("Read the limits again")
                 .variant(ButtonVariant::Outline)
                 .on_press(|app: &mut App| {
                     let now = app.time();
-                    if let Some(main) = app.main_mut() {
-                        main.refresh_limits(now, false);
-                    }
+                    app.refresh_all_limits(now);
                 })
                 .build(&look.kit)
                 .key("read-limits-again"),
@@ -110,8 +112,15 @@ pub fn card(look: &Look, main: &Main) -> Option<El> {
             .border(1.0, look.line)
             .fill(look.card)
             .child(text("Reset credits").font(SMALL_MEDIUM).color(look.text))
-            .children(lines.collect::<Vec<_>>())
-            .children(said.map(|said| words(look, said.to_owned()).key("credit-said")))
+            .children(lines)
+            .children(said.into_iter().map(|(label, said)| {
+                let said = if several {
+                    format!("{label}: {said}")
+                } else {
+                    said.to_owned()
+                };
+                words(look, said).key(format!("credit-said:{label}"))
+            }))
             .children(locked.map(|why| words(look, why).key("credit-locked")))
             .children(again),
     )

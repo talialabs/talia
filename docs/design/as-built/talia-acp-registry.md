@@ -76,25 +76,40 @@ own (`source: "local"`). The protocol and the sessions are
   cannot switch, as upstream does, where `talia-acp` would start anew. A model the
   agent refuses fails the turn with upstream's words.
 
-## Devin works only with full access
+## Devin's commands are run for it
 
-Devin has no way to ask over ACP before it runs a command. Upstream runs its commands
-for it, behind the thread's approval (`clientTerminals`); talia does not yet, so
-`devin.rs` refuses a thread at any other level (also one held below full access by a
-managed ceiling) before the process starts, before each turn, and when a thread is
-reopened. A process that still runs then is ended. An import, whose thread begins
-supervised, is refused too.
+Devin has no way to ask over ACP before it runs a command itself, so talia runs them for
+it, behind the thread's approval (`talia-acp`'s notes have the rules). Only Devin is told of
+this.
 
-- Upstream knows Devin by its registry id alone. Here also a local command that names
-  it (program, link, or an argument of a runner or shell) and an agent that greets as
-  Devin: that one is ended after its greeting, before it has a session. A wrapper that
-  names it nowhere and greets as another agent is not known.
-- `supportedRuntimeModes` lists supervised beside full access although it is refused:
-  the web app shows a mode that is not listed as the first that is. With full access
-  alone, a supervised thread would look like it had full access and could not be given it.
-- Text generation offers Devin a terminal and refuses every command; upstream offers
-  none, so there its commands run unasked. The test session and the session list send no
-  prompt.
+- Upstream knows Devin by its registry id alone. Here also a local command that names it
+  (program, link, or an argument of a runner or shell).
+- **Still only with full access**: a Devin known only by its greeting (the capability was
+  told before that) and one that speaks version 2 of the protocol. It is ended after its
+  greeting, before it has a session, with a sentence that says why. A wrapper that names
+  Devin nowhere and greets as another agent is not known and runs its commands unasked.
+- `plan_bypass`, an answer to a plan that ends the asking, is never offered, from any agent
+  of the registry.
+- Text generation offers Devin a terminal and refuses every command; upstream offers none,
+  so there its commands run unasked. The test session and the session list send no prompt.
+- A file Devin edits itself is asked about only if Devin asks, as upstream.
+- Checked against upstream by the scenario `84-devin-commands` with `parity/fake-devin`; no
+  real Devin was started.
+
+## What else is Devin's own
+
+`devin.rs`, for the same agents that are known as Devin above. Devin is asked for it with
+`_meta` in the capabilities.
+
+- **Subagents** (`cognition.ai/subagent_started`, `_completed`): each has its thread. Their
+  updates come on the thread's own session and are sorted by `parentAgentId`.
+- **Messages** are kept whole by Devin's own id for them, also when a subagent's words come
+  between.
+- **Tool calls** without a title get the name of the tool.
+- **Skills**: `$name` of a skill Devin has told of becomes `/name`, in a message that begins
+  a turn; one that steers is sent as it was written (as upstream).
+- Checked by the scenario `85-devin-subagents` and against the functions of
+  `devinAcp.ts` (`tests/oracle/devin.mjs`).
 
 ## Signing in
 
@@ -123,11 +138,11 @@ of one agent.
   a session of its own: upstream's systemd scope stops those at the next start.
 - Sign-in in a terminal.
 - Reading the options of every model, not only of the current one.
-- What upstream does for single agents (Devin, Droid, OMP, OpenCode, Kimi,
+- What upstream does for single agents (Droid, OMP, OpenCode, Kimi,
   Claude's subagents). Of Copilot only its subagents (`copilot.rs`) and the way
   its tool calls are named are read; see `talia-acp`'s notes for the rest.
 - Everything `talia-acp` lacks (see its notes), above all work after the end of a
-  turn and `terminal/*`.
+  turn.
 
 ## What surprised us
 

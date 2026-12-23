@@ -4,9 +4,9 @@ use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 
 use rune::Runtime;
 use serde_json::{Value, json};
-use talia_native::app::App;
 use talia_native::app::usage::Metric;
-use talia_native::scenes;
+use talia_native::app::{App, Main, Server};
+use talia_native::{scenes, usage_scenes};
 use talia_native_client::usage::pools::REFRESH;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
@@ -15,7 +15,7 @@ use crate::{scene, scene_timed, settle};
 
 const CONSUME: &str = "provider.consumeResetCredit";
 
-fn main_of_mut(runtime: &mut Runtime<App>) -> &mut talia_native::app::Main {
+fn main_of_mut(runtime: &mut Runtime<App>) -> &mut Main {
     runtime.state.main_mut().expect("the main screen")
 }
 
@@ -239,7 +239,7 @@ fn a_question_is_not_answered_for_another_login() {
     reported(&mut runtime, |provider| {
         provider["auth"]["email"] = json!("other@example.org");
     });
-    main_of_mut(&mut runtime).use_credit(scenes::NOW);
+    runtime.state.use_credit(scenes::NOW);
     settle(&mut runtime);
     assert!(sent(&runtime, CONSUME).is_empty(), "{asked:?}");
     assert_eq!(
@@ -263,7 +263,7 @@ fn a_question_about_limits_that_changed_sends_nothing() {
         .configured(&json!({"type": "providerStatuses", "payload": {"providers": []}}));
     settle(&mut runtime);
     assert!(runtime.find(&key).is_none());
-    main_of_mut(&mut runtime).use_credit(scenes::NOW);
+    runtime.state.use_credit(scenes::NOW);
     settle(&mut runtime);
     assert!(sent(&runtime, CONSUME).is_empty());
 }
@@ -279,4 +279,96 @@ fn a_managed_policy_leaves_the_credits() {
     settle(&mut runtime);
     press(&mut runtime, "use-credit:0");
     assert!(main_of(&runtime).credit_asked().is_none());
+}
+
+/// "Desk", shown, and "Tower", both with the same instances. Each of `told` is when the machine's
+/// limits were read and whose its Codex is.
+fn two_machines(told: [(&str, &str); 2]) -> Runtime<App> {
+    let mut runtime = scene("usage-many");
+    main_of_mut(&mut runtime).show_usage_metric(Metric::Limits, scenes::NOW);
+    for (machine, (at, email)) in told.into_iter().enumerate() {
+        let mut providers = usage_scenes::providers();
+        for provider in providers.as_array_mut().expect("providers") {
+            provider["usageLimits"]["checkedAt"] = json!(at);
+            if provider["driver"] == "codex" {
+                provider["auth"]["email"] = json!(email);
+            }
+        }
+        let main = if machine == 0 {
+            main_of_mut(&mut runtime)
+        } else {
+            tower(&mut runtime)
+        };
+        main.configured(&json!({"type": "providerStatuses", "payload": {"providers": providers}}));
+    }
+    runtime.state.refresh_all_limits(scenes::NOW);
+    usage_scenes::session(main_of_mut(&mut runtime));
+    usage_scenes::session(tower(&mut runtime));
+    settle(&mut runtime);
+    runtime
+}
+
+fn tower(runtime: &mut Runtime<App>) -> &mut Main {
+    runtime.state.scripted_aside("env-tower").expect("Tower")
+}
+
+fn consumed_by_tower(runtime: &mut Runtime<App>) -> Vec<(u64, Value)> {
+    let Server::Scripted(actions) = &tower(runtime).server else {
+        panic!("a scripted server");
+    };
+    let found = actions.iter().filter_map(|action| match action {
+        Action::Call { number, call } if call.method == CONSUME => {
+            Some((*number, call.payload.clone()))
+        }
+        _ => None,
+    });
+    found.collect()
+}
+
+const EARLIER: &str = "2026-12-23T08:00:00.000Z";
+const LATER: &str = "2026-12-23T09:00:00.000Z";
+
+#[test]
+fn an_account_of_two_machines_is_redeemed_on_the_one_that_read_it_last() {
+    let email = "codex@example.com";
+    let mut runtime = two_machines([(EARLIER, email), (LATER, email)]);
+    use_the_first_offer(&mut runtime, 0);
+    assert!(sent(&runtime, CONSUME).is_empty());
+    let asked = consumed_by_tower(&mut runtime);
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].1, json!({"instanceId": "codex"}));
+
+    let mut runtime = two_machines([(LATER, email), (EARLIER, email)]);
+    use_the_first_offer(&mut runtime, 0);
+    assert_eq!(sent(&runtime, CONSUME).len(), 1);
+    assert!(consumed_by_tower(&mut runtime).is_empty());
+}
+
+#[test]
+fn two_accounts_under_one_instance_id_are_spent_and_locked_apart() {
+    let mut runtime = two_machines([(EARLIER, "desk@example.com"), (LATER, "tower@example.com")]);
+    use_the_first_offer(&mut runtime, 1);
+    assert!(sent(&runtime, CONSUME).is_empty());
+    let number = consumed_by_tower(&mut runtime)[0].0;
+    let lost = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "gone".to_owned(),
+    };
+    tower(&mut runtime).heard(Event::Answered {
+        number,
+        answer: Err(lost),
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("credit-held:1").is_some());
+    assert!(runtime.find("credit-held:0").is_none());
+    use_the_first_offer(&mut runtime, 0);
+    assert_eq!(sent(&runtime, CONSUME).len(), 1);
+    assert_eq!(consumed_by_tower(&mut runtime).len(), 1);
+}
+
+fn use_the_first_offer(runtime: &mut Runtime<App>, at: usize) {
+    press(runtime, &format!("use-credit:{at}"));
+    let asked = runtime.state.main().and_then(Main::credit_asked);
+    let key = format!("confirm-credit:{}", asked.expect("a question").input);
+    press(runtime, &key);
 }

@@ -6,9 +6,9 @@ use talia_native_client::time::{Millis, millis};
 use talia_native_client::usage::pools::{self, Offer};
 use talia_native_client::{Call, Refusal, tools, trackers, updates};
 
-use crate::app::Main;
 use crate::app::pages::Page;
 use crate::app::usage::Metric;
+use crate::app::{App, Main};
 
 const CONSUME: &str = "provider.consumeResetCredit";
 
@@ -21,8 +21,8 @@ const SETTLED: Millis = 60_000;
 pub(super) struct Lock {
     input: Value,
     login: String,
-    /// The credits the login had when it was sent.
-    count: u64,
+    /// Whose the machine it was sent to said it was, and the credits it said were left.
+    own: Option<(String, u64)>,
     /// When the limits it was sent over were read.
     read: Millis,
     sent: Millis,
@@ -50,14 +50,128 @@ pub struct State {
     said: Option<String>,
 }
 
-impl Main {
+/// The credits are offered for the machines the page shows, and each is used, locked and
+/// answered for by the screen of the machine it is sent to.
+impl App {
     #[must_use]
     pub fn credit_offers(&self) -> Vec<Offer> {
-        let hidden: Vec<&str> = self.usage.hidden().iter().map(|one| one.driver()).collect();
-        let now = self.usage.limits_now();
-        pools::offers(self.server_config().value(), &hidden, now)
+        let Some(main) = self.main() else {
+            return Vec::new();
+        };
+        let hidden: Vec<&str> = main.usage.hidden().iter().map(|one| one.driver()).collect();
+        let now = main.usage.limits_now();
+        let machines = self.usage_machines();
+        let places: Vec<pools::Place<'_>> = (machines.iter())
+            .filter(|one| one.chosen)
+            .filter_map(|one| {
+                let screen = one.main.filter(|main| main.server_config().loaded())?;
+                Some(pools::Place {
+                    id: &one.id,
+                    label: &one.label,
+                    config: screen.server_config().value(),
+                })
+            })
+            .collect();
+        pools::offers(&places, &hidden, now)
     }
 
+    /// The screen of the machine a credit is sent to.
+    #[must_use]
+    pub fn credit_screen(&self, machine: &str) -> Option<&Main> {
+        let mut machines = self.usage_machines().into_iter();
+        machines.find(|one| one.id == machine)?.main
+    }
+
+    fn credit_screens(&self) -> impl Iterator<Item = &Main> {
+        self.main()
+            .into_iter()
+            .chain(self.machines.parked_screens())
+    }
+
+    /// Why this offer's credit cannot be used now, apart from the organisation's word.
+    #[must_use]
+    pub fn credit_off(&self, offer: &Offer) -> Option<String> {
+        if self.credit_screens().any(Main::credit_running) {
+            return Some("Using…".to_owned());
+        }
+        match self.credit_screen(&offer.machine) {
+            Some(screen) => screen.credit_locked(),
+            None => Some("Not connected.".to_owned()),
+        }
+    }
+
+    /// Why this login's credits wait, on whichever machine the credit was sent from.
+    #[must_use]
+    pub fn credit_held(&self, offer: &Offer) -> Option<&'static str> {
+        let login = (self.credit_screens()).any(|screen| {
+            screen
+                .credit
+                .locks
+                .iter()
+                .any(|one| one.login == offer.login)
+        });
+        // What was sent in the same words is the same credit only on the same machine.
+        let sent = self
+            .credit_screen(&offer.machine)
+            .is_some_and(|screen| (screen.credit.locks.iter()).any(|one| one.input == offer.input));
+        (login || sent).then_some(
+            "A credit may have been used. Refresh reads the limits again; a minute after \
+             sending, that opens it.",
+        )
+    }
+
+    #[must_use]
+    pub fn credit_managed(&self, offer: &Offer) -> Option<String> {
+        self.credit_screen(&offer.machine)?.credit_managed(offer)
+    }
+
+    pub fn ask_credit(&mut self, offer: Offer) {
+        if self.credit_off(&offer).is_some()
+            || self.credit_held(&offer).is_some()
+            || self.credit_managed(&offer).is_some()
+        {
+            return;
+        }
+        if let Some(main) = self.main_mut() {
+            main.credit.said = None;
+            main.credit.asked = Some(offer);
+        }
+        for (_, main) in self.machines.parked_mut() {
+            main.credit.said = None;
+        }
+    }
+
+    /// Uses the credit that was asked about, if it is still offered as it was.
+    pub fn use_credit(&mut self, now: Millis) {
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        let Some(asked) = main.credit.asked.take() else {
+            return;
+        };
+        let left = main.settings_page().is_some()
+            || main.page() != Some(Page::Usage)
+            || main.usage.metric != Metric::Limits;
+        if left
+            || self.credit_off(&asked).is_some()
+            || self.credit_held(&asked).is_some()
+            || self.credit_managed(&asked).is_some()
+        {
+            return;
+        }
+        if !self.credit_offers().contains(&asked) {
+            if let Some(main) = self.main_mut() {
+                main.credit.said = Some("The limits have changed. Nothing was sent.".to_owned());
+            }
+            return;
+        }
+        if let Some(screen) = self.usage_screen(&asked.machine) {
+            screen.send_credit(asked, now);
+        }
+    }
+}
+
+impl Main {
     #[must_use]
     pub fn credit_asked(&self) -> Option<&Offer> {
         self.credit.asked.as_ref()
@@ -76,17 +190,6 @@ impl Main {
     #[must_use]
     pub fn credit_unsure(&self) -> bool {
         !self.credit.locks.is_empty() && !self.usage.limits_refreshing()
-    }
-
-    /// Why this login's credits wait.
-    #[must_use]
-    pub fn credit_held(&self, offer: &Offer) -> Option<&'static str> {
-        let mut locks = self.credit.locks.iter();
-        let held = locks.any(|one| one.holds(&offer.login, &offer.input));
-        held.then_some(
-            "A credit may have been used. Refresh reads the limits again; a minute after \
-             sending, that opens it.",
-        )
     }
 
     /// Why no credit can be used now.
@@ -113,43 +216,17 @@ impl Main {
         tools::managed(self.server_config().value(), &path)
     }
 
-    pub fn ask_credit(&mut self, offer: Offer) {
-        let held = self.credit_held(&offer).is_some();
-        if !held && self.credit_locked().is_none() && self.credit_managed(&offer).is_none() {
-            self.credit.said = None;
-            self.credit.asked = Some(offer);
-        }
-    }
-
     pub fn keep_credit(&mut self) {
         self.credit.asked = None;
     }
 
-    /// Uses the credit that was asked about, if it is still offered as it was.
-    pub fn use_credit(&mut self, now: Millis) {
-        let Some(asked) = self.credit.asked.take() else {
-            return;
-        };
-        let left = self.settings_page().is_some()
-            || self.page() != Some(Page::Usage)
-            || self.usage.metric != Metric::Limits;
-        if left
-            || self.credit_locked().is_some()
-            || self.credit_held(&asked).is_some()
-            || self.credit_managed(&asked).is_some()
-        {
-            return;
-        }
-        if !self.credit_offers().contains(&asked) {
-            self.credit.said = Some("The limits have changed. Nothing was sent.".to_owned());
-            return;
-        }
+    fn send_credit(&mut self, asked: Offer, now: Millis) {
         self.credit.number += 1;
         self.credit.running = true;
         let config = self.server_config().value();
         self.credit.sent = Some(Lock {
             read: pools::checked_at(config, &asked.input).unwrap_or(Millis::MIN),
-            count: pools::credits_left(config, &asked.login).unwrap_or(0),
+            own: pools::own_credits(config, &asked.input),
             input: asked.input.clone(),
             login: asked.login,
             sent: now,
@@ -217,7 +294,9 @@ impl Main {
         let mut locks = std::mem::take(&mut self.credit.locks);
         let config = self.server_config().value();
         locks.retain(|one| {
-            pools::credits_left(config, &one.login).is_none_or(|left| left >= one.count)
+            let now = pools::own_credits(config, &one.input);
+            !matches!((&one.own, now), (Some((whose, before)), Some((email, left)))
+                if email == *whose && left < *before)
         });
         self.credit.locks = locks;
     }
@@ -307,7 +386,7 @@ mod tests {
         old.credit.sent = Some(Lock {
             input: json!({"instanceId": "claudeAgent"}),
             login: "someone".to_owned(),
-            count: 1,
+            own: None,
             read: 5,
             sent: 7,
         });

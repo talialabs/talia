@@ -21,5 +21,6 @@ pub fn picture() -> Option<Picture> {
         name: "pasted.png".to_owned(),
         mime: "image/png",
         bytes: bytes.into(),
+        source: None,
     })
 }
