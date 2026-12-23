@@ -198,7 +198,7 @@ impl Main {
             environment: self.quotes.environment.clone(),
             thread: thread.id.clone(),
             message: item.message.clone()?,
-            selector: quotes::selected(text, &parts)?,
+            selector: self.selector(text, &parts)?,
             comment: None,
         })
     }

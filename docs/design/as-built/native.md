@@ -161,11 +161,20 @@ input messages, the screen's sockets), `app/src/app/devices.rs`,
 `app/src/devices_view.rs`; `testing/src/devices.py` is a stand-in device hub.
 
 - Pictures: an iOS simulator's `stream.mjpeg` through `/api/device-hub`. An
-  Android emulator's only stream is H.264, which the app does not decode, so it
-  takes screenshots while the tab is shown (up to four a second after a press,
-  one a second at rest, none while the window is behind others). A Simlock pool
-  is taken the same way. A picture
-  equal to the last one draws nothing.
+  Android emulator's H.264 video, which comes on its input socket, decoded on a
+  thread of its own with `rusty_h264` (BSD-2-Clause, pinned: it is young). A
+  stream it cannot read, a panic in it or a cut-off stream leaves screenshots,
+  one a second, and a line that says why. A Simlock pool has screenshots only.
+  None are taken while the window is behind others. A picture equal to the last
+  one draws nothing.
+- The video, on a loaded 16-core x86 box, one thread: decoding takes 5 ms a
+  picture at 720x1600 and 11 ms at 1080x2400, the colour conversion 5 to 11 ms
+  more, so about 40 to 90 pictures a second and most of a core at a full 60.
+  Pictures that are not drawn in time are left out. Baseline, main and high
+  profile decode to the same pictures as ffmpeg's; 10 bits are refused (and the
+  app says so and takes screenshots). Pictures are shown in the order they
+  arrive, so a stream with B-frames would jitter; a live encoder has none.
+- Panes that show the same device share one stream and one picture.
 - Only the tab that is shown watches. A device that an agent opens gets a tab; a
   tab you closed stays closed.
 - Tried only against made-up pictures: the iOS stream and turning it, Simlock
@@ -855,6 +864,8 @@ is `app/src/links_view.rs`, its state and requests `app/src/app/links.rs`.
   of the answer are rewritten for that before they are drawn. A thread the list
   does not hold (archived) is asked for once with
   `orchestration.getThreadLinkMetadata`; the last answer of a turn counts too.
+  A new title redraws only the rows that link to that thread.
+- A quote over a chip quotes what the answer was written with there.
 - A card opens after 350 ms under the pointer and closes 120 ms after it left.
   A pull request or an issue is read when its card opens, once, and kept.
 - As in the web app a pull request or issue link carries no state of its own:
@@ -867,5 +878,3 @@ Missing:
 - A card for a link to one comment or commit shows the pull request only.
 - Issues of a tracker that is not the repository's forge (Linear).
 - The settings that send these links to the browser or open pages inside the app.
-- Quoting a passage of an answer with a thread link may mark the wrong words:
-  positions are counted in the rewritten words.

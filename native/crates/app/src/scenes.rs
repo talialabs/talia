@@ -420,6 +420,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("devices-none", |app| devices_scenes::none(app, false)),
     ("device", |app| devices_scenes::screen(app, false)),
     ("device-dark", |app| devices_scenes::screen(app, true)),
+    ("device-slow", |app| devices_scenes::slow(app, false)),
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
     ("diff-split", |app| diff(app, false, diff_scenes::split)),
