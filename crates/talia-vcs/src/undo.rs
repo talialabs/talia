@@ -1079,6 +1079,7 @@ impl Place {
         let count = CountToo {
             ignored: true,
             snapshots: true,
+            main_keeps: false,
         };
         let submodules = self.git.submodules(&real, count).await;
         Ok(matches!(submodules, SubmoduleWork::Clean(_)))
