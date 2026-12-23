@@ -78,18 +78,15 @@ pub fn card(app: &App, look: &Look, main: &Main) -> Option<El> {
                     .wrap(),
                 )
                 .child(
-                    row()
-                        .gap(8.0)
-                        .child(opened(cancel, "keep-credit"))
-                        .child(
-                            Button::new("Use credit")
-                                .variant(ButtonVariant::Submit)
-                                .disabled(off)
-                                .on_press(App::use_credit)
-                                .build(&look.kit)
-                                .key(format!("confirm-credit:{id}"))
-                                .press_on_return(),
-                        ),
+                    row().gap(8.0).child(opened(cancel, "keep-credit")).child(
+                        Button::new("Use credit")
+                            .variant(ButtonVariant::Submit)
+                            .disabled(off)
+                            .on_press(App::use_credit)
+                            .build(&look.kit)
+                            .key(format!("confirm-credit:{id}"))
+                            .press_on_return(),
+                    ),
                 )
         }))
     });
