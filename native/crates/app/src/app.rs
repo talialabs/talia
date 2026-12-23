@@ -137,6 +137,7 @@ pub mod row_layout;
 pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
+mod search_history;
 pub mod second_machine;
 pub mod secrets;
 pub mod secrets_page;
@@ -288,6 +289,8 @@ pub struct App {
     pub downloads: Option<PathBuf>,
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
     pub menu_bar: Option<MenuBar>,
+    /// The recent searches under the sidebar's search field.
+    pub(crate) searches: search_history::Searches,
     /// The threads that were on screen, and their switcher.
     pub(crate) recent: recent::Recent,
     /// What dictation records with. Tests give their own, or none.
@@ -701,6 +704,7 @@ impl App {
             snap: snapshot_settings::State::default(),
             downloads: None,
             menu_bar: None,
+            searches: search_history::Searches::default(),
             recent: recent::Recent::default(),
             microphone: None,
             microphones: None,

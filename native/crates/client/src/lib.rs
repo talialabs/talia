@@ -164,6 +164,7 @@ pub mod rpc;
 pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
+pub mod search_history;
 pub mod second_machine;
 pub mod secret;
 pub mod secrets_page;
