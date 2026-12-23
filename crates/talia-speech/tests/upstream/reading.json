@@ -1,0 +1,1698 @@
+{
+ "pins": [
+  {
+   "platform": "linux",
+   "arch": "x64",
+   "url": "https://github.com/pingdotgg/audio.cpp/releases/download/t3-2026.11.30/audio-t3-2026.11.30-lib-linux-x64-vulkan.tar.gz",
+   "size": 49079881,
+   "sha256": "9d692b5b190dc7da6cb7fbc01bbe9dea1c874e288751a91d392aebb11e3d109a",
+   "library": "libs/libaudiocpp.so.0.1.0",
+   "backend": "vulkan",
+   "minimumGlibc": "2.28"
+  },
+  {
+   "platform": "linux",
+   "arch": "arm64",
+   "url": "https://github.com/pingdotgg/audio.cpp/releases/download/t3-2026.11.30/audio-t3-2026.11.30-lib-linux-arm64-vulkan.tar.gz",
+   "size": 42474999,
+   "sha256": "0abd626817ef0bfed1496f27d0544053427e9168dc531d1d6a6813112fafa12c",
+   "library": "libs/libaudiocpp.so.0.1.0",
+   "backend": "vulkan",
+   "minimumGlibc": "2.28"
+  },
+  {
+   "platform": "darwin",
+   "arch": "arm64",
+   "url": "https://github.com/pingdotgg/audio.cpp/releases/download/t3-2026.11.30/audio-t3-2026.11.30-lib-macos-arm64-metal.tar.gz",
+   "size": 16899419,
+   "sha256": "0951913d94916b74bae1d192bfd1a5abf88cff6bf28eec00fd20116c1e26ae08",
+   "library": "libs/libaudiocpp.0.1.0.dylib",
+   "backend": "metal",
+   "minimumGlibc": null
+  },
+  {
+   "platform": "darwin",
+   "arch": "x64",
+   "url": "https://github.com/pingdotgg/audio.cpp/releases/download/t3-2026.11.30/audio-t3-2026.11.30-lib-macos-x64-cpu.tar.gz",
+   "size": 18015764,
+   "sha256": "90a2ce0cbd12fc5beeaf418a020b6a7aa97165f780c4052484b10a139c0f43f3",
+   "library": "libs/libaudiocpp.0.1.0.dylib",
+   "backend": "cpu",
+   "minimumGlibc": null
+  }
+ ],
+ "steps": [
+  {
+   "name": "two lines, with speed and language",
+   "durationSeconds": 1.2240000000000006,
+   "words": [],
+   "levels": [
+    {
+     "seconds": 0.071,
+     "level": 1
+    },
+    {
+     "seconds": 0.121,
+     "level": 1
+    },
+    {
+     "seconds": 0.156,
+     "level": 1
+    },
+    {
+     "seconds": 0.191,
+     "level": 1
+    },
+    {
+     "seconds": 0.241,
+     "level": 1
+    },
+    {
+     "seconds": 0.276,
+     "level": 1
+    },
+    {
+     "seconds": 0.311,
+     "level": 1
+    },
+    {
+     "seconds": 0.361,
+     "level": 1
+    },
+    {
+     "seconds": 0.411,
+     "level": 1
+    },
+    {
+     "seconds": 0.441,
+     "level": 0
+    },
+    {
+     "seconds": 0.471,
+     "level": 0.49
+    },
+    {
+     "seconds": 0.521,
+     "level": 1
+    },
+    {
+     "seconds": 0.566,
+     "level": 1
+    },
+    {
+     "seconds": 0.611,
+     "level": 1
+    },
+    {
+     "seconds": 0.661,
+     "level": 1
+    },
+    {
+     "seconds": 0.711,
+     "level": 1
+    },
+    {
+     "seconds": 0.761,
+     "level": 1
+    },
+    {
+     "seconds": 0.811,
+     "level": 1
+    },
+    {
+     "seconds": 0.861,
+     "level": 1
+    },
+    {
+     "seconds": 0.896,
+     "level": 1
+    },
+    {
+     "seconds": 0.931,
+     "level": 1
+    },
+    {
+     "seconds": 0.981,
+     "level": 1
+    },
+    {
+     "seconds": 1.031,
+     "level": 1
+    },
+    {
+     "seconds": 1.081,
+     "level": 1
+    },
+    {
+     "seconds": 1.131,
+     "level": 1
+    },
+    {
+     "seconds": 1.181,
+     "level": 1
+    },
+    {
+     "seconds": 1.209,
+     "level": 1
+    }
+   ],
+   "speak": [
+    [
+     "load",
+     "kokoro-82m-q8_0.gguf",
+     {
+      "espeak": "audio-t3-2026.11.30-espeak-ng-data.bin",
+      "strays": 0
+     }
+    ],
+    [
+     "session",
+     "tts",
+     "streaming",
+     "vulkan"
+    ],
+    [
+     "speak",
+     "Hello there.",
+     "en",
+     [
+      [
+       "voice_id",
+       "af_heart"
+      ],
+      [
+       "speed",
+       "1.25"
+      ]
+     ],
+     null
+    ],
+    [
+     "speak",
+     "This is a test!",
+     "en",
+     [
+      [
+       "voice_id",
+       "af_heart"
+      ],
+      [
+       "speed",
+       "1.25"
+      ]
+     ],
+     null
+    ],
+    [
+     "speak",
+     "A second line, with 25 numbers.",
+     "en",
+     [
+      [
+       "voice_id",
+       "af_heart"
+      ],
+      [
+       "speed",
+       "1.25"
+      ]
+     ],
+     null
+    ]
+   ],
+   "align": []
+  },
+  {
+   "name": "no model and a voice nobody has",
+   "durationSeconds": 0.26399999999999996,
+   "words": [],
+   "levels": [
+    {
+     "seconds": 0.071,
+     "level": 1
+    },
+    {
+     "seconds": 0.121,
+     "level": 1
+    },
+    {
+     "seconds": 0.171,
+     "level": 1
+    },
+    {
+     "seconds": 0.221,
+     "level": 1
+    },
+    {
+     "seconds": 0.249,
+     "level": 1
+    }
+   ],
+   "speak": [
+    [
+     "speak",
+     "Short one.",
+     null,
+     [
+      [
+       "voice_id",
+       "af_heart"
+      ],
+      [
+       "speed",
+       "1"
+      ]
+     ],
+     null
+    ]
+   ],
+   "align": []
+  },
+  {
+   "name": "cleaned text, and a character the model cannot say",
+   "durationSeconds": 0.5485714285714284,
+   "words": [],
+   "levels": [
+    {
+     "seconds": 0.05,
+     "level": 1
+    },
+    {
+     "seconds": 0.1,
+     "level": 1
+    },
+    {
+     "seconds": 0.15,
+     "level": 1
+    },
+    {
+     "seconds": 0.187,
+     "level": 0.92
+    },
+    {
+     "seconds": 0.224,
+     "level": 1
+    },
+    {
+     "seconds": 0.274,
+     "level": 1
+    },
+    {
+     "seconds": 0.324,
+     "level": 1
+    },
+    {
+     "seconds": 0.356,
+     "level": 1
+    },
+    {
+     "seconds": 0.387,
+     "level": 1
+    },
+    {
+     "seconds": 0.431,
+     "level": 1
+    },
+    {
+     "seconds": 0.475,
+     "level": 1
+    },
+    {
+     "seconds": 0.518,
+     "level": 1
+    },
+    {
+     "seconds": 0.539,
+     "level": 1
+    }
+   ],
+   "speak": [
+    [
+     "load",
+     "supertonic-3-f16.gguf",
+     {
+      "strays": 0
+     }
+    ],
+    [
+     "session",
+     "tts",
+     "streaming",
+     "vulkan"
+    ],
+    [
+     "speak",
+     "Hi there - for example, you me.",
+     null,
+     [
+      [
+       "voice_id",
+       "F2"
+      ],
+      [
+       "speed",
+       "1"
+      ]
+     ],
+     null
+    ],
+    [
+     "speak",
+     "Odd § sign here.",
+     null,
+     [
+      [
+       "voice_id",
+       "F2"
+      ],
+      [
+       "speed",
+       "1"
+      ]
+     ],
+     null
+    ],
+    [
+     "speak",
+     "Odd   sign here.",
+     null,
+     [
+      [
+       "voice_id",
+       "F2"
+      ],
+      [
+       "speed",
+       "1"
+      ]
+     ],
+     null
+    ]
+   ],
+   "align": []
+  },
+  {
+   "name": "a sentence over the model's limit is halved",
+   "durationSeconds": 1.632000000000001,
+   "words": [],
+   "levels": [
+    {
+     "seconds": 0.071,
+     "level": 1
+    },
+    {
+     "seconds": 0.121,
+     "level": 1
+    },
+    {
+     "seconds": 0.171,
+     "level": 1
+    },
+    {
+     "seconds": 0.221,
+     "level": 1
+    },
+    {
+     "seconds": 0.266,
+     "level": 1
+    },
+    {
+     "seconds": 0.311,
+     "level": 1
+    },
+    {
+     "seconds": 0.361,
+     "level": 1
+    },
+    {
+     "seconds": 0.411,
+     "level": 1
+    },
+    {
+     "seconds": 0.461,
+     "level": 1
+    },
+    {
+     "seconds": 0.506,
+     "level": 1
+    },
+    {
+     "seconds": 0.551,
+     "level": 1
+    },
+    {
+     "seconds": 0.601,
+     "level": 1
+    },
+    {
+     "seconds": 0.651,
+     "level": 1
+    },
+    {
+     "seconds": 0.701,
+     "level": 1
+    },
+    {
+     "seconds": 0.751,
+     "level": 1
+    },
+    {
+     "seconds": 0.781,
+     "level": 1
+    },
+    {
+     "seconds": 0.811,
+     "level": 1
+    },
+    {
+     "seconds": 0.861,
+     "level": 1
+    },
+    {
+     "seconds": 0.911,
+     "level": 1
+    },
+    {
+     "seconds": 0.961,
+     "level": 1
+    },
+    {
+     "seconds": 1.006,
+     "level": 1
+    },
+    {
+     "seconds": 1.051,
+     "level": 1
+    },
+    {
+     "seconds": 1.101,
+     "level": 1
+    },
+    {
+     "seconds": 1.151,
+     "level": 1
+    },
+    {
+     "seconds": 1.201,
+     "level": 1
+    },
+    {
+     "seconds": 1.251,
+     "level": 1
+    },
+    {
+     "seconds": 1.301,
+     "level": 1
+    },
+    {
+     "seconds": 1.351,
+     "level": 0.95
+    },
+    {
+     "seconds": 1.401,
+     "level": 1
+    },
+    {
+     "seconds": 1.451,
+     "level": 1
+    },
+    {
+     "seconds": 1.501,
+     "level": 1
+    },
+    {
+     "seconds": 1.551,
+     "level": 1
+    },
+    {
+     "seconds": 1.591,
+     "level": 1
+    },
+    {
+     "seconds": 1.609,
+     "level": 1
+    }
+   ],
+   "speak": [
+    [
+     "load",
+     "kitten-tts-mini-0.8-orig.gguf",
+     {
+      "espeak": "audio-t3-2026.11.30-espeak-ng-data.bin",
+      "strays": 0
+     }
+    ],
+    [
+     "session",
+     "tts",
+     "streaming",
+     "vulkan"
+    ],
+    [
+     "speak",
+     "One very long sentence, with no end that goes on and on and on past what fits.",
+     null,
+     [
+      [
+       "voice_id",
+       "Jasper"
+      ],
+      [
+       "speed",
+       "1"
+      ]
+     ],
+     null
+    ],
+    [
+     "speak",
+     "One very long sentence, ",
+     null,
+     [
+      [
+       "voice_id",
+       "Jasper"
+      ],
+      [
+       "speed",
+       "1"
+      ]
+     ],
+     null
+    ],
+    [
+     "speak",
+     "with no end that goes on and on and on past what fits.",
+     null,
+     [
+      [
+       "voice_id",
+       "Jasper"
+      ],
+      [
+       "speed",
+       "1"
+      ]
+     ],
+     null
+    ],
+    [
+     "speak",
+     "with no end that goes on ",
+     null,
+     [
+      [
+       "voice_id",
+       "Jasper"
+      ],
+      [
+       "speed",
+       "1"
+      ]
+     ],
+     null
+    ],
+    [
+     "speak",
+     "and on and on past what fits.",
+     null,
+     [
+      [
+       "voice_id",
+       "Jasper"
+      ],
+      [
+       "speed",
+       "1"
+      ]
+     ],
+     null
+    ]
+   ],
+   "align": []
+  },
+  {
+   "name": "a voice from an embedding",
+   "durationSeconds": 0.36000000000000004,
+   "words": [],
+   "levels": [
+    {
+     "seconds": 0.071,
+     "level": 1
+    },
+    {
+     "seconds": 0.121,
+     "level": 1
+    },
+    {
+     "seconds": 0.171,
+     "level": 1
+    },
+    {
+     "seconds": 0.201,
+     "level": 1
+    },
+    {
+     "seconds": 0.231,
+     "level": 1
+    },
+    {
+     "seconds": 0.281,
+     "level": 1
+    },
+    {
+     "seconds": 0.326,
+     "level": 1
+    },
+    {
+     "seconds": 0.349,
+     "level": 1
+    }
+   ],
+   "speak": [
+    [
+     "load",
+     "pocket-tts-english-q8_0.gguf",
+     {
+      "strays": 0
+     }
+    ],
+    [
+     "session",
+     "tts",
+     "streaming",
+     "vulkan"
+    ],
+    [
+     "speak",
+     "Embedded voice.",
+     "en",
+     [
+      [
+       "voice_embedding_file",
+       "pocket-tts-english-anna.safetensors"
+      ]
+     ],
+     null
+    ]
+   ],
+   "align": []
+  },
+  {
+   "name": "a cloned voice",
+   "durationSeconds": 0.5040000000000001,
+   "words": [],
+   "levels": [
+    {
+     "seconds": 0.071,
+     "level": 1
+    },
+    {
+     "seconds": 0.121,
+     "level": 1
+    },
+    {
+     "seconds": 0.171,
+     "level": 1
+    },
+    {
+     "seconds": 0.221,
+     "level": 1
+    },
+    {
+     "seconds": 0.256,
+     "level": 1
+    },
+    {
+     "seconds": 0.291,
+     "level": 1
+    },
+    {
+     "seconds": 0.341,
+     "level": 1
+    },
+    {
+     "seconds": 0.391,
+     "level": 1
+    },
+    {
+     "seconds": 0.441,
+     "level": 1
+    },
+    {
+     "seconds": 0.476,
+     "level": 1
+    },
+    {
+     "seconds": 0.489,
+     "level": 1
+    }
+   ],
+   "speak": [
+    [
+     "load",
+     "qwen3-tts-12hz-0.6b-base-q8_0.gguf",
+     {
+      "strays": 0
+     }
+    ],
+    [
+     "session",
+     "tts",
+     "streaming",
+     "vulkan"
+    ],
+    [
+     "speak",
+     "A cloned voice speaks.",
+     null,
+     [
+      [
+       "reference_text",
+       "So soon as the growth of the child had rendered him fitted for it, he had brought him out on the stage, that is, he had produced him in front of the van."
+      ]
+     ],
+     [
+      400,
+      16000,
+      1,
+      0,
+      -0.232452392578125
+     ]
+    ]
+   ],
+   "align": []
+  },
+  {
+   "name": "one voice, eSpeak, no streaming",
+   "durationSeconds": 0.49632653061224474,
+   "words": [],
+   "levels": [
+    {
+     "seconds": 0.075,
+     "level": 1
+    },
+    {
+     "seconds": 0.125,
+     "level": 1
+    },
+    {
+     "seconds": 0.175,
+     "level": 1
+    },
+    {
+     "seconds": 0.225,
+     "level": 0.92
+    },
+    {
+     "seconds": 0.275,
+     "level": 1
+    },
+    {
+     "seconds": 0.325,
+     "level": 1
+    },
+    {
+     "seconds": 0.375,
+     "level": 1
+    },
+    {
+     "seconds": 0.425,
+     "level": 1
+    },
+    {
+     "seconds": 0.468,
+     "level": 1
+    },
+    {
+     "seconds": 0.488,
+     "level": 1
+    }
+   ],
+   "speak": [
+    [
+     "load",
+     "piper-en-us-lessac-medium-orig.gguf",
+     {
+      "espeak": "audio-t3-2026.11.30-espeak-ng-data.bin",
+      "strays": 0
+     }
+    ],
+    [
+     "session",
+     "tts",
+     "offline",
+     "vulkan"
+    ],
+    [
+     "speak",
+     "Offline speech here.",
+     null,
+     [
+      [
+       "speed",
+       "0.7"
+      ]
+     ],
+     null
+    ]
+   ],
+   "align": []
+  },
+  {
+   "name": "a model only the CPU runs",
+   "durationSeconds": 0.4080000000000001,
+   "words": [],
+   "levels": [
+    {
+     "seconds": 0.071,
+     "level": 1
+    },
+    {
+     "seconds": 0.121,
+     "level": 1
+    },
+    {
+     "seconds": 0.171,
+     "level": 1
+    },
+    {
+     "seconds": 0.211,
+     "level": 0.48
+    },
+    {
+     "seconds": 0.251,
+     "level": 1
+    },
+    {
+     "seconds": 0.301,
+     "level": 1
+    },
+    {
+     "seconds": 0.351,
+     "level": 1
+    },
+    {
+     "seconds": 0.381,
+     "level": 1
+    },
+    {
+     "seconds": 0.389,
+     "level": 1
+    }
+   ],
+   "speak": [
+    [
+     "load",
+     "inflect-micro-v2-orig.gguf",
+     {
+      "espeak": "audio-t3-2026.11.30-espeak-ng-data.bin",
+      "strays": 0
+     }
+    ],
+    [
+     "session",
+     "tts",
+     "streaming",
+     "vulkan"
+    ],
+    [
+     "session",
+     "tts",
+     "streaming",
+     "cpu"
+    ],
+    [
+     "speak",
+     "On the processor.",
+     null,
+     [
+      [
+       "speed",
+       "1"
+      ]
+     ],
+     null
+    ]
+   ],
+   "align": []
+  },
+  {
+   "name": "the engine fails",
+   "error": "unavailable",
+   "speak": [
+    [
+     "load",
+     "kokoro-82m-q8_0.gguf",
+     {
+      "espeak": "audio-t3-2026.11.30-espeak-ng-data.bin",
+      "strays": 0
+     }
+    ],
+    [
+     "session",
+     "tts",
+     "streaming",
+     "vulkan"
+    ],
+    [
+     "speak",
+     "Explode now.",
+     null,
+     [
+      [
+       "voice_id",
+       "af_heart"
+      ],
+      [
+       "speed",
+       "1"
+      ]
+     ],
+     null
+    ]
+   ],
+   "align": []
+  },
+  {
+   "name": "nothing to say",
+   "error": "unavailable",
+   "speak": [],
+   "align": []
+  },
+  {
+   "name": "a model nobody knows",
+   "error": "model-unavailable",
+   "speak": [],
+   "align": []
+  },
+  {
+   "name": "a model that is not installed",
+   "error": "missing-model",
+   "speak": [],
+   "align": []
+  },
+  {
+   "name": "words are timed",
+   "durationSeconds": 1.1040000000000005,
+   "words": [
+    {
+     "start": 0,
+     "end": 5,
+     "startSeconds": 0.050208333333333334,
+     "endSeconds": 0.161875
+    },
+    {
+     "start": 6,
+     "end": 12,
+     "startSeconds": 0.17020833333333332,
+     "endSeconds": 0.281875
+    },
+    {
+     "start": 13,
+     "end": 17,
+     "startSeconds": 0.2902083333333333,
+     "endSeconds": 0.406875
+    },
+    {
+     "start": 18,
+     "end": 20,
+     "startSeconds": 0.4152083333333333,
+     "endSeconds": 0.531875
+    },
+    {
+     "start": 21,
+     "end": 23,
+     "startSeconds": 0.531875,
+     "endSeconds": 0.5402083333333333
+    },
+    {
+     "start": 24,
+     "end": 30,
+     "startSeconds": 0.5402083333333333,
+     "endSeconds": 0.656875
+    },
+    {
+     "start": 31,
+     "end": 38,
+     "startSeconds": 0.6652083333333333,
+     "endSeconds": 0.781875
+    },
+    {
+     "start": 39,
+     "end": 42,
+     "startSeconds": 0.7860416666666666,
+     "endSeconds": 0.8460416666666666
+    },
+    {
+     "start": 43,
+     "end": 46,
+     "startSeconds": 0.8502083333333333,
+     "endSeconds": 0.964375
+    },
+    {
+     "start": 47,
+     "end": 49,
+     "startSeconds": 0.964375,
+     "endSeconds": 0.9727083333333334
+    },
+    {
+     "start": 50,
+     "end": 55,
+     "startSeconds": 0.9727083333333334,
+     "endSeconds": 1.086875
+    }
+   ],
+   "levels": [
+    {
+     "seconds": 0.071,
+     "level": 1
+    },
+    {
+     "seconds": 0.121,
+     "level": 1
+    },
+    {
+     "seconds": 0.156,
+     "level": 1
+    },
+    {
+     "seconds": 0.191,
+     "level": 1
+    },
+    {
+     "seconds": 0.241,
+     "level": 1
+    },
+    {
+     "seconds": 0.276,
+     "level": 1
+    },
+    {
+     "seconds": 0.311,
+     "level": 1
+    },
+    {
+     "seconds": 0.361,
+     "level": 1
+    },
+    {
+     "seconds": 0.411,
+     "level": 1
+    },
+    {
+     "seconds": 0.461,
+     "level": 1
+    },
+    {
+     "seconds": 0.511,
+     "level": 1
+    },
+    {
+     "seconds": 0.541,
+     "level": 1
+    },
+    {
+     "seconds": 0.571,
+     "level": 1
+    },
+    {
+     "seconds": 0.621,
+     "level": 1
+    },
+    {
+     "seconds": 0.671,
+     "level": 1
+    },
+    {
+     "seconds": 0.721,
+     "level": 1
+    },
+    {
+     "seconds": 0.766,
+     "level": 1
+    },
+    {
+     "seconds": 0.806,
+     "level": 1
+    },
+    {
+     "seconds": 0.836,
+     "level": 1
+    },
+    {
+     "seconds": 0.871,
+     "level": 1
+    },
+    {
+     "seconds": 0.921,
+     "level": 1
+    },
+    {
+     "seconds": 0.956,
+     "level": 1
+    },
+    {
+     "seconds": 0.991,
+     "level": 1
+    },
+    {
+     "seconds": 1.041,
+     "level": 1
+    },
+    {
+     "seconds": 1.076,
+     "level": 1
+    },
+    {
+     "seconds": 1.089,
+     "level": 1
+    }
+   ],
+   "speak": [
+    [
+     "speak",
+     "Hello there.",
+     "de",
+     [
+      [
+       "voice_id",
+       "af_heart"
+      ],
+      [
+       "speed",
+       "1"
+      ]
+     ],
+     null
+    ],
+    [
+     "speak",
+     "This is 25 words, Straße!",
+     "de",
+     [
+      [
+       "voice_id",
+       "af_heart"
+      ],
+      [
+       "speed",
+       "1"
+      ]
+     ],
+     null
+    ],
+    [
+     "speak",
+     "你好。",
+     "de",
+     [
+      [
+       "voice_id",
+       "af_heart"
+      ],
+      [
+       "speed",
+       "1"
+      ]
+     ],
+     null
+    ],
+    [
+     "speak",
+     "And 😀 done.",
+     "de",
+     [
+      [
+       "voice_id",
+       "af_heart"
+      ],
+      [
+       "speed",
+       "1"
+      ]
+     ],
+     null
+    ]
+   ],
+   "align": [
+    [
+     "load",
+     "mms-forced-aligner-q4_k.gguf",
+     {
+      "strays": 0
+     }
+    ],
+    [
+     "session",
+     "align",
+     "offline",
+     "vulkan"
+    ],
+    [
+     "align",
+     "hello there",
+     "de",
+     [
+      [
+       "text_normalization",
+       "pre_romanized"
+      ],
+      [
+       "star_frequency",
+       "segment"
+      ]
+     ],
+     5760,
+     24000,
+     0
+    ],
+    [
+     "align",
+     "this is words strasse",
+     "de",
+     [
+      [
+       "text_normalization",
+       "pre_romanized"
+      ],
+      [
+       "star_frequency",
+       "segment"
+      ]
+     ],
+     12000,
+     24000,
+     0.630950927734375
+    ],
+    [
+     "align",
+     "and done",
+     "de",
+     [
+      [
+       "text_normalization",
+       "pre_romanized"
+      ],
+      [
+       "star_frequency",
+       "segment"
+      ]
+     ],
+     5880,
+     24000,
+     0.08709716796875
+    ]
+   ]
+  },
+  {
+   "name": "words are timed at another rate",
+   "durationSeconds": 0.2612244897959184,
+   "words": [
+    {
+     "start": 0,
+     "end": 3,
+     "startSeconds": 0.027324263038548756,
+     "endSeconds": 0.0735827664399093
+    },
+    {
+     "start": 4,
+     "end": 9,
+     "startSeconds": 0.07811791383219954,
+     "endSeconds": 0.12437641723356009
+    },
+    {
+     "start": 10,
+     "end": 14,
+     "startSeconds": 0.12891156462585035,
+     "endSeconds": 0.17517006802721088
+    },
+    {
+     "start": 15,
+     "end": 17,
+     "startSeconds": 0.17970521541950116,
+     "endSeconds": 0.21575963718820862
+    },
+    {
+     "start": 18,
+     "end": 22,
+     "startSeconds": 0.2202947845804989,
+     "endSeconds": 0.2563492063492063
+    }
+   ],
+   "levels": [
+    {
+     "seconds": 0.05,
+     "level": 1
+    },
+    {
+     "seconds": 0.088,
+     "level": 1
+    },
+    {
+     "seconds": 0.126,
+     "level": 1
+    },
+    {
+     "seconds": 0.164,
+     "level": 1
+    },
+    {
+     "seconds": 0.199,
+     "level": 1
+    },
+    {
+     "seconds": 0.237,
+     "level": 1
+    },
+    {
+     "seconds": 0.256,
+     "level": 1
+    }
+   ],
+   "speak": [
+    [
+     "load",
+     "supertonic-3-f16.gguf",
+     {
+      "strays": 0
+     }
+    ],
+    [
+     "session",
+     "tts",
+     "streaming",
+     "vulkan"
+    ],
+    [
+     "speak",
+     "Ærø isn't far.",
+     null,
+     [
+      [
+       "voice_id",
+       "F1"
+      ],
+      [
+       "speed",
+       "1"
+      ]
+     ],
+     null
+    ],
+    [
+     "speak",
+     "Go now.",
+     null,
+     [
+      [
+       "voice_id",
+       "F1"
+      ],
+      [
+       "speed",
+       "1"
+      ]
+     ],
+     null
+    ]
+   ],
+   "align": [
+    [
+     "align",
+     "aero isn't far",
+     "und",
+     [
+      [
+       "text_normalization",
+       "pre_romanized"
+      ],
+      [
+       "star_frequency",
+       "segment"
+      ]
+     ],
+     6720,
+     44100,
+     0
+    ],
+    [
+     "align",
+     "go now",
+     "und",
+     [
+      [
+       "text_normalization",
+       "pre_romanized"
+      ],
+      [
+       "star_frequency",
+       "segment"
+      ]
+     ],
+     3581,
+     44100,
+     0.699951171875
+    ]
+   ]
+  },
+  {
+   "name": "reading from a word",
+   "durationSeconds": 0.7200000000000003,
+   "words": [
+    {
+     "start": 28,
+     "end": 31,
+     "startSeconds": 0.01,
+     "endSeconds": 0.114
+    },
+    {
+     "start": 32,
+     "end": 38,
+     "startSeconds": 0.122,
+     "endSeconds": 0.226
+    },
+    {
+     "start": 39,
+     "end": 44,
+     "startSeconds": 0.234,
+     "endSeconds": 0.338
+    },
+    {
+     "start": 45,
+     "end": 49,
+     "startSeconds": 0.346,
+     "endSeconds": 0.45
+    },
+    {
+     "start": 50,
+     "end": 53,
+     "startSeconds": 0.458,
+     "endSeconds": 0.532
+    },
+    {
+     "start": 54,
+     "end": 55,
+     "startSeconds": 0.54,
+     "endSeconds": 0.613
+    },
+    {
+     "start": 56,
+     "end": 62,
+     "startSeconds": 0.622,
+     "endSeconds": 0.695
+    }
+   ],
+   "levels": [
+    {
+     "seconds": 0.019,
+     "level": 1
+    },
+    {
+     "seconds": 0.069,
+     "level": 1
+    },
+    {
+     "seconds": 0.119,
+     "level": 0.99
+    },
+    {
+     "seconds": 0.159,
+     "level": 1
+    },
+    {
+     "seconds": 0.199,
+     "level": 1
+    },
+    {
+     "seconds": 0.249,
+     "level": 0.75
+    },
+    {
+     "seconds": 0.299,
+     "level": 1
+    },
+    {
+     "seconds": 0.349,
+     "level": 1
+    },
+    {
+     "seconds": 0.399,
+     "level": 1
+    },
+    {
+     "seconds": 0.439,
+     "level": 1
+    },
+    {
+     "seconds": 0.479,
+     "level": 1
+    },
+    {
+     "seconds": 0.529,
+     "level": 0.61
+    },
+    {
+     "seconds": 0.564,
+     "level": 0.15
+    },
+    {
+     "seconds": 0.599,
+     "level": 1
+    },
+    {
+     "seconds": 0.649,
+     "level": 1
+    },
+    {
+     "seconds": 0.684,
+     "level": 1
+    },
+    {
+     "seconds": 0.697,
+     "level": 1
+    }
+   ],
+   "speak": [
+    [
+     "load",
+     "kokoro-82m-q8_0.gguf",
+     {
+      "espeak": "audio-t3-2026.11.30-espeak-ng-data.bin",
+      "strays": 0
+     }
+    ],
+    [
+     "session",
+     "tts",
+     "streaming",
+     "vulkan"
+    ],
+    [
+     "speak",
+     "First sentence here.",
+     "en",
+     [
+      [
+       "voice_id",
+       "af_heart"
+      ],
+      [
+       "speed",
+       "1"
+      ]
+     ],
+     null
+    ],
+    [
+     "speak",
+     "Second one starts right now.",
+     "en",
+     [
+      [
+       "voice_id",
+       "af_heart"
+      ],
+      [
+       "speed",
+       "1"
+      ]
+     ],
+     null
+    ],
+    [
+     "speak",
+     "And a third.",
+     "en",
+     [
+      [
+       "voice_id",
+       "af_heart"
+      ],
+      [
+       "speed",
+       "1"
+      ]
+     ],
+     null
+    ]
+   ],
+   "align": [
+    [
+     "align",
+     "first sentence here",
+     "en",
+     [
+      [
+       "text_normalization",
+       "pre_romanized"
+      ],
+      [
+       "star_frequency",
+       "segment"
+      ]
+     ],
+     9600,
+     24000,
+     0
+    ],
+    [
+     "align",
+     "second one starts right now",
+     "en",
+     [
+      [
+       "text_normalization",
+       "pre_romanized"
+      ],
+      [
+       "star_frequency",
+       "segment"
+      ]
+     ],
+     13440,
+     24000,
+     0.67620849609375
+    ],
+    [
+     "align",
+     "and a third",
+     "en",
+     [
+      [
+       "text_normalization",
+       "pre_romanized"
+      ],
+      [
+       "star_frequency",
+       "segment"
+      ]
+     ],
+     5880,
+     24000,
+     0.691802978515625
+    ]
+   ]
+  }
+ ]
+}

@@ -237,7 +237,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.app == 'true'
     runs-on: macos-15
-    timeout-minutes: 60
+    # It builds the server as well, which alone takes 45 minutes on these machines.
+    timeout-minutes: 120
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
     steps:

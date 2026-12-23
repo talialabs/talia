@@ -2,6 +2,7 @@
 //! which are on top. As the web app's toasts (`ui/toast.tsx` on Base UI's). No drawing here.
 
 pub mod spoken;
+pub mod undo;
 
 use crate::time::Millis;
 

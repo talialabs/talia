@@ -14,6 +14,7 @@ use futures_util::future::BoxFuture;
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 use talia_kernel::{Env, SettingsReader};
+use talia_milestones::Hub;
 use talia_prims::{DateTimeUtc, Zone};
 use talia_store::Store;
 use tokio::sync::{broadcast, watch};
@@ -93,6 +94,8 @@ pub(crate) struct Outside {
     pub(crate) agents: Option<Agents>,
     /// What the `opened` triggers ask.
     pub(crate) forge: Option<Forge>,
+    /// Told of the runs' transitions.
+    pub(crate) hub: Option<Arc<Hub>>,
 }
 
 /// A run's place in [`Engine::cancelling`], given up however the cancel ends.
@@ -120,6 +123,7 @@ pub(crate) struct Engine {
     host: Arc<Host>,
     pub(crate) definitions: Arc<Definitions>,
     pub(crate) changes: broadcast::Sender<String>,
+    pub(crate) hub: Option<Arc<Hub>>,
     drivers: Mutex<HashMap<String, Driver>>,
     /// The cancelled runs whose cleanup is under way.
     ending: Mutex<HashSet<String>>,
@@ -188,6 +192,7 @@ impl Engine {
             settings,
             agents,
             forge,
+            hub,
         } = outside;
         let engine = Arc::new_cyclic(|me| Self {
             me: me.clone(),
@@ -198,6 +203,7 @@ impl Engine {
             host: host.clone(),
             definitions,
             changes,
+            hub,
             drivers: Mutex::default(),
             ending: Mutex::default(),
             cancelling: Mutex::default(),
@@ -227,7 +233,15 @@ impl Engine {
         work: impl FnOnce(&mut Writer<'_, '_>) -> talia_store::Result<T> + Send + 'static,
     ) -> talia_store::Result<T> {
         let at = self.now().format_iso();
-        let (result, freed) = runs::write(&self.store, &self.changes, run_id, at, work).await?;
+        let (result, freed) = runs::write(
+            &self.store,
+            &self.changes,
+            self.hub.clone(),
+            run_id,
+            at,
+            work,
+        )
+        .await?;
         if freed {
             self.places_freed().await?;
         }

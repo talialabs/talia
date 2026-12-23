@@ -1,4 +1,4 @@
-//! Terminals one can type in: the state, and what changes it. A terminal is a tab of the panel
+//! Terminals one can type in: the state, and what changes it. A terminal is a tab beside its thread
 //! ([`Surface::Terminal`]); its shell is the server's and starts when the tab is first drawn, when
 //! it is known how large it is. It is followed until the tab is closed, whichever tab or thread is
 //! shown meanwhile.
@@ -17,6 +17,9 @@ use talia_native_client::{Call, Follow, NOT_REACHED, News, Refusal};
 
 use super::Main;
 use super::right::Surface;
+
+pub mod links;
+pub mod select;
 
 /// A terminal's id is its own only within its thread.
 type Id = (String, String);
@@ -48,6 +51,8 @@ pub struct Term {
 enum Gesture {
     /// The program gets the pointer, at this cell last.
     Program(u16, u16),
+    /// The pointer went down on a link, at this cell.
+    Link(u16, u16),
     /// The pointer selects, from this cell.
     Select { col: u16, row: u16, moved: bool },
 }
@@ -70,6 +75,11 @@ pub struct State {
     cell: Option<f32>,
     /// The room a drawn terminal has for its letters, and how high a line is.
     areas: HashMap<Id, (f32, f32, f32)>,
+    finds: HashMap<Id, select::Find>,
+    menu: Option<select::Menu>,
+    /// What "Add to chat" made, by its id: sent with the message that names it.
+    records: HashMap<String, Value>,
+    hover: Option<links::Hover>,
 }
 
 impl State {
@@ -89,6 +99,8 @@ pub enum Pressed {
     Copy(String),
     /// Read the clipboard and give it to [`Main::terminal_paste`].
     Paste,
+    /// Open the search and give it the keyboard.
+    Find,
 }
 
 impl Term {
@@ -177,10 +189,18 @@ impl Main {
         Some(self.title_of(thread, terminal))
     }
 
-    fn title_of(&self, thread: &str, terminal: &str) -> String {
+    pub(super) fn title_of(&self, thread: &str, terminal: &str) -> String {
         let listed = { self.terminal.listed.iter() }
             .find(|one| one.thread_id == thread && one.terminal_id == terminal);
         wire::label(terminal, listed)
+    }
+
+    /// The name of the first terminal of a thread that the server lists
+    /// (`useTerminalLabelsByThreadKey`).
+    pub(super) fn terminal_label(&self, thread: &str) -> Option<String> {
+        let mut listed = self.terminal.listed.iter();
+        let first = listed.find(|one| one.thread_id == thread)?;
+        Some(wire::label(&first.terminal_id, Some(first)))
     }
 
     /// The terminals of a thread that run something.
@@ -233,10 +253,8 @@ impl Main {
         let thread = self.thread_id().map(str::to_owned)?;
         self.follow_terminals();
         let suffix = (!self.terminal.known).then(|| self.uuid());
-        let open = self.tabs_of_thread().iter().filter_map(|tab| match tab {
-            Surface::Terminal(id) => Some(id.as_str()),
-            _ => None,
-        });
+        let open = self.terminals_of(&thread);
+        let open = open.iter().map(String::as_str);
         let listed = { self.terminal.listed.iter() }
             .filter(|one| one.thread_id == thread)
             .map(|one| one.terminal_id.as_str());
@@ -272,6 +290,24 @@ impl Main {
     pub(super) fn forget_runs(&mut self) {
         let waiting = std::mem::take(&mut self.terminal.to_run);
         self.terminal.unrun.extend(waiting);
+    }
+
+    /// And those whose terminal is not on the screen any more: their shells would open later.
+    pub(super) fn forget_unseen_runs(&mut self) {
+        if self.terminal.to_run.is_empty() {
+            return;
+        }
+        let shown = self.of_all_panes(|main| {
+            Some((
+                main.thread_id()?.to_owned(),
+                main.held_terminal()?.to_owned(),
+            ))
+        });
+        let waiting = std::mem::take(&mut self.terminal.to_run);
+        let (seen, unseen): (Vec<_>, Vec<_>) = { waiting.into_iter() }
+            .partition(|(id, _)| shown.iter().flatten().any(|one| one == id));
+        self.terminal.to_run = seen.into_iter().collect();
+        self.terminal.unrun.extend(unseen);
     }
 
     /// What the open thread's terminal says of a line that was not run in it.
@@ -357,7 +393,9 @@ impl Main {
         term.told = size;
         term.vt.resize(size);
         term.redraw();
-        if term.opened {
+        let opened = term.opened;
+        self.point_again(&id);
+        if opened {
             self.resize_shell(&id, size);
         }
     }
@@ -488,6 +526,7 @@ impl Main {
             }
         }
         term.redraw();
+        self.point_again(id);
         if !reply.is_empty() {
             self.send_input(id, Input::Reply(reply));
         }
@@ -572,10 +611,13 @@ impl Main {
     /// A write that failed is said in the terminal, as the web app says it.
     fn written(&mut self, id: &Id, answer: Result<Value, Refusal>) {
         let Err(refusal) = answer else { return };
+        self.say_in_terminal(id, &refusal.text);
+    }
+
+    /// What the app says in a terminal itself (`writeSystemMessage`).
+    fn say_in_terminal(&mut self, id: &Id, words: &str) {
         if let Some(term) = self.term_mut(id) {
-            let _ = term
-                .vt
-                .feed(&format!("\r\n[terminal] {}\r\n", refusal.text));
+            let _ = term.vt.feed(&format!("\r\n[terminal] {words}\r\n"));
             term.redraw();
         }
     }
@@ -592,9 +634,9 @@ impl Main {
         self.send_input(id, Input::Typed(data));
     }
 
-    /// A key while the terminal has the keyboard. All keys are the program's, also those the app
-    /// uses elsewhere; with ⌘ they stay the app's, but for copy, paste and the web app's editing
-    /// keys.
+    /// A key while the terminal has the keyboard, but for those `shortcuts::press` took for the
+    /// app. All others are the program's; with ⌘ they stay the app's, but for copy, paste and the
+    /// web app's editing keys.
     pub fn terminal_key(&mut self, terminal: &str, event: &KeyEvent) -> Pressed {
         let Some(id) = self.term_id(terminal) else {
             return Pressed::No;
@@ -621,6 +663,8 @@ impl Main {
             match (&event.key, letter) {
                 (_, Some('c')) if term.vt.selected().is_some() => return copy(term),
                 (_, Some('v')) => return Pressed::Paste,
+                // ⌘F; with Control it stays the shell's.
+                (_, Some('f')) if held.logo && !held.shift => return Pressed::Find,
                 (_, Some('k')) => "\x0c",
                 (Key::Backspace, _) => "\x15",
                 (Key::Left, _) if !term.vt.full_screen() => "\x01",
@@ -632,6 +676,7 @@ impl Main {
             return match letter {
                 Some('c') => copy(term),
                 Some('v') => Pressed::Paste,
+                Some('f') if !cfg!(target_os = "macos") => Pressed::Find,
                 _ => Pressed::No,
             };
         } else if held.shift && !held.ctrl && event.key == Key::Insert {
@@ -717,6 +762,7 @@ impl Main {
         term.wheel -= used;
         let data = term.vt.wheel(whole, col, row);
         term.redraw();
+        self.point_again(&id);
         if let Some(data) = data {
             self.send_input(&id, Input::Typed(data));
         }
@@ -734,6 +780,17 @@ impl Main {
         let Some(id) = self.term_id(terminal) else {
             return;
         };
+        let takes = |main: &Main| {
+            let term = main.terminal.terms.get(&id);
+            term.is_some_and(|term| term.vt.takes_mouse())
+        };
+        // A click on a link opens it; with Shift, or twice, it selects as elsewhere.
+        if !takes(self) && !shift && clicks <= 1 && self.takes_link(terminal, col, row) {
+            if let Some(term) = self.term_mut(&id) {
+                term.drag = Some(Gesture::Link(col, row));
+            }
+            return;
+        }
         let Some(term) = self.term_mut(&id) else {
             return;
         };
@@ -772,6 +829,17 @@ impl Main {
         let Some(term) = self.term_mut(&id) else {
             return;
         };
+        // Moved away from a link: it is a selection that began there.
+        if let Some(Gesture::Link(from_col, from_row)) = term.drag
+            && (from_col, from_row) != (col, row)
+        {
+            term.vt.select(from_col, from_row, false, Select::Letters);
+            term.drag = Some(Gesture::Select {
+                col: from_col,
+                row: from_row,
+                moved: true,
+            });
+        }
         match term.drag {
             Some(Gesture::Program(at_col, at_row)) if (at_col, at_row) != (col, row) => {
                 term.drag = Some(Gesture::Program(col, row));
@@ -797,14 +865,16 @@ impl Main {
         }
     }
 
-    pub fn terminal_release(&mut self, terminal: &str, (col, row, _): (u16, u16, bool)) {
-        let Some(id) = self.term_id(terminal) else {
-            return;
-        };
-        let Some(term) = self.term_mut(&id) else {
-            return;
-        };
+    /// Returns the address the browser is to open, after a click on one.
+    pub fn terminal_release(
+        &mut self,
+        terminal: &str,
+        (col, row, _): (u16, u16, bool),
+    ) -> Option<String> {
+        let id = self.term_id(terminal)?;
+        let term = self.term_mut(&id)?;
         match term.drag.take() {
+            Some(Gesture::Link(..)) => return self.open_terminal_link(),
             Some(Gesture::Program(..)) => {
                 if let Some(data) = term.vt.mouse(Pointer::Release, 0, col, row) {
                     self.send_input(&id, Input::Typed(data));
@@ -817,28 +887,28 @@ impl Main {
             }
             _ => {}
         }
+        None
     }
 
-    /// ⌘J: the thread's terminal is shown or put away; there is one afterwards. Returns the
-    /// terminal that has the keyboard now.
-    pub fn toggle_terminal(&mut self) -> Option<String> {
-        if let Some(Surface::Terminal(_)) = self.surface() {
-            self.toggle_panel();
-            return None;
+    /// ⌘J: the thread's terminals are shown or put away; there is one afterwards. False where a
+    /// shell has no folder.
+    pub fn toggle_terminal(&mut self) -> bool {
+        if self.toggle_terminal_tabs() {
+            return true;
         }
-        self.terminal_place()?;
-        let tabs = self.tabs_of_thread().iter().find_map(|tab| match tab {
-            Surface::Terminal(id) => Some(id.clone()),
-            _ => None,
-        });
-        match tabs {
-            Some(id) => self.open_surface(Surface::Terminal(id)),
+        if self.terminal_place().is_none() {
+            return false;
+        }
+        // One that runs without a tab, since the app was started again or in another client.
+        let thread = self.thread_id();
+        let listed = { self.terminal.listed.iter() }
+            .find(|one| Some(one.thread_id.as_str()) == thread)
+            .map(|one| one.terminal_id.clone());
+        match listed {
+            Some(id) => self.open_terminal_tab(&id),
             None => self.new_terminal(),
         }
-        match self.surface() {
-            Some(Surface::Terminal(id)) => Some(id.clone()),
-            _ => None,
-        }
+        true
     }
 
     /// The colours a program is told when it asks for them.
@@ -850,7 +920,7 @@ impl Main {
         }
     }
 
-    /// Closing this tab of the panel would end a shell, or one that is being opened, and clear its
+    /// Closing this tab would end a shell, or one that is being opened, and clear its
     /// history: it is asked first. Without a connection it is refused, as the shell could not be
     /// ended and the tab is the way back to it. True when the tab is to stay.
     pub(super) fn keeps_tab(&mut self, thread: &str, surface: &str) -> bool {
@@ -896,6 +966,18 @@ impl Main {
             self.terminal.closing = None;
         }
         self.terminal.areas.remove(&id);
+        self.terminal.finds.remove(&id);
+        if self.terminal.hover.as_ref().is_some_and(|h| h.is_of(&id)) {
+            self.terminal.hover = None;
+        }
+        if self
+            .terminal
+            .menu
+            .as_ref()
+            .is_some_and(|menu| menu.id == id)
+        {
+            self.terminal.menu = None;
+        }
         // A terminal opened later under this id is another one.
         self.terminal.to_run.remove(&id);
         self.terminal.unrun.remove(&id);

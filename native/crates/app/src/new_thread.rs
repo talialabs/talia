@@ -182,21 +182,54 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
                     // Rune moves the focus to a new field by itself only in a modal.
                     if main.threads.menu == Some(Menu::Base) {
                         tx.focus("ref-search", false);
+                    } else if main.threads.menu == Some(Menu::Repositories) {
+                        // Only a long list has a filter.
+                        tx.focus("repository-filter", false);
                     }
                 }
             })
     };
     // Without git there is only the folder, and nothing to choose; a thread without a project
     // never has it.
-    let git = draft.is_repo() && !main.draft_is_scratch();
+    let own = !main.draft_is_scratch();
+    let git = own && draft.offers_worktree();
+    // Several models each get a worktree of their own: there is nothing to choose.
+    let several = main.several_models().is_some();
     let env = git.then(|| {
+        if several {
+            return row()
+                .key("env-mode")
+                .label("Work in: New worktree")
+                .h(22.0)
+                .px(5.0)
+                .items_center()
+                .child(
+                    text(Mode::Worktree.words())
+                        .font(TINY_MEDIUM)
+                        .color(look.muted),
+                );
+        }
         let words = match draft.held() {
             Some(_) => "Current worktree",
             None => mode.words(),
         };
         button("env-mode", Menu::Mode, "Work in", words.to_owned())
     });
-    let branch = git.then(|| {
+    let repositories = main.repository_choices().map(|(_, selection)| {
+        let words = selection.label;
+        let chip = button(
+            "repositories",
+            Menu::Repositories,
+            "Repositories in the new worktree",
+            words.clone(),
+        );
+        if selection.needs_choice {
+            chip.border(1.0, look.waiting)
+        } else {
+            chip
+        }
+    });
+    let branch = (own && draft.is_repo()).then(|| {
         let name = starts_view::branch_name(draft);
         match mode {
             Mode::Worktree => button("base-branch", Menu::Base, name, draft.branch_words()),
@@ -209,6 +242,7 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
         .gap(8.0)
         .items_center()
         .children(env)
+        .children(repositories)
         .child(el().grow(1.0))
         .children(branch);
     col().items_center().pl(COLUMN_PAD).pr(COLUMN_PAD).child(

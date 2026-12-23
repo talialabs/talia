@@ -1,0 +1,462 @@
+#!/usr/bin/env python3
+"""Tries agent scopes and `talia service protect` on the real systemd of this machine, as root where
+`protect` asks for it, and removes everything again:
+
+  crates/talia-service/tests/trial/run-protect --binary <talia> --fake-claude <fake-claude> --web <built web app> \\
+      --chrome <chrome-headless-shell>
+
+Only for a machine to throw away, with `sudo` that asks nothing. It refuses to run where T3 Code or
+talia is installed. Because it starts the user's systemd anew, it waits until nothing else runs in that. The
+home, the data and the program are temporary. What it writes outside of them is `talia.service`, the
+files `90-talia-protect.conf`, and lingering if that was off.
+"""
+import argparse, glob, json, os, re, shutil, signal, sqlite3, subprocess, sys, tempfile, time, urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "../../../.."))
+SECRET = "a secret of this trial"
+PORT = 4813
+UNIT = "talia.service"
+GROUPS = "/sys/fs/cgroup"
+DROP_IN = "90-talia-protect.conf"
+
+parser = argparse.ArgumentParser()
+for name in ["binary", "fake-claude", "web", "chrome"]:
+    parser.add_argument(f"--{name}", required=True)
+arguments = parser.parse_args()
+
+
+def run(command, **more):
+    return subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, **more)
+
+
+def systemctl(*words):
+    return run(["systemctl", "--user", *words]).stdout.strip()
+
+
+def show(name, unit=UNIT):
+    return systemctl("show", unit, f"--property={name}", "--value")
+
+
+def check(what, ok, more=""):
+    print(f"{'ok  ' if ok else 'FAIL'} {what}", flush=True)
+    if not ok:
+        print(more)
+        print(run(["tail", "-n", "40", f"{data}/userdata/logs/talia.log"]).stdout)
+        print(run(["systemd-cgls", "--no-pager", "--user-unit", "app-talia.slice"]).stdout)
+        raise SystemExit(1)
+
+
+def until(what, done, seconds=60):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        found = done()
+        if found:
+            return found
+        time.sleep(0.3)
+    check(what, False, f"not in {seconds} seconds")
+
+
+def text(path):
+    try:
+        with open(path) as file:
+            return file.read()
+    except OSError:
+        return ""
+
+
+def write(path, what, mode=0o644):
+    with open(path, "w") as file:
+        file.write(what)
+    os.chmod(path, mode)
+
+
+uid = str(os.getuid())
+manager = f"user@{uid}.service"
+real_home = os.path.expanduser("~")
+for path in [f"{real_home}/.t3/userdata", f"{real_home}/.local/share/talia-app", f"{real_home}/.talia"]:
+    if os.path.lexists(path):
+        sys.exit(f"This machine is somebody's: {path} exists.")
+for name in ["t3code.service", UNIT]:
+    if show("LoadState", name) != "not-found":
+        sys.exit(f"This machine is somebody's: it has {name}.")
+# A talia that somebody started by hand has agents and terminals there, and this stops its slice.
+if units := systemctl("list-units", "--type=service,scope,slice", "--plain", "--no-legend", "talia*", "app-talia*"):
+    sys.exit(f"A talia runs here, or has left its slices: {units}")
+if run(["sudo", "-n", "true"]).returncode:
+    sys.exit("This needs sudo without a question.")
+
+
+def others():
+    """What runs in the user's systemd and is not of this trial."""
+    listed = systemctl("list-units", "--type=service,scope", "--state=active,activating", "--plain", "--no-legend", "--no-pager")
+    names = [line.split()[0] for line in listed.splitlines()]
+    return [name for name in names if name not in ("init.scope", "dbus.service", UNIT) and not name.startswith("talia-")]
+
+
+
+def ours():
+    """Every file of `protect` on this machine."""
+    return sorted(glob.glob(f"/etc/systemd/system/*.d/{DROP_IN}") + glob.glob(f"{real_home}/.config/systemd/*/{DROP_IN}")
+                  + glob.glob(f"{real_home}/.config/systemd/user/*/{DROP_IN}"))
+
+
+if ours():
+    sys.exit(f"Somebody is protected here: {ours()}")
+lingers = lambda: run(["loginctl", "show-user", uid, "--property=Linger", "--value"]).stdout.strip() == "yes"
+lingered = lingers()
+had_config = os.path.isdir(f"{real_home}/.config/systemd")
+etc_before = sorted(os.listdir("/etc/systemd/system"))
+top = tempfile.mkdtemp(prefix="talia-protect-trial-")
+home, data = f"{top}/home", f"{top}/data"
+app = f"{home}/.local/share/talia-app/talia"
+site = None
+
+
+def talia(*words):
+    env = {"HOME": home, "PATH": os.environ["PATH"], "XDG_RUNTIME_DIR": os.environ["XDG_RUNTIME_DIR"]}
+    said = run([app, *words], env=env, cwd=top)
+    print(f"$ talia {' '.join(words)}\n{said.stdout}{said.stderr}", flush=True)
+    return said
+
+
+def answers():
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/", timeout=3) as page:
+            return page.status == 200
+    except OSError:
+        return False
+
+
+def rows(query):
+    database = sqlite3.connect(f"file:{data}/userdata/statev2.sqlite?mode=ro", uri=True)
+    try:
+        return [json.loads(row[0]) for row in database.execute(query)]
+    except sqlite3.Error:
+        return []
+    finally:
+        database.close()
+
+
+def score(pid):
+    said = text(f"/proc/{pid}/oom_score_adj").strip()
+    return int(said) if said else None
+
+
+def manager_pid():
+    return run(["systemctl", "show", manager, "--property=MainPID", "--value"]).stdout.strip()
+
+
+def slices():
+    """The folder of talia's slice in the tree of control groups."""
+    return f"{GROUPS}/user.slice/user-{uid}.slice/{manager}/app.slice/app-talia.slice"
+
+
+def scopes(kind):
+    """Every scope of this kind and the processes in it."""
+    found = {}
+    for folder in glob.glob(f"{slices()}/**/talia-{kind}-*.scope", recursive=True):
+        found[os.path.basename(folder)] = [int(pid) for part, _, _ in os.walk(folder) for pid in text(f"{part}/cgroup.procs").split()]
+    return found
+
+
+def alive(pid):
+    return os.path.exists(f"/proc/{pid}") and " Z " not in text(f"/proc/{pid}/stat")
+
+
+def command(pid):
+    return text(f"/proc/{pid}/cmdline").replace("\0", " ").strip()
+
+
+def tree():
+    print(run(["systemd-cgls", "--no-pager", "--user-unit", "app-talia.slice"]).stdout, flush=True)
+
+
+def logged(what):
+    return text(f"{data}/userdata/logs/talia.log").count(what)
+
+
+ENDS = [signal.SIGHUP, signal.SIGTERM, signal.SIGINT]
+for each in ENDS:
+    # Python would end without `finally` at the first two.
+    signal.signal(each, lambda number, _: sys.exit(f"ended by signal {number}"))
+try:
+    for folder in [home, f"{top}/tools", f"{top}/project", f"{top}/eat", f"{data}/userdata"]:
+        os.makedirs(folder)
+    shutil.copy(arguments.fake_claude, f"{top}/tools/fake-claude")
+    # A command of an agent that left it, and what marks it, behind. It takes
+    # 300 MB once there is a file with the name of its scope.
+    write(f"{top}/tools/hungry", f"""#!/usr/bin/env python3
+import os, time
+scope = open("/proc/self/cgroup").read().strip().rsplit("/", 1)[-1]
+while not os.path.exists(f"{top}/eat/{{scope}}"):
+    time.sleep(0.2)
+kept = [bytearray(b"x" * (10 << 20)) for _ in range(30)]
+time.sleep(1000)
+""", 0o755)
+    write(f"{top}/tools/claude", f"""#!/bin/sh
+if grep -q talia-claude- /proc/self/cgroup; then env -u T3CODE_CLAUDE_CLI setsid {top}/tools/hungry </dev/null >/dev/null 2>&1 &
+else echo "$*" | cut -c1-300 >> {top}/without-scope; fi
+exec {top}/tools/fake-claude "$@"
+""", 0o755)
+    write(f"{home}/.bashrc", f'export PATH="{top}/tools:$PATH"\n')
+    write(f"{home}/.profile", '. "$HOME/.bashrc"\n')
+    # Ubuntu does not let a browser outside of the usual places have its sandbox.
+    environment = (f"HOME={home}\nTALIA_TEST_SESSION={SECRET}\nTALIA_MODEL_MANIFEST_URL=\nT3CODE_SERVER_BROWSER_SANDBOX=0\n")
+    switch = "TALIA_AGENT_SCOPES=1\n"
+    write(f"{data}/service.env", environment)
+    write(f"{data}/userdata/settings.json", json.dumps({"textGenerationModelSelection": {"instanceId": "claudeAgent", "model": "claude-haiku-4-5"}}))
+    chrome = f"{data}/tools/chrome-headless-shell/linux64/159.0.8154.112"
+    os.makedirs(chrome)
+    write(f"{chrome}/chrome-headless-shell", f'#!/bin/sh\nexec {arguments.chrome} "$@"\n', 0o755)
+    package = f"{top}/package-1111111"
+    os.makedirs(package)
+    shutil.copy(arguments.binary, f"{package}/talia")
+    shutil.copytree(arguments.web, f"{package}/web")
+    write(f"{package}/VERSION", "talia 1111111\nweb app of the trial\n")
+    said = run([f"{ROOT}/scripts/install", package, "--home", home])
+    check("scripts/install", said.returncode == 0, said.stderr)
+    write(f"{top}/project/index.html", "<title>A page</title><p>Hello")
+    site = subprocess.Popen([sys.executable, "-m", "http.server", str(PORT + 1), "--bind", "127.0.0.1", "--directory", f"{top}/project"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    node = run(["bash", "-c", f'. "{ROOT}/scripts/upstream-env.sh" && command -v node']).stdout.strip() or "node"
+
+    def call(*calls):
+        said = run([node, f"{HERE}/calls.mjs", str(PORT), SECRET, json.dumps(calls)])
+        check(f"{', '.join(tag for tag, _ in calls)}", said.returncode == 0, said)
+        return [json.loads(line) for line in said.stdout.splitlines()]
+
+    def runs(thread):
+        query = "SELECT payload_json FROM orchestration_events WHERE event_type IN ('run.created', 'run.updated') ORDER BY sequence"
+        return [r for r in rows(query) if r["threadId"] == thread]
+
+    messages = iter(range(1000))
+
+    def works(thread):
+        item = "SELECT payload_json FROM orchestration_events WHERE event_type = 'turn-item.updated'"
+        last = runs(thread)
+        return last and [i for i in rows(item) if i["threadId"] == thread and i["type"] == "command_execution"
+                         and i["status"] == "running" and i.get("runId") == last[-1]["id"]]
+
+    def turn(thread, new=True):
+        """An agent that works until it is stopped; gives its scope, if it has one."""
+        before = set(scopes("claude"))
+        if new:
+            said = run([node, f"{HERE}/turn.mjs", str(PORT), SECRET, f"{top}/project", thread])
+            check(f"a turn begins in {thread}", said.returncode == 0, said)
+        else:
+            number = next(messages)
+            call(["orchestration.dispatchCommand", {
+                "type": "message.dispatch", "createdBy": "user", "creationSource": "web", "commandId": f"{thread}-n{number}",
+                "threadId": thread, "messageId": f"{thread}-m{number}", "text": "Now wait", "attachments": [],
+                "dispatchMode": {"type": "start_immediately"}}])
+        until(f"the agent of {thread} works", lambda: works(thread))
+        # Others are started to ask for a version or a title.
+        found = [name for name, pids in scopes("claude").items() if name not in before and any("hungry" in command(pid) for pid in pids)]
+        return found[0] if found else None
+
+    def terminal(name, line):
+        before = set(scopes("terminal"))
+        there = {"threadId": "t1", "terminalId": name}
+        call(["terminal.open", {**there, "cwd": f"{top}/project"}], ["terminal.write", {**there, "data": f"{line}\r"}])
+        found = until(f"the terminal {name} has a scope", lambda: set(scopes("terminal")) - before)
+        return found.pop()
+
+    def page():
+        call(["preview.open", {"threadId": "t1", "url": f"http://127.0.0.1:{PORT + 1}/", "runtime": "server"}])
+        browsers = lambda: [(name, pids) for name, pids in scopes("preview-browser").items() if any("type=renderer" in command(pid) for pid in pids)]
+        until("the browser runs", browsers)
+        # It would move itself to a scope of its own a moment after its start.
+        time.sleep(3)
+        check("the browser stays in its scope", len(browsers()) == 1 and len(browsers()[0][1]) > 2, others())
+        return browsers()[0]
+
+    def take(scope):
+        """Lets a program in the scope take 300 MB where the scope may have 60."""
+        said = run(["systemctl", "--user", "set-property", "--runtime", scope, "MemoryMax=60M", "MemorySwapMax=0"])
+        check(f"{scope} may have 60 MB", said.returncode == 0, said)
+        write(f"{top}/eat/{scope}", "")
+
+    # --- Without scopes nothing is protected.
+    said = talia("service", "install", "--base-dir", data, "--port", str(PORT))
+    check("install", said.returncode == 0 and answers(), said)
+    said = talia("service", "protect", "--yes")
+    check("protect is refused without scopes", said.returncode == 1 and "TALIA_AGENT_SCOPES=1" in said.stderr and not ours(), said)
+
+    # --- docs/design/agent-scopes-trial.md
+    write(f"{data}/service.env", environment + switch)
+    said = talia("service", "restart")
+    check("restart with scopes", said.returncode == 0 and logged("Agent scopes are on") == 1, said)
+    line = [line for line in text(f"{data}/userdata/logs/talia.log").splitlines() if "Agent scopes are on" in line][-1]
+    print(line)
+    limits = {name: show(name, "app-talia-agents.slice") for name in ["MemoryHigh", "MemoryMax"]}
+    print(limits, {name: show(name, "app-talia.slice") for name in ["CPUWeight", "IOWeight", "TasksMax"]}, flush=True)
+    check("1, 2: the limits of the log are the slice's", all(value in line for value in limits.values()), (line, limits))
+    one, two = turn("t1"), turn("t2")
+    check("3: each agent has a scope", one and two and one != two, (one, two))
+    first = terminal("default", f"nohup sleep 1001 &")
+    second = terminal("second", f"{top}/tools/hungry")
+    browser, windows = page()
+    tree()
+    check("9: terminals are not in the slice of this server", all(f"/app-talia-agents.slice/{name}" in show("ControlGroup", name) for name in [first, second]))
+    check("10: the browser is", re.search("/app-talia-agents-[0-9a-f]+.slice/", show("ControlGroup", browser)))
+    server = int(show("MainPID"))
+    def beside():
+        """What runs in the server's own group."""
+        return {int(pid): command(pid) for pid in text(f"{GROUPS}{show('ControlGroup')}/cgroup.procs").split()}
+
+    print("in the server's group:", beside(), flush=True)
+    print("agents started without a scope:", text(f"{top}/without-scope"), sep="\n", flush=True)
+    check("nothing of them is in the server's group", server in beside()
+          and not [what for what in beside().values() if re.match(rf"(python3 )?{top}/tools|/bin/bash|sleep|[^ ]*chrome", what)], beside())
+
+    def program(scope, name):
+        return next(pid for pid in {**scopes("claude"), **scopes("terminal")}[scope] if name in command(pid))
+
+    agent, sleeper = program(one, "fake-claude"), until("nohup's sleep", lambda: [p for p in scopes("terminal")[first] if "sleep 1001" in command(p)])[0]
+    own = terminal("chrome", f"exec {arguments.chrome} --no-sandbox --remote-debugging-port=0 --user-data-dir={top}/profile about:blank")
+    left = until("it leaves", lambda: [p for p in run(["pgrep", "-f", f"^{arguments.chrome}.*--user-data-dir={top}/profile"]).stdout.split()
+                                       if own not in text(f"/proc/{p}/cgroup")])
+    print("a Chrome started in a terminal goes to:", text(f"/proc/{left[0]}/cgroup").strip(), score(left[0]), flush=True)
+    for pid in left:
+        os.kill(int(pid), signal.SIGTERM)
+    take(two)
+    ended = until("5: the thread says why", lambda: [r for r in runs("t2") if r["status"] == "failed"])
+    until("5: the scope is gone", lambda: two not in scopes("claude"))
+    failure = "SELECT payload_json FROM orchestration_events WHERE payload_json LIKE '%Killed: out of memory.%'"
+    until("5: Killed: out of memory.", lambda: [r for r in rows(failure) if r.get("threadId") == "t2"])
+    check("5: an agent that takes too much is ended, and only that", int(show("MainPID")) == server and answers() and alive(agent)
+          and alive(sleeper) and second in scopes("terminal") and works("t1"), ended)
+    take(second)
+    until("a terminal that takes too much is ended", lambda: second not in scopes("terminal"))
+    check("and only that", int(show("MainPID")) == server and answers() and alive(agent) and alive(sleeper))
+    until("5: systemd lists no failed scope of an agent", lambda: "talia-claude" not in systemctl("--failed", "--plain", "--no-legend"))
+    print("failed units:", systemctl("--failed", "--plain", "--no-legend") or "none", flush=True)
+    two = turn("t2", new=False)
+    check("the thread goes on with a new agent", two, scopes("claude"))
+
+    left = program(two, "hungry")
+    call(["orchestration.dispatchCommand", {"type": "run.interrupt", "commandId": "stop-1", "threadId": "t2", "runId": runs("t2")[-1]["id"]}])
+    until("4: what the agent left is ended with it", lambda: not alive(left) and two not in scopes("claude"))
+    check("4: what the agent left is ended with it", True)
+    two = turn("t2", new=False)
+    left = program(two, "hungry")
+    call(["orchestration.forceStopThread", {"threadId": "t2"}])
+    until("6: force stop", lambda: not alive(left) and two not in scopes("claude"), 10)
+    check("6: a forced stop ends the scope", True)
+
+    said = run([app, "serve", "--base-dir", data, "--port", str(PORT + 2)], env={"HOME": home, "PATH": os.environ["PATH"], "TALIA_AGENT_SCOPES": "1",
+               "XDG_RUNTIME_DIR": os.environ["XDG_RUNTIME_DIR"]}, timeout=60)
+    check("8: a second server on the data refuses, and the agents go on", said.returncode != 0 and alive(agent) and answers(), said)
+
+    hungry = program(one, "hungry")
+    os.kill(server, signal.SIGKILL)
+    until("7: the server is back", lambda: int(show("MainPID") or 0) not in (0, server) and answers())
+    until("7: what the dead server left is ended", lambda: not alive(hungry) and not alive(agent))
+    check("7: the next server ends what the dead one left", logged("Stopping agents left by a previous server") >= 1)
+    check("9: what a terminal was to keep stays", alive(sleeper))
+    until("the turn goes on", lambda: [r for r in runs("t1") if r.get("restartContinuationOfRunId")])
+    os.kill(sleeper, signal.SIGTERM)
+    until("9: and its scope goes with it", lambda: first not in scopes("terminal"))
+    browser, windows = page()
+    talia("service", "stop")
+    until("10: the browser goes with the server", lambda: not scopes("preview-browser") and not any(alive(pid) for pid in windows))
+    check("10: the browser goes with the server", True)
+
+    # --- service protect
+    ssh_unit = "ssh.service"
+    ssh_pid = run(["systemctl", "show", ssh_unit, "--property=MainPID", "--value"]).stdout.strip()
+    ssh_score = score(ssh_pid)
+    check("restart", talia("service", "restart").returncode == 0)
+    before = {"server": score(show("MainPID")), "manager": score(manager_pid()), "ssh": ssh_score, "user.slice": text(f"{GROUPS}/user.slice/memory.low").strip()}
+    print("before:", before, flush=True)
+    said = talia("service", "protect", "--yes")
+    check("protect", said.returncode == 0 and "talia is protected" in said.stdout, said)
+    print("\n".join(ours()))
+    check("the manager has the score at once, sshd its own", score(manager_pid()) == -900 and score(ssh_pid) == ssh_score, (score(manager_pid()), score(ssh_pid)))
+    check("the memory is kept at once", all(int(text(f"{GROUPS}{path}/memory.low") or 0) > 0 for path in ["/user.slice", show("ControlGroup")]))
+
+    def protected(when):
+        check(f"{when}: the server is spared", score(show("MainPID")) == -900, score(show("MainPID")))
+        said = talia("service", "status").stdout
+        check(f"{when}: status says so", "Memory protection: on" in said and "OOM score: -900" in said, said)
+        agent_scope = turn("t2", new=False)
+        name = terminal(f"scores-{len(scopes('terminal'))}-{when.replace(' ', '-')}", "sleep 1002")
+        until("its sleep", lambda: [p for p in scopes("terminal")[name] if "sleep 1002" in command(p)])
+        browser, _ = page()
+        everything = {**scopes("claude"), **scopes("terminal"), **scopes("preview-browser")}
+        scores = {f"{scope}: {command(pid)[:60]}": score(pid) for scope, pids in everything.items() for pid in pids}
+        print(json.dumps(scores, indent=1), flush=True)
+        check(f"{when}: agents, terminals and the browser are not", agent_scope and scores and all(value is None or value >= 300 for value in scores.values()), scores)
+        own = {what[:80]: score(pid) for pid, what in beside().items()}
+        print("in the server's group:", own, flush=True)
+        until(f"{when}: nothing beside the server is spared", lambda: not [
+            what for pid, what in beside().items() if str(pid) != show("MainPID") and (score(pid) or 0) < 0], 5)
+        other = run(["systemd-run", "--user", "--quiet", "--wait", "--pipe", "--collect", "cat", "/proc/self/oom_score_adj"]).stdout.strip()
+        check(f"{when}: another service of the user has the usual score", other == "200", other)
+
+    check("restart", talia("service", "restart").returncode == 0)
+    protected("after a restart of the server")
+
+    # It ends whatever else the user's systemd runs, for example a browser of somebody's test.
+    until("nothing of anybody else runs in the user's systemd", lambda: not others(), 600)
+    old, boots = show("MainPID"), logged("Agent scopes are on")
+    said = run(["sudo", "-n", "systemctl", "restart", manager])
+    check("the user's systemd starts anew", said.returncode == 0, said)
+    until("talia is back by itself", lambda: show("MainPID") not in ("", "0", old) and answers())
+    until("with scopes", lambda: logged("Agent scopes are on") > boots)
+    check("the new manager is spared", score(manager_pid()) == -900, score(manager_pid()))
+    protected("after a restart of the user session")
+
+    write(f"{data}/service.env", environment)
+    said = talia("service", "restart")
+    said = talia("service", "status")
+    check("scopes switched off later: the server gives up its score", score(show("MainPID")) == 100 and "keeps memory for the agents as well" in said.stdout,
+          (score(show("MainPID")), said))
+    write(f"{data}/service.env", environment + switch)
+    check("restart", talia("service", "restart").returncode == 0 and score(show("MainPID")) == -900)
+
+    said = talia("uninstall", "--yes")
+    check("uninstall is refused while it is protected", said.returncode == 1 and "protect --undo" in said.stderr, said)
+    said = talia("service", "protect", "--undo", "--yes")
+    check("undo", said.returncode == 0 and not ours(), (said, ours()))
+    check("the manager has its score back", score(manager_pid()) == before["manager"], score(manager_pid()))
+    check("nothing is kept any more", text(f"{GROUPS}/user.slice/memory.low").strip() == before["user.slice"])
+    check("sshd was never touched", score(ssh_pid) == ssh_score)
+    check("restart", talia("service", "restart").returncode == 0)
+    check("the server has its score back", score(show("MainPID")) == before["server"], score(show("MainPID")))
+    said = talia("uninstall", "--yes")
+    check("uninstall", said.returncode == 0 and show("LoadState") == "not-found", said)
+    check("/etc/systemd/system is as before", sorted(os.listdir("/etc/systemd/system")) == etc_before, sorted(os.listdir("/etc/systemd/system")))
+    print("PASS")
+finally:
+    # Nothing may cut this off, and nobody may be reading any more.
+    for each in ENDS:
+        signal.signal(each, signal.SIG_IGN)
+    try:
+        print("cleaning up", flush=True)
+    except OSError:
+        sys.stdout = open(os.devnull, "w")
+    if site:
+        site.kill()
+    if ours() and os.path.exists(app):
+        talia("service", "protect", "--undo", "--yes")
+    if ours():
+        # Only the program can take them away again.
+        print(f"NOT CLEAN: {ours()}\nLeft for it: HOME={home} {app} service protect --undo --yes\n"
+              f"Then HOME={home} {app} service uninstall. {top} can go then,"
+              f" and `loginctl disable-linger` is for you to say; it was {'on' if lingered else 'off'}.", flush=True)
+        raise SystemExit(1)
+    systemctl("disable", "--now", UNIT)
+    if os.path.lexists(f"{real_home}/.config/systemd/user/{UNIT}"):
+        os.remove(f"{real_home}/.config/systemd/user/{UNIT}")
+    systemctl("stop", "app-talia.slice")
+    systemctl("daemon-reload")
+    systemctl("reset-failed", UNIT)
+    systemctl("reset-failed", "talia-*.scope")
+    if not had_config:
+        run(["find", f"{real_home}/.config/systemd", "-type", "d", "-empty", "-delete"])
+    if not lingered:
+        run(["sudo", "-n", "loginctl", "disable-linger", uid])
+    shutil.rmtree(top, ignore_errors=True)
+    print("left:", ours(), systemctl("list-units", "--all", "--plain", "--no-legend", "*talia*") or "no unit", flush=True)

@@ -269,6 +269,7 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
             .font(SMALL_MEDIUM)
             .color(if conflicting { look.failed } else { look.title }),
     );
+    card = card.children(crate::pullwork_view::page(look, main));
     if let Some(words) = detail.waiting_words() {
         return Some(card.child(heading(look, &words)));
     }

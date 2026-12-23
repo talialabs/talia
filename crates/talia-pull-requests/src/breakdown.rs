@@ -163,8 +163,12 @@ fn summarized(files: &[Value]) -> Value {
 }
 
 impl Listing {
-    /// `None` of upstream, a null, when GitHub does not list every file.
+    /// `None` of upstream, a null, when GitHub does not list every file, and
+    /// for a Bitbucket pull request, whose files upstream does not count.
     pub async fn change_breakdown(&self, input: &Value) -> Result<Value, Value> {
+        if self.on_bitbucket(input).await.is_some() {
+            return Ok(Value::Null);
+        }
         let repository = self.addressed(input).await?;
         let number = input["number"].as_u64().unwrap_or_default();
         let merged = self

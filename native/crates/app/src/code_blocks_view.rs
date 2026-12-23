@@ -114,7 +114,10 @@ fn copy_picture(table: String, tx: &mut Tx) {
             }
             Err(error) => {
                 if let Some(main) = app.main_mut() {
-                    main.notice = Some(format!("The table cannot be copied as a picture: {error}"));
+                    main.say(
+                        None,
+                        format!("The table cannot be copied as a picture: {error}"),
+                    );
                 }
             }
         }
