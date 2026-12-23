@@ -73,6 +73,8 @@ pub struct Draft {
     pub stage: Stage,
     /// The launch that the server has not answered.
     launching: Option<Launching>,
+    /// The launch whose answer was lost, until the list shows its thread.
+    unconfirmed: Option<Launching>,
     /// The launch that waits for the server to have its pictures.
     storing: Option<(Launch, Vec<Picture>)>,
     /// A new worktree is made for it, which the server tells about as it goes.
@@ -136,6 +138,8 @@ impl Draft {
         self.row = start::draft_row(&self.row.id, project, model, &self.defaults.access);
     }
 }
+
+const UNKNOWN_LAUNCH: &str = "It is not known whether the thread was started.";
 
 impl State {
     fn find(&self, id: &str) -> Option<&Draft> {
@@ -268,6 +272,7 @@ impl Main {
                 stage: Stage::Writing,
                 launching: None,
                 storing: None,
+                unconfirmed: None,
                 prepares: false,
             };
             draft.aim(
@@ -470,6 +475,9 @@ impl Main {
             Err(refusal) if refusal.tag == NOT_REACHED && main.view.shell.thread(&id).is_some() => {
                 main.launched(&id);
             }
+            Err(refusal) if refusal.tag == NOT_REACHED && !refusal.never_sent() => {
+                main.launch_unanswered(&id, &refusal.text);
+            }
             Err(refusal) => main.launch_refused(&id, &refusal.text),
         });
     }
@@ -478,6 +486,7 @@ impl Main {
         if let Some(draft) = self.threads.find_mut(id) {
             draft.stage = Stage::Started;
             draft.launching = None;
+            draft.unconfirmed = None;
         }
         self.field.forget(id);
         if self.thread_id() == Some(id) {
@@ -496,13 +505,63 @@ impl Main {
     /// A launch that was not answered goes back into its field: its answer is gone with the
     /// screen that asked, and it is not sent again by itself.
     pub(super) fn return_unanswered(&mut self) {
-        let waiting: Vec<Launching> = { self.threads.drafts.iter_mut() }
-            .filter_map(|draft| draft.launching.take())
+        let waiting: Vec<String> = { self.threads.drafts.iter() }
+            .filter(|draft| draft.launching.is_some())
+            .map(|draft| draft.row.id.clone())
             .collect();
-        for one in waiting {
-            let reason =
-                "The server had not confirmed it. Look at the list before you send it again.";
-            self.launch_failed(&one.launch, one.pictures, reason);
+        for id in waiting {
+            self.launch_unanswered(&id, "The server had not confirmed it.");
+        }
+    }
+
+    /// The server may have the thread. The words go back, to be sent by a person if at all; the
+    /// same thread id keeps a second thread from being made of them.
+    fn launch_unanswered(&mut self, id: &str, reason: &str) {
+        let draft = self.threads.find_mut(id);
+        let Some(Launching { launch, pictures }) = draft.and_then(|one| one.launching.take())
+        else {
+            return;
+        };
+        self.launch_failed(&launch, pictures.clone(), reason);
+        self.notice = Some(format!(
+            "{UNKNOWN_LAUNCH} {reason} Look at the list before you send it again."
+        ));
+        if let Some(draft) = self.threads.find_mut(id) {
+            draft.unconfirmed = Some(Launching { launch, pictures });
+        }
+    }
+
+    /// The list has a thread whose launch was not answered: it was started after all. What went
+    /// back into the field and was not touched since leaves it, so that it is not said twice.
+    pub(super) fn settle_unanswered(&mut self) {
+        let arrived: Vec<(String, Launching)> = { self.threads.drafts.iter_mut() }
+            .filter(|draft| draft.stage == Stage::Writing)
+            .filter(|draft| self.view.shell.thread(&draft.row.id).is_some())
+            .filter_map(|draft| Some((draft.row.id.clone(), draft.unconfirmed.take()?)))
+            .collect();
+        for (id, Launching { launch, pictures }) in arrived {
+            let open = self.thread_id() == Some(id.as_str());
+            let words = if open {
+                self.draft_words()
+            } else {
+                self.drafts.get(&id).cloned().unwrap_or_default()
+            };
+            let kept = self.field.take(&id);
+            let files = self.take_files(&id);
+            let untouched =
+                words.trim() == launch.text && files == launch.files && kept == pictures;
+            if !untouched {
+                self.field.give_back(&id, kept);
+                self.give_files_back(&id, files);
+            } else if open {
+                self.draft.replace_text("");
+            } else {
+                self.drafts.remove(&id);
+            }
+            if open && (self.notice.as_deref()).is_some_and(|one| one.starts_with(UNKNOWN_LAUNCH)) {
+                self.notice = None;
+            }
+            self.launched(&id);
         }
     }
 

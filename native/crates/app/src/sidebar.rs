@@ -328,8 +328,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                             &when,
                             chosen,
                             title,
-                            snoozable,
-                            held,
+                            Buttons { snoozable, held },
                         ))
                     }
                 };
@@ -521,6 +520,14 @@ fn title_field(look: &Look, title: &TextEdit) -> El {
         })
 }
 
+/// What the buttons of a row depend on.
+#[derive(Clone, Copy)]
+struct Buttons {
+    snoozable: bool,
+    /// They stay without the pointer.
+    held: bool,
+}
+
 fn card(
     look: &Look,
     environment: &str,
@@ -528,8 +535,7 @@ fn card(
     when: &str,
     chosen: bool,
     field: Option<El>,
-    snoozable: bool,
-    held: bool,
+    Buttons { snoozable, held }: Buttons,
 ) -> El {
     // A title the user need not look at now is lighter (`shouldRecedeThreadListRow`).
     let receded = !chosen

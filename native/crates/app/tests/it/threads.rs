@@ -129,7 +129,11 @@ fn a_launch_without_an_answer_gives_the_message_back_and_is_not_sent_again() {
     // The client asks again for a minute, with the same ids. After that, and without a
     // connection, the words are the field's again.
     for (refusal, said) in [
-        (lost(), "Not sent. The connection broke."),
+        (
+            lost(),
+            "It is not known whether the thread was started. The connection broke. \
+             Look at the list before you send it again.",
+        ),
         (offline(), "Not sent. Not connected."),
     ] {
         let mut runtime = scene("tools");
@@ -141,6 +145,24 @@ fn a_launch_without_an_answer_gives_the_message_back_and_is_not_sent_again() {
         assert_eq!(&*main_of(&runtime).draft.text, "Light the lamp");
         assert_eq!(main_of(&runtime).notice.as_deref(), Some(said));
         connected(&mut runtime, None);
+        assert_eq!(launches(&runtime), 1);
+    }
+}
+
+#[test]
+fn a_thread_that_turns_up_later_takes_its_words_out_of_the_field() {
+    for (added, left) in [("", ""), (" and the stove", "Light the lamp and the stove")] {
+        let mut runtime = scene("tools");
+        let id = write_and_send(&mut runtime, "Light the lamp");
+        answer(&mut runtime, "orchestration.launchThread", Err(lost()));
+        for letter in added.chars() {
+            runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+        }
+        settle(&mut runtime);
+        connected(&mut runtime, Some(&id));
+        assert_eq!(&*main_of(&runtime).draft.text, left);
+        assert_eq!(opened(&runtime), Some(Some(id)));
+        assert!(main_of(&runtime).new_draft().is_none());
         assert_eq!(launches(&runtime), 1);
     }
 }
@@ -687,7 +709,8 @@ fn what_of_a_thread_is_copied_is_chosen_from_its_menu() {
     runtime.key(KeyEvent::from(Key::Escape));
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.address = Some(("http://127.0.0.1:3773".into(), "env-1".into()));
+        main.origin = "http://127.0.0.1:3773".into();
+        main.quotes.environment = "env-1".into();
     });
     settle(&mut runtime);
     assert_eq!(

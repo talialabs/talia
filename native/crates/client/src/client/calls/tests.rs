@@ -121,7 +121,7 @@ fn presses() -> Vec<Action> {
         },
         Action::SaveScripts {
             project: "project".to_owned(),
-            scripts: json!([]),
+            scripts: Vec::new(),
         },
     ]
 }

@@ -7,7 +7,8 @@ use std::time::Duration;
 use regex::Regex;
 use serde_json::{Value, json};
 
-use crate::threads::stage;
+use crate::support::fixture;
+use crate::threads::{stage, stage_of};
 
 /// A widget's id is random: the n-th one created is `home-widget:$n` on both sides.
 fn named(text: &str, ids: &[String]) -> String {
@@ -25,6 +26,9 @@ async fn the_widget_tools_answer_as_upstreams() {
     let stage = stage("wire/widget-tools.json", json!({})).await;
     let (full, _full) = stage.world.sign_in("t-full").await;
     let (idle, _idle) = stage.world.sign_in("t-idle").await;
+    // Threads here that a link started, one of which the user has since taken over.
+    let (linked, _linked) = stage.world.sign_in("t-linked").await;
+    let (adopted, _adopted) = stage.world.sign_in("t-adopted").await;
     let calls = stage.recorded["calls"].as_array().unwrap().clone();
     let mut ids: Vec<String> = Vec::new();
     let mut wrong = Vec::new();
@@ -34,6 +38,8 @@ async fn the_widget_tools_answer_as_upstreams() {
         let authorization = match call["caller"].as_str().unwrap() {
             "full" => full.authorization.reveal().to_owned(),
             "idle" => idle.authorization.reveal().to_owned(),
+            "started-by-link" => linked.authorization.reveal().to_owned(),
+            "adopted" => adopted.authorization.reveal().to_owned(),
             link => format!("Bearer {link}"),
         };
         let mut arguments = talia_json::stringify(&call["arguments"]);
@@ -64,19 +70,31 @@ async fn the_widget_tools_answer_as_upstreams() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    assert_eq!(ids.len(), 3);
+    assert_eq!(ids.len(), 4);
 }
 
-/// Without the flag no agent hears of them.
+/// Without the flag no agent hears of them, and none can call one by its name.
 #[tokio::test]
-async fn without_the_flag_they_are_not_offered() {
-    let stage = stage("wire/thread-tools.json", json!({})).await;
-    let (session, _lease) = stage.world.sign_in("t-running").await;
-    let authorization = session.authorization.reveal().to_owned();
-    let listed = stage.world.ask_as(&authorization, "tools/list", json!({}));
-    let listed = stage.passing_time(listed).await;
-    let names = listed["result"]["tools"].as_array().unwrap().iter();
-    let names: Vec<&str> = names.filter_map(|tool| tool["name"].as_str()).collect();
-    assert!(!names.is_empty());
-    assert!(!names.iter().any(|name| name.starts_with("t3_widget_")));
+async fn without_the_flag_they_are_neither_listed_nor_called() {
+    for flags in [None, Some("home_widgets=false"), Some("home_widgets=ON")] {
+        let mut recorded = fixture("wire/widget-tools.json");
+        recorded["flagList"] = json!(flags);
+        let stage = stage_of(recorded, json!({})).await;
+        let (session, _lease) = stage.world.sign_in("t-full").await;
+        for authorization in [session.authorization.reveal(), "Bearer link-full-access"] {
+            let listed = stage.world.ask_as(authorization, "tools/list", json!({}));
+            let listed = stage.passing_time(listed).await;
+            let names = listed["result"]["tools"].as_array().unwrap().iter();
+            let names: Vec<&str> = names.filter_map(|tool| tool["name"].as_str()).collect();
+            assert!(!names.is_empty());
+            assert!(!names.iter().any(|name| name.starts_with("t3_widget_")));
+            for tool in ["t3_widget_set", "t3_widget_list", "t3_widget_delete"] {
+                let params = json!({ "name": tool, "arguments": {} });
+                let asked = stage.world.ask_as(authorization, "tools/call", params);
+                let answer = stage.passing_time(asked).await;
+                let message = answer["error"]["message"].as_str().unwrap();
+                assert_eq!(message, format!("Tool '{tool}' not found"), "{flags:?}");
+            }
+        }
+    }
 }

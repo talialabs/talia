@@ -30,6 +30,7 @@ pub mod quotes;
 pub mod read_aloud;
 pub mod rewind;
 pub mod right;
+pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
 pub mod settings;
@@ -159,7 +160,7 @@ pub struct Main {
     drafts: HashMap<String, String>,
     pub notice: Option<String>,
     /// Where the server is, for one that is connected to.
-    origin: String,
+    pub origin: String,
     /// The connection this screen took the place of, which may still give back what it had not
     /// had confirmed.
     closing: Option<Client>,
@@ -394,6 +395,7 @@ impl App {
                 main.sign_in = sign_in::State::at(&origin);
                 main.quotes.environment.clone_from(&environment_id);
                 main.load_scope(self.store.clone(), environment_id);
+                main.load_issue_views(self.store.clone());
                 main.watch_config();
                 main.watch_clones();
                 Screen::Main(Box::new(main))
@@ -451,8 +453,10 @@ impl App {
             .then(|| self.now - self.now % 1_000 + 1_000);
         let git = main.git_changes_at(self.now);
         let tasks = main.scheduled_changes_at(self.now);
+        let background = main.background_due(self.now);
         { ages.into_iter().chain(second).chain(git).chain(tasks) }
             .chain(main.advance_at)
+            .chain(background)
             .chain(main.browser_due())
             .min()
     }
@@ -490,7 +494,9 @@ pub fn setup(app: &mut App, waker: Waker) {
 pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let mut changed = app.take_pairing();
     changed |= app.hear_parked();
+    let heard = app.time();
     if let Some(main) = app.main_mut() {
+        main.note_time(heard);
         changed |= main.take_news(tx);
     }
     changed |= crate::sign_in_view::open_waiting(app, tx);
@@ -691,12 +697,14 @@ impl Main {
             view.catalog = Arc::clone(&self.view.catalog);
         }
         self.view = view;
+        self.settle_unanswered();
         self.forget_started();
         self.watch_setup();
         self.settle_requests();
         self.load_pictures();
         self.load_shown_file();
         self.refold();
+        self.follow_background();
         self.find_target();
         self.reveal_thread();
         self.follow_diff();
