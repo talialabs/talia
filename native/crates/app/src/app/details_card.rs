@@ -120,7 +120,7 @@ impl Main {
                     // ask without end of a server that cannot say.
                     main.details_card.session_failed = main.details_card.session.is_none();
                     if !main.details_card.session_failed {
-                        main.sync_details_card();
+                        main.ask_what_is_allowed();
                     }
                 },
             );
