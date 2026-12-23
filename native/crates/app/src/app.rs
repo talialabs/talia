@@ -174,6 +174,7 @@ pub struct App {
     pub menu_bar: Option<MenuBar>,
     /// What dictation records with. Tests give their own, or none.
     pub microphone: Option<dictation::Microphone>,
+    pub microphones: Option<dictation::Microphones>,
     /// What reading aloud is heard with. Tests give their own, or none.
     pub speaker: Option<Rc<dyn Speaker>>,
     store: Store,
@@ -489,6 +490,7 @@ impl App {
             downloads: None,
             menu_bar: None,
             microphone: None,
+            microphones: None,
             speaker: None,
             looks: Look::both(&store.device()),
             dark: store.appearance().dark(),
@@ -660,7 +662,14 @@ impl App {
         main.load_pull_drafts(self.store.clone(), environment_id.clone());
         let chosen = self.store.voice_choice(&session_of.environment_id);
         let microphone = self.microphone.clone();
-        main.dictation = dictation::State::of(&session_of, microphone, self.waker.clone(), chosen);
+        main.dictation = dictation::State::of(
+            &session_of,
+            microphone,
+            self.waker.clone(),
+            chosen,
+            self.microphones.clone(),
+            self.store.voice_device(),
+        );
         let reading = self.store.read_aloud();
         main.read_aloud = read_aloud::State::of(self.speaker.clone(), self.waker.clone(), reading);
         main.keep_unsent_of(&self.store, &environment_id, restore);

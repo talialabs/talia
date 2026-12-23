@@ -33,7 +33,7 @@ pub struct State {
 /// The comment of one chip, while it is written.
 pub struct Editor {
     /// Which chip: the link it stands for.
-    link: String,
+    pub(super) link: String,
     pub quote: Quote,
     pub comment: TextEdit,
     /// Of a chip "Cite" has just made, so that "Cancel" takes it out again: whether a blank was put
@@ -309,6 +309,7 @@ impl Main {
             return false;
         }
         let next = editor.quote.with_comment(&editor.comment.text);
+        let (was, changed) = (editor.link.clone(), editor.changed());
         let found = { self.draft.pills() }.find(|(_, link)| *link == editor.link);
         let range = found.map(|(range, _)| range);
         if let Some(range) = range
@@ -325,6 +326,24 @@ impl Main {
             self.draft.set_caret(caret);
         }
         self.quotes.editor = None;
+        if changed {
+            self.comment_moved(&was, &next);
+        }
+        true
+    }
+
+    /// Gives the chip with this link another comment. False when the field has no such chip.
+    pub(super) fn replace_chip(&mut self, link: &str, next: &Quote) -> bool {
+        let found = { self.draft.pills() }.find(|(_, one)| *one == link);
+        let Some(range) = found.map(|(range, _)| range) else {
+            return false;
+        };
+        let (start, end) = self.draft.range();
+        let after = self.draft.text.len() - end.max(start).max(range.end);
+        self.draft
+            .replace_with_pill(range, next.link(), &chip(&next.label()));
+        let caret = self.draft.text.len().saturating_sub(after);
+        self.draft.set_caret(caret);
         true
     }
 
@@ -349,6 +368,7 @@ impl Main {
 
     /// "Discard": a chip that "Cite" has just made goes with it.
     pub fn discard_comment(&mut self) {
+        self.cancel_comment_dictation();
         let Some(editor) = self.quotes.editor.take() else {
             return;
         };
@@ -368,6 +388,7 @@ impl Main {
 
     /// A press beside the popover, or another thread: what was written is kept.
     pub fn close_comment(&mut self) {
+        self.comment_closes();
         let Some(editor) = &self.quotes.editor else {
             return;
         };
@@ -375,6 +396,25 @@ impl Main {
             self.quotes.editor = None;
         } else {
             // Too long a comment keeps the popover open.
+            self.save_comment();
+        }
+    }
+
+    /// A press beside the popover. While it is dictated, it stays until it has the words.
+    pub fn dismiss_comment(&mut self) {
+        if !self.comment_waits(false) {
+            self.close_comment();
+        }
+    }
+
+    /// "Save", and "Save and send".
+    pub fn submit_comment(&mut self, send: bool, tx: &mut Tx) {
+        if self.comment_waits(send) {
+            return;
+        }
+        if send {
+            self.send_comment(tx);
+        } else {
             self.save_comment();
         }
     }
