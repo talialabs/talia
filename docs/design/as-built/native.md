@@ -387,12 +387,13 @@ task).
   pinned threads of every server, and from one block to the other, which pins or
   unpins it. A line shows where it goes; the list reads so at once (`Held`) and
   goes back with a message if a server refuses. As in the web app no other move
-  is made until the servers have it. It is the same drag that adds the thread to
-  a message field (row 50), so a ghost of the row follows the pointer and the
-  list takes the drop only over one of its cards (not above or below the list). Not built: dragging to or from the shelves
-  (the web app settles, un-settles and wakes by a drop), and a row that scrolls
-  out of the list while dragged keeps the place it had. Missing:
-  thread groups (a Labs switch).
+  is made until the servers have it. Without the Working section what runs is dragged too:
+  `shell::unshelved` gives each row the section and the key it has in that list. It is the
+  same drag that adds the thread to a message field (row 50) or opens it beside another (J6),
+  so a ghost of the row follows the pointer and the list takes the drop only over one of its
+  cards (not above or below the list). Rows also go to and from the shelves, and into
+  groups ("Thread groups" below). A row that scrolls out of the list while dragged
+  keeps the place it had.
 - A thread that stops working returns to the list as of when the app saw it,
   where the server dates nothing (it stops to ask), and one that merely stops is
   kept on the "Working" shelf for two seconds more (`client/src/shell/returns.rs`,
@@ -1323,7 +1324,7 @@ is the state, `tabs_view.rs` the strip, the new tab and the menu.
 - The client follows several threads: `Action::OnScreen(threads)` (sent only while
   there is more than one pane), answered in `View::beside` by id; `DetailsOf` and
   `LoadOlderOf` name the thread.
-- Not built: dragging a tab, sizes changed by hand (J6), several selected tabs, "Copy
+- Not built: "Copy
   link" and the like in the menu, pages as tabs and their rows in the launcher, subagents as
   a surface, "No project" in the launcher, the parent's back link.
 
@@ -1438,6 +1439,44 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
 - Words that come back while a question or an edit has the field wait beside it,
   never in it (`put_back`, `append_to_draft`). A side chat's field does not do
   that yet.
+
+## Arranging tabs and panes
+
+`client/src/tabs/drop.rs` (what is under the pointer and what a drop does) and
+`tabs/picked.rs` (several tabs at once) are the web app's `layoutDrag.ts` and
+`paneTabSelection.ts`; `tests/upstream/tabs-drag.mjs` records its answers.
+`app/src/app/carry.rs` is the state, `drag_view.rs` what is drawn and what hears the
+pointer: thin wrappers around a tab, the strip and a pane. (`app/drag.rs` is another
+thing: the order of the list. A row carries one payload, `ThreadDrag`, for all: over the
+list it is placed there, over a message field it is added to the message, anywhere else
+in the window it is carried to the panes, `drag_view::takes_rows`.)
+
+- What can be dragged: a tab, or several chosen with ⌘ and ⇧; the "+" (a new tab);
+  a thread of the list. To: a place among tabs, a side of a pane, the left and right
+  edge of all panes. A thread's menu has "Open to the side". Only threads of the
+  shown server: the panes are one server's.
+- A drag only looks until it is dropped, and the drop is one `rearrange`. A change of the
+  layout under a drag ends it (`follow_drag`, from `arrange`): a pane's handlers do not
+  run once the pane is gone, so the pointer's own "cancelled" can be lost.
+- Where panes and tabs are drawn is written by Rune into `Live` values, by id
+  (`drawn_rect_into`); `pane_frames` gives only those that are there now. A handler alone
+  (`on_drawn_layout`) misses the last place: Rune stops telling after several frames in a
+  row that the layout itself caused.
+- `arrange` now calls the model's `arrange` after every change, which gives new columns
+  their share. Nobody did before.
+- The edges between panes show the layout as it would be (`drawn_layout`) and keep it on
+  release. A column is not made narrower than 420 points by its own edge, a pane not
+  lower than 240. Arrow keys on an edge go to ⅓, ½, ⅔.
+- Keys: `layout.move…`, `pull…`, `cycleColumnWidth`, `focusFirst/LastColumn`.
+- A drop runs in the pane the tab came from, so `rearrange` ends with `follow_front`
+  (`app/pane.rs`) when another pane is in front: the keyboard goes where the tab went.
+- Unlike the web app: Escape lets chosen tabs go also while the message field has the
+  keyboard (it nearly always has it here), and Escape gives up a changed size.
+- The tab of a thread let go over another pane's message field is added to that message, as is
+  a row (`Main::field_under`); of several chosen tabs, each that shows a thread.
+- A file, a diff, a terminal or another surface is a tab like any other here.
+- Not built: what only the web's scrolling workspaces have (the bottom edge, the double
+  click on an edge, hints), pages as tabs, rows of another server.
 
 ## A side chat's field
 
@@ -2481,8 +2520,9 @@ recorded from the web app (`thread_groups/group_icon` in the client,
 In a list with headings, a thread is dragged within its group, into it and out of
 it, and a heading takes its group along, by the web app's rules
 (`thread_groups/drag.rs`, compared with the web app's own functions on 300 made-up
-lists by `tests/upstream/group_drag.mjs`). As for cards, only with the "Working"
-shelf on. Rows are also dragged to and from Settled and Snoozed, with headings and
+lists by `tests/upstream/group_drag.mjs`). Without the Working section the same holds,
+and what runs is one of the active: the rows are those of `shell::unshelved`, and a run
+moves neither a thread nor its group. Rows are also dragged to and from Settled and Snoozed, with headings and
 without, and where nothing is pinned "Drop to pin" lies over the search field while
 a row is held.
 

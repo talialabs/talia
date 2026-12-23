@@ -33,6 +33,7 @@ mod devices;
 mod devices_tools;
 mod dictation;
 mod diff_comments;
+mod drag;
 mod events;
 mod favicons;
 mod field;

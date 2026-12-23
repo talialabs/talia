@@ -17,6 +17,7 @@ pub mod browser;
 pub mod browser_draw;
 pub mod browser_extras;
 mod calls;
+pub mod carry;
 pub mod changes;
 mod children;
 mod chimes;
@@ -397,6 +398,7 @@ pub struct Main {
     pub thread_menu: thread_menu::State,
     pub archive: archive::State,
     pub tabs: tabs::State,
+    drag: carry::State,
     pub appearance: appearance::State,
     pub shortcuts: shortcuts::State,
     pub notices: notices::State,
@@ -1317,6 +1319,7 @@ impl Main {
             thread_menu: thread_menu::State::default(),
             archive: archive::State::default(),
             tabs: tabs::State::default(),
+            drag: carry::State::default(),
             appearance: appearance::State::default(),
             shortcuts: shortcuts::State::default(),
             notices: notices::State::default(),
