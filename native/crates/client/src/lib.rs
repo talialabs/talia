@@ -28,6 +28,7 @@ pub mod browser_settings;
 pub mod catalog;
 pub mod changes;
 pub mod client;
+pub mod code_path;
 pub mod code_blocks;
 pub mod codex_setup;
 pub mod command_link;
