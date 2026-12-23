@@ -60,6 +60,7 @@ use crate::trackers_scenes;
 use crate::turns_scenes;
 use crate::usage_scenes;
 use crate::waits_scenes;
+use crate::ways_scenes;
 use crate::workflows_scenes;
 
 /// 2026-12-21 12:00 UTC.
@@ -309,6 +310,10 @@ const FIRST: &[(&str, Scene)] = &[
         handoff_scenes::moved(app, true, "failed")
     }),
     ("linked-machines", |app| handoff_scenes::linked(app, false)),
+    ("link-machine", |app| handoff_scenes::linking(app, false)),
+    ("forget-machine-dark", |app| {
+        handoff_scenes::forgetting(app, true)
+    }),
     ("linked-machines-dark", |app| {
         handoff_scenes::linked(app, true)
     }),
@@ -507,6 +512,14 @@ const FIRST: &[(&str, Scene)] = &[
             &["fold:first-words", "group:thought", "run-tests", "edit"],
         );
     }),
+    ("ways-stash", |app| ways_scenes::stash(app, false)),
+    ("ways-stash-dark", |app| ways_scenes::stash(app, true)),
+    ("ways-held", |app| ways_scenes::held(app, false)),
+    ("ways-held-dark", |app| ways_scenes::held(app, true)),
+    ("ways-suggest", |app| ways_scenes::suggestion(app, false)),
+    ("ways-suggest-dark", |app| {
+        ways_scenes::suggestion(app, true)
+    }),
     ("palette", |app| palette_scenes::open(app, false, "")),
     ("palette-dark", |app| palette_scenes::open(app, true, "")),
     ("palette-actions", |app| {
@@ -653,6 +666,8 @@ fn live(app: &mut App) {
         return;
     };
     app.stop_time(now);
+    // A picture starts no server.
+    app.here.config = None;
     app.resume();
     if let (Some(main), Some(thread)) = (app.main_mut(), set("TALIA_LOOKS_THREAD")) {
         main.open_thread(&thread);

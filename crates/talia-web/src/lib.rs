@@ -13,6 +13,7 @@ mod cleanup;
 mod compress;
 mod dev;
 mod environment;
+pub mod guests;
 mod host_media;
 mod images;
 mod input;
@@ -50,7 +51,7 @@ use talia_app::{
     RpcRequest, ServerOptions, Want, route_of,
 };
 use talia_auth::SessionCheck;
-use talia_documents::DocumentText;
+use talia_documents::{DocumentText, Reader};
 use talia_kernel::{
     AttachmentTexts, Env, FileAssets, HostMedia, ProjectFavicons, Reads, SettingsReader,
 };
@@ -63,11 +64,11 @@ pub use dev::dev_cors;
 pub use environment::{HostFacts, SERVER_VERSION, environment_beside};
 pub use intake::IntakeFeature;
 pub use room::FreeDisk;
+pub use signer::Signer;
 
 use crate::environment::Descriptor;
 use crate::packed::Packer;
 use crate::reply::Reply;
-use crate::signer::Signer;
 
 /// The largest window of unacknowledged stream chunks the socket honours.
 const MAX_SOCKET_ACK_WINDOW: u32 = 4;
@@ -77,6 +78,7 @@ pub struct WebFeature {
     random: Arc<dyn Random>,
     host: Option<HostFacts>,
     free_disk: FreeDisk,
+    reader: Reader,
 }
 
 impl Default for WebFeature {
@@ -85,6 +87,7 @@ impl Default for WebFeature {
             random: Arc::new(SystemRandom),
             host: None,
             free_disk: room::of_this_machine(),
+            reader: Reader::default(),
         }
     }
 }
@@ -102,7 +105,16 @@ impl WebFeature {
             random,
             host: Some(host),
             free_disk: room::of_this_machine(),
+            reader: Reader::default(),
         }
+    }
+
+    /// With another program to read attached documents, for tests, which are
+    /// no `talia`.
+    #[must_use]
+    pub fn document_reader(mut self, reader: Reader) -> Self {
+        self.reader = reader;
+        self
     }
 
     /// With made-up free disk space, for tests.
@@ -150,6 +162,7 @@ struct Web {
     auth: Want<dyn SessionCheck>,
     dev: Want<DevWeb>,
     documents: std::sync::OnceLock<DocumentText>,
+    reader: Reader,
     /// What large uploads in progress hold of the disk.
     room: room::Room,
     uploads: upload::Uploads,
@@ -158,8 +171,9 @@ struct Web {
 impl Web {
     /// The extractor of attached documents' text.
     fn documents(&self) -> &DocumentText {
-        self.documents
-            .get_or_init(|| DocumentText::new(self.env.get().clock.clone()))
+        self.documents.get_or_init(|| {
+            DocumentText::with_reader(self.env.get().clock.clone(), self.reader.clone())
+        })
     }
 
     fn attachments_dir(&self) -> PathBuf {
@@ -393,7 +407,7 @@ impl Feature for WebFeature {
         app.provides::<dyn Environment>(descriptor.clone());
 
         let web = Arc::new(Web {
-            signer: Signer::new(options.clone(), self.random.clone()),
+            signer: Signer::new(signer::ASSET_KEY, options.clone(), self.random.clone()),
             options,
             env,
             descriptor,
@@ -407,6 +421,7 @@ impl Feature for WebFeature {
             auth: app.wants::<dyn SessionCheck>(),
             dev,
             documents: std::sync::OnceLock::new(),
+            reader: self.reader.clone(),
             room: room::Room::new(self.free_disk.clone()),
             uploads: upload::Uploads::default(),
         });

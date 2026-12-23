@@ -142,6 +142,11 @@ pub trait IssueTracker: Send + Sync + 'static {
     async fn viewer(&self, cwd: &str, host: &str) -> Result<String, TrackerError>;
     async fn list(&self, query: ListQuery<'_>) -> Result<Page, TrackerError>;
     async fn issue(&self, at: At<'_>) -> Result<IssueDetail, TrackerError>;
+    /// The `title`, `url` and `displayKey` of an issue, for a tracker that
+    /// reads them without the rest of it (`getIssueLink`).
+    async fn link(&self, _at: At<'_>) -> Option<Result<Value, TrackerError>> {
+        None
+    }
     /// Whether [`IssueTracker::summaries`] reads several issues at once.
     fn reads_summaries(&self) -> bool {
         false

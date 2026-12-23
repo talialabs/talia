@@ -135,7 +135,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Diagnostics => upkeep_view::diagnostics(look, app, main, &mut layer),
         Page::About => updates_view::page(look, app, main, &mut layer),
         Page::Archived => archive_view::page(look, app, main, &mut layer),
-        Page::Links => crate::handoff_view::page(look, main, app.now),
+        Page::Links => crate::linking_view::page(look, main, app.now),
     };
     let problem = main.settings_problem().map(|words| {
         text(words.to_owned())
@@ -206,8 +206,10 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .children(providers_view::dialogs(look, main, window))
             .children(sign_in_view::dialogs(look, main, window))
             .children(trackers_view::question(look, main, window))
+            .children(tools_view::dialogs(look, main, window))
             .children(scheduled_view::dialogs(look, main, window))
-            .children(schedule_form_view::dialog(look, main, window, app.now)),
+            .children(schedule_form_view::dialog(look, main, window, app.now))
+            .children(crate::linking_view::dialog(app, main, dark)),
     )
 }
 

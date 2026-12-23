@@ -132,6 +132,17 @@ impl Services {
         inside.into_iter().collect()
     }
 
+    /// The folder for worktrees of the server the data was imported from, as it is
+    /// named and really.
+    pub(crate) async fn imported_worktree_roots(&self) -> Vec<PathBuf> {
+        let Some(home) = self.imported_home() else {
+            return Vec::new();
+        };
+        let named = home.join("worktrees");
+        let real = tokio::fs::canonicalize(&named).await.ok();
+        real.into_iter().chain([named]).collect()
+    }
+
     /// The folders for worktrees that the settings name or named before, as they
     /// are named and really.
     pub(crate) async fn named_worktree_roots(&self) -> Vec<PathBuf> {

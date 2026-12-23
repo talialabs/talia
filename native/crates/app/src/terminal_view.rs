@@ -242,7 +242,7 @@ fn menu(look: &Look, main: &Main, layers: &mut Vec<El>) {
             offers.selected,
             |main, tx, terminal| {
                 if main.terminal_add_to_chat(terminal) {
-                    composer::focus(tx);
+                    composer::focus(main, tx);
                 }
             },
         ));

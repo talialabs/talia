@@ -41,7 +41,6 @@ pub enum Page {
 /// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
 const NOT_BUILT: &[Page] = &[
     Page::Keybindings,
-    Page::Tools,
     Page::Projects,
     Page::Worktrees,
     Page::Access,
@@ -218,6 +217,7 @@ impl Main {
             self.ask_voice_again();
         }
         self.sync_providers();
+        self.sync_tools();
         self.sync_archive();
         self.sync_trackers();
     }
@@ -227,9 +227,11 @@ impl Main {
         self.unmark_setting();
         self.settings.page = None;
         self.settings.choosing = None;
+        self.links_left();
         self.close_sign_in();
         self.sync_scheduled();
         self.sync_providers();
+        self.sync_tools();
         self.sync_archive();
         self.sync_trackers();
     }
@@ -298,6 +300,7 @@ impl Main {
         if self.settings.config.saved(settings) {
             self.settings.reread();
             self.aim_drafts();
+            self.sync_tools();
             self.follow_action_form();
         }
     }
@@ -310,6 +313,10 @@ impl Main {
             Ok(settings) => main.settings_saved(settings),
             Err(refusal) => main.settings.problem = Some(refusal.text),
         });
+    }
+
+    pub(super) fn clear_settings_problem(&mut self) {
+        self.settings.problem = None;
     }
 
     /// Follows the server's configuration from now on: every new connection asks again.
@@ -342,8 +349,11 @@ impl Main {
             self.sync_providers();
             self.sync_browser();
             self.usage_settings_arrived();
+            self.sync_tools();
             if event["type"] == "snapshot" {
                 self.check_move_session();
+                // A new connection: an open page of links asks again.
+                self.links_opened();
             }
             self.follow_action_form();
             self.sync_forget();

@@ -12,6 +12,7 @@ use talia_store::Query as _;
 
 use crate::fixture::Server;
 use crate::restore::thread_at;
+use crate::undo::only_attempt;
 
 const PROJECT: &str = "project:task-folders";
 const THREAD: &str = "thread:tasks";
@@ -167,7 +168,8 @@ impl Case {
             let restores = &server.restores;
             let missing = restores.missing_for_undo(&thread, true).await;
             let missing = missing.context("this server made it")?;
-            let made = restores.make_again_for_undo(&thread, missing, None).await;
+            let made = restores.make_again_for_undo(&thread, missing, None, only_attempt());
+            let made = made.await;
             return Ok(match made {
                 Ok(aside) => json!({ "answer": aside.map(|_| "set aside") }),
                 Err(_) => json!({ "error": "failed" }),
@@ -472,7 +474,12 @@ async fn an_undo_knows_whether_the_threads_own_checkout_is_gone() -> Result<()> 
     }
     server
         .restores
-        .make_again_for_undo(&thread, MissingWorktree::OfTask { is_own_gone: true }, None)
+        .make_again_for_undo(
+            &thread,
+            MissingWorktree::OfTask { is_own_gone: true },
+            None,
+            only_attempt(),
+        )
         .await
         .map_err(|error| anyhow!("{error}"))?;
     let missing = server.restores.missing_for_undo(&thread, true).await;

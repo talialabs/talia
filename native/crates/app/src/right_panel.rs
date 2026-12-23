@@ -18,12 +18,7 @@ const READABLE: f32 = 420.0;
 
 /// The two columns together, in a window of this width.
 fn both(main: &Main, window: f32) -> f32 {
-    let side = if main.sidebar_hidden {
-        sidebar::RAIL
-    } else {
-        sidebar::WIDTH
-    };
-    (window - side - 2.0 * GAP).max(0.0)
+    (window - sidebar::width(main) - 2.0 * GAP).max(0.0)
 }
 
 /// The panel's width, in a window of this width.
