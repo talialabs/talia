@@ -91,6 +91,16 @@ pub fn host(address: &str) -> Option<String> {
     })
 }
 
+/// Scheme, host and port, which a page cannot choose as it does its title. The address itself
+/// where it has none, such as a `file:` one.
+#[must_use]
+pub fn origin(address: &str) -> String {
+    match url::Url::parse(address) {
+        Ok(url) if url.origin().is_tuple() => url.origin().ascii_serialization(),
+        _ => address.to_owned(),
+    }
+}
+
 /// The tabs of one thread: what `preview.list` said, kept by the events.
 #[derive(Clone, Debug, Default)]
 pub struct Tabs {

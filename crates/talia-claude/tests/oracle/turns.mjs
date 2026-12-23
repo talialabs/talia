@@ -66,7 +66,8 @@ const summary = (event) => {
   const failure = event.failure && `(${event.failure.class}) ${event.failure.message}`;
   const start = event.atPromptStart && "at the start of an answer";
   const suggested = event.type === "prompt_suggestion.updated" && event.text;
-  return [event.type, part?.type, event.type === "steer.updated" && event.messageId, status, phase, failure, start, event.chunk, suggested].filter(Boolean).join(" ");
+  const dropped = own && event.promptDropped && "prompt dropped";
+  return [event.type, part?.type, event.type === "steer.updated" && event.messageId, status, phase, failure, start, event.chunk, suggested, dropped].filter(Boolean).join(" ");
 };
 /**
  * While a CLI is replaced, `launch` shows until `resume` does, but only if the

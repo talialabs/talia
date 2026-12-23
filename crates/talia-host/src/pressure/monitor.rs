@@ -111,8 +111,9 @@ mod tests {
 
     use talia_prims::{ManualClock, SeededRandom, Uuids};
 
-    use super::super::sampler::{Agent, Agents, Disks, Files};
+    use super::super::sampler::{Agent, Agents, Disks};
     use super::*;
+    use crate::limits::Files;
 
     /// Memory pressure on every second reading of the machine.
     #[derive(Default)]

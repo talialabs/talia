@@ -1,0 +1,208 @@
+{
+ "scripts": {
+  "kokoro-82m": {
+   "languages": [
+    "en",
+    "de",
+    "pt-BR"
+   ]
+  },
+  "supertonic-3": {
+   "languages": [
+    "en",
+    "ko"
+   ],
+   "rate": 44100
+  },
+  "pocket-tts-english": {
+   "languages": [
+    "en"
+   ]
+  },
+  "qwen3-tts-0.6b": {
+   "languages": [
+    "en"
+   ],
+   "channels": 2
+  },
+  "piper-lessac": {
+   "languages": [
+    "en"
+   ],
+   "rate": 22050,
+   "offline": true
+  },
+  "inflect-micro-v2": {
+   "languages": [
+    "en"
+   ],
+   "cpuOnly": true
+  },
+  "kitten-tts-mini": {
+   "languages": [
+    "en"
+   ],
+   "limit": 40
+  },
+  "word-timing": {
+   "aligner": true
+  }
+ },
+ "clip": "UklGRkQDAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YSADAAAAADUGKwylEWoWSxogHcsePB9uHmocQxkbFRwQdwpoBC7+BPgs8uLsWujE5ETi8+Df4AniZeTa50bsfPFF92j9pAO8CXAPhxTNGBUcPx40H+oeZR20GvMWRxLgDPcGxgCO+o30AO8i6iLmKuNZ4cHgZ+FG40rmVOo878/01PoMATwHIQ2AEiMX2Rp9HfQeMB8tHvYbohhSFDMPeAleAyH9Afc98RDsrudE5PXh2eD74Fri5+SJ6BrtbPJJ+HT+rwS6ClgQTxVtGYccfh4+H78eBh0lGjkWahHqC+8Fuv+G+ZTzIe5l6Y/lx+Ip4cbgouG04+bmGesh8Mv13vsZAkAIEw5WE9QXXxvSHRUfGh/jHXob+BeDE0UOdwhSAhb8AfZS8EPrCOfM47DhyeAg4bPiceU+6fPtYPNO+YH/uAW1CzsRERYGGvEctB4/H4oenhyOGXgViBDvCuYErf6A+J/yR+2u6APlbOIC4dXg5uEq5Irn5OsL8cv26fwlA0IJAQ8nFH8Y3BseHiwf/B6QHfYaSBeuElQNcwdFAQz7BPVs733qauZc43PhweBO4RXjAub56dHuWPRW+o0AvwatDBkSzBaXGlId4h43H00eLhzvGLIUog/yCdwDoP18967xcuz+54DkGeLk4O3gMuKo5DXotez68c739f0wBEIK6w/xFCIZUhxhHjof1R40HWoakhbTEV8MbAY4AAP6CfSK7r3p0+X14j/hwuCF4X/jm+a76rTvU/Vg+5oBxQehDfESgRcgG6sdBh8mHwcetRtJGOUTtg7xCNEClPx69sHwo+tW5wTk0OHP4A7hiOIu5efoi+3s8tL4Av86BT8L0BC2Fb4ZwBycHj8fpB7QHNYZ1BX0EGYLZAUs//z4E/Ou7QTpROWW4hThzeDF4fHjPOeD65zwUvZq/KYCyAiRDsUTLxiiG/sdIh8LH7gdNRudFxMTxw3uB8QBift79djv2uq05pDjj+HE4Dfh5eK85aDpZ+7i89n5DgBDBjgMsBF0FlMaJR3OHjwfax5kHDsZERUPEGoKWgQf/vb3IPLW7FHoveQ/4g==",
+ "steps": [
+  {
+   "name": "two lines, with speed and language",
+   "read": {
+    "model": "kokoro-82m",
+    "text": "Hello there. This is a test!\n  A second line, with 25 numbers.",
+    "voice": "af_heart",
+    "speed": 1.25,
+    "language": "en-US"
+   }
+  },
+  {
+   "name": "no model and a voice nobody has",
+   "read": {
+    "model": "",
+    "text": "Short one.",
+    "voice": "nobody",
+    "speed": 1,
+    "language": "auto"
+   }
+  },
+  {
+   "name": "cleaned text, and a character the model cannot say",
+   "read": {
+    "model": "supertonic-3",
+    "text": "Hi 😀 there — e.g., you_me. Odd § sign here.",
+    "voice": "F2",
+    "speed": 1,
+    "language": "auto"
+   }
+  },
+  {
+   "name": "a sentence over the model's limit is halved",
+   "read": {
+    "model": "kitten-tts-mini",
+    "text": "One very long sentence, with no end that goes on and on and on past what fits.",
+    "voice": "Jasper",
+    "speed": 1,
+    "language": "en"
+   }
+  },
+  {
+   "name": "a voice from an embedding",
+   "read": {
+    "model": "pocket-tts-english",
+    "text": "Embedded voice.",
+    "voice": "Anna",
+    "speed": 1.5,
+    "language": "en"
+   }
+  },
+  {
+   "name": "a cloned voice",
+   "read": {
+    "model": "qwen3-tts-0.6b",
+    "text": "A cloned voice speaks.",
+    "voice": "female-2",
+    "speed": 1,
+    "language": "auto"
+   }
+  },
+  {
+   "name": "one voice, eSpeak, no streaming",
+   "read": {
+    "model": "piper-lessac",
+    "text": "Offline speech here.",
+    "voice": "lessac",
+    "speed": 0.7,
+    "language": "auto"
+   }
+  },
+  {
+   "name": "a model only the CPU runs",
+   "read": {
+    "model": "inflect-micro-v2",
+    "text": "On the processor.",
+    "voice": "",
+    "speed": 1,
+    "language": "auto"
+   }
+  },
+  {
+   "name": "the engine fails",
+   "read": {
+    "model": "kokoro-82m",
+    "text": "Explode now.",
+    "voice": "",
+    "speed": 1,
+    "language": "auto"
+   }
+  },
+  {
+   "name": "nothing to say",
+   "read": {
+    "model": "kokoro-82m",
+    "text": "   \n ",
+    "voice": "",
+    "speed": 1,
+    "language": "auto"
+   }
+  },
+  {
+   "name": "a model nobody knows",
+   "read": {
+    "model": "nope",
+    "text": "Hello.",
+    "voice": "",
+    "speed": 1,
+    "language": "auto"
+   }
+  },
+  {
+   "name": "a model that is not installed",
+   "read": {
+    "model": "chatterbox",
+    "text": "Hello.",
+    "voice": "",
+    "speed": 1,
+    "language": "auto"
+   }
+  },
+  {
+   "install": "word-timing"
+  },
+  {
+   "name": "words are timed",
+   "read": {
+    "model": "kokoro-82m",
+    "text": "Hello there. This is 25 words, Straße!\n你好。 And 😀 done.",
+    "voice": "af_heart",
+    "speed": 1,
+    "language": "de-DE"
+   }
+  },
+  {
+   "name": "words are timed at another rate",
+   "read": {
+    "model": "supertonic-3",
+    "text": "Ærø isn't far. Go now.",
+    "voice": "F1",
+    "speed": 1,
+    "language": "auto"
+   }
+  },
+  {
+   "name": "reading from a word",
+   "read": {
+    "model": "kokoro-82m",
+    "text": "First sentence here. Second one starts right now. And a third.",
+    "voice": "af_heart",
+    "speed": 1,
+    "language": "en",
+    "from": 28
+   }
+  }
+ ]
+}

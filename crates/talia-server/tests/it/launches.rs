@@ -445,6 +445,11 @@ async fn with_a_setup_script() {
 }
 
 #[tokio::test]
+async fn whose_failed_setup_script_runs_again() {
+    plays("launch-setup-retry").await;
+}
+
+#[tokio::test]
 async fn whose_worktree_is_gone_later() {
     plays("launch-restored").await;
 }

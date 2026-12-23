@@ -74,6 +74,8 @@ pub(crate) struct Begin {
     pub branch: Option<String>,
     pub base_ref: String,
     pub project_check_started_at: Option<String>,
+    /// The worktree is there already: only its script and the agent are followed.
+    pub set_up_only: bool,
     pub cancel: Cancel,
 }
 
@@ -104,7 +106,10 @@ impl Setups {
             detail: None,
             tail: Vec::new(),
         };
-        let mut stages: Vec<Stage> = STAGES.map(pending).into();
+        let mut stages: Vec<Stage> = match begin.set_up_only {
+            true => [StageId::SetupScript, StageId::Agent].map(pending).into(),
+            false => STAGES.map(pending).into(),
+        };
         if let Some(checked) = &begin.project_check_started_at {
             stages.insert(
                 0,

@@ -1,6 +1,7 @@
 //! Whole turns, compared with `tests/fixtures/turns.json`: how the CLI is
 //! started, every line it is sent, and the order of the events.
 
+use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -18,10 +19,12 @@ use talia_model::{RecordField, Thread, ThreadId, ThreadRecords, TurnItem, TurnIt
 use talia_prims::{ManualClock, SystemClock, SystemRandom, Uuids};
 use talia_provider::{AdapterError, AwaitTasks, PreparedCompaction, UnmatchedTasks};
 
-use crate::session::{SHOWN, Scripts, Session, Setup, read, soon, summaries, summary};
+use crate::session::{ENDED, SHOWN, Scripts, Session, Setup, read, soon, summaries, summary};
 
 /// Opened once what happens during a turn has happened.
 const ACTED: &str = "acted";
+/// Opened when the server has started the turn that Claude began by itself.
+const STARTED: &str = "started";
 
 /// Answers as the oracle's fake did, in the order upstream asked.
 fn script(run: &Value, play: &Value) -> Script {
@@ -31,7 +34,9 @@ fn script(run: &Value, play: &Value) -> Script {
     let mut asked = 0;
     let mut after_interrupt: Option<&Value> = None;
     let mut after_move: Option<&Value> = None;
-    let mut after_sleep: Vec<Step> = Vec::new();
+    // What follows each sleep, until the line that the fake wrote on waking,
+    // and what the test waits for in its place.
+    let mut after_sleep: VecDeque<(&str, Vec<Step>)> = VecDeque::new();
     let mut refused: Vec<&str> = Vec::new();
     // `precomputeCompactionEnabled`, as `get_settings` tells it once it was set.
     let mut precompute = Value::Null;
@@ -70,8 +75,9 @@ fn script(run: &Value, play: &Value) -> Script {
             continue;
         }
         if line["type"] == "woke" {
-            script = script.step(Step::Wait(ACTED.to_owned()));
-            script.steps.append(&mut after_sleep);
+            let (gate, mut steps) = after_sleep.pop_front().unwrap();
+            script = script.step(Step::Wait(gate.to_owned()));
+            script.steps.append(&mut steps);
             continue;
         }
         script = script.step(Step::Expect {
@@ -85,23 +91,12 @@ fn script(run: &Value, play: &Value) -> Script {
             .into_iter()
             .flatten()
         {
-            if let Some(request) = step.get("ask") {
-                let id = format!("ask-{asked}");
-                asked += 1;
-                script = script.ask(&id, request.clone());
-                script = if step["wait"] == false {
-                    script.step(Step::Wait(SHOWN.to_owned()))
-                } else {
-                    script.expect_answer(&id)
-                };
-                continue;
-            }
-            if sleeps {
-                after_sleep.push(Step::Send(step.clone()));
-                continue;
-            }
             if step.get("sleep").is_some() {
+                // A second sleep in one answer gives the server the time to
+                // start the turn that Claude began.
+                let gate = if sleeps { STARTED } else { ACTED };
                 sleeps = true;
+                after_sleep.push_back((gate, Vec::new()));
                 continue;
             }
             if let Some(messages) = step.get("moved") {
@@ -116,20 +111,37 @@ fn script(run: &Value, play: &Value) -> Script {
                 after_interrupt = Some(messages);
                 continue;
             }
-            if let Some(number) = step.get("withdraw") {
+            let steps = match after_sleep.back_mut() {
+                Some((_, segment)) if sleeps => segment,
+                _ => &mut script.steps,
+            };
+            let next = if let Some(request) = step.get("ask") {
+                // A question is answered beside the messages, which may not
+                // have ended the turn yet. Claude takes a moment here.
+                if sleeps {
+                    steps.push(Step::Wait(ENDED.to_owned()));
+                }
+                let id = format!("ask-{asked}");
+                asked += 1;
+                steps.extend(Script::new().ask(&id, request.clone()).steps);
+                if step["wait"] == false {
+                    Script::new().step(Step::Wait(SHOWN.to_owned()))
+                } else {
+                    Script::new().expect_answer(&id)
+                }
+            } else if let Some(number) = step.get("withdraw") {
                 let id = format!("ask-{number}");
-                script = script.send(json!({"type": "control_cancel_request", "request_id": id}));
-                continue;
-            }
-            script = script.step(if let Some(code) = step.get("exit") {
-                Step::Exit(i32::try_from(code.as_i64().unwrap()).unwrap())
+                Script::new().send(json!({"type": "control_cancel_request", "request_id": id}))
+            } else if let Some(code) = step.get("exit") {
+                Script::new().step(Step::Exit(i32::try_from(code.as_i64().unwrap()).unwrap()))
             } else if step.get("kill").is_some() {
-                Step::Crash(9)
+                Script::new().step(Step::Crash(9))
             } else if let Some(text) = step.get("stderr") {
-                Step::Stderr(text.as_str().unwrap().to_owned())
+                Script::new().step(Step::Stderr(text.as_str().unwrap().to_owned()))
             } else {
-                Step::Send(step.clone())
-            });
+                Script::new().send(step.clone())
+            };
+            steps.extend(next.steps);
         }
     }
     script
@@ -300,6 +312,8 @@ async fn play(case: &Value) -> Result<(), String> {
     for step in case["steps"].as_array().unwrap() {
         if let Some(restart) = step.get("restart") {
             let transcript = restart.get("transcript").and_then(Value::as_array);
+            // What the closing of the session still says.
+            close(&mut session, &mut outcome).await;
             match session.restart(transcript.map(Vec::as_slice)).await {
                 Ok(next) => session = next,
                 Err(error) => {
@@ -321,6 +335,11 @@ async fn play(case: &Value) -> Result<(), String> {
         let mut offer = Value::Null;
         if step["turn"]["wakes"] == true {
             offer = session.offer().await;
+            // Nothing the person does: what Claude asked is answered while
+            // the server has no turn, which upstream gives 300 ms.
+            if step["turn"]["during"] == json!([]) {
+                session.answered().await;
+            }
         }
         let mut compaction = Map::new();
         let result = if let Some(turn) = step.get("turn") {
@@ -423,13 +442,18 @@ async fn play(case: &Value) -> Result<(), String> {
         }
     };
     let _ = tokio::time::timeout(std::time::Duration::from_secs(5), waits).await;
+    close(&mut session, &mut outcome).await;
+    compare(case, &dir, &scripts, &outcome)
+}
+
+/// Closes the session, and puts what it says then with the last step.
+async fn close(session: &mut Session, outcome: &mut [Value]) {
     let from = session.events.len();
     session.runtime.close().await;
     session.rest().await;
     if session.events.len() > from {
         outcome.last_mut().unwrap()["late"] = json!(summaries(&session.events[from..]));
     }
-    compare(case, &dir, &scripts, &outcome)
 }
 
 /// The compaction in the background of a case.
@@ -581,6 +605,9 @@ async fn turn_of(
     takes_time: bool,
 ) -> Result<(), AdapterError> {
     session.try_start(turn).await?;
+    if turn["wakes"] == true {
+        session.scripts.played.gates.open(STARTED);
+    }
     let mut result = Ok(());
     for action in turn["during"].as_array().into_iter().flatten() {
         if let Some(after) = action.get("after") {
@@ -1658,14 +1685,79 @@ async fn retries_past_the_budget_end_a_turn_whose_cli_hangs() {
     assert_eq!(end["failure"]["code"], "api_error_503", "{end}");
 }
 
-/// A CLI that was restarted says only what changed; the rest of the list comes
-/// from the files Claude keeps, without its internal tasks and what cannot be
-/// read (upstream's "stored tasks on the first TaskUpdate").
+/// A CLI that marks task 2 done.
+fn updates_a_task() -> Script {
+    let call = json!({"type": "tool_use", "id": "toolu_1", "name": "TaskUpdate",
+        "input": {"taskId": "2", "status": "completed"}});
+    let call = json!({"type": "assistant", "uuid": "a", "parent_tool_use_id": null,
+        "message": {"id": "m", "role": "assistant", "content": [call]}});
+    let output = json!({"success": true, "taskId": "2", "updatedFields": ["status"]});
+    let done = json!({"type": "tool_result", "tool_use_id": "toolu_1", "content": "Updated"});
+    let done = json!({"type": "user", "uuid": "u2", "parent_tool_use_id": null,
+        "message": {"role": "user", "content": [done]}, "tool_use_result": output});
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": "Updated.", "num_turns": 1});
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+    let script = Script::new().initialize().expect_user().send(init);
+    script.send(call).send(done).send(result)
+}
+
+/// The tasks of the newest plan: id, text and state.
+fn planned(session: &Session) -> Vec<[String; 3]> {
+    let plan = session.events.iter().rev();
+    let plan = plan
+        .filter(|event| event["type"] == "plan.updated")
+        .find_map(|event| event["plan"]["steps"].as_array());
+    plan.into_iter()
+        .flatten()
+        .map(|step| {
+            [&step["id"], &step["text"], &step["status"]].map(|v| v.as_str().unwrap().to_owned())
+        })
+        .collect()
+}
+
+const DONE: [[&str; 3]; 2] = [
+    ["task-1", "Inspect", "completed"],
+    ["task-2", "Implement", "completed"],
+];
+
+/// Upstream's "recovers persisted tasks from the %s store": the list is under
+/// the thread's name, or, of a session from before that, under the session's.
 #[tokio::test]
-async fn a_task_update_shows_the_stored_list() {
-    let temp = tempfile::tempdir().unwrap();
-    let config = temp.path().join("claude-config");
-    let tasks = config.join("tasks").join("mine");
+async fn stored_tasks_come_back_from_either_store_after_a_restart() {
+    for of_thread in [true, false] {
+        let temp = tempfile::tempdir().unwrap();
+        let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+        let hello = json!({"type": "result", "subtype": "success", "is_error": false,
+            "uuid": "h", "result": "Hi.", "num_turns": 1});
+        let scripts = Scripts::default();
+        scripts.push(
+            Script::new()
+                .initialize()
+                .expect_user()
+                .send(init)
+                .send(hello),
+        );
+        scripts.push(updates_a_task());
+        let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+        session.start(&json!({"text": "Hello"})).await;
+        session.terminal().await;
+        let row = json!({"type": "user", "uuid": "u1", "parentUuid": null, "isSidechain": false,
+            "message": {"role": "user", "content": "Hello"}});
+        let mut session = session.restart(Some(&[row])).await.unwrap();
+        let name = if of_thread {
+            "thread-1".to_owned()
+        } else {
+            session.native_thread()
+        };
+        store_tasks(&temp.path().join("home/.claude/tasks").join(name));
+        session.start(&json!({"text": "Update."})).await;
+        session.terminal().await;
+        assert_eq!(planned(&session), DONE, "of the thread: {of_thread}");
+    }
+}
+
+fn store_tasks(tasks: &Path) {
     std::fs::create_dir_all(tasks.join("5.json")).unwrap();
     for (id, task) in [
         ("1", json!({"subject": "Inspect", "status": "completed"})),
@@ -1680,24 +1772,25 @@ async fn a_task_update_shows_the_stored_list() {
         std::fs::write(tasks.join(format!("{id}.json")), task.to_string()).unwrap();
     }
     std::fs::write(tasks.join("4.json"), "{").unwrap();
+}
 
-    let call = json!({"type": "tool_use", "id": "toolu_1", "name": "TaskUpdate",
-        "input": {"taskId": "2", "status": "completed"}});
-    let call = json!({"type": "assistant", "uuid": "a", "parent_tool_use_id": null,
-        "message": {"id": "m", "role": "assistant", "content": [call]}});
-    let output = json!({"success": true, "taskId": "2", "updatedFields": ["status"]});
-    let done = json!({"type": "tool_result", "tool_use_id": "toolu_1", "content": "Updated"});
-    let done = json!({"type": "user", "uuid": "u2", "parent_tool_use_id": null,
-        "message": {"role": "user", "content": [done]}, "tool_use_result": output});
-    let result = json!({"type": "result", "subtype": "success", "is_error": false,
-        "uuid": "r", "result": "Updated.", "num_turns": 1});
-    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
-    let script = Script::new().initialize().expect_user().send(init);
+/// A CLI that was restarted says only what changed; the rest of the list comes
+/// from the files Claude keeps, without its internal tasks and what cannot be
+/// read (upstream's "stored tasks on the first TaskUpdate").
+#[tokio::test]
+async fn a_task_update_shows_the_stored_list() {
+    let temp = tempfile::tempdir().unwrap();
+    // Relative, as upstream's case gives it: from the workspace.
+    let config = temp.path().join("claude-config");
+    store_tasks(&config.join("tasks").join("mine"));
     let scripts = Scripts::default();
-    scripts.push(script.send(call).send(done).send(result));
+    scripts.push(updates_a_task());
     let setup = Setup {
         environment: [
-            ("CLAUDE_CONFIG_DIR".to_owned(), config.display().to_string()),
+            (
+                "CLAUDE_CONFIG_DIR".to_owned(),
+                "../claude-config".to_owned(),
+            ),
             ("CLAUDE_CODE_TASK_LIST_ID".to_owned(), "mine".to_owned()),
         ]
         .into(),
@@ -1706,22 +1799,7 @@ async fn a_task_update_shows_the_stored_list() {
     let mut session = Session::open(temp.path(), setup, scripts).await;
     session.start(&json!({"text": "Update."})).await;
     session.terminal().await;
-    let plan = session.events.iter().rev();
-    let plan = plan
-        .filter(|event| event["type"] == "plan.updated")
-        .find_map(|event| event["plan"]["steps"].as_array());
-    let steps: Vec<_> = plan
-        .into_iter()
-        .flatten()
-        .map(|step| [&step["id"], &step["text"], &step["status"]].map(|v| v.as_str().unwrap()))
-        .collect();
-    assert_eq!(
-        steps,
-        [
-            ["task-1", "Inspect", "completed"],
-            ["task-2", "Implement", "completed"]
-        ]
-    );
+    assert_eq!(planned(&session), DONE);
 }
 
 /// After `/clear` Claude goes on under another session id, also for the next

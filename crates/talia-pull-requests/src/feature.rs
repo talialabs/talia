@@ -1684,6 +1684,7 @@ fn follow_account_choices(app: &mut Registry, services: &Shared) {
                             held = next;
                             services.0.summaries.invalidate(None);
                             services.0.listing.invalidate();
+                            services.0.branches.forget_accounts();
                             services.refresh(None, "invalidate");
                         }
                     }
