@@ -1,10 +1,11 @@
 //! What the provider list says about an account whose login the server keeps:
 //! `check` of `CodexManagedProvider.ts` and `CodexChatGptModels.ts`.
 
+use std::sync::PoisonError;
+
 use serde::Deserialize;
 use serde_json::{Value, json};
-
-use talia_claude_cli::executable::compare_versions;
+use talia_kernel::RunningProgram;
 
 use super::{Status, descriptors, iso};
 use crate::managed::{Account, Managed, Program};
@@ -104,45 +105,21 @@ fn not_shared(account: Option<&Account>) -> Value {
     auth
 }
 
-/// What the list says of an update of the Codex the server installed
-/// (`withVersionAdvisory`). Upstream says that it `canUpdate`; here
-/// `server.updateProvider` does not install it yet, so the page is not to offer
-/// that.
-fn advisory(program: &Program, latest: &str, now: i64) -> Value {
-    let behind = compare_versions(&program.version, latest).is_lt();
-    json!({
-        "status": if behind { "behind_latest" } else { "current" },
-        "currentVersion": program.version,
-        "latestVersion": latest,
-        "updateCommand": null,
-        "canUpdate": false,
-        "canInstallVersion": false,
-        "checkedAt": iso(now),
-        "message": behind.then(|| {
-            format!("Version {latest} is out. Use Update Codex in this provider's settings.")
-        }),
-    })
-}
-
 impl Status {
-    /// The snapshot, and what it says of an update where the server has one to
-    /// say.
-    pub(super) async fn check_managed(
-        &self,
-        managed: &Managed,
-        now: i64,
-    ) -> (Value, Option<Value>) {
-        let Some(program) = managed.programs.acquire().await else {
+    pub(super) async fn check_managed(&self, managed: &Managed, now: i64) -> Value {
+        let program = managed.programs.acquire().await;
+        // What the list of providers offers an update of.
+        let ran = program.as_ref().map(|program| RunningProgram {
+            path: program.path.clone(),
+            downloaded: program.downloaded,
+        });
+        *self.ran.write().unwrap_or_else(PoisonError::into_inner) = ran;
+        let Some(program) = program else {
             let text = "Set up Codex to get started.";
             let auth = json!({ "status": "unauthenticated" });
-            return (self.without(None, text, auth), None);
+            return self.without(None, text, auth);
         };
-        let snapshot = self.check_program(managed, &program, now).await;
-        let offered = managed.programs.offered(&program);
-        (
-            snapshot,
-            offered.map(|latest| advisory(&program, &latest, now)),
-        )
+        self.check_program(managed, &program, now).await
     }
 
     async fn check_program(&self, managed: &Managed, program: &Program, now: i64) -> Value {

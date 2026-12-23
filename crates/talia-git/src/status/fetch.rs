@@ -135,6 +135,26 @@ impl GitDriver {
         Ok(Some(remote))
     }
 
+    /// Whether the last fetch by a status read of the upstream of `HEAD`
+    /// failed, so that its remote-tracking branch is from before.
+    pub async fn status_fetch_failed(&self, cwd: &Path) -> Result<bool> {
+        const OPERATION: &str = "GitDriver.statusFetchFailed";
+        let exec = Exec::new(OPERATION, cwd, ["symbolic-ref", "--quiet", "HEAD"]).allow_failure();
+        let head_ref = ascii_trim(&self.stdout(exec).await?).to_owned();
+        if head_ref.is_empty() {
+            return Ok(false);
+        }
+        let format = "--format=%(upstream:remotename)";
+        let exec = Exec::new(OPERATION, cwd, ["for-each-ref", format, &head_ref]);
+        let remote = ascii_trim(&self.stdout(exec).await?).to_owned();
+        let Some(common) = self.common_dir(cwd).await? else {
+            return Ok(false);
+        };
+        let remotes = self.status.fetches.lock();
+        let state = remotes.get(&(common, remote));
+        Ok(state.is_some_and(|state| state.failures > 0))
+    }
+
     /// Waits for a running fetch of `remote`, which holds locks on its refs.
     pub(crate) async fn finish_status_fetch(&self, cwd: &Path, remote: &str) -> Result<()> {
         let Some(common) = self.common_dir(cwd).await? else {
