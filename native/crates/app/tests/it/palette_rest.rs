@@ -302,6 +302,9 @@ fn the_tree_of_the_folder_is_copied_as_its_path_and_the_link_stays_findable() {
     press(&mut runtime, Key::Escape);
     runtime.update(|app, _| app.main_mut().expect("main").open_files());
     settle(&mut runtime);
+    // The keys are for the pane with the caret, and a tab opened by a call takes it from nobody.
+    runtime.click("files-filter");
+    settle(&mut runtime);
     chord(&mut runtime, 'k', false);
     let folder = main_of(&runtime).project_folder().expect("a folder");
     let copy = place(&runtime, "Copy folder path").expect("the folder's row");
