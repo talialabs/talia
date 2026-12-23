@@ -23,7 +23,7 @@ use talia_prims::DateTimeUtc;
 
 use crate::answer;
 use crate::check::TicketUse;
-use crate::core::{Descriptor, Issued, Verified};
+use crate::core::{Descriptor, Issued, Verified, replayed};
 use crate::desktop;
 use crate::error::AuthError;
 use crate::links;
@@ -134,6 +134,21 @@ impl Service {
 
     fn opened(&self, internal: &str) -> Result<&Auth, Response> {
         self.auth().map_err(|error| self.refuse(&error, internal))
+    }
+
+    /// The key a new code is bound to if the request asks for that: the
+    /// caller's own, which it then must have.
+    fn binding(
+        &self,
+        session: &Verified,
+        asked: Option<&Value>,
+    ) -> Result<Option<String>, Response> {
+        if asked.is_none() {
+            return Ok(None);
+        }
+        let key = session.proof_key.clone();
+        key.map(Some)
+            .ok_or_else(|| answer::invalid_request(self.random.as_ref(), "session_key_required"))
     }
 
     fn require(&self, session: &Verified, scope: Scope) -> Result<(), Response> {
@@ -381,7 +396,9 @@ struct AccessToken {
     scope: String,
 }
 
-/// Exchanges a pairing code for a bearer token (RFC 8693).
+/// Exchanges a pairing code for a token, or a token that renews for its next
+/// one (RFC 8693). With a `DPoP` header the token is bound to the key that
+/// signed it (RFC 9449).
 async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> Answer {
     const FAILED: &str = "access_token_issuance_failed";
     let random = service.random.as_ref();
@@ -394,49 +411,77 @@ async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> A
                 .ok_or_else(|| answer::invalid_request(random, "invalid_scope"))?,
         ),
     };
-    if parts.headers.contains_key("dpop") {
-        // A client that sends a proof wants a token bound to its key. talia has
-        // none to give, and a plain one instead would be less than it asked for.
-        let error = AuthError::Proof("a proof sent with a pairing code");
-        let refusal = service.refuse(&error, FAILED);
-        return Err(answer::with_dpop_challenge(refusal, true));
-    }
+    let proof = if parts.headers.contains_key("dpop") {
+        let core = &service.opened(FAILED)?.core;
+        let sent = request::header(&parts, "dpop");
+        let proof = core.proof(&parts, sent.as_deref(), None, None);
+        Some(proof.map_err(|error| {
+            let refusal = service.refuse(&error, FAILED);
+            answer::with_dpop_challenge(refusal, error.is_credential())
+        })?)
+    } else {
+        None
+    };
+    let proven = proof.is_some();
     let answered = async {
-        if request.subject_token_type == ACCESS_TOKEN {
+        let auth = service.opened(FAILED)?;
+        let renewal = request.subject_token_type == ACCESS_TOKEN;
+        let issued = if renewal {
             // Only a token bound to a key can be renewed.
             if requested.is_some() {
                 return Err(answer::invalid_request(random, "invalid_scope"));
             }
-            let error = AuthError::Invalid("a renewal without a proof");
-            let refusal = service.refuse(&error, FAILED);
-            return Err(answer::with_dpop_challenge(refusal, true));
-        }
-        let mut client = request::client(&parts);
-        client.label = request.client_label.map(String::from);
-        if let Some(device_type) = request.client_device_type {
-            client.device_type = device_type;
-        }
-        if let Some(os) = request.client_os {
-            client.os = Some(os.into());
-        }
-        let auth = service.opened(FAILED)?;
-        let issued = auth
-            .write(move |core, tx| {
+            let Some(proof) = proof else {
+                let error = AuthError::Invalid("a renewal without a proof");
+                let refusal = service.refuse(&error, FAILED);
+                return Err(answer::with_dpop_challenge(refusal, true));
+            };
+            auth.write(move |core, tx| {
+                let token = request.subject_token.as_str();
+                let issued = core.renew_token(tx, token, &proof)?;
+                Ok((Some(issued), core.now()))
+            })
+            .await
+        } else {
+            let mut client = request::client(&parts);
+            client.label = request.client_label.map(String::from);
+            if let Some(device_type) = request.client_device_type {
+                client.device_type = device_type;
+            }
+            if let Some(os) = request.client_os {
+                client.os = Some(os.into());
+            }
+            auth.write(move |core, tx| {
                 let code = request.subject_token.as_str();
-                let issued = core.pair_bearer(tx, code, client, requested.as_deref())?;
+                let requested = requested.as_deref();
+                let issued = core.pair_token(tx, code, client, requested, proof.as_ref())?;
                 Ok((issued, core.now()))
             })
-            .await;
-        let (issued, now): (Issued, _) = issued.map_err(|error| {
-            auth.unpaired(&parts, &error);
+            .await
+        };
+        let refused = |error: AuthError| {
+            if renewal {
+                auth.refused(&parts, &error);
+            } else {
+                auth.unpaired(&parts, &error);
+            }
             service.refuse(&error, FAILED)
-        })?;
+        };
+        let (issued, now): (Option<Issued>, _) = issued.map_err(refused)?;
+        // The write is kept, and with it the code spent; the answer is no.
+        let issued = issued.ok_or_else(|| refused(replayed()))?;
         BodyDeadline::vouch_for(&parts.extensions);
+        if proven {
+            auth.core.prune_proofs();
+        }
         let scope: Vec<&str> = issued.scopes.iter().map(|scope| scope.as_str()).collect();
         Ok(answer::ok(&AccessToken {
             access_token: issued.token,
             issued_token_type: ACCESS_TOKEN,
-            token_type: "Bearer",
+            token_type: match issued.method {
+                Method::DpopAccessToken => "DPoP",
+                _ => "Bearer",
+            },
             expires_in: (issued.expires_at.millis() - now.millis()).max(0) / 1000,
             scope: scope.join(" "),
         }))
@@ -461,7 +506,7 @@ async fn ticket(service: Arc<Service>, parts: Parts, usage: Option<TicketUse>) -
     let (ticket, expires_at) = service
         .opened(FAILED)?
         .core
-        .ticket(&session.id, usage)
+        .ticket(&session.id, usage, session.proof_key.as_deref())
         .map_err(|error| answer::not_stored(service.refuse(&error, FAILED)))?;
     Ok(answer::not_stored(answer::ok(&Ticket {
         ticket,
@@ -526,16 +571,16 @@ async fn pairing_code(service: Arc<Service>, parts: Parts, body: axum::body::Bod
         }
         // Without a purpose it approves one agent's sign-in.
         let purpose = request.purpose.is_some().then_some("peer-link");
-        if purpose.is_none() && request.bind_to_session_key.is_some() {
-            let random = service.random.as_ref();
-            return Err(answer::invalid_request(random, "session_key_required"));
-        }
+        let key = match purpose {
+            Some(_) => None,
+            None => service.binding(&session, request.bind_to_session_key.as_ref())?,
+        };
         let label = request.label.map(String::from);
         let code = service
             .opened(FAILED)?
             .write(move |core, tx| match purpose {
                 Some(_) => core.create_link_code(tx, &session.id, access, label),
-                None => core.create_approval_code(tx, &session.id, access, label),
+                None => core.create_approval_code(tx, &session.id, access, label, key),
             })
             .await
             .map_err(|error| service.refuse(&error, FAILED))?;
@@ -550,14 +595,11 @@ async fn pairing_code(service: Arc<Service>, parts: Parts, body: axum::body::Bod
     for scope in &scopes {
         service.require(&session, *scope)?;
     }
-    if request.bind_to_session_key.is_some() {
-        let random = service.random.as_ref();
-        return Err(answer::invalid_request(random, "session_key_required"));
-    }
+    let key = service.binding(&session, request.bind_to_session_key.as_ref())?;
     let label = request.label.map(String::from);
     let code = service
         .opened(FAILED)?
-        .write(move |core, tx| core.create_pairing_code(tx, &session.id, scopes, label))
+        .write(move |core, tx| core.create_pairing_code(tx, &session.id, scopes, label, key))
         .await
         .map_err(|error| service.refuse(&error, FAILED))?;
     Ok(answer::ok(&PairingCode {

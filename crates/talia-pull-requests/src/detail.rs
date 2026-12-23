@@ -687,8 +687,9 @@ impl Listing {
                 max_bytes: None,
                 timeout: None,
             };
-            let context =
-                Context::new(&repository.host, "getPullRequestDetail").interactive(interactive);
+            let context = Context::new(&repository.host, "getPullRequestDetail")
+                .repository(&repository.name)
+                .interactive(interactive);
             self.github.graphql(&context, request).await
         };
         let scope = self
@@ -901,8 +902,9 @@ impl Listing {
             max_bytes: None,
             timeout: None,
         };
-        let context =
-            Context::new(&repository.host, "getPullRequestDetail").interactive(interactive);
+        let context = Context::new(&repository.host, "getPullRequestDetail")
+            .repository(&repository.name)
+            .interactive(interactive);
         Ok(self.github.graphql(&context, request).await?.strict()?)
     }
 
