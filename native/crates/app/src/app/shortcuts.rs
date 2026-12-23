@@ -27,7 +27,8 @@ use crate::app::ways::Then;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::{
-    browse_view, composer, palette_view, quotes_view, right_panel, tabs_view, terminal_view,
+    browse_view, composer, model_picker_view, palette_view, quotes_view, right_panel, tabs_view,
+    terminal_view,
 };
 
 #[derive(Default)]
@@ -86,6 +87,23 @@ const DONE: &[(&str, Reach, Run)] = &[
             main.open_folder(None);
         }
         there
+    }),
+    // A number's own line: [`Main::run_command`] takes it.
+    ("modelPicker.jump", Reach::Thread, |_, _| false),
+    ("modelPicker.nextProvider", Reach::Thread, |main, _| {
+        step_models(main, true)
+    }),
+    ("modelPicker.previousProvider", Reach::Thread, |main, _| {
+        step_models(main, false)
+    }),
+    ("modelPicker.toggle", Reach::Thread, |main, tx| {
+        main.open_menu(Menu::Model);
+        if main.menu() == Some(Menu::Model) {
+            tx.focus_when_shown(model_picker_view::SEARCH, false);
+        } else {
+            composer::focus(tx);
+        }
+        true
     }),
     ("navigation.back", Reach::Everywhere, |main, _| {
         if main.settings_page().is_some() {
@@ -203,10 +221,6 @@ pub const WAITING: &[&str] = &[
     "layout.shortcutSheet",
     "layout.splitDown",
     "layout.splitRight",
-    "modelPicker.jump",
-    "modelPicker.nextProvider",
-    "modelPicker.previousProvider",
-    "modelPicker.toggle",
     "preview.find",
     "preview.focusUrl",
     "preview.refresh",
@@ -249,6 +263,14 @@ fn step(main: &mut Main, tx: &mut Tx, back: bool) -> bool {
     went
 }
 
+fn step_models(main: &mut Main, next: bool) -> bool {
+    let open = main.menu() == Some(Menu::Model);
+    if open {
+        main.step_model_tab(next);
+    }
+    open
+}
+
 /// Sends the message and goes where `then` says.
 fn send_on(main: &mut Main, tx: &mut Tx, then: Then) -> bool {
     let queue = main.follow_up_queues(false);
@@ -275,6 +297,14 @@ fn numbered(command: &str) -> (&str, Option<usize>) {
 /// app's listeners are; without, it is what that has left. True when a command took it.
 pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -> bool {
     let now = app.time();
+    // Under a question about a thread of a server that is not shown, as under one of its own.
+    if app
+        .machines
+        .parked_screens()
+        .any(|main| main.asking_delete().is_some() || main.snooze_form().is_some())
+    {
+        return false;
+    }
     let Some(main) = app.main_mut() else {
         return false;
     };
@@ -396,6 +426,14 @@ impl Main {
                     composer::focus(tx);
                 }
                 went
+            }
+            Some(number) if name == "modelPicker.jump" => {
+                let open = self.menu() == Some(Menu::Model);
+                if open {
+                    self.jump_model(number);
+                    composer::focus(tx);
+                }
+                open
             }
             _ => run(self, tx),
         }
