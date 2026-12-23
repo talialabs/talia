@@ -8,6 +8,7 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::Value;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, PaneId};
+use talia_native::issues_scenes;
 use talia_native_client::tabs::Direction;
 
 use crate::panes::{both, main_mut, path_in, press};
@@ -375,6 +376,9 @@ fn the_lists_of_an_issue_open_in_the_pane_where_they_were_asked_for() {
     main.open_beside("t3", Direction::Right);
     let right = main.pane_of("t3").expect("a pane");
     main.in_pane(right, |main| main.open_linked_issue(&link));
+    let threads = serde_json::json!({"threads": []});
+    issues_scenes::answer(main, "issues.linkedThreads", Ok(threads));
+    issues_scenes::answer(main, "issues.detail", Ok(issues_scenes::detail()));
     settle(&mut runtime);
     let main = main_of(&runtime);
     let shows = |main: &Main| matches!(main.surface(), Some(Surface::Issue { .. }));

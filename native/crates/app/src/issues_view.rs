@@ -1713,14 +1713,16 @@ fn description(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Det
         .child(section(look, "Description", None).children(heading_add))
         .child(words(look, id, opened, detail, body))
         .children(under_body)
-        .child(
+        .child(pane_view::opens(
+            main,
+            FACTS,
             row()
                 .key(FACTS)
                 .gap(16.0)
                 .flex_wrap()
                 .children(labels)
                 .children(people),
-        )
+        ))
 }
 
 /// The title, or its editor.
