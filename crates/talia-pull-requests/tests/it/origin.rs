@@ -445,8 +445,8 @@ async fn the_pages_write_to_origin_what_upstream_writes() -> anyhow::Result<()> 
     let recorded = recorded()?;
     for mut case in cases(&recorded, "writes") {
         let origin = Origin::new().await?;
-        let pull = json!({ "asked": [case["pull"]] });
-        let pull = Some(pull).filter(|_| case["pull"].is_object());
+        let read = case["pull"].is_object();
+        let pull = read.then(|| json!({ "asked": [case["pull"]] }));
         let served: Vec<_> = pull.into_iter().chain([case.clone()]).collect();
         origin.replay(&served);
         on_purpose(&mut case);
