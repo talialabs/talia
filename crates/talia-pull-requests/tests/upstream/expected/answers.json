@@ -1,0 +1,4619 @@
+[
+ {
+  "step": "first",
+  "method": "detail",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "answer": {
+   "title": "Number 7, edition 1, for octo",
+   "viewer": "octo"
+  },
+  "login": "octo",
+  "edition": 1,
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestCore($owner:String!$name:String!$number:Int!$headRef:String!$required:Boolean!$requestedReviewers:Int!$detailedChecks:Boolean!$mergeQueue:Boolean!$branchRules:Boolean!){rateLimit{cost} repository(owner:$owner name:$name){...RepositoryMergeMethods autoMergeAllowed viewerPermission pullRequest(number:$number){...PullRequestCoreFields stack@include(if:$branchRules){baseRefName}baseRef{compare(headRef:$headRef){behindBy}rules(first:100)@include(if:$branchRules){...PullRequestMergeRules}...PullRequestLinearHistory@include(if:$branchRules)}}}}fragment RepositoryMergeMethods on Repository{mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed}fragment PullRequestCoreFields on PullRequest{number title url body state isDraft mergeable mergeStateStatus reviewDecision additions deletions changedFiles createdAt updatedAt mergedAt mergeCommit{oid}mergedBy{__typename login avatarUrl...on User{name}}closedAt headRefName baseRefName headRefOid isCrossRepository maintainerCanModify headRepositoryOwner{__typename login}headRepository{nameWithOwner viewerPermission}headRef{id}author{__typename login avatarUrl...on User{id name}}autoMergeRequest{mergeMethod}mergeQueueRemovals:timelineItems(last:1 itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT])@include(if:$mergeQueue){nodes{__typename...on RemovedFromMergeQueueEvent{id createdAt reason}}}isInMergeQueue mergeQueueEntry{state position}viewerCanUpdate viewerDidAuthor viewerCanUpdateBranch reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name}...on Bot{login}...on Team{slug combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}labels(first:100){nodes{name color description}}commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100)@include(if:$detailedChecks){nodes{__typename...CheckContext}pageInfo{hasNextPage endCursor}}}}}}}fragment PullRequestMergeRules on RepositoryRuleConnection{nodes{type parameters{__typename...on PullRequestParameters{allowedMergeMethods}}}pageInfo{hasNextPage endCursor}}fragment PullRequestLinearHistory on Ref{refUpdateRule{requiresLinearHistory}}fragment CheckContext on StatusCheckRollupContext{__typename...on StatusContext{context state targetUrl createdAt description isRequired(pullRequestNumber:$number)@include(if:$required)}...on CheckRun{name status conclusion startedAt completedAt detailsUrl isRequired(pullRequestNumber:$number)@include(if:$required)checkSuite{workflowRun{event runNumber workflow{id name}}}}}",
+      "operationName": "PullRequestCore",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "headRef": "refs/pull/7/head",
+       "required": true,
+       "requestedReviewers": 100,
+       "detailedChecks": true,
+       "mergeQueue": true,
+       "branchRules": true
+      }
+     }
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": false,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "number": 7,
+         "title": "Number 7, edition 1, for octo",
+         "url": "https://github.com/Acme/App/pull/7",
+         "body": "Adds **the thing**.\n",
+         "state": "OPEN",
+         "isDraft": false,
+         "mergeable": "MERGEABLE",
+         "mergeStateStatus": "BLOCKED",
+         "reviewDecision": "REVIEW_REQUIRED",
+         "additions": 12,
+         "deletions": 3,
+         "changedFiles": 2,
+         "createdAt": "2026-01-01T00:00:00Z",
+         "updatedAt": "2026-01-02T03:04:05Z",
+         "mergedAt": null,
+         "mergeCommit": null,
+         "mergedBy": null,
+         "closedAt": null,
+         "headRefName": "feature/one",
+         "baseRefName": "main",
+         "headRefOid": "1111111111111111111111111111111111111111",
+         "isCrossRepository": false,
+         "maintainerCanModify": false,
+         "headRepositoryOwner": {
+          "__typename": "Organization",
+          "login": "Acme"
+         },
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "ADMIN"
+         },
+         "headRef": {
+          "id": "ref-1"
+         },
+         "author": {
+          "__typename": "User",
+          "login": "author-one",
+          "avatarUrl": "https://example.test/a.png",
+          "id": "U1",
+          "name": "Author One"
+         },
+         "autoMergeRequest": null,
+         "mergeQueueRemovals": {
+          "nodes": []
+         },
+         "isInMergeQueue": false,
+         "mergeQueueEntry": null,
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "viewerCanUpdateBranch": true,
+         "reviewRequests": {
+          "nodes": [
+           {
+            "requestedReviewer": {
+             "__typename": "User",
+             "login": "reviewer-one",
+             "name": "Reviewer One"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Bot",
+             "login": "helper-bot"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Team",
+             "slug": "core",
+             "combinedSlug": "acme/core",
+             "teamName": "Core",
+             "teamAvatarUrl": "https://example.test/t.png"
+            }
+           }
+          ]
+         },
+         "labels": {
+          "nodes": [
+           {
+            "name": "bug",
+            "color": "d73a4a",
+            "description": "Broken"
+           }
+          ]
+         },
+         "commits": {
+          "nodes": [
+           {
+            "commit": {
+             "statusCheckRollup": {
+              "state": "FAILURE",
+              "contexts": {
+               "nodes": [
+                {
+                 "__typename": "CheckRun",
+                 "name": "build",
+                 "status": "COMPLETED",
+                 "conclusion": "SUCCESS",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": true,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "lint it",
+                 "status": "IN_PROGRESS",
+                 "conclusion": null,
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": null,
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/7",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "tests",
+                 "status": "COMPLETED",
+                 "conclusion": "FAILURE",
+                 "startedAt": "2026-01-01T00:00:00Z",
+                 "completedAt": "2026-01-01T00:01:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "tests",
+                 "status": "COMPLETED",
+                 "conclusion": "SUCCESS",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "skipped one",
+                 "status": "COMPLETED",
+                 "conclusion": "SKIPPED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/11",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "neutral one",
+                 "status": "COMPLETED",
+                 "conclusion": "NEUTRAL",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/11",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "stopped",
+                 "status": "COMPLETED",
+                 "conclusion": "CANCELLED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/7",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "waits",
+                 "status": "COMPLETED",
+                 "conclusion": "ACTION_REQUIRED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "StatusContext",
+                 "context": "deploy/preview",
+                 "state": "PENDING",
+                 "targetUrl": "https://example.test/preview",
+                 "createdAt": "2026-01-02T00:00:00Z",
+                 "description": "Building",
+                 "isRequired": false
+                }
+               ],
+               "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "c1"
+               }
+              }
+             }
+            }
+           }
+          ]
+         },
+         "stack": null,
+         "baseRef": {
+          "compare": {
+           "behindBy": 2
+          },
+          "rules": {
+           "nodes": [
+            {
+             "type": "PULL_REQUEST",
+             "parameters": {
+              "__typename": "PullRequestParameters",
+              "allowedMergeMethods": [
+               "SQUASH",
+               "REBASE"
+              ]
+             }
+            }
+           ],
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+           }
+          },
+          "refUpdateRule": {
+           "requiresLinearHistory": false
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/user",
+     "body": null
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "id": 1,
+      "login": "octo"
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/actions/runs?head_sha=1111111111111111111111111111111111111111&branch=feature%2Fone&event=pull_request&status=action_required&per_page=100&page=1",
+     "body": null
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "total_count": 0,
+      "workflow_runs": []
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/actions/runs?head_sha=1111111111111111111111111111111111111111&per_page=100",
+     "body": null
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "total_count": 0,
+      "workflow_runs": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "step": "again",
+  "method": "detail",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "answer": {
+   "title": "Number 7, edition 1, for octo",
+   "viewer": "octo"
+  },
+  "login": "octo",
+  "edition": 1,
+  "exchanges": []
+ },
+ {
+  "step": "account",
+  "login": "hubot"
+ },
+ {
+  "step": "another account",
+  "method": "detail",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "answer": {
+   "title": "Number 7, edition 1, for hubot",
+   "viewer": "hubot"
+  },
+  "login": "hubot",
+  "edition": 1,
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestCore($owner:String!$name:String!$number:Int!$headRef:String!$required:Boolean!$requestedReviewers:Int!$detailedChecks:Boolean!$mergeQueue:Boolean!$branchRules:Boolean!){rateLimit{cost} repository(owner:$owner name:$name){...RepositoryMergeMethods autoMergeAllowed viewerPermission pullRequest(number:$number){...PullRequestCoreFields stack@include(if:$branchRules){baseRefName}baseRef{compare(headRef:$headRef){behindBy}rules(first:100)@include(if:$branchRules){...PullRequestMergeRules}...PullRequestLinearHistory@include(if:$branchRules)}}}}fragment RepositoryMergeMethods on Repository{mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed}fragment PullRequestCoreFields on PullRequest{number title url body state isDraft mergeable mergeStateStatus reviewDecision additions deletions changedFiles createdAt updatedAt mergedAt mergeCommit{oid}mergedBy{__typename login avatarUrl...on User{name}}closedAt headRefName baseRefName headRefOid isCrossRepository maintainerCanModify headRepositoryOwner{__typename login}headRepository{nameWithOwner viewerPermission}headRef{id}author{__typename login avatarUrl...on User{id name}}autoMergeRequest{mergeMethod}mergeQueueRemovals:timelineItems(last:1 itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT])@include(if:$mergeQueue){nodes{__typename...on RemovedFromMergeQueueEvent{id createdAt reason}}}isInMergeQueue mergeQueueEntry{state position}viewerCanUpdate viewerDidAuthor viewerCanUpdateBranch reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name}...on Bot{login}...on Team{slug combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}labels(first:100){nodes{name color description}}commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100)@include(if:$detailedChecks){nodes{__typename...CheckContext}pageInfo{hasNextPage endCursor}}}}}}}fragment PullRequestMergeRules on RepositoryRuleConnection{nodes{type parameters{__typename...on PullRequestParameters{allowedMergeMethods}}}pageInfo{hasNextPage endCursor}}fragment PullRequestLinearHistory on Ref{refUpdateRule{requiresLinearHistory}}fragment CheckContext on StatusCheckRollupContext{__typename...on StatusContext{context state targetUrl createdAt description isRequired(pullRequestNumber:$number)@include(if:$required)}...on CheckRun{name status conclusion startedAt completedAt detailsUrl isRequired(pullRequestNumber:$number)@include(if:$required)checkSuite{workflowRun{event runNumber workflow{id name}}}}}",
+      "operationName": "PullRequestCore",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "headRef": "refs/pull/7/head",
+       "required": true,
+       "requestedReviewers": 100,
+       "detailedChecks": true,
+       "mergeQueue": true,
+       "branchRules": true
+      }
+     }
+    },
+    "login": "hubot",
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": false,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "number": 7,
+         "title": "Number 7, edition 1, for hubot",
+         "url": "https://github.com/Acme/App/pull/7",
+         "body": "Adds **the thing**.\n",
+         "state": "OPEN",
+         "isDraft": false,
+         "mergeable": "MERGEABLE",
+         "mergeStateStatus": "BLOCKED",
+         "reviewDecision": "REVIEW_REQUIRED",
+         "additions": 12,
+         "deletions": 3,
+         "changedFiles": 2,
+         "createdAt": "2026-01-01T00:00:00Z",
+         "updatedAt": "2026-01-02T03:04:05Z",
+         "mergedAt": null,
+         "mergeCommit": null,
+         "mergedBy": null,
+         "closedAt": null,
+         "headRefName": "feature/one",
+         "baseRefName": "main",
+         "headRefOid": "1111111111111111111111111111111111111111",
+         "isCrossRepository": false,
+         "maintainerCanModify": false,
+         "headRepositoryOwner": {
+          "__typename": "Organization",
+          "login": "Acme"
+         },
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "ADMIN"
+         },
+         "headRef": {
+          "id": "ref-1"
+         },
+         "author": {
+          "__typename": "User",
+          "login": "author-one",
+          "avatarUrl": "https://example.test/a.png",
+          "id": "U1",
+          "name": "Author One"
+         },
+         "autoMergeRequest": null,
+         "mergeQueueRemovals": {
+          "nodes": []
+         },
+         "isInMergeQueue": false,
+         "mergeQueueEntry": null,
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "viewerCanUpdateBranch": true,
+         "reviewRequests": {
+          "nodes": [
+           {
+            "requestedReviewer": {
+             "__typename": "User",
+             "login": "reviewer-one",
+             "name": "Reviewer One"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Bot",
+             "login": "helper-bot"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Team",
+             "slug": "core",
+             "combinedSlug": "acme/core",
+             "teamName": "Core",
+             "teamAvatarUrl": "https://example.test/t.png"
+            }
+           }
+          ]
+         },
+         "labels": {
+          "nodes": [
+           {
+            "name": "bug",
+            "color": "d73a4a",
+            "description": "Broken"
+           }
+          ]
+         },
+         "commits": {
+          "nodes": [
+           {
+            "commit": {
+             "statusCheckRollup": {
+              "state": "FAILURE",
+              "contexts": {
+               "nodes": [
+                {
+                 "__typename": "CheckRun",
+                 "name": "build",
+                 "status": "COMPLETED",
+                 "conclusion": "SUCCESS",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": true,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "lint it",
+                 "status": "IN_PROGRESS",
+                 "conclusion": null,
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": null,
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/7",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "tests",
+                 "status": "COMPLETED",
+                 "conclusion": "FAILURE",
+                 "startedAt": "2026-01-01T00:00:00Z",
+                 "completedAt": "2026-01-01T00:01:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "tests",
+                 "status": "COMPLETED",
+                 "conclusion": "SUCCESS",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "skipped one",
+                 "status": "COMPLETED",
+                 "conclusion": "SKIPPED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/11",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "neutral one",
+                 "status": "COMPLETED",
+                 "conclusion": "NEUTRAL",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/11",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "stopped",
+                 "status": "COMPLETED",
+                 "conclusion": "CANCELLED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/7",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "waits",
+                 "status": "COMPLETED",
+                 "conclusion": "ACTION_REQUIRED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "StatusContext",
+                 "context": "deploy/preview",
+                 "state": "PENDING",
+                 "targetUrl": "https://example.test/preview",
+                 "createdAt": "2026-01-02T00:00:00Z",
+                 "description": "Building",
+                 "isRequired": false
+                }
+               ],
+               "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "c1"
+               }
+              }
+             }
+            }
+           }
+          ]
+         },
+         "stack": null,
+         "baseRef": {
+          "compare": {
+           "behindBy": 2
+          },
+          "rules": {
+           "nodes": [
+            {
+             "type": "PULL_REQUEST",
+             "parameters": {
+              "__typename": "PullRequestParameters",
+              "allowedMergeMethods": [
+               "SQUASH",
+               "REBASE"
+              ]
+             }
+            }
+           ],
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+           }
+          },
+          "refUpdateRule": {
+           "requiresLinearHistory": false
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/user",
+     "body": null
+    },
+    "login": "hubot",
+    "reply": {
+     "body": {
+      "id": 2,
+      "login": "hubot"
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/actions/runs?head_sha=1111111111111111111111111111111111111111&branch=feature%2Fone&event=pull_request&status=action_required&per_page=100&page=1",
+     "body": null
+    },
+    "login": "hubot",
+    "reply": {
+     "body": {
+      "total_count": 0,
+      "workflow_runs": []
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/actions/runs?head_sha=1111111111111111111111111111111111111111&per_page=100",
+     "body": null
+    },
+    "login": "hubot",
+    "reply": {
+     "body": {
+      "total_count": 0,
+      "workflow_runs": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "step": "account",
+  "login": "octo"
+ },
+ {
+  "step": "the first account again",
+  "method": "detail",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "answer": {
+   "title": "Number 7, edition 1, for octo",
+   "viewer": "octo"
+  },
+  "login": "octo",
+  "edition": 1,
+  "exchanges": []
+ },
+ {
+  "step": "later",
+  "seconds": 61
+ },
+ {
+  "step": "edited",
+  "edition": 2
+ },
+ {
+  "step": "an old answer at once",
+  "method": "detail",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "answer": {
+   "title": "Number 7, edition 1, for octo",
+   "viewer": "octo"
+  },
+  "login": "octo",
+  "edition": 2,
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestCore($owner:String!$name:String!$number:Int!$headRef:String!$required:Boolean!$requestedReviewers:Int!$detailedChecks:Boolean!$mergeQueue:Boolean!$branchRules:Boolean!){rateLimit{cost} repository(owner:$owner name:$name){...RepositoryMergeMethods autoMergeAllowed viewerPermission pullRequest(number:$number){...PullRequestCoreFields stack@include(if:$branchRules){baseRefName}baseRef{compare(headRef:$headRef){behindBy}rules(first:100)@include(if:$branchRules){...PullRequestMergeRules}...PullRequestLinearHistory@include(if:$branchRules)}}}}fragment RepositoryMergeMethods on Repository{mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed}fragment PullRequestCoreFields on PullRequest{number title url body state isDraft mergeable mergeStateStatus reviewDecision additions deletions changedFiles createdAt updatedAt mergedAt mergeCommit{oid}mergedBy{__typename login avatarUrl...on User{name}}closedAt headRefName baseRefName headRefOid isCrossRepository maintainerCanModify headRepositoryOwner{__typename login}headRepository{nameWithOwner viewerPermission}headRef{id}author{__typename login avatarUrl...on User{id name}}autoMergeRequest{mergeMethod}mergeQueueRemovals:timelineItems(last:1 itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT])@include(if:$mergeQueue){nodes{__typename...on RemovedFromMergeQueueEvent{id createdAt reason}}}isInMergeQueue mergeQueueEntry{state position}viewerCanUpdate viewerDidAuthor viewerCanUpdateBranch reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name}...on Bot{login}...on Team{slug combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}labels(first:100){nodes{name color description}}commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100)@include(if:$detailedChecks){nodes{__typename...CheckContext}pageInfo{hasNextPage endCursor}}}}}}}fragment PullRequestMergeRules on RepositoryRuleConnection{nodes{type parameters{__typename...on PullRequestParameters{allowedMergeMethods}}}pageInfo{hasNextPage endCursor}}fragment PullRequestLinearHistory on Ref{refUpdateRule{requiresLinearHistory}}fragment CheckContext on StatusCheckRollupContext{__typename...on StatusContext{context state targetUrl createdAt description isRequired(pullRequestNumber:$number)@include(if:$required)}...on CheckRun{name status conclusion startedAt completedAt detailsUrl isRequired(pullRequestNumber:$number)@include(if:$required)checkSuite{workflowRun{event runNumber workflow{id name}}}}}",
+      "operationName": "PullRequestCore",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "headRef": "refs/pull/7/head",
+       "required": true,
+       "requestedReviewers": 100,
+       "detailedChecks": true,
+       "mergeQueue": true,
+       "branchRules": true
+      }
+     }
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": false,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "number": 7,
+         "title": "Number 7, edition 2, for octo",
+         "url": "https://github.com/Acme/App/pull/7",
+         "body": "Adds **the thing**.\n",
+         "state": "OPEN",
+         "isDraft": false,
+         "mergeable": "MERGEABLE",
+         "mergeStateStatus": "BLOCKED",
+         "reviewDecision": "REVIEW_REQUIRED",
+         "additions": 12,
+         "deletions": 3,
+         "changedFiles": 2,
+         "createdAt": "2026-01-01T00:00:00Z",
+         "updatedAt": "2026-01-02T03:04:05Z",
+         "mergedAt": null,
+         "mergeCommit": null,
+         "mergedBy": null,
+         "closedAt": null,
+         "headRefName": "feature/one",
+         "baseRefName": "main",
+         "headRefOid": "1111111111111111111111111111111111111111",
+         "isCrossRepository": false,
+         "maintainerCanModify": false,
+         "headRepositoryOwner": {
+          "__typename": "Organization",
+          "login": "Acme"
+         },
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "ADMIN"
+         },
+         "headRef": {
+          "id": "ref-1"
+         },
+         "author": {
+          "__typename": "User",
+          "login": "author-one",
+          "avatarUrl": "https://example.test/a.png",
+          "id": "U1",
+          "name": "Author One"
+         },
+         "autoMergeRequest": null,
+         "mergeQueueRemovals": {
+          "nodes": []
+         },
+         "isInMergeQueue": false,
+         "mergeQueueEntry": null,
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "viewerCanUpdateBranch": true,
+         "reviewRequests": {
+          "nodes": [
+           {
+            "requestedReviewer": {
+             "__typename": "User",
+             "login": "reviewer-one",
+             "name": "Reviewer One"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Bot",
+             "login": "helper-bot"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Team",
+             "slug": "core",
+             "combinedSlug": "acme/core",
+             "teamName": "Core",
+             "teamAvatarUrl": "https://example.test/t.png"
+            }
+           }
+          ]
+         },
+         "labels": {
+          "nodes": [
+           {
+            "name": "bug",
+            "color": "d73a4a",
+            "description": "Broken"
+           }
+          ]
+         },
+         "commits": {
+          "nodes": [
+           {
+            "commit": {
+             "statusCheckRollup": {
+              "state": "FAILURE",
+              "contexts": {
+               "nodes": [
+                {
+                 "__typename": "CheckRun",
+                 "name": "build",
+                 "status": "COMPLETED",
+                 "conclusion": "SUCCESS",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": true,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "lint it",
+                 "status": "IN_PROGRESS",
+                 "conclusion": null,
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": null,
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/7",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "tests",
+                 "status": "COMPLETED",
+                 "conclusion": "FAILURE",
+                 "startedAt": "2026-01-01T00:00:00Z",
+                 "completedAt": "2026-01-01T00:01:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "tests",
+                 "status": "COMPLETED",
+                 "conclusion": "SUCCESS",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "skipped one",
+                 "status": "COMPLETED",
+                 "conclusion": "SKIPPED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/11",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "neutral one",
+                 "status": "COMPLETED",
+                 "conclusion": "NEUTRAL",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/11",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "stopped",
+                 "status": "COMPLETED",
+                 "conclusion": "CANCELLED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/7",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "waits",
+                 "status": "COMPLETED",
+                 "conclusion": "ACTION_REQUIRED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "StatusContext",
+                 "context": "deploy/preview",
+                 "state": "PENDING",
+                 "targetUrl": "https://example.test/preview",
+                 "createdAt": "2026-01-02T00:00:00Z",
+                 "description": "Building",
+                 "isRequired": false
+                }
+               ],
+               "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "c1"
+               }
+              }
+             }
+            }
+           }
+          ]
+         },
+         "stack": null,
+         "baseRef": {
+          "compare": {
+           "behindBy": 2
+          },
+          "rules": {
+           "nodes": [
+            {
+             "type": "PULL_REQUEST",
+             "parameters": {
+              "__typename": "PullRequestParameters",
+              "allowedMergeMethods": [
+               "SQUASH",
+               "REBASE"
+              ]
+             }
+            }
+           ],
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+           }
+          },
+          "refUpdateRule": {
+           "requiresLinearHistory": false
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/actions/runs?head_sha=1111111111111111111111111111111111111111&branch=feature%2Fone&event=pull_request&status=action_required&per_page=100&page=1",
+     "body": null
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "total_count": 0,
+      "workflow_runs": []
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/actions/runs?head_sha=1111111111111111111111111111111111111111&per_page=100",
+     "body": null
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "total_count": 0,
+      "workflow_runs": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "step": "then the new one",
+  "method": "detail",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "answer": {
+   "title": "Number 7, edition 2, for octo",
+   "viewer": "octo"
+  },
+  "login": "octo",
+  "edition": 2,
+  "exchanges": []
+ },
+ {
+  "step": "later",
+  "seconds": 61
+ },
+ {
+  "step": "edited",
+  "edition": 3
+ },
+ {
+  "step": "a reader that wants no old answer",
+  "method": "detail",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "allowStale": false
+  },
+  "answer": {
+   "title": "Number 7, edition 3, for octo",
+   "viewer": "octo"
+  },
+  "login": "octo",
+  "edition": 3,
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestCore($owner:String!$name:String!$number:Int!$headRef:String!$required:Boolean!$requestedReviewers:Int!$detailedChecks:Boolean!$mergeQueue:Boolean!$branchRules:Boolean!){rateLimit{cost} repository(owner:$owner name:$name){...RepositoryMergeMethods autoMergeAllowed viewerPermission pullRequest(number:$number){...PullRequestCoreFields stack@include(if:$branchRules){baseRefName}baseRef{compare(headRef:$headRef){behindBy}rules(first:100)@include(if:$branchRules){...PullRequestMergeRules}...PullRequestLinearHistory@include(if:$branchRules)}}}}fragment RepositoryMergeMethods on Repository{mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed}fragment PullRequestCoreFields on PullRequest{number title url body state isDraft mergeable mergeStateStatus reviewDecision additions deletions changedFiles createdAt updatedAt mergedAt mergeCommit{oid}mergedBy{__typename login avatarUrl...on User{name}}closedAt headRefName baseRefName headRefOid isCrossRepository maintainerCanModify headRepositoryOwner{__typename login}headRepository{nameWithOwner viewerPermission}headRef{id}author{__typename login avatarUrl...on User{id name}}autoMergeRequest{mergeMethod}mergeQueueRemovals:timelineItems(last:1 itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT])@include(if:$mergeQueue){nodes{__typename...on RemovedFromMergeQueueEvent{id createdAt reason}}}isInMergeQueue mergeQueueEntry{state position}viewerCanUpdate viewerDidAuthor viewerCanUpdateBranch reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name}...on Bot{login}...on Team{slug combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}labels(first:100){nodes{name color description}}commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100)@include(if:$detailedChecks){nodes{__typename...CheckContext}pageInfo{hasNextPage endCursor}}}}}}}fragment PullRequestMergeRules on RepositoryRuleConnection{nodes{type parameters{__typename...on PullRequestParameters{allowedMergeMethods}}}pageInfo{hasNextPage endCursor}}fragment PullRequestLinearHistory on Ref{refUpdateRule{requiresLinearHistory}}fragment CheckContext on StatusCheckRollupContext{__typename...on StatusContext{context state targetUrl createdAt description isRequired(pullRequestNumber:$number)@include(if:$required)}...on CheckRun{name status conclusion startedAt completedAt detailsUrl isRequired(pullRequestNumber:$number)@include(if:$required)checkSuite{workflowRun{event runNumber workflow{id name}}}}}",
+      "operationName": "PullRequestCore",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "headRef": "refs/pull/7/head",
+       "required": true,
+       "requestedReviewers": 100,
+       "detailedChecks": true,
+       "mergeQueue": true,
+       "branchRules": true
+      }
+     }
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": false,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "number": 7,
+         "title": "Number 7, edition 3, for octo",
+         "url": "https://github.com/Acme/App/pull/7",
+         "body": "Adds **the thing**.\n",
+         "state": "OPEN",
+         "isDraft": false,
+         "mergeable": "MERGEABLE",
+         "mergeStateStatus": "BLOCKED",
+         "reviewDecision": "REVIEW_REQUIRED",
+         "additions": 12,
+         "deletions": 3,
+         "changedFiles": 2,
+         "createdAt": "2026-01-01T00:00:00Z",
+         "updatedAt": "2026-01-02T03:04:05Z",
+         "mergedAt": null,
+         "mergeCommit": null,
+         "mergedBy": null,
+         "closedAt": null,
+         "headRefName": "feature/one",
+         "baseRefName": "main",
+         "headRefOid": "1111111111111111111111111111111111111111",
+         "isCrossRepository": false,
+         "maintainerCanModify": false,
+         "headRepositoryOwner": {
+          "__typename": "Organization",
+          "login": "Acme"
+         },
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "ADMIN"
+         },
+         "headRef": {
+          "id": "ref-1"
+         },
+         "author": {
+          "__typename": "User",
+          "login": "author-one",
+          "avatarUrl": "https://example.test/a.png",
+          "id": "U1",
+          "name": "Author One"
+         },
+         "autoMergeRequest": null,
+         "mergeQueueRemovals": {
+          "nodes": []
+         },
+         "isInMergeQueue": false,
+         "mergeQueueEntry": null,
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "viewerCanUpdateBranch": true,
+         "reviewRequests": {
+          "nodes": [
+           {
+            "requestedReviewer": {
+             "__typename": "User",
+             "login": "reviewer-one",
+             "name": "Reviewer One"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Bot",
+             "login": "helper-bot"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Team",
+             "slug": "core",
+             "combinedSlug": "acme/core",
+             "teamName": "Core",
+             "teamAvatarUrl": "https://example.test/t.png"
+            }
+           }
+          ]
+         },
+         "labels": {
+          "nodes": [
+           {
+            "name": "bug",
+            "color": "d73a4a",
+            "description": "Broken"
+           }
+          ]
+         },
+         "commits": {
+          "nodes": [
+           {
+            "commit": {
+             "statusCheckRollup": {
+              "state": "FAILURE",
+              "contexts": {
+               "nodes": [
+                {
+                 "__typename": "CheckRun",
+                 "name": "build",
+                 "status": "COMPLETED",
+                 "conclusion": "SUCCESS",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": true,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "lint it",
+                 "status": "IN_PROGRESS",
+                 "conclusion": null,
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": null,
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/7",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "tests",
+                 "status": "COMPLETED",
+                 "conclusion": "FAILURE",
+                 "startedAt": "2026-01-01T00:00:00Z",
+                 "completedAt": "2026-01-01T00:01:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "tests",
+                 "status": "COMPLETED",
+                 "conclusion": "SUCCESS",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "skipped one",
+                 "status": "COMPLETED",
+                 "conclusion": "SKIPPED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/11",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "neutral one",
+                 "status": "COMPLETED",
+                 "conclusion": "NEUTRAL",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/11",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "stopped",
+                 "status": "COMPLETED",
+                 "conclusion": "CANCELLED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/7",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "waits",
+                 "status": "COMPLETED",
+                 "conclusion": "ACTION_REQUIRED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "StatusContext",
+                 "context": "deploy/preview",
+                 "state": "PENDING",
+                 "targetUrl": "https://example.test/preview",
+                 "createdAt": "2026-01-02T00:00:00Z",
+                 "description": "Building",
+                 "isRequired": false
+                }
+               ],
+               "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "c1"
+               }
+              }
+             }
+            }
+           }
+          ]
+         },
+         "stack": null,
+         "baseRef": {
+          "compare": {
+           "behindBy": 2
+          },
+          "rules": {
+           "nodes": [
+            {
+             "type": "PULL_REQUEST",
+             "parameters": {
+              "__typename": "PullRequestParameters",
+              "allowedMergeMethods": [
+               "SQUASH",
+               "REBASE"
+              ]
+             }
+            }
+           ],
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+           }
+          },
+          "refUpdateRule": {
+           "requiresLinearHistory": false
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/actions/runs?head_sha=1111111111111111111111111111111111111111&branch=feature%2Fone&event=pull_request&status=action_required&per_page=100&page=1",
+     "body": null
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "total_count": 0,
+      "workflow_runs": []
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/actions/runs?head_sha=1111111111111111111111111111111111111111&per_page=100",
+     "body": null
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "total_count": 0,
+      "workflow_runs": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "step": "another pull request",
+  "method": "detail",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 8
+  },
+  "answer": {
+   "title": "Number 8, edition 3, for octo",
+   "viewer": "octo"
+  },
+  "login": "octo",
+  "edition": 3,
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestCore($owner:String!$name:String!$number:Int!$headRef:String!$required:Boolean!$requestedReviewers:Int!$detailedChecks:Boolean!$mergeQueue:Boolean!$branchRules:Boolean!){rateLimit{cost} repository(owner:$owner name:$name){...RepositoryMergeMethods autoMergeAllowed viewerPermission pullRequest(number:$number){...PullRequestCoreFields stack@include(if:$branchRules){baseRefName}baseRef{compare(headRef:$headRef){behindBy}rules(first:100)@include(if:$branchRules){...PullRequestMergeRules}...PullRequestLinearHistory@include(if:$branchRules)}}}}fragment RepositoryMergeMethods on Repository{mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed}fragment PullRequestCoreFields on PullRequest{number title url body state isDraft mergeable mergeStateStatus reviewDecision additions deletions changedFiles createdAt updatedAt mergedAt mergeCommit{oid}mergedBy{__typename login avatarUrl...on User{name}}closedAt headRefName baseRefName headRefOid isCrossRepository maintainerCanModify headRepositoryOwner{__typename login}headRepository{nameWithOwner viewerPermission}headRef{id}author{__typename login avatarUrl...on User{id name}}autoMergeRequest{mergeMethod}mergeQueueRemovals:timelineItems(last:1 itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT])@include(if:$mergeQueue){nodes{__typename...on RemovedFromMergeQueueEvent{id createdAt reason}}}isInMergeQueue mergeQueueEntry{state position}viewerCanUpdate viewerDidAuthor viewerCanUpdateBranch reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name}...on Bot{login}...on Team{slug combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}labels(first:100){nodes{name color description}}commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100)@include(if:$detailedChecks){nodes{__typename...CheckContext}pageInfo{hasNextPage endCursor}}}}}}}fragment PullRequestMergeRules on RepositoryRuleConnection{nodes{type parameters{__typename...on PullRequestParameters{allowedMergeMethods}}}pageInfo{hasNextPage endCursor}}fragment PullRequestLinearHistory on Ref{refUpdateRule{requiresLinearHistory}}fragment CheckContext on StatusCheckRollupContext{__typename...on StatusContext{context state targetUrl createdAt description isRequired(pullRequestNumber:$number)@include(if:$required)}...on CheckRun{name status conclusion startedAt completedAt detailsUrl isRequired(pullRequestNumber:$number)@include(if:$required)checkSuite{workflowRun{event runNumber workflow{id name}}}}}",
+      "operationName": "PullRequestCore",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 8,
+       "headRef": "refs/pull/8/head",
+       "required": true,
+       "requestedReviewers": 100,
+       "detailedChecks": true,
+       "mergeQueue": true,
+       "branchRules": true
+      }
+     }
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": false,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "number": 8,
+         "title": "Number 8, edition 3, for octo",
+         "url": "https://github.com/Acme/App/pull/7",
+         "body": "Adds **the thing**.\n",
+         "state": "OPEN",
+         "isDraft": false,
+         "mergeable": "MERGEABLE",
+         "mergeStateStatus": "BLOCKED",
+         "reviewDecision": "REVIEW_REQUIRED",
+         "additions": 12,
+         "deletions": 3,
+         "changedFiles": 2,
+         "createdAt": "2026-01-01T00:00:00Z",
+         "updatedAt": "2026-01-02T03:04:05Z",
+         "mergedAt": null,
+         "mergeCommit": null,
+         "mergedBy": null,
+         "closedAt": null,
+         "headRefName": "feature/one",
+         "baseRefName": "main",
+         "headRefOid": "1111111111111111111111111111111111111111",
+         "isCrossRepository": false,
+         "maintainerCanModify": false,
+         "headRepositoryOwner": {
+          "__typename": "Organization",
+          "login": "Acme"
+         },
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "ADMIN"
+         },
+         "headRef": {
+          "id": "ref-1"
+         },
+         "author": {
+          "__typename": "User",
+          "login": "author-one",
+          "avatarUrl": "https://example.test/a.png",
+          "id": "U1",
+          "name": "Author One"
+         },
+         "autoMergeRequest": null,
+         "mergeQueueRemovals": {
+          "nodes": []
+         },
+         "isInMergeQueue": false,
+         "mergeQueueEntry": null,
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "viewerCanUpdateBranch": true,
+         "reviewRequests": {
+          "nodes": [
+           {
+            "requestedReviewer": {
+             "__typename": "User",
+             "login": "reviewer-one",
+             "name": "Reviewer One"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Bot",
+             "login": "helper-bot"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Team",
+             "slug": "core",
+             "combinedSlug": "acme/core",
+             "teamName": "Core",
+             "teamAvatarUrl": "https://example.test/t.png"
+            }
+           }
+          ]
+         },
+         "labels": {
+          "nodes": [
+           {
+            "name": "bug",
+            "color": "d73a4a",
+            "description": "Broken"
+           }
+          ]
+         },
+         "commits": {
+          "nodes": [
+           {
+            "commit": {
+             "statusCheckRollup": {
+              "state": "FAILURE",
+              "contexts": {
+               "nodes": [
+                {
+                 "__typename": "CheckRun",
+                 "name": "build",
+                 "status": "COMPLETED",
+                 "conclusion": "SUCCESS",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": true,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "lint it",
+                 "status": "IN_PROGRESS",
+                 "conclusion": null,
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": null,
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/7",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "tests",
+                 "status": "COMPLETED",
+                 "conclusion": "FAILURE",
+                 "startedAt": "2026-01-01T00:00:00Z",
+                 "completedAt": "2026-01-01T00:01:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "tests",
+                 "status": "COMPLETED",
+                 "conclusion": "SUCCESS",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "skipped one",
+                 "status": "COMPLETED",
+                 "conclusion": "SKIPPED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/11",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "neutral one",
+                 "status": "COMPLETED",
+                 "conclusion": "NEUTRAL",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/11",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "stopped",
+                 "status": "COMPLETED",
+                 "conclusion": "CANCELLED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/7",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "waits",
+                 "status": "COMPLETED",
+                 "conclusion": "ACTION_REQUIRED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "StatusContext",
+                 "context": "deploy/preview",
+                 "state": "PENDING",
+                 "targetUrl": "https://example.test/preview",
+                 "createdAt": "2026-01-02T00:00:00Z",
+                 "description": "Building",
+                 "isRequired": false
+                }
+               ],
+               "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "c1"
+               }
+              }
+             }
+            }
+           }
+          ]
+         },
+         "stack": null,
+         "baseRef": {
+          "compare": {
+           "behindBy": 2
+          },
+          "rules": {
+           "nodes": [
+            {
+             "type": "PULL_REQUEST",
+             "parameters": {
+              "__typename": "PullRequestParameters",
+              "allowedMergeMethods": [
+               "SQUASH",
+               "REBASE"
+              ]
+             }
+            }
+           ],
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+           }
+          },
+          "refUpdateRule": {
+           "requiresLinearHistory": false
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/actions/runs?head_sha=1111111111111111111111111111111111111111&branch=feature%2Fone&event=pull_request&status=action_required&per_page=100&page=1",
+     "body": null
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "total_count": 0,
+      "workflow_runs": []
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/actions/runs?head_sha=1111111111111111111111111111111111111111&per_page=100",
+     "body": null
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "total_count": 0,
+      "workflow_runs": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "step": "a refresh of one",
+  "login": "octo",
+  "edition": 3,
+  "exchanges": []
+ },
+ {
+  "step": "edited",
+  "edition": 4
+ },
+ {
+  "step": "the refreshed one",
+  "method": "detail",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "answer": {
+   "title": "Number 7, edition 4, for octo",
+   "viewer": "octo"
+  },
+  "login": "octo",
+  "edition": 4,
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestCore($owner:String!$name:String!$number:Int!$headRef:String!$required:Boolean!$requestedReviewers:Int!$detailedChecks:Boolean!$mergeQueue:Boolean!$branchRules:Boolean!){rateLimit{cost} repository(owner:$owner name:$name){...RepositoryMergeMethods autoMergeAllowed viewerPermission pullRequest(number:$number){...PullRequestCoreFields stack@include(if:$branchRules){baseRefName}baseRef{compare(headRef:$headRef){behindBy}rules(first:100)@include(if:$branchRules){...PullRequestMergeRules}...PullRequestLinearHistory@include(if:$branchRules)}}}}fragment RepositoryMergeMethods on Repository{mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed}fragment PullRequestCoreFields on PullRequest{number title url body state isDraft mergeable mergeStateStatus reviewDecision additions deletions changedFiles createdAt updatedAt mergedAt mergeCommit{oid}mergedBy{__typename login avatarUrl...on User{name}}closedAt headRefName baseRefName headRefOid isCrossRepository maintainerCanModify headRepositoryOwner{__typename login}headRepository{nameWithOwner viewerPermission}headRef{id}author{__typename login avatarUrl...on User{id name}}autoMergeRequest{mergeMethod}mergeQueueRemovals:timelineItems(last:1 itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT])@include(if:$mergeQueue){nodes{__typename...on RemovedFromMergeQueueEvent{id createdAt reason}}}isInMergeQueue mergeQueueEntry{state position}viewerCanUpdate viewerDidAuthor viewerCanUpdateBranch reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name}...on Bot{login}...on Team{slug combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}labels(first:100){nodes{name color description}}commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100)@include(if:$detailedChecks){nodes{__typename...CheckContext}pageInfo{hasNextPage endCursor}}}}}}}fragment PullRequestMergeRules on RepositoryRuleConnection{nodes{type parameters{__typename...on PullRequestParameters{allowedMergeMethods}}}pageInfo{hasNextPage endCursor}}fragment PullRequestLinearHistory on Ref{refUpdateRule{requiresLinearHistory}}fragment CheckContext on StatusCheckRollupContext{__typename...on StatusContext{context state targetUrl createdAt description isRequired(pullRequestNumber:$number)@include(if:$required)}...on CheckRun{name status conclusion startedAt completedAt detailsUrl isRequired(pullRequestNumber:$number)@include(if:$required)checkSuite{workflowRun{event runNumber workflow{id name}}}}}",
+      "operationName": "PullRequestCore",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "headRef": "refs/pull/7/head",
+       "required": true,
+       "requestedReviewers": 100,
+       "detailedChecks": true,
+       "mergeQueue": true,
+       "branchRules": true
+      }
+     }
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": false,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "number": 7,
+         "title": "Number 7, edition 4, for octo",
+         "url": "https://github.com/Acme/App/pull/7",
+         "body": "Adds **the thing**.\n",
+         "state": "OPEN",
+         "isDraft": false,
+         "mergeable": "MERGEABLE",
+         "mergeStateStatus": "BLOCKED",
+         "reviewDecision": "REVIEW_REQUIRED",
+         "additions": 12,
+         "deletions": 3,
+         "changedFiles": 2,
+         "createdAt": "2026-01-01T00:00:00Z",
+         "updatedAt": "2026-01-02T03:04:05Z",
+         "mergedAt": null,
+         "mergeCommit": null,
+         "mergedBy": null,
+         "closedAt": null,
+         "headRefName": "feature/one",
+         "baseRefName": "main",
+         "headRefOid": "1111111111111111111111111111111111111111",
+         "isCrossRepository": false,
+         "maintainerCanModify": false,
+         "headRepositoryOwner": {
+          "__typename": "Organization",
+          "login": "Acme"
+         },
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "ADMIN"
+         },
+         "headRef": {
+          "id": "ref-1"
+         },
+         "author": {
+          "__typename": "User",
+          "login": "author-one",
+          "avatarUrl": "https://example.test/a.png",
+          "id": "U1",
+          "name": "Author One"
+         },
+         "autoMergeRequest": null,
+         "mergeQueueRemovals": {
+          "nodes": []
+         },
+         "isInMergeQueue": false,
+         "mergeQueueEntry": null,
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "viewerCanUpdateBranch": true,
+         "reviewRequests": {
+          "nodes": [
+           {
+            "requestedReviewer": {
+             "__typename": "User",
+             "login": "reviewer-one",
+             "name": "Reviewer One"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Bot",
+             "login": "helper-bot"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Team",
+             "slug": "core",
+             "combinedSlug": "acme/core",
+             "teamName": "Core",
+             "teamAvatarUrl": "https://example.test/t.png"
+            }
+           }
+          ]
+         },
+         "labels": {
+          "nodes": [
+           {
+            "name": "bug",
+            "color": "d73a4a",
+            "description": "Broken"
+           }
+          ]
+         },
+         "commits": {
+          "nodes": [
+           {
+            "commit": {
+             "statusCheckRollup": {
+              "state": "FAILURE",
+              "contexts": {
+               "nodes": [
+                {
+                 "__typename": "CheckRun",
+                 "name": "build",
+                 "status": "COMPLETED",
+                 "conclusion": "SUCCESS",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": true,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "lint it",
+                 "status": "IN_PROGRESS",
+                 "conclusion": null,
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": null,
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/7",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "tests",
+                 "status": "COMPLETED",
+                 "conclusion": "FAILURE",
+                 "startedAt": "2026-01-01T00:00:00Z",
+                 "completedAt": "2026-01-01T00:01:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "tests",
+                 "status": "COMPLETED",
+                 "conclusion": "SUCCESS",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "skipped one",
+                 "status": "COMPLETED",
+                 "conclusion": "SKIPPED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/11",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "neutral one",
+                 "status": "COMPLETED",
+                 "conclusion": "NEUTRAL",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/11",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "stopped",
+                 "status": "COMPLETED",
+                 "conclusion": "CANCELLED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/7",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "waits",
+                 "status": "COMPLETED",
+                 "conclusion": "ACTION_REQUIRED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "StatusContext",
+                 "context": "deploy/preview",
+                 "state": "PENDING",
+                 "targetUrl": "https://example.test/preview",
+                 "createdAt": "2026-01-02T00:00:00Z",
+                 "description": "Building",
+                 "isRequired": false
+                }
+               ],
+               "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "c1"
+               }
+              }
+             }
+            }
+           }
+          ]
+         },
+         "stack": null,
+         "baseRef": {
+          "compare": {
+           "behindBy": 2
+          },
+          "rules": {
+           "nodes": [
+            {
+             "type": "PULL_REQUEST",
+             "parameters": {
+              "__typename": "PullRequestParameters",
+              "allowedMergeMethods": [
+               "SQUASH",
+               "REBASE"
+              ]
+             }
+            }
+           ],
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+           }
+          },
+          "refUpdateRule": {
+           "requiresLinearHistory": false
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/actions/runs?head_sha=1111111111111111111111111111111111111111&branch=feature%2Fone&event=pull_request&status=action_required&per_page=100&page=1",
+     "body": null
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "total_count": 0,
+      "workflow_runs": []
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/actions/runs?head_sha=1111111111111111111111111111111111111111&per_page=100",
+     "body": null
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "total_count": 0,
+      "workflow_runs": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "step": "the other one",
+  "method": "detail",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 8
+  },
+  "answer": {
+   "title": "Number 8, edition 3, for octo",
+   "viewer": "octo"
+  },
+  "login": "octo",
+  "edition": 4,
+  "exchanges": []
+ },
+ {
+  "step": "a diff",
+  "method": "diff",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "answer": {
+   "patch": "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-old\n+edition 4 for octo\n"
+  },
+  "login": "octo",
+  "edition": 4,
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null,
+     "accept": "application/vnd.github.diff"
+    },
+    "login": "octo",
+    "reply": {
+     "body": "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-old\n+edition 4 for octo\n"
+    }
+   }
+  ]
+ },
+ {
+  "step": "later",
+  "seconds": 61
+ },
+ {
+  "step": "edited",
+  "edition": 5
+ },
+ {
+  "step": "an old diff at once",
+  "method": "diff",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "answer": {
+   "patch": "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-old\n+edition 4 for octo\n"
+  },
+  "login": "octo",
+  "edition": 5,
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null,
+     "accept": "application/vnd.github.diff"
+    },
+    "login": "octo",
+    "reply": {
+     "body": "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-old\n+edition 5 for octo\n"
+    }
+   }
+  ]
+ },
+ {
+  "step": "then the new diff",
+  "method": "diff",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "answer": {
+   "patch": "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-old\n+edition 5 for octo\n"
+  },
+  "login": "octo",
+  "edition": 5,
+  "exchanges": []
+ },
+ {
+  "step": "account",
+  "login": "hubot"
+ },
+ {
+  "step": "a diff for another account",
+  "method": "diff",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "answer": {
+   "patch": "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-old\n+edition 5 for hubot\n"
+  },
+  "login": "hubot",
+  "edition": 5,
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null,
+     "accept": "application/vnd.github.diff"
+    },
+    "login": "hubot",
+    "reply": {
+     "body": "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-old\n+edition 5 for hubot\n"
+    }
+   }
+  ]
+ },
+ {
+  "step": "account",
+  "login": "octo"
+ },
+ {
+  "step": "later",
+  "seconds": 61
+ },
+ {
+  "step": "a summary",
+  "method": "summary",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 9
+  },
+  "answer": {
+   "title": "Number 9, edition 5, for octo"
+  },
+  "login": "octo",
+  "edition": 5,
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSummaryWithStacks($_0_owner:String!$_0_name:String!$_0_number:Int!){rateLimit{cost} _0_repository:repository(owner:$_0_owner name:$_0_name){pullRequest(number:$_0_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}}fragment PullRequestSummaryFields on PullRequest{number title url state isDraft mergeable reviewDecision additions deletions changedFiles updatedAt mergedAt closedAt headRefName baseRefName author{__typename login avatarUrl...on User{name}}latestReviews(first:20){nodes{state isMinimized author{__typename login}}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}",
+      "operationName": "PullRequestSummaryWithStacks",
+      "variables": {
+       "_0_owner": "Acme",
+       "_0_name": "App",
+       "_0_number": 9
+      }
+     }
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "_0_repository": {
+        "pullRequest": {
+         "number": 9,
+         "title": "Number 9, edition 5, for octo",
+         "url": "https://github.com/Acme/App/pull/7",
+         "body": "Adds **the thing**.\n",
+         "state": "OPEN",
+         "isDraft": false,
+         "mergeable": "MERGEABLE",
+         "mergeStateStatus": "BLOCKED",
+         "reviewDecision": "REVIEW_REQUIRED",
+         "additions": 12,
+         "deletions": 3,
+         "changedFiles": 2,
+         "createdAt": "2026-01-01T00:00:00Z",
+         "updatedAt": "2026-01-02T03:04:05Z",
+         "mergedAt": null,
+         "mergeCommit": null,
+         "mergedBy": null,
+         "closedAt": null,
+         "headRefName": "feature/one",
+         "baseRefName": "main",
+         "headRefOid": "1111111111111111111111111111111111111111",
+         "isCrossRepository": false,
+         "maintainerCanModify": false,
+         "headRepositoryOwner": {
+          "__typename": "Organization",
+          "login": "Acme"
+         },
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "ADMIN"
+         },
+         "headRef": {
+          "id": "ref-1"
+         },
+         "author": {
+          "__typename": "User",
+          "login": "author-one",
+          "avatarUrl": "https://example.test/a.png",
+          "id": "U1",
+          "name": "Author One"
+         },
+         "autoMergeRequest": null,
+         "mergeQueueRemovals": {
+          "nodes": []
+         },
+         "isInMergeQueue": false,
+         "mergeQueueEntry": null,
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "viewerCanUpdateBranch": true,
+         "reviewRequests": {
+          "nodes": [
+           {
+            "requestedReviewer": {
+             "__typename": "User",
+             "login": "reviewer-one",
+             "name": "Reviewer One"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Bot",
+             "login": "helper-bot"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Team",
+             "slug": "core",
+             "combinedSlug": "acme/core",
+             "teamName": "Core",
+             "teamAvatarUrl": "https://example.test/t.png"
+            }
+           }
+          ]
+         },
+         "labels": {
+          "nodes": [
+           {
+            "name": "bug",
+            "color": "d73a4a",
+            "description": "Broken"
+           }
+          ]
+         },
+         "commits": {
+          "nodes": [
+           {
+            "commit": {
+             "statusCheckRollup": {
+              "state": "FAILURE",
+              "contexts": {
+               "nodes": [
+                {
+                 "__typename": "CheckRun",
+                 "name": "build",
+                 "status": "COMPLETED",
+                 "conclusion": "SUCCESS",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": true,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "lint it",
+                 "status": "IN_PROGRESS",
+                 "conclusion": null,
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": null,
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/7",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "tests",
+                 "status": "COMPLETED",
+                 "conclusion": "FAILURE",
+                 "startedAt": "2026-01-01T00:00:00Z",
+                 "completedAt": "2026-01-01T00:01:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "tests",
+                 "status": "COMPLETED",
+                 "conclusion": "SUCCESS",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "skipped one",
+                 "status": "COMPLETED",
+                 "conclusion": "SKIPPED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/11",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "neutral one",
+                 "status": "COMPLETED",
+                 "conclusion": "NEUTRAL",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/11",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "stopped",
+                 "status": "COMPLETED",
+                 "conclusion": "CANCELLED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/7",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "waits",
+                 "status": "COMPLETED",
+                 "conclusion": "ACTION_REQUIRED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "StatusContext",
+                 "context": "deploy/preview",
+                 "state": "PENDING",
+                 "targetUrl": "https://example.test/preview",
+                 "createdAt": "2026-01-02T00:00:00Z",
+                 "description": "Building",
+                 "isRequired": false
+                }
+               ],
+               "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "c1"
+               }
+              }
+             }
+            }
+           }
+          ]
+         },
+         "stack": null,
+         "baseRef": {
+          "compare": {
+           "behindBy": 2
+          },
+          "rules": {
+           "nodes": [
+            {
+             "type": "PULL_REQUEST",
+             "parameters": {
+              "__typename": "PullRequestParameters",
+              "allowedMergeMethods": [
+               "SQUASH",
+               "REBASE"
+              ]
+             }
+            }
+           ],
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+           }
+          },
+          "refUpdateRule": {
+           "requiresLinearHistory": false
+          }
+         },
+         "latestReviews": {
+          "nodes": []
+         },
+         "stackEntry": null
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "step": "a stack",
+  "method": "stack",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 9
+  },
+  "answer": {
+   "title": "Number 9, edition 5, for octo"
+  },
+  "login": "octo",
+  "edition": 5,
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/stacks?pull_request=9",
+     "body": null
+    },
+    "login": "octo",
+    "reply": {
+     "body": [
+      {
+       "id": 91,
+       "number": 4,
+       "node_id": "ST_4",
+       "url": "https://api.github.test/repos/Acme/App/stacks/4",
+       "html_url": "https://github.com/Acme/App/stacks/4",
+       "base": {
+        "ref": "main"
+       },
+       "pull_requests": [
+        {
+         "number": 9,
+         "title": "Number 9, edition 5, for octo",
+         "draft": false,
+         "state": "open",
+         "merged_at": null,
+         "head": {
+          "ref": "step-9",
+          "sha": "1111111111111111111111111111111111111111"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/stacks/4",
+     "body": null
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "id": 91,
+      "number": 4,
+      "node_id": "ST_4",
+      "url": "https://api.github.test/repos/Acme/App/stacks/4",
+      "html_url": "https://github.com/Acme/App/stacks/4",
+      "base": "main",
+      "pull_requests": [
+       {
+        "number": 9,
+        "title": "Number 9, edition 5, for octo",
+        "draft": false,
+        "state": "open",
+        "merged_at": null,
+        "head": {
+         "ref": "step-9",
+         "sha": "1111111111111111111111111111111111111111"
+        }
+       }
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "step": "restart"
+ },
+ {
+  "step": "edited",
+  "edition": 6
+ },
+ {
+  "step": "the summary after a restart",
+  "method": "summary",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 9
+  },
+  "answer": {
+   "title": "Number 9, edition 5, for octo"
+  },
+  "login": "octo",
+  "edition": 6,
+  "exchanges": []
+ },
+ {
+  "step": "the stack after a restart",
+  "method": "stack",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 9
+  },
+  "answer": {
+   "title": "Number 9, edition 5, for octo"
+  },
+  "login": "octo",
+  "edition": 6,
+  "exchanges": []
+ },
+ {
+  "step": "restart"
+ },
+ {
+  "step": "account",
+  "login": "hubot"
+ },
+ {
+  "step": "another account after a restart",
+  "method": "summary",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 9
+  },
+  "answer": {
+   "title": "Number 9, edition 6, for hubot"
+  },
+  "login": "hubot",
+  "edition": 6,
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSummaryWithStacks($_0_owner:String!$_0_name:String!$_0_number:Int!){rateLimit{cost} _0_repository:repository(owner:$_0_owner name:$_0_name){pullRequest(number:$_0_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}}fragment PullRequestSummaryFields on PullRequest{number title url state isDraft mergeable reviewDecision additions deletions changedFiles updatedAt mergedAt closedAt headRefName baseRefName author{__typename login avatarUrl...on User{name}}latestReviews(first:20){nodes{state isMinimized author{__typename login}}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}",
+      "operationName": "PullRequestSummaryWithStacks",
+      "variables": {
+       "_0_owner": "Acme",
+       "_0_name": "App",
+       "_0_number": 9
+      }
+     }
+    },
+    "login": "hubot",
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "_0_repository": {
+        "pullRequest": {
+         "number": 9,
+         "title": "Number 9, edition 6, for hubot",
+         "url": "https://github.com/Acme/App/pull/7",
+         "body": "Adds **the thing**.\n",
+         "state": "OPEN",
+         "isDraft": false,
+         "mergeable": "MERGEABLE",
+         "mergeStateStatus": "BLOCKED",
+         "reviewDecision": "REVIEW_REQUIRED",
+         "additions": 12,
+         "deletions": 3,
+         "changedFiles": 2,
+         "createdAt": "2026-01-01T00:00:00Z",
+         "updatedAt": "2026-01-02T03:04:05Z",
+         "mergedAt": null,
+         "mergeCommit": null,
+         "mergedBy": null,
+         "closedAt": null,
+         "headRefName": "feature/one",
+         "baseRefName": "main",
+         "headRefOid": "1111111111111111111111111111111111111111",
+         "isCrossRepository": false,
+         "maintainerCanModify": false,
+         "headRepositoryOwner": {
+          "__typename": "Organization",
+          "login": "Acme"
+         },
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "ADMIN"
+         },
+         "headRef": {
+          "id": "ref-1"
+         },
+         "author": {
+          "__typename": "User",
+          "login": "author-one",
+          "avatarUrl": "https://example.test/a.png",
+          "id": "U1",
+          "name": "Author One"
+         },
+         "autoMergeRequest": null,
+         "mergeQueueRemovals": {
+          "nodes": []
+         },
+         "isInMergeQueue": false,
+         "mergeQueueEntry": null,
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "viewerCanUpdateBranch": true,
+         "reviewRequests": {
+          "nodes": [
+           {
+            "requestedReviewer": {
+             "__typename": "User",
+             "login": "reviewer-one",
+             "name": "Reviewer One"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Bot",
+             "login": "helper-bot"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Team",
+             "slug": "core",
+             "combinedSlug": "acme/core",
+             "teamName": "Core",
+             "teamAvatarUrl": "https://example.test/t.png"
+            }
+           }
+          ]
+         },
+         "labels": {
+          "nodes": [
+           {
+            "name": "bug",
+            "color": "d73a4a",
+            "description": "Broken"
+           }
+          ]
+         },
+         "commits": {
+          "nodes": [
+           {
+            "commit": {
+             "statusCheckRollup": {
+              "state": "FAILURE",
+              "contexts": {
+               "nodes": [
+                {
+                 "__typename": "CheckRun",
+                 "name": "build",
+                 "status": "COMPLETED",
+                 "conclusion": "SUCCESS",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": true,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "lint it",
+                 "status": "IN_PROGRESS",
+                 "conclusion": null,
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": null,
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/7",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "tests",
+                 "status": "COMPLETED",
+                 "conclusion": "FAILURE",
+                 "startedAt": "2026-01-01T00:00:00Z",
+                 "completedAt": "2026-01-01T00:01:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "tests",
+                 "status": "COMPLETED",
+                 "conclusion": "SUCCESS",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "skipped one",
+                 "status": "COMPLETED",
+                 "conclusion": "SKIPPED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/11",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "neutral one",
+                 "status": "COMPLETED",
+                 "conclusion": "NEUTRAL",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/11",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "stopped",
+                 "status": "COMPLETED",
+                 "conclusion": "CANCELLED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/7",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "waits",
+                 "status": "COMPLETED",
+                 "conclusion": "ACTION_REQUIRED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "StatusContext",
+                 "context": "deploy/preview",
+                 "state": "PENDING",
+                 "targetUrl": "https://example.test/preview",
+                 "createdAt": "2026-01-02T00:00:00Z",
+                 "description": "Building",
+                 "isRequired": false
+                }
+               ],
+               "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "c1"
+               }
+              }
+             }
+            }
+           }
+          ]
+         },
+         "stack": null,
+         "baseRef": {
+          "compare": {
+           "behindBy": 2
+          },
+          "rules": {
+           "nodes": [
+            {
+             "type": "PULL_REQUEST",
+             "parameters": {
+              "__typename": "PullRequestParameters",
+              "allowedMergeMethods": [
+               "SQUASH",
+               "REBASE"
+              ]
+             }
+            }
+           ],
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+           }
+          },
+          "refUpdateRule": {
+           "requiresLinearHistory": false
+          }
+         },
+         "latestReviews": {
+          "nodes": []
+         },
+         "stackEntry": null
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "step": "its stack",
+  "method": "stack",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 9
+  },
+  "answer": {
+   "title": "Number 9, edition 6, for hubot"
+  },
+  "login": "hubot",
+  "edition": 6,
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/stacks?pull_request=9",
+     "body": null
+    },
+    "login": "hubot",
+    "reply": {
+     "body": [
+      {
+       "id": 91,
+       "number": 4,
+       "node_id": "ST_4",
+       "url": "https://api.github.test/repos/Acme/App/stacks/4",
+       "html_url": "https://github.com/Acme/App/stacks/4",
+       "base": {
+        "ref": "main"
+       },
+       "pull_requests": [
+        {
+         "number": 9,
+         "title": "Number 9, edition 6, for hubot",
+         "draft": false,
+         "state": "open",
+         "merged_at": null,
+         "head": {
+          "ref": "step-9",
+          "sha": "1111111111111111111111111111111111111111"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/stacks/4",
+     "body": null
+    },
+    "login": "hubot",
+    "reply": {
+     "body": {
+      "id": 91,
+      "number": 4,
+      "node_id": "ST_4",
+      "url": "https://api.github.test/repos/Acme/App/stacks/4",
+      "html_url": "https://github.com/Acme/App/stacks/4",
+      "base": "main",
+      "pull_requests": [
+       {
+        "number": 9,
+        "title": "Number 9, edition 6, for hubot",
+        "draft": false,
+        "state": "open",
+        "merged_at": null,
+        "head": {
+         "ref": "step-9",
+         "sha": "1111111111111111111111111111111111111111"
+        }
+       }
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "step": "account",
+  "login": "octo"
+ },
+ {
+  "step": "later",
+  "seconds": 61
+ },
+ {
+  "step": "a minute later",
+  "method": "summary",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 9
+  },
+  "answer": {
+   "title": "Number 9, edition 6, for octo"
+  },
+  "login": "octo",
+  "edition": 6,
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSummaryWithStacks($_0_owner:String!$_0_name:String!$_0_number:Int!){rateLimit{cost} _0_repository:repository(owner:$_0_owner name:$_0_name){pullRequest(number:$_0_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}}fragment PullRequestSummaryFields on PullRequest{number title url state isDraft mergeable reviewDecision additions deletions changedFiles updatedAt mergedAt closedAt headRefName baseRefName author{__typename login avatarUrl...on User{name}}latestReviews(first:20){nodes{state isMinimized author{__typename login}}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}",
+      "operationName": "PullRequestSummaryWithStacks",
+      "variables": {
+       "_0_owner": "Acme",
+       "_0_name": "App",
+       "_0_number": 9
+      }
+     }
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "_0_repository": {
+        "pullRequest": {
+         "number": 9,
+         "title": "Number 9, edition 6, for octo",
+         "url": "https://github.com/Acme/App/pull/7",
+         "body": "Adds **the thing**.\n",
+         "state": "OPEN",
+         "isDraft": false,
+         "mergeable": "MERGEABLE",
+         "mergeStateStatus": "BLOCKED",
+         "reviewDecision": "REVIEW_REQUIRED",
+         "additions": 12,
+         "deletions": 3,
+         "changedFiles": 2,
+         "createdAt": "2026-01-01T00:00:00Z",
+         "updatedAt": "2026-01-02T03:04:05Z",
+         "mergedAt": null,
+         "mergeCommit": null,
+         "mergedBy": null,
+         "closedAt": null,
+         "headRefName": "feature/one",
+         "baseRefName": "main",
+         "headRefOid": "1111111111111111111111111111111111111111",
+         "isCrossRepository": false,
+         "maintainerCanModify": false,
+         "headRepositoryOwner": {
+          "__typename": "Organization",
+          "login": "Acme"
+         },
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "ADMIN"
+         },
+         "headRef": {
+          "id": "ref-1"
+         },
+         "author": {
+          "__typename": "User",
+          "login": "author-one",
+          "avatarUrl": "https://example.test/a.png",
+          "id": "U1",
+          "name": "Author One"
+         },
+         "autoMergeRequest": null,
+         "mergeQueueRemovals": {
+          "nodes": []
+         },
+         "isInMergeQueue": false,
+         "mergeQueueEntry": null,
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "viewerCanUpdateBranch": true,
+         "reviewRequests": {
+          "nodes": [
+           {
+            "requestedReviewer": {
+             "__typename": "User",
+             "login": "reviewer-one",
+             "name": "Reviewer One"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Bot",
+             "login": "helper-bot"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Team",
+             "slug": "core",
+             "combinedSlug": "acme/core",
+             "teamName": "Core",
+             "teamAvatarUrl": "https://example.test/t.png"
+            }
+           }
+          ]
+         },
+         "labels": {
+          "nodes": [
+           {
+            "name": "bug",
+            "color": "d73a4a",
+            "description": "Broken"
+           }
+          ]
+         },
+         "commits": {
+          "nodes": [
+           {
+            "commit": {
+             "statusCheckRollup": {
+              "state": "FAILURE",
+              "contexts": {
+               "nodes": [
+                {
+                 "__typename": "CheckRun",
+                 "name": "build",
+                 "status": "COMPLETED",
+                 "conclusion": "SUCCESS",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": true,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "lint it",
+                 "status": "IN_PROGRESS",
+                 "conclusion": null,
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": null,
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/7",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "tests",
+                 "status": "COMPLETED",
+                 "conclusion": "FAILURE",
+                 "startedAt": "2026-01-01T00:00:00Z",
+                 "completedAt": "2026-01-01T00:01:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "tests",
+                 "status": "COMPLETED",
+                 "conclusion": "SUCCESS",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "skipped one",
+                 "status": "COMPLETED",
+                 "conclusion": "SKIPPED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/11",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "neutral one",
+                 "status": "COMPLETED",
+                 "conclusion": "NEUTRAL",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/11",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "stopped",
+                 "status": "COMPLETED",
+                 "conclusion": "CANCELLED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/7",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "waits",
+                 "status": "COMPLETED",
+                 "conclusion": "ACTION_REQUIRED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "StatusContext",
+                 "context": "deploy/preview",
+                 "state": "PENDING",
+                 "targetUrl": "https://example.test/preview",
+                 "createdAt": "2026-01-02T00:00:00Z",
+                 "description": "Building",
+                 "isRequired": false
+                }
+               ],
+               "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "c1"
+               }
+              }
+             }
+            }
+           }
+          ]
+         },
+         "stack": null,
+         "baseRef": {
+          "compare": {
+           "behindBy": 2
+          },
+          "rules": {
+           "nodes": [
+            {
+             "type": "PULL_REQUEST",
+             "parameters": {
+              "__typename": "PullRequestParameters",
+              "allowedMergeMethods": [
+               "SQUASH",
+               "REBASE"
+              ]
+             }
+            }
+           ],
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+           }
+          },
+          "refUpdateRule": {
+           "requiresLinearHistory": false
+          }
+         },
+         "latestReviews": {
+          "nodes": []
+         },
+         "stackEntry": null
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "step": "before the settings change",
+  "method": "detail",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 8
+  },
+  "answer": {
+   "title": "Number 8, edition 6, for octo",
+   "viewer": "octo"
+  },
+  "login": "octo",
+  "edition": 6,
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestCore($owner:String!$name:String!$number:Int!$headRef:String!$required:Boolean!$requestedReviewers:Int!$detailedChecks:Boolean!$mergeQueue:Boolean!$branchRules:Boolean!){rateLimit{cost} repository(owner:$owner name:$name){...RepositoryMergeMethods autoMergeAllowed viewerPermission pullRequest(number:$number){...PullRequestCoreFields stack@include(if:$branchRules){baseRefName}baseRef{compare(headRef:$headRef){behindBy}rules(first:100)@include(if:$branchRules){...PullRequestMergeRules}...PullRequestLinearHistory@include(if:$branchRules)}}}}fragment RepositoryMergeMethods on Repository{mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed}fragment PullRequestCoreFields on PullRequest{number title url body state isDraft mergeable mergeStateStatus reviewDecision additions deletions changedFiles createdAt updatedAt mergedAt mergeCommit{oid}mergedBy{__typename login avatarUrl...on User{name}}closedAt headRefName baseRefName headRefOid isCrossRepository maintainerCanModify headRepositoryOwner{__typename login}headRepository{nameWithOwner viewerPermission}headRef{id}author{__typename login avatarUrl...on User{id name}}autoMergeRequest{mergeMethod}mergeQueueRemovals:timelineItems(last:1 itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT])@include(if:$mergeQueue){nodes{__typename...on RemovedFromMergeQueueEvent{id createdAt reason}}}isInMergeQueue mergeQueueEntry{state position}viewerCanUpdate viewerDidAuthor viewerCanUpdateBranch reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name}...on Bot{login}...on Team{slug combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}labels(first:100){nodes{name color description}}commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100)@include(if:$detailedChecks){nodes{__typename...CheckContext}pageInfo{hasNextPage endCursor}}}}}}}fragment PullRequestMergeRules on RepositoryRuleConnection{nodes{type parameters{__typename...on PullRequestParameters{allowedMergeMethods}}}pageInfo{hasNextPage endCursor}}fragment PullRequestLinearHistory on Ref{refUpdateRule{requiresLinearHistory}}fragment CheckContext on StatusCheckRollupContext{__typename...on StatusContext{context state targetUrl createdAt description isRequired(pullRequestNumber:$number)@include(if:$required)}...on CheckRun{name status conclusion startedAt completedAt detailsUrl isRequired(pullRequestNumber:$number)@include(if:$required)checkSuite{workflowRun{event runNumber workflow{id name}}}}}",
+      "operationName": "PullRequestCore",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 8,
+       "headRef": "refs/pull/8/head",
+       "required": true,
+       "requestedReviewers": 100,
+       "detailedChecks": true,
+       "mergeQueue": true,
+       "branchRules": true
+      }
+     }
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": false,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "number": 8,
+         "title": "Number 8, edition 6, for octo",
+         "url": "https://github.com/Acme/App/pull/7",
+         "body": "Adds **the thing**.\n",
+         "state": "OPEN",
+         "isDraft": false,
+         "mergeable": "MERGEABLE",
+         "mergeStateStatus": "BLOCKED",
+         "reviewDecision": "REVIEW_REQUIRED",
+         "additions": 12,
+         "deletions": 3,
+         "changedFiles": 2,
+         "createdAt": "2026-01-01T00:00:00Z",
+         "updatedAt": "2026-01-02T03:04:05Z",
+         "mergedAt": null,
+         "mergeCommit": null,
+         "mergedBy": null,
+         "closedAt": null,
+         "headRefName": "feature/one",
+         "baseRefName": "main",
+         "headRefOid": "1111111111111111111111111111111111111111",
+         "isCrossRepository": false,
+         "maintainerCanModify": false,
+         "headRepositoryOwner": {
+          "__typename": "Organization",
+          "login": "Acme"
+         },
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "ADMIN"
+         },
+         "headRef": {
+          "id": "ref-1"
+         },
+         "author": {
+          "__typename": "User",
+          "login": "author-one",
+          "avatarUrl": "https://example.test/a.png",
+          "id": "U1",
+          "name": "Author One"
+         },
+         "autoMergeRequest": null,
+         "mergeQueueRemovals": {
+          "nodes": []
+         },
+         "isInMergeQueue": false,
+         "mergeQueueEntry": null,
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "viewerCanUpdateBranch": true,
+         "reviewRequests": {
+          "nodes": [
+           {
+            "requestedReviewer": {
+             "__typename": "User",
+             "login": "reviewer-one",
+             "name": "Reviewer One"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Bot",
+             "login": "helper-bot"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Team",
+             "slug": "core",
+             "combinedSlug": "acme/core",
+             "teamName": "Core",
+             "teamAvatarUrl": "https://example.test/t.png"
+            }
+           }
+          ]
+         },
+         "labels": {
+          "nodes": [
+           {
+            "name": "bug",
+            "color": "d73a4a",
+            "description": "Broken"
+           }
+          ]
+         },
+         "commits": {
+          "nodes": [
+           {
+            "commit": {
+             "statusCheckRollup": {
+              "state": "FAILURE",
+              "contexts": {
+               "nodes": [
+                {
+                 "__typename": "CheckRun",
+                 "name": "build",
+                 "status": "COMPLETED",
+                 "conclusion": "SUCCESS",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": true,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "lint it",
+                 "status": "IN_PROGRESS",
+                 "conclusion": null,
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": null,
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/7",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "tests",
+                 "status": "COMPLETED",
+                 "conclusion": "FAILURE",
+                 "startedAt": "2026-01-01T00:00:00Z",
+                 "completedAt": "2026-01-01T00:01:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "tests",
+                 "status": "COMPLETED",
+                 "conclusion": "SUCCESS",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "skipped one",
+                 "status": "COMPLETED",
+                 "conclusion": "SKIPPED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/11",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "neutral one",
+                 "status": "COMPLETED",
+                 "conclusion": "NEUTRAL",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/11",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "stopped",
+                 "status": "COMPLETED",
+                 "conclusion": "CANCELLED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/7",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "waits",
+                 "status": "COMPLETED",
+                 "conclusion": "ACTION_REQUIRED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "StatusContext",
+                 "context": "deploy/preview",
+                 "state": "PENDING",
+                 "targetUrl": "https://example.test/preview",
+                 "createdAt": "2026-01-02T00:00:00Z",
+                 "description": "Building",
+                 "isRequired": false
+                }
+               ],
+               "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "c1"
+               }
+              }
+             }
+            }
+           }
+          ]
+         },
+         "stack": null,
+         "baseRef": {
+          "compare": {
+           "behindBy": 2
+          },
+          "rules": {
+           "nodes": [
+            {
+             "type": "PULL_REQUEST",
+             "parameters": {
+              "__typename": "PullRequestParameters",
+              "allowedMergeMethods": [
+               "SQUASH",
+               "REBASE"
+              ]
+             }
+            }
+           ],
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+           }
+          },
+          "refUpdateRule": {
+           "requiresLinearHistory": false
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/user",
+     "body": null
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "id": 1,
+      "login": "octo"
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/actions/runs?head_sha=1111111111111111111111111111111111111111&branch=feature%2Fone&event=pull_request&status=action_required&per_page=100&page=1",
+     "body": null
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "total_count": 0,
+      "workflow_runs": []
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/actions/runs?head_sha=1111111111111111111111111111111111111111&per_page=100",
+     "body": null
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "total_count": 0,
+      "workflow_runs": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "step": "the settings change",
+  "event": {
+   "revision": 1,
+   "reason": "invalidate"
+  },
+  "login": "octo",
+  "edition": 6,
+  "exchanges": []
+ },
+ {
+  "step": "edited",
+  "edition": 7
+ },
+ {
+  "step": "after the settings change",
+  "method": "detail",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 8
+  },
+  "answer": {
+   "title": "Number 8, edition 7, for octo",
+   "viewer": "octo"
+  },
+  "login": "octo",
+  "edition": 7,
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestCore($owner:String!$name:String!$number:Int!$headRef:String!$required:Boolean!$requestedReviewers:Int!$detailedChecks:Boolean!$mergeQueue:Boolean!$branchRules:Boolean!){rateLimit{cost} repository(owner:$owner name:$name){...RepositoryMergeMethods autoMergeAllowed viewerPermission pullRequest(number:$number){...PullRequestCoreFields stack@include(if:$branchRules){baseRefName}baseRef{compare(headRef:$headRef){behindBy}rules(first:100)@include(if:$branchRules){...PullRequestMergeRules}...PullRequestLinearHistory@include(if:$branchRules)}}}}fragment RepositoryMergeMethods on Repository{mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed}fragment PullRequestCoreFields on PullRequest{number title url body state isDraft mergeable mergeStateStatus reviewDecision additions deletions changedFiles createdAt updatedAt mergedAt mergeCommit{oid}mergedBy{__typename login avatarUrl...on User{name}}closedAt headRefName baseRefName headRefOid isCrossRepository maintainerCanModify headRepositoryOwner{__typename login}headRepository{nameWithOwner viewerPermission}headRef{id}author{__typename login avatarUrl...on User{id name}}autoMergeRequest{mergeMethod}mergeQueueRemovals:timelineItems(last:1 itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT])@include(if:$mergeQueue){nodes{__typename...on RemovedFromMergeQueueEvent{id createdAt reason}}}isInMergeQueue mergeQueueEntry{state position}viewerCanUpdate viewerDidAuthor viewerCanUpdateBranch reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name}...on Bot{login}...on Team{slug combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}labels(first:100){nodes{name color description}}commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100)@include(if:$detailedChecks){nodes{__typename...CheckContext}pageInfo{hasNextPage endCursor}}}}}}}fragment PullRequestMergeRules on RepositoryRuleConnection{nodes{type parameters{__typename...on PullRequestParameters{allowedMergeMethods}}}pageInfo{hasNextPage endCursor}}fragment PullRequestLinearHistory on Ref{refUpdateRule{requiresLinearHistory}}fragment CheckContext on StatusCheckRollupContext{__typename...on StatusContext{context state targetUrl createdAt description isRequired(pullRequestNumber:$number)@include(if:$required)}...on CheckRun{name status conclusion startedAt completedAt detailsUrl isRequired(pullRequestNumber:$number)@include(if:$required)checkSuite{workflowRun{event runNumber workflow{id name}}}}}",
+      "operationName": "PullRequestCore",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 8,
+       "headRef": "refs/pull/8/head",
+       "required": true,
+       "requestedReviewers": 100,
+       "detailedChecks": true,
+       "mergeQueue": true,
+       "branchRules": true
+      }
+     }
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": false,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "number": 8,
+         "title": "Number 8, edition 7, for octo",
+         "url": "https://github.com/Acme/App/pull/7",
+         "body": "Adds **the thing**.\n",
+         "state": "OPEN",
+         "isDraft": false,
+         "mergeable": "MERGEABLE",
+         "mergeStateStatus": "BLOCKED",
+         "reviewDecision": "REVIEW_REQUIRED",
+         "additions": 12,
+         "deletions": 3,
+         "changedFiles": 2,
+         "createdAt": "2026-01-01T00:00:00Z",
+         "updatedAt": "2026-01-02T03:04:05Z",
+         "mergedAt": null,
+         "mergeCommit": null,
+         "mergedBy": null,
+         "closedAt": null,
+         "headRefName": "feature/one",
+         "baseRefName": "main",
+         "headRefOid": "1111111111111111111111111111111111111111",
+         "isCrossRepository": false,
+         "maintainerCanModify": false,
+         "headRepositoryOwner": {
+          "__typename": "Organization",
+          "login": "Acme"
+         },
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "ADMIN"
+         },
+         "headRef": {
+          "id": "ref-1"
+         },
+         "author": {
+          "__typename": "User",
+          "login": "author-one",
+          "avatarUrl": "https://example.test/a.png",
+          "id": "U1",
+          "name": "Author One"
+         },
+         "autoMergeRequest": null,
+         "mergeQueueRemovals": {
+          "nodes": []
+         },
+         "isInMergeQueue": false,
+         "mergeQueueEntry": null,
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "viewerCanUpdateBranch": true,
+         "reviewRequests": {
+          "nodes": [
+           {
+            "requestedReviewer": {
+             "__typename": "User",
+             "login": "reviewer-one",
+             "name": "Reviewer One"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Bot",
+             "login": "helper-bot"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Team",
+             "slug": "core",
+             "combinedSlug": "acme/core",
+             "teamName": "Core",
+             "teamAvatarUrl": "https://example.test/t.png"
+            }
+           }
+          ]
+         },
+         "labels": {
+          "nodes": [
+           {
+            "name": "bug",
+            "color": "d73a4a",
+            "description": "Broken"
+           }
+          ]
+         },
+         "commits": {
+          "nodes": [
+           {
+            "commit": {
+             "statusCheckRollup": {
+              "state": "FAILURE",
+              "contexts": {
+               "nodes": [
+                {
+                 "__typename": "CheckRun",
+                 "name": "build",
+                 "status": "COMPLETED",
+                 "conclusion": "SUCCESS",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": true,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "lint it",
+                 "status": "IN_PROGRESS",
+                 "conclusion": null,
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": null,
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/7",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "tests",
+                 "status": "COMPLETED",
+                 "conclusion": "FAILURE",
+                 "startedAt": "2026-01-01T00:00:00Z",
+                 "completedAt": "2026-01-01T00:01:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "tests",
+                 "status": "COMPLETED",
+                 "conclusion": "SUCCESS",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "skipped one",
+                 "status": "COMPLETED",
+                 "conclusion": "SKIPPED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/11",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "neutral one",
+                 "status": "COMPLETED",
+                 "conclusion": "NEUTRAL",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/11",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "stopped",
+                 "status": "COMPLETED",
+                 "conclusion": "CANCELLED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/7",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "CheckRun",
+                 "name": "waits",
+                 "status": "COMPLETED",
+                 "conclusion": "ACTION_REQUIRED",
+                 "startedAt": "2026-01-02T00:00:00Z",
+                 "completedAt": "2026-01-02T00:05:00Z",
+                 "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/5",
+                 "isRequired": false,
+                 "checkSuite": {
+                  "workflowRun": {
+                   "event": "pull_request",
+                   "runNumber": 3,
+                   "workflow": {
+                    "id": "W1",
+                    "name": "CI"
+                   }
+                  }
+                 }
+                },
+                {
+                 "__typename": "StatusContext",
+                 "context": "deploy/preview",
+                 "state": "PENDING",
+                 "targetUrl": "https://example.test/preview",
+                 "createdAt": "2026-01-02T00:00:00Z",
+                 "description": "Building",
+                 "isRequired": false
+                }
+               ],
+               "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "c1"
+               }
+              }
+             }
+            }
+           }
+          ]
+         },
+         "stack": null,
+         "baseRef": {
+          "compare": {
+           "behindBy": 2
+          },
+          "rules": {
+           "nodes": [
+            {
+             "type": "PULL_REQUEST",
+             "parameters": {
+              "__typename": "PullRequestParameters",
+              "allowedMergeMethods": [
+               "SQUASH",
+               "REBASE"
+              ]
+             }
+            }
+           ],
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+           }
+          },
+          "refUpdateRule": {
+           "requiresLinearHistory": false
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/actions/runs?head_sha=1111111111111111111111111111111111111111&branch=feature%2Fone&event=pull_request&status=action_required&per_page=100&page=1",
+     "body": null
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "total_count": 0,
+      "workflow_runs": []
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/actions/runs?head_sha=1111111111111111111111111111111111111111&per_page=100",
+     "body": null
+    },
+    "login": "octo",
+    "reply": {
+     "body": {
+      "total_count": 0,
+      "workflow_runs": []
+     }
+    }
+   }
+  ]
+ }
+]

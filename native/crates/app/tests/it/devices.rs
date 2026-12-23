@@ -381,7 +381,7 @@ fn opened(home: &Home, tokio: &tokio::runtime::Runtime) -> (Talia, Runtime<App>)
 /// The screen's picture has this size and input is taken.
 fn shows(runtime: &Runtime<App>, size: (u32, u32)) -> bool {
     let main = runtime.state.main();
-    let live = main.and_then(|main| main.devices.live.as_ref());
+    let live = main.and_then(|main| main.device.live.as_ref());
     live.is_some_and(|live| live.size == Some(size) && live.input)
 }
 

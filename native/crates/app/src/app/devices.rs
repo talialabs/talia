@@ -47,6 +47,14 @@ impl DeviceTab {
     }
 }
 
+/// The device in a thread's panel.
+#[derive(Default)]
+pub struct Shown {
+    /// The room for its screen, as it was last laid out.
+    pub room: (f32, f32),
+    pub live: Option<Live>,
+}
+
 /// The device that is watched.
 pub struct Live {
     pub thread: String,
@@ -116,11 +124,8 @@ pub struct State {
     pub configuring: Option<Configure>,
     pub checking: bool,
     pub menu: Option<MenuOf>,
-    /// The room for a screen, as it was last laid out.
-    pub room: (f32, f32),
     /// The devices were asked for again since the panel was last looked at.
     probed: bool,
-    pub live: Option<Live>,
     watches: u64,
     /// The last screenshot that was saved.
     pub saved: Option<PathBuf>,
@@ -183,11 +188,11 @@ impl Main {
                 main.devices_news(news)
             });
         }
-        let shown = match self.surface() {
-            Some(Surface::Device(tab)) => Some(tab.clone()),
+        let shown = self.of_panes(|main| match main.surface() {
+            Some(Surface::Device(tab)) => Some((main.pane(), tab.clone())),
             _ => None,
-        };
-        if shown.is_none() {
+        });
+        if shown.iter().all(Option::is_none) {
             self.devices.probed = false;
         } else if !self.devices.probed
             && let Some(service) = &self.devices.service
@@ -197,11 +202,15 @@ impl Main {
             self.devices.probed = true;
             self.call(devices::list_again(), |_, _| {});
         }
-        self.watch_device(shown.flatten());
+        self.each_pane(|main| {
+            let mut shown = shown.iter().flatten();
+            let own = shown.find(|(pane, _)| *pane == main.pane());
+            main.watch_device(own.and_then(|(_, tab)| tab.clone()));
+        });
     }
 
     /// Watches the device of the shown tab while its thread has it open, and nothing else.
-    fn watch_device(&mut self, tab: Option<DeviceTab>) {
+    pub(super) fn watch_device(&mut self, tab: Option<DeviceTab>) {
         let thread = self.thread_id().map(str::to_owned);
         let wanted = tab.zip(thread).and_then(|(tab, thread)| {
             let service = self.devices.service.as_ref()?;
@@ -209,7 +218,7 @@ impl Main {
             let kind = service.host(&tab.target.host)?.kind;
             Some((thread, tab, kind))
         });
-        let same = match (&self.devices.live, &wanted) {
+        let same = match (&self.device.live, &wanted) {
             (Some(live), Some((thread, tab, _))) => {
                 live.thread == *thread && live.target == tab.target
             }
@@ -219,7 +228,7 @@ impl Main {
         if same {
             return self.device_in_front();
         }
-        if let Some(live) = self.devices.live.take() {
+        if let Some(live) = self.device.live.take() {
             self.act(Action::Unwatch {
                 number: live.number,
             });
@@ -233,7 +242,7 @@ impl Main {
     /// Screenshots are asked for only while the window is in front.
     fn device_in_front(&mut self) {
         let away = self.threads.away;
-        let Some(live) = self.devices.live.as_mut().filter(|live| live.away != away) else {
+        let Some(live) = self.device.live.as_mut().filter(|live| live.away != away) else {
             return;
         };
         live.away = away;
@@ -259,7 +268,7 @@ impl Main {
         let screen = Watched::of(target, platform, kind, paint, draw);
         let protocol = screen.protocol;
         self.act(Action::Screen { number, screen });
-        self.devices.live = Some(Live {
+        self.device.live = Some(Live {
             thread,
             target: target.clone(),
             platform,
@@ -281,7 +290,7 @@ impl Main {
 
     /// Watches the shown device anew, after its pictures failed.
     pub fn reconnect_device(&mut self) {
-        if let Some(live) = self.devices.live.take() {
+        if let Some(live) = self.device.live.take() {
             self.act(Action::Unwatch {
                 number: live.number,
             });
@@ -289,22 +298,17 @@ impl Main {
         self.sync_devices();
     }
 
-    pub(super) fn device_seen(&mut self, number: u64, seen: Seen) {
-        let Some(live) = self
-            .devices
-            .live
-            .as_mut()
-            .filter(|one| one.number == number)
-        else {
+    pub(super) fn device_seen(&mut self, number: u64, seen: &Seen) {
+        let Some(live) = self.device.live.as_mut().filter(|one| one.number == number) else {
             return;
         };
         let thread = live.thread.clone();
         match seen {
             Seen::Size(width, height) => {
-                live.size = Some((width, height));
+                live.size = Some((*width, *height));
                 live.error = None;
             }
-            Seen::Over { code, .. } if code == REFUSED => {
+            Seen::Over { code, .. } if *code == REFUSED => {
                 live.input = false;
                 live.error = Some("The server does not let this app see the device.".to_owned());
             }
@@ -316,7 +320,7 @@ impl Main {
                         live.finger = None;
                     }
                 }
-                Some("screen") => live.screen = Config::read(&value),
+                Some("screen") => live.screen = Config::read(value),
                 Some("video") => {
                     if let Some(slow) = value.get("slow") {
                         live.slow = slow.as_str().map(str::to_owned);
@@ -512,7 +516,7 @@ impl Main {
 
     /// Turns the shown device off and closes its tab.
     pub fn power_off_device(&mut self) {
-        let Some(live) = &self.devices.live else {
+        let Some(live) = &self.device.live else {
             return;
         };
         let (thread, target) = (live.thread.clone(), live.target.clone());
@@ -549,7 +553,7 @@ impl Main {
     }
 
     fn send_device(&mut self, messages: impl IntoIterator<Item = String>) {
-        let Some(live) = self.devices.live.as_ref().filter(|live| live.input) else {
+        let Some(live) = self.device.live.as_ref().filter(|live| live.input) else {
             return;
         };
         let number = live.number;
@@ -560,7 +564,7 @@ impl Main {
 
     /// A finger on the shown screen, at `x`, `y` from 0 to 1.
     pub fn device_touch(&mut self, phase: Touch, at: (f64, f64)) {
-        let Some(live) = self.devices.live.as_mut().filter(|live| live.input) else {
+        let Some(live) = self.device.live.as_mut().filter(|live| live.input) else {
             return;
         };
         let at = (at.0.clamp(0.0, 1.0), at.1.clamp(0.0, 1.0));
@@ -577,7 +581,7 @@ impl Main {
     }
 
     pub fn device_button(&mut self, button: Button, now: Millis) {
-        let Some(live) = self.devices.live.as_mut() else {
+        let Some(live) = self.device.live.as_mut() else {
             return;
         };
         let mut button = button;
@@ -594,7 +598,7 @@ impl Main {
 
     /// A key for the device. False when it takes none now.
     pub fn device_key(&mut self, key: &Key) -> bool {
-        let Some(live) = self.devices.live.as_ref().filter(|live| live.input) else {
+        let Some(live) = self.device.live.as_ref().filter(|live| live.input) else {
             return false;
         };
         let messages = input::key(live.protocol, key);
@@ -604,7 +608,7 @@ impl Main {
     }
 
     pub fn device_paste(&mut self, text: &str) {
-        let Some(live) = self.devices.live.as_ref() else {
+        let Some(live) = self.device.live.as_ref() else {
             return;
         };
         let messages = input::text(live.protocol, text);
@@ -613,7 +617,7 @@ impl Main {
 
     /// Turns an iOS simulator a quarter further.
     pub fn rotate_device(&mut self) {
-        let Some(live) = self.devices.live.as_ref() else {
+        let Some(live) = self.device.live.as_ref() else {
             return;
         };
         let message = input::rotate(live.screen);
@@ -622,7 +626,7 @@ impl Main {
 
     /// Turns an emulator upright or on its side.
     pub fn orient_device(&mut self, landscape: bool) {
-        let Some(live) = self.devices.live.as_ref() else {
+        let Some(live) = self.device.live.as_ref() else {
             return;
         };
         let (thread, target) = (live.thread.clone(), live.target.clone());
@@ -635,7 +639,7 @@ impl Main {
 
     /// Saves a screenshot of the shown device where downloads go.
     pub fn save_device_screenshot(&mut self, now: Millis) {
-        let Some(live) = self.devices.live.as_mut() else {
+        let Some(live) = &self.device.live else {
             return;
         };
         if live.saving || live.size.is_none() {
@@ -655,8 +659,10 @@ impl Main {
         });
         let Some(folder) = folder else { return };
         let file = folder.join(format!("{name}-{now}.png"));
-        live.saving = true;
         let number = live.number;
+        if let Some(live) = &mut self.device.live {
+            live.saving = true;
+        }
         let message = format!("{SAVE}{}", file.display());
         self.devices.saved = None;
         self.dismiss_device_error();

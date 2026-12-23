@@ -25,29 +25,42 @@ pub fn family_of(thread: &str) -> Value {
 }
 
 /// The side chats and subagents, nested ones too, that are deleted with `thread`
-/// (`liveDeletionCascadeIds`). `answer` is the server's to [`family_of`].
+/// (`liveDeletionCascadeIds`). `answer` is the server's to [`family_of`], which names no archived
+/// thread: `archived` are those that hang on another, as (child, parent).
 #[must_use]
-pub fn goes_along(answer: &Value, thread: &str) -> Vec<String> {
+pub fn goes_along<'a>(
+    answer: &'a Value,
+    thread: &str,
+    archived: impl Iterator<Item = (&'a str, &'a str)>,
+) -> Vec<String> {
     let family = answer["threads"].as_array().map_or(&[][..], Vec::as_slice);
+    let named = family.iter().filter_map(|member| {
+        let lineage = &member["lineage"];
+        let goes = lineage["sideChat"] == true || lineage["relationshipToParent"] == "subagent";
+        let child = member["id"].as_str().filter(|_| goes)?;
+        Some((child, lineage["parentThreadId"].as_str()?))
+    });
+    let hanging: Vec<(&str, &str)> = named.chain(archived).collect();
     let mut found = vec![thread.to_owned()];
     let mut at = 0;
     while let Some(parent) = found.get(at).cloned() {
-        for member in family {
-            let lineage = &member["lineage"];
-            let goes = lineage["sideChat"] == true || lineage["relationshipToParent"] == "subagent";
-            let child = member["id"]
-                .as_str()
-                .filter(|_| goes && lineage["parentThreadId"].as_str() == Some(parent.as_str()));
-            if let Some(child) = child
-                && !found.iter().any(|one| one == child)
-            {
-                found.push(child.to_owned());
+        for (child, _) in hanging.iter().filter(|(_, on)| *on == parent) {
+            if !found.iter().any(|one| one == child) {
+                found.push((*child).to_owned());
             }
         }
         at += 1;
     }
     found.remove(0);
     found
+}
+
+/// Whether the server's answer to [`occupants`] has `thread` among those in the folder: where it
+/// does not, it speaks of another folder than the thread's.
+#[must_use]
+pub fn names(answer: &Value, thread: &str) -> bool {
+    let ids = answer["threadIds"].as_array();
+    ids.is_some_and(|ids| ids.iter().any(|id| id == thread))
 }
 
 /// Whether deleting `thread` leaves its worktree to nobody, so that the user may be asked whether
@@ -144,8 +157,18 @@ mod tests {
             member("fork", "t", "fork", false),
             member("elsewhere", "other", "subagent", false),
         ]});
-        assert_eq!(goes_along(&answer, "t"), ["agent", "aside", "deeper"]);
-        assert!(goes_along(&json!({}), "t").is_empty());
+        let none = std::iter::empty();
+        assert_eq!(
+            goes_along(&answer, "t", none.clone()),
+            ["agent", "aside", "deeper"]
+        );
+        assert!(goes_along(&json!({}), "t", none).is_empty());
+        // The archived ones are not in the answer, and hang on those that are and on each other.
+        let archived = [("old", "aside"), ("older", "old"), ("far", "other")];
+        assert_eq!(
+            goes_along(&answer, "t", archived.into_iter()),
+            ["agent", "aside", "deeper", "old", "older"]
+        );
     }
 
     #[test]

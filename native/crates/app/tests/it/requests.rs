@@ -86,11 +86,11 @@ fn a_long_command_shows_more_on_request() {
     let mut runtime = scene("output");
     // The list stays where it is, so what comes after moves down.
     let below = |runtime: &Runtime<App>| runtime.find("call/work").expect("the row").1;
-    let before = below(&runtime);
+    let (before, asked) = (below(&runtime), actions(&runtime).len());
     click(&mut runtime, "more-command");
     assert!(below(&runtime) > before);
     // Nothing of it is a request to the server.
-    assert!(matches!(last(&runtime), Action::Details { open: true, .. }));
+    assert_eq!(actions(&runtime).len(), asked);
 }
 
 #[test]

@@ -898,7 +898,7 @@ fn workspace(
     let host = service.host(&device.host);
     let kind = host.map_or(HostKind::Local, |host| host.kind);
     let host = host.map_or("Device host", |host| host.label.as_str());
-    let live = main.devices.live.as_ref();
+    let live = main.device.live.as_ref();
     let live = live.filter(|live| live.target == device.target());
     let error = main.device_error().map(|error| {
         alert(
@@ -944,7 +944,7 @@ fn stage(look: &Look, main: &Main, device: &Device, host: &str, live: Option<&Li
         .clip_rounded(0.0)
         .on_layout_tx(|app: &mut App, rect: [f32; 4], _: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.devices.room = (rect[2], rect[3]);
+                main.device.room = (rect[2], rect[3]);
             }
         });
     let shown = live.and_then(|live| Some((live, live.size?)));
@@ -955,7 +955,7 @@ fn stage(look: &Look, main: &Main, device: &Device, host: &str, live: Option<&Li
         return room
             .child(loading(look, &device.name, &[host, &device.version], words).children(again));
     };
-    let (wide, high) = fitted(main.devices.room, size);
+    let (wide, high) = fitted(main.device.room, size);
     let name = match device.platform {
         Platform::Ios => "iOS Simulator screen",
         Platform::Android => "Android Emulator screen",
@@ -999,7 +999,7 @@ fn stage(look: &Look, main: &Main, device: &Device, host: &str, live: Option<&Li
         row()
             .role("status")
             .label(words.clone())
-            .absolute(0.0, (main.devices.room.1 - 40.0).max(0.0))
+            .absolute(0.0, (main.device.room.1 - 40.0).max(0.0))
             .w_full()
             .justify_center()
             .gap(8.0)

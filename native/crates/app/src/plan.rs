@@ -6,7 +6,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, Dialog, TextInput};
 use talia_native_client::thread::Item;
 use talia_native_client::turns::plan;
 
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::rows::{self, Shown};
@@ -72,9 +72,9 @@ pub fn card(item: &Item, words: &str, streaming: bool, shown: &Shown) -> El {
             .child(text(words.as_str()).font(TINY).color(ink).wrap_anywhere())
     });
     let body = if cut {
-        rows::said(look, &item.id, &plan::preview(words), false, shown.code)
+        rows::said(look, &item.id, &plan::preview(words), false, shown.links)
     } else {
-        rows::said(look, &item.id, &plan::shown(words), streaming, shown.code)
+        rows::said(look, &item.id, &plan::shown(words), streaming, shown.links)
     };
     // The same depth cut or whole: what is in the text keeps its place.
     let held = col().child(body);
@@ -136,17 +136,14 @@ pub fn overlays(app: &App, main: &Main, dark: bool) -> Vec<El> {
                 main.close_plan_save();
             }
         };
+        let pane = main.pane();
         let field = TextInput::new(&save.path)
             .label("Workspace path")
             .placeholder(&save.name)
             .width(None)
             .disabled(save.saving)
-            .on_edit(|app: &mut App| match &mut app.screen {
-                Screen::Main(main) => match &mut main.turns.plan_save {
-                    Some(save) => &mut save.path,
-                    None => &mut app.nowhere,
-                },
-                Screen::Pairing(_) => &mut app.nowhere,
+            .on_edit(move |app: &mut App| {
+                app.text_in(pane, |pane| Some(&mut pane.turns.plan_save.as_mut()?.path))
             })
             .on_submit(|app: &mut App, _: &mut Tx| {
                 if let Some(main) = app.main_mut() {
