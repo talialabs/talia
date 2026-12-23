@@ -13,7 +13,8 @@ use talia_native_client::places::clones::ProjectClone;
 use talia_native_client::places::files::{self, File, Kind as FileKind, LARGEST_FILE, Upload};
 use talia_native_client::places::projects::{self, Folder};
 use talia_native_client::places::{
-    self, Abilities, Found, Kind, Offer, Pick, Project, Provided, Row, Trigger, detect, trigger,
+    self, Abilities, Found, Kind, Offer, Pick, Project, Provided, Row, Skill, Trigger, detect,
+    trigger,
 };
 use talia_native_client::send::{LARGEST_PICTURE, MOST_PICTURES, Picture};
 use talia_native_client::thread::Kind as ItemKind;
@@ -289,6 +290,19 @@ impl Main {
             found: if found.0 == thread.cwd { &found.2 } else { &[] },
         };
         Some(places::rows(open, &offer))
+    }
+
+    /// A skill of the thread's provider, in its folder.
+    #[must_use]
+    pub fn skill_named(&self, name: &str) -> Option<&Skill> {
+        let thread = self.thread_row()?;
+        let instance = &self.selection()?.instance_id;
+        let scan = (self.places.mentions.scans).get(&(instance.clone(), thread.cwd.clone()));
+        let provided = scan
+            .and_then(|scan| scan.provided.as_ref())
+            .or_else(|| Some(&self.catalog().provider(instance)?.provided))?;
+        let skills = &provided.in_folder(&thread.cwd).0.skills;
+        skills.iter().find(|skill| skill.name == name)
     }
 
     /// The open list: only while the field has the keyboard and still holds its trigger.

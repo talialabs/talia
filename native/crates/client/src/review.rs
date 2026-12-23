@@ -484,14 +484,88 @@ pub fn context<'a>(
     (!named.is_empty()).then(|| serde_json::json!({"version": 1, "records": named}))
 }
 
-/// The comments a sent message took along.
+/// The comments a sent message took along. A pull request's summary is its chip alone
+/// (`isPullRequestSummaryContext`).
 #[must_use]
 pub fn sent(context: &serde_json::Value) -> Vec<Record> {
     let records = context["records"].as_array();
     { records.into_iter().flatten() }
-        .filter(|record| record["kind"] == "review-comment")
+        .filter(|record| record["kind"] == "review-comment" && record["pullRequest"].is_null())
         .filter_map(|record| Record::deserialize(record).ok())
+        .filter(|record| !record.sums_up_a_pull_request())
         .collect()
+}
+
+/// One line of what a comment quotes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Quoted {
+    /// `+`, `-` or a blank.
+    pub sign: char,
+    /// Its line in the new file, a removed line's in the old one. None where nothing says.
+    pub number: Option<u32>,
+    pub text: String,
+}
+
+/// Where a hunk's header says its two sides begin.
+fn header(line: &str) -> Option<(u32, u32)> {
+    let (old, rest) = line.strip_prefix("@@ -")?.split_once(" +")?;
+    let start = |range: &str| range.split([',', ' ']).next()?.parse().ok();
+    Some((start(old)?, start(rest)?))
+}
+
+impl Record {
+    fn sums_up_a_pull_request(&self) -> bool {
+        let number = self.file_path.strip_prefix("PR #");
+        let number = number.is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+        self.section_id.starts_with("pull-request:") && self.diff.trim().is_empty() && number
+    }
+
+    /// The lines it quotes, as the web app's card draws them: a patch with its numbers
+    /// (`buildReviewCommentRenderablePatch`), what was quoted from a file as it is.
+    #[must_use]
+    pub fn quoted(&self) -> Vec<Quoted> {
+        let patch = matches!(self.fence_language.as_str(), "" | "diff")
+            && !self.section_id.starts_with("file:");
+        let body = self.diff.trim_end_matches('\n');
+        if body.trim().is_empty() {
+            return Vec::new();
+        }
+        let mut at = None;
+        let mut lines = Vec::new();
+        for line in body.split('\n').take_while(|_| patch) {
+            if let Some(start) = header(line) {
+                at = Some(start);
+                continue;
+            }
+            let Some((old, new)) = &mut at else {
+                continue;
+            };
+            let mut chars = line.chars();
+            let sign = chars.next().unwrap_or(' ');
+            let number = match sign {
+                '+' => *new,
+                '-' => *old,
+                ' ' => *new,
+                _ => continue,
+            };
+            *old = old.saturating_add(u32::from(sign != '+'));
+            *new = new.saturating_add(u32::from(sign != '-'));
+            lines.push(Quoted {
+                sign,
+                number: Some(number),
+                text: chars.as_str().to_owned(),
+            });
+        }
+        if at.is_none() {
+            let plain = body.split('\n').map(|line| Quoted {
+                sign: ' ',
+                number: None,
+                text: line.to_owned(),
+            });
+            return plain.collect();
+        }
+        lines
+    }
 }
 
 #[cfg(test)]
@@ -595,6 +669,55 @@ mod tests {
             let found = found.map(|found| serde_json::json!([found.start_index, found.end_index]));
             assert_eq!(found.unwrap_or(Value::Null), case["found"], "{case}");
         }
+    }
+
+    #[test]
+    fn a_card_quotes_the_lines_with_their_numbers() {
+        let record = |section: &str, diff: &str| Record {
+            section_id: section.to_owned(),
+            diff: diff.to_owned(),
+            fence_language: "diff".to_owned(),
+            ..Record::default()
+        };
+        let lines = |record: Record| {
+            let lines = record.quoted().into_iter();
+            let lines = lines.map(|one| (one.sign, one.number, one.text));
+            lines.collect::<Vec<_>>()
+        };
+        let line = |sign, number, text: &str| (sign, number, text.to_owned());
+        let patch = "@@ -4,2 +4,2 @@\n a\n-b\n+c\n\\ No newline at end of file\n\
+                     @@ -20,0 +21,1 @@\n++d\n";
+        assert_eq!(
+            lines(record("branch", patch)),
+            [
+                line(' ', Some(4), "a"),
+                line('-', Some(5), "b"),
+                line('+', Some(5), "c"),
+                line('+', Some(21), "+d"),
+            ]
+        );
+        // What was quoted from a file is no patch.
+        assert_eq!(
+            lines(record("file:a.diff", "-x\ny")),
+            [line(' ', None, "-x"), line(' ', None, "y")]
+        );
+        assert!(record("branch", "\n").quoted().is_empty());
+    }
+
+    #[test]
+    fn a_pull_requests_summary_has_no_card() {
+        let records = serde_json::json!({"records": [
+            {"kind": "review-comment", "contextId": "a", "pullRequest": {"number": 1}},
+            {"kind": "review-comment", "contextId": "b", "sectionId": "pull-request:1",
+             "filePath": "PR #1", "diff": ""},
+            {"kind": "review-comment", "contextId": "c", "sectionId": "pull-request:1",
+             "filePath": "src/a.rs", "diff": "@@ -1 +1 @@\n+a"},
+        ]});
+        let kept: Vec<String> = sent(&records)
+            .into_iter()
+            .map(|one| one.context_id)
+            .collect();
+        assert_eq!(kept, ["c"]);
     }
 
     #[test]

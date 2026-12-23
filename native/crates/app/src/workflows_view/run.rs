@@ -393,9 +393,13 @@ pub(super) fn view(
             )
         });
     let references = detail.map_or(&[][..], |detail| &detail.references[..]);
+    let beside = main.workflow_beside();
     let chips = list::touched(node, references)
         .into_iter()
-        .map(|reference| chip(look, reference))
+        .map(|reference| {
+            let open = beside.is_some_and(|shown| shown.same(reference));
+            chip(look, reference, open)
+        })
         .collect::<Vec<_>>();
     let header = col()
         .key("workflow-header")

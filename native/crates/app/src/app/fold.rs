@@ -20,6 +20,7 @@ fn place(row: &ThreadRow) -> Place<'_> {
 
 impl Main {
     pub(super) fn refold(&mut self) {
+        self.follow_opening();
         let asks = { self.thread_row() }.is_some_and(|row| row.state == ThreadState::NeedsInput);
         let thread = self.thread().filter(|_| self.held.is_none());
         let mut rows = thread.map_or_else(Vec::new, |thread| {
@@ -65,6 +66,7 @@ impl Main {
         self.rows = entries.collect();
         self.refold_side();
         self.follow_children();
+        self.navigate_refold();
     }
 
     pub(super) fn aside(&self, row: &Row) -> Aside {
@@ -78,7 +80,10 @@ impl Main {
         aside.events = self.told_events(item);
         let detail = |item: &str| self.own_detail(item).cloned();
         match &item.kind {
-            Kind::User { .. } => aside.rewind = self.rewind_button(&item.id),
+            Kind::User { .. } => {
+                aside.rewind = self.rewind_button(&item.id);
+                aside.opening = self.opening_of(item);
+            }
             Kind::Agent(agent) => aside.agent = Some(self.told(agent)),
             Kind::Plan { .. } => aside.said = self.turns.plan_said.get(&item.id).cloned(),
             Kind::Tool(_) if self.open.contains(&item.id) => {
@@ -109,6 +114,16 @@ impl Main {
             _ => {}
         }
         aside
+    }
+
+    /// How many of this thread's subagents wait for an approval.
+    pub(super) fn approvals_below(&self, thread: &ThreadView) -> usize {
+        let below = self.asking_subagents(thread);
+        let approving = |thread: &&String| {
+            let row = self.view.shell.thread(thread);
+            row.is_some_and(|row| row.shown_state() == ThreadState::NeedsApproval)
+        };
+        below.iter().filter(approving).count()
     }
 
     /// The threads of this thread's subagents that wait for the user.

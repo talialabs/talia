@@ -56,6 +56,12 @@ impl Removal {
         }
     }
 
+    /// A tracker's account, not a host's token.
+    #[must_use]
+    pub fn is_account(&self) -> bool {
+        matches!(self, Self::Account { .. })
+    }
+
     /// The thing's name in an element's key.
     #[must_use]
     pub fn key(&self) -> String {
@@ -278,7 +284,12 @@ impl Main {
     /// Sends the typed token; the field is empty from here on.
     pub fn save_token(&mut self) {
         // Return under an open question is not an answer to it, nor a save.
-        if self.forget_asked().is_some() || self.changing() {
+        let account = self
+            .trackers
+            .form
+            .as_ref()
+            .is_some_and(|form| !matches!(form.of, Target::Host(_)));
+        if self.forget_asked().is_some() || self.locked(account).is_some() {
             return;
         }
         let adds = self.adds_accounts();
@@ -412,11 +423,20 @@ impl Main {
         }
     }
 
-    /// Something is being changed, or the list from after a change is not in yet. Nothing else is
-    /// saved or removed meanwhile: it could hit another key than the one shown.
+    /// Why nothing of this kind is saved or removed now, in the words said beside the buttons. A
+    /// tracker account also waits for the list from after a change: its row could be another key's
+    /// by then. A host's token is named by its host, so it waits only for what is not answered.
     #[must_use]
-    pub fn changing(&self) -> bool {
-        !self.trackers.sending.is_empty() || self.trackers.stale
+    pub fn locked(&self, account: bool) -> Option<&'static str> {
+        if !self.trackers.sending.is_empty() {
+            Some("Waiting for the server to answer the last change.")
+        } else if !account || !self.trackers.stale {
+            None
+        } else if self.trackers.accounts_problem.is_some() {
+            Some("Accounts stay locked until their list can be read.")
+        } else {
+            Some("Reading the accounts again…")
+        }
     }
 
     /// Whether the server can keep more than one account of a tracker.
@@ -462,7 +482,7 @@ impl Main {
     }
 
     pub fn ask_forget(&mut self, removal: Removal) {
-        if self.changing() {
+        if self.locked(removal.is_account()).is_some() {
             return;
         }
         self.trackers.asked = Some(removal);
@@ -481,7 +501,9 @@ impl Main {
 
     /// Answers the question about `about`; a press meant for another question does nothing.
     pub fn answer_forget(&mut self, about: &Removal, yes: bool) {
-        if self.trackers.asked.as_ref() != Some(about) || (yes && self.changing()) {
+        if self.trackers.asked.as_ref() != Some(about)
+            || (yes && self.locked(about.is_account()).is_some())
+        {
             return;
         }
         self.trackers.asked = None;
@@ -529,6 +551,16 @@ impl Main {
                 let all = self.tracker_accounts().unwrap_or_default();
                 let of: Vec<&Account> = all.iter().filter(|one| &one.tracker == tracker).collect();
                 let name = of.first().map_or(tracker.as_str(), |one| one.name.as_str());
+                let alike = of.iter().filter(|one| {
+                    one.account.as_deref().unwrap_or_default() == who
+                        && one.workspace.as_deref().unwrap_or_default() == workspace
+                });
+                // Two that read the same are told apart by their place among the tracker's rows.
+                let place = of.iter().position(|one| &one.id == id);
+                let name = match place {
+                    Some(at) if alike.count() > 1 => format!("{} {name}", ordinal(at + 1)),
+                    _ => name.to_owned(),
+                };
                 let mut words = if who.is_empty() {
                     format!("the {name} account with the rejected key")
                 } else {
@@ -536,15 +568,6 @@ impl Main {
                 };
                 if !workspace.is_empty() {
                     words = format!("{words} ({workspace})");
-                }
-                let alike = of.iter().filter(|one| {
-                    one.account.as_deref().unwrap_or_default() == who
-                        && one.workspace.as_deref().unwrap_or_default() == workspace
-                });
-                if alike.count() > 1
-                    && let Some(at) = of.iter().position(|one| &one.id == id)
-                {
-                    words = format!("{words}, number {} in the list", at + 1);
                 }
                 words
             }
@@ -562,6 +585,21 @@ impl Main {
     pub fn saved_hosts(&self, keyed: &Keyed) -> Vec<String> {
         trackers::saved_hosts(self.server_config().settings(), keyed.kind)
     }
+}
+
+fn ordinal(number: usize) -> String {
+    let words = ["first", "second", "third", "fourth", "fifth"];
+    if let Some(word) = number.checked_sub(1).and_then(|at| words.get(at)) {
+        return (*word).to_owned();
+    }
+    let end = match (number % 10, number % 100) {
+        (_, 11..=13) => "th",
+        (1, _) => "st",
+        (2, _) => "nd",
+        (3, _) => "rd",
+        _ => "th",
+    };
+    format!("{number}{end}")
 }
 
 /// The call went out and was not answered: it may have been done.

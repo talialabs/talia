@@ -20,6 +20,7 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::preferences_view;
 use crate::project_setup_view;
 use crate::providers_view;
+use crate::release_view;
 use crate::schedule_form_view;
 use crate::scheduled_view;
 use crate::secrets_page_view;
@@ -84,8 +85,15 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
     ),
 ];
 
-/// The row of pages at the sidebar's bottom.
-pub fn footer(look: &Look) -> El {
+/// The row of pages at the sidebar's bottom; `attention` when an MCP server needs some.
+pub fn footer(look: &Look, attention: bool) -> El {
+    let dot = attention.then(|| {
+        el().key("settings-attention")
+            .label("An MCP server needs attention")
+            .size(6.0, 6.0)
+            .radius(3.0)
+            .fill(look.waiting)
+    });
     row().h(44.0).px(8.0).pb(4.0).gap(4.0).items_center().child(
         el().key("open-settings")
             .size(32.0, 32.0)
@@ -96,7 +104,13 @@ pub fn footer(look: &Look) -> El {
             .label("Settings")
             .help("Settings")
             .hover_fill(look.hover)
-            .child(icon(&icons::SETTINGS, 16.0).color(look.muted))
+            .child(
+                row()
+                    .gap(1.0)
+                    .items_start()
+                    .child(icon(&icons::SETTINGS, 16.0).color(look.muted))
+                    .children(dot),
+            )
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.open_settings(Page::Appearance);
@@ -134,7 +148,10 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Secrets => secrets_page_view::page(look, main),
         Page::Maintenance => upkeep_view::maintenance(look, app, main, &mut layer),
         Page::Diagnostics => upkeep_view::diagnostics(look, app, main, &mut layer),
-        Page::About => updates_view::page(look, app, main, &mut layer),
+        Page::About => {
+            let rest = updates_view::page(look, app, main, &mut layer);
+            release_view::about(look, app, rest)
+        }
         Page::Archived => archive_view::page(look, app, main, &mut layer),
         Page::Links => crate::linking_view::page(look, main, app.now),
     };
@@ -334,8 +351,36 @@ fn nav(look: &Look, main: &Main, page: Page) -> El {
         .child(preferences_view::search_field(look, main))
         .children(match preferences_view::results(look, main) {
             Some(found) => vec![found],
-            None => groups.collect(),
+            None => failing(look, main).into_iter().chain(groups).collect(),
         })
+}
+
+/// Above the pages, when agents could not start an MCP server: to where that is seen to.
+fn failing(look: &Look, main: &Main) -> Option<El> {
+    let said = match main.mcp_failing() {
+        0 => return None,
+        1 => "1 MCP server needs attention".to_owned(),
+        count => format!("{count} MCP servers need attention"),
+    };
+    let entry = row()
+        .key("nav-mcp-failing")
+        .role("button")
+        .focusable(true)
+        .label(said.clone())
+        .px(10.0)
+        .py(7.0)
+        .gap(9.0)
+        .radius(8.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .child(el().size(8.0, 8.0).radius(4.0).fill(look.waiting))
+        .child(text(said).font(TINY).color(look.text).wrap().grow(1.0))
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_settings(Page::Tools);
+            }
+        });
+    Some(entry)
 }
 
 pub(crate) fn heading(look: &Look, words: &str) -> El {

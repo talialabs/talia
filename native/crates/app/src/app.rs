@@ -22,7 +22,10 @@ pub mod companions;
 pub mod conversation;
 pub mod details_card;
 pub mod devices;
+pub mod devices_tools;
 pub mod dictation;
+pub(crate) mod drag;
+pub mod drawing;
 pub mod file_tools;
 pub mod find;
 pub mod first_run;
@@ -42,6 +45,7 @@ pub mod machines;
 pub mod many;
 mod message;
 pub mod model_picker;
+pub mod navigate;
 pub mod notices;
 pub mod offline;
 pub(crate) mod one_list;
@@ -54,12 +58,14 @@ pub mod places;
 pub mod preferences;
 pub mod project;
 pub mod project_setup;
+pub mod provider_models;
 pub mod providers;
 pub mod pull_review;
 pub mod pulls;
 pub mod pullwork;
 pub mod quotes;
 pub mod read_aloud;
+pub mod releases;
 pub mod review;
 pub mod rewind;
 pub mod right;
@@ -85,6 +91,7 @@ pub mod unsent;
 pub mod updates;
 pub mod upkeep;
 pub mod usage;
+pub mod viewer;
 pub mod ways;
 pub mod window_frame;
 pub mod workflows;
@@ -171,6 +178,10 @@ pub struct App {
     quitting: Option<file_tools::Quitting>,
     /// The window does not have the user's eyes.
     pub(crate) away: bool,
+    /// Whether there is a newer release of this program.
+    pub releases: releases::State,
+    /// A row of the list on its way to another place.
+    pub(crate) dragging: drag::State,
 }
 
 pub enum Screen {
@@ -274,6 +285,7 @@ pub struct Main {
     pub pages: pages::State,
     pub palette: palette::State,
     pub usage: usage::State,
+    viewer: viewer::State,
     pub workflows: workflows::State,
     pub issues: issues::State,
     pub pulls: pulls::State,
@@ -285,6 +297,7 @@ pub struct Main {
     pub browser: browser::State,
     pub browser_extras: browser_extras::Kept,
     pub devices: devices::State,
+    pub devices_tools: devices_tools::State,
     pub dictation: dictation::State,
     pub changes: changes::State,
     pub(crate) review: review::State,
@@ -399,6 +412,8 @@ pub struct Aside {
     pub events: events_view::Told,
     /// Of an approval that another thread asks, under this one.
     pub child: Option<ChildAsk>,
+    /// In place of the script of a workflow's own thread.
+    pub opening: Option<workflows::Opening>,
 }
 
 impl PartialEq for Aside {
@@ -417,6 +432,7 @@ impl PartialEq for Aside {
             && self.call == other.call
             && self.events == other.events
             && self.child == other.child
+            && self.opening == other.opening
             && self.details.len() == other.details.len()
             && { self.details.iter().zip(&other.details) }.all(|(one, other)| same(one, other))
     }
@@ -453,6 +469,7 @@ impl App {
             window_frame: window_frame::State::new(&store),
             parting: None,
             parting_drafts: Vec::new(),
+            releases: releases::State::new(store.dismissed_release()),
             store,
             keeper: None,
             waker: None,
@@ -461,6 +478,7 @@ impl App {
             here: first_run::Here::default(),
             outside: outside::Waiting::default(),
             away: false,
+            dragging: drag::State::default(),
         }
     }
 
@@ -832,6 +850,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
 }
 
 pub fn setup(app: &mut App, waker: Waker) {
+    app.releases.set_waker(waker.clone());
     app.waker = Some(waker);
 }
 
@@ -846,6 +865,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
     changed |= app.take_pairing();
+    let (again, told) = app.releases_tick(app.time());
+    changed |= told;
+    if let Some(due) = again {
+        tx.wake_at_unix_key(releases::WAKE, due);
+    }
     changed |= app.hear_parked();
     changed |= app.hear_here();
     let heard = app.time();
@@ -885,9 +909,20 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
             visit = visit.into_iter().chain(main.visit(now)).min();
         });
     }
+    changed |= app.follow_drops();
     app.reveal_across();
     if let Some(due) = app.follow_list(now) {
         tx.wake_at_unix_key(find::WAKE, due);
+    }
+    if let Some(main) = app.main_mut() {
+        let mut due: Option<Millis> = None;
+        main.each_pane(|main| {
+            due = due.into_iter().chain(main.find_tick(now)).min();
+            crate::navigate_view::show(main, tx);
+        });
+        if let Some(due) = due {
+            tx.wake_at_unix_key(navigate::WAKE, due);
+        }
     }
     if let Some(main) = app.main_mut()
         && let Some(due) = main.palette_tick(now)
@@ -932,6 +967,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.code_blocks.expire(now);
         changed |= main.browse.file.expire(now);
         changed |= main.file_pictures_arrived();
+        main.each_pane(|main| changed |= main.answer_pictures_arrived());
         changed |= main.issues_tick(now);
         changed |= main.pulls_tick(now);
         changed |= main.tick_git(now);
@@ -1015,6 +1051,7 @@ impl Main {
             pages: pages::State::default(),
             palette: palette::State::default(),
             usage: usage::State::default(),
+            viewer: viewer::State::default(),
             workflows: workflows::State::default(),
             issues: issues::State::default(),
             pulls: pulls::State::default(),
@@ -1026,6 +1063,7 @@ impl Main {
             browser: browser::State::default(),
             browser_extras: browser_extras::Kept::default(),
             devices: devices::State::default(),
+            devices_tools: devices_tools::State::default(),
             dictation: dictation::State::default(),
             changes: changes::State::default(),
             review: review::State::default(),
@@ -1109,6 +1147,7 @@ impl Main {
         if let Some(row) = self.take_found() {
             tx.scroll_center(row);
         }
+        self.each_pane(|main| crate::navigate_view::show(main, tx));
         changed || back
     }
 
@@ -1189,6 +1228,7 @@ impl Main {
         self.find_target();
         self.reveal_thread();
         self.in_pane(self.panel_pane(), Self::follow_diff);
+        self.sync_scheduled();
         self.open_added_project();
         self.open_scratch();
         self.each_pane(Self::load_linked_issues);

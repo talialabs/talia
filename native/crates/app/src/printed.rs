@@ -19,12 +19,14 @@ pub const WHOLE: &str = "whole:";
 /// Whether there is something to open.
 #[must_use]
 pub fn opens(tool: &Tool) -> bool {
-    match tool.kind {
-        ToolKind::Command => !tool.subject.is_empty(),
-        ToolKind::Edit => true,
-        ToolKind::Other => tool.omitted || !tool.output.is_empty() || !tool.args.is_empty(),
-        ToolKind::Search | ToolKind::Web => tool.subject.contains('\n'),
-    }
+    let pictured = tool.pictures > 0 || tool.viewed.is_some();
+    pictured
+        || match tool.kind {
+            ToolKind::Command => !tool.subject.is_empty(),
+            ToolKind::Edit => true,
+            ToolKind::Other => tool.omitted || !tool.output.is_empty() || !tool.args.is_empty(),
+            ToolKind::Search | ToolKind::Web => tool.subject.contains('\n'),
+        }
 }
 
 pub fn body(look: &Look, item: &Item, tool: &Tool, root: Option<&str>, aside: &Aside) -> El {

@@ -2,6 +2,8 @@
 //! `TimelineWakeRow`, `V2LifecycleRow`): who sent a message and what it took along, what woke
 //! the agent, the threads it made, a new session and a move.
 
+use std::collections::HashMap;
+
 use rune::{El, Link, Span, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 use serde_json::Value;
@@ -10,8 +12,9 @@ use talia_native_client::background::{PullNews, Wake};
 use talia_native_client::events::{self, Author, Opens};
 use talia_native_client::thread::{Item, Kind};
 
+use crate::app::conversation::Loaded;
 use crate::app::notices::Notice;
-use crate::app::settings::Page;
+use crate::app::viewer::Origin;
 use crate::app::{App, Main};
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
@@ -22,12 +25,18 @@ use crate::{diff_comments, icons, media, quotes_view};
 pub struct Told {
     /// The name of the thread a message is from.
     pub sender: Option<String>,
+    /// The name of the scheduled task a message is from, when the server's list has it.
+    pub task: Option<String>,
     /// The thread a row can open is one of this server.
     pub opens: bool,
     /// What a message took along is shown under it.
     pub held: bool,
+    /// Of the skills shown there: their name, what they are for, and their file.
+    pub skills: Vec<(String, Option<String>, Option<String>)>,
     /// This server's name, for a move.
     pub here: String,
+    /// The run whose workspace can be prepared again, and whether that was asked for.
+    pub retry: Option<(String, bool)>,
 }
 
 impl Main {
@@ -37,6 +46,24 @@ impl Main {
         match &item.kind {
             Kind::User { author, .. } => {
                 told.held = self.open.contains(&held_key(&item.id));
+                if let (true, Kind::User { context, .. }) = (told.held, &item.kind) {
+                    let held = events::held(context).into_iter();
+                    told.skills = held
+                        .filter_map(|held| self.skill_named(&held.skill?))
+                        .map(|skill| {
+                            let about = [&skill.description, &skill.short].into_iter().flatten();
+                            let about =
+                                { about.map(|about| about.trim()) }.find(|about| !about.is_empty());
+                            // `providerSkillHasFile`: not an address of something else.
+                            let file = !skill.path.is_empty() && !skill.path.contains("://");
+                            (
+                                skill.name.clone(),
+                                about.map(str::to_owned),
+                                file.then(|| skill.path.clone()),
+                            )
+                        })
+                        .collect();
+                }
                 match author {
                     Author::Agent(sender) => {
                         let here = &self.quotes.environment;
@@ -48,16 +75,48 @@ impl Main {
                         told.sender = { title.filter(|title| !title.is_empty()) }
                             .or_else(|| sender.title.clone());
                     }
+                    Author::Automation(Some(task)) => {
+                        let task = self.scheduled_task(task);
+                        told.task = task.map(|task| task.title.clone());
+                    }
                     Author::Moved(_) => told.here.clone_from(&self.environment),
                     _ => {}
                 }
             }
             Kind::Created { thread, .. } => told.opens = known(thread).is_some(),
+            Kind::Error(_) | Kind::Stopped(_) => {
+                let run = item.run.as_deref();
+                let run = run.filter(|run| self.can_prepare_again(run));
+                told.retry = run.map(|run| (run.to_owned(), self.is_preparing_again(run)));
+            }
             Kind::Wake(wake) => told.opens = wake.child.as_deref().and_then(known).is_some(),
             _ => {}
         }
         told
     }
+}
+
+/// The row, with the button that prepares its run's workspace again.
+pub fn retriable(look: &Look, row: El, retry: Option<&(String, bool)>) -> El {
+    let Some((run, asked)) = retry else {
+        return row;
+    };
+    let run = run.clone();
+    let button = Button::new("Retry")
+        .variant(ButtonVariant::Neutral)
+        .control_size(ControlSize::Small)
+        .disabled(*asked)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.prepare_again(&run);
+            }
+        })
+        .build(&look.kit)
+        .key("prepare-again")
+        .label("Retry");
+    col()
+        .child(row)
+        .child(rune::row().pl(26.0).pb(4.0).child(button))
 }
 
 fn held_key(item: &str) -> String {
@@ -115,6 +174,10 @@ pub fn user(item: &Item, shown: &Shown) -> El {
             .pt(16.0)
             .child(line(look, &icons::ERASER, "New session", ""))
     });
+    // The script of a workflow's own thread is shown as its plan, whoever sent it.
+    if let Some(opening) = &shown.aside.opening {
+        return crate::workflows_view::opening::block(shown, &item.id, words, opening);
+    }
     let message = match author {
         Author::Moved(from) => moved(shown, from.as_deref()),
         Author::Agent(_) | Author::Automation(_) => folded(item, shown, words, context, author),
@@ -176,7 +239,7 @@ fn own(
     let long = is_long(words);
     // What was sent without words shows alone, without a bubble around it.
     let bubble = (!words.trim().is_empty()).then(|| {
-        let body = body(look, item, words, context);
+        let body = body(look, item, words, context, shown.pictures);
         let body = if long && !shown.open {
             col()
                 .max_h(FOLDED_LINES as f32 * 22.0)
@@ -218,7 +281,7 @@ fn own(
         .gap(8.0)
         .items_end()
         .children(above)
-        .children(media::above(look, attached, shown.pictures))
+        .children(media::above(look, attached, shown.pictures, shown.seen))
         .children(bubble)
         .children(held(shown, context))
         .children(diff_comments::sent(look, context))
@@ -226,20 +289,41 @@ fn own(
 }
 
 /// The words of a message, with its quotes as cards and its context as chips.
-fn body(look: &Look, item: &Item, words: &str, context: &Value) -> El {
-    let part = |part: &str| chipped(look, item, part, context);
+fn body(
+    look: &Look,
+    item: &Item,
+    words: &str,
+    context: &Value,
+    pictures: &HashMap<String, Loaded>,
+) -> El {
+    let part = |part: &str| chipped(look, item, part, context, pictures);
     quotes_view::sent(look, words, &part).unwrap_or_else(|| part(words))
 }
 
-fn chipped(look: &Look, item: &Item, words: &str, context: &Value) -> El {
+fn chipped(
+    look: &Look,
+    item: &Item,
+    words: &str,
+    context: &Value,
+    pictures: &HashMap<String, Loaded>,
+) -> El {
     let (words, chips) = events::chips(words, context);
+    let attached = match &item.kind {
+        Kind::User { attachments, .. } => attached::attached(attachments),
+        _ => Vec::new(),
+    };
+    let gone = |opens: &Opens| match opens {
+        Opens::Gone => true,
+        Opens::Picture(id) => !attached.iter().any(|one| one.id == *id),
+        _ => false,
+    };
     let spans = chips.iter().map(|chip| {
         let span = Span::new(chip.range.start, chip.range.end)
             .weight(500.0)
             .bg(look.hover, 2.0);
-        match chip.opens {
-            Opens::Gone => span.color(look.muted),
-            _ => span,
+        match gone(&chip.opens) {
+            true => span.color(look.muted),
+            false => span,
         }
     });
     let spans: Vec<Span> = spans.collect();
@@ -256,6 +340,11 @@ fn chipped(look: &Look, item: &Item, words: &str, context: &Value) -> El {
             Opens::File(path) => format!("file {path}"),
             Opens::Thread(id) => format!("thread {id}"),
             Opens::Page(url) => format!("page {url}"),
+            // It opens once its pixels are here.
+            Opens::Picture(id) => match pictures.get(&id) {
+                Some(Loaded::Ready(_)) => format!("picture {id}"),
+                _ => continue,
+            },
             Opens::Details => format!("held {}", item.id),
         };
         words = words.link(Link::new(chip.range, target));
@@ -283,6 +372,7 @@ fn chipped(look: &Look, item: &Item, words: &str, context: &Value) -> El {
                     main.notify(Notice::error("Unable to open link").text(url.to_owned()));
                 }
             }
+            Some(("picture", id)) => main.open_picture(&Origin::Attachment(id.to_owned())),
             Some(("held", item)) => main.toggle(&held_key(item)),
             _ => {}
         }
@@ -296,7 +386,30 @@ fn held(shown: &Shown, context: &Value) -> Vec<El> {
     }
     let look = shown.look;
     let held = events::held(context).into_iter().enumerate();
-    held.map(|(index, held)| {
+    held.map(|(index, mut held)| {
+        let mut instructions = None;
+        if let Some(name) = &held.skill {
+            let skill = (shown.aside.events.skills.iter()).find(|one| one.0 == *name);
+            let about = skill.and_then(|skill| skill.1.clone());
+            held.note =
+                about.unwrap_or_else(|| "No description is available for this skill.".to_owned());
+            instructions = skill.and_then(|skill| skill.2.clone()).map(|path| {
+                let button = Button::new("View instructions")
+                    .variant(ButtonVariant::Neutral)
+                    .control_size(ControlSize::Small)
+                    .on_press(move |app: &mut App| {
+                        if let Some(main) = app.main_mut()
+                            && !main.open_link(&path)
+                        {
+                            main.notify(Notice::error("Unable to open link").text(path.clone()));
+                        }
+                    })
+                    .build(&look.kit)
+                    .key(format!("instructions:{index}"))
+                    .label("View instructions");
+                rune::row().child(button)
+            });
+        }
         let note = (!held.note.is_empty())
             .then(|| text(held.note).font(SMALL).color(look.text).wrap_anywhere());
         let code = (!held.code.is_empty()).then(|| {
@@ -319,6 +432,7 @@ fn held(shown: &Shown, context: &Value) -> Vec<El> {
             .child(text(held.title).font(TINY).color(look.muted))
             .children(note)
             .children(code)
+            .children(instructions)
     })
     .collect()
 }
@@ -338,8 +452,9 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
         }
     };
     let (plain, _) = events::chips(words, context);
-    let summary = plain.lines().map(str::trim).find(|line| !line.is_empty());
-    let summary = summary.unwrap_or_default().to_owned();
+    let first = plain.lines().map(str::trim).find(|line| !line.is_empty());
+    let named = shown.aside.events.task.as_deref();
+    let summary = named.or(first).unwrap_or_default().to_owned();
     let copied = plain.clone();
     let toggles = item.id.clone();
     let head = row()
@@ -386,23 +501,26 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
         col()
             .px(14.0)
             .pb(12.0)
-            .child(body(look, item, words, context))
+            .child(body(look, item, words, context, shown.pictures))
     });
     // What opens where the message came from stands with the buttons under it.
     let origin = match author {
-        Author::Automation(Some(_)) => Some(
-            link_button(
-                look,
-                "open-automation",
-                "Open automation",
-                "Open automation".to_owned(),
+        Author::Automation(Some(task)) => {
+            let task = task.clone();
+            Some(
+                link_button(
+                    look,
+                    "open-automation",
+                    "Open automation",
+                    "Open automation".to_owned(),
+                )
+                .on_press(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.open_task(&task);
+                    }
+                }),
             )
-            .on_press(|app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.open_settings(Page::Scheduled);
-                }
-            }),
-        ),
+        }
         Author::Agent(sender) if shown.aside.events.opens => {
             let thread = sender.thread.clone().unwrap_or_default();
             Some(

@@ -93,10 +93,13 @@ mod tests {
             projects: vec![Arc::new(Project {
                 id: "p".into(),
                 title: "Lantern".into(),
+                has_custom_title: false,
+                updated_at: String::new(),
                 workspace_root: "/srv/lantern".into(),
                 scripts: Vec::new(),
                 repository_identity: None,
                 tracks_folders: false,
+                pinned: false,
             })],
             threads: rows.collect(),
             loaded: true,
