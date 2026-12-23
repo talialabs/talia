@@ -435,7 +435,10 @@ impl Main {
     /// No page asks to be pressed again any more: what is in front of the user has changed, or
     /// the user looked elsewhere. True when one did.
     pub(crate) fn disarm_pulls(&mut self) -> bool {
-        self.disarm_pull_branch() | self.disarm_merge() | self.drop_stack_question()
+        self.disarm_pull_approval()
+            | self.disarm_pull_branch()
+            | self.disarm_merge()
+            | self.drop_stack_question()
     }
 
     /// The same for the merge button alone: a press anywhere but on it, which another button
@@ -500,6 +503,7 @@ impl Main {
         self.commits.pulls.reads += 1;
         // What a button asked about may not be so after this.
         self.disarm_pull_branch();
+        self.load_pull_threads(&shown);
         let number = self.commits.pulls.reads;
         let page = self
             .commits
@@ -618,6 +622,7 @@ impl Main {
                     page.talk = Some(pull_talk::read(&answer));
                     main.pull_talk.read_back(&key);
                     main.hear_pull_activity(&key, &answer);
+                    main.hear_pull_verdicts(&key, &answer);
                 }
                 Err(refusal) => page.said_error = Some(refusal_words(&refusal)),
             }
@@ -723,6 +728,7 @@ impl Main {
         let said = { page.report_auto.take() }.map(|one| say_auto(one, shown.number, &detail));
         page.detail = Some(detail);
         page.fresh = true;
+        self.pull_head_read(&shown.key);
         // Commits pushed since the Code tab was read are read now, not at the next change of
         // the view.
         self.follow_pull_code();

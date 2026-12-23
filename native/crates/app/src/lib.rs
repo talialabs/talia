@@ -207,6 +207,8 @@ mod pull_edit_view;
 mod pull_guide_lines_view;
 pub mod pull_guide_scenes;
 mod pull_guide_view;
+pub mod pull_head_scenes;
+mod pull_head_view;
 mod pull_lines_view;
 pub mod pull_media_scenes;
 mod pull_media_view;
@@ -833,6 +835,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         let mut browser = Vec::new();
         main.with_pane(pane, |main| {
             browser_extras_more::menus(app, main, dark, &mut browser);
+            pull_head_view::menus(app, main, dark, &mut browser);
         });
         menus.extend(browser.into_iter().map(|menu| pane_view::own(pane, menu)));
     }

@@ -884,6 +884,7 @@ impl Main {
         self.pull_edit.take_over(old.pull_edit);
         self.pull_guide.take_over(old.pull_guide);
         let branch_on_its_way = self.pull_branch.take_over(&old.pull_branch)
+            | self.pull_head.take_over(&old.pull_head)
             | self
                 .pull_stack
                 .take_over(std::mem::take(&mut old.pull_stack));

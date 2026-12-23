@@ -778,6 +778,7 @@ impl Main {
         let unasked = self.commits.pulls.tick(now)
             | self.pull_talk_tick(now)
             | self.pull_branch_tick(now)
+            | self.pull_head_tick(now)
             | self.pull_guide_tick(now);
         let Some(success) = self.commits.success.as_mut() else {
             return unasked;
@@ -803,6 +804,7 @@ impl Main {
             .chain(asks)
             .chain(closes)
             .chain(self.pull_branch_changes_at())
+            .chain(self.pull_head_changes_at())
             .chain(self.pull_guide_changes_at())
             .min()
     }
