@@ -79,8 +79,11 @@ pub fn snapshot() -> Value {
 
 fn open(app: &mut App, dark: bool, origin: &str) {
     settings_scenes::limits(app, dark, 46);
+    // A link's time runs by the app's clock, which is today's when a picture is drawn.
+    let clock = app.time();
     if let Some(main) = app.main_mut() {
         main.show_origin(origin);
+        main.note_access_time(clock);
         main.open_settings(Page::Access);
         let allowed = SCOPES.iter().map(|one| one.scope.to_owned()).collect();
         answer(main, Reply::Session(allowed));
@@ -99,7 +102,6 @@ fn page(app: &mut App, dark: bool, origin: &str) {
             Reply::Link(NewLink {
                 id: "made".into(),
                 code: Secret::new("EXAMPLE2CODE"),
-                // Not by the clock: the pictures are drawn with today's, which would forget it.
                 expires: i64::MAX,
             }),
         );

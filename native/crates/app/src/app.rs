@@ -779,6 +779,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut() {
         main.note_time(heard);
         main.note_ways_time(heard);
+        main.note_access_time(heard);
         changed |= main.take_news(tx);
         changed |= main.send_held(tx);
         changed |= main.follow_suggestion();

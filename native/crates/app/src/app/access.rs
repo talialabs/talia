@@ -2,7 +2,11 @@
 //! changes it.
 //!
 //! The list is followed while the page is shown. The code of a link lasts only as long as the page
-//! and the link: closing the page forgets it, and so does its time being over.
+//! and the link: closing the page forgets it, and so does its time being over, and a server that
+//! refuses this app.
+//!
+//! A link's time counts from when this app heard of it, for as long as the server says it holds:
+//! the two clocks are not compared. The web app compares them.
 
 use std::collections::{HashMap, HashSet};
 
@@ -10,7 +14,8 @@ use rune::TextEdit;
 use talia_native_client::access::{
     self, Access, Ask, Device, Link, NewLink, Preset, Reply, Secret,
 };
-use talia_native_client::time::Millis;
+use talia_native_client::connection::State as Connection;
+use talia_native_client::time::{self, Millis};
 use talia_native_client::{Action, Follow, News, Refusal};
 
 use super::notices::Notice;
@@ -41,14 +46,23 @@ impl Dialog {
 /// The question before devices lose their access.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Confirm {
-    Device { session_id: String, name: String },
+    Device {
+        session_id: String,
+        name: String,
+        /// What tells it apart from another of the same name.
+        facts: String,
+    },
     Others,
 }
 
 /// What an answer is for.
 enum Pending {
     Session,
-    Create { dialog: u64 },
+    Create {
+        dialog: u64,
+        label: Option<String>,
+        scopes: Vec<String>,
+    },
     RevokeLink(String),
     RevokeDevice(String),
     RevokeOthers,
@@ -67,8 +81,14 @@ pub struct State {
     lost: Option<String>,
     /// Why the last change was not made.
     problem: Option<String>,
-    /// The codes of the links made here, by the link's id, with when each is over.
-    codes: HashMap<String, (Secret, Millis)>,
+    /// The codes of the links made here, by the link's id.
+    codes: HashMap<String, Secret>,
+    /// The links made here, the newest first: shown when the list cannot be had.
+    made: Vec<Link>,
+    /// When each link is over, by this app's clock.
+    until: HashMap<String, Millis>,
+    /// The time of the last look.
+    now: Millis,
     /// The links whose address and QR code are shown.
     shared: HashSet<String>,
     /// The address the links name, if the person chose one.
@@ -87,12 +107,23 @@ pub struct State {
 }
 
 impl App {
-    /// The button `what` copied: it says so for a moment.
-    pub(crate) fn note_access_copied(&mut self, what: &str) {
+    /// The button `what` copied: it says so for a moment. Or the system refused the clipboard.
+    pub(crate) fn note_access_copied(&mut self, what: &str, done: bool) {
         let now = (self.clock)();
         self.now = now;
-        if let Some(main) = self.main_mut() {
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        if done {
             main.note_copied(what, now);
+        } else {
+            let title = if what.starts_with("code-") {
+                "Could not copy pairing code"
+            } else {
+                "Could not copy pairing URL"
+            };
+            let notice = Notice::error(title).text("The system refused the clipboard.");
+            main.notify(notice);
         }
     }
 }
@@ -107,9 +138,10 @@ impl Main {
         if let Some(number) = self.access.following.take() {
             self.unfollow(number);
         }
-        let last = self.access.last;
+        let (last, now) = (self.access.last, self.access.now);
         self.access = State {
             last,
+            now,
             ..State::default()
         };
         if !shown {
@@ -156,23 +188,45 @@ impl Main {
         }
     }
 
+    /// The time, before anything of this look is heard.
+    pub fn note_access_time(&mut self, now: Millis) {
+        self.access.now = now;
+    }
+
     /// One event of the stream. Scenes and tests give their own.
     pub fn access_event(&mut self, event: &serde_json::Value) {
         // A link that was used or revoked takes its code with it.
         if event["type"] == "pairingLinkRemoved"
             && let Some(id) = event["payload"]["id"].as_str()
         {
-            self.access.codes.remove(id);
-            self.access.shared.remove(id);
+            self.forget_link(id);
         }
+        let now = self.access.now;
         let list = self.access.access.get_or_insert_default();
         list.apply(event);
+        for link in &list.links {
+            let lifetime = if link.created > 0 {
+                link.expires - link.created
+            } else {
+                access::LINK_LIFETIME
+            };
+            let until = self.access.until.entry(link.id.clone());
+            until.or_insert(now + lifetime);
+        }
         self.access.lost = None;
         if let Some(Confirm::Device { session_id, .. }) = &self.access.confirm
             && !list.devices.iter().any(|one| one.session_id == *session_id)
         {
             self.access.confirm = None;
         }
+    }
+
+    /// The code of a link and everything about it.
+    fn forget_link(&mut self, id: &str) {
+        self.access.codes.remove(id);
+        self.access.shared.remove(id);
+        self.access.made.retain(|one| one.id != id);
+        self.access.until.remove(id);
     }
 
     pub(super) fn access_answered(&mut self, number: u64, answer: Result<Reply, Refusal>) {
@@ -191,13 +245,24 @@ impl Main {
                     self.access.unverified = Some(why);
                 }
             },
-            Pending::Create { dialog } => self.link_answered(dialog, answer),
+            Pending::Create {
+                dialog,
+                label,
+                scopes,
+            } => self.link_answered(dialog, label, scopes, answer),
             Pending::RevokeLink(id) => {
                 self.access.revoking.remove(&id);
                 match answer {
-                    Ok(_) => {
-                        self.access.codes.remove(&id);
-                        self.access.shared.remove(&id);
+                    Ok(reply) => {
+                        self.forget_link(&id);
+                        // Most likely somebody has just used it.
+                        if reply == Reply::Revoked(false) {
+                            self.access_failed(
+                                "Could not revoke pairing link",
+                                "This link was already used or over. Check the list of devices."
+                                    .to_owned(),
+                            );
+                        }
                     }
                     Err(refusal) => self.access_failed(
                         "Could not revoke pairing link",
@@ -218,6 +283,10 @@ impl Main {
                 self.access.revoking_others = false;
                 match answer {
                     Ok(Reply::RevokedOthers(count)) => {
+                        // The open links end with them.
+                        self.access.codes.clear();
+                        self.access.shared.clear();
+                        self.access.made.clear();
                         let title = if count == 1 {
                             "Revoked 1 other client".to_owned()
                         } else {
@@ -242,12 +311,29 @@ impl Main {
         self.notify(Notice::error(title).text(why));
     }
 
-    fn link_answered(&mut self, dialog: u64, answer: Result<Reply, Refusal>) {
+    fn link_answered(
+        &mut self,
+        dialog: u64,
+        label: Option<String>,
+        scopes: Vec<String>,
+        answer: Result<Reply, Refusal>,
+    ) {
         let same = |open: &Option<Dialog>| open.as_ref().is_some_and(|open| open.number == dialog);
         match answer {
             Ok(Reply::Link(NewLink { id, code, expires })) => {
+                let now = self.access.now;
+                let until = self.access.until.entry(id.clone());
+                until.or_insert(now + access::LINK_LIFETIME);
                 self.access.shared.insert(id.clone());
-                self.access.codes.insert(id, (code, expires));
+                self.access.codes.insert(id.clone(), code);
+                let link = Link {
+                    id,
+                    label,
+                    scopes,
+                    created: now,
+                    expires,
+                };
+                self.access.made.insert(0, link);
                 if same(&self.access.dialog) {
                     self.access.dialog = None;
                 }
@@ -295,17 +381,38 @@ impl Main {
             .map(|one| one.devices.as_slice())
     }
 
-    /// The open links that are not over; none until heard.
+    /// Whether a link's time is not over yet.
+    fn holds(&self, id: &str) -> bool {
+        let until = self.access.until.get(id);
+        until.is_some_and(|until| *until > self.access.now)
+    }
+
+    /// The open links that are not over; none until heard. When the list cannot be had, those made
+    /// here are among them.
     #[must_use]
-    pub fn open_links(&self, now: Millis) -> Option<Vec<&Link>> {
-        let access = self.access.access.as_ref()?;
-        Some(
-            access
-                .links
-                .iter()
-                .filter(|one| one.expires > now)
-                .collect(),
-        )
+    pub fn open_links(&self) -> Option<Vec<&Link>> {
+        let listed = self.access.access.as_ref().map(|one| one.links.as_slice());
+        let without = self.may(access::READ) == Some(false) || self.access.lost.is_some();
+        let mut links: Vec<&Link> = listed.unwrap_or_default().iter().collect();
+        if without {
+            let listed = links.len();
+            for made in &self.access.made {
+                if !links[..listed].iter().any(|one| one.id == made.id) {
+                    links.push(made);
+                }
+            }
+        } else if self.access.access.is_none() {
+            return None;
+        }
+        links.retain(|one| self.holds(&one.id));
+        Some(links)
+    }
+
+    /// The time a link has left, in words.
+    #[must_use]
+    pub fn link_expires_in(&self, id: &str) -> String {
+        let until = self.access.until.get(id).copied();
+        access::expires_in(until.unwrap_or_default(), self.access.now)
     }
 
     #[must_use]
@@ -320,9 +427,8 @@ impl Main {
 
     /// The code of a link made here, while it holds.
     #[must_use]
-    pub fn link_code(&self, id: &str, now: Millis) -> Option<&Secret> {
-        let (code, expires) = self.access.codes.get(id)?;
-        (*expires > now).then_some(code)
+    pub fn link_code(&self, id: &str) -> Option<&Secret> {
+        self.access.codes.get(id).filter(|_| self.holds(id))
     }
 
     #[must_use]
@@ -345,6 +451,24 @@ impl Main {
             .find(|one| Some(*one) == chosen)
             .or_else(|| all.first())
             .cloned()
+    }
+
+    /// Who can reach the address the links name, where the server says.
+    #[must_use]
+    pub fn link_audience(&self) -> Option<&'static str> {
+        access::audience(&self.link_address()?, self.server_config().value())
+    }
+
+    /// The server takes nothing of this app any more: it has to pair again.
+    #[must_use]
+    pub fn access_refused(&self) -> bool {
+        matches!(
+            self.view.connection,
+            Connection::Blocked {
+                pair_again: true,
+                ..
+            }
+        )
     }
 
     #[must_use]
@@ -378,7 +502,8 @@ impl Main {
     }
 
     #[must_use]
-    pub fn copied_access(&self, what: &str, now: Millis) -> bool {
+    pub fn copied_access(&self, what: &str) -> bool {
+        let now = self.access.now;
         matches!(&self.access.copied, Some((one, until)) if one == what && *until > now)
     }
 
@@ -465,12 +590,13 @@ impl Main {
         dialog.creating = true;
         let label = dialog.label.text.trim();
         let label = (!label.is_empty()).then(|| label.to_owned());
-        let number = dialog.number;
+        let pending = Pending::Create {
+            dialog: dialog.number,
+            label: label.clone(),
+            scopes: scopes.iter().map(|one| (*one).to_owned()).collect(),
+        };
         self.access.problem = None;
-        self.ask_access(
-            Ask::Link { label, scopes },
-            Pending::Create { dialog: number },
-        );
+        self.ask_access(Ask::Link { label, scopes }, pending);
     }
 
     pub fn revoke_link(&mut self, id: &str) {
@@ -486,9 +612,13 @@ impl Main {
         let device = { self.devices().into_iter().flatten() }
             .find(|one| one.session_id == session_id && !one.current);
         let Some(device) = device else { return };
+        let now = self.access.now;
+        let facts = [device.last_seen(now), paired(device, now)];
+        let facts = device.details.iter().cloned().chain(facts);
         self.access.confirm = Some(Confirm::Device {
             session_id: session_id.to_owned(),
             name: device.name.clone(),
+            facts: facts.collect::<Vec<_>>().join(" \u{b7} "),
         });
     }
 
@@ -524,14 +654,25 @@ impl Main {
 
     // Time.
 
-    /// Forgets the codes whose time is over. True when there is something new to draw.
+    /// Forgets the codes whose time is over, and all of them when the server refuses this app.
+    /// True when there is something new to draw.
     pub(super) fn access_tick(&mut self, now: Millis) -> bool {
-        let before = self.access.codes.len();
+        self.access.now = now;
+        let refused = self.access_refused();
         let access = &mut self.access;
-        access.codes.retain(|id, (_, expires)| {
-            let holds = *expires > now;
+        let had = access.codes.len();
+        let mut changed = false;
+        if refused {
+            changed = access.dialog.take().is_some() | access.confirm.take().is_some();
+            access.codes.clear();
+            access.shared.clear();
+            access.made.clear();
+        }
+        access.codes.retain(|id, _| {
+            let holds = access.until.get(id).is_some_and(|until| *until > now);
             if !holds {
                 access.shared.remove(id);
+                access.made.retain(|one| one.id != *id);
             }
             holds
         });
@@ -539,14 +680,14 @@ impl Main {
         if done {
             access.copied = None;
         }
-        done || before != access.codes.len()
+        changed || done || had != access.codes.len()
     }
 
     /// When the page changes by itself: a link's time runs down, a device was seen longer ago.
     pub(super) fn access_changes_at(&self, now: Millis) -> Option<Millis> {
         self.access.following?;
         let second = now - now.rem_euclid(1_000) + 1_000;
-        let links = self.open_links(now).filter(|links| !links.is_empty());
+        let links = self.open_links().filter(|links| !links.is_empty());
         let seen = { self.devices().into_iter().flatten() }
             .filter(|device| !device.live())
             .filter_map(|device| device.last_connected)
@@ -567,6 +708,11 @@ impl Main {
     pub(crate) fn show_origin(&mut self, origin: &str) {
         origin.clone_into(&mut self.origin);
     }
+}
+
+/// "Paired yesterday at 3:04 PM".
+pub(crate) fn paired(device: &Device, now: Millis) -> String {
+    format!("Paired {}", time::clock(device.issued, now))
 }
 
 /// The words of a failure: those of an answer that did not come, else the web app's.

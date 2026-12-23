@@ -27,6 +27,9 @@ pub const SUBSCRIBE: &str = "subscribeAuthAccess";
 /// `_tag` of a refusal by the server: it has no words of its own that a person can use.
 pub const REFUSED: &str = "Refused";
 
+/// How long the server's pairing links hold when nothing else is asked for (`CODE_TTL`).
+pub const LINK_LIFETIME: Millis = 5 * 60_000;
+
 /// To see the list.
 pub const READ: &str = "access:read";
 /// To make links and to revoke.
@@ -470,7 +473,8 @@ pub enum Reply {
     /// The scopes of this session.
     Session(Vec<String>),
     Link(NewLink),
-    Revoked,
+    /// False when there was nothing left to revoke: a link was used or over, a device gone.
+    Revoked(bool),
     RevokedOthers(u64),
 }
 
@@ -532,8 +536,7 @@ impl Ask {
                 expires: moment(answer, "expiresAt")?,
             }),
             Self::RevokeLink { .. } | Self::RevokeClient { .. } => {
-                answer["revoked"].as_bool()?;
-                Reply::Revoked
+                Reply::Revoked(answer["revoked"].as_bool()?)
             }
             Self::RevokeOthers => Reply::RevokedOthers(answer["revokedCount"].as_u64()?),
         })
@@ -614,6 +617,21 @@ pub fn addresses(origin: &str, config: &Value) -> Vec<String> {
     }
     all.sort_by_key(|base| loopback(base));
     all
+}
+
+/// Who can reach an address the server lists, as the web app says it (`endpointShareHint`). None
+/// for one that the server does not list.
+#[must_use]
+pub fn audience(base: &str, config: &Value) -> Option<&'static str> {
+    let listed = config["directEndpoints"].as_array()?.iter().find(|one| {
+        let listed = one["httpBaseUrl"].as_str();
+        listed.is_some_and(|url| url.trim_end_matches('/') == base)
+    })?;
+    match listed["kind"].as_str()? {
+        "lan" => Some("Devices on the same network"),
+        "tailnet" => Some("Devices on your private network"),
+        _ => None,
+    }
 }
 
 const JUST_NOW: &str = "just now";
@@ -765,6 +783,11 @@ mod tests {
             addresses("http://127.0.0.1:4773", &config),
             ["http://192.168.1.20:4773", "http://127.0.0.1:4773"]
         );
+        assert_eq!(
+            audience("http://192.168.1.20:4773", &config),
+            Some("Devices on the same network")
+        );
+        assert_eq!(audience("https://box.example", &config), None);
         assert_eq!(
             addresses("https://box.example", &Value::Null),
             ["https://box.example"]

@@ -1,18 +1,17 @@
 //! Letting other devices in: pairing links, the list of devices, revoking: what is drawn. As the web
 //! app's `settings/AuthorizedClientsSettings.tsx` and the pairing part of `ConnectionsSettings.tsx`.
 //!
-//! A pairing link and its code are drawn only here, and are in no element's name: a screen reader
-//! and a dump of the elements say "Pairing link" for it.
+//! A pairing link and its code are drawn only here, as a secure text shown: in no element's name,
+//! no value of the accessibility tree and no dump of the elements. A screen reader says "Pairing
+//! link" for it.
 
 use qrcodegen::{QrCode, QrCodeEcc};
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, SegmentedControl, TextInput};
-use talia_native_client::access::{
-    self, Device, DeviceKind, Link, Preset, SCOPES, Secret, expires_in,
-};
+use talia_native_client::access::{self, Device, DeviceKind, Link, Preset, SCOPES, Secret};
 use talia_native_client::time::Millis;
 
-use crate::app::access::{Confirm, Dialog};
+use crate::app::access::{Confirm, Dialog, paired};
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
@@ -21,18 +20,32 @@ use crate::sign_in_view::{alert, button, over_window, strong, words};
 
 /// The side of the QR code, in points, at most.
 const QR: f32 = 180.0;
-/// Light modules around the code, so that a camera finds it.
-const MARGIN: i32 = 2;
+/// Light modules around the code, as the standard asks, so that a camera finds it.
+const MARGIN: i32 = 4;
 /// The list of single permissions scrolls beyond this.
 const SCOPE_LIST: f32 = 232.0;
 
 pub(crate) fn page(look: &Look, app: &App, main: &Main, _layer: &mut Vec<El>) -> El {
     let now = app.now;
+    let away = main.connection_banner().is_some();
     let mut page = col()
         .key("access")
         .gap(12.0)
         .child(heading(look, &main.environment))
-        .child(permissions(look, main));
+        .children(crate::offline_view::banner(look, main).map(|banner| {
+            col()
+                .key("access-away")
+                .pb(10.0)
+                .radius(12.0)
+                .border(1.0, look.line)
+                .fill(look.raised)
+                .child(banner)
+        }));
+    // Nothing of what was heard holds for a server that refuses this app.
+    if main.access_refused() {
+        return page;
+    }
+    page = page.child(permissions(look, main));
     let (read, write) = (main.may(access::READ), main.may(access::WRITE));
     if read == Some(true) || write == Some(true) {
         let create = (write == Some(true)).then(|| {
@@ -41,7 +54,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, _layer: &mut Vec<El>) ->
                 "create-link",
                 "Create pairing link",
                 ButtonVariant::Contrast,
-                false,
+                away,
                 Main::new_pairing_link,
             )
         });
@@ -59,7 +72,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, _layer: &mut Vec<El>) ->
                 "revoke-others",
                 label,
                 ButtonVariant::Danger,
-                none || main.revoking_others(),
+                away || none || main.revoking_others(),
                 Main::ask_revoke_others,
             )
         });
@@ -69,7 +82,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, _layer: &mut Vec<El>) ->
         page = page
             .children(problem.map(|words| alert(look, words).key("access-problem")))
             .child(section(look, "pairing", "Pairing", create))
-            .child(links(look, main, now).key("links"))
+            .child(links(look, main).key("links"))
             .child(section(look, "authorized", "Authorized clients", others))
             .child(clients(look, main, read == Some(true), now).key("clients"));
     } else if let Some(words) = main.session_unverified() {
@@ -169,18 +182,24 @@ fn quiet(look: &Look, said: &str) -> El {
         .child(words(look, said))
 }
 
-fn links(look: &Look, main: &Main, now: Millis) -> El {
-    match main.open_links(now) {
+fn links(look: &Look, main: &Main) -> El {
+    match main.open_links() {
         None => quiet(look, "Loading pairing links\u{2026}"),
         Some(links) if links.is_empty() => quiet(
             look,
-            "No open pairing links. Create one to pair another device.",
+            if main.may(access::READ) == Some(false) {
+                "This connection cannot view pairing links. One made here is shown until it ends."
+            } else if main.access_lost().is_some() {
+                "Pairing links cannot be loaded."
+            } else {
+                "No open pairing links. Create one to pair another device."
+            },
         ),
         Some(links) => card(
             look,
             links
                 .into_iter()
-                .map(|link| link_row(look, main, link, now))
+                .map(|link| link_row(look, main, link))
                 .collect(),
         ),
     }
@@ -205,9 +224,9 @@ fn scope_count(look: &Look, key: String, scopes: &[String]) -> El {
     )
 }
 
-fn link_row(look: &Look, main: &Main, link: &Link, now: Millis) -> El {
+fn link_row(look: &Look, main: &Main, link: &Link) -> El {
     let id = link.id.clone();
-    let code = main.link_code(&link.id, now);
+    let code = main.link_code(&link.id);
     let shared = code.is_some() && main.link_is_shared(&link.id);
     let name = link.label.clone().unwrap_or_else(|| "Pairing link".into());
     let about = col()
@@ -222,7 +241,7 @@ fn link_row(look: &Look, main: &Main, link: &Link, now: Millis) -> El {
                 .child(text(name.clone()).font(TITLE).color(look.text).truncate()),
         )
         .child(
-            text(expires_in(link.expires, now))
+            text(main.link_expires_in(&link.id))
                 .key(format!("expires-{id}"))
                 .font(TINY)
                 .color(look.muted),
@@ -256,7 +275,7 @@ fn link_row(look: &Look, main: &Main, link: &Link, now: Millis) -> El {
             &format!("revoke-link-{id}"),
             label,
             ButtonVariant::Danger,
-            busy,
+            busy || main.connection_banner().is_some(),
             move |main| {
                 main.revoke_link(&id);
             },
@@ -279,12 +298,12 @@ fn link_row(look: &Look, main: &Main, link: &Link, now: Millis) -> El {
         )
         .children(
             code.filter(|_| shared)
-                .map(|code| share_panel(look, main, &link.id, code, now).key("share-panel")),
+                .map(|code| share_panel(look, main, &link.id, code).key("share-panel")),
         )
 }
 
 /// The link, its QR code and its code alone.
-fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret, now: Millis) -> El {
+fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret) -> El {
     let Some(address) = main.link_address() else {
         return col();
     };
@@ -346,9 +365,11 @@ fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret, now: Millis) -
         .items_center()
         .child(
             col().grow(1.0).min_w(0.0).child(
+                // Secure and shown: drawn as it is, and left out of the accessibility tree.
                 text(url.reveal().to_owned())
+                    .secure()
+                    .revealed(true)
                     .key("url-text")
-                    // Read out and listed by this name: the link itself is only drawn.
                     .label("Pairing link")
                     .font(TINY.mono())
                     .color(look.muted)
@@ -362,7 +383,6 @@ fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret, now: Millis) -
             "Copy link",
             &what,
             url.clone(),
-            now,
         ));
     let code_only = copy(
         look,
@@ -371,7 +391,6 @@ fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret, now: Millis) -
         "Copy code only",
         &format!("code-{id}"),
         code.clone(),
-        now,
     );
     let left = col()
         .grow(1.0)
@@ -379,6 +398,13 @@ fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret, now: Millis) -
         .gap(8.0)
         .children(choice)
         .child(shown)
+        .children(main.link_audience().map(|said| {
+            text(said)
+                .key("audience")
+                .font(TINY)
+                .color(look.faint)
+                .wrap()
+        }))
         .child(row().key("code-only").child(code_only));
     let right = if access::loopback(&address) {
         col()
@@ -397,7 +423,18 @@ fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret, now: Millis) -
                 .wrap(),
             )
     } else {
-        qr(&url)
+        col()
+            .key("scan")
+            .w(QR)
+            .gap(6.0)
+            .items_center()
+            .child(qr(&url))
+            .child(
+                text("The other device must be able to reach this address.")
+                    .font(TINY)
+                    .color(look.faint)
+                    .wrap(),
+            )
     };
     col()
         .pt(10.0)
@@ -405,22 +442,16 @@ fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret, now: Millis) -
         .child(row().gap(14.0).child(left).child(right))
 }
 
-fn copy(
-    look: &Look,
-    main: &Main,
-    key: &str,
-    label: &str,
-    what: &str,
-    secret: Secret,
-    now: Millis,
-) -> El {
-    let done = main.copied_access(what, now);
+fn copy(look: &Look, main: &Main, key: &str, label: &str, what: &str, secret: Secret) -> El {
+    let done = main.copied_access(what);
     let what = what.to_owned();
     Button::new(if done { "Copied" } else { label })
         .variant(ButtonVariant::Ghost)
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            tx.copy(secret.reveal().to_owned());
-            app.note_access_copied(&what);
+        .on_press(move |_: &mut App, tx: &mut Tx| {
+            let what = what.clone();
+            tx.copy_then(secret.reveal().to_owned(), move |app: &mut App, said, _| {
+                app.note_access_copied(&what, said.is_ok());
+            });
         })
         .build(&look.kit)
         .key(key.to_owned())
@@ -471,6 +502,7 @@ fn clients(look: &Look, main: &Main, read: bool, now: Millis) -> El {
         );
     }
     match main.devices() {
+        None if main.access_lost().is_some() => quiet(look, "Authorized clients cannot be loaded."),
         None => quiet(look, "Loading authorized clients\u{2026}"),
         Some([]) => quiet(look, "No client sessions."),
         Some(devices) => card(
@@ -499,10 +531,9 @@ fn device_row(look: &Look, main: &Main, device: &Device, now: Millis) -> El {
             .border(1.0, look.line)
             .child(text("This device").font(TINY_MEDIUM).color(look.muted))
     });
-    let mut seen = el().key(format!("seen-{id}"));
-    if !device.details.is_empty() {
-        seen = seen.help(device.details.join("\n"));
-    }
+    // Two devices of one name are told apart here, before the press.
+    let facts = device.details.iter().cloned();
+    let facts = facts.chain([paired(device, now)]).collect::<Vec<_>>();
     let about = col()
         .grow(1.0)
         .min_w(0.0)
@@ -520,7 +551,19 @@ fn device_row(look: &Look, main: &Main, device: &Device, now: Millis) -> El {
                 )
                 .children(this),
         )
-        .child(row().child(seen.child(text(device.last_seen(now)).font(TINY).color(look.muted))))
+        .child(
+            text(device.last_seen(now))
+                .key(format!("seen-{id}"))
+                .font(TINY)
+                .color(look.muted),
+        )
+        .child(
+            text(facts.join(" \u{b7} "))
+                .key(format!("facts-{id}"))
+                .font(TINY)
+                .color(look.muted)
+                .wrap(),
+        )
         .child(scope_count(
             look,
             format!("client-scopes-{id}"),
@@ -536,7 +579,7 @@ fn device_row(look: &Look, main: &Main, device: &Device, now: Millis) -> El {
             &format!("revoke-{id}"),
             label,
             ButtonVariant::Danger,
-            busy,
+            busy || main.connection_banner().is_some(),
             move |main| {
                 main.ask_revoke(&id);
             },
@@ -562,18 +605,21 @@ pub(crate) fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Option<El
         return Some(create(look, main, dialog, window));
     }
     main.access_question()
-        .map(|question| confirm(look, question, window))
+        .map(|question| confirm(look, main, question, window))
 }
 
-fn confirm(look: &Look, question: &Confirm, window: (f32, f32)) -> El {
-    let (title, said) = match question {
-        Confirm::Device { name, .. } => (
+fn confirm(look: &Look, main: &Main, question: &Confirm, window: (f32, f32)) -> El {
+    let (title, facts, said) = match question {
+        Confirm::Device { name, facts, .. } => (
             format!("Revoke {name}?"),
+            Some(facts.clone()),
             "This client will need a new pairing link before reconnecting.",
         ),
         Confirm::Others => (
             "Revoke all other clients?".to_owned(),
-            "Other paired clients will need a new pairing link before reconnecting.",
+            None,
+            "Other paired clients will need a new pairing link before reconnecting. Open pairing \
+             links stop working too.",
         ),
     };
     let content = col()
@@ -582,6 +628,13 @@ fn confirm(look: &Look, question: &Confirm, window: (f32, f32)) -> El {
             col()
                 .gap(4.0)
                 .child(strong(look, title))
+                .children(facts.map(|facts| {
+                    text(facts)
+                        .key("revoke-facts")
+                        .font(SMALL.lh(18.0))
+                        .color(look.muted)
+                        .wrap()
+                }))
                 .child(words(look, said)),
         )
         .child(
@@ -605,7 +658,7 @@ fn confirm(look: &Look, question: &Confirm, window: (f32, f32)) -> El {
                     "revoke-yes",
                     "Revoke",
                     ButtonVariant::Danger,
-                    false,
+                    main.connection_banner().is_some(),
                     |main| main.answer_access_question(true),
                 )),
         );
@@ -786,7 +839,7 @@ fn create(look: &Look, main: &Main, dialog: &Dialog, window: (f32, f32)) -> El {
                         "Create link"
                     },
                     ButtonVariant::Contrast,
-                    creating || chosen.is_empty(),
+                    creating || chosen.is_empty() || main.connection_banner().is_some(),
                     Main::create_pairing_link,
                 )),
         );

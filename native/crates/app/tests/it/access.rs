@@ -2,7 +2,7 @@
 
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 
-use rune::{Env, Runtime};
+use rune::{ElementInfo, Env, Runtime};
 use talia_native::app::access::Confirm;
 use talia_native::app::settings::Page;
 use talia_native::app::{App, Main, poll};
@@ -57,7 +57,7 @@ fn said(runtime: &Runtime<App>) -> String {
 fn a_link_is_on_the_screen_only_while_the_page_is_open() {
     let mut runtime = scene("access");
     assert!(runtime.find("qr").is_some());
-    let code = main_of(&runtime).link_code("made", scenes::NOW);
+    let code = main_of(&runtime).link_code("made");
     assert_eq!(code.map(Secret::reveal), Some(CODE));
     // It is in no name, no label and no description of an element.
     let names = { runtime.elements().into_iter() }
@@ -67,11 +67,17 @@ fn a_link_is_on_the_screen_only_while_the_page_is_open() {
         !names.iter().any(|name| name.contains("token=")),
         "{names:?}"
     );
+    // Nor in a value of the accessibility tree, nor in a dump of the elements.
+    assert!(runtime.find("url-text").is_some());
+    let tree = format!("{:?}", runtime.accessibility_tree());
+    assert!(tree.contains("Pairing link"), "no tree: {tree}");
+    assert!(!tree.contains(CODE) && !tree.contains("token="), "{tree}");
+    assert!(!said(&runtime).contains(CODE));
 
     press(&mut runtime, "close-settings");
     main_mut(&mut runtime).open_settings(Page::Access);
     settle(&mut runtime);
-    assert!(main_of(&runtime).link_code("made", scenes::NOW).is_none());
+    assert!(main_of(&runtime).link_code("made").is_none());
     assert!(runtime.find("share-made").is_none());
     assert!(runtime.find("qr").is_none());
     assert!(!said(&runtime).contains(CODE));
@@ -102,7 +108,7 @@ fn a_link_is_gone_when_its_time_is_over() {
         poll(app, 0.0, tx);
     });
     settle(&mut runtime);
-    assert!(main_of(&runtime).link_code("short", scenes::NOW).is_none());
+    assert!(main_of(&runtime).link_code("short").is_none());
     assert!(runtime.find("link-short").is_none());
     assert!(!said(&runtime).contains("SHORTLIVED"));
 }
@@ -197,6 +203,195 @@ fn the_dialog_makes_a_link_with_the_chosen_permissions() {
     assert!(main_of(&runtime).link_is_shared("kitchen"));
 }
 
+fn element(runtime: &Runtime<App>, key: &str) -> ElementInfo {
+    let found = { runtime.elements().into_iter() }.find(|one| one.key.as_deref() == Some(key));
+    found.unwrap_or_else(|| panic!("no {key}"))
+}
+
+/// The line of text of an element.
+fn line(runtime: &Runtime<App>, key: &str) -> String {
+    element(runtime, key).text.unwrap_or_default()
+}
+
+fn off(runtime: &Runtime<App>, key: &str) -> bool {
+    element(runtime, key).disabled
+}
+
+fn polled(runtime: &mut Runtime<App>) {
+    runtime.update(|app, tx| {
+        poll(app, 0.0, tx);
+    });
+    settle(runtime);
+}
+
+fn connection(runtime: &mut Runtime<App>, state: State) {
+    runtime.update(move |app, _| {
+        app.main_mut().expect("the main screen").view.connection = state;
+    });
+    polled(runtime);
+}
+
+#[test]
+fn two_devices_of_one_name_are_told_apart_before_the_press() {
+    let mut runtime = scene("access");
+    for (id, address) in [("laptop-1", "192.0.2.21"), ("laptop-2", "192.0.2.22")] {
+        main_mut(&mut runtime).access_event(&serde_json::json!({
+            "type": "clientUpserted", "payload": {"sessionId": id, "scopes": [],
+                "client": {"label": "talia desktop", "deviceType": "desktop", "os": "Linux",
+                    "ipAddress": address},
+                "issuedAt": "2026-12-19T08:00:00.000Z",
+                "lastConnectedAt": "2026-12-21T09:00:00.000Z",
+                "connected": false, "current": false}}));
+    }
+    polled(&mut runtime);
+    let first = line(&runtime, "facts-laptop-1");
+    assert!(
+        first.starts_with("Desktop \u{b7} Linux \u{b7} 192.0.2.21 \u{b7} Paired "),
+        "{first}"
+    );
+    assert!(line(&runtime, "facts-laptop-2").contains("192.0.2.22"));
+
+    press(&mut runtime, "revoke-laptop-2");
+    let asked = line(&runtime, "revoke-facts");
+    for part in ["192.0.2.22", "Last seen 3h ago", "Paired "] {
+        assert!(asked.contains(part), "{asked}");
+    }
+    press(&mut runtime, "revoke-no");
+    press(&mut runtime, "revoke-others");
+    assert!(said(&runtime).contains("Open pairing links stop working too."));
+}
+
+#[test]
+fn without_a_connection_the_page_says_so_and_changes_nothing() {
+    let mut runtime = scene("access");
+    assert!(runtime.find("access-away").is_none());
+    let waiting = State::Waiting {
+        failures: 2,
+        reason: "Connection refused".into(),
+    };
+    connection(&mut runtime, waiting);
+    assert!(runtime.find("access-away").is_some());
+    for key in [
+        "create-link",
+        "revoke-others",
+        "revoke-link-made",
+        "revoke-phone",
+    ] {
+        assert!(off(&runtime, key), "{key} can be pressed");
+    }
+    // The link may still be good: it is this app that is away.
+    assert!(runtime.find("qr").is_some());
+
+    let refused = State::Blocked {
+        reason: "Sign in again".into(),
+        pair_again: true,
+    };
+    connection(&mut runtime, refused);
+    assert!(runtime.find("access-away").is_some());
+    for key in ["qr", "url-text", "link-made", "device-phone", "create-link"] {
+        assert!(runtime.find(key).is_none(), "{key} is still there");
+    }
+    assert!(main_of(&runtime).link_code("made").is_none());
+}
+
+/// A link is made under a clock that is `skew` off the server's: it is shown for its five minutes.
+fn a_link_with_a_clock_off(clock: fn() -> i64, passed: &AtomicI64) {
+    let mut runtime = scene_timed("access", clock);
+    assert!(runtime.find("share-made").is_some());
+    assert!(line(&runtime, "expires-made").starts_with("Expires in "));
+    assert!(!line(&runtime, "expires-made").contains('h'));
+    assert!(main_of(&runtime).link_code("made").is_some());
+    // The one that was open before is shown too.
+    assert!(runtime.find("link-elsewhere").is_some());
+
+    passed.store(301_000, SeqCst);
+    polled(&mut runtime);
+    assert!(runtime.find("link-made").is_none());
+    assert!(runtime.find("link-elsewhere").is_none());
+    assert!(main_of(&runtime).link_code("made").is_none());
+}
+
+#[test]
+fn a_clock_six_minutes_ahead_or_behind_does_not_matter() {
+    static AHEAD: AtomicI64 = AtomicI64::new(0);
+    static BEHIND: AtomicI64 = AtomicI64::new(0);
+    a_link_with_a_clock_off(|| scenes::NOW + 360_000 + AHEAD.load(SeqCst), &AHEAD);
+    a_link_with_a_clock_off(|| scenes::NOW - 360_000 + BEHIND.load(SeqCst), &BEHIND);
+}
+
+#[test]
+fn a_link_made_without_the_list_is_shown() {
+    let mut runtime = scene("access");
+    press(&mut runtime, "close-settings");
+    main_mut(&mut runtime).open_settings(Page::Access);
+    settle(&mut runtime);
+    let may = vec!["access:write".to_owned()];
+    answer(&mut runtime, Ok(Reply::Session(may)));
+    assert!(!said(&runtime).contains("Loading pairing links"));
+    assert!(said(&runtime).contains("cannot view pairing links"));
+
+    press(&mut runtime, "create-link");
+    press(&mut runtime, "link-create");
+    let link = NewLink {
+        id: "blind".into(),
+        code: Secret::new(CODE),
+        expires: scenes::NOW + 300_000,
+    };
+    answer(&mut runtime, Ok(Reply::Link(link)));
+    assert!(runtime.find("link-blind").is_some());
+    assert!(runtime.find("url-text").is_some());
+    press(&mut runtime, "revoke-link-blind");
+    answer(&mut runtime, Ok(Reply::Revoked(true)));
+    assert!(runtime.find("link-blind").is_none());
+}
+
+#[test]
+fn a_link_that_was_already_used_is_not_called_revoked() {
+    let mut runtime = scene("access");
+    press(&mut runtime, "revoke-link-made");
+    answer(&mut runtime, Ok(Reply::Revoked(false)));
+    let words = "This link was already used or over. Check the list of devices.";
+    assert_eq!(main_of(&runtime).access_problem(), Some(words));
+    assert_eq!(
+        toasted(&runtime),
+        toast("Could not revoke pairing link", words)
+    );
+}
+
+#[test]
+fn the_qr_code_reads_as_the_link() {
+    let runtime = scene("access");
+    let qr = element(&runtime, "qr");
+    let [left, top, width, height] = qr.rect;
+    // Four pixels a point; a module is a whole number of points.
+    let scale = 4.0;
+    let inside = format!("{}/", qr.path);
+    let dark: Vec<[f32; 4]> = { runtime.elements().into_iter() }
+        .filter(|one| one.path.starts_with(&inside))
+        .map(|one| one.rect)
+        .collect();
+    assert!(dark.len() > 50, "{}", dark.len());
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let (across, down) = ((width * scale) as usize, (height * scale) as usize);
+    let mut picture = rqrr::PreparedImage::prepare_from_greyscale(across, down, |x, y| {
+        #[expect(clippy::cast_precision_loss)]
+        let (x, y) = (
+            left + (x as f32 + 0.5) / scale,
+            top + (y as f32 + 0.5) / scale,
+        );
+        let black = dark.iter().any(|[from_x, from_y, w, h]| {
+            x >= *from_x && x < from_x + w && y >= *from_y && y < from_y + h
+        });
+        if black { 0 } else { 255 }
+    });
+    let grids = picture.detect_grids();
+    let (_, read) = grids.first().expect("a code").decode().expect("readable");
+    assert_eq!(
+        read,
+        format!("https://box.example.ts.net/pair#token={CODE}")
+    );
+}
+
 #[test]
 fn pair_a_second_client_with_a_link_made_here_and_revoke_it() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
@@ -231,19 +426,17 @@ fn pair_a_second_client_with_a_link_made_here_and_revoke_it() {
     enter(&mut runtime, "Kitchen tablet");
     until(&mut runtime, "the link", |runtime| {
         let main = runtime.state.main().expect("the main screen");
-        let links = main.open_links(now()).unwrap_or_default();
-        let made = links
-            .iter()
-            .any(|one| main.link_code(&one.id, now()).is_some());
+        let links = main.open_links().unwrap_or_default();
+        let made = links.iter().any(|one| main.link_code(&one.id).is_some());
         made && main.pairing_dialog().is_none() && runtime.find("url").is_some()
     });
     // The server is on this machine: there is nothing to scan.
     assert!(runtime.find("qr").is_none());
     assert!(runtime.find("no-qr").is_some());
     let main = main_of(&runtime);
-    let links = main.open_links(now()).unwrap_or_default();
+    let links = main.open_links().unwrap_or_default();
     let id = links.first().expect("a link").id.clone();
-    let code = main.link_code(&id, now()).expect("its code");
+    let code = main.link_code(&id).expect("its code");
     let address = main.link_address().expect("an address");
     let url = talia_native_client::access::pairing_url(&address, code).expect("a link");
 
