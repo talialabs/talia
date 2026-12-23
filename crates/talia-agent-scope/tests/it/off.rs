@@ -183,22 +183,25 @@ async fn the_agent_replaces_what_starts_it() {
     let mut launch = launch(&env, "a");
     launch.args = &args;
     let launched = world.scopes.wrap(launch).await;
-    let child = tokio::process::Command::new(&launched.command)
-        .args(&launched.args)
-        .env_clear()
-        .env("TALIA_AGENT_SCOPES", "1")
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
-    let pid = child.id().unwrap();
-    let output = child.wait_with_output().await.unwrap();
-    let said = String::from_utf8(output.stdout).unwrap();
     // A Mac has no OOM score.
     let score = if cfg!(target_os = "linux") { "300" } else { "" };
-    assert_eq!(
-        said,
-        format!("{pid}|/run/user/1|unset|{score}|a b||it's $HOME|")
-    );
+    // What turns scopes off stays, for a talia that the agent starts.
+    for (switch, seen) in [("1", "unset"), ("0", "0"), ("", "")] {
+        let child = tokio::process::Command::new(&launched.command)
+            .args(&launched.args)
+            .env_clear()
+            .env("TALIA_AGENT_SCOPES", switch)
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let pid = child.id().unwrap();
+        let output = child.wait_with_output().await.unwrap();
+        let said = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(
+            said,
+            format!("{pid}|/run/user/1|{seen}|{score}|a b||it's $HOME|")
+        );
+    }
 }
 
 #[tokio::test]

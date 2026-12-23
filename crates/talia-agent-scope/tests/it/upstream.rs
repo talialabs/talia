@@ -43,7 +43,10 @@ impl Run {
             .replace(&bin.display().to_string(), "<bin>")
             .replace(&cwd.display().to_string(), "<cwd>")
             .replace(&self.owned, "app-talia-agents-<owned>.slice")
-            .replace("\\nunset TALIA_AGENT_SCOPES", "");
+            .replace(
+                "\\n[ \\\"${TALIA_AGENT_SCOPES-}\\\" != 1 ] || unset TALIA_AGENT_SCOPES",
+                "",
+            );
         while let Some(start) = text.find("\"--description=") {
             let end = text[start..].find("\",").unwrap();
             text.replace_range(start..start + end + 2, "");

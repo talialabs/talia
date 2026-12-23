@@ -13,6 +13,14 @@ use crate::{AgentScopes, Host};
 /// agents do not get it.
 pub const SWITCH: &str = "TALIA_AGENT_SCOPES";
 
+/// Whether a program that this server starts gets the switch as the server has
+/// it. Where somebody turned the scopes off, by any value but `1`, that holds
+/// for all that is started in there too. `1` says nothing that a talia without
+/// the variable does not do by itself.
+pub fn is_passed_on(value: &OsStr) -> bool {
+    value != "1"
+}
+
 /// Provides [`AgentScopes`]. First in the list of features: it then starts
 /// before any agent and ends after all of them.
 pub struct AgentScopeFeature;
