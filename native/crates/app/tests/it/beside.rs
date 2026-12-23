@@ -33,6 +33,16 @@ pub fn shown(runtime: &Runtime<App>) -> Vec<String> {
     shown.filter(|id| !id.starts_with("terminal:")).collect()
 }
 
+/// Brings the conversation to the front of its pane, where another tab lies over it.
+pub fn open_conversation(runtime: &mut Runtime<App>) {
+    let main = main_of(runtime);
+    let mut tabs = main.tab_pane().into_iter().flat_map(|pane| &pane.tabs);
+    let tab = tabs.find(|tab| main.held_of(tab).is_none());
+    let key = format!("thread-tab:{}", tab.expect("the conversation's tab").id);
+    runtime.click(&key);
+    settle(runtime);
+}
+
 /// All tabs with a surface, pane after pane: the surface's id, and the key of the tab.
 fn all(runtime: &Runtime<App>) -> Vec<(String, String)> {
     let tabs = of_panes(runtime, |main| {
