@@ -598,7 +598,9 @@ cases recorded there are not yet replayed.
 A checkout of a private pull request writes the branch's private note before the branch has the
 commits, so a checkout that is stopped leaves none without it. A failed fetch takes the note it
 wrote back and leaves an older one. The branch is only made, never moved or removed: one that
-somebody else made under the name in the meantime stays as it is, and noted.
+somebody else made under the name in the meantime stays as it is, and noted. `pushRemote`, which
+sends git's own push of the branch to the private repository, is written with the note and put back
+to what it was when the checkout fails, except on a branch that was made with the private commits.
 
 A merge lands every layer below on its own, so the agents' `stack` merge is sent as a plain one
 (`mergeLandsStack`). Unlike upstream: a range that runs backwards on one side of the diff is

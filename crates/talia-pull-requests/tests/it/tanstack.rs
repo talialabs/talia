@@ -738,6 +738,7 @@ struct Private {
     fake: Fake,
     env: HashMap<String, String>,
     lookup: BranchLookup,
+    git: GitDriver,
     cwd: String,
     reference: String,
 }
@@ -772,15 +773,16 @@ impl Private {
         let settings = env.iter().map(|(name, value)| (name.into(), value.into()));
         let uuids = Uuids::new(Arc::new(SystemRandom), Arc::new(SystemClock::new()));
         let git = GitDriver::new(GitSettings::new(settings.collect()), Arc::new(uuids));
-        let lookup =
-            BranchLookup::new(git, fake.github(), env.clone()).with_hosted(Arc::new(Api {
-                http: replay(std::slice::from_ref(detail)),
-                logins,
-            }));
+        let lookup = BranchLookup::new(git.clone(), fake.github(), env.clone());
+        let lookup = lookup.with_hosted(Arc::new(Api {
+            http: replay(std::slice::from_ref(detail)),
+            logins,
+        }));
         let this = Self {
             fake,
             env,
             lookup,
+            git,
             cwd: format!("{root}/app"),
             reference: format!("https://{HOST}/@acme/app/pull/8"),
         };
@@ -828,6 +830,10 @@ git switch -q main && git branch -qD feature/8"#)?;
 
     fn note(&self) -> anyhow::Result<String> {
         self.sh("git -C app config --get branch.feature/8.talia-private || true")
+    }
+
+    fn pushed_to(&self) -> anyhow::Result<String> {
+        self.sh("git -C app config --get branch.feature/8.pushRemote || true")
     }
 
     fn branches(&self) -> anyhow::Result<String> {
@@ -913,5 +919,74 @@ async fn a_branch_made_by_somebody_else_in_between_is_left_as_it_is() -> anyhow:
     let theirs = app.sh("git -C app rev-parse feature/8")?;
     assert_eq!(theirs, app.sh("git -C app rev-parse main")?);
     assert_eq!(app.note()?, "acme/app.private");
+    // Their own `git push` does not go to the private repository.
+    assert_eq!(app.pushed_to()?, "");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_checkout_that_fails_puts_push_remote_back() -> anyhow::Result<()> {
+    let app = Private::start().await?;
+    // A branch `feature` is in the way of `feature/8`.
+    app.sh("git -C app branch feature main")?;
+    assert!(app.check_out().await.is_err());
+    assert_eq!(
+        (app.note()?, app.pushed_to()?),
+        (String::new(), String::new())
+    );
+    app.sh("git -C app config branch.feature/8.pushRemote origin")?;
+    assert!(app.check_out().await.is_err());
+    assert_eq!(app.pushed_to()?, "origin");
+
+    // A branch that was here, and a failure after the fetch.
+    app.sh("git -C app branch -qD feature && git -C app branch feature/8 main")?;
+    app.sh("git -C app config --unset branch.feature/8.pushRemote")?;
+    app.before(r#"*" --set-upstream-to "*"#, "exit 1")?;
+    assert!(app.check_out().await.is_err());
+    assert_eq!(app.pushed_to()?, "");
+    app.sh("git -C app config branch.feature/8.pushRemote origin")?;
+    assert!(app.check_out().await.is_err());
+    assert_eq!(app.pushed_to()?, "origin");
+    Ok(())
+}
+
+/// A call beside this one that failed takes back the note and `pushRemote`
+/// while there is no branch yet. Both are written again once there is one.
+#[tokio::test]
+async fn the_note_is_written_again_once_the_branch_is_there() -> anyhow::Result<()> {
+    let app = Private::start().await?;
+    app.before(
+        r#"*" branch --no-track "*"#,
+        "/usr/bin/git config --unset branch.feature/8.talia-private; \
+         /usr/bin/git config --unset branch.feature/8.pushRemote",
+    )?;
+    app.check_out().await.map_err(anyhow::Error::msg)?;
+    assert_eq!(app.note()?, "acme/app.private");
+    assert_eq!(app.pushed_to()?, "acme");
+    Ok(())
+}
+
+/// With the note, the settings and the fetched ref gone, the branch's log
+/// still says where its commits are from.
+#[tokio::test]
+async fn the_log_of_the_branch_says_it_is_private() -> anyhow::Result<()> {
+    let app = Private::start().await?;
+    app.check_out().await.map_err(anyhow::Error::msg)?;
+    app.sh(
+        "cd app && for it in talia-private pushRemote remote merge; do \
+         git config --unset branch.feature/8.$it; done
+         git update-ref -d refs/remotes/acme/feature/8",
+    )?;
+    let cwd = std::path::Path::new(&app.cwd);
+    let of = app
+        .git
+        .private_repository_of(
+            cwd,
+            "refs/heads/feature/8",
+            Some("feature/8"),
+            Some("origin"),
+        )
+        .await?;
+    assert_eq!(of.as_deref(), Some("acme/app.private"));
     Ok(())
 }
