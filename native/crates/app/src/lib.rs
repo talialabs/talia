@@ -23,7 +23,7 @@ pub mod app;
 mod appearance_scenes;
 mod appearance_view;
 pub mod approval;
-mod archive_scenes;
+pub mod archive_scenes;
 mod archive_view;
 pub mod ask;
 pub mod attachments;

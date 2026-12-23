@@ -808,6 +808,7 @@ impl Main {
         self.open_fork();
         self.name_relatives();
         self.follow_checkout();
+        self.sync_archive();
         self.sync_browser();
         self.sync_devices();
     }

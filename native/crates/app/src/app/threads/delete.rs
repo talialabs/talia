@@ -61,7 +61,7 @@ fn kept(path: &str, why: &str) -> String {
 }
 
 impl Main {
-    pub(super) fn ask_delete(&mut self, row: &Arc<ThreadRow>) {
+    pub(in crate::app) fn ask_delete(&mut self, row: &Arc<ThreadRow>) {
         if self.is_deleting(&row.id) {
             return;
         }
