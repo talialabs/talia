@@ -179,7 +179,11 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         },
         _ => None,
     };
-    let moving = asked.map(|_| main.move_cards_revision());
+    let moving = asked.map(|(item, _)| {
+        let there = crate::handoff_card_view::projects_there(app, main, &item.id);
+        (main.move_cards_revision(), main.may_answer_move(), there)
+    });
+    let there = moving.as_ref().map(|(_, _, there)| there.clone());
     let deps = (entry.version, dark, now, tight, (drawn, moving));
     let card = (first_sent == Some(index))
         .then(|| main.setup_card())
@@ -202,7 +206,10 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
     );
     memo(entry.row.key(), deps, || {
         let row = match asked {
-            Some((item, asked)) => crate::handoff_card_view::view(shown.look, main, item, asked),
+            Some((item, asked)) => {
+                let there = there.unwrap_or_default();
+                crate::handoff_card_view::view(shown.look, main, item, asked, &there)
+            }
             None => rows::view(&entry.row, &shown),
         };
         let row = if found {

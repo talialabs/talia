@@ -3,9 +3,10 @@
 
 use rune::{El, col, el, row, text};
 use rune_kit::{Button, ButtonVariant};
-use talia_native_client::handoff::Asked;
+use talia_native_client::handoff::{Asked, Project, Target};
 use talia_native_client::thread::Item;
 
+use crate::app::handoff::{Card, named};
 use crate::app::{App, Main};
 use crate::handoff_view::{Press, choice, said};
 use crate::look::{Look, SMALL_MEDIUM, TITLE};
@@ -30,7 +31,165 @@ fn line(look: &Look, id: &str, words: &str) -> El {
         .child(said(words, look.muted))
 }
 
-pub fn view(look: &Look, main: &Main, item: &Item, asked: &Asked) -> El {
+/// The projects this app knows of on each machine the card lists, by the machine.
+pub type There = Vec<(String, Vec<Project>)>;
+
+pub fn projects_there(app: &App, main: &Main, item: &str) -> There {
+    let targets = main.move_card(item).and_then(|card| card.targets.as_ref());
+    let targets = targets.and_then(|targets| targets.as_ref().ok());
+    let known = targets.into_iter().flatten().filter_map(|target| {
+        let there = app.machines.parked(&target.environment_id)?;
+        let projects = there.view.shell.projects.iter().map(|one| Project {
+            id: one.id.clone(),
+            title: one.title.clone(),
+            workspace_root: one.workspace_root.clone(),
+        });
+        Some((target.environment_id.clone(), projects.collect()))
+    });
+    known.collect()
+}
+
+/// The projects to choose from, one row each.
+fn choices<'a>(
+    look: &Look,
+    id: &str,
+    chosen: Option<&str>,
+    still: bool,
+    projects: impl Iterator<Item = &'a Project>,
+) -> Vec<El> {
+    let rows = projects.map(|project| {
+        let (id, picked) = (id.to_owned(), project.id.clone());
+        let press = (!still).then(|| {
+            Box::new(move |main: &mut Main| main.pick_card_project(&id, &picked)) as Press
+        });
+        choice(
+            look,
+            format!("move-ask-project:{}", project.id),
+            &project.title,
+            Some(&project.workspace_root),
+            chosen == Some(project.id.as_str()),
+            press,
+        )
+    });
+    rows.collect()
+}
+
+/// Which project there the work goes into: named whoever chose it, and open to a change.
+/// This shows more than the web app does, since the server takes the agent's choice as it is.
+fn project(
+    look: &Look,
+    id: &str,
+    card: Option<&Card>,
+    asked: &Asked,
+    target: &Target,
+    there: &There,
+    still: bool,
+) -> Option<El> {
+    let picked = card.and_then(|card| card.project.as_deref());
+    let group = || {
+        col()
+            .key("move-ask-projects")
+            .role("radiogroup")
+            .label("Choose a project")
+            .gap(6.0)
+    };
+    let agents = named(asked, target);
+    if target.project_selection_required && agents.is_none() {
+        let rows = choices(look, id, picked, still, target.choices().iter());
+        return Some(
+            group()
+                .child(said("Choose a project", look.muted))
+                .children(rows),
+        );
+    }
+    let current = picked.or(agents).or(target.project_id.as_deref())?;
+    let known = there
+        .iter()
+        .find(|(on, _)| *on == target.environment_id)
+        .map(|(_, projects)| projects.as_slice());
+    let mut others: Vec<&Project> = target.choices().iter().collect();
+    for one in known.unwrap_or_default() {
+        if !others.iter().any(|other| other.id == one.id) {
+            others.push(one);
+        }
+    }
+    let title = others.iter().find(|one| one.id == current);
+    let what = title.map_or_else(
+        || format!("the project with the id {current}"),
+        |one| format!("the project {} ({})", one.title, one.workspace_root),
+    );
+    let who = match (picked, agents) {
+        (Some(_), _) => "",
+        (None, Some(_)) => ", chosen by the agent",
+        (None, None) => ", found there by the same repository",
+    };
+    let words = format!("Into {what}{who}");
+    let changing = card.is_some_and(|card| card.changing);
+    let other = others.iter().any(|one| one.id != current);
+    let change = other.then(|| {
+        let key = format!("move-ask-change:{id}");
+        let id = id.to_owned();
+        row().key("move-ask-change-row").child(
+            Button::new("Change project")
+                .variant(ButtonVariant::Ghost)
+                .disabled(still)
+                .on_press(move |app: &mut App| act(app, |main| main.change_card_project(&id)))
+                .build(&look.kit)
+                .key(key),
+        )
+    });
+    let away = (known.is_none() && !other).then(|| {
+        col().key("move-ask-away").child(said(
+            format!(
+                "To choose another project, connect this app to {}.",
+                target.label
+            ),
+            look.muted,
+        ))
+    });
+    let list = (changing && other && !still)
+        .then(|| group().children(choices(look, id, Some(current), still, others.into_iter())));
+    Some(
+        col()
+            .key("move-ask-into")
+            .gap(4.0)
+            .child(
+                col()
+                    .key("move-ask-into-words")
+                    .role("status")
+                    .label(words.clone())
+                    .child(said(words, look.text)),
+            )
+            .children(change)
+            .children(away)
+            .children(list),
+    )
+}
+
+/// What is sent there once the thread has arrived.
+fn first_message(look: &Look, asked: &Asked) -> El {
+    let then = asked.then.as_deref().filter(|then| !then.trim().is_empty());
+    let words = match then {
+        Some(_) => "The agent's message below is sent there first, and work goes on at once.",
+        None => "A short message to continue is sent there, and work goes on at once.",
+    };
+    col()
+        .key("move-ask-then")
+        .gap(4.0)
+        .child(said(words, look.muted))
+        .children(then.map(|then| {
+            col()
+                .key("move-ask-then-words")
+                .role("note")
+                .label(then.to_owned())
+                .padding(8.0)
+                .radius(8.0)
+                .border(1.0, look.line)
+                .child(said(then.to_owned(), look.text))
+        }))
+}
+
+pub fn view(look: &Look, main: &Main, item: &Item, asked: &Asked, there: &There) -> El {
     let id = item.id.clone();
     if asked.status != "pending" {
         return line(look, &id, &asked.answered());
@@ -65,7 +224,8 @@ pub fn view(look: &Look, main: &Main, item: &Item, asked: &Asked) -> El {
             "It moves with its conversation and its code, uncommitted changes included. This \
              copy becomes read-only.",
             look.muted,
-        ));
+        ))
+        .child(first_message(look, asked));
     let target = card.and_then(|card| card.target(asked));
     body = body.child(match card.and_then(|card| card.targets.as_ref()) {
         None => col()
@@ -91,9 +251,24 @@ pub fn view(look: &Look, main: &Main, item: &Item, asked: &Asked) -> El {
                     ),
                 )
         }
-        Some(Ok(targets)) if targets.is_empty() => col()
-            .key("move-ask-none")
-            .child(said("This machine has no linked machines.", look.muted)),
+        Some(Ok(targets)) if targets.is_empty() => {
+            let (id, thread) = (id.clone(), asked.thread.clone());
+            col()
+                .key("move-ask-none")
+                .gap(4.0)
+                .child(said("This machine has no linked machines.", look.muted))
+                .child(
+                    row().child(
+                        Button::new("Ask again")
+                            .variant(ButtonVariant::Ghost)
+                            .on_press(move |app: &mut App| {
+                                act(app, |main| main.ask_card_machines(&id, &thread));
+                            })
+                            .build(&look.kit)
+                            .key("move-ask-again"),
+                    ),
+                )
+        }
         Some(Ok(targets)) => col()
             .key("move-ask-machines")
             .role("radiogroup")
@@ -116,35 +291,8 @@ pub fn view(look: &Look, main: &Main, item: &Item, asked: &Asked) -> El {
                 )
             })),
     });
-    let projects = target
-        .filter(|target| target.project_selection_required)
-        .filter(|target| {
-            asked.environment_id.as_ref() != Some(&target.environment_id)
-                || asked.project_id.is_none()
-        });
-    body = body.children(projects.map(|target| {
-        let chosen = card.and_then(|card| card.project.as_deref());
-        col()
-            .key("move-ask-projects")
-            .role("radiogroup")
-            .label("Choose a project")
-            .gap(6.0)
-            .child(said("Choose a project", look.muted))
-            .children(target.choices().iter().map(|project| {
-                let (id, picked) = (id.clone(), project.id.clone());
-                let press = (!still).then(|| {
-                    Box::new(move |main: &mut Main| main.pick_card_project(&id, &picked)) as Press
-                });
-                choice(
-                    look,
-                    format!("move-ask-project:{}", project.id),
-                    &project.title,
-                    Some(&project.workspace_root),
-                    chosen == Some(project.id.as_str()),
-                    press,
-                )
-            }))
-    }));
+    body = body
+        .children(target.and_then(|target| project(look, &id, card, asked, target, there, still)));
     let why = card.and_then(|card| card.error.clone());
     body = body.children(match why {
         Some(why) => Some(

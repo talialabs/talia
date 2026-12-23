@@ -12,6 +12,7 @@ use talia_native::{SIZE, host_with};
 use talia_native_client::attached::File;
 use talia_native_client::client::Event;
 use talia_native_client::handoff::Handoff;
+use talia_native_client::tabs::Direction;
 use talia_native_client::thread::Kind;
 use talia_native_client::{Action, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server, call};
@@ -324,6 +325,13 @@ fn an_agents_ask_is_answered_once_with_what_the_card_names() {
     assert!(calls(&runtime, "threadHandoff.cancel").is_empty());
     answer(&mut runtime, number, refused("", "Tower has no room."));
     assert!(says(&runtime, "Tower has no room."));
+    // Also said as a notice: the card may be a line by then, or out of sight.
+    let said = notices(&runtime);
+    assert!(
+        said.iter()
+            .any(|one| one.contains("Could not move") && one.contains("Tower has no room.")),
+        "{said:?}"
+    );
     press(&mut runtime, "move-ask-decline:move");
     let sent = calls(&runtime, "threadHandoff.cancel");
     let [(number, payload, _)] = sent.as_slice() else {
@@ -337,6 +345,64 @@ fn an_agents_ask_is_answered_once_with_what_the_card_names() {
         refused(NOT_REACHED, "The connection broke."),
     );
     assert!(says(&runtime, "Look at the thread once connected"));
+}
+
+#[test]
+fn a_project_the_agent_named_is_shown_and_can_be_changed() {
+    let mut runtime = scene("handoff-asked-named");
+    assert!(says(
+        &runtime,
+        "Into the project Lighthouse notes (/srv/notes), chosen by the agent"
+    ));
+    assert!(says(&runtime, "Carry on with the tide tables."));
+    let named = "move-ask-go:move:env-tower:p2";
+    assert!(runtime.find(named).is_some());
+    press(&mut runtime, "move-ask-change:move");
+    press(&mut runtime, "move-ask-project:p1");
+    assert!(says(
+        &runtime,
+        "Into the project Lighthouse (/srv/lighthouse)"
+    ));
+    assert!(!says(&runtime, "chosen by the agent"));
+    // The button that named the other project is gone.
+    assert!(runtime.find(named).is_none());
+    press(&mut runtime, "move-ask-go:move:env-tower:p1");
+    let sent = calls(&runtime, "threadHandoff.start");
+    let [(_, payload, _)] = sent.as_slice() else {
+        panic!("{sent:?}");
+    };
+    assert_eq!(payload["projectId"], "p1");
+}
+
+#[test]
+fn an_ask_of_the_source_of_a_fork_and_an_answered_one_are_lines() {
+    for (name, words) in [
+        ("handoff-asked-fork", "Waiting in the original thread"),
+        ("handoff-asked-done", "Accepted for Tower"),
+    ] {
+        let runtime = scene(name);
+        assert!(says(&runtime, words), "{name}");
+        assert!(runtime.find("move-ask-go").is_none(), "{name}");
+        assert!(runtime.find("move-ask-decline:move").is_none(), "{name}");
+    }
+}
+
+#[test]
+fn a_card_in_the_pane_without_the_keyboard_moves_its_own_thread() {
+    let mut runtime = scene("handoff-asked");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the screen");
+        main.open_beside("t3", Direction::Right);
+    });
+    settle(&mut runtime);
+    assert_eq!(open_thread(&runtime), "t3");
+    press(&mut runtime, "move-ask-project:p2");
+    press(&mut runtime, "move-ask-go:move:env-tower:p2");
+    let sent = calls(&runtime, "threadHandoff.start");
+    let [(_, payload, _)] = sent.as_slice() else {
+        panic!("{sent:?}");
+    };
+    assert_eq!(payload["threadId"], "t1");
 }
 
 #[test]

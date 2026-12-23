@@ -73,6 +73,17 @@ pub struct Card {
     /// An answer was sent.
     pub busy: bool,
     pub error: Option<String>,
+    /// The list of the other projects there is open.
+    pub changing: bool,
+    /// The thread whose move was answered, until the server has said something.
+    sent: Option<String>,
+}
+
+/// The project the agent named, which holds only for the machine it named.
+#[must_use]
+pub fn named<'a>(asked: &'a Asked, target: &Target) -> Option<&'a str> {
+    let here = asked.environment_id.as_ref() == Some(&target.environment_id);
+    here.then_some(asked.project_id.as_deref()).flatten()
 }
 
 impl Card {
@@ -88,19 +99,15 @@ impl Card {
     #[must_use]
     pub fn ready<'a>(&'a self, asked: &'a Asked) -> Option<(&'a Target, Option<&'a str>)> {
         let target = self.target(asked)?;
-        // The agent's project holds only for the machine it named.
-        let named = (asked.environment_id.as_ref() == Some(&target.environment_id))
-            .then_some(asked.project_id.as_deref())
-            .flatten();
-        if named.is_some() {
-            return Some((target, named));
+        // What the card shows is what is sent: the user's pick, the agent's, the server's.
+        let found = target.project_id.as_deref();
+        let project = { self.project.as_deref() }
+            .or_else(|| named(asked, target))
+            .or_else(|| found.filter(|_| !target.project_selection_required));
+        if project.is_none() && target.project_selection_required {
+            return None;
         }
-        if !target.project_selection_required {
-            return Some((target, None));
-        }
-        let project = { target.choices().iter() }
-            .find(|one| Some(one.id.as_str()) == self.project.as_deref())?;
-        Some((target, Some(&project.id)))
+        Some((target, project))
     }
 }
 
@@ -240,7 +247,11 @@ impl Main {
     /// Also "Ask again" after a list that did not come.
     pub fn ask_card_machines(&mut self, item: &str, thread: &str) {
         self.handoff.cards.entry(item.to_owned()).or_default();
-        self.card_changed(item, |card| card.targets = None);
+        self.card_changed(item, |card| {
+            card.targets = None;
+            card.project = None;
+            card.changing = false;
+        });
         let item = item.to_owned();
         self.call(handoff::options(thread), move |main, answer| {
             let targets = answer
@@ -254,12 +265,21 @@ impl Main {
         self.card_changed(item, |card| {
             card.picked = Some(environment.to_owned());
             card.project = None;
+            card.changing = false;
             card.error = None;
         });
     }
 
     pub fn pick_card_project(&mut self, item: &str, project: &str) {
-        self.card_changed(item, |card| card.project = Some(project.to_owned()));
+        self.card_changed(item, |card| {
+            card.project = Some(project.to_owned());
+            card.changing = false;
+        });
+    }
+
+    /// "Change project" of a card, which also closes the list it opened.
+    pub fn change_card_project(&mut self, item: &str) {
+        self.card_changed(item, |card| card.changing = !card.changing);
     }
 
     /// "Move" of an agent's ask, if the card still asks for just what the button named.
@@ -280,29 +300,59 @@ impl Main {
             return;
         }
         let call = handoff::start_asked(&asked.thread, environment, project, item);
-        self.answer_card(item, call);
+        self.answer_card(item, &asked.thread, call, "move");
     }
 
     pub fn decline_move(&mut self, item: &str, thread: &str) {
         if self.move_card(item).is_some_and(|card| !card.busy) {
-            self.answer_card(item, handoff::decline(thread, item));
+            let call = handoff::decline(thread, item);
+            self.answer_card(item, thread, call, "keep");
         }
     }
 
-    /// Sends the answer. The card stays busy until the item says it is answered.
-    fn answer_card(&mut self, item: &str, call: Call) {
+    /// The thread's title, for a notice about it.
+    fn named_thread(&self, thread: &str) -> String {
+        let title = self.view.shell.thread(thread).map(|row| row.title.clone());
+        title.map_or_else(|| "a thread".to_owned(), |title| format!("“{title}”"))
+    }
+
+    /// Sends the answer. The card stays busy until the item says it is answered. What goes
+    /// wrong is also a notice, since by then the card may be a line or not on the screen.
+    fn answer_card(&mut self, item: &str, thread: &str, call: Call, doing: &'static str) {
         self.card_changed(item, |card| {
             card.busy = true;
             card.error = None;
+            card.sent = Some(thread.to_owned());
         });
-        let item = item.to_owned();
+        let (item, thread) = (item.to_owned(), thread.to_owned());
         self.call(call, move |main, answer| {
+            main.card_changed(&item, |card| card.sent = None);
             let Err(refusal) = answer else { return };
-            let words = if unanswered(&refusal) {
-                LOOK.to_owned()
+            // It has arrived after all.
+            if main
+                .handoff_of(&thread)
+                .is_some_and(|one| one.state == "departed")
+            {
+                return;
+            }
+            let title = main.named_thread(&thread);
+            let (words, notice) = if unanswered(&refusal) {
+                let about = if doing == "move" {
+                    format!("No answer about moving {title}")
+                } else {
+                    format!("No answer about declining to move {title}")
+                };
+                (LOOK.to_owned(), Notice::warning(about).text(LOOK))
             } else {
-                refusal_words(&refusal)
+                let words = refusal_words(&refusal);
+                let about = if doing == "move" {
+                    format!("Could not move {title}")
+                } else {
+                    format!("Could not decline moving {title}")
+                };
+                (words.clone(), Notice::error(about).text(words))
             };
+            main.notify(notice.stays());
             main.card_changed(&item, |card| {
                 card.busy = false;
                 card.error = Some(words);
@@ -421,16 +471,25 @@ impl Main {
         });
     }
 
-    /// The server is being paired again: what to say of the moves and links that were sent to
-    /// it, since their answers will not come.
+    /// The server is being paired again: what to say of everything sent to it whose answer
+    /// will not come.
     pub(super) fn handoffs_unanswered(&self) -> Vec<Notice> {
+        let warning = |about: String| Notice::warning(about).text(LOOK).stays();
         let moves = self.handoff.moving.iter().map(|(thread, label)| {
-            let title = self.view.shell.thread(thread).map(|row| row.title.clone());
-            let title = title.unwrap_or_else(|| "a thread".to_owned());
-            Notice::warning(format!("No answer about moving “{title}” to {label}"))
-                .text(LOOK)
-                .stays()
+            let title = self.named_thread(thread);
+            warning(format!("No answer about moving {title} to {label}"))
         });
+        let cards = self.handoff.cards.values().filter_map(|card| {
+            let title = self.named_thread(card.sent.as_deref()?);
+            Some(warning(format!(
+                "No answer to what you said about moving {title}"
+            )))
+        });
+        let adoptions = self.handoff.adopting.iter().map(|thread| {
+            let title = self.named_thread(thread);
+            warning(format!("No answer about making {title} a normal thread"))
+        });
+        let moves = moves.chain(cards).chain(adoptions);
         moves.chain(self.links_unanswered()).collect()
     }
 
@@ -599,6 +658,13 @@ mod tests {
     fn pairing_again_says_of_each_thing_sent_that_no_answer_will_come() {
         let mut old = Main::new(Server::Scripted(Vec::new()));
         old.handoff.moving.insert("t".into(), "Tower".into());
+        old.handoff.adopting.insert("t".into());
+        let card = Card {
+            sent: Some("t".into()),
+            ..Card::default()
+        };
+        old.handoff.cards.insert("item".into(), card);
+        old.notify(Notice::warning("Said before, and staying").stays());
         old.ask_link();
         if let Some(form) = &mut old.handoff.link.form {
             form.address.replace_text("https://anchor.example.test/x");
@@ -614,8 +680,11 @@ mod tests {
             .map(|(_, title, _)| title)
             .collect();
         for title in [
-            "No answer about moving “a thread” to Tower",
+            "No answer about moving a thread to Tower",
             "No answer about linking https://anchor.example.test",
+            "No answer to what you said about moving a thread",
+            "No answer about making a thread a normal thread",
+            "Said before, and staying",
         ] {
             assert!(said.iter().any(|one| one == title), "{said:?}");
         }

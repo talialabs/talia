@@ -67,14 +67,49 @@ pub(crate) fn question(app: &mut App, dark: bool) {
     );
 }
 
-/// The agent asked to move its thread, and suggests Tower.
-pub(crate) fn asked(app: &mut App, dark: bool) {
-    let asked = Asked {
+fn suggestion() -> Asked {
+    Asked {
         thread: "t1".into(),
         status: "pending".into(),
         environment_id: Some("env-tower".into()),
         ..Asked::default()
+    }
+}
+
+/// The agent asked to move its thread, and suggests Tower.
+pub(crate) fn asked(app: &mut App, dark: bool) {
+    card(app, dark, suggestion());
+}
+
+/// It named the project there and what to go on with.
+pub(crate) fn asked_named(app: &mut App, dark: bool) {
+    let asked = Asked {
+        project_id: Some("p2".into()),
+        then: Some("Carry on with the tide tables.".into()),
+        ..suggestion()
     };
+    card(app, dark, asked);
+}
+
+/// An ask of the thread this one was forked from.
+pub(crate) fn asked_elsewhere(app: &mut App, dark: bool) {
+    let asked = Asked {
+        thread: "t-source".into(),
+        ..suggestion()
+    };
+    card(app, dark, asked);
+}
+
+pub(crate) fn asked_answered(app: &mut App, dark: bool) {
+    let asked = Asked {
+        status: "accepted".into(),
+        accepted_label: Some("Tower".into()),
+        ..suggestion()
+    };
+    card(app, dark, asked);
+}
+
+fn card(app: &mut App, dark: bool, asked: Asked) {
     let items = vec![
         scenes::user("ask", "r0", "Go on with this on the big machine."),
         scenes::item(

@@ -51,7 +51,7 @@ impl Handoff {
     }
 }
 
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Project {
     pub id: String,
@@ -72,6 +72,8 @@ pub struct Asked {
     pub environment_id: Option<String>,
     pub project_id: Option<String>,
     pub accepted_label: Option<String>,
+    /// What the agent wants sent there as the first message.
+    pub then: Option<String>,
 }
 
 impl Asked {
@@ -83,6 +85,7 @@ impl Asked {
             environment_id: said(&item.environment_id),
             project_id: said(&item.project_id),
             accepted_label: said(&item.accepted_label),
+            then: said(&item.continuation_prompt),
         }
     }
 

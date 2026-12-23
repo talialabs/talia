@@ -551,6 +551,7 @@ pub struct TurnItem {
     pub environment_id: Value,
     pub project_id: Value,
     pub accepted_label: Value,
+    pub continuation_prompt: Value,
     pub updated_at: Option<String>,
     /// Of a Stop that the provider did not confirm in time.
     pub unresponsive_at: Option<String>,
