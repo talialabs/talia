@@ -511,7 +511,10 @@ async fn a_cancel_waits_for_the_next_try_of_a_continuation() {
     fake.add_run(&thread, "message:again", "running");
     fake.continues(&thread, 3, 2, world.clock.now_millis());
     world.engine.recover_cancels().await.unwrap();
-    assert_eq!(fake.statuses(&thread), ["interrupted", "failed", "interrupted"]);
+    assert_eq!(
+        fake.statuses(&thread),
+        ["interrupted", "failed", "interrupted"]
+    );
 }
 
 #[tokio::test]

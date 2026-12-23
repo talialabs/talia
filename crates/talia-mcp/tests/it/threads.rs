@@ -1068,6 +1068,60 @@ async fn a_stop_leaves_helpers_above_the_caller_and_names_them() {
     assert_eq!(written.await.unwrap(), ["t-crew", "t-crew-fine"]);
 }
 
+/// Calls to stop `t-crew`, which its user raises while the call is on its way:
+/// after `reads` reads of the store, with the thread's lock held until then.
+async fn raised_on_the_way(stop: bool, reads: u32) -> Value {
+    let stage = stage("wire/stop-rights.json", json!({})).await;
+    let (session, _lease) = stage.world.sign_in("t-boss").await;
+    let seed = stage.recorded["seed"].as_array().unwrap();
+    let created = seed.iter().find(|event| event["payload"]["id"] == "t-crew");
+    let mut raised = created.unwrap().clone();
+    raised["id"] = json!("event:raised");
+    raised["type"] = json!("thread.runtime-mode-updated");
+    raised["payload"]["runtimeMode"] = json!("full-access");
+    let thread = ThreadId::new("t-crew").unwrap();
+    let lock = stage.dispatcher().lock_thread(&thread).await;
+    let arguments = json!({ "threadId": "t-crew", "stop": stop });
+    let params = json!({ "name": "t3_thread_interrupt", "arguments": arguments });
+    let asked = stage.world.ask(&session, "tools/call", params);
+    let meanwhile = async {
+        for _ in 0..reads {
+            let read = stage.stack.store.read(|_| Ok::<_, talia_store::Error>(()));
+            read.await.unwrap();
+        }
+        stage.record(raised).await;
+        drop(lock);
+    };
+    let (answer, ()) = tokio::join!(passing_time(&stage.world, asked), meanwhile);
+    said(&answer)["text"].clone()
+}
+
+/// A person raises the thread while an agent's call to stop it is on its way:
+/// the check under its lock refuses, and the caller is told why.
+#[tokio::test]
+async fn a_stop_of_a_thread_raised_on_its_way_says_why() {
+    let why = "Thread t-crew now runs in full-access/plan mode, above this caller's.";
+    let changed = format!("{why} Its user changed it while this call ran.");
+    for (stop, told) in [(true, why), (false, changed.as_str())] {
+        let mut reads = 200;
+        let answer = loop {
+            let answer = raised_on_the_way(stop, reads).await;
+            // The first check's words: the call had not passed it yet.
+            let message = answer["message"].as_str().unwrap_or_default();
+            if !message.contains("limit") || reads > 100_000 {
+                break answer;
+            }
+            reads *= 4;
+        };
+        let expected = json!({
+            "_tag": "OrchestratorMcpFailure",
+            "code": "runtime_mode_escalation_denied",
+            "message": told,
+        });
+        assert_eq!(answer, expected, "stop: {stop}");
+    }
+}
+
 #[tokio::test]
 async fn force_stop_answers_as_upstreams_does() {
     replay("wire/force-stop.json", json!({})).await;

@@ -22,9 +22,7 @@ use talia_kernel::{
     ServerLaunches, WorkflowLaunch, WorktreeRestore,
 };
 use talia_kernel::{Env, LinkedEnvironments};
-use talia_model::{
-    ClientCommand, RecordField, Run, RunStatus, ThreadId, ThreadRecords, TurnItem,
-};
+use talia_model::{ClientCommand, RecordField, Run, RunStatus, ThreadId, ThreadRecords, TurnItem};
 use talia_rules::TurnItemFields;
 use talia_shell::ProjectShells;
 use tokio::task::AbortHandle;
@@ -606,7 +604,12 @@ impl Agents {
         }
         let unread = |error: ReadError| format!("Could not read the thread: {error}");
         let effect = format!("effect:restart-continuation:{}", run.id);
-        if self.reads.effect_is_unsettled(&effect).await.map_err(unread)? {
+        if self
+            .reads
+            .effect_is_unsettled(&effect)
+            .await
+            .map_err(unread)?
+        {
             return Ok(true);
         }
         // The next try is stored a moment after its run failed
@@ -615,7 +618,8 @@ impl Agents {
         let recent = run.completed_at.is_some_and(|ended| {
             (now - ended.epoch_millis()).abs() < talia_rules::QUEUED_TURN_START_GRACE_MS
         });
-        let failed_try = run.status == RunStatus::Failed && talia_rules::continued_run(run).is_some();
+        let failed_try =
+            run.status == RunStatus::Failed && talia_rules::continued_run(run).is_some();
         if !failed_try || !recent {
             return Ok(false);
         }
