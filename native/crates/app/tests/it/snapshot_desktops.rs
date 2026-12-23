@@ -73,7 +73,7 @@ fn niri_s_change_is_shown_line_by_line_before_it_is_saved() {
         "Review the change below, then save your shortcut.",
         "talia-native",
         "Save shortcut",
-        "/home/ada/.config/niri/config.kdl",
+        "/home/keeper/.config/niri/config.kdl",
     ] {
         assert!(dialog.contains(words), "{words}: {dialog}");
     }
