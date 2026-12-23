@@ -1,0 +1,3740 @@
+[
+ {
+  "name": "a turn the limit ended",
+  "projection": {
+   "thread": {
+    "id": "t",
+    "providerInstanceId": "claude",
+    "activeProviderThreadId": null,
+    "pullRequests": []
+   },
+   "runs": [
+    {
+     "id": "one",
+     "ordinal": 1,
+     "status": "failed",
+     "rootNodeId": "node-one",
+     "requestedAt": "2026-12-23T10:01:00.000Z",
+     "startedAt": "2026-12-23T10:01:00.000Z",
+     "completedAt": "2026-12-23T10:02:00.000Z"
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "asked",
+     "type": "user_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 1,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "limit:"
+    },
+    {
+     "id": "looked",
+     "type": "command_execution",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 2,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "input": "ls",
+     "output": "notes.txt",
+     "exitCode": 0
+    },
+    {
+     "id": "paused",
+     "type": "system_notice",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 3,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "message": "Claude usage limit reached. This turn is paused (paused).",
+     "level": "warning",
+     "nativeItemRef": {
+      "driver": "claudeAgent",
+      "nativeId": "usage-limit:turn:paused"
+     }
+    },
+    {
+     "id": "own",
+     "type": "assistant_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 4,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "You've hit your 5-hour limit · resets 7:10am (Europe/Berlin)"
+    },
+    {
+     "id": "refused",
+     "type": "error",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 5,
+     "status": "failed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "failure": {
+      "class": "usage_limit",
+      "message": "Claude API rate limit reached. Try again later."
+     }
+    }
+   ],
+   "providerThreads": [],
+   "providerSessions": [],
+   "visibleTurnItems": [
+    {
+     "position": 1,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "asked",
+     "item": {
+      "id": "asked",
+      "type": "user_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 1,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "limit:"
+     }
+    },
+    {
+     "position": 2,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "looked",
+     "item": {
+      "id": "looked",
+      "type": "command_execution",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 2,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "input": "ls",
+      "output": "notes.txt",
+      "exitCode": 0
+     }
+    },
+    {
+     "position": 3,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "paused",
+     "item": {
+      "id": "paused",
+      "type": "system_notice",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 3,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "message": "Claude usage limit reached. This turn is paused (paused).",
+      "level": "warning",
+      "nativeItemRef": {
+       "driver": "claudeAgent",
+       "nativeId": "usage-limit:turn:paused"
+      }
+     }
+    },
+    {
+     "position": 4,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "own",
+     "item": {
+      "id": "own",
+      "type": "assistant_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 4,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "You've hit your 5-hour limit · resets 7:10am (Europe/Berlin)"
+     }
+    },
+    {
+     "position": 5,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "refused",
+     "item": {
+      "id": "refused",
+      "type": "error",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 5,
+      "status": "failed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "failure": {
+       "class": "usage_limit",
+       "message": "Claude API rate limit reached. Try again later."
+      }
+     }
+    }
+   ]
+  },
+  "hidden": [
+   "paused",
+   "own",
+   "refused"
+  ]
+ },
+ {
+  "name": "the agent's own words of it, with a curly apostrophe",
+  "projection": {
+   "thread": {
+    "id": "t",
+    "providerInstanceId": "claude",
+    "activeProviderThreadId": null,
+    "pullRequests": []
+   },
+   "runs": [
+    {
+     "id": "one",
+     "ordinal": 1,
+     "status": "failed",
+     "rootNodeId": "node-one",
+     "requestedAt": "2026-12-23T10:01:00.000Z",
+     "startedAt": "2026-12-23T10:01:00.000Z",
+     "completedAt": "2026-12-23T10:02:00.000Z"
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "asked",
+     "type": "user_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 6,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "limit:"
+    },
+    {
+     "id": "own",
+     "type": "assistant_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 7,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "You’re out of extra usage · resets 11pm"
+    },
+    {
+     "id": "refused",
+     "type": "error",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 8,
+     "status": "failed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "failure": {
+      "class": "usage_limit",
+      "message": "Claude API rate limit reached. Try again later."
+     }
+    }
+   ],
+   "providerThreads": [],
+   "providerSessions": [],
+   "visibleTurnItems": [
+    {
+     "position": 6,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "asked",
+     "item": {
+      "id": "asked",
+      "type": "user_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 6,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "limit:"
+     }
+    },
+    {
+     "position": 7,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "own",
+     "item": {
+      "id": "own",
+      "type": "assistant_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 7,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "You’re out of extra usage · resets 11pm"
+     }
+    },
+    {
+     "position": 8,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "refused",
+     "item": {
+      "id": "refused",
+      "type": "error",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 8,
+      "status": "failed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "failure": {
+       "class": "usage_limit",
+       "message": "Claude API rate limit reached. Try again later."
+      }
+     }
+    }
+   ]
+  },
+  "hidden": [
+   "own",
+   "refused"
+  ]
+ },
+ {
+  "name": "the older words of it",
+  "projection": {
+   "thread": {
+    "id": "t",
+    "providerInstanceId": "claude",
+    "activeProviderThreadId": null,
+    "pullRequests": []
+   },
+   "runs": [
+    {
+     "id": "one",
+     "ordinal": 1,
+     "status": "failed",
+     "rootNodeId": "node-one",
+     "requestedAt": "2026-12-23T10:01:00.000Z",
+     "startedAt": "2026-12-23T10:01:00.000Z",
+     "completedAt": "2026-12-23T10:02:00.000Z"
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "asked",
+     "type": "user_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 9,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "limit:"
+    },
+    {
+     "id": "own",
+     "type": "assistant_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 10,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "claude ai usage limit reached."
+    },
+    {
+     "id": "refused",
+     "type": "error",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 11,
+     "status": "failed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "failure": {
+      "class": "usage_limit",
+      "message": "Claude API rate limit reached. Try again later."
+     }
+    }
+   ],
+   "providerThreads": [],
+   "providerSessions": [],
+   "visibleTurnItems": [
+    {
+     "position": 9,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "asked",
+     "item": {
+      "id": "asked",
+      "type": "user_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 9,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "limit:"
+     }
+    },
+    {
+     "position": 10,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "own",
+     "item": {
+      "id": "own",
+      "type": "assistant_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 10,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "claude ai usage limit reached."
+     }
+    },
+    {
+     "position": 11,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "refused",
+     "item": {
+      "id": "refused",
+      "type": "error",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 11,
+      "status": "failed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "failure": {
+       "class": "usage_limit",
+       "message": "Claude API rate limit reached. Try again later."
+      }
+     }
+    }
+   ]
+  },
+  "hidden": [
+   "own",
+   "refused"
+  ]
+ },
+ {
+  "name": "a weekly limit",
+  "projection": {
+   "thread": {
+    "id": "t",
+    "providerInstanceId": "claude",
+    "activeProviderThreadId": null,
+    "pullRequests": []
+   },
+   "runs": [
+    {
+     "id": "one",
+     "ordinal": 1,
+     "status": "failed",
+     "rootNodeId": "node-one",
+     "requestedAt": "2026-12-23T10:01:00.000Z",
+     "startedAt": "2026-12-23T10:01:00.000Z",
+     "completedAt": "2026-12-23T10:02:00.000Z"
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "asked",
+     "type": "user_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 12,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "limit:"
+    },
+    {
+     "id": "own",
+     "type": "assistant_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 13,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "  You've hit your weekly limit\n"
+    },
+    {
+     "id": "refused",
+     "type": "error",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 14,
+     "status": "failed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "failure": {
+      "class": "usage_limit",
+      "message": "Claude API rate limit reached. Try again later."
+     }
+    }
+   ],
+   "providerThreads": [],
+   "providerSessions": [],
+   "visibleTurnItems": [
+    {
+     "position": 12,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "asked",
+     "item": {
+      "id": "asked",
+      "type": "user_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 12,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "limit:"
+     }
+    },
+    {
+     "position": 13,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "own",
+     "item": {
+      "id": "own",
+      "type": "assistant_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 13,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "  You've hit your weekly limit\n"
+     }
+    },
+    {
+     "position": 14,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "refused",
+     "item": {
+      "id": "refused",
+      "type": "error",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 14,
+      "status": "failed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "failure": {
+       "class": "usage_limit",
+       "message": "Claude API rate limit reached. Try again later."
+      }
+     }
+    }
+   ]
+  },
+  "hidden": [
+   "own",
+   "refused"
+  ]
+ },
+ {
+  "name": "words that only speak of a limit",
+  "projection": {
+   "thread": {
+    "id": "t",
+    "providerInstanceId": "claude",
+    "activeProviderThreadId": null,
+    "pullRequests": []
+   },
+   "runs": [
+    {
+     "id": "one",
+     "ordinal": 1,
+     "status": "failed",
+     "rootNodeId": "node-one",
+     "requestedAt": "2026-12-23T10:01:00.000Z",
+     "startedAt": "2026-12-23T10:01:00.000Z",
+     "completedAt": "2026-12-23T10:02:00.000Z"
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "asked",
+     "type": "user_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 15,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "limit:"
+    },
+    {
+     "id": "own",
+     "type": "assistant_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 16,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "You've hit your limit, so I stopped here."
+    },
+    {
+     "id": "refused",
+     "type": "error",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 17,
+     "status": "failed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "failure": {
+      "class": "usage_limit",
+      "message": "Claude API rate limit reached. Try again later."
+     }
+    }
+   ],
+   "providerThreads": [],
+   "providerSessions": [],
+   "visibleTurnItems": [
+    {
+     "position": 15,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "asked",
+     "item": {
+      "id": "asked",
+      "type": "user_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 15,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "limit:"
+     }
+    },
+    {
+     "position": 16,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "own",
+     "item": {
+      "id": "own",
+      "type": "assistant_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 16,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "You've hit your limit, so I stopped here."
+     }
+    },
+    {
+     "position": 17,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "refused",
+     "item": {
+      "id": "refused",
+      "type": "error",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 17,
+      "status": "failed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "failure": {
+       "class": "usage_limit",
+       "message": "Claude API rate limit reached. Try again later."
+      }
+     }
+    }
+   ]
+  },
+  "hidden": [
+   "refused"
+  ]
+ },
+ {
+  "name": "something else said after the words of it",
+  "projection": {
+   "thread": {
+    "id": "t",
+    "providerInstanceId": "claude",
+    "activeProviderThreadId": null,
+    "pullRequests": []
+   },
+   "runs": [
+    {
+     "id": "one",
+     "ordinal": 1,
+     "status": "failed",
+     "rootNodeId": "node-one",
+     "requestedAt": "2026-12-23T10:01:00.000Z",
+     "startedAt": "2026-12-23T10:01:00.000Z",
+     "completedAt": "2026-12-23T10:02:00.000Z"
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "asked",
+     "type": "user_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 18,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "limit:"
+    },
+    {
+     "id": "first",
+     "type": "assistant_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 19,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "You've hit your limit"
+    },
+    {
+     "id": "then",
+     "type": "assistant_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 20,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "Here is what I had."
+    },
+    {
+     "id": "refused",
+     "type": "error",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 21,
+     "status": "failed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "failure": {
+      "class": "usage_limit",
+      "message": "Claude API rate limit reached. Try again later."
+     }
+    }
+   ],
+   "providerThreads": [],
+   "providerSessions": [],
+   "visibleTurnItems": [
+    {
+     "position": 18,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "asked",
+     "item": {
+      "id": "asked",
+      "type": "user_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 18,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "limit:"
+     }
+    },
+    {
+     "position": 19,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "first",
+     "item": {
+      "id": "first",
+      "type": "assistant_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 19,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "You've hit your limit"
+     }
+    },
+    {
+     "position": 20,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "then",
+     "item": {
+      "id": "then",
+      "type": "assistant_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 20,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "Here is what I had."
+     }
+    },
+    {
+     "position": 21,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "refused",
+     "item": {
+      "id": "refused",
+      "type": "error",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 21,
+      "status": "failed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "failure": {
+       "class": "usage_limit",
+       "message": "Claude API rate limit reached. Try again later."
+      }
+     }
+    }
+   ]
+  },
+  "hidden": [
+   "refused"
+  ]
+ },
+ {
+  "name": "the next turn has run",
+  "projection": {
+   "thread": {
+    "id": "t",
+    "providerInstanceId": "claude",
+    "activeProviderThreadId": null,
+    "pullRequests": []
+   },
+   "runs": [
+    {
+     "id": "one",
+     "ordinal": 1,
+     "status": "failed",
+     "rootNodeId": "node-one",
+     "requestedAt": "2026-12-23T10:01:00.000Z",
+     "startedAt": "2026-12-23T10:01:00.000Z",
+     "completedAt": "2026-12-23T10:02:00.000Z"
+    },
+    {
+     "id": "two",
+     "ordinal": 2,
+     "status": "completed",
+     "rootNodeId": "node-two",
+     "requestedAt": "2026-12-23T10:02:00.000Z",
+     "startedAt": "2026-12-23T10:02:00.000Z",
+     "completedAt": "2026-12-23T10:03:00.000Z"
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "asked",
+     "type": "user_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 22,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "limit:"
+    },
+    {
+     "id": "looked",
+     "type": "command_execution",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 23,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "input": "ls",
+     "output": "notes.txt",
+     "exitCode": 0
+    },
+    {
+     "id": "paused",
+     "type": "system_notice",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 24,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "message": "Claude usage limit reached. This turn is paused (paused).",
+     "level": "warning",
+     "nativeItemRef": {
+      "driver": "claudeAgent",
+      "nativeId": "usage-limit:turn:paused"
+     }
+    },
+    {
+     "id": "own",
+     "type": "assistant_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 25,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "You've hit your 5-hour limit · resets 7:10am (Europe/Berlin)"
+    },
+    {
+     "id": "refused",
+     "type": "error",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 26,
+     "status": "failed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "failure": {
+      "class": "usage_limit",
+      "message": "Claude API rate limit reached. Try again later."
+     }
+    }
+   ],
+   "providerThreads": [],
+   "providerSessions": [],
+   "visibleTurnItems": [
+    {
+     "position": 22,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "asked",
+     "item": {
+      "id": "asked",
+      "type": "user_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 22,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "limit:"
+     }
+    },
+    {
+     "position": 23,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "looked",
+     "item": {
+      "id": "looked",
+      "type": "command_execution",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 23,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "input": "ls",
+      "output": "notes.txt",
+      "exitCode": 0
+     }
+    },
+    {
+     "position": 24,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "paused",
+     "item": {
+      "id": "paused",
+      "type": "system_notice",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 24,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "message": "Claude usage limit reached. This turn is paused (paused).",
+      "level": "warning",
+      "nativeItemRef": {
+       "driver": "claudeAgent",
+       "nativeId": "usage-limit:turn:paused"
+      }
+     }
+    },
+    {
+     "position": 25,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "own",
+     "item": {
+      "id": "own",
+      "type": "assistant_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 25,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "You've hit your 5-hour limit · resets 7:10am (Europe/Berlin)"
+     }
+    },
+    {
+     "position": 26,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "refused",
+     "item": {
+      "id": "refused",
+      "type": "error",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 26,
+      "status": "failed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "failure": {
+       "class": "usage_limit",
+       "message": "Claude API rate limit reached. Try again later."
+      }
+     }
+    }
+   ]
+  },
+  "hidden": []
+ },
+ {
+  "name": "the next turn runs",
+  "projection": {
+   "thread": {
+    "id": "t",
+    "providerInstanceId": "claude",
+    "activeProviderThreadId": null,
+    "pullRequests": []
+   },
+   "runs": [
+    {
+     "id": "one",
+     "ordinal": 1,
+     "status": "failed",
+     "rootNodeId": "node-one",
+     "requestedAt": "2026-12-23T10:01:00.000Z",
+     "startedAt": "2026-12-23T10:01:00.000Z",
+     "completedAt": "2026-12-23T10:02:00.000Z"
+    },
+    {
+     "id": "two",
+     "ordinal": 2,
+     "status": "running",
+     "rootNodeId": "node-two",
+     "requestedAt": "2026-12-23T10:02:00.000Z",
+     "startedAt": "2026-12-23T10:02:00.000Z",
+     "completedAt": null
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "asked",
+     "type": "user_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 27,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "limit:"
+    },
+    {
+     "id": "looked",
+     "type": "command_execution",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 28,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "input": "ls",
+     "output": "notes.txt",
+     "exitCode": 0
+    },
+    {
+     "id": "paused",
+     "type": "system_notice",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 29,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "message": "Claude usage limit reached. This turn is paused (paused).",
+     "level": "warning",
+     "nativeItemRef": {
+      "driver": "claudeAgent",
+      "nativeId": "usage-limit:turn:paused"
+     }
+    },
+    {
+     "id": "own",
+     "type": "assistant_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 30,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "You've hit your 5-hour limit · resets 7:10am (Europe/Berlin)"
+    },
+    {
+     "id": "refused",
+     "type": "error",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 31,
+     "status": "failed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "failure": {
+      "class": "usage_limit",
+      "message": "Claude API rate limit reached. Try again later."
+     }
+    }
+   ],
+   "providerThreads": [],
+   "providerSessions": [],
+   "visibleTurnItems": [
+    {
+     "position": 27,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "asked",
+     "item": {
+      "id": "asked",
+      "type": "user_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 27,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "limit:"
+     }
+    },
+    {
+     "position": 28,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "looked",
+     "item": {
+      "id": "looked",
+      "type": "command_execution",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 28,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "input": "ls",
+      "output": "notes.txt",
+      "exitCode": 0
+     }
+    },
+    {
+     "position": 29,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "paused",
+     "item": {
+      "id": "paused",
+      "type": "system_notice",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 29,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "message": "Claude usage limit reached. This turn is paused (paused).",
+      "level": "warning",
+      "nativeItemRef": {
+       "driver": "claudeAgent",
+       "nativeId": "usage-limit:turn:paused"
+      }
+     }
+    },
+    {
+     "position": 30,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "own",
+     "item": {
+      "id": "own",
+      "type": "assistant_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 30,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "You've hit your 5-hour limit · resets 7:10am (Europe/Berlin)"
+     }
+    },
+    {
+     "position": 31,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "refused",
+     "item": {
+      "id": "refused",
+      "type": "error",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 31,
+      "status": "failed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "failure": {
+       "class": "usage_limit",
+       "message": "Claude API rate limit reached. Try again later."
+      }
+     }
+    }
+   ]
+  },
+  "hidden": []
+ },
+ {
+  "name": "a message that waits, held",
+  "projection": {
+   "thread": {
+    "id": "t",
+    "providerInstanceId": "claude",
+    "activeProviderThreadId": null,
+    "pullRequests": []
+   },
+   "runs": [
+    {
+     "id": "one",
+     "ordinal": 1,
+     "status": "failed",
+     "rootNodeId": "node-one",
+     "requestedAt": "2026-12-23T10:01:00.000Z",
+     "startedAt": "2026-12-23T10:01:00.000Z",
+     "completedAt": "2026-12-23T10:02:00.000Z"
+    },
+    {
+     "id": "two",
+     "ordinal": 2,
+     "status": "queued",
+     "rootNodeId": "node-two",
+     "requestedAt": "2026-12-23T10:02:00.000Z",
+     "startedAt": null,
+     "completedAt": null,
+     "queueHeld": true
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "asked",
+     "type": "user_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 32,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "limit:"
+    },
+    {
+     "id": "looked",
+     "type": "command_execution",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 33,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "input": "ls",
+     "output": "notes.txt",
+     "exitCode": 0
+    },
+    {
+     "id": "paused",
+     "type": "system_notice",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 34,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "message": "Claude usage limit reached. This turn is paused (paused).",
+     "level": "warning",
+     "nativeItemRef": {
+      "driver": "claudeAgent",
+      "nativeId": "usage-limit:turn:paused"
+     }
+    },
+    {
+     "id": "own",
+     "type": "assistant_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 35,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "You've hit your 5-hour limit · resets 7:10am (Europe/Berlin)"
+    },
+    {
+     "id": "refused",
+     "type": "error",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 36,
+     "status": "failed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "failure": {
+      "class": "usage_limit",
+      "message": "Claude API rate limit reached. Try again later."
+     }
+    }
+   ],
+   "providerThreads": [],
+   "providerSessions": [],
+   "visibleTurnItems": [
+    {
+     "position": 32,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "asked",
+     "item": {
+      "id": "asked",
+      "type": "user_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 32,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "limit:"
+     }
+    },
+    {
+     "position": 33,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "looked",
+     "item": {
+      "id": "looked",
+      "type": "command_execution",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 33,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "input": "ls",
+      "output": "notes.txt",
+      "exitCode": 0
+     }
+    },
+    {
+     "position": 34,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "paused",
+     "item": {
+      "id": "paused",
+      "type": "system_notice",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 34,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "message": "Claude usage limit reached. This turn is paused (paused).",
+      "level": "warning",
+      "nativeItemRef": {
+       "driver": "claudeAgent",
+       "nativeId": "usage-limit:turn:paused"
+      }
+     }
+    },
+    {
+     "position": 35,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "own",
+     "item": {
+      "id": "own",
+      "type": "assistant_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 35,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "You've hit your 5-hour limit · resets 7:10am (Europe/Berlin)"
+     }
+    },
+    {
+     "position": 36,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "refused",
+     "item": {
+      "id": "refused",
+      "type": "error",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 36,
+      "status": "failed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "failure": {
+       "class": "usage_limit",
+       "message": "Claude API rate limit reached. Try again later."
+      }
+     }
+    }
+   ]
+  },
+  "hidden": [
+   "paused",
+   "own",
+   "refused"
+  ]
+ },
+ {
+  "name": "a message that waits",
+  "projection": {
+   "thread": {
+    "id": "t",
+    "providerInstanceId": "claude",
+    "activeProviderThreadId": null,
+    "pullRequests": []
+   },
+   "runs": [
+    {
+     "id": "one",
+     "ordinal": 1,
+     "status": "failed",
+     "rootNodeId": "node-one",
+     "requestedAt": "2026-12-23T10:01:00.000Z",
+     "startedAt": "2026-12-23T10:01:00.000Z",
+     "completedAt": "2026-12-23T10:02:00.000Z"
+    },
+    {
+     "id": "two",
+     "ordinal": 2,
+     "status": "queued",
+     "rootNodeId": "node-two",
+     "requestedAt": "2026-12-23T10:02:00.000Z",
+     "startedAt": null,
+     "completedAt": null
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "asked",
+     "type": "user_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 37,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "limit:"
+    },
+    {
+     "id": "looked",
+     "type": "command_execution",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 38,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "input": "ls",
+     "output": "notes.txt",
+     "exitCode": 0
+    },
+    {
+     "id": "paused",
+     "type": "system_notice",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 39,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "message": "Claude usage limit reached. This turn is paused (paused).",
+     "level": "warning",
+     "nativeItemRef": {
+      "driver": "claudeAgent",
+      "nativeId": "usage-limit:turn:paused"
+     }
+    },
+    {
+     "id": "own",
+     "type": "assistant_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 40,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "You've hit your 5-hour limit · resets 7:10am (Europe/Berlin)"
+    },
+    {
+     "id": "refused",
+     "type": "error",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 41,
+     "status": "failed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "failure": {
+      "class": "usage_limit",
+      "message": "Claude API rate limit reached. Try again later."
+     }
+    }
+   ],
+   "providerThreads": [],
+   "providerSessions": [],
+   "visibleTurnItems": [
+    {
+     "position": 37,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "asked",
+     "item": {
+      "id": "asked",
+      "type": "user_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 37,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "limit:"
+     }
+    },
+    {
+     "position": 38,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "looked",
+     "item": {
+      "id": "looked",
+      "type": "command_execution",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 38,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "input": "ls",
+      "output": "notes.txt",
+      "exitCode": 0
+     }
+    },
+    {
+     "position": 39,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "paused",
+     "item": {
+      "id": "paused",
+      "type": "system_notice",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 39,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "message": "Claude usage limit reached. This turn is paused (paused).",
+      "level": "warning",
+      "nativeItemRef": {
+       "driver": "claudeAgent",
+       "nativeId": "usage-limit:turn:paused"
+      }
+     }
+    },
+    {
+     "position": 40,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "own",
+     "item": {
+      "id": "own",
+      "type": "assistant_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 40,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "You've hit your 5-hour limit · resets 7:10am (Europe/Berlin)"
+     }
+    },
+    {
+     "position": 41,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "refused",
+     "item": {
+      "id": "refused",
+      "type": "error",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 41,
+      "status": "failed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "failure": {
+       "class": "usage_limit",
+       "message": "Claude API rate limit reached. Try again later."
+      }
+     }
+    }
+   ]
+  },
+  "hidden": [
+   "paused",
+   "own",
+   "refused"
+  ]
+ },
+ {
+  "name": "a message taken back before it ran",
+  "projection": {
+   "thread": {
+    "id": "t",
+    "providerInstanceId": "claude",
+    "activeProviderThreadId": null,
+    "pullRequests": []
+   },
+   "runs": [
+    {
+     "id": "one",
+     "ordinal": 1,
+     "status": "failed",
+     "rootNodeId": "node-one",
+     "requestedAt": "2026-12-23T10:01:00.000Z",
+     "startedAt": "2026-12-23T10:01:00.000Z",
+     "completedAt": "2026-12-23T10:02:00.000Z"
+    },
+    {
+     "id": "two",
+     "ordinal": 2,
+     "status": "cancelled",
+     "rootNodeId": "node-two",
+     "requestedAt": "2026-12-23T10:02:00.000Z",
+     "startedAt": null,
+     "completedAt": "2026-12-23T10:03:00.000Z"
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "asked",
+     "type": "user_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 42,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "limit:"
+    },
+    {
+     "id": "looked",
+     "type": "command_execution",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 43,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "input": "ls",
+     "output": "notes.txt",
+     "exitCode": 0
+    },
+    {
+     "id": "paused",
+     "type": "system_notice",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 44,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "message": "Claude usage limit reached. This turn is paused (paused).",
+     "level": "warning",
+     "nativeItemRef": {
+      "driver": "claudeAgent",
+      "nativeId": "usage-limit:turn:paused"
+     }
+    },
+    {
+     "id": "own",
+     "type": "assistant_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 45,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "You've hit your 5-hour limit · resets 7:10am (Europe/Berlin)"
+    },
+    {
+     "id": "refused",
+     "type": "error",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 46,
+     "status": "failed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "failure": {
+      "class": "usage_limit",
+      "message": "Claude API rate limit reached. Try again later."
+     }
+    }
+   ],
+   "providerThreads": [],
+   "providerSessions": [],
+   "visibleTurnItems": [
+    {
+     "position": 42,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "asked",
+     "item": {
+      "id": "asked",
+      "type": "user_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 42,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "limit:"
+     }
+    },
+    {
+     "position": 43,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "looked",
+     "item": {
+      "id": "looked",
+      "type": "command_execution",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 43,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "input": "ls",
+      "output": "notes.txt",
+      "exitCode": 0
+     }
+    },
+    {
+     "position": 44,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "paused",
+     "item": {
+      "id": "paused",
+      "type": "system_notice",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 44,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "message": "Claude usage limit reached. This turn is paused (paused).",
+      "level": "warning",
+      "nativeItemRef": {
+       "driver": "claudeAgent",
+       "nativeId": "usage-limit:turn:paused"
+      }
+     }
+    },
+    {
+     "position": 45,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "own",
+     "item": {
+      "id": "own",
+      "type": "assistant_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 45,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "You've hit your 5-hour limit · resets 7:10am (Europe/Berlin)"
+     }
+    },
+    {
+     "position": 46,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "refused",
+     "item": {
+      "id": "refused",
+      "type": "error",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 46,
+      "status": "failed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "failure": {
+       "class": "usage_limit",
+       "message": "Claude API rate limit reached. Try again later."
+      }
+     }
+    }
+   ]
+  },
+  "hidden": [
+   "paused",
+   "own",
+   "refused"
+  ]
+ },
+ {
+  "name": "a message that was stopped while it ran",
+  "projection": {
+   "thread": {
+    "id": "t",
+    "providerInstanceId": "claude",
+    "activeProviderThreadId": null,
+    "pullRequests": []
+   },
+   "runs": [
+    {
+     "id": "one",
+     "ordinal": 1,
+     "status": "failed",
+     "rootNodeId": "node-one",
+     "requestedAt": "2026-12-23T10:01:00.000Z",
+     "startedAt": "2026-12-23T10:01:00.000Z",
+     "completedAt": "2026-12-23T10:02:00.000Z"
+    },
+    {
+     "id": "two",
+     "ordinal": 2,
+     "status": "cancelled",
+     "rootNodeId": "node-two",
+     "requestedAt": "2026-12-23T10:02:00.000Z",
+     "startedAt": "2026-12-23T10:02:00.000Z",
+     "completedAt": "2026-12-23T10:03:00.000Z"
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "asked",
+     "type": "user_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 47,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "limit:"
+    },
+    {
+     "id": "looked",
+     "type": "command_execution",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 48,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "input": "ls",
+     "output": "notes.txt",
+     "exitCode": 0
+    },
+    {
+     "id": "paused",
+     "type": "system_notice",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 49,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "message": "Claude usage limit reached. This turn is paused (paused).",
+     "level": "warning",
+     "nativeItemRef": {
+      "driver": "claudeAgent",
+      "nativeId": "usage-limit:turn:paused"
+     }
+    },
+    {
+     "id": "own",
+     "type": "assistant_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 50,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "You've hit your 5-hour limit · resets 7:10am (Europe/Berlin)"
+    },
+    {
+     "id": "refused",
+     "type": "error",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 51,
+     "status": "failed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "failure": {
+      "class": "usage_limit",
+      "message": "Claude API rate limit reached. Try again later."
+     }
+    }
+   ],
+   "providerThreads": [],
+   "providerSessions": [],
+   "visibleTurnItems": [
+    {
+     "position": 47,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "asked",
+     "item": {
+      "id": "asked",
+      "type": "user_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 47,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "limit:"
+     }
+    },
+    {
+     "position": 48,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "looked",
+     "item": {
+      "id": "looked",
+      "type": "command_execution",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 48,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "input": "ls",
+      "output": "notes.txt",
+      "exitCode": 0
+     }
+    },
+    {
+     "position": 49,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "paused",
+     "item": {
+      "id": "paused",
+      "type": "system_notice",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 49,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "message": "Claude usage limit reached. This turn is paused (paused).",
+      "level": "warning",
+      "nativeItemRef": {
+       "driver": "claudeAgent",
+       "nativeId": "usage-limit:turn:paused"
+      }
+     }
+    },
+    {
+     "position": 50,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "own",
+     "item": {
+      "id": "own",
+      "type": "assistant_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 50,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "You've hit your 5-hour limit · resets 7:10am (Europe/Berlin)"
+     }
+    },
+    {
+     "position": 51,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "refused",
+     "item": {
+      "id": "refused",
+      "type": "error",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 51,
+      "status": "failed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "failure": {
+       "class": "usage_limit",
+       "message": "Claude API rate limit reached. Try again later."
+      }
+     }
+    }
+   ]
+  },
+  "hidden": []
+ },
+ {
+  "name": "the session failed since, with other words",
+  "projection": {
+   "thread": {
+    "id": "t",
+    "providerInstanceId": "claude",
+    "activeProviderThreadId": null,
+    "pullRequests": []
+   },
+   "runs": [
+    {
+     "id": "one",
+     "ordinal": 1,
+     "status": "failed",
+     "rootNodeId": "node-one",
+     "requestedAt": "2026-12-23T10:01:00.000Z",
+     "startedAt": "2026-12-23T10:01:00.000Z",
+     "completedAt": "2026-12-23T10:02:00.000Z"
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "asked",
+     "type": "user_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 52,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "limit:"
+    },
+    {
+     "id": "looked",
+     "type": "command_execution",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 53,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "input": "ls",
+     "output": "notes.txt",
+     "exitCode": 0
+    },
+    {
+     "id": "paused",
+     "type": "system_notice",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 54,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "message": "Claude usage limit reached. This turn is paused (paused).",
+     "level": "warning",
+     "nativeItemRef": {
+      "driver": "claudeAgent",
+      "nativeId": "usage-limit:turn:paused"
+     }
+    },
+    {
+     "id": "own",
+     "type": "assistant_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 55,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "You've hit your 5-hour limit · resets 7:10am (Europe/Berlin)"
+    },
+    {
+     "id": "refused",
+     "type": "error",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 56,
+     "status": "failed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "failure": {
+      "class": "usage_limit",
+      "message": "Claude API rate limit reached. Try again later."
+     }
+    }
+   ],
+   "providerThreads": [],
+   "providerSessions": [
+    {
+     "id": "s",
+     "providerInstanceId": "claude",
+     "driver": "claudeAgent",
+     "status": "ready",
+     "lastError": "The agent quit."
+    }
+   ],
+   "visibleTurnItems": [
+    {
+     "position": 52,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "asked",
+     "item": {
+      "id": "asked",
+      "type": "user_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 52,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "limit:"
+     }
+    },
+    {
+     "position": 53,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "looked",
+     "item": {
+      "id": "looked",
+      "type": "command_execution",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 53,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "input": "ls",
+      "output": "notes.txt",
+      "exitCode": 0
+     }
+    },
+    {
+     "position": 54,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "paused",
+     "item": {
+      "id": "paused",
+      "type": "system_notice",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 54,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "message": "Claude usage limit reached. This turn is paused (paused).",
+      "level": "warning",
+      "nativeItemRef": {
+       "driver": "claudeAgent",
+       "nativeId": "usage-limit:turn:paused"
+      }
+     }
+    },
+    {
+     "position": 55,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "own",
+     "item": {
+      "id": "own",
+      "type": "assistant_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 55,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "You've hit your 5-hour limit · resets 7:10am (Europe/Berlin)"
+     }
+    },
+    {
+     "position": 56,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "refused",
+     "item": {
+      "id": "refused",
+      "type": "error",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 56,
+      "status": "failed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "failure": {
+       "class": "usage_limit",
+       "message": "Claude API rate limit reached. Try again later."
+      }
+     }
+    }
+   ]
+  },
+  "hidden": []
+ },
+ {
+  "name": "the session says the same",
+  "projection": {
+   "thread": {
+    "id": "t",
+    "providerInstanceId": "claude",
+    "activeProviderThreadId": null,
+    "pullRequests": []
+   },
+   "runs": [
+    {
+     "id": "one",
+     "ordinal": 1,
+     "status": "failed",
+     "rootNodeId": "node-one",
+     "requestedAt": "2026-12-23T10:01:00.000Z",
+     "startedAt": "2026-12-23T10:01:00.000Z",
+     "completedAt": "2026-12-23T10:02:00.000Z"
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "asked",
+     "type": "user_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 57,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "limit:"
+    },
+    {
+     "id": "looked",
+     "type": "command_execution",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 58,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "input": "ls",
+     "output": "notes.txt",
+     "exitCode": 0
+    },
+    {
+     "id": "paused",
+     "type": "system_notice",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 59,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "message": "Claude usage limit reached. This turn is paused (paused).",
+     "level": "warning",
+     "nativeItemRef": {
+      "driver": "claudeAgent",
+      "nativeId": "usage-limit:turn:paused"
+     }
+    },
+    {
+     "id": "own",
+     "type": "assistant_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 60,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "You've hit your 5-hour limit · resets 7:10am (Europe/Berlin)"
+    },
+    {
+     "id": "refused",
+     "type": "error",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 61,
+     "status": "failed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "failure": {
+      "class": "usage_limit",
+      "message": "Claude API rate limit reached. Try again later."
+     }
+    }
+   ],
+   "providerThreads": [],
+   "providerSessions": [
+    {
+     "id": "s",
+     "providerInstanceId": "claude",
+     "driver": "claudeAgent",
+     "status": "ready",
+     "lastError": "Claude API rate limit reached. Try again later."
+    }
+   ],
+   "visibleTurnItems": [
+    {
+     "position": 57,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "asked",
+     "item": {
+      "id": "asked",
+      "type": "user_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 57,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "limit:"
+     }
+    },
+    {
+     "position": 58,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "looked",
+     "item": {
+      "id": "looked",
+      "type": "command_execution",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 58,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "input": "ls",
+      "output": "notes.txt",
+      "exitCode": 0
+     }
+    },
+    {
+     "position": 59,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "paused",
+     "item": {
+      "id": "paused",
+      "type": "system_notice",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 59,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "message": "Claude usage limit reached. This turn is paused (paused).",
+      "level": "warning",
+      "nativeItemRef": {
+       "driver": "claudeAgent",
+       "nativeId": "usage-limit:turn:paused"
+      }
+     }
+    },
+    {
+     "position": 60,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "own",
+     "item": {
+      "id": "own",
+      "type": "assistant_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 60,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "You've hit your 5-hour limit · resets 7:10am (Europe/Berlin)"
+     }
+    },
+    {
+     "position": 61,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "refused",
+     "item": {
+      "id": "refused",
+      "type": "error",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 61,
+      "status": "failed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "failure": {
+       "class": "usage_limit",
+       "message": "Claude API rate limit reached. Try again later."
+      }
+     }
+    }
+   ]
+  },
+  "hidden": [
+   "paused",
+   "own",
+   "refused"
+  ]
+ },
+ {
+  "name": "another agent's session failed",
+  "projection": {
+   "thread": {
+    "id": "t",
+    "providerInstanceId": "claude",
+    "activeProviderThreadId": null,
+    "pullRequests": []
+   },
+   "runs": [
+    {
+     "id": "one",
+     "ordinal": 1,
+     "status": "failed",
+     "rootNodeId": "node-one",
+     "requestedAt": "2026-12-23T10:01:00.000Z",
+     "startedAt": "2026-12-23T10:01:00.000Z",
+     "completedAt": "2026-12-23T10:02:00.000Z"
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "asked",
+     "type": "user_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 62,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "limit:"
+    },
+    {
+     "id": "looked",
+     "type": "command_execution",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 63,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "input": "ls",
+     "output": "notes.txt",
+     "exitCode": 0
+    },
+    {
+     "id": "paused",
+     "type": "system_notice",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 64,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "message": "Claude usage limit reached. This turn is paused (paused).",
+     "level": "warning",
+     "nativeItemRef": {
+      "driver": "claudeAgent",
+      "nativeId": "usage-limit:turn:paused"
+     }
+    },
+    {
+     "id": "own",
+     "type": "assistant_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 65,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "You've hit your 5-hour limit · resets 7:10am (Europe/Berlin)"
+    },
+    {
+     "id": "refused",
+     "type": "error",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 66,
+     "status": "failed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "failure": {
+      "class": "usage_limit",
+      "message": "Claude API rate limit reached. Try again later."
+     }
+    }
+   ],
+   "providerThreads": [],
+   "providerSessions": [
+    {
+     "id": "s",
+     "providerInstanceId": "codex",
+     "driver": "claudeAgent",
+     "status": "ready",
+     "lastError": "The agent quit."
+    }
+   ],
+   "visibleTurnItems": [
+    {
+     "position": 62,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "asked",
+     "item": {
+      "id": "asked",
+      "type": "user_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 62,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "limit:"
+     }
+    },
+    {
+     "position": 63,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "looked",
+     "item": {
+      "id": "looked",
+      "type": "command_execution",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 63,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "input": "ls",
+      "output": "notes.txt",
+      "exitCode": 0
+     }
+    },
+    {
+     "position": 64,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "paused",
+     "item": {
+      "id": "paused",
+      "type": "system_notice",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 64,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "message": "Claude usage limit reached. This turn is paused (paused).",
+      "level": "warning",
+      "nativeItemRef": {
+       "driver": "claudeAgent",
+       "nativeId": "usage-limit:turn:paused"
+      }
+     }
+    },
+    {
+     "position": 65,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "own",
+     "item": {
+      "id": "own",
+      "type": "assistant_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 65,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "You've hit your 5-hour limit · resets 7:10am (Europe/Berlin)"
+     }
+    },
+    {
+     "position": 66,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "refused",
+     "item": {
+      "id": "refused",
+      "type": "error",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 66,
+      "status": "failed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "failure": {
+       "class": "usage_limit",
+       "message": "Claude API rate limit reached. Try again later."
+      }
+     }
+    }
+   ]
+  },
+  "hidden": [
+   "paused",
+   "own",
+   "refused"
+  ]
+ },
+ {
+  "name": "a subagent met the limit, the turn went well",
+  "projection": {
+   "thread": {
+    "id": "t",
+    "providerInstanceId": "claude",
+    "activeProviderThreadId": null,
+    "pullRequests": []
+   },
+   "runs": [
+    {
+     "id": "one",
+     "ordinal": 1,
+     "status": "completed",
+     "rootNodeId": "node-one",
+     "requestedAt": "2026-12-23T10:01:00.000Z",
+     "startedAt": "2026-12-23T10:01:00.000Z",
+     "completedAt": "2026-12-23T10:02:00.000Z"
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "asked",
+     "type": "user_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 67,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "limit:"
+    },
+    {
+     "id": "refused",
+     "type": "error",
+     "runId": "one",
+     "nodeId": "node-child",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 68,
+     "status": "failed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "failure": {
+      "class": "usage_limit",
+      "message": "Claude API rate limit reached. Try again later."
+     }
+    },
+    {
+     "id": "done",
+     "type": "assistant_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 69,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "Done."
+    }
+   ],
+   "providerThreads": [],
+   "providerSessions": [],
+   "visibleTurnItems": [
+    {
+     "position": 67,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "asked",
+     "item": {
+      "id": "asked",
+      "type": "user_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 67,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "limit:"
+     }
+    },
+    {
+     "position": 68,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "refused",
+     "item": {
+      "id": "refused",
+      "type": "error",
+      "runId": "one",
+      "nodeId": "node-child",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 68,
+      "status": "failed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "failure": {
+       "class": "usage_limit",
+       "message": "Claude API rate limit reached. Try again later."
+      }
+     }
+    },
+    {
+     "position": 69,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "done",
+     "item": {
+      "id": "done",
+      "type": "assistant_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 69,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "Done."
+     }
+    }
+   ]
+  },
+  "hidden": []
+ },
+ {
+  "name": "a later error that is no limit",
+  "projection": {
+   "thread": {
+    "id": "t",
+    "providerInstanceId": "claude",
+    "activeProviderThreadId": null,
+    "pullRequests": []
+   },
+   "runs": [
+    {
+     "id": "one",
+     "ordinal": 1,
+     "status": "failed",
+     "rootNodeId": "node-one",
+     "requestedAt": "2026-12-23T10:01:00.000Z",
+     "startedAt": "2026-12-23T10:01:00.000Z",
+     "completedAt": "2026-12-23T10:02:00.000Z"
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "asked",
+     "type": "user_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 70,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "limit:"
+    },
+    {
+     "id": "paused",
+     "type": "system_notice",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 71,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "message": "Claude usage limit reached. This turn is paused (paused).",
+     "level": "warning",
+     "nativeItemRef": {
+      "driver": "claudeAgent",
+      "nativeId": "usage-limit:turn:paused"
+     }
+    },
+    {
+     "id": "refused",
+     "type": "error",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 72,
+     "status": "failed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "failure": {
+      "class": "usage_limit",
+      "message": "Claude API rate limit reached. Try again later."
+     }
+    },
+    {
+     "id": "broke",
+     "type": "error",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 73,
+     "status": "failed",
+     "updatedAt": "2026-12-23T10:03:00.000Z",
+     "failure": {
+      "class": "provider_error",
+      "message": "Broke."
+     }
+    }
+   ],
+   "providerThreads": [],
+   "providerSessions": [],
+   "visibleTurnItems": [
+    {
+     "position": 70,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "asked",
+     "item": {
+      "id": "asked",
+      "type": "user_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 70,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "limit:"
+     }
+    },
+    {
+     "position": 71,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "paused",
+     "item": {
+      "id": "paused",
+      "type": "system_notice",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 71,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "message": "Claude usage limit reached. This turn is paused (paused).",
+      "level": "warning",
+      "nativeItemRef": {
+       "driver": "claudeAgent",
+       "nativeId": "usage-limit:turn:paused"
+      }
+     }
+    },
+    {
+     "position": 72,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "refused",
+     "item": {
+      "id": "refused",
+      "type": "error",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 72,
+      "status": "failed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "failure": {
+       "class": "usage_limit",
+       "message": "Claude API rate limit reached. Try again later."
+      }
+     }
+    },
+    {
+     "position": 73,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "broke",
+     "item": {
+      "id": "broke",
+      "type": "error",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 73,
+      "status": "failed",
+      "updatedAt": "2026-12-23T10:03:00.000Z",
+      "failure": {
+       "class": "provider_error",
+       "message": "Broke."
+      }
+     }
+    }
+   ]
+  },
+  "hidden": []
+ },
+ {
+  "name": "two refusals, the later by its time",
+  "projection": {
+   "thread": {
+    "id": "t",
+    "providerInstanceId": "claude",
+    "activeProviderThreadId": null,
+    "pullRequests": []
+   },
+   "runs": [
+    {
+     "id": "one",
+     "ordinal": 1,
+     "status": "failed",
+     "rootNodeId": "node-one",
+     "requestedAt": "2026-12-23T10:01:00.000Z",
+     "startedAt": "2026-12-23T10:01:00.000Z",
+     "completedAt": "2026-12-23T10:02:00.000Z"
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "asked",
+     "type": "user_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 74,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "limit:"
+    },
+    {
+     "id": "old",
+     "type": "system_notice",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "before",
+     "parentItemId": null,
+     "ordinal": 75,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "message": "Claude usage limit reached. This turn is paused (old).",
+     "level": "warning",
+     "nativeItemRef": {
+      "driver": "claudeAgent",
+      "nativeId": "usage-limit:before:1"
+     }
+    },
+    {
+     "id": "latest",
+     "type": "error",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 76,
+     "status": "failed",
+     "updatedAt": "2026-12-23T10:05:00.000Z",
+     "failure": {
+      "class": "usage_limit",
+      "message": "Claude API rate limit reached. Try again later."
+     }
+    },
+    {
+     "id": "earlier",
+     "type": "error",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "before",
+     "parentItemId": null,
+     "ordinal": 77,
+     "status": "failed",
+     "updatedAt": "2026-12-23T10:04:00.000Z",
+     "failure": {
+      "class": "usage_limit",
+      "message": "Claude API rate limit reached. Try again later."
+     }
+    },
+    {
+     "id": "paused",
+     "type": "system_notice",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 78,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "message": "Claude usage limit reached. This turn is paused (paused).",
+     "level": "warning",
+     "nativeItemRef": {
+      "driver": "claudeAgent",
+      "nativeId": "usage-limit:turn:paused"
+     }
+    }
+   ],
+   "providerThreads": [],
+   "providerSessions": [],
+   "visibleTurnItems": [
+    {
+     "position": 74,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "asked",
+     "item": {
+      "id": "asked",
+      "type": "user_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 74,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "limit:"
+     }
+    },
+    {
+     "position": 75,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "old",
+     "item": {
+      "id": "old",
+      "type": "system_notice",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "before",
+      "parentItemId": null,
+      "ordinal": 75,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "message": "Claude usage limit reached. This turn is paused (old).",
+      "level": "warning",
+      "nativeItemRef": {
+       "driver": "claudeAgent",
+       "nativeId": "usage-limit:before:1"
+      }
+     }
+    },
+    {
+     "position": 76,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "latest",
+     "item": {
+      "id": "latest",
+      "type": "error",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 76,
+      "status": "failed",
+      "updatedAt": "2026-12-23T10:05:00.000Z",
+      "failure": {
+       "class": "usage_limit",
+       "message": "Claude API rate limit reached. Try again later."
+      }
+     }
+    },
+    {
+     "position": 77,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "earlier",
+     "item": {
+      "id": "earlier",
+      "type": "error",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "before",
+      "parentItemId": null,
+      "ordinal": 77,
+      "status": "failed",
+      "updatedAt": "2026-12-23T10:04:00.000Z",
+      "failure": {
+       "class": "usage_limit",
+       "message": "Claude API rate limit reached. Try again later."
+      }
+     }
+    },
+    {
+     "position": 78,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "paused",
+     "item": {
+      "id": "paused",
+      "type": "system_notice",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 78,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "message": "Claude usage limit reached. This turn is paused (paused).",
+      "level": "warning",
+      "nativeItemRef": {
+       "driver": "claudeAgent",
+       "nativeId": "usage-limit:turn:paused"
+      }
+     }
+    }
+   ]
+  },
+  "hidden": [
+   "latest",
+   "earlier",
+   "paused"
+  ]
+ },
+ {
+  "name": "notices that are not the pause of this turn",
+  "projection": {
+   "thread": {
+    "id": "t",
+    "providerInstanceId": "claude",
+    "activeProviderThreadId": null,
+    "pullRequests": []
+   },
+   "runs": [
+    {
+     "id": "one",
+     "ordinal": 1,
+     "status": "failed",
+     "rootNodeId": "node-one",
+     "requestedAt": "2026-12-23T10:01:00.000Z",
+     "startedAt": "2026-12-23T10:01:00.000Z",
+     "completedAt": "2026-12-23T10:02:00.000Z"
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "asked",
+     "type": "user_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 79,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "limit:"
+    },
+    {
+     "id": "other-turn",
+     "type": "system_notice",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 80,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "message": "Claude usage limit reached. This turn is paused (other-turn).",
+     "level": "warning",
+     "nativeItemRef": {
+      "driver": "claudeAgent",
+      "nativeId": "usage-limit:before:1"
+     }
+    },
+    {
+     "id": "part",
+     "type": "system_notice",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": "looked",
+     "ordinal": 81,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "message": "Claude usage limit reached. This turn is paused (part).",
+     "level": "warning",
+     "nativeItemRef": {
+      "driver": "claudeAgent",
+      "nativeId": "usage-limit:turn:part"
+     }
+    },
+    {
+     "id": "child",
+     "type": "system_notice",
+     "runId": "one",
+     "nodeId": "node-child",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 82,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "message": "Claude usage limit reached. This turn is paused (child).",
+     "level": "warning",
+     "nativeItemRef": {
+      "driver": "claudeAgent",
+      "nativeId": "usage-limit:turn:child"
+     }
+    },
+    {
+     "id": "plain",
+     "type": "system_notice",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 83,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "message": "Claude usage limit reached. This turn is paused (plain).",
+     "level": "warning",
+     "nativeItemRef": {
+      "driver": "claudeAgent",
+      "nativeId": "warning:turn:1"
+     }
+    },
+    {
+     "id": "codex",
+     "type": "system_notice",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 84,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "message": "Claude usage limit reached. This turn is paused (codex).",
+     "level": "warning",
+     "nativeItemRef": {
+      "driver": "codex",
+      "nativeId": "usage-limit:turn:codex"
+     }
+    },
+    {
+     "id": "looked",
+     "type": "command_execution",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 85,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "input": "ls",
+     "output": "notes.txt",
+     "exitCode": 0
+    },
+    {
+     "id": "refused",
+     "type": "error",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 86,
+     "status": "failed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "failure": {
+      "class": "usage_limit",
+      "message": "Claude API rate limit reached. Try again later."
+     }
+    }
+   ],
+   "providerThreads": [],
+   "providerSessions": [],
+   "visibleTurnItems": [
+    {
+     "position": 79,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "asked",
+     "item": {
+      "id": "asked",
+      "type": "user_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 79,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "limit:"
+     }
+    },
+    {
+     "position": 80,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "other-turn",
+     "item": {
+      "id": "other-turn",
+      "type": "system_notice",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 80,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "message": "Claude usage limit reached. This turn is paused (other-turn).",
+      "level": "warning",
+      "nativeItemRef": {
+       "driver": "claudeAgent",
+       "nativeId": "usage-limit:before:1"
+      }
+     }
+    },
+    {
+     "position": 81,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "part",
+     "item": {
+      "id": "part",
+      "type": "system_notice",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": "looked",
+      "ordinal": 81,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "message": "Claude usage limit reached. This turn is paused (part).",
+      "level": "warning",
+      "nativeItemRef": {
+       "driver": "claudeAgent",
+       "nativeId": "usage-limit:turn:part"
+      }
+     }
+    },
+    {
+     "position": 82,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "child",
+     "item": {
+      "id": "child",
+      "type": "system_notice",
+      "runId": "one",
+      "nodeId": "node-child",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 82,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "message": "Claude usage limit reached. This turn is paused (child).",
+      "level": "warning",
+      "nativeItemRef": {
+       "driver": "claudeAgent",
+       "nativeId": "usage-limit:turn:child"
+      }
+     }
+    },
+    {
+     "position": 83,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "plain",
+     "item": {
+      "id": "plain",
+      "type": "system_notice",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 83,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "message": "Claude usage limit reached. This turn is paused (plain).",
+      "level": "warning",
+      "nativeItemRef": {
+       "driver": "claudeAgent",
+       "nativeId": "warning:turn:1"
+      }
+     }
+    },
+    {
+     "position": 84,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "codex",
+     "item": {
+      "id": "codex",
+      "type": "system_notice",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 84,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "message": "Claude usage limit reached. This turn is paused (codex).",
+      "level": "warning",
+      "nativeItemRef": {
+       "driver": "codex",
+       "nativeId": "usage-limit:turn:codex"
+      }
+     }
+    },
+    {
+     "position": 85,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "looked",
+     "item": {
+      "id": "looked",
+      "type": "command_execution",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 85,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "input": "ls",
+      "output": "notes.txt",
+      "exitCode": 0
+     }
+    },
+    {
+     "position": 86,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "refused",
+     "item": {
+      "id": "refused",
+      "type": "error",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 86,
+      "status": "failed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "failure": {
+       "class": "usage_limit",
+       "message": "Claude API rate limit reached. Try again later."
+      }
+     }
+    }
+   ]
+  },
+  "hidden": [
+   "refused"
+  ]
+ },
+ {
+  "name": "a failure that is no usage limit",
+  "projection": {
+   "thread": {
+    "id": "t",
+    "providerInstanceId": "claude",
+    "activeProviderThreadId": null,
+    "pullRequests": []
+   },
+   "runs": [
+    {
+     "id": "one",
+     "ordinal": 1,
+     "status": "failed",
+     "rootNodeId": "node-one",
+     "requestedAt": "2026-12-23T10:01:00.000Z",
+     "startedAt": "2026-12-23T10:01:00.000Z",
+     "completedAt": "2026-12-23T10:02:00.000Z"
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "asked",
+     "type": "user_message",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 87,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "text": "limit:"
+    },
+    {
+     "id": "paused",
+     "type": "system_notice",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 88,
+     "status": "completed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "message": "Claude usage limit reached. This turn is paused (paused).",
+     "level": "warning",
+     "nativeItemRef": {
+      "driver": "claudeAgent",
+      "nativeId": "usage-limit:turn:paused"
+     }
+    },
+    {
+     "id": "refused",
+     "type": "error",
+     "runId": "one",
+     "nodeId": "node-one",
+     "providerTurnId": "turn",
+     "parentItemId": null,
+     "ordinal": 89,
+     "status": "failed",
+     "updatedAt": "2026-12-23T10:02:00.000Z",
+     "failure": {
+      "class": "provider_error",
+      "message": "Claude API rate limit reached. Try again later."
+     }
+    }
+   ],
+   "providerThreads": [],
+   "providerSessions": [],
+   "visibleTurnItems": [
+    {
+     "position": 87,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "asked",
+     "item": {
+      "id": "asked",
+      "type": "user_message",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 87,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "text": "limit:"
+     }
+    },
+    {
+     "position": 88,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "paused",
+     "item": {
+      "id": "paused",
+      "type": "system_notice",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 88,
+      "status": "completed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "message": "Claude usage limit reached. This turn is paused (paused).",
+      "level": "warning",
+      "nativeItemRef": {
+       "driver": "claudeAgent",
+       "nativeId": "usage-limit:turn:paused"
+      }
+     }
+    },
+    {
+     "position": 89,
+     "visibility": "local",
+     "sourceThreadId": "t",
+     "sourceItemId": "refused",
+     "item": {
+      "id": "refused",
+      "type": "error",
+      "runId": "one",
+      "nodeId": "node-one",
+      "providerTurnId": "turn",
+      "parentItemId": null,
+      "ordinal": 89,
+      "status": "failed",
+      "updatedAt": "2026-12-23T10:02:00.000Z",
+      "failure": {
+       "class": "provider_error",
+       "message": "Claude API rate limit reached. Try again later."
+      }
+     }
+    }
+   ]
+  },
+  "hidden": []
+ }
+]
