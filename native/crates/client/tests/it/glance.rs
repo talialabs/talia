@@ -4,18 +4,19 @@
 use serde_json::{Value, json};
 use talia_native_client::glance::{Link, shown};
 use talia_native_client::shell::{Asking, Section, ShellFold, ThreadRow};
-use talia_native_client::time::millis;
+use talia_native_client::time::{Millis, millis};
 use talia_native_client::wire::ShellItem;
 
 /// The one thread of a case as the list has it.
-fn row(thread: &Value, below: Option<&str>) -> ThreadRow {
+fn row(thread: &Value, below: Option<&str>, now: Millis) -> ThreadRow {
     let item = json!({"kind": "snapshot", "snapshot": {
         "schemaVersion": 1, "snapshotSequence": 1, "archivedThreads": [],
         "projects": [{"id": "p", "title": "A project"}], "threads": [thread],
     }});
     let mut fold = ShellFold::default();
     fold.apply(serde_json::from_value::<ShellItem>(item).expect("a snapshot"));
-    let view = fold.view();
+    let mut view = fold.view();
+    view.wake(now);
     let mut row = ThreadRow::clone(view.thread("a").expect("the thread"));
     row.asking = below.map(|below| Asking {
         thread: "b".to_owned(),
@@ -29,12 +30,9 @@ fn row(thread: &Value, below: Option<&str>) -> ThreadRow {
 fn a_row_says_what_the_web_apps_says() {
     let expected: Value = serde_json::from_str(include_str!("../upstream/expected/glance.json"))
         .expect("the answers");
+    let now = expected["now"].as_str().and_then(millis).expect("a time");
     let mut wrong = Vec::new();
     for case in expected["cases"].as_array().expect("cases") {
-        // This app cannot snooze yet, so it says nothing of a thread that was snoozed.
-        if !case["thread"]["snoozedUntil"].is_null() {
-            continue;
-        }
         let name = case["name"].as_str().unwrap_or_default();
         let below = case["below"].as_str();
         let link = case["phase"].as_str().map(|phase| match phase {
@@ -42,7 +40,7 @@ fn a_row_says_what_the_web_apps_says() {
             "reconnecting" => Link::Reconnecting,
             _ => Link::Offline,
         });
-        let row = row(&case["thread"], below);
+        let row = row(&case["thread"], below, now);
         let shown = shown(&row, link);
         let ours = (
             shown.mark.map(|mark| mark.words()),
@@ -60,8 +58,9 @@ fn a_row_says_what_the_web_apps_says() {
                 case["thread"]
             ));
         }
-        // The shelf of those at work. A subagent's question is the list's to see to.
-        if below.is_none() {
+        // The shelf of those at work. A subagent's question is the list's to see to, and one
+        // that still sleeps is on the shelf of the snoozed.
+        if below.is_none() && row.snooze.is_none() {
             let at_work = row.section == Section::Working;
             if at_work != case["atWork"].as_bool().expect("a flag") {
                 wrong.push(format!("{name}: at work {at_work}: {}", case["thread"]));

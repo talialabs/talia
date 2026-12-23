@@ -31,6 +31,7 @@ fn sign(look: &Look, mark: Mark) -> (&'static Icon, Color) {
         Mark::Request => (&icons::USER, tint("#c026d3", "#f0abfc")),
         Mark::Limited => (&icons::FAILED, look.waiting),
         Mark::Failed => (&icons::FAILED, look.failed),
+        Mark::Woke => (&icons::ALARM, look.working),
         Mark::Done => (&icons::DONE, look.done),
     }
 }

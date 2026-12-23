@@ -24,6 +24,11 @@ pub struct Glance {
     /// Where the time of the work counts from, and that of the waiting.
     working_since: Option<Millis>,
     waiting_since: Option<Millis>,
+    /// A snooze of it is over or was ended early, and the user has not seen that.
+    pub(crate) woke: bool,
+    /// It has a snooze, and the user has not seen it since it would have raised its hand: what a
+    /// subagent of it asks ends the snooze then.
+    raise_unseen: bool,
     /// Subagents of it that run now.
     pub subagents: u64,
     /// What it waits for is its own run or work it left running, so that it belongs to the
@@ -83,8 +88,13 @@ impl Glance {
         let request = thread.pending_runtime_request.as_ref();
         let asks = request.is_some_and(|request| request.kind != "auth_refresh")
             || (thread.pending_background_tasks.iter()).any(|task| task.needs_user_action);
+        let raise_unseen = thread.snoozed_until.is_some()
+            && thread.settled_override.as_deref() != Some("settled")
+            && (facts.raised_at()).is_some_and(|at| visited.is_none_or(|seen| seen < at));
         Self {
             status: Some(list_status(facts, None)),
+            woke: raise_unseen && facts.raised_hand(),
+            raise_unseen,
             follows: active || parked && facts.held(),
             goal: thread
                 .goal
@@ -143,6 +153,7 @@ pub enum Mark {
     Request,
     Limited,
     Failed,
+    Woke,
     Done,
 }
 
@@ -164,6 +175,7 @@ impl Mark {
             Self::Request => "Request",
             Self::Limited => "Limited",
             Self::Failed => "Failed",
+            Self::Woke => "Woke",
             Self::Done => "Done",
         }
     }
@@ -184,6 +196,7 @@ impl Mark {
             Self::Request => "guest request",
             Self::Limited => "usage limited",
             Self::Failed => "failed",
+            Self::Woke => "woke from snooze",
             Self::Done => "completed",
         }
     }
@@ -209,7 +222,7 @@ pub fn shown(row: &ThreadRow, link: Option<Link>) -> Shown {
         ThreadState::Working => Status::Working,
         ThreadState::Starting => Status::Preparing,
         ThreadState::Failed => Status::Failed,
-        ThreadState::Completed | ThreadState::Idle => Status::Ready,
+        ThreadState::Woke | ThreadState::Completed | ThreadState::Idle => Status::Ready,
     });
     // What a subagent asks counts as the thread asking.
     let status = match &row.asking {
@@ -225,7 +238,14 @@ pub fn shown(row: &ThreadRow, link: Option<Link>) -> Shown {
         Some(_) => glance.unseen,
         None => row.state == ThreadState::Completed,
     };
-    let rest = || unseen.then_some(Mark::Done);
+    // A snooze that is over says so until the thread is seen.
+    let woke = glance.woke
+        || row.state == ThreadState::Woke
+        || row.asking.is_some() && glance.raise_unseen;
+    let rest = || {
+        let done = || unseen.then_some(Mark::Done);
+        woke.then_some(Mark::Woke).or_else(done)
+    };
     let mark = match status {
         Status::Approval => Some(Mark::Approval),
         Status::Input => Some(Mark::Input),
@@ -252,7 +272,7 @@ pub fn shown(row: &ThreadRow, link: Option<Link>) -> Shown {
         Some(Mark::Waiting) => glance.waiting_since,
         _ => None,
     };
-    let quiet = !unseen;
+    let quiet = !unseen && !woke;
     let recedes = match status {
         _ if matches!(
             mark,

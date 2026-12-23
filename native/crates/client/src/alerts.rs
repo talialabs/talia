@@ -132,6 +132,34 @@ impl Facts {
         self.held
     }
 
+    /// Whether the thread itself has asked for the user, or failed, since it was snoozed: what
+    /// ends a snooze early, whatever its time says. A subagent or a side chat that asks ends it
+    /// too, which the lists see to.
+    pub(crate) fn raised_hand(&self) -> bool {
+        raised_hand(self, None)
+    }
+
+    /// Since when a thread that was snoozed counts as back, where it raised its hand
+    /// (`threadWokeAt`): at a new failure or question, else when it was last written.
+    pub(crate) fn raised_at(&self) -> Option<Millis> {
+        let failed = (self.runtime() == Some("failed")).then(|| {
+            if self.latest_run.is_some() && self.status == "failed" {
+                self.completed_at
+            } else {
+                self.updated_at
+            }
+        });
+        let failed =
+            (failed.flatten()).filter(|at| self.snoozed_at.is_none_or(|snoozed| *at > snoozed));
+        let asked = self
+            .asked_at
+            .filter(|at| self.snoozed_at.is_some_and(|snoozed| *at > snoozed));
+        failed.max(asked).or_else(|| match self.runtime() {
+            Some(_) => self.updated_at,
+            None => self.snoozed_at,
+        })
+    }
+
     /// Shown in thread lists, not inside a parent's view (`isListedThreadLineage`).
     fn listed(&self) -> bool {
         !self.subagent && !self.side_chat && !self.workflow_step
