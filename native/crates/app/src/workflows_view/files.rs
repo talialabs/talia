@@ -1,8 +1,8 @@
 //! The definition files (`WorkflowDefinitionEditor`): their list, and one in a code editor.
 
 use rune::{El, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
-use rune_kit::{ButtonVariant, CodeEditor, TextInput};
-use talia_native_client::workflows::definitions::{Files, Problem};
+use rune_kit::{Button, ButtonVariant, CodeEditor, ControlSize, TextInput};
+use talia_native_client::workflows::definitions::{self, Files, Problem};
 
 use super::{empty, small_button};
 use crate::app::workflows::Leave;
@@ -294,9 +294,20 @@ fn naming(look: &Look, name: &TextEdit) -> El {
         .gap(6.0)
         .items_center()
         .child(field)
-        .child(small_button(look, "definition-create", "Create", |main| {
-            main.create_definition();
-        }))
+        .child(
+            Button::new("Create")
+                .variant(ButtonVariant::Neutral)
+                .control_size(ControlSize::Small)
+                // An empty name makes no file.
+                .disabled(definitions::file_name(&name.text).is_none())
+                .on_press(|app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.create_definition();
+                    }
+                })
+                .build(&look.kit)
+                .key("definition-create"),
+        )
         .child(small_button(look, "definition-new-no", "Cancel", |main| {
             main.name_definition(false);
         }))

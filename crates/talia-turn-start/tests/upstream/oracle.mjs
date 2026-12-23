@@ -328,6 +328,11 @@ export async function run(scenario) {
       ? {
           injectHistory: ({ providerThread, messages, context }) => {
             call("injectHistory", { providerThread: asThread(providerThread), messages, context });
+            // The user stops the run while the history goes in.
+            if (agent.injects === "stopped") {
+              upsert(records.runs, { ...theRun(), status: "cancelled" });
+              return Effect.succeed(true);
+            }
             return agent.injects === "yes" || agent.injects === "no"
               ? Effect.succeed(agent.injects === "yes")
               : Effect.fail(failure(agent.injects, ids));
