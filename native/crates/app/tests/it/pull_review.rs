@@ -175,7 +175,7 @@ fn the_list_is_narrowed_to_one_forge_and_the_others_stay_offered() {
 }
 
 /// Turns the panel until this control is in the window, and presses it.
-fn reach(runtime: &mut Runtime<App>, key: &str) {
+pub(crate) fn reach(runtime: &mut Runtime<App>, key: &str) {
     let found = runtime.find(key).unwrap_or_else(|| panic!("no {key}"));
     if !(100.0..750.0).contains(&found.1) {
         runtime.wheel(1100.0, 450.0, 450.0 - found.1);
@@ -185,7 +185,7 @@ fn reach(runtime: &mut Runtime<App>, key: &str) {
 }
 
 /// Types into the field, without Return.
-fn typed(runtime: &mut Runtime<App>, key: &str, words: &str) {
+pub(crate) fn typed(runtime: &mut Runtime<App>, key: &str, words: &str) {
     reach(runtime, key);
     for letter in words.chars() {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));

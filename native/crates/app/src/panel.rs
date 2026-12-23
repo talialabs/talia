@@ -90,9 +90,13 @@ fn blocks(look: &Look, main: &Main, now: Millis, tray: impl Fn(El) -> El) -> Vec
     } else {
         "Local checkout"
     };
-    let branch = main.branch();
-    let git = main.card_shows("gitActions");
-    let changes = (main.view.changes.as_ref()).filter(|_| main.card_shows("changes"));
+    // As the web app: a folder that is no repository has no branch and no changes, and its Git
+    // row is there only to make it one.
+    let ours = !main.git_is_not_ours();
+    let repository = ours && main.git().is_none_or(|status| status.is_repo);
+    let branch = main.branch().filter(|_| repository);
+    let git = main.card_shows("gitActions") && (repository || main.offers_git_init());
+    let changes = (main.view.changes.as_ref()).filter(|_| repository && main.card_shows("changes"));
     let opens = git_actions::opens(main) && main.card_shows("openIn");
     let order = main.card_order();
     // Open in shares the environment's row, and the git buttons the branch's, while the order
