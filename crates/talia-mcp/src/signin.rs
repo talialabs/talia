@@ -22,8 +22,8 @@ use talia_contracts_rpc::{
     ProviderMcpSignInError,
 };
 use talia_kernel::{
-    Dispatcher, Env, KeepIf, KeyedLocks, OrchestrationRegistry as _, OwnTurns, Reads, RecordFilter,
-    ReleaseReason, Sessions, SettingsReader, SettingsWriter,
+    Env, EventSink, KeepIf, KeyedLocks, OwnTurns, Reads, RecordFilter, ReleaseReason, Sessions,
+    SettingsReader, SettingsWriter,
 };
 use talia_model::{
     ProjectId, ProviderSessionId, ProviderThreadId, RecordField, ServerSettings, ThreadId,
@@ -34,7 +34,7 @@ use talia_provider::{McpServer, McpSessions, Secret};
 use crate::agent_tools;
 use crate::gateway::{Gateway, McpGatewayRoutes as _};
 use crate::gateway_list::{self, GatewayList};
-use crate::notices::{self, Notices};
+use crate::notices::Notices;
 use crate::oauth::{Failure, Host, OAuth};
 use crate::sign_ins::{McpSignIns, ServerChange};
 
@@ -76,7 +76,8 @@ impl Feature for McpSignInFeature {
             notices: Notices {
                 reads: app.needs::<dyn Reads>(),
                 settings: app.wants::<dyn SettingsReader>(),
-                dispatcher: app.wants::<dyn Dispatcher>(),
+                sink: app.wants::<dyn EventSink>(),
+                env: app.needs::<Env>(),
             },
             gateway: app.needs::<Gateway>(),
             list: app.needs::<GatewayList>(),
@@ -90,7 +91,6 @@ impl Feature for McpSignInFeature {
             started: Mutex::default(),
             starts: AtomicU64::new(0),
         });
-        app.command(notices::COMMAND, Arc::new(notices::Record));
         let own = Arc::clone(&sign_ins);
         app.unary("mcpGateway.signIn.start", move |request: RpcRequest| {
             start_rpc(Arc::clone(&own), request)
