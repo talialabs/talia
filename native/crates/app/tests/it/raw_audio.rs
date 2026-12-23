@@ -2,19 +2,21 @@
 //! and to no transcription service, and leaves it again when the person throws it away. The
 //! microphone is made up and counts how often it is open.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use rune::{Env, Key, KeyEvent, Runtime};
+use rune::{Env, Key, KeyEvent, Runtime, Waker};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::dictation::Microphone;
 use talia_native::app::settings::Page;
 use talia_native::dictation_scenes::{self, asked};
 use talia_native::microphone::{Opened, Recording};
+use talia_native::speaker::{Playing, Speaker};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::dictation::Ask;
+use talia_native_client::read_aloud::Settings;
 use talia_native_client::places::files::File;
 use talia_native_client::{Action, Event, Refusal, Store};
 
@@ -474,4 +476,208 @@ fn an_upload_tried_again_leaves_no_earlier_copy() {
     settle(&mut runtime);
     named(&mut runtime, "a8");
     assert_eq!(deleted(&runtime), ["a7"]);
+}
+
+/// A made-up speaker: what was asked of its players, and what they are made to answer.
+#[derive(Default)]
+struct Ear {
+    log: RefCell<Vec<String>>,
+    heard: Cell<f32>,
+    done: RefCell<Option<Result<(), String>>>,
+    broken: Cell<bool>,
+}
+
+impl Ear {
+    fn say(&self, what: impl Into<String>) {
+        self.log.borrow_mut().push(what.into());
+    }
+
+    fn told(&self) -> Vec<String> {
+        std::mem::take(&mut *self.log.borrow_mut())
+    }
+}
+
+struct Standin(Rc<Ear>);
+
+impl Speaker for Standin {
+    fn recording(
+        &self,
+        wav: &[u8],
+        _: f32,
+        _: Option<Waker>,
+    ) -> Result<Box<dyn Playing>, String> {
+        if self.0.broken.get() {
+            return Err("no".to_owned());
+        }
+        self.0.say(format!("recording of {} bytes", wav.len()));
+        Ok(Box::new(Standin(Rc::clone(&self.0))))
+    }
+
+    fn voice(
+        &self,
+        _: &str,
+        _: &Settings,
+        _: Option<Waker>,
+    ) -> Result<Box<dyn Playing>, String> {
+        Err("no voice".to_owned())
+    }
+
+    fn voices(&self) -> Vec<(String, String)> {
+        Vec::new()
+    }
+}
+
+impl Playing for Standin {
+    fn play(&mut self) {
+        self.0.say("play");
+    }
+
+    fn pause(&mut self) {
+        self.0.say("pause");
+    }
+
+    fn set_rate(&mut self, _: f32) -> bool {
+        false
+    }
+
+    fn ended(&mut self) -> Option<Result<(), String>> {
+        self.0.done.take()
+    }
+
+    fn heard(&self) -> f32 {
+        self.0.heard.get()
+    }
+
+    fn seek(&mut self, seconds: f32) {
+        self.0.say(format!("seek {seconds}"));
+    }
+}
+
+impl Drop for Standin {
+    fn drop(&mut self) {
+        // The speaker itself holds one more than its players.
+        if Rc::strong_count(&self.0) > 2 {
+            self.0.say("silent");
+        }
+    }
+}
+
+/// A recording of one second in the message of a thread, and a speaker to hear it with.
+fn recorded() -> (Runtime<App>, u64, Rc<Ear>) {
+    let (mut runtime, _) = ready();
+    let ear = Rc::new(Ear::default());
+    let main = runtime.state.main_mut().expect("the main screen");
+    let speaker: Rc<dyn Speaker> = Rc::new(Standin(Rc::clone(&ear)));
+    main.dictation.set_speaker(Some(speaker));
+    switch(&mut runtime);
+    record(&mut runtime);
+    let tag = files(&runtime)[0].tag;
+    (runtime, tag, ear)
+}
+
+fn element(runtime: &Runtime<App>, key: &str) -> Option<String> {
+    let elements = runtime.elements();
+    let element = elements
+        .iter()
+        .find(|one| one.key.as_deref() == Some(key))?;
+    Some(element.label.clone().unwrap_or_default())
+}
+
+fn position(runtime: &Runtime<App>, tag: u64) -> f32 {
+    main_of(runtime).recording_chip(tag).position
+}
+
+#[test]
+fn the_chip_of_a_recording_plays_it_and_shows_where_it_is() {
+    let (mut runtime, tag, ear) = recorded();
+    let play = format!("play-recording-{tag}");
+    assert_eq!(element(&runtime, &play).as_deref(), Some("Play recording"));
+    let discard = element(&runtime, &format!("remove-file-{tag}"));
+    assert_eq!(discard.as_deref(), Some("Discard recording"));
+    assert!(ear.told().is_empty());
+
+    click(&mut runtime, &play);
+    assert_eq!(ear.told(), ["recording of 32044 bytes", "seek 0", "play"]);
+    assert_eq!(element(&runtime, &play).as_deref(), Some("Pause recording"));
+    ear.heard.set(0.4);
+    woken(&mut runtime);
+    assert!((position(&runtime, tag) - 0.4).abs() < 0.001);
+    click(&mut runtime, &play);
+    assert_eq!(ear.told(), ["pause"]);
+    // It goes on from where it was.
+    click(&mut runtime, &play);
+    assert_eq!(ear.told(), ["seek 0.4", "play"]);
+    // Heard to the end, it shows the start and plays from there.
+    *ear.done.borrow_mut() = Some(Ok(()));
+    woken(&mut runtime);
+    assert!(position(&runtime, tag).abs() < 0.001);
+    assert_eq!(element(&runtime, &play).as_deref(), Some("Play recording"));
+    click(&mut runtime, &play);
+    assert_eq!(ear.told(), ["seek 0", "play"]);
+}
+
+#[test]
+fn the_waveform_moves_in_a_recording() {
+    let (mut runtime, tag, ear) = recorded();
+    let bar = format!("recording-position-{tag}");
+    assert!(element(&runtime, &bar).is_some());
+    // Pressed in its middle, before anything plays.
+    click(&mut runtime, &bar);
+    let at = position(&runtime, tag);
+    assert!((at - 0.5).abs() < 0.05, "{at}");
+    assert!(ear.told().is_empty());
+    key(&mut runtime, Key::Left);
+    assert!(position(&runtime, tag).abs() < 0.001);
+    click(&mut runtime, &bar);
+    click(&mut runtime, &format!("play-recording-{tag}"));
+    assert_eq!(ear.told()[1], format!("seek {at}"));
+}
+
+#[test]
+fn a_recording_that_cannot_be_played_says_so_and_can_be_tried_again() {
+    let (mut runtime, tag, ear) = recorded();
+    let play = format!("play-recording-{tag}");
+    ear.broken.set(true);
+    click(&mut runtime, &play);
+    let said = element(&runtime, &play).expect("the button");
+    assert_eq!(said, "Audio unavailable. Open the file or retry playback.");
+    ear.broken.set(false);
+    click(&mut runtime, &play);
+    assert_eq!(element(&runtime, &play).as_deref(), Some("Pause recording"));
+}
+
+#[test]
+fn the_player_is_silent_when_its_chip_is_gone() {
+    let (mut runtime, tag, ear) = recorded();
+    let play = format!("play-recording-{tag}");
+    click(&mut runtime, &play);
+    ear.told();
+    click(&mut runtime, &format!("remove-file-{tag}"));
+    assert_eq!(ear.told(), ["silent"]);
+    assert!(files(&runtime).is_empty());
+
+    let (mut runtime, tag, ear) = recorded();
+    click(&mut runtime, &format!("play-recording-{tag}"));
+    ear.told();
+    let main = main_of(&runtime);
+    let first = main.thread_id().expect("a thread");
+    let second = main.view.shell.threads.iter().find(|one| one.id != first);
+    let second = second.expect("another").id.clone();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_thread(&second);
+    settle(&mut runtime);
+    woken(&mut runtime);
+    assert_eq!(ear.told(), ["silent"]);
+}
+
+#[test]
+fn another_file_has_no_player() {
+    let (mut runtime, _) = ready();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let thread = main.thread_id().expect("a thread").to_owned();
+    main.attach_bytes(&thread, "song.wav", vec![0; 3_244]);
+    settle(&mut runtime);
+    let tag = files(&runtime)[0].tag;
+    assert!(element(&runtime, &format!("play-recording-{tag}")).is_none());
+    assert!(element(&runtime, &format!("remove-file-{tag}")).is_some());
 }

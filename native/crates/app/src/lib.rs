@@ -214,6 +214,7 @@ pub mod read_aloud_scenes;
 mod read_aloud_view;
 mod recent_scenes;
 mod recent_view;
+mod recording_view;
 mod release_scenes;
 mod release_view;
 pub mod rest_scenes;

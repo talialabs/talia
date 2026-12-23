@@ -33,7 +33,10 @@ mod comment;
 mod key_form;
 mod mic_test;
 mod raw_audio;
+mod recording_chip;
 mod words;
+
+pub use recording_chip::Chip;
 
 use comment::{Note, Then};
 pub use key_form::KeyForm;
@@ -94,6 +97,8 @@ pub struct State {
     shared_sends: u64,
     /// The recordings the server was given as files.
     sent: raw_audio::Sent,
+    /// The players on the chips of voice messages.
+    chips: recording_chip::Chips,
     /// What plays the test of a microphone back.
     speaker: Option<Rc<dyn Speaker>>,
     test: Option<MicTest>,
@@ -1086,6 +1091,7 @@ impl Main {
 
     /// The server is put aside: whichever pane records stops.
     pub(super) fn dictation_parks(&mut self) {
+        self.stop_recording_player(None);
         self.where_dictated(Self::dictation_leaves);
         self.wipe_key_form();
         self.wipe_words();
@@ -1454,7 +1460,14 @@ impl Main {
             Some(&Phase::Silent { until }) => until,
             _ => None,
         };
-        silent.into_iter().chain(self.mic_test_changes_at()).min()
+        let players = [
+            self.mic_test_changes_at(),
+            self.recording_player_changes_at(),
+        ];
+        silent
+            .into_iter()
+            .chain(players.into_iter().flatten())
+            .min()
     }
 
     /// What happens by itself: sound is taken, the microphone closes when its button is out of
@@ -1462,8 +1475,9 @@ impl Main {
     pub fn tick_dictation(&mut self, now: Millis, tx: &mut Tx) -> bool {
         let forgot = self.forget_typed_key();
         let tested = self.tick_mic_test(now);
+        let listened = self.tick_recording_player(now);
         let changed = self.where_dictated(|main| main.dictation_tick(now, tx));
-        forgot || tested || changed.unwrap_or(false)
+        forgot || tested || listened || changed.unwrap_or(false)
     }
 
     fn dictation_tick(&mut self, now: Millis, tx: &mut Tx) -> bool {

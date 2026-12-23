@@ -1,0 +1,205 @@
+//! The chip of a voice message: a pill with a play button, the waveform, the time left, and
+//! "Discard recording" (the web app's `AudioChip` with `voice`).
+
+use rune::{
+    Color, Cursor, Drag, El, Icon, Key, KeyEvent, Mods, Phase, Tx, col, el, icon, row, text,
+};
+use talia_native_client::places::files::{File, Upload};
+
+use crate::app::{App, Main};
+use crate::icons;
+use crate::look::{Look, TINY};
+
+/// `w-60`.
+const WIDTH: f32 = 240.0;
+const BAR: f32 = 2.5;
+const LOWEST: f32 = 3.0;
+const HIGHEST: f32 = 26.0;
+/// How far an arrow key moves.
+const STEP: f32 = 5.0;
+const FAILED: &str = "Audio unavailable. Open the file or retry playback.";
+
+/// `m:ss`.
+fn clock(seconds: f32) -> String {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the length of a file of at most 50 MB"
+    )]
+    let seconds = seconds.round().max(0.0) as u32;
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+/// A round button with a drawing.
+fn round(look: &Look, key: String, label: String, drawing: &'static Icon, color: Color) -> El {
+    el().key(key)
+        .role("button")
+        .focusable(true)
+        .label(label.clone())
+        .help(label)
+        .size(26.0, 26.0)
+        .radius(13.0)
+        .center()
+        .hover_fill(look.hover)
+        .child(icon(drawing, 12.0).color(color))
+}
+
+fn waveform(look: &Look, main: &Main, thread: &str, file: &File, total: f32) -> El {
+    let (tag, position) = (file.tag, main.recording_chip(file.tag).position);
+    let peaks = main.recording_peaks(tag, &file.bytes);
+    #[expect(clippy::cast_precision_loss, reason = "a few bars")]
+    let count = peaks.len().max(1) as f32;
+    #[expect(clippy::cast_precision_loss, reason = "a few bars")]
+    let bars = peaks.iter().enumerate().map(|(index, peak)| {
+        let played = position == 0.0 || (index as f32 / count) < position / total.max(f32::EPSILON);
+        el().w(BAR)
+            .h(LOWEST + peak * (HIGHEST - LOWEST - 3.0))
+            .radius(BAR / 2.0)
+            .fill(look.link.alpha(if played { 1.0 } else { 0.36 }))
+    });
+    let (dragged, keyed) = (thread.to_owned(), thread.to_owned());
+    row()
+        .key(format!("recording-position-{tag}"))
+        .role("slider")
+        .focusable(true)
+        .label("Recording playback position")
+        .range_value(f64::from(position), 0.0, f64::from(total))
+        .cursor(Cursor::Pointer)
+        .grow(1.0)
+        .min_w(0.0)
+        .h(32.0)
+        .items_center()
+        .justify_between()
+        .radius(6.0)
+        .hit()
+        .children(bars)
+        .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+            if matches!(drag.phase, Phase::Down | Phase::Move)
+                && drag.w > 0.0
+                && let Some(main) = app.main_mut()
+            {
+                main.seek_recording(&dragged, tag, total, drag.x / drag.w * total);
+            }
+        })
+        .on_key(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            let step = match event.key {
+                Key::Left if event.mods == Mods::NONE => -STEP,
+                Key::Right if event.mods == Mods::NONE => STEP,
+                _ => return false,
+            };
+            if let Some(main) = app.main_mut() {
+                let at = main.recording_chip(tag).position;
+                main.seek_recording(&keyed, tag, total, at + step);
+            }
+            true
+        })
+}
+
+/// The chip of `file`, a voice message `total` seconds long, in the message of `thread`. An
+/// upload that failed says why under it and can be tried again, as any file's can.
+pub(crate) fn chip(look: &Look, main: &Main, thread: &str, file: &File, total: f32) -> El {
+    let tag = file.tag;
+    let chip = main.recording_chip(tag);
+    let (label, drawing) = if chip.failed {
+        (FAILED, &icons::WARNING)
+    } else if chip.playing {
+        ("Pause recording", &icons::PAUSE)
+    } else {
+        ("Play recording", &icons::PLAY)
+    };
+    let played = thread.to_owned();
+    let play = round(
+        look,
+        format!("play-recording-{tag}"),
+        label.to_owned(),
+        drawing,
+        if chip.failed { look.failed } else { look.link },
+    )
+    .on_press(move |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.play_recording(&played, tag, total);
+        }
+    });
+    let left = if chip.failed {
+        "Unavailable".to_owned()
+    } else {
+        clock((total - chip.position).max(1.0))
+    };
+    let removed = thread.to_owned();
+    let discard = round(
+        look,
+        format!("remove-file-{tag}"),
+        "Discard recording".to_owned(),
+        &icons::CLOSE,
+        look.muted,
+    )
+    .on_press(move |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.stop_recording_player(Some(tag));
+            main.remove_file(&removed, tag);
+        }
+    });
+    let pill = row()
+        .key("recording-pill")
+        .w(WIDTH)
+        .h(34.0)
+        .pl(4.0)
+        .pr(4.0)
+        .gap(6.0)
+        .radius(17.0)
+        .items_center()
+        .fill(look.link.alpha(0.1))
+        .child(play)
+        .child(waveform(look, main, thread, file, total))
+        .child(text(left).font(TINY).color(look.link).nowrap())
+        .child(discard);
+    let failed = match &file.upload {
+        Upload::Failed(why) => {
+            let retried = thread.to_owned();
+            let retry = round(
+                look,
+                format!("retry-file-{tag}"),
+                format!("Retry upload for {}", file.name),
+                &icons::ROTATE,
+                look.muted,
+            )
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.retry_file(&retried, tag);
+                }
+            });
+            Some(
+                row()
+                    .gap(6.0)
+                    .pl(10.0)
+                    .items_center()
+                    .child(
+                        text(why.clone())
+                            .font(TINY)
+                            .color(look.failed)
+                            .role("alert")
+                            .shrink()
+                            .min_w(0.0)
+                            .truncate(),
+                    )
+                    .child(retry),
+            )
+        }
+        _ => None,
+    };
+    let under_way = (file.upload == Upload::UnderWay)
+        .then(|| text("Uploading...").font(TINY).color(look.muted));
+    col()
+        .key(format!("file-{tag}"))
+        .role("listitem")
+        .label(file.name.as_str())
+        .gap(2.0)
+        .child(
+            row()
+                .gap(8.0)
+                .items_center()
+                .child(pill)
+                .children(under_way),
+        )
+        .children(failed)
+}
