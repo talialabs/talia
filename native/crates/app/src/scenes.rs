@@ -42,6 +42,7 @@ use crate::forks_scenes;
 use crate::handoff_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
+use crate::links_scenes;
 use crate::palette_scenes;
 use crate::pulls_scenes;
 use crate::pullwork_scenes;
@@ -273,6 +274,11 @@ const FIRST: &[(&str, Scene)] = &[
     ("issue-linked", |app| issues_scenes::linked(app, false)),
     ("issue-beside", |app| issues_scenes::beside(app, false)),
     ("issue-beside-dark", |app| issues_scenes::beside(app, true)),
+    ("links", |app| links_scenes::answered(app, false)),
+    ("links-dark", |app| links_scenes::answered(app, true)),
+    ("links-pull", |app| links_scenes::pull(app, false)),
+    ("links-issue", |app| links_scenes::issue(app, false)),
+    ("links-thread", |app| links_scenes::thread(app, true)),
     ("issue-cards", |app| issue_links_scenes::cards(app, false)),
     ("issue-cards-dark", |app| {
         issue_links_scenes::cards(app, true)
@@ -625,6 +631,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
         connection: Connection::Connected { failures: 0 },
         shell: Arc::new(shell(first)),
         thread: Some(Arc::new(thread)),
+        beside: Arc::default(),
         catalog: Arc::new(catalog()),
         branches: Arc::new(("/work/lighthouse".into(), branches())),
         run: None,
@@ -1217,7 +1224,7 @@ pub(crate) fn actions(app: &mut App, dark: bool) {
     }));
 }
 
-fn streaming(app: &mut App, dark: bool) {
+pub(crate) fn streaming(app: &mut App, dark: bool) {
     let mut items = work("r1");
     items.truncate(9);
     let half = FIXED.find("        _ => Signal").unwrap_or(FIXED.len());
@@ -1485,7 +1492,7 @@ fn asks_to(request: &str, what: &str, prompt: &str, waiting: Waiting) -> Kind {
 }
 
 /// A command that waits to be let through, after two that were answered.
-fn approval(app: &mut App, dark: bool) {
+pub(crate) fn approval(app: &mut App, dark: bool) {
     let answered = |request: &str, prompt: &str, decision| {
         let waiting = Waiting {
             decision: Some(decision),
@@ -1566,7 +1573,7 @@ fn approval_of_a_change(app: &mut App) {
     }
 }
 
-fn question(app: &mut App, dark: bool) {
+pub(crate) fn question(app: &mut App, dark: bool) {
     let choice = |label: &str, description: &str| wire::Choice {
         label: label.into(),
         description: description.into(),

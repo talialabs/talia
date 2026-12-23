@@ -26,7 +26,7 @@ const READY_REFUSED: &str =
     "The host refused it. Check that you have write access to this repository.";
 
 /// The wake of the dialog's wait.
-pub(crate) const WAKE: WakeKey = WakeKey::new(90);
+pub(crate) const WAKE: WakeKey = WakeKey::new(93);
 /// The wait after the last letter before the host is asked about a link (the web app's).
 const PREVIEW_AFTER: Millis = 300;
 

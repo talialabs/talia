@@ -942,6 +942,7 @@ fn the_server_understands_the_read_of_a_pull_request() {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         main.open_surface(Surface::PullRequest {
+            project: None,
             host: None,
             repository: "keeper/lamp".to_owned(),
             number: 7,

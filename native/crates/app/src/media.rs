@@ -3,11 +3,11 @@
 
 use std::collections::HashMap;
 
-use rune::{Color, El, SurfaceFit, col, el, icon, row, text};
+use rune::{Color, El, ImageMenu, SurfaceFit, Tx, col, el, icon, row, text};
 use talia_native_client::attached::{Attached, bytes};
 
 use crate::app::App;
-use crate::app::conversation::Loaded;
+use crate::app::conversation::{Loaded, Picture};
 use crate::icons;
 use crate::look::{BODY, Look, TINY};
 
@@ -41,20 +41,22 @@ fn lone(look: &Look, one: &Attached, loaded: Option<&Loaded>) -> El {
     let (width, height) = picture.natural;
     let shown_height = height.min(LONE_HEIGHT);
     let shown_width = (shown_height * width / height).max(LONE_SIDE.min(width));
-    pressed(one, el())
+    let shown = pressed(one, el())
         .w(shown_width)
         .max_w_full()
         .aspect_ratio(shown_width / shown_height)
         .radius(RADIUS)
         .border(1.0, look.line)
-        .pixels_fit(&picture.pixels, SurfaceFit::Fit)
+        .pixels_fit(&picture.pixels, SurfaceFit::Fit);
+    copyable(shown, picture)
 }
 
 /// Several share one rounded shape, split by hairlines.
 fn shared(look: &Look, many: &[&Attached], loaded: &HashMap<String, Loaded>) -> El {
     let tile = |one: &Attached| match loaded.get(&one.id) {
         Some(Loaded::Ready(picture)) => {
-            pressed(one, el()).pixels_fit(&picture.pixels, SurfaceFit::Fill)
+            let shown = pressed(one, el()).pixels_fit(&picture.pixels, SurfaceFit::Fill);
+            copyable(shown, picture)
         }
         other => waiting(look, one, other),
     };
@@ -98,6 +100,23 @@ fn waiting(look: &Look, one: &Attached, loaded: Option<&Loaded>) -> El {
         .child(text(words).font(TINY).color(look.muted).truncate())
 }
 
+/// Its right-click menu, with "Copy Image".
+fn copyable(shown: El, picture: &Picture) -> El {
+    match &picture.copyable {
+        Some(image) => shown.image_menu(ImageMenu::new(image)),
+        None => shown,
+    }
+}
+
+/// Makes the picture ready for that menu when the pointer or the keys come to it.
+fn arm(id: String) -> impl Fn(&mut App, bool, &mut Tx) {
+    move |app, on, _| {
+        if on && let Some(main) = app.main_mut() {
+            main.arm_picture(&id);
+        }
+    }
+}
+
 /// Opens the picture over the window.
 fn pressed(one: &Attached, box_: El) -> El {
     let id = one.id.clone();
@@ -105,6 +124,8 @@ fn pressed(one: &Attached, box_: El) -> El {
         .role("button")
         .focusable(true)
         .label(format!("Preview {}", one.name))
+        .on_hover_change(arm(one.id.clone()))
+        .on_focus_change(arm(one.id.clone()))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.preview_picture(&id);
@@ -165,11 +186,12 @@ pub fn preview(look: &Look, main: &crate::app::Main) -> Option<El> {
                     main.close_preview();
                 }
             })
-            .child(
+            .child(copyable(
                 el().w_full()
                     .h_full()
                     .pixels_fit(&picture.pixels, SurfaceFit::Fit),
-            )
+                picture,
+            ))
             .child(
                 el().absolute(12.0, 36.0)
                     .key("close-preview")
