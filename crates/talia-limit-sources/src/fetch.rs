@@ -3,13 +3,16 @@
 //! followed, and neither is ever logged.
 
 use std::error::Error;
-use std::io;
+use std::io::{self, Read};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use flate2::bufread::{DeflateDecoder, MultiGzDecoder, ZlibDecoder};
 use http_body_util::{BodyExt as _, Full, Limited};
 use hyper::body::Bytes;
-use hyper::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE};
+use hyper::header::{
+    ACCEPT, ACCEPT_ENCODING, AUTHORIZATION, CONTENT_ENCODING, CONTENT_TYPE, USER_AGENT,
+};
 use hyper::{Method, Request};
 use hyper_rustls::builderstates::WantsSchemes;
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
@@ -40,7 +43,9 @@ pub(crate) struct Ask<'a> {
     pub key: &'a str,
     /// What is posted; without one it is a `GET`.
     pub body: Option<String>,
+    pub accept: &'static str,
     pub limit: Duration,
+    /// The most that an answer may hold, before and after it is unpacked.
     pub most_bytes: usize,
 }
 
@@ -122,6 +127,38 @@ fn code_of(error: &(dyn Error + 'static)) -> Option<&'static str> {
     None
 }
 
+/// The body without its `content-encoding`, as `fetch` gives it: one that
+/// names a coding it does not know stays as it came.
+fn unpacked(coding: Option<&str>, body: Bytes, most: usize) -> Option<Bytes> {
+    let codings: Vec<&str> = coding
+        .into_iter()
+        .flat_map(|coding| coding.split(','))
+        .map(str::trim)
+        .collect();
+    let known = |coding: &&str| matches!(*coding, "gzip" | "x-gzip" | "deflate");
+    if body.is_empty() || !codings.iter().all(known) {
+        return Some(body);
+    }
+    codings.iter().rev().try_fold(body, |body, &coding| {
+        let packed: &[u8] = &body;
+        let mut plain = Vec::new();
+        let limit = u64::try_from(most).ok()?.saturating_add(1);
+        // `deflate` is sent with zlib's header and without it.
+        let zlib = packed.first().is_some_and(|first| first & 0x0f == 8);
+        let read = match coding {
+            "deflate" if zlib => ZlibDecoder::new(packed).take(limit).read_to_end(&mut plain),
+            "deflate" => DeflateDecoder::new(packed)
+                .take(limit)
+                .read_to_end(&mut plain),
+            _ => MultiGzDecoder::new(packed)
+                .take(limit)
+                .read_to_end(&mut plain),
+        };
+        read.ok()?;
+        (plain.len() <= most).then(|| Bytes::from(plain))
+    })
+}
+
 impl Http {
     /// The body of a successful answer.
     pub(crate) async fn send(&self, clock: &dyn Clock, ask: Ask<'_>) -> Result<Bytes, Failure> {
@@ -134,10 +171,13 @@ impl Http {
             Some(_) => Method::POST,
             None => Method::GET,
         };
+        // What Node's `fetch` says of itself, and what it takes.
         let mut request = Request::builder()
             .method(method)
             .uri(ask.url.as_str())
-            .header(ACCEPT, "application/json");
+            .header(ACCEPT, ask.accept)
+            .header(ACCEPT_ENCODING, "gzip, deflate")
+            .header(USER_AGENT, "node");
         if !ask.key.is_empty() {
             request = request.header(AUTHORIZATION, format!("Bearer {}", ask.key));
         }
@@ -159,9 +199,13 @@ impl Http {
             if !status.is_success() {
                 return Err(Failure::Status(status.as_u16()));
             }
+            let coding = response.headers().get(CONTENT_ENCODING);
+            let coding = coding.and_then(|coding| coding.to_str().ok());
+            let coding = coding.map(str::to_ascii_lowercase);
             let body = Limited::new(response.into_body(), ask.most_bytes);
             let body = body.collect().await.map_err(|_| Failure::Other)?;
-            Ok(body.to_bytes())
+            let body = body.to_bytes();
+            unpacked(coding.as_deref(), body, ask.most_bytes).ok_or(Failure::Other)
         };
         timeout(clock, ask.limit, answer)
             .await
@@ -173,7 +217,34 @@ impl Http {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
+    use std::io::Write as _;
+
+    use flate2::Compression;
+    use flate2::write::{DeflateEncoder, GzEncoder, ZlibEncoder};
+
     use super::*;
+
+    #[test]
+    fn a_packed_answer_is_unpacked_and_may_not_grow_past_the_limit() {
+        let text = vec![b'a'; 5000];
+        let mut gzip = GzEncoder::new(Vec::new(), Compression::default());
+        gzip.write_all(&text).unwrap();
+        let gzip = Bytes::from(gzip.finish().unwrap());
+        let mut zlib = ZlibEncoder::new(Vec::new(), Compression::default());
+        zlib.write_all(&text).unwrap();
+        let zlib = Bytes::from(zlib.finish().unwrap());
+        let mut bare = DeflateEncoder::new(Vec::new(), Compression::default());
+        bare.write_all(&text).unwrap();
+        let bare = Bytes::from(bare.finish().unwrap());
+        for (coding, packed) in [("gzip", &gzip), ("deflate", &zlib), ("deflate", &bare)] {
+            let plain = unpacked(Some(coding), packed.clone(), 5000);
+            assert_eq!(plain.as_deref(), Some(&text[..]), "{coding}");
+            assert_eq!(unpacked(Some(coding), packed.clone(), 4999), None);
+        }
+        let cut = gzip.slice(..gzip.len() - 4);
+        assert_eq!(unpacked(Some("gzip"), cut, 5000), None);
+        assert_eq!(unpacked(Some("br"), gzip.clone(), 10), Some(gzip));
+    }
 
     #[tokio::test]
     #[allow(deprecated, reason = "as `connect` does")]
