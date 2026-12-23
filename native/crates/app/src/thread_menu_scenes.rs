@@ -28,7 +28,8 @@ fn offered(app: &mut App, dark: bool) -> Option<&mut Main> {
         config["environment"]["capabilities"][name] = json!(true);
     }
     main.set_config(&config);
-    main.address = Some(("http://127.0.0.1:3773".into(), "env-1".into()));
+    main.origin = "http://127.0.0.1:3773".into();
+    main.quotes.environment = "env-1".into();
     let mut shell = (*main.view.shell).clone();
     if let Some(row) = shell.threads.first_mut() {
         let row = Arc::make_mut(row);
@@ -41,8 +42,12 @@ fn offered(app: &mut App, dark: bool) -> Option<&mut Main> {
 
 fn menu(app: &mut App, dark: bool) {
     let now = app.now;
-    if let Some(main) = offered(app, dark) {
-        main.open_title_menu("t1", None, now);
+    let Some(main) = offered(app, dark) else {
+        return;
+    };
+    let shown = main.tab_pane().and_then(|pane| pane.active.clone());
+    if let Some(tab) = shown {
+        main.open_title_of_tab(&tab, now, 0.0);
     }
 }
 

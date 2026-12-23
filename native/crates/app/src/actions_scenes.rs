@@ -1,7 +1,9 @@
 //! Made-up data for pictures of a project's actions.
 
+use std::sync::Arc;
+
 use serde_json::json;
-use talia_native_client::{Action, Event};
+use talia_native_client::{Action, Event, News};
 
 use crate::app::{App, Main, Server};
 use crate::scenes;
@@ -51,4 +53,53 @@ pub fn delete(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         main.ask_delete_action();
     }
+}
+
+/// Actions with icons of their own, the first one's server running, and the list open.
+pub fn running(app: &mut App, dark: bool) {
+    scenes::actions(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let shell = Arc::make_mut(&mut main.view.shell);
+    if let Some(row) = shell.threads.first_mut() {
+        Arc::make_mut(row).actions = Arc::new(vec![
+            json!({"id": "dev", "name": "Dev server", "command": "pnpm dev", "icon": "play",
+                   "previewUrl": "http://localhost:5173", "autoOpenPreview": true}),
+            json!({"id": "test", "name": "Test", "command": "cargo test", "icon": "test"}),
+            json!({"id": "lint", "name": "Lint", "command": "cargo clippy", "icon": "lint"}),
+        ]);
+    }
+    main.set_config(&json!({
+        "environment": {"capabilities": {"localServerStop": true}}, "settings": {},
+    }));
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let followed = actions.iter().rev().find_map(|action| match action {
+        Action::Follow { number, follow } if follow.method == "subscribeDiscoveredLocalServers" => {
+            Some(*number)
+        }
+        _ => None,
+    });
+    if let Some(number) = followed {
+        let news = News::Values(vec![json!({"servers": [
+            {"host": "localhost", "port": 5173, "url": "http://localhost:5173/", "pid": 4201,
+             "terminal": {"threadId": "t1", "terminalId": "action"}},
+        ]})]);
+        main.heard(Event::Streamed { number, news });
+    }
+    main.toggle_actions();
+}
+
+/// The form of an action with an address, its icons shown to choose from.
+pub fn icons(app: &mut App, dark: bool) {
+    edit(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let Some(form) = main.action_form.as_mut() else {
+        return;
+    };
+    "test".clone_into(&mut form.icon);
+    form.preview
+        .replace_text("http://localhost:5173".to_owned());
+    form.open_preview = true;
+    form.picking = true;
 }

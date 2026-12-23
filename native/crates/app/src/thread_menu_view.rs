@@ -1,88 +1,59 @@
-//! The remaining entries of a thread's menu: what is drawn. The title of the open thread with the
-//! menu under it (the web app's `ChatHeader`), what the menu of a row gains, and "Move thread to
-//! project" (`ThreadWorkspaceDialog`).
+//! The remaining entries of a thread's menu: what is drawn. The menu of a thread's tab, under the
+//! shown title or where a tab was right-clicked (the web app's `ChatHeader` and `PaneTabs`), what
+//! the menu of a row gains, and "Move thread to project" (`ThreadWorkspaceDialog`).
 
-use rune::{Color, El, Icon, Key, KeyEvent, PointerPress, ScrollSpec, Tx, col, row, text};
+use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::thread_menu::{self as rules, Entry, Item};
 
-use crate::app::thread_menu::{Choice, Submenu};
+use crate::app::thread_menu::{Choice, Submenu, TitleMenu};
 use crate::app::threads::menu::{Copied, Submenu as RowSubmenu};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
-use crate::{composer, icons, row_menu, sidebar};
+use crate::{composer, icons, row_menu, tabs_view};
 
 /// The menu under the title.
 pub const KEY: &str = "title-menu";
-/// The title of the open thread, which opens it.
-const BUTTON: &str = "thread-title";
 /// The field that writes the title over.
 pub const RENAME: &str = "title-rename";
 const SEARCH: &str = "move-search";
 
-/// The open thread's tab: its title, which opens its menu.
-pub fn tab(app: &App, main: &Main, dark: bool) -> Option<El> {
-    let look = app.look(dark);
-    let thread = main.thread_row()?;
-    let tab = row()
-        .key("tab")
-        .role("heading")
-        .h(36.0)
-        .max_w(320.0)
-        .px(10.0)
-        .gap(7.0)
-        .items_center()
-        .corners([9.0, 9.0, 0.0, 0.0])
-        .fill(look.panel);
-    let badge = sidebar::badge(look, &thread.project);
-    let title = text(thread.title.as_str())
-        .font(SMALL_MEDIUM)
-        .color(look.text)
-        .truncate();
-    if let Some(rename) = main.title_rename() {
-        return Some(tab.child(badge).child(title_field(look, &rename.text)));
+/// The shown tab of a thread was pressed: its menu opens under its title, and true. False where
+/// the press is the tabs' own.
+pub(crate) fn press_title(app: &mut App, tx: &mut Tx, tab: &str) -> bool {
+    let until = tx.clock() + tx.double_click_interval();
+    let now = app.now;
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    let Some(thread) = main.thread_of_tab(tab) else {
+        return false;
+    };
+    // A press into the field stays in it.
+    if main.title_rename().is_some_and(|one| one.thread == thread) {
+        return true;
     }
-    // One that is not sent yet has nothing to act on.
-    if !main.has_title_menu(&thread.id) {
-        return Some(tab.child(badge).child(title));
+    // In a second pane it takes the keyboard there too.
+    main.show_tab(tab);
+    main.open_title_of_tab(tab, now, until);
+    true
+}
+
+/// The words of a tab: the title, the field that writes it over, and what its menu hangs under.
+pub(crate) fn tab_title(look: &Look, main: &Main, tab: &str, title: El) -> El {
+    let Some(thread) = main.thread_of_tab(tab) else {
+        return title;
+    };
+    if let Some(rename) = main.title_rename().filter(|one| one.thread == thread) {
+        return title_field(look, &rename.text);
     }
-    let id = thread.id.clone();
-    let (pressed, right, twice) = (id.clone(), id.clone(), id);
-    let button = row()
-        .key(BUTTON)
-        .role("button")
-        .focusable(true)
-        .label(format!("Thread actions for {}", thread.title))
-        .gap(7.0)
-        .min_w(0.0)
-        .items_center()
-        .child(badge)
-        .child(title)
-        .on_press(move |app: &mut App| {
-            let now = app.now;
-            if let Some(main) = app.main_mut() {
-                main.open_title_menu(&pressed, None, now);
-            }
-        })
-        .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
-            let now = app.now;
-            if let Some(main) = app.main_mut() {
-                main.open_title_menu(&right, Some(at), now);
-            }
-        })
-        .on_double_press(move |app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.start_title_rename(&twice);
-                tx.focus_when_shown(RENAME, false);
-            }
-        });
-    let open = main.title_menu().is_some_and(|(_, menu)| menu.at.is_none());
-    let trigger = Menu::new(KEY)
-        .trigger(button)
-        .open(open)
-        .build_trigger(&look.kit);
-    Some(tab.child(trigger))
+    let menu = main.title_menu();
+    if menu.is_some_and(|(row, menu)| row.id == thread && menu.at.is_none()) {
+        // By this name the menu finds where to hang.
+        return row().key(format!("{KEY}-trigger")).child(title);
+    }
+    title
 }
 
 /// The title as a field: Return and leaving it keep the words, Escape drops them.
@@ -128,6 +99,7 @@ fn title_field(look: &Look, title: &rune::TextEdit) -> El {
 
 fn icon(item: Item) -> Option<&'static Icon> {
     Some(match item {
+        Item::NewSideChat => &icons::MESSAGES,
         Item::NewThread => &icons::SQUARE_PEN,
         Item::Pin | Item::Unpin => &icons::PIN,
         Item::Settle | Item::Unsettle => &icons::CHECK,
@@ -135,6 +107,7 @@ fn icon(item: Item) -> Option<&'static Icon> {
         Item::Rename => &icons::PENCIL,
         Item::Retitle => &icons::TURN,
         Item::Move | Item::TurnIntoProject => &icons::FOLDER,
+        Item::ContinueElsewhere => &icons::SERVER,
         Item::AutoSettle => &icons::ALARM,
         Item::CopyLink => &icons::MESSAGES,
         Item::CopyOther => &icons::COPY,
@@ -154,9 +127,10 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .gutter(4.0)
         .open(true)
         .focus_return(composer::FIELD)
-        .on_close(|app: &mut App| {
+        .on_close_tx(|app: &mut App, tx: &mut Tx| {
+            let clock = tx.clock();
             if let Some(main) = app.main_mut() {
-                main.close_title_menu();
+                main.title_menu_closed(clock);
             }
         });
     if let Some(at) = open.at {
@@ -168,22 +142,33 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             entry.enabled &= !main.retitling(thread);
         }
     }
+    // What is done with the tab comes after "New side chat" and before the rest.
+    let side = entries
+        .first()
+        .is_some_and(|one| one.item == Item::NewSideChat);
+    let mut entries = entries.into_iter();
+    if side && let Some(entry) = entries.next() {
+        menu = menu.item(header_item(main, thread, open, entry));
+    }
+    if tabs_view::has_entries(main) {
+        if side {
+            menu = menu.separator();
+        }
+        menu = tabs_view::entries(main, menu);
+        if !side {
+            menu = menu.separator();
+        }
+    }
     for entry in entries {
         if entry.separated {
             menu = menu.separator();
         }
-        menu = menu.item(header_item(main, thread, open.open, open, entry));
+        menu = menu.item(header_item(main, thread, open, entry));
     }
     menu.build_overlay(&app.look(dark).kit, layer);
 }
 
-fn header_item(
-    main: &Main,
-    thread: &ThreadRow,
-    open: Option<Submenu>,
-    menu: &crate::app::thread_menu::TitleMenu,
-    entry: Entry,
-) -> MenuItem {
+fn header_item(main: &Main, thread: &ThreadRow, menu: &TitleMenu, entry: Entry) -> MenuItem {
     let item = entry.item;
     let words = match item {
         Item::Retitle if !entry.enabled => "Regenerating…".to_owned(),
@@ -234,13 +219,13 @@ fn header_item(
         _ => None,
     };
     if let Some((which, list)) = list {
-        return drawn
-            .submenu(list, open == Some(which))
-            .on_submenu(move |app: &mut App, open| {
+        return drawn.submenu(list, menu.open == Some(which)).on_submenu(
+            move |app: &mut App, open| {
                 if let Some(main) = app.main_mut() {
                     main.show_title_submenu(which, open);
                 }
-            });
+            },
+        );
     }
     drawn.on_select_tx(move |app: &mut App, tx: &mut Tx| {
         let Some(main) = app.main_mut() else { return };
@@ -252,7 +237,7 @@ fn header_item(
         match item {
             Item::Rename => tx.focus_when_shown(RENAME, false),
             // Their dialog takes the keyboard itself.
-            Item::Delete | Item::Move | Item::ProjectSettings => {}
+            Item::Delete | Item::Move | Item::ContinueElsewhere | Item::ProjectSettings => {}
             _ => composer::focus(tx),
         }
     })

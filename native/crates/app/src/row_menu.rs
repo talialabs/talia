@@ -43,6 +43,12 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     };
     for entry in entries {
         menu = crate::thread_menu_view::organize(menu, main, row, open.open, &entry);
+        // It stands before "Delete", with what hands the thread on.
+        if entry.action == RowAction::Delete
+            && let Some(item) = crate::handoff_view::menu_item(main, row)
+        {
+            menu = menu.separator().item(item);
+        }
         if entry.separated {
             menu = menu.separator();
         }

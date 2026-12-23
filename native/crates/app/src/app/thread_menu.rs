@@ -7,6 +7,7 @@ use std::sync::Arc;
 use rune::{PointerPress, TextEdit};
 use talia_native_client::Call;
 use talia_native_client::shell::ThreadRow;
+use talia_native_client::tabs::{Content, Target};
 use talia_native_client::thread_menu::{self as rules, Item, Support, Title};
 use talia_native_client::threads::Mode;
 use talia_native_client::threads::Ref;
@@ -35,6 +36,8 @@ pub struct TitleMenu {
     pub thread: String,
     /// Where it was right-clicked; none where it hangs under the title.
     pub at: Option<PointerPress>,
+    /// The ghost tab a second press keeps, and until when.
+    keeps: Option<(String, f64)>,
     /// The times "Snooze" offers, as of when the menu opened.
     pub presets: Vec<Preset>,
     /// The entry whose list is open beside the menu.
@@ -87,7 +90,11 @@ impl Main {
         support.scratch = { project }
             .filter(|project| project.id == row.project_id)
             .any(|project| self.is_scratch(project));
-        support.links = self.address.is_some();
+        support.links = !self.origin.is_empty();
+        // Only the thread that a pane shows has a header to start one from.
+        support.side_chats = self.pane_of(&row.id).is_some()
+            && config["environment"]["capabilities"]["sideChats"] == true;
+        support.elsewhere = self.continue_elsewhere(row);
         support
     }
 
@@ -113,13 +120,62 @@ impl Main {
         self.thread_menu.menu = Some(TitleMenu {
             thread: thread.to_owned(),
             at,
+            keeps: None,
             presets: snooze::presets(self.server_config().value(), now),
             open: None,
         });
     }
 
     pub fn close_title_menu(&mut self) {
-        self.thread_menu.menu = None;
+        if self.thread_menu.menu.take().is_some() {
+            self.close_tab_menu();
+        }
+    }
+
+    /// The thread of a tab, if the list has it: it has the menu under its title.
+    #[must_use]
+    pub fn thread_of_tab(&self, tab: &str) -> Option<&str> {
+        let tabs = &self.tab_pane()?.tabs;
+        let thread = match &tabs.iter().find(|one| one.id == tab)?.content {
+            Content::Chat(Target::Thread(thread)) => thread.thread.as_str(),
+            Content::Chat(Target::Draft(draft)) => draft.as_str(),
+            _ => return None,
+        };
+        self.has_title_menu(thread).then_some(thread)
+    }
+
+    /// The shown title was pressed: its menu hangs under it. `until` is when a second press is no
+    /// longer part of a double click, which a ghost tab is kept by.
+    pub fn open_title_of_tab(&mut self, tab: &str, now: Millis, until: f64) {
+        let ghost = self.shows_ghost(tab);
+        self.open_tab_menu(tab, PointerPress { x: 0.0, y: 0.0 }, now);
+        if let Some(menu) = &mut self.thread_menu.menu {
+            menu.at = None;
+            menu.keeps = ghost.then(|| (tab.to_owned(), until));
+        }
+    }
+
+    /// The menu under the title was closed at `clock`. Its first press opened it, so the second
+    /// press of a double click only closes it: that keeps a ghost tab.
+    pub fn title_menu_closed(&mut self, clock: f64) {
+        let keeps = self
+            .thread_menu
+            .menu
+            .as_mut()
+            .and_then(|menu| menu.keeps.take());
+        if let Some((tab, until)) = keeps
+            && clock <= until
+        {
+            self.keep_tab(&tab);
+        }
+        self.close_title_menu();
+    }
+
+    /// An entry that works on what a pane shows goes to that pane first.
+    fn go_to(&mut self, thread: &str) {
+        if self.thread_id() != Some(thread) {
+            self.open_thread(thread);
+        }
     }
 
     pub fn show_title_submenu(&mut self, which: Submenu, open: bool) {
@@ -134,7 +190,7 @@ impl Main {
 
     /// An entry of the menu under the title that needs neither the clipboard nor a list of its own.
     pub fn title_action(&mut self, thread: &str, item: Item) {
-        self.thread_menu.menu = None;
+        self.close_title_menu();
         let action = match item {
             Item::Pin => RowAction::Pin,
             Item::Unpin => RowAction::Unpin,
@@ -147,6 +203,8 @@ impl Main {
             Item::Delete => RowAction::Delete,
             Item::NewThread => return self.new_thread_on_branch(thread),
             Item::Rename => return self.start_title_rename(thread),
+            Item::NewSideChat => return self.side_chat_of(thread),
+            Item::ContinueElsewhere => return self.ask_move(thread),
             Item::Move => return self.open_move(thread),
             Item::TurnIntoProject => return self.turn_into_project(thread),
             Item::ProjectSettings => {
@@ -159,6 +217,18 @@ impl Main {
             Item::Snooze | Item::AutoSettle | Item::CopyLink | Item::CopyOther => return,
         };
         self.row_action(thread, action);
+    }
+
+    fn side_chat_of(&mut self, thread: &str) {
+        self.go_to(thread);
+        match self.side_chat_unavailable() {
+            Some(why) => {
+                self.notify(Notice::error("Could not start a side chat").text(why));
+            }
+            None => {
+                self.new_side_chat(String::new());
+            }
+        }
     }
 
     /// A new thread on the branch, and in the worktree, of this one (`handleNewThread`).
@@ -174,6 +244,9 @@ impl Main {
         if !{ self.view.shell.projects.iter() }.any(|one| one.id == project) {
             self.notify(Notice::error("Could not create thread"));
             return;
+        }
+        if self.pane_of(thread).is_some() {
+            self.go_to(thread);
         }
         self.new_thread_in(&project);
         let Some(id) = self.new_draft().map(|draft| draft.row.id.clone()) else {
@@ -444,7 +517,11 @@ impl Main {
     }
 
     pub fn start_title_rename(&mut self, thread: &str) {
-        self.thread_menu.menu = None;
+        self.close_title_menu();
+        // The field stands in the tab that is shown.
+        if self.pane_of(thread).is_none() {
+            self.open_thread(thread);
+        }
         if let Some(row) = self.listed(thread) {
             self.thread_menu.rename = Some(Rename {
                 thread: thread.to_owned(),
@@ -454,11 +531,10 @@ impl Main {
         }
     }
 
-    /// The title being written over, while its thread is the open one.
+    /// The title being written over.
     #[must_use]
     pub fn title_rename(&self) -> Option<&Rename> {
-        let rename = self.thread_menu.rename.as_ref()?;
-        (self.thread_id() == Some(rename.thread.as_str())).then_some(rename)
+        self.thread_menu.rename.as_ref()
     }
 
     pub fn title_rename_text(&mut self) -> Option<&mut TextEdit> {

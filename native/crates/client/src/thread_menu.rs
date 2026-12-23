@@ -1,15 +1,16 @@
-//! The rest of a thread's menu: the menu under the title of the open thread
-//! (`buildThreadActionMenuItems`), and what it adds to the menu of a row ("Move to project…",
+//! The rest of a thread's menu: the menu of a thread's tab and title (`useThreadActionMenu`,
+//! `buildThreadActionMenuItems`), and what it adds to the menu of a row ("Move to project…",
 //! "Turn into project"). Which entries stand there, in what order and when; the commands they send.
 //!
 //! Left out, as this app has no such thing yet: find in the conversation, popping the thread out,
-//! groups, a guest's link and the move to another machine.
+//! groups and a guest's link.
 
 use std::sync::Arc;
 
 use serde_json::{Value, json};
 
 use crate::find::fold;
+use crate::handoff::Handoff;
 use crate::shell::{Section, ThreadRow};
 use crate::time::Millis;
 use crate::wire::{Project, Thread};
@@ -63,10 +64,6 @@ impl Facts {
     pub(crate) fn of(thread: &Thread) -> Self {
         let lineage = &thread.lineage;
         let side_chat = lineage.side_chat == Some(true);
-        let moving = thread
-            .handoff
-            .as_ref()
-            .is_some_and(|handoff| !handoff.is_null() && handoff["state"] != "failed");
         let retitled = thread.last_title_regeneration.as_ref().and_then(|last| {
             Some(Retitled {
                 request: last["requestId"].as_str()?.to_owned(),
@@ -79,7 +76,7 @@ impl Facts {
             side_chat,
             movable: !side_chat
                 && lineage.relationship_to_parent.as_deref() != Some("subagent")
-                && !moving,
+                && Handoff::may_start(thread.handoff.as_ref()),
             retitled,
         }
     }
@@ -98,6 +95,10 @@ pub struct Support {
     pub scratch: bool,
     /// The server's address is known, to make a link with.
     pub links: bool,
+    /// A side chat can be started: the server has them and the thread is shown.
+    pub side_chats: bool,
+    /// "Continue on another machine…" is offered, and whether it can be pressed now.
+    pub elsewhere: Option<bool>,
 }
 
 impl Support {
@@ -111,8 +112,7 @@ impl Support {
             auto_settle: can("threadAutoSettleOptOut"),
             moves: can("threadWorkspaceMoves"),
             from_scratch: can("threadProjectFromScratch"),
-            scratch: false,
-            links: false,
+            ..Self::default()
         }
     }
 }
@@ -120,6 +120,7 @@ impl Support {
 /// An entry of the menu under the title.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item {
+    NewSideChat,
     NewThread,
     Pin,
     Unpin,
@@ -132,6 +133,7 @@ pub enum Item {
     Retitle,
     MarkUnread,
     Move,
+    ContinueElsewhere,
     TurnIntoProject,
     /// Its entry opens the two ways.
     AutoSettle,
@@ -155,6 +157,8 @@ pub struct Entry {
 #[must_use]
 pub fn words(item: Item, row: &ThreadRow) -> String {
     let words = match item {
+        Item::NewSideChat => "New side chat",
+        Item::ContinueElsewhere => "Continue on another machine…",
         Item::NewThread => {
             let branch = row.branch.as_deref().unwrap_or_default();
             return format!("New thread on {branch}");
@@ -210,6 +214,9 @@ pub fn header(row: &ThreadRow, now: Millis, support: Support) -> Vec<Entry> {
     };
     let plain = |item| entry(item, true, false);
     let mut all = Vec::new();
+    if support.side_chats {
+        all.push(plain(Item::NewSideChat));
+    }
     if row.branch.is_some() {
         all.push(plain(Item::NewThread));
     }
@@ -233,7 +240,15 @@ pub fn header(row: &ThreadRow, now: Millis, support: Support) -> Vec<Entry> {
     if row.can_mark_unread && row.can_archive {
         all.push(plain(Item::MarkUnread));
     }
-    all.extend(organize(row, support));
+    let mut organized = organize(row, support);
+    if let Some(enabled) = support.elsewhere {
+        let after = organized.iter().take_while(|one| one.item == Item::Move);
+        organized.insert(
+            after.count(),
+            entry(Item::ContinueElsewhere, enabled, false),
+        );
+    }
+    all.extend(organized);
     if support.auto_settle {
         all.push(plain(Item::AutoSettle));
     }
@@ -244,6 +259,12 @@ pub fn header(row: &ThreadRow, now: Millis, support: Support) -> Vec<Entry> {
     all.push(plain(Item::ProjectSettings));
     all.push(entry(Item::Archive, row.can_archive, true));
     all.push(plain(Item::Delete));
+    // What is done with the tab stands between "New side chat" and the thread's own entries.
+    if support.side_chats
+        && let Some(second) = all.get_mut(1)
+    {
+        second.separated = true;
+    }
     all
 }
 
@@ -314,6 +335,8 @@ mod tests {
             from_scratch: true,
             scratch: false,
             links: true,
+            side_chats: false,
+            elsewhere: None,
         }
     }
 
@@ -393,6 +416,29 @@ mod tests {
     }
 
     #[test]
+    fn a_side_chat_leads_and_another_machine_follows_the_move() {
+        let support = Support {
+            side_chats: true,
+            elsewhere: Some(false),
+            scratch: true,
+            ..all()
+        };
+        let mut row = row(ThreadState::Idle);
+        row.worktree = true;
+        let entries = header(&row, 0, support);
+        assert_eq!(entries[0].item, Item::NewSideChat);
+        assert!(entries[1].separated);
+        let shown = said(&row, support);
+        let at = |word: &str| shown.iter().position(|(one, _)| one == word).expect(word);
+        assert_eq!(
+            at("Continue on another machine…"),
+            at("Move to project…") + 1
+        );
+        assert_eq!(at("Turn into project"), at("Move to project…") + 2);
+        assert!(!shown[at("Continue on another machine…")].1);
+    }
+
+    #[test]
     fn a_thread_without_a_project_can_be_made_one() {
         let mut row = row(ThreadState::Idle);
         let scratch = Support {
@@ -418,7 +464,7 @@ mod tests {
         assert!(plain.movable && !plain.never_settles && plain.retitled.is_none());
         let facts = Facts::of(&thread(json!({
             "autoSettleDisabledAt": "2026-12-22T10:00:00.000Z",
-            "handoff": {"state": "preparing"},
+            "handoff": {"state": "departing"},
             "lastTitleRegeneration": {
                 "requestId": "c", "status": "failed", "completedAt": "2026-12-22T10:00:00.000Z",
             },

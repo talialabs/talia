@@ -1,6 +1,8 @@
 //! `settings.json` for a second server on the same machine: without secrets,
 //! and without what must not be done twice.
 
+use std::collections::BTreeMap;
+
 use serde_json::{Map, Value};
 
 /// A saved secret as upstream writes it into the file (`SECRET_REDACTED`).
@@ -42,14 +44,6 @@ const RESET: &[(&str, &str)] = &[
         "belongs to the setting before",
     ),
     (
-        "defaultAutoPull",
-        "the other server pulls these folders already",
-    ),
-    (
-        "projectAutoPullOverrides",
-        "the other server pulls these folders already",
-    ),
-    (
         "autoUpdateProviders",
         "the other server updates the agents already",
     ),
@@ -61,12 +55,89 @@ const RESET: &[(&str, &str)] = &[
     ),
 ];
 
+/// "Automatically pull" of the source: the other server pulls these folders
+/// already, so it is off in the copy.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Pull {
+    /// For every project that does not say otherwise.
+    pub by_default: bool,
+    /// What a project says itself.
+    own: BTreeMap<String, bool>,
+    /// The projects' rows no longer count (`projectSettingsFolded`).
+    folded: bool,
+}
+
+const PULL: &str = "defaultAutoPull";
+const OLDER_PULL: &str = "projectAutoPullOverrides";
+
+impl Pull {
+    /// Takes it out of the settings, as upstream reads it
+    /// (`foldLegacyProjectSettings`).
+    fn take(settings: &mut Map<String, Value>) -> Self {
+        let mut own = BTreeMap::new();
+        let folded = settings.get("projectSettingsFolded") == Some(&Value::Bool(true));
+        let older = settings.shift_remove(OLDER_PULL);
+        if let Some(Value::Object(older)) = older.filter(|_| !folded) {
+            let said = older.into_iter();
+            own.extend(said.filter_map(|(project, pulls)| Some((project, pulls.as_bool()?))));
+        }
+        let projects = settings.get_mut("projectSettingsOverrides");
+        for (project, of_project) in projects
+            .and_then(Value::as_object_mut)
+            .into_iter()
+            .flatten()
+        {
+            let said = of_project
+                .as_object_mut()
+                .and_then(|of_project| of_project.shift_remove(PULL)?.as_bool());
+            own.extend(said.map(|pulls| (project.clone(), pulls)));
+        }
+        Self {
+            by_default: settings.shift_remove(PULL) == Some(Value::Bool(true)),
+            own,
+            folded,
+        }
+    }
+
+    /// Whether the source pulls this project; `row` is what its row says.
+    pub fn is_on(&self, project: &str, row: bool) -> bool {
+        let own = self.own.get(project).copied();
+        own.unwrap_or(self.by_default || (row && !self.folded))
+    }
+}
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Changes {
+    pub pull: Pull,
     /// Where a secret has to be entered again, as a path in the settings.
     pub secrets: Vec<String>,
     /// The setting and why it has its default now.
     pub reset: Vec<(String, &'static str)>,
+}
+
+/// What a person called an account, else its id. The first account of a driver
+/// has the driver's id and may be called `first`.
+pub(crate) fn name_of(id: &str, instance: &Value, driver: &str, first: &str) -> String {
+    let name = instance.get("displayName").and_then(Value::as_str);
+    let name = name.map(str::trim).filter(|name| !name.is_empty());
+    name.unwrap_or(if id == driver { first } else { id })
+        .to_owned()
+}
+
+/// The accounts of Codex whose login the app keeps itself ("add account"), not
+/// `codex` in its own folder.
+pub(crate) fn codex_accounts(settings: &Value) -> Vec<String> {
+    let instances = settings.get("providerInstances").and_then(Value::as_object);
+    { instances.into_iter().flatten() }
+        .filter(|(_, instance)| {
+            instance.get("driver").and_then(Value::as_str) == Some("codex")
+                && instance
+                    .pointer("/config/setupMode")
+                    .and_then(Value::as_str)
+                    == Some("managed")
+        })
+        .map(|(id, instance)| name_of(id, instance, "codex", "Codex"))
+        .collect()
 }
 
 /// Changes the settings of the source into those of the copy.
@@ -75,6 +146,7 @@ pub(crate) fn separate(settings: &mut Value) -> Changes {
     let Some(settings) = settings.as_object_mut() else {
         return changes;
     };
+    changes.pull = Pull::take(settings);
     reset(settings, "", &mut changes);
     if let Some(projects) = settings
         .get_mut("projectSettingsOverrides")
@@ -290,5 +362,36 @@ mod tests {
                 "projectSettingsOverrides": {"project:1": {"branchNamePrefix": "me"}},
             })
         );
+    }
+
+    #[test]
+    fn pulling_is_taken_out_as_upstream_reads_it() {
+        let mut settings = json!({
+            "defaultAutoPull": true,
+            "projectAutoPullOverrides": {"older-off": false, "both": false},
+            "projectSettingsOverrides": {
+                "off": {"defaultAutoPull": false, "branchNamePrefix": "me"},
+                "both": {"defaultAutoPull": true},
+            },
+        });
+        let mut folded = settings.clone();
+        let pull = separate(&mut settings).pull;
+        assert_eq!(
+            settings,
+            json!({"projectSettingsOverrides": {"off": {"branchNamePrefix": "me"}, "both": {}}})
+        );
+        let on = |pull: &Pull| {
+            ["other", "off", "older-off", "both"].map(|project| pull.is_on(project, false))
+        };
+        assert!(pull.by_default);
+        assert_eq!(on(&pull), [true, false, false, true]);
+
+        folded["projectSettingsFolded"] = true.into();
+        folded["defaultAutoPull"] = false.into();
+        let pull = separate(&mut folded).pull;
+        assert_eq!(on(&pull), [false, false, false, true]);
+        // The switch of a project's row counts until it is in the settings.
+        assert!(!pull.is_on("row", true));
+        assert!(Pull::default().is_on("row", true));
     }
 }

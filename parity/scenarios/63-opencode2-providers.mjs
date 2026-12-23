@@ -53,10 +53,9 @@ export default {
     await change("with models of its own", {
       customModels: ["local/mine", { slug: "anthropic/claude-parity", name: "My Claude" }],
     });
-    // Also forgets the models listed so far, which upstream keeps across a
-    // changed setting and talia does not yet.
-    await change("no such program", { binaryPath: join(dirname(t.home), "nowhere", "opencode2") });
+    // The models listed before stay listed where upstream keeps them.
     await change("no server there", { serverUrl: "http://127.0.0.1:9" });
+    await change("no such program", { binaryPath: join(dirname(t.home), "nowhere", "opencode2") });
     await change("on again", {});
   },
 };

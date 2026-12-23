@@ -102,7 +102,8 @@ fn offered() -> Runtime<App> {
             config["environment"]["capabilities"][name] = json!(true);
         }
         main.set_config(&config);
-        main.address = Some(("http://127.0.0.1:3773".into(), "env-1".into()));
+        main.origin = "http://127.0.0.1:3773".into();
+        main.quotes.environment = "env-1".into();
     });
     row_is(&mut runtime, "t1", |row| {
         row.menu.movable = true;
@@ -111,8 +112,10 @@ fn offered() -> Runtime<App> {
     runtime
 }
 
+/// Presses the shown title.
 fn open(runtime: &mut Runtime<App>) {
-    runtime.click("thread-title");
+    crate::threads::wait_out_a_double_click(runtime);
+    runtime.click("tab");
     settle(runtime);
 }
 
@@ -152,11 +155,40 @@ fn the_menu_under_the_title_has_the_web_apps_entries() {
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert!(entries(&runtime).is_empty());
-    let (x, y) = runtime.find("thread-title").expect("the title");
+    let (x, y) = runtime.find("tab").expect("the title");
     runtime.secondary_down(x, y);
     runtime.secondary_up(x, y);
     settle(&mut runtime);
     assert_eq!(entries(&runtime).len(), 13);
+}
+
+#[test]
+fn the_menu_of_another_tab_acts_on_its_thread() {
+    let mut runtime = offered();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let shown = main.tab_pane().and_then(|pane| pane.active.clone());
+        main.keep_tab(&shown.expect("a tab"));
+        main.open_thread("t2");
+    });
+    settle(&mut runtime);
+    row_is(&mut runtime, "t1", |row| {
+        row.branch = Some("feat/fog-signal".into());
+    });
+    let other = runtime.elements().into_iter().find(|one| {
+        one.role == "tab" && one.accessible_name.as_deref() == Some("Fog signal starts too late")
+    });
+    let [x, y, w, h] = other.expect("its tab").rect;
+    runtime.secondary_down(x + w / 2.0, y + h / 2.0);
+    runtime.secondary_up(x + w / 2.0, y + h / 2.0);
+    settle(&mut runtime);
+    let shown = entries(&runtime);
+    assert_eq!(shown[..2], ["Close", "Close others"], "{shown:?}");
+    assert!(shown.contains(&"Settle thread".to_owned()), "{shown:?}");
+    choose(&mut runtime, "Rename thread");
+    // Its tab is shown, and the field stands in it.
+    assert_eq!(main_of(&runtime).thread_id(), Some("t1"));
+    assert!(runtime.find("title-rename").is_some());
 }
 
 #[test]

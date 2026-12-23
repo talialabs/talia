@@ -7,6 +7,7 @@
 
 mod authored;
 mod capture;
+mod look;
 mod prepared;
 mod restore;
 
@@ -25,10 +26,10 @@ use sha2::{Digest as _, Sha256};
 use tokio_util::sync::CancellationToken;
 
 use crate::driver::{GitDriver, non_empty_or, resolve_path, split_nul, strip_newline};
-use crate::error::{Error, Result};
+use crate::error::{Error, Invocation, Result};
 use crate::patch_path;
 use crate::process::Env;
-use crate::vcs::{CHECKPOINT_CAPTURE_OPERATION, Done, Invoke, git_config_entries};
+use crate::vcs::{CHECKPOINT_CAPTURE_OPERATION, DEFAULT_TIMEOUT, Done, Invoke, git_config_entries};
 
 pub(crate) use prepared::PreparedIndex;
 
@@ -46,6 +47,7 @@ const WORKSPACE_FILES_MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
 const FLAGGED_INDEX_ENTRIES_MAX_BYTES: usize = 1024 * 1024;
 const RECOVERY_MAX_CANDIDATES: usize = 64;
 const RECOVERY_TIMEOUT: Duration = Duration::from_secs(5);
+const PREPARATION_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const HEAD_MOVES_SCAN_LIMIT: usize = 512;
 const HEAD_MARK_TRAILER: &str = "T3-Head-Moved-At";
 
@@ -119,15 +121,35 @@ pub fn pre_rewind_ref(name: &str) -> String {
     format!("{scope}pre-rewind")
 }
 
-/// There once the files are back that the rewind `request` asked for, until it is
-/// recorded.
+/// There once the files are back that the rewind `request` asked for, until the
+/// next one is done.
 pub fn rewound_ref(name: &str, request: &str) -> String {
-    let request: String = Sha256::digest(request.as_bytes())
+    format!("{}-done-{}", pre_rewind_ref(name), short(request))
+}
+
+/// There instead of [`rewound_ref`] when the folder was made anew since, so that
+/// the files have to go back again, and only there.
+pub fn made_anew_ref(name: &str, request: &str) -> String {
+    format!("{}-again-{}", pre_rewind_ref(name), short(request))
+}
+
+/// There while the rewind `request` is under way: after a stop of the server it
+/// tells that the folder can be half restored.
+pub fn begun_ref(name: &str, request: &str) -> String {
+    format!("{}-begun-{}", pre_rewind_ref(name), short(request))
+}
+
+fn short(request: &str) -> String {
+    Sha256::digest(request.as_bytes())
         .iter()
         .take(8)
         .map(|byte| format!("{byte:02x}"))
-        .collect();
-    format!("{}-done-{request}", pre_rewind_ref(name))
+        .collect()
+}
+
+/// Beside [`begun_ref`]: what git ignored then, which no snapshot has.
+pub fn ignored_ref(name: &str, request: &str) -> String {
+    format!("{}-ignored-{}", pre_rewind_ref(name), short(request))
 }
 
 /// Whether `name` is a [`rewound_ref`] of the scope of the checkpoint `of`.
@@ -155,6 +177,14 @@ pub struct Capture {
     pub turn_start_ref: Option<String>,
     /// Folders below `cwd` that other checkpoints own.
     pub exclude_paths: Vec<String>,
+}
+
+/// A folder that git could not stage in time.
+#[derive(Clone, Debug)]
+pub struct SlowStaging {
+    capture: Capture,
+    /// The repository then: another can be in its place later.
+    common_dir: PathBuf,
 }
 
 /// A turn's range as its capture found it: commits, not refs.
@@ -544,6 +574,28 @@ struct Staging<'a> {
     workspace_ignored: bool,
     /// Fail when git cannot read a file, instead of leaving it out.
     whole: bool,
+    /// How long `git add` may take.
+    limit: Duration,
+    /// How long a second try may take when git cannot add everything.
+    recovery_limit: Duration,
+}
+
+/// What a capture writes, which goes when this is dropped, and where it belongs.
+struct Store {
+    id: String,
+    index: PathBuf,
+    shared: PathBuf,
+    private: PathBuf,
+    private_lfs: PathBuf,
+    scratch: Scratch,
+}
+
+impl Store {
+    async fn publish(&self, cwd: &Path) -> Result<()> {
+        let (from, to) = (self.private.clone(), self.shared.clone());
+        let published = blocking(move || publish_objects(&from, &to)).await;
+        published.map_err(|source| storage(cwd, "publish", source))
+    }
 }
 
 /// For a snapshot from which a restore is taken back: everything that the restore
@@ -872,6 +924,18 @@ impl GitDriver {
         let update = args([DURABLE_WRITE, &["update-ref", to, from]]);
         self.git(RESTORE, cwd, update).await?;
         Ok(())
+    }
+
+    /// Gives the ref `from` the name `to`, in one step. `false` when it is not there.
+    pub async fn rename_checkpoint_ref(&self, cwd: &Path, from: &str, to: &str) -> Result<bool> {
+        let Some(commit) = self.resolve_checkpoint_commit(cwd, from).await? else {
+            return Ok(false);
+        };
+        let input = format!("update {to}\0{commit}\0\0delete {from}\0{commit}\0");
+        let rename = args([DURABLE_WRITE, &["update-ref", "--stdin", "-z"]]);
+        let rename = Invoke::new(RESTORE, cwd, rename).stdin(input.as_bytes());
+        self.vcs.run(rename).await?;
+        Ok(true)
     }
 
     /// Names the commit of the checkpoint `from` `to` too, in the submodules that
