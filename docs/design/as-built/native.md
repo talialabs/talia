@@ -334,11 +334,19 @@ task).
   branch: the web app copies `thread.branch` even for one in the project's folder, where the folder's checked-out
   branch wins on the screen (here as there).
 
-Not built yet (audit row 65):
+The rest of the details card (audit row 65; `app/details_card.rs`, `details_card_view.rs`,
+`client/details_card.rs`):
 
-- The rest of the details card (dev servers, automations, tasks, repositories,
-  load, context, choosing and ordering). Empty places: `app/details_card.rs`,
-  `details_card_view.rs`.
+- The open thread's dev servers: opened in the browser panel or outside, stopped (no question first, as the web app),
+  and their ports forwarded (`client/details_card/forward.rs`: it gives access to another machine; loopback only,
+  this user's processes only, ends when stopped, signed out, removed, or with the app). Every forward of every paired
+  server is in the palette's "Forwarded ports" (`app/forwards.rs`), whether or not its dev server still runs.
+- A browser opens only for the press that asked: a server put aside before its port listens opens nothing.
+- What fills the context: the parts under "Context", closed at first.
+- Not verified: a forward between two real machines (tests forward to the test's own server without the question
+  whose machine it is); the owner check of macOS; Windows has no owner check, as upstream.
+- Not built yet: automations, tasks, machine load, several repositories, choosing and ordering the card's parts. In the
+  palette, a typed port is offered for the shown server only.
 
 ## The archive
 
