@@ -9,7 +9,8 @@
 // asks before it runs a command; anything else is answered. With BACKGROUND a
 // SCRIPT, a SHELL or a DELEGATE goes on after its turn, until `opencode2.wake`
 // in the sandbox names it: then its report wakes the model, or is read by the
-// turn that runs, if that waits for it (READ). `output` there has the shell
+// turn that runs, if that waits for it (READ). A DELEGATE only starts to work
+// when it says `begin`. `output` there has the shell
 // write more, and `other` is a prompt of another client. With MARK the model
 // says that it waits for the shell, and a DELEGATE with PERMIT has its subagent
 // ask for a permission when it is told to end. Shells and scripts outlast a
@@ -311,8 +312,8 @@ function follow(id) {
     Object.assign(job, { output: `${job.output}the end\n`, status: "exited", exit: 0 });
     keepJobs();
     emit("shell.exited", { id, exit: 0, status: "exited" });
-    // Apart: whether anyone still listens for the turn that left it is chance.
-    await delay(600);
+    // Apart: whether anyone still listens for the turn that left it is chance, and on a busy machine for longer.
+    await delay(2000);
     delete jobs[id];
     keepJobs();
     const metadata = { source: "shell", shellID: id, state: "completed" };
@@ -350,8 +351,8 @@ const readers = new Map();
 /** A report reaches the turn that waits for it, or the model starts for it. */
 async function reported(sessionID, payload, reply) {
   const id = enqueue(sessionID, "synthetic", payload);
-  // Apart, so that a server's own writes keep one order.
-  await delay(150);
+  // Apart, so that a server's own writes keep one order: the row of what is over, and the run that is asked for.
+  await delay(1000);
   const reader = readers.get(sessionID);
   if (reader) reader(id);
   else await turn(sessionID, id, "REPLY", reply);
@@ -693,8 +694,8 @@ async function work(parent, childID, asks) {
   const say = (type, data, version) => tell(childID, type, { assistantMessageID, ...data }, version);
   const stopped = new Promise((resolve) => working.set(childID, () => resolve("stopped")));
   const over = Promise.race([ends("subagent"), stopped]);
-  // After the turn that called it: a server writes the two threads side by side.
-  await delay(1500);
+  // When the scenario says so, after the turn that called it: a server writes the two threads side by side.
+  await Promise.race([ends("begin"), stopped]);
   tell(childID, "session.execution.started", {});
   say("session.step.started", { agent: "general", model, started: Date.now() });
   if ((await over) === "stopped") {

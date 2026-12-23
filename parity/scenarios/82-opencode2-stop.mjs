@@ -1,5 +1,7 @@
 // Stop with OpenCode 2 ends what runs beside the turn, whoever left it there: a
 // shell, a script and a subagent of earlier turns. The next message is answered.
+import { writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { openThread, runIs, sendMessage, turnIsKept } from "./shared/flows.mjs";
 import { recordOpencode2 } from "./shared/opencode2.mjs";
 
@@ -35,7 +37,8 @@ export default {
       await ended();
     }
     // The subagent begins after its caller's turn.
-    await new Promise((resolve) => setTimeout(resolve, 2500));
+    writeFileSync(join(dirname(t.project), "opencode2.wake"), "begin");
+    await new Promise((resolve) => setTimeout(resolve, 1500));
     await t.settle();
     await sendMessage(t, threadId, "hold", "PARITY HOLD");
     await thread.waitFor((item) => JSON.stringify(item).includes("Holding until interrupted."), "the reply so far");
