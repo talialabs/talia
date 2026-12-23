@@ -11,7 +11,8 @@ use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
 use talia_native::{SIZE, diff_scenes, host_with};
 use talia_native_client::changes::{Totals, Turn};
-use talia_native_client::{Event, Store};
+use talia_native_client::connection::State as Connection;
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 
 use crate::server::{command_of, now, until};
@@ -885,4 +886,49 @@ fn an_edit_opens_its_own_diff() {
     settle(&mut runtime);
     assert_eq!(paths(&runtime), ["src/signal.rs"]);
     assert!(says(&runtime, "Collapse src/signal.rs"));
+}
+
+#[test]
+fn a_diff_that_could_not_be_read_without_a_connection_is_read_on_the_next() {
+    let mut runtime = scene("panel");
+    let previews = |runtime: &Runtime<App>| {
+        let calls = crate::window::actions(runtime).iter();
+        calls
+            .filter_map(|action| match action {
+                Action::Call { number, call } if call.method == PREVIEW => Some(*number),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    press(&mut runtime, "More diff actions");
+    press(&mut runtime, "Refresh diff");
+    let before = previews(&runtime);
+    let number = *before.last().expect("a request");
+    let show = |runtime: &mut Runtime<App>, connection: Connection| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let mut view = main.view.clone();
+            view.connection = connection;
+            main.show_at_once(view);
+        });
+        settle(runtime);
+    };
+    show(
+        &mut runtime,
+        Connection::Waiting {
+            failures: 1,
+            reason: "It did not answer".into(),
+        },
+    );
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let answer = Err(Refusal {
+            tag: NOT_REACHED.into(),
+            text: "Not connected.".into(),
+        });
+        main.heard(Event::Answered { number, answer });
+    });
+    settle(&mut runtime);
+    show(&mut runtime, Connection::Connected { failures: 0 });
+    assert_eq!(previews(&runtime).len(), before.len() + 1);
 }

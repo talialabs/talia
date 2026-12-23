@@ -75,6 +75,8 @@ struct Of {
     spaces: bool,
     /// Of the checkout's status when it was asked.
     revision: String,
+    /// Which of the connections: what failed without one is read again on the next.
+    connection: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -835,6 +837,7 @@ impl Main {
             call,
             spaces: self.changes.spaces,
             revision,
+            connection: self.handoff.connections,
         })
     }
 
