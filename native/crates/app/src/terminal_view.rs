@@ -186,7 +186,7 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
                     if let Some(main) = app.main_mut() {
                         #[expect(clippy::cast_precision_loss, reason = "forty")]
                         let one = rect[2] / PROBE as f32;
-                        main.terminal_cell(&of, one);
+                        main.terminal_cell(&of, one, high);
                     }
                 },
             ))

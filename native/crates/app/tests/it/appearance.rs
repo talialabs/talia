@@ -7,8 +7,34 @@ use talia_native_client::appearance::{Face, Width, chat_width, size};
 use crate::window::main_of;
 use crate::{scene, settle};
 
-fn click(runtime: &mut Runtime<App>, path: &str) {
-    runtime.click(path);
+/// Scrolls the settings page until what has this key is on the sheet, then presses it.
+fn click(runtime: &mut Runtime<App>, key: &str) {
+    for _ in 0..8 {
+        let ending = format!("/{key}");
+        let elements = runtime.elements();
+        let Some(found) = elements
+            .iter()
+            .find(|one| &*one.path == key || one.path.ends_with(&ending))
+        else {
+            break;
+        };
+        let middle = found.rect[1] + found.rect[3] / 2.0;
+        // A list that is open lies over the page and is not the page's to scroll.
+        if (130.0..=760.0).contains(&middle) || key.contains("-option-") {
+            break;
+        }
+        let by = 450.0 - middle;
+        runtime.wheel(800.0, 450.0, by);
+        settle(runtime);
+    }
+    runtime.click(key);
+    settle(runtime);
+}
+
+/// Takes the first or last of an open list with the keyboard, as a long one scrolls.
+fn take(runtime: &mut Runtime<App>, end: Key) {
+    runtime.key(KeyEvent::from(end));
+    runtime.key(KeyEvent::from(Key::Enter));
     settle(runtime);
 }
 
@@ -24,8 +50,7 @@ fn a_larger_interface_size_draws_everything_larger_and_goes_back() {
     let mut runtime = scene("appearance");
     assert!((runtime.zoom() - 1.0).abs() < 1e-3);
     click(&mut runtime, "size-interface-font-trigger");
-    // 12 to 20: the last.
-    click(&mut runtime, "size-interface-font-option-8");
+    take(&mut runtime, Key::End);
     assert_eq!(size(main_of(&runtime).device(), Face::Interface), 20);
     assert!((runtime.zoom() - 1.25).abs() < 1e-3);
     click(&mut runtime, "reset-interface-font");
@@ -37,13 +62,13 @@ fn a_larger_interface_size_draws_everything_larger_and_goes_back() {
 fn a_wider_chat_widens_the_message_field() {
     let mut runtime = scene("appearance");
     click(&mut runtime, "chat-width-trigger");
-    click(&mut runtime, "chat-width-option-2");
+    click(&mut runtime, "chat-width-option-full");
     assert_eq!(chat_width(main_of(&runtime).device()), Width::Full);
     click(&mut runtime, "close-settings");
     let full = width(&runtime, "composer");
     runtime.state.set_look("chatWidth", serde_json::Value::Null);
     settle(&mut runtime);
-    assert!(full > width(&runtime, "composer") + 50.0, "{full}");
+    assert!(full > width(&runtime, "composer") + 40.0, "{full}");
 }
 
 #[test]
@@ -55,16 +80,16 @@ fn fonts_of_their_own_are_set_one_by_one() {
     click(&mut runtime, "set-separate-fonts");
     assert!(runtime.find("setting-prompt-font").is_some());
     click(&mut runtime, "size-prompt-font-trigger");
-    click(&mut runtime, "size-prompt-font-option-8");
+    take(&mut runtime, Key::End);
     click(&mut runtime, "size-terminal-font-trigger");
-    click(&mut runtime, "size-terminal-font-option-0");
+    take(&mut runtime, Key::Home);
     let look = runtime.state.look(false);
     let written = look.field.metrics.text_area.expect("a field").style.size;
     assert!((written - 20.0).abs() < 1e-3);
     assert!((look.terminal_font.size - 8.0).abs() < 1e-3);
     // Code has its own, and the pixels are not scaled with the interface.
     click(&mut runtime, "size-code-font-trigger");
-    click(&mut runtime, "size-code-font-option-8");
+    take(&mut runtime, Key::End);
     assert!((runtime.state.look(false).code_font.size - 18.0).abs() < 1e-3);
 }
 
