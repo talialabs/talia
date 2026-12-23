@@ -418,7 +418,11 @@ fn a_save_refused_after_the_dialog_closed_is_a_notice() {
         main_of(&runtime).notice.as_deref(),
         Some(format!("\"{title}\": Could not save scheduled task: The disk is full.").as_str())
     );
-    assert!(!said(&runtime).contains("The disk is full."));
+    // The window behind may say the notice; the newer dialog must not.
+    assert!(!runtime.elements().into_iter().any(|one| {
+        let words = one.text.unwrap_or_default();
+        one.path.contains("/task-form/") && words.contains("The disk is full.")
+    }));
 }
 
 #[test]

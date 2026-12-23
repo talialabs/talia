@@ -75,7 +75,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         cards("threads", listed, dark)
     };
     let shelves = (!searching).then(|| {
-        col().px(8.0).children(
+        col().key("shelves").px(8.0).children(
             [
                 (Shelf::Working, Section::Working),
                 (Shelf::Settled, Section::Settled),
@@ -110,7 +110,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         )
         .children(shelves)
         .child(connection(look, &main.view.connection))
-        .child(pages_view::footer(look, main))
+        .child(pages_view::footer(look, main).key("footer"))
 }
 
 /// The row with the window's buttons on the left (macOS), and the way back and forth.

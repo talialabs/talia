@@ -33,6 +33,7 @@ mod scheduled;
 mod server;
 mod settings;
 mod sign_in;
+mod still;
 mod subagent;
 mod terminal;
 mod text;
@@ -63,6 +64,7 @@ fn settle(runtime: &mut Runtime<App>) {
     runtime.update(|_, _| ());
     for _ in 0..600 {
         if !runtime.frame(FRAME) {
+            still::watch(runtime);
             return;
         }
     }

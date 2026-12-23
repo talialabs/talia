@@ -32,6 +32,7 @@ pub(crate) fn until(runtime: &mut Runtime<App>, what: &str, done: impl Fn(&Runti
             state_of(runtime)
         );
         runtime.frame(FRAME);
+        crate::still::watch(runtime);
         std::thread::sleep(Duration::from_millis(5));
     }
 }

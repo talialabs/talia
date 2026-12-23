@@ -103,6 +103,7 @@ impl Day {
                 self.screen()
             );
             self.runtime.frame(FRAME);
+            crate::still::watch(&self.runtime);
             std::thread::sleep(Duration::from_millis(5));
         }
     }

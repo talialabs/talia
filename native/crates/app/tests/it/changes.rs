@@ -147,6 +147,7 @@ fn until_shown(runtime: &mut Runtime<App>, what: &str, done: impl Fn(&Runtime<Ap
             main_of(runtime).diff_turns(),
         );
         runtime.frame(FRAME);
+        crate::still::watch(runtime);
         std::thread::sleep(Duration::from_millis(5));
     }
 }

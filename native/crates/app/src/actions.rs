@@ -252,6 +252,7 @@ fn form(look: &Look, typed: &Form) -> El {
         }))
         .child(
             row()
+                .key("action-buttons")
                 .gap(8.0)
                 .justify_end()
                 .child(

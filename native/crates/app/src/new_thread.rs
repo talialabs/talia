@@ -211,6 +211,7 @@ fn strip(look: &Look, main: &Main, draft: &Draft) -> El {
             ),
     });
     let line = row()
+        .key("line")
         .h(26.0)
         .gap(8.0)
         .items_center()

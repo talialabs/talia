@@ -230,10 +230,10 @@ fn loaded(look: &Look, page: &Page, detail: &Detail) -> El {
         .w_full()
         .gap(14.0)
         .children(error)
-        .child(head)
-        .child(merging(look, detail))
-        .child(checks(look, &detail.checks))
-        .child(description)
+        .child(head.key("pull-head"))
+        .child(merging(look, detail).key("pull-merging"))
+        .child(checks(look, &detail.checks).key("pull-checks"))
+        .child(description.key("pull-description"))
         .child(conversation(look, page))
 }
 

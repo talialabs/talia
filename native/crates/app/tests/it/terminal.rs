@@ -445,6 +445,7 @@ fn until(runtime: &mut Runtime<App>, what: &str, done: impl Fn(&Runtime<App>) ->
     while !done(runtime) {
         assert!(start.elapsed() < PATIENCE, "{what} did not happen");
         runtime.frame(FRAME);
+        crate::still::watch(runtime);
         std::thread::sleep(Duration::from_millis(5));
     }
 }
@@ -527,6 +528,7 @@ impl Real {
                 self.shown()
             );
             self.runtime.frame(FRAME);
+            crate::still::watch(&self.runtime);
             std::thread::sleep(Duration::from_millis(5));
         }
     }
