@@ -57,15 +57,19 @@ pub async fn unfinished_worktree(folder: &Path) -> Option<String> {
     Some(half.refusal(""))
 }
 
-/// [`is_unfinished`], but a plain worktree can be a person's own, so a lock that
-/// is neither git's nor this server's while making one is left to them: who locks
-/// their `--no-checkout` worktree is not refused.
+/// [`is_unfinished`], but a plain worktree can be a person's own, and to refuse
+/// theirs would offer to delete their files. So it takes a `locked`, saying what
+/// git or this server says while making one; git translates its word, and then
+/// only the `index.lock` beside it tells. An `index.lock` alone is what a killed
+/// first `git add` leaves in a person's `--no-checkout` worktree.
 fn is_half(record: &Path) -> bool {
+    let locked = record.join("locked");
     let making =
         |reason: String| reason.trim_end() == "initializing" || reason.starts_with("t3-create-");
     is_unfinished(record)
+        && fs::symlink_metadata(&locked).is_ok()
         && (fs::symlink_metadata(record.join("index.lock")).is_ok()
-            || fs::read_to_string(record.join("locked")).is_ok_and(making))
+            || fs::read_to_string(&locked).is_ok_and(making))
 }
 
 /// The unfinished worktree that `folder` is in.

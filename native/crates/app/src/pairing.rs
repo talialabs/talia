@@ -6,6 +6,7 @@ use rune_kit::{Button, ButtonVariant, TextInput};
 use crate::app::{App, Pairing, Phase, Screen};
 use crate::environments;
 use crate::look::{HEADING, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::opened::opened;
 
 pub const FIELD: &str = "link";
 
@@ -39,6 +40,12 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
         // It carries a pairing code, which the web app's own field for one masks.
         .data(crate::broadcast_view::Mask::Field)
         .key(FIELD);
+    // Not for a field that a link filled: a Return on its way would connect to where it leads.
+    let field = if pairing.filled.is_none() {
+        opened(field, FIELD)
+    } else {
+        field
+    };
     let problem = match &pairing.phase {
         Phase::Refused(reason) => Some(alert(look, reason)),
         Phase::Editing

@@ -12,7 +12,7 @@ use talia_native_client::timeline::Row;
 
 use crate::app::forks::{Chat, SideLine};
 use crate::app::pasted::Place;
-use crate::app::{App, Main, Screen, handoff_request};
+use crate::app::{App, Main, handoff_request};
 use crate::broadcast_view;
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
@@ -373,7 +373,7 @@ fn conversation(
     label: &str,
 ) -> El {
     let (of_key, of_row, of_height) = (thread.to_owned(), thread.to_owned(), thread.to_owned());
-    let revision = main.side_revision();
+    let (pane, revision) = (main.pane(), main.side_revision());
     let rows = col()
         .key("rows")
         .role("log")
@@ -387,85 +387,13 @@ fn conversation(
             chat.rows.len(),
             80.0,
             move |app: &App, index| {
-                let chat = app.main().and_then(|main| main.side_chat(&of_key));
+                let chat = { app.main_with(pane) }.and_then(|main| main.side_chat(&of_key));
                 let row = chat.and_then(|chat| chat.rows.get(index));
                 row.map_or("", Row::key).into()
             },
             broadcast_view::rows(move |app: &App, index| {
-                let Some(main) = app.main() else { return el() };
-                let Some(chat) = main.side_chat(&of_row) else {
-                    return el();
-                };
-                let Some(line) = chat.rows.get(index) else {
-                    return el();
-                };
-                let tight = chat.rows.get(index + 1).is_some_and(|next| match next {
-                    Row::Item(item) => rows::is_step(item),
-                    Row::Group { .. } | Row::Live { .. } => true,
-                    _ => false,
-                });
-                let mut aside = main.side_aside(&of_row, line);
-                if let Row::Item(item) | Row::Member(item) = line
-                    && matches!(item.kind, Kind::Tool(_))
-                {
-                    let source = chat.source(&item.id).unwrap_or(&of_row);
-                    aside.call = Some(source.to_owned());
-                }
-                let around = match line {
-                    Row::Item(item) => match &item.kind {
-                        Kind::Handoff(asked) => handoff_request::around(app, main, &item.id, asked),
-                        _ => Default::default(),
-                    },
-                    _ => Default::default(),
-                };
-                let shown = Shown {
-                    look: app.look(dark),
-                    open: main.open.contains(line.key()),
-                    now: app.now,
-                    aside: &aside,
-                    root: main.view.shell.thread(&of_row).map(|row| &*row.root),
-                    tight,
-                    pictures: main.sent_pictures(),
-                    seen: main.seen(),
-                    code: &main.code_blocks,
-                    html: &main.html,
-                    apps: &main.mcp_frame,
-                    dark,
-                    place: crate::app::html::Place::Side,
-                    pane: main.pane(),
-                    secrets: &main.secrets,
-                    handoffs: &main.handoff_cards,
-                    around: &around,
-                    link_cards: &main.link_cards,
-                    machines: &app.machines.known,
-                    links: main,
-                    beside: Some(&of_row),
-                };
-                let now =
-                    matches!(line, Row::Working { paused: None, .. }).then_some(app.now / 1_000);
-                let drawn = (
-                    main.code_blocks.version(),
-                    main.viewer_version(),
-                    main.html.version,
-                    // The pane's revision moves when something of a card does.
-                    main.revision,
-                    main.pane(),
-                    around.clone(),
-                );
-                let deps = (
-                    revision,
-                    dark,
-                    now,
-                    drawn,
-                    talia_native_client::time::hour12(),
-                    broadcast_view::on(app),
-                    app.look(dark).stamp,
-                );
-                // It is built when it is scrolled to, so the walk over the pane misses it.
-                memo(line.key(), deps, || {
-                    let row = pane_view::own(main.pane(), rows::view(line, &shown));
-                    broadcast_view::shown(app, row)
-                })
+                let row = |main: &Main| side_row(app, main, &of_row, index, revision, dark);
+                app.drawn_pane(pane, row).unwrap_or_else(el)
             }),
         )
         .virtual_rows_version(
@@ -477,7 +405,7 @@ fn conversation(
             )),
         )
         .virtual_row_estimates(move |app: &App, index| {
-            let chat = app.main()?.side_chat(&of_height)?;
+            let chat = app.main_with(pane)?.side_chat(&of_height)?;
             Some(thread::estimate(chat.rows.get(index)?))
         });
     col()
@@ -488,7 +416,83 @@ fn conversation(
         .child(rows)
 }
 
+fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, dark: bool) -> El {
+    let Some(chat) = main.side_chat(of_row) else {
+        return el();
+    };
+    let Some(line) = chat.rows.get(index) else {
+        return el();
+    };
+    let tight = chat.rows.get(index + 1).is_some_and(|next| match next {
+        Row::Item(item) => rows::is_step(item),
+        Row::Group { .. } | Row::Live { .. } => true,
+        _ => false,
+    });
+    let mut aside = main.side_aside(of_row, line);
+    if let Row::Item(item) | Row::Member(item) = line
+        && matches!(item.kind, Kind::Tool(_))
+    {
+        let source = chat.source(&item.id).unwrap_or(of_row);
+        aside.call = Some(source.to_owned());
+    }
+    let around = match line {
+        Row::Item(item) => match &item.kind {
+            Kind::Handoff(asked) => handoff_request::around(app, main, &item.id, asked),
+            _ => Default::default(),
+        },
+        _ => Default::default(),
+    };
+    let shown = Shown {
+        look: app.look(dark),
+        open: main.open.contains(line.key()),
+        now: app.now,
+        aside: &aside,
+        root: main.view.shell.thread(of_row).map(|row| &*row.root),
+        tight,
+        pictures: main.sent_pictures(),
+        seen: main.seen(),
+        code: &main.code_blocks,
+        html: &main.html,
+        apps: &main.mcp_frame,
+        dark,
+        place: crate::app::html::Place::Side,
+        pane: main.pane(),
+        secrets: &main.secrets,
+        handoffs: &main.handoff_cards,
+        around: &around,
+        link_cards: &main.link_cards,
+        machines: &app.machines.known,
+        links: main,
+        beside: Some(of_row),
+    };
+    let now = matches!(line, Row::Working { paused: None, .. }).then_some(app.now / 1_000);
+    let drawn = (
+        main.code_blocks.version(),
+        main.viewer_version(),
+        main.html.version,
+        // The pane's revision moves when something of a card does.
+        main.revision,
+        main.pane(),
+        around.clone(),
+    );
+    let deps = (
+        revision,
+        dark,
+        now,
+        drawn,
+        talia_native_client::time::hour12(),
+        broadcast_view::on(app),
+        app.look(dark).stamp,
+    );
+    // It is built when it is scrolled to, so the walk over the pane misses it.
+    memo(line.key(), deps, || {
+        let row = pane_view::own(main.pane(), rows::view(line, &shown));
+        broadcast_view::shown(app, row)
+    })
+}
+
 fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
+    let pane = main.pane();
     let (edited, sent) = (thread.to_owned(), thread.to_owned());
     let typed = thread.to_owned();
     let (pasted, dropped) = (thread.to_owned(), thread.to_owned());
@@ -507,13 +511,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .pill_icon(crate::composer::pill_sign)
         .pill_colors(look.link.alpha(0.0), Some(look.link))
         .pill_copy_text(|link| Some(link.to_owned()))
-        .on_edit(move |app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match main.side_field(&edited) {
-                Some(field) => field,
-                None => &mut app.nowhere,
-            },
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
+        .on_edit(move |app: &mut App| app.field_of(pane, |main| main.side_field(&edited)))
         .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
             composer::paste(app, event, &pasted)
         })
@@ -552,7 +550,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .key(format!("side-field-{thread}"));
     let button = action(look, main, chat, thread);
     row()
-        .key("side-composer")
+        .key(composer_key(main))
         .mx(INSET)
         .mt(6.0)
         .pl(6.0)
@@ -601,6 +599,13 @@ fn attach(look: &Look, thread: &str) -> El {
                 app.leave_pane(entered);
             });
         })
+}
+
+/// The key of what holds a side chat's field. The server is in it: a copy of a server has the same
+/// ids, and both can be on the window.
+#[must_use]
+pub fn composer_key(main: &Main) -> String {
+    format!("side-composer:{}", main.quotes.environment)
 }
 
 /// Send, or stop while something runs and nothing is written.

@@ -89,13 +89,16 @@ impl Names {
 impl App {
     /// The environment of the shown server; empty where none is saved.
     pub(crate) fn shown_server(&self) -> &str {
-        self.machines.current.as_deref().unwrap_or_default()
+        let drawn = { self.window.drawing() }.and_then(|at| self.machines.at(at));
+        drawn.map_or(self.fronted(), |(server, _)| server)
     }
 
     /// The screen of a server, shown or not.
     pub(crate) fn server_screen(&self, server: &str) -> Option<&Main> {
         if server == self.shown_server() {
             self.main()
+        } else if server == self.fronted() {
+            self.front_main()
         } else {
             self.machines.parked(server)
         }
@@ -114,7 +117,16 @@ impl App {
         &'a self,
         main: &'a Main,
     ) -> impl Iterator<Item = (&'a str, &'a Main)> {
-        std::iter::once((self.shown_server(), main)).chain(self.machines.every_parked_by_id())
+        let shown = self.shown_server();
+        // While one beside it is drawn, the one with the keyboard is among the others.
+        let front = self.front_main().filter(|_| shown != self.fronted());
+        std::iter::once((shown, main))
+            .chain(front.map(|front| (self.fronted(), front)))
+            .chain(
+                self.machines
+                    .every_parked_by_id()
+                    .filter(move |(id, _)| *id != shown),
+            )
     }
 
     /// The server on whose screen something is up, such as a question about a thread.
@@ -289,7 +301,7 @@ impl App {
             let screen = if server == current {
                 Some(main)
             } else {
-                self.machines.parked(server)
+                self.server_screen(server)
             };
             screen.is_some_and(|screen| screen.lists(&row.project_id, narrowed))
         };
@@ -521,14 +533,15 @@ impl App {
         due
     }
 
-    /// Brings what a server that is not shown has to say of a press to the screen that is shown.
+    /// Brings what a server that has no pane on the window has to say of a press to the one with the
+    /// keyboard. One beside it says its own over its panes.
     pub(super) fn bring_notices(&mut self) {
         // Behind the pairing screen they wait where they are.
         if self.main().is_none() {
             return;
         }
         let mut said = Vec::new();
-        for (_, main) in self.machines.parked_mut() {
+        for (_, main) in self.machines.parked_mut().filter(|(_, main)| main.aside) {
             let server = main.environment.clone();
             let notices = main.take_plain_notices().into_iter();
             said.extend(notices.map(|notice| notice.said_of(&server)));

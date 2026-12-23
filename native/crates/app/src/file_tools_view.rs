@@ -251,6 +251,7 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
     let noted = path.to_owned();
     let name = path.rsplit('/').next().unwrap_or(path);
     let language = name.rsplit_once('.').map_or(name, |(_, ending)| ending);
+    let pane = main.pane();
     let field = CodeEditor::new(&editing.edit)
         .key("editor")
         .label(path)
@@ -282,7 +283,7 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
             // The editor selects the lines itself.
             false
         })
-        .on_edit_opt(move |app: &mut App| app.main_mut().and_then(|main| main.file_editor_of(&of)))
+        .on_edit(move |app: &mut App| app.field_of(pane, |main| main.file_editor_of(&of)))
         .on_change(move |app: &mut App, tx: &mut Tx| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
@@ -330,7 +331,7 @@ fn asked(look: &Look, main: &Main, path: &str, editing: &Editing, below: El) -> 
 /// Both texts where they differ: the file's lines with "\u{2212}", the person's with "+".
 fn difference(look: &Look, between: &Difference) -> El {
     let note = |key: String, words: String| {
-        row()
+        col()
             .key(key)
             .px(6.0)
             .child(text(words).font(TINY).color(look.muted).wrap())

@@ -16,6 +16,7 @@ use crate::app::access::{Choice, Gate, Step, Wizard};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::pane_view::Asked;
 use crate::sign_in_view::{alert, button, over_window, strong, words};
 
 /// How many apps stand beside each other.
@@ -328,21 +329,26 @@ fn text_button(
 }
 
 fn open(app: &mut App, tx: &mut Tx, link: &str) {
+    let from = Asked::from(app.main());
+    open_for(app, tx, link, from);
+}
+
+/// Opens it for whoever asked: that server hears of a failure, whichever has the keyboard then.
+fn open_for(app: &mut App, tx: &mut Tx, link: &str, from: Asked) {
     let shown = link.to_owned();
+    let later = from.clone();
     let asked = tx.open_url_then(link, move |app: &mut App, result, _| {
         if result.is_err() {
-            could_not_open(app, &shown);
+            later.there(app, |main| could_not_open(main, &shown));
         }
     });
     if asked.is_err() {
-        could_not_open(app, link);
+        from.there(app, |main| could_not_open(main, link));
     }
 }
 
-fn could_not_open(app: &mut App, link: &str) {
-    if let Some(main) = app.main_mut() {
-        main.notify(Notice::error("Could not open the link").text(link.to_owned()));
-    }
+fn could_not_open(main: &mut Main, link: &str) {
+    main.notify(Notice::error("Could not open the link").text(link.to_owned()));
 }
 
 /// Copies first, where there is something to copy: the page opens only once the copy is made, so
@@ -353,15 +359,18 @@ fn hand_over(app: &mut App, tx: &mut Tx, handover: &Handover) {
         open(app, tx, &link);
         return;
     };
+    let from = Asked::from(app.main());
     tx.copy_then(copied, move |app: &mut App, result, tx| {
-        let Some(main) = app.main_mut() else {
-            return;
-        };
         if result.is_ok() {
-            main.notify(Notice::success(said));
-            open(app, tx, &link);
+            from.there(app, |main| {
+                main.notify(Notice::success(said));
+            });
+            open_for(app, tx, &link, from);
         } else {
-            main.notify(Notice::error("Could not copy").text("Use Set up another way."));
+            let notice = Notice::error("Could not copy").text("Use Set up another way.");
+            from.there(app, |main| {
+                main.notify(notice);
+            });
         }
     });
 }

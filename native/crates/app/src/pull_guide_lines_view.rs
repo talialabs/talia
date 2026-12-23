@@ -10,7 +10,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
 use talia_native_client::pull_guide::{self, Excerpt, File, Stop};
 
 use crate::app::pull_guide_lines::{At, DRAFT, Draft, Drawn, file_name, name};
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main, PaneId};
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::{broadcast_view, icons, pane_view};
@@ -29,17 +29,13 @@ fn act(app: &mut App, run: impl FnOnce(&mut Main)) {
     }
 }
 
-fn state<'a>(app: &'a App, at: &At) -> &'a DiffState {
-    let drawn = app.main().and_then(|main| main.guide_drawn(at));
+fn state<'a>(app: &'a App, pane: PaneId, at: &At) -> &'a DiffState {
+    let drawn = { app.main_with(pane) }.and_then(|main| main.guide_drawn(at));
     drawn.map_or(&app.no_diff, |drawn| &drawn.view)
 }
 
-fn state_mut<'a>(app: &'a mut App, at: &At) -> &'a mut DiffState {
-    let drawn = match &mut app.screen {
-        Screen::Main(main) => main.guide_drawn_mut(at),
-        Screen::Pairing(_) => None,
-    };
-    drawn.map_or(&mut app.no_diff, |drawn| &mut drawn.view)
+fn state_mut<'a>(app: &'a mut App, pane: PaneId, at: &At) -> &'a mut DiffState {
+    app.diff_of(pane, |main| Some(&mut main.guide_drawn_mut(at)?.view))
 }
 
 /// The key of the field under an excerpt.
@@ -183,8 +179,8 @@ fn diffs(
     };
     let hidden = of.clone();
     let view = DiffView::new(
-        move |app: &App| state(app, &get),
-        move |app: &mut App| state_mut(app, &get_mut),
+        move |app: &App| state(app, pane, &get),
+        move |app: &mut App| state_mut(app, pane, &get_mut),
     )
     .key(key.clone())
     .whole(true)
@@ -414,6 +410,7 @@ fn field(look: &Look, main: &Main, at: &At, draft: &Draft) -> El {
             .on_press(move |app: &mut App| act(app, |main| run(main, &of)))
             .build(&look.kit)
     };
+    let pane = main.pane();
     let (submit, escape, edit) = (at.clone(), at.clone(), at.clone());
     let area = TextArea::new(&draft.text)
         .label(label)
@@ -438,13 +435,7 @@ fn field(look: &Look, main: &Main, at: &At, draft: &Draft) -> El {
             }
             out
         })
-        .on_edit(move |app: &mut App| {
-            match &mut app.screen {
-                Screen::Main(main) => main.guide_draft_mut(&edit),
-                Screen::Pairing(_) => None,
-            }
-            .unwrap_or(&mut app.nowhere)
-        })
+        .on_edit(move |app: &mut App| app.field_of(pane, |main| main.guide_draft_mut(&edit)))
         .build(&look.kit)
         .key(field_key(at));
     let ask = if comments {

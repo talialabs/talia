@@ -14,6 +14,9 @@ use super::super::{Refused, Theme, id_from_name, refused, vscode};
 use super::{Extension, contributions, license_matches, plist};
 
 const LARGEST_FILE: usize = 256 * 1024;
+/// What one import may read of the package, a file that is read again counted again: a file can be
+/// packed so that it costs far more time than its size says.
+const MOST_READ: u64 = 4 * 1024 * 1024;
 /// Data that cannot be packed grows by a few bytes.
 const LARGEST_PACKED: u64 = LARGEST_FILE as u64 + 4 * 1024;
 const MOST_ENTRIES: usize = 5_000;
@@ -317,12 +320,16 @@ pub(super) fn object(source: &str, described: &str) -> Result<Map<String, Value>
 /// The files read so far. Only their names are kept: a chain of includes is read again for every
 /// theme, so that memory holds one chain and never one for each file of the package.
 #[derive(Default)]
-struct Loaded(HashSet<String>);
+struct Loaded {
+    names: HashSet<String>,
+    read: u64,
+}
 
 impl Loaded {
-    fn count(&mut self, path: &str) -> Result<(), Refused> {
-        self.0.insert(path.to_owned());
-        if self.0.len() > MOST_FILES {
+    fn count(&mut self, package: &Package<'_>, path: &str) -> Result<(), Refused> {
+        self.names.insert(path.to_owned());
+        self.read += package.entries.get(path).map_or(0, |entry| entry.packed);
+        if self.names.len() > MOST_FILES || self.read > MOST_READ {
             return refused("That extension references too many theme files.");
         }
         Ok(())
@@ -343,11 +350,11 @@ fn load(
     if ancestors.iter().any(|one| one == path) {
         return refused("Theme includes contain a cycle.");
     }
-    loaded.count(path)?;
+    loaded.count(package, path)?;
     let mut value = sanitized(&object(&package.text(path, path)?, path)?);
     if let Some(Value::String(named)) = value.get("tokenColors") {
         let at = normalized(named, path)?;
-        loaded.count(&at)?;
+        loaded.count(package, &at)?;
         let rules = plist::token_rules(&package.text(&at, &at)?);
         let mut rules = rules.ok_or_else(|| Refused("not a TextMate theme".to_owned()))?;
         rules.truncate(MOST_RULES);

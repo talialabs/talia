@@ -113,8 +113,8 @@ fn own(shown: &Shown, read: &Read, item: &Item) -> Option<El> {
             plain(look, &icons::AGENT, words)
         }
         Kind::Approval(approval) if approval.waiting.pending => {
-            let what = approval.prompt.split_whitespace().collect::<Vec<_>>();
-            let words = format!("Waiting for approval: {}", what.join(" "));
+            let what = talia_native_client::approval_text::line(&approval.prompt, 300);
+            let words = format!("Waiting for approval: {what}");
             plain(look, &icons::QUESTION, words)
         }
         Kind::Approval(one) => approval::answered(one, item.status == Status::Done, look),
@@ -162,7 +162,7 @@ fn own(shown: &Shown, read: &Read, item: &Item) -> Option<El> {
             plain(look, &icons::FORK, words.to_owned()).pb(8.0)
         }
         // A file or visual lives on the linked machine, which this client has no way to ask.
-        Kind::Page(_) | Kind::App(_) => row().py(6.0).child(
+        Kind::Page(_) | Kind::App(_) => col().py(6.0).child(
             text(format!(
                 "Open this thread on {} to see this visual.",
                 read.label()

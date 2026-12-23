@@ -86,9 +86,9 @@ pub fn picture(look: &Look, main: &Main) -> Option<El> {
 }
 
 /// Marks the button of `table` as copied for a moment.
-fn say_copied(app: &mut App, table: &str, tx: &mut Tx) {
+fn say_copied(app: &mut App, server: &str, table: &str, tx: &mut Tx) {
     let now = app.time();
-    if let Some(main) = app.main_mut() {
+    if let Some(main) = app.server_mut(server) {
         main.close_table_menu();
         let until = main.table_copied(table, now);
         tx.wake_at_unix_key(COPIED, until);
@@ -96,7 +96,7 @@ fn say_copied(app: &mut App, table: &str, tx: &mut Tx) {
 }
 
 /// Takes the picture of the drawn table to the clipboard.
-fn copy_picture(table: String, tx: &mut Tx) {
+fn copy_picture(server: String, table: String, tx: &mut Tx) {
     tx.capture_subtree(PICTURE, move |app: &mut App, taken, tx| {
         let picture = taken.and_then(|pixels| {
             let (width, height, rgba) = pixels.to_rgba().ok_or("no pixels")?;
@@ -104,16 +104,16 @@ fn copy_picture(table: String, tx: &mut Tx) {
                 rune::encode_png_rgba8(width, height, &rgba).map_err(|error| error.to_string())?;
             ClipboardImage::from_png(png).ok_or_else(|| "too large".to_owned())
         });
-        if let Some(main) = app.main_mut() {
+        if let Some(main) = app.server_mut(&server) {
             main.set_table_picture(None);
         }
         match picture {
             Ok(picture) => {
                 tx.copy_rich(ClipboardContent::new(String::new()).with_image(picture));
-                say_copied(app, &table, tx);
+                say_copied(app, &server, &table, tx);
             }
             Err(error) => {
-                if let Some(main) = app.main_mut() {
+                if let Some(main) = app.server_mut(&server) {
                     main.say(
                         None,
                         format!("The table cannot be copied as a picture: {error}"),
@@ -150,17 +150,19 @@ pub fn layers(app: &App, main: &Main, dark: bool, window: (f32, f32), layer: &mu
                     Some(html) => tx.copy_rich(ClipboardContent::new(copied.text).with_html(html)),
                     None => tx.copy(copied.text),
                 }
-                say_copied(app, &table, tx);
+                let server = app.shown_server().to_owned();
+                say_copied(app, &server, &table, tx);
             }),
         );
     }
     let (table_of, source_of) = (table.to_owned(), source.to_owned());
     menu = menu.item(MenuItem::new("Copy as PNG").on_select_tx(
         move |app: &mut App, tx: &mut Tx| {
+            let server = app.shown_server().to_owned();
             if let Some(main) = app.main_mut() {
                 main.close_table_menu();
                 main.set_table_picture(Some(source_of.clone()));
-                copy_picture(table_of.clone(), tx);
+                copy_picture(server, table_of.clone(), tx);
             }
         },
     ));

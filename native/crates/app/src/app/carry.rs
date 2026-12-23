@@ -501,17 +501,26 @@ impl Main {
 
 impl App {
     /// A row of the list is over the panes, over the message field of one, or has left them (no
-    /// `at`). One of another server stays out: the panes show one server.
+    /// `at`). It goes among the panes of its own server. That of a server that is not on the
+    /// window stays out.
     pub(crate) fn carry_row(
         &mut self,
         row: &ThreadDrag,
         at: Option<[f32; 2]>,
         field: Option<PaneId>,
     ) {
+        // A page of the server with the keyboard covers the panes of all.
+        let covered = self.main().is_some_and(Main::covers_panes);
         // A group's heading has no place in the panes.
-        let there = row.heading.is_none() && *row.server == *self.shown_server();
-        let Some(main) = self.main_mut() else { return };
-        let Some(at) = at.filter(|_| there && !main.covers_panes()) else {
+        let at = at.filter(|_| row.heading.is_none() && !covered);
+        let main = if self.on_window(&row.server) {
+            self.server_mut(&row.server)
+        } else {
+            None
+        };
+        let Some(main) = main else { return };
+        let mine = field.is_none_or(|pane| main.has_pane(pane));
+        let Some(at) = at.filter(|_| mine) else {
             main.give_up_drag();
             return;
         };
@@ -521,6 +530,18 @@ impl App {
         match field {
             Some(pane) => main.carry_to_field(at, pane),
             None => main.carry_to(at),
+        }
+    }
+
+    /// The row was let go over the panes. Its server gets the keyboard when something came of it.
+    pub(crate) fn drop_among_panes(&mut self, row: &ThreadDrag, tx: &mut Tx) {
+        let main = self.server_mut(&row.server);
+        if !main.is_some_and(Main::drop_carried) {
+            return;
+        }
+        self.front_server(&row.server, Some(&mut *tx));
+        if let Some(main) = self.main() {
+            crate::tabs_view::focus(main, tx);
         }
     }
 }
