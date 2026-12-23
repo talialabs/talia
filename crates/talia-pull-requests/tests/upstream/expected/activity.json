@@ -239,13 +239,14 @@
      "method": "POST",
      "path": "/graphql",
      "body": {
-      "query": "query ReviewThreads($owner:String!$name:String!$number:Int!$requestedReviewers:Int!){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){pullRequest(number:$number){reviewThreads(first:100){...ReviewThreadPage}viewerCanUpdate viewerDidAuthor author{__typename login avatarUrl}...Reactions comments(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviews(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name avatarUrl}...on Bot{login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}latestReviews(first:50){nodes{state isMinimized author{__typename login avatarUrl}}}reviewDismissals:timelineItems(itemTypes:[REVIEW_DISMISSED_EVENT]first:100){pageInfo{hasNextPage endCursor}nodes{__typename...on ReviewDismissedEvent{dismissalMessage review{id}}}}commits(last:100){nodes{commit{oid messageHeadline committedDate authors(first:3){nodes{name avatarUrl user{login}}}}}}}}}fragment ReviewThreadPage on PullRequestReviewThreadConnection{totalCount pageInfo{hasNextPage endCursor}nodes{id isResolved isOutdated path line diffSide comments(first:10){totalCount pageInfo{hasNextPage endCursor}nodes{...ThreadComment}}}}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}fragment ThreadComment on PullRequestReviewComment{id author{__typename login avatarUrl}body createdAt lastEditedAt url isMinimized pullRequestReview{url}...Reactions}",
+      "query": "query ReviewThreads($owner:String!$name:String!$number:Int!$requestedReviewers:Int!$requestEvents:Boolean!){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){pullRequest(number:$number){reviewThreads(first:100){...ReviewThreadPage}viewerCanUpdate viewerDidAuthor author{__typename login avatarUrl}...Reactions comments(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviews(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name avatarUrl}...on Bot{login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}latestReviews(first:50){nodes{state isMinimized author{__typename login avatarUrl}}}reviewDismissals:timelineItems(itemTypes:[REVIEW_DISMISSED_EVENT]first:100){pageInfo{hasNextPage endCursor}nodes{__typename...on ReviewDismissedEvent{dismissalMessage review{id}}}}reviewRequestEvents:timelineItems(itemTypes:[REVIEW_REQUESTED_EVENT]last:100)@include(if:$requestEvents){nodes{__typename...on ReviewRequestedEvent{createdAt actor{__typename login avatarUrl}requestedReviewer{__typename...on User{login name avatarUrl}...on Bot{__typename login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}}commits(last:100){nodes{commit{oid messageHeadline committedDate statusCheckRollup{state contexts(first:1){totalCount checkRunCountsByState{state count}statusContextCountsByState{state count}}}authors(first:3){nodes{name avatarUrl user{login}}}}}}}}}fragment ReviewThreadPage on PullRequestReviewThreadConnection{totalCount pageInfo{hasNextPage endCursor}nodes{id isResolved isOutdated path line diffSide comments(first:10){totalCount pageInfo{hasNextPage endCursor}nodes{...ThreadComment}}firstComment:comments(first:1){nodes{diffHunk}}}}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}fragment ThreadComment on PullRequestReviewComment{id author{__typename login avatarUrl}body createdAt lastEditedAt url isMinimized pullRequestReview{url}...Reactions}",
       "operationName": "ReviewThreads",
       "variables": {
        "owner": "Acme",
        "name": "App",
        "number": 7,
-       "requestedReviewers": 50
+       "requestedReviewers": 50,
+       "requestEvents": true
       }
      }
     },
@@ -354,6 +355,13 @@
                "reactionGroups": []
               }
              ]
+            },
+            "firstComment": {
+             "nodes": [
+              {
+               "diffHunk": "@@ -1,3 +1,4 @@ fn main() {\n let a = 1;\n-let b = 2;\n+let b = 3;\n+let c = 4;\n\\ No newline at end of file"
+              }
+             ]
             }
            },
            {
@@ -386,6 +394,13 @@
                 "url": "https://github.com/Acme/App/pull/7#pullrequestreview-1"
                },
                "reactionGroups": []
+              }
+             ]
+            },
+            "firstComment": {
+             "nodes": [
+              {
+               "diffHunk": "@@ -7 +0,0 @@\n-gone\n"
               }
              ]
             }
@@ -422,6 +437,13 @@
                "reactionGroups": []
               }
              ]
+            },
+            "firstComment": {
+             "nodes": [
+              {
+               "diffHunk": "@@ -10,3 +20,3 @@\n one\n\n three\n four"
+              }
+             ]
             }
            },
            {
@@ -454,6 +476,13 @@
                 "url": "https://github.com/Acme/App/pull/7#pullrequestreview-1"
                },
                "reactionGroups": []
+              }
+             ]
+            },
+            "firstComment": {
+             "nodes": [
+              {
+               "diffHunk": "@@ -10,3 +20,3 @@\n one\n\n three\n four"
               }
              ]
             }
@@ -623,10 +652,109 @@
            }
           ]
          },
+         "reviewRequestEvents": {
+          "nodes": [
+           {
+            "__typename": "ReviewRequestedEvent",
+            "createdAt": "2026-01-04T00:00:00Z",
+            "actor": {
+             "__typename": "User",
+             "login": "author-one",
+             "avatarUrl": "https://example.test/author-one.png"
+            },
+            "requestedReviewer": {
+             "__typename": "User",
+             "login": "reviewer-three",
+             "name": "Reviewer Three",
+             "avatarUrl": ""
+            }
+           },
+           {
+            "__typename": "ReviewRequestedEvent",
+            "createdAt": "2026-01-02T00:00:00Z",
+            "actor": null,
+            "requestedReviewer": {
+             "__typename": "Team",
+             "combinedSlug": "Acme/core",
+             "teamName": "Core",
+             "teamAvatarUrl": null
+            }
+           },
+           {
+            "__typename": "ReviewRequestedEvent",
+            "createdAt": "2026-01-03T00:00:00Z",
+            "actor": {
+             "__typename": "User",
+             "login": "reviewer-one",
+             "avatarUrl": ""
+            },
+            "requestedReviewer": {
+             "__typename": "Bot",
+             "login": "helper-bot",
+             "avatarUrl": ""
+            }
+           },
+           {
+            "__typename": "ReviewRequestedEvent",
+            "createdAt": "2026-01-03T00:00:00Z",
+            "actor": {
+             "__typename": "Bot",
+             "login": "helper-bot",
+             "avatarUrl": ""
+            },
+            "requestedReviewer": {
+             "__typename": "User",
+             "login": "reviewer-four",
+             "name": null,
+             "avatarUrl": "https://example.test/r4.png"
+            }
+           },
+           {
+            "__typename": "ReviewRequestedEvent",
+            "createdAt": "2026-01-05T00:00:00Z",
+            "actor": {
+             "__typename": "User",
+             "login": "author-one",
+             "avatarUrl": "https://example.test/author-one.png"
+            },
+            "requestedReviewer": null
+           }
+          ]
+         },
          "commits": {
           "nodes": [
            {
             "commit": {
+             "statusCheckRollup": {
+              "state": "FAILURE",
+              "contexts": {
+               "totalCount": 7,
+               "checkRunCountsByState": [
+                {
+                 "state": "SUCCESS",
+                 "count": 3
+                },
+                {
+                 "state": "NEUTRAL",
+                 "count": 1
+                },
+                {
+                 "state": "FAILURE",
+                 "count": 2
+                }
+               ],
+               "statusContextCountsByState": [
+                {
+                 "state": "SUCCESS",
+                 "count": 1
+                },
+                {
+                 "state": "PENDING",
+                 "count": 1
+                }
+               ]
+              }
+             },
              "oid": "1111111111111111111111111111111111111111",
              "messageHeadline": "Commit 1",
              "committedDate": "2026-01-01T00:00:00Z",
@@ -645,6 +773,14 @@
            },
            {
             "commit": {
+             "statusCheckRollup": {
+              "state": "SUCCESS",
+              "contexts": {
+               "totalCount": 0,
+               "checkRunCountsByState": [],
+               "statusContextCountsByState": []
+              }
+             },
              "oid": "2222222222222222222222222222222222222222",
              "messageHeadline": "Commit 2",
              "committedDate": "2026-01-01T00:00:00Z",
@@ -745,6 +881,58 @@
       "viewerHasReacted": true
      }
     ],
+    "reviewRequests": [
+     {
+      "actor": null,
+      "reviewer": {
+       "login": "Acme/core",
+       "name": "Core",
+       "avatarUrl": null
+      },
+      "createdAt": "2026-01-02T00:00:00Z"
+     },
+     {
+      "actor": {
+       "login": "reviewer-one",
+       "name": null,
+       "avatarUrl": "https://example.test/reviewer-one.png"
+      },
+      "reviewer": {
+       "login": "helper-bot",
+       "name": null,
+       "avatarUrl": "https://github.com/helper-bot.png?size=80",
+       "isBot": true
+      },
+      "createdAt": "2026-01-03T00:00:00Z"
+     },
+     {
+      "actor": {
+       "login": "helper-bot",
+       "name": null,
+       "avatarUrl": "https://github.com/helper-bot.png?size=80",
+       "isBot": true
+      },
+      "reviewer": {
+       "login": "reviewer-four",
+       "name": null,
+       "avatarUrl": "https://example.test/r4.png"
+      },
+      "createdAt": "2026-01-03T00:00:00Z"
+     },
+     {
+      "actor": {
+       "login": "author-one",
+       "name": null,
+       "avatarUrl": "https://example.test/author-one.png"
+      },
+      "reviewer": {
+       "login": "reviewer-three",
+       "name": "Reviewer Three",
+       "avatarUrl": "https://example.test/r3.png"
+      },
+      "createdAt": "2026-01-04T00:00:00Z"
+     }
+    ],
     "commits": [
      {
       "oid": "1111111111111111111111111111111111111111",
@@ -757,6 +945,11 @@
         "avatarUrl": "https://example.test/a.png"
        }
       ],
+      "checks": {
+       "state": "failing",
+       "passed": 5,
+       "total": 7
+      },
       "additions": 4,
       "deletions": 1,
       "changedFiles": 2
@@ -938,6 +1131,23 @@
       "side": "right",
       "isResolved": false,
       "isOutdated": false,
+      "snippet": [
+       {
+        "kind": "deleted",
+        "line": 2,
+        "text": "let b = 2;"
+       },
+       {
+        "kind": "added",
+        "line": 2,
+        "text": "let b = 3;"
+       },
+       {
+        "kind": "added",
+        "line": 3,
+        "text": "let c = 4;"
+       }
+      ],
       "comments": [
        {
         "id": "2",
@@ -985,6 +1195,18 @@
       "side": "left",
       "isResolved": true,
       "isOutdated": true,
+      "snippet": [
+       {
+        "kind": "deleted",
+        "line": 7,
+        "text": "gone"
+       },
+       {
+        "kind": "context",
+        "line": null,
+        "text": ""
+       }
+      ],
       "comments": [
        {
         "id": "3",
@@ -1220,13 +1442,14 @@
      "method": "POST",
      "path": "/graphql",
      "body": {
-      "query": "query ReviewThreads($owner:String!$name:String!$number:Int!$requestedReviewers:Int!){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){pullRequest(number:$number){reviewThreads(first:100){...ReviewThreadPage}viewerCanUpdate viewerDidAuthor author{__typename login avatarUrl}...Reactions comments(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviews(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name avatarUrl}...on Bot{login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}latestReviews(first:50){nodes{state isMinimized author{__typename login avatarUrl}}}reviewDismissals:timelineItems(itemTypes:[REVIEW_DISMISSED_EVENT]first:100){pageInfo{hasNextPage endCursor}nodes{__typename...on ReviewDismissedEvent{dismissalMessage review{id}}}}commits(last:100){nodes{commit{oid messageHeadline committedDate authors(first:3){nodes{name avatarUrl user{login}}}}}}}}}fragment ReviewThreadPage on PullRequestReviewThreadConnection{totalCount pageInfo{hasNextPage endCursor}nodes{id isResolved isOutdated path line diffSide comments(first:10){totalCount pageInfo{hasNextPage endCursor}nodes{...ThreadComment}}}}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}fragment ThreadComment on PullRequestReviewComment{id author{__typename login avatarUrl}body createdAt lastEditedAt url isMinimized pullRequestReview{url}...Reactions}",
+      "query": "query ReviewThreads($owner:String!$name:String!$number:Int!$requestedReviewers:Int!$requestEvents:Boolean!){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){pullRequest(number:$number){reviewThreads(first:100){...ReviewThreadPage}viewerCanUpdate viewerDidAuthor author{__typename login avatarUrl}...Reactions comments(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviews(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name avatarUrl}...on Bot{login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}latestReviews(first:50){nodes{state isMinimized author{__typename login avatarUrl}}}reviewDismissals:timelineItems(itemTypes:[REVIEW_DISMISSED_EVENT]first:100){pageInfo{hasNextPage endCursor}nodes{__typename...on ReviewDismissedEvent{dismissalMessage review{id}}}}reviewRequestEvents:timelineItems(itemTypes:[REVIEW_REQUESTED_EVENT]last:100)@include(if:$requestEvents){nodes{__typename...on ReviewRequestedEvent{createdAt actor{__typename login avatarUrl}requestedReviewer{__typename...on User{login name avatarUrl}...on Bot{__typename login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}}commits(last:100){nodes{commit{oid messageHeadline committedDate statusCheckRollup{state contexts(first:1){totalCount checkRunCountsByState{state count}statusContextCountsByState{state count}}}authors(first:3){nodes{name avatarUrl user{login}}}}}}}}}fragment ReviewThreadPage on PullRequestReviewThreadConnection{totalCount pageInfo{hasNextPage endCursor}nodes{id isResolved isOutdated path line diffSide comments(first:10){totalCount pageInfo{hasNextPage endCursor}nodes{...ThreadComment}}firstComment:comments(first:1){nodes{diffHunk}}}}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}fragment ThreadComment on PullRequestReviewComment{id author{__typename login avatarUrl}body createdAt lastEditedAt url isMinimized pullRequestReview{url}...Reactions}",
       "operationName": "ReviewThreads",
       "variables": {
        "owner": "Acme",
        "name": "App",
        "number": 7,
-       "requestedReviewers": 50
+       "requestedReviewers": 50,
+       "requestEvents": true
       }
      }
     },
@@ -1275,6 +1498,13 @@
                 "url": "https://github.com/Acme/App/pull/7#pullrequestreview-1"
                },
                "reactionGroups": []
+              }
+             ]
+            },
+            "firstComment": {
+             "nodes": [
+              {
+               "diffHunk": "@@ -1,3 +1,4 @@ fn main() {\n let a = 1;\n-let b = 2;\n+let b = 3;\n+let c = 4;\n\\ No newline at end of file"
               }
              ]
             }
@@ -1436,10 +1666,109 @@
           },
           "nodes": []
          },
+         "reviewRequestEvents": {
+          "nodes": [
+           {
+            "__typename": "ReviewRequestedEvent",
+            "createdAt": "2026-01-04T00:00:00Z",
+            "actor": {
+             "__typename": "User",
+             "login": "author-one",
+             "avatarUrl": "https://example.test/author-one.png"
+            },
+            "requestedReviewer": {
+             "__typename": "User",
+             "login": "reviewer-three",
+             "name": "Reviewer Three",
+             "avatarUrl": ""
+            }
+           },
+           {
+            "__typename": "ReviewRequestedEvent",
+            "createdAt": "2026-01-02T00:00:00Z",
+            "actor": null,
+            "requestedReviewer": {
+             "__typename": "Team",
+             "combinedSlug": "Acme/core",
+             "teamName": "Core",
+             "teamAvatarUrl": null
+            }
+           },
+           {
+            "__typename": "ReviewRequestedEvent",
+            "createdAt": "2026-01-03T00:00:00Z",
+            "actor": {
+             "__typename": "User",
+             "login": "reviewer-one",
+             "avatarUrl": ""
+            },
+            "requestedReviewer": {
+             "__typename": "Bot",
+             "login": "helper-bot",
+             "avatarUrl": ""
+            }
+           },
+           {
+            "__typename": "ReviewRequestedEvent",
+            "createdAt": "2026-01-03T00:00:00Z",
+            "actor": {
+             "__typename": "Bot",
+             "login": "helper-bot",
+             "avatarUrl": ""
+            },
+            "requestedReviewer": {
+             "__typename": "User",
+             "login": "reviewer-four",
+             "name": null,
+             "avatarUrl": "https://example.test/r4.png"
+            }
+           },
+           {
+            "__typename": "ReviewRequestedEvent",
+            "createdAt": "2026-01-05T00:00:00Z",
+            "actor": {
+             "__typename": "User",
+             "login": "author-one",
+             "avatarUrl": "https://example.test/author-one.png"
+            },
+            "requestedReviewer": null
+           }
+          ]
+         },
          "commits": {
           "nodes": [
            {
             "commit": {
+             "statusCheckRollup": {
+              "state": "FAILURE",
+              "contexts": {
+               "totalCount": 7,
+               "checkRunCountsByState": [
+                {
+                 "state": "SUCCESS",
+                 "count": 3
+                },
+                {
+                 "state": "NEUTRAL",
+                 "count": 1
+                },
+                {
+                 "state": "FAILURE",
+                 "count": 2
+                }
+               ],
+               "statusContextCountsByState": [
+                {
+                 "state": "SUCCESS",
+                 "count": 1
+                },
+                {
+                 "state": "PENDING",
+                 "count": 1
+                }
+               ]
+              }
+             },
              "oid": "1111111111111111111111111111111111111111",
              "messageHeadline": "Commit 1",
              "committedDate": "2026-01-01T00:00:00Z",
@@ -1458,6 +1787,14 @@
            },
            {
             "commit": {
+             "statusCheckRollup": {
+              "state": "SUCCESS",
+              "contexts": {
+               "totalCount": 0,
+               "checkRunCountsByState": [],
+               "statusContextCountsByState": []
+              }
+             },
              "oid": "2222222222222222222222222222222222222222",
              "messageHeadline": "Commit 2",
              "committedDate": "2026-01-01T00:00:00Z",
@@ -1577,7 +1914,7 @@
      "method": "POST",
      "path": "/graphql",
      "body": {
-      "query": "query ReviewThreadPages($owner:String!$name:String!$number:Int!$after:String!){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){pullRequest(number:$number){reviewThreads(first:100 after:$after){...ReviewThreadPage}}}}fragment ReviewThreadPage on PullRequestReviewThreadConnection{totalCount pageInfo{hasNextPage endCursor}nodes{id isResolved isOutdated path line diffSide comments(first:10){totalCount pageInfo{hasNextPage endCursor}nodes{...ThreadComment}}}}fragment ThreadComment on PullRequestReviewComment{id author{__typename login avatarUrl}body createdAt lastEditedAt url isMinimized pullRequestReview{url}...Reactions}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}",
+      "query": "query ReviewThreadPages($owner:String!$name:String!$number:Int!$after:String!){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){pullRequest(number:$number){reviewThreads(first:100 after:$after){...ReviewThreadPage}}}}fragment ReviewThreadPage on PullRequestReviewThreadConnection{totalCount pageInfo{hasNextPage endCursor}nodes{id isResolved isOutdated path line diffSide comments(first:10){totalCount pageInfo{hasNextPage endCursor}nodes{...ThreadComment}}firstComment:comments(first:1){nodes{diffHunk}}}}fragment ThreadComment on PullRequestReviewComment{id author{__typename login avatarUrl}body createdAt lastEditedAt url isMinimized pullRequestReview{url}...Reactions}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}",
       "operationName": "ReviewThreadPages",
       "variables": {
        "owner": "Acme",
@@ -1635,6 +1972,13 @@
                 "url": "https://github.com/Acme/App/pull/7#pullrequestreview-1"
                },
                "reactionGroups": []
+              }
+             ]
+            },
+            "firstComment": {
+             "nodes": [
+              {
+               "diffHunk": "+not a hunk"
               }
              ]
             }
@@ -1732,6 +2076,58 @@
       "viewerHasReacted": true
      }
     ],
+    "reviewRequests": [
+     {
+      "actor": null,
+      "reviewer": {
+       "login": "Acme/core",
+       "name": "Core",
+       "avatarUrl": null
+      },
+      "createdAt": "2026-01-02T00:00:00Z"
+     },
+     {
+      "actor": {
+       "login": "reviewer-one",
+       "name": null,
+       "avatarUrl": "https://example.test/reviewer-one.png"
+      },
+      "reviewer": {
+       "login": "helper-bot",
+       "name": null,
+       "avatarUrl": "https://github.com/helper-bot.png?size=80",
+       "isBot": true
+      },
+      "createdAt": "2026-01-03T00:00:00Z"
+     },
+     {
+      "actor": {
+       "login": "helper-bot",
+       "name": null,
+       "avatarUrl": "https://github.com/helper-bot.png?size=80",
+       "isBot": true
+      },
+      "reviewer": {
+       "login": "reviewer-four",
+       "name": null,
+       "avatarUrl": "https://example.test/r4.png"
+      },
+      "createdAt": "2026-01-03T00:00:00Z"
+     },
+     {
+      "actor": {
+       "login": "author-one",
+       "name": null,
+       "avatarUrl": "https://example.test/author-one.png"
+      },
+      "reviewer": {
+       "login": "reviewer-three",
+       "name": "Reviewer Three",
+       "avatarUrl": "https://example.test/r3.png"
+      },
+      "createdAt": "2026-01-04T00:00:00Z"
+     }
+    ],
     "commits": [
      {
       "oid": "1111111111111111111111111111111111111111",
@@ -1744,6 +2140,11 @@
         "avatarUrl": "https://example.test/a.png"
        }
       ],
+      "checks": {
+       "state": "failing",
+       "passed": 5,
+       "total": 7
+      },
       "additions": 4,
       "deletions": 1,
       "changedFiles": 2
@@ -1899,6 +2300,23 @@
       "side": "right",
       "isResolved": false,
       "isOutdated": false,
+      "snippet": [
+       {
+        "kind": "deleted",
+        "line": 2,
+        "text": "let b = 2;"
+       },
+       {
+        "kind": "added",
+        "line": 2,
+        "text": "let b = 3;"
+       },
+       {
+        "kind": "added",
+        "line": 3,
+        "text": "let c = 4;"
+       }
+      ],
       "comments": [
        {
         "id": "1",
@@ -1937,6 +2355,1272 @@
         "createdAt": "2026-01-09T00:00:00Z",
         "editedAt": null,
         "url": "https://github.com/Acme/App/pull/7#discussion_r9",
+        "reviewUrl": "https://github.com/Acme/App/pull/7#pullrequestreview-1",
+        "reactions": []
+       }
+      ],
+      "commentCount": 1
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "the requested reviewers may not be read",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestActivity($owner:String!$name:String!$number:Int!$head:Boolean!$withComments:Boolean!$commentsAfter:String$withReviews:Boolean!$reviewsAfter:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){author@include(if:$head){__typename login avatarUrl...on User{name}}commits(last:100)@include(if:$head){nodes{commit{id oid messageHeadline committedDate parents(first:1){totalCount}authors(first:10){nodes{name email user{login}}}}}}comments(first:100 after:$commentsAfter)@include(if:$withComments){pageInfo{hasNextPage endCursor}nodes{id body createdAt lastEditedAt url isMinimized author{__typename login avatarUrl...on User{name}}}}reviews(first:100 after:$reviewsAfter)@include(if:$withReviews){pageInfo{hasNextPage endCursor}nodes{id body state submittedAt lastEditedAt url isMinimized author{__typename login avatarUrl...on User{name}}}}}}}",
+      "operationName": "PullRequestActivity",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "head": true,
+       "withComments": true,
+       "commentsAfter": null,
+       "withReviews": true,
+       "reviewsAfter": null
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "author": {
+          "__typename": "User",
+          "login": "author-one",
+          "avatarUrl": "https://example.test/author-one.png",
+          "name": "Author One"
+         },
+         "commits": {
+          "nodes": [
+           {
+            "commit": {
+             "id": "C_1",
+             "oid": "1111111111111111111111111111111111111111",
+             "messageHeadline": "Commit 1",
+             "committedDate": "2026-01-01T00:00:00Z",
+             "parents": {
+              "totalCount": 1
+             },
+             "authors": {
+              "nodes": [
+               {
+                "name": "Author One",
+                "email": "one@example.test",
+                "user": {
+                 "login": "author-one"
+                }
+               }
+              ]
+             }
+            }
+           },
+           {
+            "commit": {
+             "id": "C_2",
+             "oid": "2222222222222222222222222222222222222222",
+             "messageHeadline": "Commit 2",
+             "committedDate": "2026-01-01T00:00:00Z",
+             "parents": {
+              "totalCount": 2
+             },
+             "authors": {
+              "nodes": [
+               {
+                "name": "",
+                "email": "two@example.test",
+                "user": null
+               }
+              ]
+             }
+            }
+           }
+          ]
+         },
+         "comments": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": [
+           {
+            "id": "IC_2",
+            "body": "Remark IC_2",
+            "createdAt": "2026-01-03T00:00:00Z",
+            "lastEditedAt": "2026-01-04T00:00:00Z",
+            "url": "https://github.com/Acme/App/pull/7#issuecomment-IC_2",
+            "isMinimized": false,
+            "author": {
+             "__typename": "Bot",
+             "login": "helper-bot",
+             "avatarUrl": ""
+            }
+           },
+           {
+            "id": "IC_1",
+            "body": "Remark IC_1",
+            "createdAt": "2026-01-02T00:00:00Z",
+            "lastEditedAt": null,
+            "url": "https://github.com/Acme/App/pull/7#issuecomment-IC_1",
+            "isMinimized": false,
+            "author": {
+             "__typename": "User",
+             "login": "reviewer-one",
+             "avatarUrl": "https://example.test/r1.png",
+             "name": "Reviewer One"
+            }
+           },
+           {
+            "id": "IC_hidden",
+            "body": "Remark IC_hidden",
+            "createdAt": "2026-01-02T00:00:00Z",
+            "lastEditedAt": null,
+            "url": "https://github.com/Acme/App/pull/7#issuecomment-IC_hidden",
+            "isMinimized": true,
+            "author": {
+             "__typename": "User",
+             "login": "reviewer-one",
+             "avatarUrl": "https://example.test/r1.png",
+             "name": "Reviewer One"
+            }
+           }
+          ]
+         },
+         "reviews": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": [
+           {
+            "id": "R_approved",
+            "body": "",
+            "lastEditedAt": null,
+            "url": "https://github.com/Acme/App/pull/7#pullrequestreview-R_approved",
+            "isMinimized": false,
+            "author": {
+             "__typename": "User",
+             "login": "reviewer-one",
+             "avatarUrl": "https://example.test/r1.png",
+             "name": "Reviewer One"
+            },
+            "submittedAt": "2026-01-05T00:00:00Z",
+            "state": "APPROVED"
+           },
+           {
+            "id": "R_bare",
+            "body": "  ",
+            "lastEditedAt": null,
+            "url": "https://github.com/Acme/App/pull/7#pullrequestreview-R_bare",
+            "isMinimized": false,
+            "author": {
+             "__typename": "User",
+             "login": "reviewer-one",
+             "avatarUrl": "https://example.test/r1.png",
+             "name": "Reviewer One"
+            },
+            "submittedAt": "2026-01-04T00:00:00Z",
+            "state": "COMMENTED"
+           },
+           {
+            "id": "R_dismissed",
+            "body": "<!-- note -->\n",
+            "lastEditedAt": null,
+            "url": "https://github.com/Acme/App/pull/7#pullrequestreview-R_dismissed",
+            "isMinimized": false,
+            "author": {
+             "__typename": "User",
+             "login": "reviewer-one",
+             "avatarUrl": "https://example.test/r1.png",
+             "name": "Reviewer One"
+            },
+            "submittedAt": "2026-01-04T00:00:00Z",
+            "state": "DISMISSED"
+           },
+           {
+            "id": "R_hidden",
+            "body": "Remark R_hidden",
+            "lastEditedAt": null,
+            "url": "https://github.com/Acme/App/pull/7#pullrequestreview-R_hidden",
+            "isMinimized": true,
+            "author": {
+             "__typename": "User",
+             "login": "reviewer-one",
+             "avatarUrl": "https://example.test/r1.png",
+             "name": "Reviewer One"
+            },
+            "submittedAt": "2026-01-04T00:00:00Z",
+            "state": "APPROVED"
+           },
+           {
+            "id": "R_pending",
+            "body": "Remark R_pending",
+            "lastEditedAt": null,
+            "url": "https://github.com/Acme/App/pull/7#pullrequestreview-R_pending",
+            "isMinimized": false,
+            "author": {
+             "__typename": "User",
+             "login": "reviewer-one",
+             "avatarUrl": "https://example.test/r1.png",
+             "name": "Reviewer One"
+            },
+            "submittedAt": null,
+            "state": "PENDING"
+           },
+           {
+            "id": "R_words",
+            "body": "Remark R_words",
+            "lastEditedAt": null,
+            "url": "https://github.com/Acme/App/pull/7#pullrequestreview-R_words",
+            "isMinimized": false,
+            "author": null,
+            "submittedAt": "2026-01-02T00:00:00Z",
+            "state": "COMMENTED"
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ReviewThreads($owner:String!$name:String!$number:Int!$requestedReviewers:Int!$requestEvents:Boolean!){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){pullRequest(number:$number){reviewThreads(first:100){...ReviewThreadPage}viewerCanUpdate viewerDidAuthor author{__typename login avatarUrl}...Reactions comments(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviews(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name avatarUrl}...on Bot{login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}latestReviews(first:50){nodes{state isMinimized author{__typename login avatarUrl}}}reviewDismissals:timelineItems(itemTypes:[REVIEW_DISMISSED_EVENT]first:100){pageInfo{hasNextPage endCursor}nodes{__typename...on ReviewDismissedEvent{dismissalMessage review{id}}}}reviewRequestEvents:timelineItems(itemTypes:[REVIEW_REQUESTED_EVENT]last:100)@include(if:$requestEvents){nodes{__typename...on ReviewRequestedEvent{createdAt actor{__typename login avatarUrl}requestedReviewer{__typename...on User{login name avatarUrl}...on Bot{__typename login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}}commits(last:100){nodes{commit{oid messageHeadline committedDate statusCheckRollup{state contexts(first:1){totalCount checkRunCountsByState{state count}statusContextCountsByState{state count}}}authors(first:3){nodes{name avatarUrl user{login}}}}}}}}}fragment ReviewThreadPage on PullRequestReviewThreadConnection{totalCount pageInfo{hasNextPage endCursor}nodes{id isResolved isOutdated path line diffSide comments(first:10){totalCount pageInfo{hasNextPage endCursor}nodes{...ThreadComment}}firstComment:comments(first:1){nodes{diffHunk}}}}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}fragment ThreadComment on PullRequestReviewComment{id author{__typename login avatarUrl}body createdAt lastEditedAt url isMinimized pullRequestReview{url}...Reactions}",
+      "operationName": "ReviewThreads",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "requestedReviewers": 50,
+       "requestEvents": true
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": null,
+      "errors": [
+       {
+        "type": "FORBIDDEN",
+        "message": "Resource not accessible by integration",
+        "path": [
+         "repository",
+         "pullRequest",
+         "reviewRequestEvents",
+         "nodes",
+         0,
+         "requestedReviewer"
+        ]
+       }
+      ]
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestCommitStats($ids:[ID!]!){rateLimit{cost} nodes(ids:$ids){__typename...on Commit{oid additions deletions changedFilesIfAvailable}}}",
+      "operationName": "PullRequestCommitStats",
+      "variables": {
+       "ids": [
+        "C_1"
+       ]
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "nodes": [
+        {
+         "__typename": "Commit",
+         "oid": "1111111111111111111111111111111111111111",
+         "additions": 4,
+         "deletions": 1,
+         "changedFilesIfAvailable": 2
+        },
+        null
+       ]
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ReviewThreads($owner:String!$name:String!$number:Int!$requestedReviewers:Int!$requestEvents:Boolean!){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){pullRequest(number:$number){reviewThreads(first:100){...ReviewThreadPage}viewerCanUpdate viewerDidAuthor author{__typename login avatarUrl}...Reactions comments(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviews(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name avatarUrl}...on Bot{login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}latestReviews(first:50){nodes{state isMinimized author{__typename login avatarUrl}}}reviewDismissals:timelineItems(itemTypes:[REVIEW_DISMISSED_EVENT]first:100){pageInfo{hasNextPage endCursor}nodes{__typename...on ReviewDismissedEvent{dismissalMessage review{id}}}}reviewRequestEvents:timelineItems(itemTypes:[REVIEW_REQUESTED_EVENT]last:100)@include(if:$requestEvents){nodes{__typename...on ReviewRequestedEvent{createdAt actor{__typename login avatarUrl}requestedReviewer{__typename...on User{login name avatarUrl}...on Bot{__typename login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}}commits(last:100){nodes{commit{oid messageHeadline committedDate statusCheckRollup{state contexts(first:1){totalCount checkRunCountsByState{state count}statusContextCountsByState{state count}}}authors(first:3){nodes{name avatarUrl user{login}}}}}}}}}fragment ReviewThreadPage on PullRequestReviewThreadConnection{totalCount pageInfo{hasNextPage endCursor}nodes{id isResolved isOutdated path line diffSide comments(first:10){totalCount pageInfo{hasNextPage endCursor}nodes{...ThreadComment}}firstComment:comments(first:1){nodes{diffHunk}}}}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}fragment ThreadComment on PullRequestReviewComment{id author{__typename login avatarUrl}body createdAt lastEditedAt url isMinimized pullRequestReview{url}...Reactions}",
+      "operationName": "ReviewThreads",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "requestedReviewers": 0,
+       "requestEvents": false
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "reviewThreads": {
+          "totalCount": 4,
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": [
+           {
+            "id": "T_1",
+            "isResolved": false,
+            "isOutdated": false,
+            "path": "src/a.rs",
+            "line": 4,
+            "diffSide": "RIGHT",
+            "comments": {
+             "totalCount": 3,
+             "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+             },
+             "nodes": [
+              {
+               "id": "2",
+               "author": {
+                "__typename": "User",
+                "login": "reviewer-two",
+                "avatarUrl": ""
+               },
+               "body": "Line 2",
+               "createdAt": "2026-01-03T00:00:00Z",
+               "lastEditedAt": "2026-01-04T00:00:00Z",
+               "url": "https://github.com/Acme/App/pull/7#discussion_r2",
+               "isMinimized": false,
+               "pullRequestReview": {
+                "url": "https://github.com/Acme/App/pull/7#pullrequestreview-1"
+               },
+               "reactionGroups": [
+                {
+                 "content": "THUMBS_UP",
+                 "viewerHasReacted": true,
+                 "reactors": {
+                  "totalCount": 3,
+                  "nodes": [
+                   {
+                    "__typename": "User",
+                    "login": "octo"
+                   },
+                   {
+                    "__typename": "User",
+                    "login": "author-one"
+                   }
+                  ]
+                 }
+                },
+                {
+                 "content": "EYES",
+                 "viewerHasReacted": false,
+                 "reactors": {
+                  "totalCount": 0,
+                  "nodes": []
+                 }
+                }
+               ]
+              },
+              {
+               "id": "1",
+               "author": {
+                "__typename": "User",
+                "login": "reviewer-two",
+                "avatarUrl": ""
+               },
+               "body": "Line 1",
+               "createdAt": "2026-01-02T00:00:00Z",
+               "lastEditedAt": null,
+               "url": "https://github.com/Acme/App/pull/7#discussion_r1",
+               "isMinimized": false,
+               "pullRequestReview": null,
+               "reactionGroups": []
+              },
+              {
+               "id": "hidden",
+               "author": {
+                "__typename": "User",
+                "login": "reviewer-two",
+                "avatarUrl": ""
+               },
+               "body": "Line hidden",
+               "createdAt": "2026-01-02T00:00:00Z",
+               "lastEditedAt": null,
+               "url": "https://github.com/Acme/App/pull/7#discussion_rhidden",
+               "isMinimized": true,
+               "pullRequestReview": {
+                "url": "https://github.com/Acme/App/pull/7#pullrequestreview-1"
+               },
+               "reactionGroups": []
+              }
+             ]
+            },
+            "firstComment": {
+             "nodes": [
+              {
+               "diffHunk": "@@ -1,3 +1,4 @@ fn main() {\n let a = 1;\n-let b = 2;\n+let b = 3;\n+let c = 4;\n\\ No newline at end of file"
+              }
+             ]
+            }
+           },
+           {
+            "id": "T_2",
+            "isResolved": true,
+            "isOutdated": true,
+            "path": "src/a.rs",
+            "line": null,
+            "diffSide": "LEFT",
+            "comments": {
+             "totalCount": 1,
+             "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+             },
+             "nodes": [
+              {
+               "id": "3",
+               "author": {
+                "__typename": "User",
+                "login": "reviewer-two",
+                "avatarUrl": ""
+               },
+               "body": "Line 3",
+               "createdAt": "2026-01-06T00:00:00Z",
+               "lastEditedAt": null,
+               "url": "https://github.com/Acme/App/pull/7#discussion_r3",
+               "isMinimized": false,
+               "pullRequestReview": {
+                "url": "https://github.com/Acme/App/pull/7#pullrequestreview-1"
+               },
+               "reactionGroups": []
+              }
+             ]
+            },
+            "firstComment": {
+             "nodes": [
+              {
+               "diffHunk": "@@ -7 +0,0 @@\n-gone\n"
+              }
+             ]
+            }
+           },
+           {
+            "id": "T_hidden",
+            "isResolved": false,
+            "isOutdated": false,
+            "path": "src/a.rs",
+            "line": 4,
+            "diffSide": "RIGHT",
+            "comments": {
+             "totalCount": 1,
+             "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+             },
+             "nodes": [
+              {
+               "id": "4",
+               "author": {
+                "__typename": "User",
+                "login": "reviewer-two",
+                "avatarUrl": ""
+               },
+               "body": "Line 4",
+               "createdAt": "2026-01-02T00:00:00Z",
+               "lastEditedAt": null,
+               "url": "https://github.com/Acme/App/pull/7#discussion_r4",
+               "isMinimized": true,
+               "pullRequestReview": {
+                "url": "https://github.com/Acme/App/pull/7#pullrequestreview-1"
+               },
+               "reactionGroups": []
+              }
+             ]
+            },
+            "firstComment": {
+             "nodes": [
+              {
+               "diffHunk": "@@ -10,3 +20,3 @@\n one\n\n three\n four"
+              }
+             ]
+            }
+           },
+           {
+            "id": "T_nowhere",
+            "isResolved": false,
+            "isOutdated": false,
+            "path": "",
+            "line": 4,
+            "diffSide": "RIGHT",
+            "comments": {
+             "totalCount": 1,
+             "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+             },
+             "nodes": [
+              {
+               "id": "5",
+               "author": {
+                "__typename": "User",
+                "login": "reviewer-two",
+                "avatarUrl": ""
+               },
+               "body": "Line 5",
+               "createdAt": "2026-01-02T00:00:00Z",
+               "lastEditedAt": null,
+               "url": "https://github.com/Acme/App/pull/7#discussion_r5",
+               "isMinimized": false,
+               "pullRequestReview": {
+                "url": "https://github.com/Acme/App/pull/7#pullrequestreview-1"
+               },
+               "reactionGroups": []
+              }
+             ]
+            },
+            "firstComment": {
+             "nodes": [
+              {
+               "diffHunk": "@@ -10,3 +20,3 @@\n one\n\n three\n four"
+              }
+             ]
+            }
+           }
+          ]
+         },
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "author": {
+          "__typename": "User",
+          "login": "author-one",
+          "avatarUrl": "https://example.test/author-one.png"
+         },
+         "reactionGroups": [
+          {
+           "content": "HEART",
+           "viewerHasReacted": true,
+           "reactors": {
+            "totalCount": 2,
+            "nodes": [
+             {
+              "__typename": "User",
+              "login": "reviewer-one"
+             },
+             {
+              "__typename": "User",
+              "login": "Octo"
+             }
+            ]
+           }
+          },
+          {
+           "content": "UNKNOWN",
+           "viewerHasReacted": false,
+           "reactors": {
+            "totalCount": 1,
+            "nodes": [
+             {
+              "__typename": "User",
+              "login": "x"
+             }
+            ]
+           }
+          }
+         ],
+         "comments": {
+          "nodes": [
+           {
+            "id": "IC_1",
+            "lastEditedAt": "2026-01-05T00:00:00Z",
+            "author": {
+             "__typename": "User",
+             "login": "reviewer-one",
+             "avatarUrl": "https://example.test/reviewer-one.png"
+            },
+            "reactionGroups": [
+             {
+              "content": "ROCKET",
+              "viewerHasReacted": false,
+              "reactors": {
+               "totalCount": 1,
+               "nodes": [
+                {
+                 "__typename": "User",
+                 "login": "author-one"
+                }
+               ]
+              }
+             }
+            ]
+           },
+           {
+            "id": "IC_2",
+            "lastEditedAt": null,
+            "author": {
+             "__typename": "Bot",
+             "login": "helper-bot",
+             "avatarUrl": ""
+            },
+            "reactionGroups": []
+           }
+          ]
+         },
+         "reviews": {
+          "nodes": [
+           {
+            "id": "R_words",
+            "lastEditedAt": "2026-01-03T00:00:00Z",
+            "author": null,
+            "reactionGroups": [
+             {
+              "content": "LAUGH",
+              "viewerHasReacted": false,
+              "reactors": {
+               "totalCount": 1,
+               "nodes": []
+              }
+             }
+            ]
+           }
+          ]
+         },
+         "reviewRequests": {
+          "nodes": [
+           {
+            "requestedReviewer": {
+             "__typename": "User",
+             "login": "reviewer-three",
+             "name": "Reviewer Three",
+             "avatarUrl": "https://example.test/r3.png"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Team",
+             "combinedSlug": "Acme/core",
+             "teamName": "Core",
+             "teamAvatarUrl": null
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Bot",
+             "login": "helper-bot",
+             "avatarUrl": ""
+            }
+           },
+           {
+            "requestedReviewer": null
+           }
+          ]
+         },
+         "latestReviews": {
+          "nodes": [
+           {
+            "state": "APPROVED",
+            "isMinimized": false,
+            "author": {
+             "__typename": "User",
+             "login": "reviewer-one",
+             "avatarUrl": "https://example.test/reviewer-one.png"
+            }
+           },
+           {
+            "state": "APPROVED",
+            "isMinimized": true,
+            "author": {
+             "__typename": "User",
+             "login": "reviewer-hidden",
+             "avatarUrl": "https://example.test/reviewer-hidden.png"
+            }
+           }
+          ]
+         },
+         "reviewDismissals": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": [
+           {
+            "__typename": "ReviewDismissedEvent",
+            "dismissalMessage": "No longer true.",
+            "review": {
+             "id": "R_dismissed"
+            }
+           }
+          ]
+         },
+         "reviewRequestEvents": {
+          "nodes": [
+           {
+            "__typename": "ReviewRequestedEvent",
+            "createdAt": "2026-01-04T00:00:00Z",
+            "actor": {
+             "__typename": "User",
+             "login": "author-one",
+             "avatarUrl": "https://example.test/author-one.png"
+            },
+            "requestedReviewer": {
+             "__typename": "User",
+             "login": "reviewer-three",
+             "name": "Reviewer Three",
+             "avatarUrl": ""
+            }
+           },
+           {
+            "__typename": "ReviewRequestedEvent",
+            "createdAt": "2026-01-02T00:00:00Z",
+            "actor": null,
+            "requestedReviewer": {
+             "__typename": "Team",
+             "combinedSlug": "Acme/core",
+             "teamName": "Core",
+             "teamAvatarUrl": null
+            }
+           },
+           {
+            "__typename": "ReviewRequestedEvent",
+            "createdAt": "2026-01-03T00:00:00Z",
+            "actor": {
+             "__typename": "User",
+             "login": "reviewer-one",
+             "avatarUrl": ""
+            },
+            "requestedReviewer": {
+             "__typename": "Bot",
+             "login": "helper-bot",
+             "avatarUrl": ""
+            }
+           },
+           {
+            "__typename": "ReviewRequestedEvent",
+            "createdAt": "2026-01-03T00:00:00Z",
+            "actor": {
+             "__typename": "Bot",
+             "login": "helper-bot",
+             "avatarUrl": ""
+            },
+            "requestedReviewer": {
+             "__typename": "User",
+             "login": "reviewer-four",
+             "name": null,
+             "avatarUrl": "https://example.test/r4.png"
+            }
+           },
+           {
+            "__typename": "ReviewRequestedEvent",
+            "createdAt": "2026-01-05T00:00:00Z",
+            "actor": {
+             "__typename": "User",
+             "login": "author-one",
+             "avatarUrl": "https://example.test/author-one.png"
+            },
+            "requestedReviewer": null
+           }
+          ]
+         },
+         "commits": {
+          "nodes": [
+           {
+            "commit": {
+             "statusCheckRollup": {
+              "state": "FAILURE",
+              "contexts": {
+               "totalCount": 7,
+               "checkRunCountsByState": [
+                {
+                 "state": "SUCCESS",
+                 "count": 3
+                },
+                {
+                 "state": "NEUTRAL",
+                 "count": 1
+                },
+                {
+                 "state": "FAILURE",
+                 "count": 2
+                }
+               ],
+               "statusContextCountsByState": [
+                {
+                 "state": "SUCCESS",
+                 "count": 1
+                },
+                {
+                 "state": "PENDING",
+                 "count": 1
+                }
+               ]
+              }
+             },
+             "oid": "1111111111111111111111111111111111111111",
+             "messageHeadline": "Commit 1",
+             "committedDate": "2026-01-01T00:00:00Z",
+             "authors": {
+              "nodes": [
+               {
+                "name": "Author One",
+                "avatarUrl": "https://example.test/a.png",
+                "user": {
+                 "login": "author-one"
+                }
+               }
+              ]
+             }
+            }
+           },
+           {
+            "commit": {
+             "statusCheckRollup": {
+              "state": "SUCCESS",
+              "contexts": {
+               "totalCount": 0,
+               "checkRunCountsByState": [],
+               "statusContextCountsByState": []
+              }
+             },
+             "oid": "2222222222222222222222222222222222222222",
+             "messageHeadline": "Commit 2",
+             "committedDate": "2026-01-01T00:00:00Z",
+             "authors": {
+              "nodes": [
+               {
+                "name": "helper-bot",
+                "avatarUrl": "",
+                "user": null
+               }
+              ]
+             }
+            }
+           }
+          ]
+         }
+        }
+       },
+       "viewer": {
+        "login": "octo"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "author": {
+     "login": "author-one",
+     "name": "Author One",
+     "avatarUrl": "https://example.test/author-one.png"
+    },
+    "reviewers": [
+     {
+      "login": "reviewer-three",
+      "name": "Reviewer Three",
+      "avatarUrl": "https://example.test/r3.png"
+     },
+     {
+      "login": "Acme/core",
+      "name": "Core",
+      "avatarUrl": null
+     },
+     {
+      "login": "helper-bot",
+      "name": null,
+      "avatarUrl": null,
+      "isBot": true
+     },
+     {
+      "login": "reviewer-one",
+      "name": null,
+      "avatarUrl": "https://example.test/reviewer-one.png"
+     }
+    ],
+    "reactions": [
+     {
+      "content": "heart",
+      "count": 2,
+      "actors": [
+       "reviewer-one"
+      ],
+      "viewerHasReacted": true
+     }
+    ],
+    "reviewRequests": [
+     {
+      "actor": null,
+      "reviewer": {
+       "login": "Acme/core",
+       "name": "Core",
+       "avatarUrl": null
+      },
+      "createdAt": "2026-01-02T00:00:00Z"
+     },
+     {
+      "actor": {
+       "login": "reviewer-one",
+       "name": null,
+       "avatarUrl": "https://example.test/reviewer-one.png"
+      },
+      "reviewer": {
+       "login": "helper-bot",
+       "name": null,
+       "avatarUrl": "https://github.com/helper-bot.png?size=80",
+       "isBot": true
+      },
+      "createdAt": "2026-01-03T00:00:00Z"
+     },
+     {
+      "actor": {
+       "login": "helper-bot",
+       "name": null,
+       "avatarUrl": "https://github.com/helper-bot.png?size=80",
+       "isBot": true
+      },
+      "reviewer": {
+       "login": "reviewer-four",
+       "name": null,
+       "avatarUrl": "https://example.test/r4.png"
+      },
+      "createdAt": "2026-01-03T00:00:00Z"
+     },
+     {
+      "actor": {
+       "login": "author-one",
+       "name": null,
+       "avatarUrl": "https://example.test/author-one.png"
+      },
+      "reviewer": {
+       "login": "reviewer-three",
+       "name": "Reviewer Three",
+       "avatarUrl": "https://example.test/r3.png"
+      },
+      "createdAt": "2026-01-04T00:00:00Z"
+     }
+    ],
+    "commits": [
+     {
+      "oid": "1111111111111111111111111111111111111111",
+      "messageHeadline": "Commit 1",
+      "committedDate": "2026-01-01T00:00:00Z",
+      "authors": [
+       {
+        "login": "author-one",
+        "name": "Author One",
+        "avatarUrl": "https://example.test/a.png"
+       }
+      ],
+      "checks": {
+       "state": "failing",
+       "passed": 5,
+       "total": 7
+      },
+      "additions": 4,
+      "deletions": 1,
+      "changedFiles": 2
+     },
+     {
+      "oid": "2222222222222222222222222222222222222222",
+      "messageHeadline": "Commit 2",
+      "committedDate": "2026-01-01T00:00:00Z",
+      "authors": [
+       {
+        "login": "helper-bot",
+        "name": "helper-bot",
+        "avatarUrl": "https://github.com/helper-bot.png?size=80",
+        "isBot": true
+       }
+      ]
+     }
+    ],
+    "comments": [
+     {
+      "id": "IC_1",
+      "kind": "issue-comment",
+      "author": {
+       "login": "reviewer-one",
+       "name": "Reviewer One",
+       "avatarUrl": "https://example.test/r1.png"
+      },
+      "body": "Remark IC_1",
+      "createdAt": "2026-01-02T00:00:00Z",
+      "editedAt": "2026-01-05T00:00:00Z",
+      "url": "https://github.com/Acme/App/pull/7#issuecomment-IC_1",
+      "path": null,
+      "reviewState": null,
+      "reactions": [
+       {
+        "content": "rocket",
+        "count": 1,
+        "actors": [
+         "author-one"
+        ],
+        "viewerHasReacted": false
+       }
+      ]
+     },
+     {
+      "id": "R_words",
+      "kind": "review",
+      "author": null,
+      "body": "Remark R_words",
+      "createdAt": "2026-01-02T00:00:00Z",
+      "editedAt": "2026-01-03T00:00:00Z",
+      "url": "https://github.com/Acme/App/pull/7#pullrequestreview-R_words",
+      "path": null,
+      "reviewState": "COMMENTED",
+      "reactions": [
+       {
+        "content": "laugh",
+        "count": 1,
+        "actors": [],
+        "viewerHasReacted": false
+       }
+      ]
+     },
+     {
+      "id": "1",
+      "kind": "review-comment",
+      "author": {
+       "login": "reviewer-two",
+       "name": null,
+       "avatarUrl": "https://github.com/reviewer-two.png?size=80"
+      },
+      "body": "Line 1",
+      "createdAt": "2026-01-02T00:00:00Z",
+      "editedAt": null,
+      "url": "https://github.com/Acme/App/pull/7#discussion_r1",
+      "path": "src/a.rs",
+      "reviewState": null,
+      "reactions": []
+     },
+     {
+      "id": "IC_2",
+      "kind": "issue-comment",
+      "author": {
+       "login": "helper-bot",
+       "name": null,
+       "avatarUrl": "https://github.com/helper-bot.png?size=80",
+       "isBot": true
+      },
+      "body": "Remark IC_2",
+      "createdAt": "2026-01-03T00:00:00Z",
+      "editedAt": "2026-01-04T00:00:00Z",
+      "url": "https://github.com/Acme/App/pull/7#issuecomment-IC_2",
+      "path": null,
+      "reviewState": null,
+      "reactions": []
+     },
+     {
+      "id": "2",
+      "kind": "review-comment",
+      "author": {
+       "login": "reviewer-two",
+       "name": null,
+       "avatarUrl": "https://github.com/reviewer-two.png?size=80"
+      },
+      "body": "Line 2",
+      "createdAt": "2026-01-03T00:00:00Z",
+      "editedAt": "2026-01-04T00:00:00Z",
+      "url": "https://github.com/Acme/App/pull/7#discussion_r2",
+      "path": "src/a.rs",
+      "reviewState": null,
+      "reactions": [
+       {
+        "content": "thumbs-up",
+        "count": 3,
+        "actors": [
+         "author-one"
+        ],
+        "viewerHasReacted": true
+       }
+      ]
+     },
+     {
+      "id": "R_dismissed",
+      "kind": "review",
+      "author": {
+       "login": "reviewer-one",
+       "name": "Reviewer One",
+       "avatarUrl": "https://example.test/r1.png"
+      },
+      "body": "No longer true.",
+      "createdAt": "2026-01-04T00:00:00Z",
+      "editedAt": null,
+      "url": "https://github.com/Acme/App/pull/7#pullrequestreview-R_dismissed",
+      "path": null,
+      "reviewState": "DISMISSED",
+      "reactions": []
+     },
+     {
+      "id": "R_approved",
+      "kind": "review",
+      "author": {
+       "login": "reviewer-one",
+       "name": "Reviewer One",
+       "avatarUrl": "https://example.test/r1.png"
+      },
+      "body": "",
+      "createdAt": "2026-01-05T00:00:00Z",
+      "editedAt": null,
+      "url": "https://github.com/Acme/App/pull/7#pullrequestreview-R_approved",
+      "path": null,
+      "reviewState": "APPROVED",
+      "reactions": []
+     },
+     {
+      "id": "3",
+      "kind": "review-comment",
+      "author": {
+       "login": "reviewer-two",
+       "name": null,
+       "avatarUrl": "https://github.com/reviewer-two.png?size=80"
+      },
+      "body": "Line 3",
+      "createdAt": "2026-01-06T00:00:00Z",
+      "editedAt": null,
+      "url": "https://github.com/Acme/App/pull/7#discussion_r3",
+      "path": "src/a.rs",
+      "reviewState": null,
+      "reactions": []
+     }
+    ],
+    "commentCount": 8,
+    "commentsTruncated": false,
+    "reviewThreadsTruncated": false,
+    "reviewThreads": [
+     {
+      "id": "T_1",
+      "path": "src/a.rs",
+      "line": 4,
+      "side": "right",
+      "isResolved": false,
+      "isOutdated": false,
+      "snippet": [
+       {
+        "kind": "deleted",
+        "line": 2,
+        "text": "let b = 2;"
+       },
+       {
+        "kind": "added",
+        "line": 2,
+        "text": "let b = 3;"
+       },
+       {
+        "kind": "added",
+        "line": 3,
+        "text": "let c = 4;"
+       }
+      ],
+      "comments": [
+       {
+        "id": "2",
+        "author": {
+         "login": "reviewer-two",
+         "name": null,
+         "avatarUrl": "https://github.com/reviewer-two.png?size=80"
+        },
+        "body": "Line 2",
+        "createdAt": "2026-01-03T00:00:00Z",
+        "editedAt": "2026-01-04T00:00:00Z",
+        "url": "https://github.com/Acme/App/pull/7#discussion_r2",
+        "reviewUrl": "https://github.com/Acme/App/pull/7#pullrequestreview-1",
+        "reactions": [
+         {
+          "content": "thumbs-up",
+          "count": 3,
+          "actors": [
+           "author-one"
+          ],
+          "viewerHasReacted": true
+         }
+        ]
+       },
+       {
+        "id": "1",
+        "author": {
+         "login": "reviewer-two",
+         "name": null,
+         "avatarUrl": "https://github.com/reviewer-two.png?size=80"
+        },
+        "body": "Line 1",
+        "createdAt": "2026-01-02T00:00:00Z",
+        "editedAt": null,
+        "url": "https://github.com/Acme/App/pull/7#discussion_r1",
+        "reactions": []
+       }
+      ],
+      "commentCount": 2
+     },
+     {
+      "id": "T_2",
+      "path": "src/a.rs",
+      "line": null,
+      "side": "left",
+      "isResolved": true,
+      "isOutdated": true,
+      "snippet": [
+       {
+        "kind": "deleted",
+        "line": 7,
+        "text": "gone"
+       },
+       {
+        "kind": "context",
+        "line": null,
+        "text": ""
+       }
+      ],
+      "comments": [
+       {
+        "id": "3",
+        "author": {
+         "login": "reviewer-two",
+         "name": null,
+         "avatarUrl": "https://github.com/reviewer-two.png?size=80"
+        },
+        "body": "Line 3",
+        "createdAt": "2026-01-06T00:00:00Z",
+        "editedAt": null,
+        "url": "https://github.com/Acme/App/pull/7#discussion_r3",
         "reviewUrl": "https://github.com/Acme/App/pull/7#pullrequestreview-1",
         "reactions": []
        }
@@ -2187,13 +3871,14 @@
      "method": "POST",
      "path": "/graphql",
      "body": {
-      "query": "query ReviewThreads($owner:String!$name:String!$number:Int!$requestedReviewers:Int!){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){pullRequest(number:$number){reviewThreads(first:100){...ReviewThreadPage}viewerCanUpdate viewerDidAuthor author{__typename login avatarUrl}...Reactions comments(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviews(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name avatarUrl}...on Bot{login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}latestReviews(first:50){nodes{state isMinimized author{__typename login avatarUrl}}}reviewDismissals:timelineItems(itemTypes:[REVIEW_DISMISSED_EVENT]first:100){pageInfo{hasNextPage endCursor}nodes{__typename...on ReviewDismissedEvent{dismissalMessage review{id}}}}commits(last:100){nodes{commit{oid messageHeadline committedDate authors(first:3){nodes{name avatarUrl user{login}}}}}}}}}fragment ReviewThreadPage on PullRequestReviewThreadConnection{totalCount pageInfo{hasNextPage endCursor}nodes{id isResolved isOutdated path line diffSide comments(first:10){totalCount pageInfo{hasNextPage endCursor}nodes{...ThreadComment}}}}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}fragment ThreadComment on PullRequestReviewComment{id author{__typename login avatarUrl}body createdAt lastEditedAt url isMinimized pullRequestReview{url}...Reactions}",
+      "query": "query ReviewThreads($owner:String!$name:String!$number:Int!$requestedReviewers:Int!$requestEvents:Boolean!){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){pullRequest(number:$number){reviewThreads(first:100){...ReviewThreadPage}viewerCanUpdate viewerDidAuthor author{__typename login avatarUrl}...Reactions comments(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviews(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name avatarUrl}...on Bot{login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}latestReviews(first:50){nodes{state isMinimized author{__typename login avatarUrl}}}reviewDismissals:timelineItems(itemTypes:[REVIEW_DISMISSED_EVENT]first:100){pageInfo{hasNextPage endCursor}nodes{__typename...on ReviewDismissedEvent{dismissalMessage review{id}}}}reviewRequestEvents:timelineItems(itemTypes:[REVIEW_REQUESTED_EVENT]last:100)@include(if:$requestEvents){nodes{__typename...on ReviewRequestedEvent{createdAt actor{__typename login avatarUrl}requestedReviewer{__typename...on User{login name avatarUrl}...on Bot{__typename login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}}commits(last:100){nodes{commit{oid messageHeadline committedDate statusCheckRollup{state contexts(first:1){totalCount checkRunCountsByState{state count}statusContextCountsByState{state count}}}authors(first:3){nodes{name avatarUrl user{login}}}}}}}}}fragment ReviewThreadPage on PullRequestReviewThreadConnection{totalCount pageInfo{hasNextPage endCursor}nodes{id isResolved isOutdated path line diffSide comments(first:10){totalCount pageInfo{hasNextPage endCursor}nodes{...ThreadComment}}firstComment:comments(first:1){nodes{diffHunk}}}}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}fragment ThreadComment on PullRequestReviewComment{id author{__typename login avatarUrl}body createdAt lastEditedAt url isMinimized pullRequestReview{url}...Reactions}",
       "operationName": "ReviewThreads",
       "variables": {
        "owner": "Acme",
        "name": "App",
        "number": 7,
-       "requestedReviewers": 50
+       "requestedReviewers": 50,
+       "requestEvents": true
       }
      }
     },
@@ -2402,13 +4087,14 @@
      "method": "POST",
      "path": "/graphql",
      "body": {
-      "query": "query ReviewThreads($owner:String!$name:String!$number:Int!$requestedReviewers:Int!){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){pullRequest(number:$number){reviewThreads(first:100){...ReviewThreadPage}viewerCanUpdate viewerDidAuthor author{__typename login avatarUrl}...Reactions comments(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviews(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name avatarUrl}...on Bot{login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}latestReviews(first:50){nodes{state isMinimized author{__typename login avatarUrl}}}reviewDismissals:timelineItems(itemTypes:[REVIEW_DISMISSED_EVENT]first:100){pageInfo{hasNextPage endCursor}nodes{__typename...on ReviewDismissedEvent{dismissalMessage review{id}}}}commits(last:100){nodes{commit{oid messageHeadline committedDate authors(first:3){nodes{name avatarUrl user{login}}}}}}}}}fragment ReviewThreadPage on PullRequestReviewThreadConnection{totalCount pageInfo{hasNextPage endCursor}nodes{id isResolved isOutdated path line diffSide comments(first:10){totalCount pageInfo{hasNextPage endCursor}nodes{...ThreadComment}}}}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}fragment ThreadComment on PullRequestReviewComment{id author{__typename login avatarUrl}body createdAt lastEditedAt url isMinimized pullRequestReview{url}...Reactions}",
+      "query": "query ReviewThreads($owner:String!$name:String!$number:Int!$requestedReviewers:Int!$requestEvents:Boolean!){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){pullRequest(number:$number){reviewThreads(first:100){...ReviewThreadPage}viewerCanUpdate viewerDidAuthor author{__typename login avatarUrl}...Reactions comments(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviews(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name avatarUrl}...on Bot{login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}latestReviews(first:50){nodes{state isMinimized author{__typename login avatarUrl}}}reviewDismissals:timelineItems(itemTypes:[REVIEW_DISMISSED_EVENT]first:100){pageInfo{hasNextPage endCursor}nodes{__typename...on ReviewDismissedEvent{dismissalMessage review{id}}}}reviewRequestEvents:timelineItems(itemTypes:[REVIEW_REQUESTED_EVENT]last:100)@include(if:$requestEvents){nodes{__typename...on ReviewRequestedEvent{createdAt actor{__typename login avatarUrl}requestedReviewer{__typename...on User{login name avatarUrl}...on Bot{__typename login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}}commits(last:100){nodes{commit{oid messageHeadline committedDate statusCheckRollup{state contexts(first:1){totalCount checkRunCountsByState{state count}statusContextCountsByState{state count}}}authors(first:3){nodes{name avatarUrl user{login}}}}}}}}}fragment ReviewThreadPage on PullRequestReviewThreadConnection{totalCount pageInfo{hasNextPage endCursor}nodes{id isResolved isOutdated path line diffSide comments(first:10){totalCount pageInfo{hasNextPage endCursor}nodes{...ThreadComment}}firstComment:comments(first:1){nodes{diffHunk}}}}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}fragment ThreadComment on PullRequestReviewComment{id author{__typename login avatarUrl}body createdAt lastEditedAt url isMinimized pullRequestReview{url}...Reactions}",
       "operationName": "ReviewThreads",
       "variables": {
        "owner": "Acme",
        "name": "App",
        "number": 7,
-       "requestedReviewers": 50
+       "requestedReviewers": 50,
+       "requestEvents": true
       }
      }
     },

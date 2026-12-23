@@ -256,6 +256,9 @@ is enough to report a problem**; the times in the log are UTC.
   that leads to a program which is not listening just then is replaced, with a warning in the
   log: give talia a port of its own if another app uses that one. (Tried with a scripted
   `tailscale`, not with Tailscale itself.)
+- With talia already running, `talia pair --tailscale` publishes it the same way and prints a
+  link with that address. That route stays when the command and talia have ended, and then leads
+  to whatever takes talia's port: `tailscale serve --https=443 --set-path=/ off` removes it.
 - `--lan` listens on every address and closes every connection that is not from this
   machine, a local network or the tailnet; `--host <address>` listens on one address and
   filters nothing. Both are plain HTTP: use them on a network you trust. The filter sees
@@ -302,6 +305,11 @@ in what both work with:
   it is empty or has nothing but `node_modules`. With any file in it the folder is never deleted, also
   when "Keep worktrees with local changes" is set to "Edited tracked files", where T3 Code deletes it
   with its files.
+- If talia is killed while a rule removes a worktree, the next cleanup puts the files back that had
+  moved, or deletes the rest if all had. If you moved the folder meanwhile, or worked in the files, it
+  touches nothing, and "Last run" says where they are. They are in a folder beside it that has
+  `.removing-` in its name. A copy that you make of that folder is only files: git does not know it as a
+  worktree, and `cp <folder>/*` leaves out `.git`, `.env` and all others that begin with a dot.
 - "Create PR" in the git menu asks nothing: it pushes the branch and creates the pull request.
 - Claude's sessions and Codex's conversations: the first message in an imported thread goes on
   in a copy, so both apps can continue the same thread, each its own way.
@@ -326,6 +334,10 @@ in what both work with:
   started in.
 - `talia methods` lists which of the web app's calls are built, answered by a placeholder or
   missing (`--missing`, `--placeholder`).
+- On Linux with systemd, `TALIA_AGENT_SCOPES=1` in the server's environment gives Claude and Codex a limit on
+  their memory (all but 4 GB, on a small machine three quarters) and ends all they started with them. It is off by
+  default because it is untried on a real systemd: `docs/design/agent-scopes-trial.md` says how to try and undo it.
+  A container of an agent that reaches a memory limit of its own then ends that whole agent.
 - `talia --help` lists the other options.
 - From a terminal or a script: `talia thread list|start|send|show|configure`, while talia runs
   (`talia thread start . "fix the test" --wait`), and `talia project add|remove|rename`, also
@@ -334,7 +346,9 @@ in what both work with:
   `talia theme set <id or file>|show|clear` picks the theme of everyone who opens this talia, and
   `talia mcp url` prints the address an outside agent on this machine connects to.
   `talia usage limits`, `tokens` and `cost` print JSON; `talia doctor` says what to repair in the
-  data folder, and `--fix` does it while talia is stopped.
+  data folder, and `--fix` does it while talia is stopped. `talia environment link <address>
+  --pairing-code <code>` (the code from `talia pair` there), `list` and `unlink <id>` manage the
+  machines agents here may work in; `--from <file>` links several.
 
 ## What agents get
 
@@ -400,7 +414,8 @@ installs of the development tools.)
 - **Going back to an earlier turn** in a thread with several repositories puts back only the
   thread's own folder. The other repositories keep their changes, and the app names each that
   the turns changed ("Some repositories were not rewound"); T3 Code puts them back in a task
-  folder.
+  folder. While files go back there, a branch switch, pull or commit in one of the other
+  repositories waits; in T3 Code it does not.
 - **Feedback reports** about talia stay on this machine: nothing is sent.
 
 ## New since the first version
@@ -418,7 +433,8 @@ installs of the development tools.)
 - **Publishing** a project makes a repository on GitHub or GitLab and pushes to it.
 - **Task folders:** in a project with several repositories, a worktree holds a checkout of each.
 - **The browser preview** is a tab beside the thread with a browser that runs on talia's machine
-  and is downloaded at first use; you and the agent share it. **Claude in Chrome** is on in a
+  and is downloaded at first use; you and the agent share it. On a Linux that blocks Chrome's
+  sandbox or lacks its libraries, `talia browser setup` says what to run as root. **Claude in Chrome** is on in a
   thread with browser tools when a browser of yours on that machine has the extension.
 - **MCP servers that want a sign-in** can be signed in to from the settings or from a thread;
   turn on Settings → Labs → MCP gateway so that agents get them.

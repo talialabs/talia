@@ -238,6 +238,11 @@ impl<'a> Systemd<'a> {
         let mut ask = vec![
             "--user",
             &own,
+            // One that ended before the journal looked at it has no unit there,
+            // only the name of its program. This is seen on a busy machine.
+            "+",
+            "SYSLOG_IDENTIFIER=talia",
+            "_TRANSPORT=stdout",
             "--lines=200",
             "--no-pager",
             "--quiet",

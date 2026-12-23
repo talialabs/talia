@@ -217,6 +217,7 @@ impl Instance {
 #[must_use]
 pub fn environment(host: &Env, variables: Vec<Variable>, home: &Path) -> Env {
     let mut env = host.clone();
+    env.remove(OsStr::new(talia_agent_scope::SWITCH));
     for Variable { name, value } in variables {
         match value {
             Some(value) if HOME_VARIABLES.contains(&name.as_str()) => {
@@ -230,4 +231,19 @@ pub fn environment(host: &Env, variables: Vec<Variable>, home: &Path) -> Env {
         }
     }
     env
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn agents_do_not_get_the_switch_of_the_scopes() {
+        let mut host = Env::new();
+        set(&mut host, talia_agent_scope::SWITCH, "1");
+        set(&mut host, "KEPT", "1");
+        // Also fx and Kiro.
+        let env = environment(&host, Vec::new(), Path::new("/home/someone"));
+        assert_eq!(env.into_keys().collect::<Vec<_>>(), ["KEPT"]);
+    }
 }

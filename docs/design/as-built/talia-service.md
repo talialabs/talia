@@ -161,6 +161,9 @@ In the order in which a person would miss it:
 
 ## What surprised me
 
+- The journal finds the unit of a line by asking for the process that wrote it. One that ended at once is
+  gone by then, and its last words have no unit: seen on a machine with a load of 69. So they are also looked
+  for by the name of the program.
 - `systemctl restart` is one job of the manager, so `talia service restart` in a terminal inside talia
   works although it is killed on the way. `uninstall` would be killed half way and is refused there.
 - systemd takes `~/.local/share/talia-app/talia` through the link at each start, and the server resolves

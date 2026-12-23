@@ -99,7 +99,8 @@ exec "$@"
 /// Says nothing of the service, but what `journal` has.
 const JOURNALCTL: &str = r#"#!/bin/sh
 here=$(dirname "$0")
-echo "$*" >> "$here/journal-calls"
+# Of a process that ended at once it knows only the name.
+case "$*" in *" + SYSLOG_IDENTIFIER=talia _TRANSPORT=stdout "*) ;; *) exit ;; esac
 if [ -e "$here/journal" ]; then cat "$here/journal"; fi
 "#;
 
