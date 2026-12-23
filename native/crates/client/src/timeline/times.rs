@@ -19,8 +19,6 @@ pub struct Stamp {
     /// When it ended: a message at its last change, work that a stop cut short when it stopped,
     /// and all else when it was made.
     end: Option<Millis>,
-    /// A message sent into a running turn.
-    pub steer: bool,
 }
 
 /// By the id of the item.
@@ -40,10 +38,6 @@ impl Stamp {
             created,
             updated,
             end,
-            steer: matches!(
-                item.input_intent.as_deref(),
-                Some("steer" | "promoted_queued_to_steer")
-            ),
         }
     }
 }
@@ -53,7 +47,6 @@ fn stamp(stamps: &Stamps, item: &Item) -> Stamp {
         created: item.started.or(item.completed),
         updated: item.completed.or(item.started),
         end: item.completed.or(item.started),
-        steer: false,
     })
 }
 
@@ -84,7 +77,7 @@ impl<'a> Turns<'a> {
             let at = stamp(&thread.stamps, item);
             let began = turn.first.is_none();
             match &item.kind {
-                Kind::User { .. } if at.steer => {}
+                Kind::User { steer: Some(_), .. } => {}
                 Kind::User { .. } | Kind::Wake(_) if began => {
                     turn.asked = turn.asked.or(at.created);
                 }

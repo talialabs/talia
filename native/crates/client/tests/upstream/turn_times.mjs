@@ -1,5 +1,6 @@
-// Writes expected/turn_times.json: the words of the lines that fold a turn away, from the web app's
-// own timeline, for made-up threads whose turns are not the latest (as an older page brings them).
+// Writes expected/turn_times.json from the web app's own timeline, for made-up threads: the words of
+// the lines that fold a turn away when the turn is not the latest (as an older page brings it), and
+// where a message sent while the agent works stands among the others.
 // Needs `. scripts/upstream-env.sh`, then `node turn_times.mjs`.
 import { execFileSync } from "node:child_process";
 import {
@@ -229,10 +230,9 @@ const SCENARIOS = [
 ];
 
 const date = (value) => (value === null ? null : web.DateTime.makeUnsafe(value));
-const scenarios = SCENARIOS.map(({ name, items, run }) => {
-  const all = [...items, ...last()];
-  const entries = web.deriveTimelineEntriesFromVisibleTurnItems({
-    visibleTurnItems: all.map((one, position) => ({
+const entriesOf = (items) =>
+  web.deriveTimelineEntriesFromVisibleTurnItems({
+    visibleTurnItems: items.map((one, position) => ({
       position,
       visibility: "local",
       sourceThreadId: "t",
@@ -246,8 +246,9 @@ const scenarios = SCENARIOS.map(({ name, items, run }) => {
     })),
     optimisticMessages: [],
   });
+const scenarios = SCENARIOS.map(({ name, items, run }) => {
   const rows = web.deriveMessagesTimelineRows({
-    timelineEntries: entries,
+    timelineEntries: entriesOf([...items, ...last()]),
     latestRun: latest,
     isWorking: false,
     turnDiffSummaries: [],
@@ -257,10 +258,36 @@ const scenarios = SCENARIOS.map(({ name, items, run }) => {
   return { name, older: items, latest: last(), run: run ?? null, folds };
 });
 
+// A message sent while the agent works, before and after the agent has read it.
+const running = { runId: "r2", status: "running", startedAt: at(100), completedAt: null };
+const steers = ["pending", "completed"].map((status) => {
+  const items = [
+    prompt("r2", 100),
+    answer("r2", 101, 102, "r2-first"),
+    { ...prompt("r2", 103, "steer", "r2-steer"), status },
+    command("r2", "r2-work", 104, null, "running"),
+    answer("r2", 105, 106, "r2-second"),
+    command("r2", "r2-more", 107, null, "running"),
+  ];
+  const rows = web.deriveMessagesTimelineRows({
+    timelineEntries: entriesOf(items),
+    latestRun: running,
+    runningRunId: "r2",
+    isWorking: true,
+    activeTurnStartedAt: at(100),
+    turnDiffSummaries: [],
+    supportsConversationRollback: false,
+  });
+  const messages = rows
+    .filter((row) => row.kind === "message")
+    .map((row) => row.message.id.replace(/-message$/, ""));
+  return { steer: status, items, messages, last: rows.at(-1).kind };
+});
+
 const here = new URL(".", import.meta.url).pathname;
 mkdirSync(join(here, "expected"), { recursive: true });
 writeFileSync(
   join(here, "expected/turn_times.json"),
-  `${JSON.stringify({ latestRun: latest, scenarios }, null, 2)}\n`,
+  `${JSON.stringify({ latestRun: latest, scenarios, runningRun: running, steers }, null, 2)}\n`,
 );
 rmSync(scratch, { recursive: true, force: true });

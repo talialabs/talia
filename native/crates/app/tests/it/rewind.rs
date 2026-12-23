@@ -389,6 +389,7 @@ fn carrying(runtime: &mut Runtime<App>, attachments: Vec<Value>, context: Value)
         let mut items: Vec<_> = thread.items.to_vec();
         let mut item: Item = (*items[2]).clone();
         item.kind = Kind::User {
+            steer: None,
             text: AGAIN.into(),
             attachments,
             context,
@@ -535,6 +536,7 @@ fn lines_of_a_terminal_and_of_a_diff_come_back_as_chips_and_are_sent_again() {
         let mut items: Vec<_> = thread.items.to_vec();
         let mut item: Item = (*items[2]).clone();
         item.kind = Kind::User {
+            steer: None,
             text: WORDS.into(),
             attachments: Vec::new(),
             context: sent,
@@ -971,6 +973,7 @@ fn a_quote_in_the_message_comes_back_as_its_chip() {
         let mut items: Vec<_> = thread.items.to_vec();
         let mut item: Item = (*items[2]).clone();
         item.kind = Kind::User {
+            steer: None,
             text: words,
             attachments: Vec::new(),
             context: Value::Null,

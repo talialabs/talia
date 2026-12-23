@@ -250,6 +250,7 @@ fn messages_and_steps_are_read_once_each_as_far_as_the_setting_says() {
 
 fn user() -> Kind {
     Kind::User {
+        steer: None,
         text: "Look into it".to_owned(),
         attachments: Vec::new(),
         context: Value::Null,

@@ -11,7 +11,7 @@ use crate::html_view;
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
 use talia_native_client::background::Wake;
-use talia_native_client::events::{self, Failure};
+use talia_native_client::events::{self, Author, Failure};
 use talia_native_client::store::Machine;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
@@ -46,6 +46,8 @@ pub struct Shown<'a> {
     pub root: Option<&'a str>,
     /// The next row is another step, so this one adds no room under itself.
     pub tight: bool,
+    /// The row above is a message of the user's own, which this one reads as going on from.
+    pub joined: bool,
     /// Of sent messages, by attachment.
     pub pictures: &'a HashMap<String, Loaded>,
     /// What answers name and show.
@@ -73,6 +75,12 @@ pub struct Shown<'a> {
     pub links: &'a Main,
     /// The side chat or subagent whose rows these are; `None` for the thread's.
     pub beside: Option<&'a str>,
+}
+
+/// Whether `row` is a message the user sent themself (`timelineRowIsOwnUserMessage`).
+pub(crate) fn is_own(row: &Row) -> bool {
+    matches!(row, Row::Item(item)
+        if matches!(item.kind, Kind::User { author: Author::You, .. }))
 }
 
 pub fn view(row: &Row, shown: &Shown) -> El {
@@ -358,10 +366,18 @@ pub(crate) fn sent_actions(item: &Item, words: &str, shown: &Shown, first: Optio
         .group_opacity(0.0, 1.0)
         .children(first)
         .children(at.map(|at| {
-            text(clock(at, shown.now))
+            let time = text(clock(at, shown.now))
                 .font(TINY)
                 .color(look.muted)
-                .font_features([(*b"tnum", 1)])
+                .font_features([(*b"tnum", 1)]);
+            match item.kind {
+                Kind::User {
+                    steer: Some(steer), ..
+                } if events_view::steer_joins(item, shown) => {
+                    time.help(events_view::steer_about(steer))
+                }
+                _ => time,
+            }
         }))
         // A moved thread's message can come without its time.
         .child(

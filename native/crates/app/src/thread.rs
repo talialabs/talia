@@ -165,6 +165,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         Row::Group { .. } | Row::Live { .. } => true,
         _ => false,
     });
+    let before = index.checked_sub(1).and_then(|at| main.rows.get(at));
     let around = match &entry.row {
         Row::Item(item) => match &item.kind {
             Kind::Handoff(asked) => crate::app::handoff_request::around(app, main, &item.id, asked),
@@ -179,6 +180,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         aside: &entry.aside,
         root: main.thread_row().map(|row| &*row.root),
         tight,
+        joined: before.is_some_and(|before| rows::is_own(&before.row)),
         pictures: main.sent_pictures(),
         seen: main.seen(),
         code: &main.code_blocks,
