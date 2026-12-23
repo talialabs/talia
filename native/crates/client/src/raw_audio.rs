@@ -82,7 +82,7 @@ pub fn voice_duration(name: &str, mime: &str, size: usize) -> Option<f32> {
     let ours = stem.strip_prefix("recording-").is_some_and(moment)
         || stem == "Voice"
         || stem.strip_prefix("Voice ").is_some_and(numbered);
-    if !(mime.is_empty() || mime == "audio/wav") || !ours || size <= 44 || size % 2 != 0 {
+    if !(mime.is_empty() || mime == "audio/wav") || !ours || size <= 44 || !size.is_multiple_of(2) {
         return None;
     }
     #[expect(clippy::cast_precision_loss, reason = "a file is at most 50 MB")]
@@ -96,7 +96,7 @@ pub fn voice_duration(name: &str, mime: &str, size: usize) -> Option<f32> {
 /// (`recordingPeaks`); none for what is not one.
 #[must_use]
 pub fn peaks(wav: &[u8]) -> Vec<f32> {
-    if wav.len() <= 44 || wav.len() % 2 != 0 {
+    if wav.len() <= 44 || !wav.len().is_multiple_of(2) {
         return Vec::new();
     }
     let samples = &wav[44..];
