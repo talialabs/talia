@@ -45,6 +45,7 @@ impl Main {
             return;
         };
         self.places.menu = false;
+        self.close_icon_picker();
         self.places.editing = Some(Editing {
             project: id.to_owned(),
             name: TextEdit::new(&title),
@@ -126,6 +127,9 @@ impl Main {
         if editing.removing.take().is_some() {
             return;
         }
+        if self.favicons.picker.take().is_some() {
+            return;
+        }
         if *editing.name.text == *editing.saved {
             self.places.editing = None;
         } else {
@@ -146,6 +150,20 @@ impl Main {
     /// Takes what the clones' stream says. Scenes and tests give their own.
     pub fn cloned(&mut self, lists: &[serde_json::Value]) {
         if let Some(read) = clones::read(lists) {
+            // A cloned project is there before its files, so its icon is asked for again when
+            // the clone moves on.
+            let moved: Vec<String> = { read.iter() }
+                .filter(|one| {
+                    let mut before = self.places.clones.iter();
+                    before
+                        .find(|held| held.project_id == one.project_id)
+                        .is_none_or(|held| held.phase != one.phase)
+                })
+                .map(|one| one.project_id.clone())
+                .collect();
+            for project in moved {
+                self.renew_icon(&project);
+            }
             self.places.clones = read;
         }
     }

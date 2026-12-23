@@ -5,10 +5,11 @@
 use std::sync::Arc;
 
 use rune::{
-    Color, El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, PointerPress, ScrollSpec, TextEdit,
-    Tx, col, el, icon, memo, row, text,
+    Color, El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, PointerPress, ScrollSpec, SurfaceFit,
+    TextEdit, Tx, col, el, icon, memo, row, text,
 };
 use rune_kit::TextInput;
+use talia_native_client::favicons::Given;
 use talia_native_client::glance::{self, Link, Mark, Shown};
 use talia_native_client::settings::Machine;
 use talia_native_client::shell::{Section, ThreadRow};
@@ -18,6 +19,7 @@ use talia_native_client::tidy;
 use talia_native_client::time::{Millis, age, working};
 
 use crate::app::drag::{DISTANCE, Line, Over};
+use crate::app::favicons::Mark as ProjectMark;
 use crate::app::glance::Marks;
 use crate::app::one_list::Listed;
 use crate::app::thread_groups::Entry;
@@ -817,7 +819,7 @@ fn card(
         .h(20.0)
         .gap(6.0)
         .items_center()
-        .child(badge(look, &thread.project))
+        .child(badge_of(look, &thread.project_id, &thread.project))
         .child(
             text(thread.project.as_str())
                 .font(TINY)
@@ -1056,7 +1058,7 @@ fn slim(look: &Look, it: Row, when: &str, marks: &Marks, field: Option<El>) -> E
         .px(10.0)
         .gap(10.0)
         .items_center()
-        .child(badge(look, &thread.project))
+        .child(badge_of(look, &thread.project_id, &thread.project))
         .children(draft.then(|| unsent(look)))
         .child(match field {
             Some(field) => field,
@@ -1121,9 +1123,39 @@ pub fn identity(look: &Look, project: &str) -> (String, Color) {
     (monogram(project), look.project(colour(project)))
 }
 
-/// Two letters on a tile of the project's colour, the web app's both (`deriveProjectIdentity`).
+/// What stands for the project of this name, where only the name is at hand.
 pub fn badge(look: &Look, project: &str) -> El {
-    let (letters, ink) = identity(look, project);
+    drawn_badge(look, project, look.icons.of_name(project))
+}
+
+/// What stands for this project: its own icon (`ProjectFavicon`), else two letters on a tile of
+/// the project's colour, the web app's both (`deriveProjectIdentity`).
+pub fn badge_of(look: &Look, id: &str, project: &str) -> El {
+    drawn_badge(look, project, look.icons.of_id(id))
+}
+
+fn drawn_badge(look: &Look, project: &str, mark: Option<ProjectMark>) -> El {
+    let (mut letters, mut ink) = identity(look, project);
+    match mark {
+        Some(ProjectMark::Picture(picture)) => {
+            return el()
+                .key("project-icon")
+                .size(16.0, 16.0)
+                .radius(4.0)
+                .pixels_fit(&picture, SurfaceFit::Fit);
+        }
+        Some(ProjectMark::Given(Given::Emoji(emoji))) => {
+            return el()
+                .size(16.0, 16.0)
+                .center()
+                .child(text(emoji).font(BADGE));
+        }
+        Some(ProjectMark::Given(Given::Letters { text, colour })) => {
+            (letters, ink) = (text, look.project(colour));
+        }
+        Some(ProjectMark::Given(Given::Sign { colour })) => ink = look.project(colour),
+        None => {}
+    }
     el().size(16.0, 16.0)
         .radius(4.0)
         .center()

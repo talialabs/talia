@@ -87,6 +87,12 @@ pub struct Project {
     pub updated_at: String,
     #[serde(default)]
     pub workspace_root: String,
+    /// An icon file the user chose for it, in place of the one the server finds.
+    #[serde(default)]
+    pub favicon_path: Option<String>,
+    /// What the user gave it instead of a file (`favicons::given`).
+    #[serde(default)]
+    pub project_icon: Option<serde_json::Value>,
     /// Its actions, as the server has them: what is not read here goes back unchanged.
     #[serde(default)]
     pub scripts: Vec<serde_json::Value>,

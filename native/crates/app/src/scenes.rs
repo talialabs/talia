@@ -43,6 +43,7 @@ use crate::dictation_scenes;
 use crate::diff_scenes;
 use crate::environments;
 use crate::events_scenes;
+use crate::favicons_scenes;
 use crate::field::Menu;
 use crate::find_scenes;
 use crate::forks_scenes;
@@ -339,6 +340,16 @@ const FIRST: &[(&str, Scene)] = &[
     ("issue-linked", |app| issues_scenes::linked(app, false)),
     ("issue-beside", |app| issues_scenes::beside(app, false)),
     ("issue-beside-dark", |app| issues_scenes::beside(app, true)),
+    ("project-icons", |app| favicons_scenes::sidebar(app, false)),
+    ("project-icons-dark", |app| {
+        favicons_scenes::sidebar(app, true)
+    }),
+    ("project-icon-dialog", |app| {
+        favicons_scenes::dialog(app, false)
+    }),
+    ("project-icon-picker", |app| {
+        favicons_scenes::picker(app, false)
+    }),
     ("links", |app| links_scenes::answered(app, false)),
     ("links-dark", |app| links_scenes::answered(app, true)),
     ("links-pull", |app| links_scenes::pull(app, false)),
@@ -1051,6 +1062,8 @@ fn shell(first: ThreadState) -> ShellView {
             has_custom_title: false,
             updated_at: String::new(),
             scripts: Vec::new(),
+            favicon_path: None,
+            project_icon: None,
             repository_identity: None,
             tracks_folders: false,
             pinned: false,

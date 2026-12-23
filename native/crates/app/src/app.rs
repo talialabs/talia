@@ -32,6 +32,7 @@ pub mod devices_tools;
 pub mod dictation;
 pub(crate) mod drag;
 pub mod drawing;
+pub mod favicons;
 pub mod file_tools;
 pub mod find;
 pub mod first_run;
@@ -169,6 +170,8 @@ const LOAD: WakeKey = WakeKey::new(94);
 const ADVANCE_AFTER: Millis = 200;
 
 pub struct App {
+    /// The icons of projects, which the looks draw.
+    pub(crate) icons: favicons::Icons,
     pub screen: Screen,
     pub looks: [Look; 2],
     /// Light or dark; none follows the system.
@@ -325,6 +328,7 @@ pub struct Main {
     waiting: calls::Waiting,
     /// One part of the app each, so that several people can work on them.
     pub activity: activity::State,
+    pub favicons: favicons::State,
     pub alerts: alerts::State,
     pub keyboard: keyboard::State,
     pub rewind: rewind::State,
@@ -531,6 +535,7 @@ impl Pairing {
 impl App {
     #[must_use]
     pub fn new(store: Store, clock: fn() -> Millis) -> Self {
+        let icons = favicons::Icons::kept_in(store.icons_file());
         Self {
             quitting: None,
             groups: thread_groups::Groups::default(),
@@ -543,7 +548,8 @@ impl App {
             microphone: None,
             microphones: None,
             speaker: None,
-            looks: Look::both(&store.device()),
+            looks: Look::both(&store.device()).map(|look| look.with_icons(&icons)),
+            icons,
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
             no_diff: rune_kit::diff::DiffState::default(),
@@ -578,7 +584,7 @@ impl App {
 
     /// The colours anew, after a choice of this device.
     pub(crate) fn restyle(&mut self, device: &Device) {
-        self.looks = Look::both(device);
+        self.looks = Look::both(device).map(|look| look.with_icons(&self.icons));
     }
 
     #[must_use]
@@ -827,6 +833,7 @@ impl App {
             .chain(main.side_advance_at())
             .chain(banners.into_iter().flatten())
             .chain(main.offline_changes_at(self.now))
+            .chain(main.icons_due())
             .chain(note)
             .chain(main.access_changes_at(self.now))
             .min()
@@ -966,6 +973,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
 pub fn setup(app: &mut App, waker: Waker) {
     app.releases.set_waker(waker.clone());
     app.math.set_waker(waker.clone());
+    app.icons.set_waker(waker.clone());
     app.waker = Some(waker);
 }
 
@@ -986,6 +994,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(releases::WAKE, due);
     }
     changed |= app.hear_parked();
+    changed |= app.icons_tick(app.time());
     app.sync_forwards();
     changed |= app.math.changed();
     changed |= app.hear_here();
@@ -1191,6 +1200,7 @@ impl Main {
             turn_stops: HashMap::new(),
             waiting: calls::Waiting::default(),
             activity: activity::State::default(),
+            favicons: favicons::State::default(),
             alerts: alerts::State::default(),
             keyboard: keyboard::State::default(),
             rewind: rewind::State::default(),

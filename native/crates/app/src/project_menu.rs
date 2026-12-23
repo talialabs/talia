@@ -5,14 +5,18 @@ use rune::{Color, El, Key, KeyEvent, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, TextInput};
 
 use crate::app::{App, Main, Screen};
+use crate::favicons_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::sidebar::badge;
+use crate::sidebar::badge_of;
 
 pub fn dialog(look: &Look, main: &Main) -> Option<El> {
     let (editing, project) = main.edited()?;
     let body = match &editing.removing {
         Some(removal) => question(look, &removal.question, editing.busy),
-        None => settings(look, main)?,
+        None => match main.icon_picker() {
+            Some(picker) => favicons_view::picker(look, picker),
+            None => settings(look, main)?,
+        },
     };
     let panel = col()
         .key("project-dialog")
@@ -37,7 +41,7 @@ pub fn dialog(look: &Look, main: &Main) -> Option<El> {
             row()
                 .gap(8.0)
                 .items_center()
-                .child(badge(look, &project.title))
+                .child(badge_of(look, &project.id, &project.title))
                 .child(
                     text(project.title.as_str())
                         .font(SMALL_MEDIUM)
@@ -135,7 +139,8 @@ fn settings(look: &Look, main: &Main) -> Option<El> {
             ),
         )
         .child(remove);
-    Some(col().gap(16.0).child(name).child(danger))
+    let icon = favicons_view::section(look, main, project);
+    Some(col().gap(16.0).child(name).child(icon).child(danger))
 }
 
 /// What the user is asked before a project goes.

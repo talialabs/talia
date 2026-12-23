@@ -157,7 +157,7 @@ fn line(
         .py(6.0)
         .items_start()
         .radius(8.0)
-        .child(sidebar::badge(look, &thread.project))
+        .child(sidebar::badge_of(look, &thread.project_id, &thread.project))
         .child(
             col()
                 .grow(1.0)

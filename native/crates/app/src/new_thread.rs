@@ -118,7 +118,7 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
                 look.card.alpha(0.0)
             })
             .hover_fill(look.hover)
-            .child(sidebar::badge(look, &project.title))
+            .child(sidebar::badge_of(look, &project.id, &project.title))
             .child(
                 text(project.title.clone())
                     .font(SMALL_MEDIUM)

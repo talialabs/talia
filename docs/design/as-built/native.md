@@ -1966,6 +1966,26 @@ Missing: themes (their choice and import), the previews under the fonts, font
 smoothing (Mac), "Restore device defaults". The other rows of the web app's
 page (style, motion, app icon and so on) are not of row 55.
 
+## Small pictures and signs (row 42, `favicons`)
+
+- A project's icon (`client/src/favicons.rs`, `app/src/app/favicons.rs`): what the user gave it
+  (monogram, emoji), else its file as `assets.createUrl` names it, else the two letters. Asked on
+  each connection, every 30 minutes, after it is chosen and when a clone moves on; the answer's
+  file name carries the version, so an unchanged file is not got again. Files up to 24 KiB (larger
+  rasters as a 96 px thumbnail) stay in `project-icons.json`, at most 128 and 1 MiB. The app's
+  state puts what is drawn on a shelf (`Icons`) that every `Look` holds, so views only call
+  `sidebar::badge_of`. The project's dialog shows it, with "Choose file…" (image files of the
+  project) and "Reset".
+- Other sites (links, the browser's tabs): the public service the web app asks
+  (`faviconUrlForOrigin`), only for hosts `isPublicFaviconHost` lets out, and only in the app a
+  person runs (scenes and tests name their own address or none). Source-control hosts keep their
+  marks. SVG is drawn by Rune, which fetches nothing a file names.
+- `:emoji:`: only where the web app turns them, in the words of a GitHub pull request (description,
+  comments, timeline) and in the excerpt of a comment's link card (`client/src/emoji.rs`).
+- Not built: the dialog that picks a line icon, emoji or monogram; line icons of `projectIcon`
+  are drawn as letters in their colour; the web app's merging of one repository's checkouts
+  into one icon; the file manager's own dialog in the picker.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).
@@ -2140,8 +2160,6 @@ A thread chip with a known project has the sidebar's two letters on the project'
 
 Missing:
 
-- Other sites' own icons (the globe stands for them), and `:emoji:` names in a comment's excerpt.
-- A project's favicon file: the app loads none anywhere, so the chip, like the sidebar, has the letters.
   A name whose letters are not A to Z or digits keeps the chat sign on a chip.
 
 ## Workflows page: what stands beside a run

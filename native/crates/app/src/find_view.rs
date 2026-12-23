@@ -475,7 +475,7 @@ fn result(
         .gap(6.0)
         .items_center()
         .radius(8.0)
-        .child(sidebar::badge(look, &thread.project))
+        .child(sidebar::badge_of(look, &thread.project_id, &thread.project))
         .child(words)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             app.open_there(&at, tx, |main| main.open_result(&id));

@@ -97,6 +97,8 @@ mod tests {
                 updated_at: String::new(),
                 workspace_root: "/srv/lantern".into(),
                 scripts: Vec::new(),
+                favicon_path: None,
+                project_icon: None,
                 repository_identity: None,
                 tracks_folders: false,
                 pinned: false,
