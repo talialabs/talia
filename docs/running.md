@@ -285,6 +285,10 @@ in what both work with:
   started in.
 - `talia methods` lists which of the web app's calls are built, answered by a placeholder or
   missing (`--missing`, `--placeholder`).
+- On Linux with systemd, `TALIA_AGENT_SCOPES=1` in the server's environment gives Claude and Codex a limit on
+  their memory (all but 4 GB, on a small machine three quarters) and ends all they started with them. It is off by
+  default because it is untried on a real systemd: `docs/design/agent-scopes-trial.md` says how to try and undo it.
+  A container of an agent that reaches a memory limit of its own then ends that whole agent.
 - `talia --help` lists the other options.
 - From a terminal or a script: `talia thread list|start|send|show|configure`, while talia runs
   (`talia thread start . "fix the test" --wait`), and `talia project add|remove|rename`, also

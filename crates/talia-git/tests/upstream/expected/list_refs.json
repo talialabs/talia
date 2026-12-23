@@ -10,14 +10,16 @@
      "isRemote": false,
      "isDefault": true,
      "worktreePath": "$ROOT/repo",
-     "upstreamRef": "refs/remotes/origin/main"
+     "upstreamRef": "refs/remotes/origin/main",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "feature/Login",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000200
     },
     {
      "name": "zeta",
@@ -25,56 +27,64 @@
      "isRemote": false,
      "isDefault": false,
      "worktreePath": null,
-     "upstreamRef": "refs/remotes/origin/zeta"
+     "upstreamRef": "refs/remotes/origin/zeta",
+     "lastCommitAt": 1700000100
     },
     {
      "name": "bisecting",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-bisect"
+     "worktreePath": "$ROOT/wt-bisect",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "éclair",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "gone",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "old",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "rebasing",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-rebase"
+     "worktreePath": "$ROOT/wt-rebase",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "side",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-side"
+     "worktreePath": "$ROOT/wt-side",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "Zed",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "team/fork/feature/Login",
@@ -82,7 +92,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000200
     },
     {
      "name": "team/fork/zeta",
@@ -90,7 +101,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000100
     },
     {
      "name": "origin/only-remote",
@@ -98,7 +110,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "origin"
+     "remoteName": "origin",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "team/fork/main",
@@ -106,7 +119,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "team/fork/only-remote",
@@ -114,7 +128,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,
@@ -134,14 +149,16 @@
      "isRemote": false,
      "isDefault": true,
      "worktreePath": "$ROOT/repo",
-     "upstreamRef": "refs/remotes/origin/main"
+     "upstreamRef": "refs/remotes/origin/main",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "feature/Login",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000200
     },
     {
      "name": "zeta",
@@ -149,56 +166,64 @@
      "isRemote": false,
      "isDefault": false,
      "worktreePath": null,
-     "upstreamRef": "refs/remotes/origin/zeta"
+     "upstreamRef": "refs/remotes/origin/zeta",
+     "lastCommitAt": 1700000100
     },
     {
      "name": "bisecting",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-bisect"
+     "worktreePath": "$ROOT/wt-bisect",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "éclair",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "gone",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "old",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "rebasing",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-rebase"
+     "worktreePath": "$ROOT/wt-rebase",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "side",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-side"
+     "worktreePath": "$ROOT/wt-side",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "Zed",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,
@@ -218,7 +243,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000200
     },
     {
      "name": "team/fork/zeta",
@@ -226,7 +252,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000100
     },
     {
      "name": "origin/only-remote",
@@ -234,7 +261,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "origin"
+     "remoteName": "origin",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "team/fork/main",
@@ -242,7 +270,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "team/fork/only-remote",
@@ -250,7 +279,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,
@@ -270,7 +300,8 @@
      "isRemote": false,
      "isDefault": true,
      "worktreePath": "$ROOT/repo",
-     "upstreamRef": "refs/remotes/origin/main"
+     "upstreamRef": "refs/remotes/origin/main",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "origin/main",
@@ -278,14 +309,16 @@
      "isRemote": true,
      "isDefault": true,
      "worktreePath": null,
-     "remoteName": "origin"
+     "remoteName": "origin",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "feature/Login",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000200
     },
     {
      "name": "zeta",
@@ -293,56 +326,64 @@
      "isRemote": false,
      "isDefault": false,
      "worktreePath": null,
-     "upstreamRef": "refs/remotes/origin/zeta"
+     "upstreamRef": "refs/remotes/origin/zeta",
+     "lastCommitAt": 1700000100
     },
     {
      "name": "bisecting",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-bisect"
+     "worktreePath": "$ROOT/wt-bisect",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "éclair",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "gone",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "old",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "rebasing",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-rebase"
+     "worktreePath": "$ROOT/wt-rebase",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "side",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-side"
+     "worktreePath": "$ROOT/wt-side",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "Zed",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "origin/feature/Login",
@@ -350,7 +391,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "origin"
+     "remoteName": "origin",
+     "lastCommitAt": 1700000200
     },
     {
      "name": "team/fork/feature/Login",
@@ -358,7 +400,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000200
     },
     {
      "name": "origin/zeta",
@@ -366,7 +409,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "origin"
+     "remoteName": "origin",
+     "lastCommitAt": 1700000100
     },
     {
      "name": "team/fork/zeta",
@@ -374,7 +418,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000100
     },
     {
      "name": "origin/only-remote",
@@ -382,7 +427,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "origin"
+     "remoteName": "origin",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "team/fork/main",
@@ -390,7 +436,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "team/fork/only-remote",
@@ -398,7 +445,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,
@@ -418,7 +466,8 @@
      "isRemote": true,
      "isDefault": true,
      "worktreePath": null,
-     "remoteName": "origin"
+     "remoteName": "origin",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "origin/feature/Login",
@@ -426,7 +475,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "origin"
+     "remoteName": "origin",
+     "lastCommitAt": 1700000200
     },
     {
      "name": "team/fork/feature/Login",
@@ -434,7 +484,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000200
     },
     {
      "name": "origin/zeta",
@@ -442,7 +493,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "origin"
+     "remoteName": "origin",
+     "lastCommitAt": 1700000100
     },
     {
      "name": "team/fork/zeta",
@@ -450,7 +502,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000100
     },
     {
      "name": "origin/only-remote",
@@ -458,7 +511,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "origin"
+     "remoteName": "origin",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "team/fork/main",
@@ -466,7 +520,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "team/fork/only-remote",
@@ -474,7 +529,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,
@@ -493,7 +549,8 @@
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000200
     },
     {
      "name": "team/fork/feature/Login",
@@ -501,7 +558,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000200
     }
    ],
    "isRepo": true,
@@ -520,7 +578,8 @@
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,
@@ -539,21 +598,24 @@
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000200
     },
     {
      "name": "gone",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "old",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,
@@ -573,7 +635,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000200
     },
     {
      "name": "team/fork/zeta",
@@ -581,7 +644,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000100
     },
     {
      "name": "origin/only-remote",
@@ -589,7 +653,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "origin"
+     "remoteName": "origin",
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,
@@ -608,14 +673,16 @@
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "gone",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,
@@ -645,7 +712,8 @@
      "current": true,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-side"
+     "worktreePath": "$ROOT/wt-side",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "main",
@@ -653,14 +721,16 @@
      "isRemote": false,
      "isDefault": true,
      "worktreePath": "$ROOT/repo",
-     "upstreamRef": "refs/remotes/origin/main"
+     "upstreamRef": "refs/remotes/origin/main",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "feature/Login",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000200
     },
     {
      "name": "zeta",
@@ -668,49 +738,56 @@
      "isRemote": false,
      "isDefault": false,
      "worktreePath": null,
-     "upstreamRef": "refs/remotes/origin/zeta"
+     "upstreamRef": "refs/remotes/origin/zeta",
+     "lastCommitAt": 1700000100
     },
     {
      "name": "bisecting",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-bisect"
+     "worktreePath": "$ROOT/wt-bisect",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "éclair",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "gone",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "old",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "rebasing",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-rebase"
+     "worktreePath": "$ROOT/wt-rebase",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "Zed",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "team/fork/feature/Login",
@@ -718,7 +795,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000200
     },
     {
      "name": "team/fork/zeta",
@@ -726,7 +804,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000100
     },
     {
      "name": "origin/only-remote",
@@ -734,7 +813,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "origin"
+     "remoteName": "origin",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "team/fork/main",
@@ -742,7 +822,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "team/fork/only-remote",
@@ -750,7 +831,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,
@@ -770,14 +852,16 @@
      "isRemote": false,
      "isDefault": true,
      "worktreePath": "$ROOT/repo",
-     "upstreamRef": "refs/remotes/origin/main"
+     "upstreamRef": "refs/remotes/origin/main",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "feature/Login",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000200
     },
     {
      "name": "zeta",
@@ -785,56 +869,64 @@
      "isRemote": false,
      "isDefault": false,
      "worktreePath": null,
-     "upstreamRef": "refs/remotes/origin/zeta"
+     "upstreamRef": "refs/remotes/origin/zeta",
+     "lastCommitAt": 1700000100
     },
     {
      "name": "bisecting",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-bisect"
+     "worktreePath": "$ROOT/wt-bisect",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "éclair",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "gone",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "old",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "rebasing",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-rebase"
+     "worktreePath": "$ROOT/wt-rebase",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "side",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-side"
+     "worktreePath": "$ROOT/wt-side",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "Zed",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "team/fork/feature/Login",
@@ -842,7 +934,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000200
     },
     {
      "name": "team/fork/zeta",
@@ -850,7 +943,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000100
     },
     {
      "name": "origin/only-remote",
@@ -858,7 +952,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "origin"
+     "remoteName": "origin",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "team/fork/main",
@@ -866,7 +961,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "team/fork/only-remote",
@@ -874,7 +970,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,
@@ -894,14 +991,16 @@
      "isRemote": false,
      "isDefault": true,
      "worktreePath": "$ROOT/repo",
-     "upstreamRef": "refs/remotes/origin/main"
+     "upstreamRef": "refs/remotes/origin/main",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "feature/Login",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000200
     },
     {
      "name": "zeta",
@@ -909,56 +1008,64 @@
      "isRemote": false,
      "isDefault": false,
      "worktreePath": null,
-     "upstreamRef": "refs/remotes/origin/zeta"
+     "upstreamRef": "refs/remotes/origin/zeta",
+     "lastCommitAt": 1700000100
     },
     {
      "name": "bisecting",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-bisect"
+     "worktreePath": "$ROOT/wt-bisect",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "éclair",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "gone",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "old",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "rebasing",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-rebase"
+     "worktreePath": "$ROOT/wt-rebase",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "side",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-side"
+     "worktreePath": "$ROOT/wt-side",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "Zed",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "team/fork/feature/Login",
@@ -966,7 +1073,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000200
     },
     {
      "name": "team/fork/zeta",
@@ -974,7 +1082,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000100
     },
     {
      "name": "origin/only-remote",
@@ -982,7 +1091,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "origin"
+     "remoteName": "origin",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "team/fork/main",
@@ -990,7 +1100,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "team/fork/only-remote",
@@ -998,7 +1109,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "team/fork"
+     "remoteName": "team/fork",
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,
@@ -1018,7 +1130,8 @@
      "isRemote": false,
      "isDefault": true,
      "worktreePath": "$ROOT/repo",
-     "upstreamRef": "refs/remotes/origin/main"
+     "upstreamRef": "refs/remotes/origin/main",
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,
@@ -1041,7 +1154,8 @@
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,
@@ -1060,7 +1174,8 @@
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,
@@ -1087,14 +1202,16 @@
      "isRemote": false,
      "isDefault": true,
      "worktreePath": null,
-     "upstreamRef": "refs/remotes/origin/main"
+     "upstreamRef": "refs/remotes/origin/main",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "feature/Login",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000200
     },
     {
      "name": "zeta",
@@ -1102,63 +1219,72 @@
      "isRemote": false,
      "isDefault": false,
      "worktreePath": null,
-     "upstreamRef": "refs/remotes/origin/zeta"
+     "upstreamRef": "refs/remotes/origin/zeta",
+     "lastCommitAt": 1700000100
     },
     {
      "name": "bisecting",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-bisect"
+     "worktreePath": "$ROOT/wt-bisect",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "éclair",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "gone",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "later",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "old",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "rebasing",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-rebase"
+     "worktreePath": "$ROOT/wt-rebase",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "side",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-side"
+     "worktreePath": "$ROOT/wt-side",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "Zed",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,
@@ -1188,7 +1314,8 @@
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,
@@ -1207,7 +1334,8 @@
      "current": true,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/repo"
+     "worktreePath": "$ROOT/repo",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "main",
@@ -1215,14 +1343,16 @@
      "isRemote": false,
      "isDefault": true,
      "worktreePath": null,
-     "upstreamRef": "refs/remotes/origin/main"
+     "upstreamRef": "refs/remotes/origin/main",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "feature/Login",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000200
     },
     {
      "name": "zeta",
@@ -1230,70 +1360,80 @@
      "isRemote": false,
      "isDefault": false,
      "worktreePath": null,
-     "upstreamRef": "refs/remotes/origin/zeta"
+     "upstreamRef": "refs/remotes/origin/zeta",
+     "lastCommitAt": 1700000100
     },
     {
      "name": "bisecting",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-bisect"
+     "worktreePath": "$ROOT/wt-bisect",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "éclair",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "gone",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "later",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "later2",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "old",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "rebasing",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-rebase"
+     "worktreePath": "$ROOT/wt-rebase",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "side",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-side"
+     "worktreePath": "$ROOT/wt-side",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "Zed",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,
@@ -1316,7 +1456,8 @@
      "current": true,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/repo"
+     "worktreePath": "$ROOT/repo",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "main",
@@ -1324,14 +1465,16 @@
      "isRemote": false,
      "isDefault": true,
      "worktreePath": null,
-     "upstreamRef": "refs/remotes/origin/main"
+     "upstreamRef": "refs/remotes/origin/main",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "feature/Login",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000200
     },
     {
      "name": "zeta",
@@ -1339,70 +1482,80 @@
      "isRemote": false,
      "isDefault": false,
      "worktreePath": null,
-     "upstreamRef": "refs/remotes/origin/zeta"
+     "upstreamRef": "refs/remotes/origin/zeta",
+     "lastCommitAt": 1700000100
     },
     {
      "name": "bisecting",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-bisect"
+     "worktreePath": "$ROOT/wt-bisect",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "éclair",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "gone",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "later",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "later2",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "old",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "rebasing",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-rebase"
+     "worktreePath": "$ROOT/wt-rebase",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "side",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-side"
+     "worktreePath": "$ROOT/wt-side",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "Zed",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,
@@ -1422,14 +1575,16 @@
      "isRemote": false,
      "isDefault": true,
      "worktreePath": null,
-     "upstreamRef": "refs/remotes/origin/main"
+     "upstreamRef": "refs/remotes/origin/main",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "feature/Login",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000200
     },
     {
      "name": "zeta",
@@ -1437,77 +1592,88 @@
      "isRemote": false,
      "isDefault": false,
      "worktreePath": null,
-     "upstreamRef": "refs/remotes/origin/zeta"
+     "upstreamRef": "refs/remotes/origin/zeta",
+     "lastCommitAt": 1700000100
     },
     {
      "name": "bisecting",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-bisect"
+     "worktreePath": "$ROOT/wt-bisect",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "éclair",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "gone",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "later",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "later2",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "made-outside",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "old",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "rebasing",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-rebase"
+     "worktreePath": "$ROOT/wt-rebase",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "side",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/wt-side"
+     "worktreePath": "$ROOT/wt-side",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "Zed",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,
@@ -1527,14 +1693,16 @@
      "isRemote": false,
      "isDefault": true,
      "worktreePath": null,
-     "upstreamRef": "refs/remotes/origin/main"
+     "upstreamRef": "refs/remotes/origin/main",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "feature/Login",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000200
     },
     {
      "name": "zeta",
@@ -1542,7 +1710,8 @@
      "isRemote": false,
      "isDefault": false,
      "worktreePath": null,
-     "upstreamRef": "refs/remotes/origin/zeta"
+     "upstreamRef": "refs/remotes/origin/zeta",
+     "lastCommitAt": 1700000100
     }
    ],
    "isRepo": true,

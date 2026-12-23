@@ -471,6 +471,9 @@ pub trait ProviderSnapshots: Send + Sync {
     ) -> Vec<ProviderSnapshot> {
         self.current()
     }
+    /// Reads `cwd` again for every instance that has read it or is reading it,
+    /// after something wrote into it (`rescanWorkspace`). Does not wait.
+    fn rescan_workspace(&self, _cwd: &str) {}
     /// [`ProviderSnapshots::refresh_folder`] that asks again, after dropping
     /// what the other instances know of the folder (`fresh`).
     async fn rescan_folder(
@@ -2789,6 +2792,14 @@ pub trait ServerLaunches: Send + Sync {
         Err(AgentLaunchError::Unavailable)
     }
 
+    /// The new thread of a workflow's agent step (`WorkflowAgentThreads.start`):
+    /// from the system, its title chosen. A launch with the same ids as an
+    /// earlier one answers with that one's thread and starts nothing.
+    async fn launch_for_workflow(&self, launch: WorkflowLaunch) -> Result<ThreadId, String> {
+        let _ = launch;
+        Err("This server launches no threads for workflows.".to_owned())
+    }
+
     /// The registered git worktree of the repository at `root` that `path`
     /// is, as git names it.
     async fn registered_worktree(&self, root: &str, path: &str) -> Option<String> {
@@ -2803,6 +2814,17 @@ pub trait ServerLaunches: Send + Sync {
         let _ = root;
         None
     }
+}
+
+/// See [`ServerLaunches::launch_for_workflow`].
+#[derive(Debug, Clone)]
+pub struct WorkflowLaunch {
+    pub input: talia_contracts::OrchestrationV2ThreadLaunchInput,
+    /// The schema of the result the first message asks for.
+    pub output_schema: Option<serde_json::Value>,
+    /// The run and step the thread works for (`OrchestrationV2WorkflowOrigin`),
+    /// upstream's JSON.
+    pub origin: serde_json::Value,
 }
 
 /// See [`ServerLaunches::launch_for_agent`].
