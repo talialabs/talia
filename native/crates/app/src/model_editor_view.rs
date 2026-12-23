@@ -283,12 +283,17 @@ pub(crate) fn editor(look: &Look, main: &Main, layer: &mut Vec<El>, slug: &str) 
                 move |main| main.add_model_option(Some(id)),
             )
         });
-    let adds = row().flex_wrap().gap(4.0).children(ready).child(add(
-        look,
-        "model-option-add".to_owned(),
-        "Custom option",
-        |main| main.add_model_option(None),
-    ));
+    let adds = row()
+        .key("model-option-adds")
+        .flex_wrap()
+        .gap(4.0)
+        .children(ready)
+        .child(add(
+            look,
+            "model-option-add".to_owned(),
+            "Custom option",
+            |main| main.add_model_option(None),
+        ));
     let error = editing.error.clone().map(|error| {
         text(error)
             .key("model-edit-error")
@@ -298,6 +303,7 @@ pub(crate) fn editor(look: &Look, main: &Main, layer: &mut Vec<El>, slug: &str) 
             .wrap()
     });
     let presses = row()
+        .key("model-edit-presses")
         .gap(8.0)
         .child(button(
             look,

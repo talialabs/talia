@@ -135,7 +135,7 @@ impl Main {
         let entry = self.provider_entry(id, &driver);
         let provider = self.snapshot(id);
         let managed = driver == "antigravity";
-        let place = self.server_label();
+        let place = self.server_place();
         let name = providers::driver(&driver).map_or(driver.as_str(), |one| one.label);
         let custom = managed
             && entry

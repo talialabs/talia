@@ -28,7 +28,7 @@ pub(crate) fn rows(look: &Look, main: &Main, id: &str, driver: &str) -> Vec<El> 
 fn turn_on(look: &Look, main: &Main, id: &str, driver: &str, name: &str) -> El {
     let about = format!(
         "Enable {name} on {} to install and sign in.",
-        main.server_label()
+        main.server_place()
     );
     let (id, driver) = (id.to_owned(), driver.to_owned());
     col()

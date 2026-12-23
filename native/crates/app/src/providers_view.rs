@@ -489,7 +489,8 @@ fn arguments(look: &Look, main: &Main, scope: Scope, typed: &[(u64, TextEdit)]) 
         false,
         move |main| main.add_argument(scope),
     );
-    let control = col().gap(6.0).children(rows).child(row().child(add));
+    let adding = row().key(format!("{prefix}-arg-adding")).child(add);
+    let control = col().gap(6.0).children(rows).child(adding);
     let about =
         "One literal argument per row, in launch order. The server runs the program with them.";
     line(look, "Arguments", about, control)

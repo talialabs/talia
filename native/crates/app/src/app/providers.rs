@@ -1373,7 +1373,7 @@ impl Main {
 
     /// Asks before the runtime the server downloaded for this instance goes.
     pub fn ask_remove_runtime(&mut self, instance: &str) {
-        let (title, said) = provider_setup::remove_question(&self.server_label());
+        let (title, said) = provider_setup::remove_question(&self.server_place());
         self.providers.asking = Some(Asking {
             instance: instance.to_owned(),
             reset: false,
