@@ -20,7 +20,7 @@ use crate::app::right::Surface;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::palette_view::{hint, keycap};
-use crate::{composer, file_icons, file_view, icons};
+use crate::{composer, file_icons, file_view, icons, pane_view};
 
 /// The filter field of the tree.
 pub const FILTER: &str = "files-filter";
@@ -373,6 +373,7 @@ fn list(main: &Main, dark: bool, lines: Rc<[Line]>, project: &str) -> El {
     });
     let keys = Rc::clone(&rows);
     let count = rows.lines.len();
+    let pane = main.pane();
     let virtual_rows = col()
         .key("files-rows")
         .role("tree")
@@ -395,7 +396,8 @@ fn list(main: &Main, dark: bool, lines: Rc<[Line]>, project: &str) -> El {
                     return el();
                 };
                 match main.tree() {
-                    Some(tree) => line(app.look(dark), tree, &rows, one),
+                    // It is built when it is scrolled to, so the walk over the pane misses it.
+                    Some(tree) => pane_view::own(pane, line(app.look(dark), tree, &rows, one)),
                     None => el(),
                 }
             },
