@@ -48,8 +48,9 @@ fn takes(runtime: &mut Runtime<App>, field: &str) -> Result<(), String> {
     let held_words = { all.iter() }
         .filter(|one| one.path.starts_with(&held.path))
         .any(|one| one.text.as_deref().is_some_and(|text| text.contains("a b")));
-    // A token is not shown, so its words are not to be had.
-    if !held_words && field != "token" {
+    // A token and a key are not shown, so their words are not to be had.
+    let hidden = ["token", "voice-key-field", "generator-key"].contains(&field);
+    if !held_words && !hidden {
         return Err(format!("holds {:?}", has.text));
     }
     if sent > 0 {
