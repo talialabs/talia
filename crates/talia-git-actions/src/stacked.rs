@@ -181,7 +181,17 @@ impl Action {
             None => None,
         };
         let mut reached = Reached::default();
-        match self.steps(&root, &mut reached).await {
+        // Before anything is staged: in a half worktree each file that git did
+        // not write yet would be committed as deleted.
+        let unfinished = match &self.host {
+            Some(host) => host.unfinished(self.input.cwd.as_str()).await,
+            None => None,
+        };
+        let done = match unfinished {
+            Some(why) => Err(self.refused(why)),
+            None => self.steps(&root, &mut reached).await,
+        };
+        match done {
             Ok(result) => {
                 let pr = result["pr"].clone();
                 let pushed = result["push"]["status"] == "pushed";

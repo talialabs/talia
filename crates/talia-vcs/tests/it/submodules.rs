@@ -40,7 +40,7 @@ fn refusal(of: &str, reason: &str) -> String {
 
 fn gone(server: &Server, path: &str) -> Result<()> {
     assert!(!Path::new(path).exists());
-    server.sh("cd repo; test \"$(git worktree list | wc -l)\" = 1")
+    server.sh("cd repo; test $(git worktree list | wc -l) -eq 1")
 }
 
 #[tokio::test]

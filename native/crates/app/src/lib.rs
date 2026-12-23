@@ -48,6 +48,8 @@ mod browser_extras_more;
 pub mod browser_extras_scenes;
 mod browser_float_scenes;
 mod browser_float_view;
+pub mod browser_mark_scenes;
+mod browser_mark_view;
 mod browser_record_scenes;
 pub mod browser_scenes;
 mod browser_settings_scenes;
@@ -60,9 +62,12 @@ mod code_blocks_scenes;
 mod code_blocks_view;
 pub mod codex_setup_scenes;
 mod codex_setup_view;
+pub mod comment_help_scenes;
+mod comment_help_view;
 pub mod compaction;
 pub mod composer;
 mod delete_dialog;
+mod deliveries_view;
 mod details_card_scenes;
 mod details_card_view;
 mod device_settings_clouds_view;
@@ -162,6 +167,7 @@ mod notices_scenes;
 mod notices_view;
 mod offline_scenes;
 mod offline_view;
+mod opened;
 mod outside_scenes;
 mod outside_view;
 pub mod pages_view;
@@ -195,9 +201,12 @@ mod pull_branch_view;
 pub mod pull_code_scenes;
 mod pull_code_view;
 mod pull_edit_view;
+mod pull_guide_lines_view;
 pub mod pull_guide_scenes;
 mod pull_guide_view;
 mod pull_lines_view;
+pub mod pull_media_scenes;
+mod pull_media_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
 mod pull_sharing_view;
@@ -236,6 +245,7 @@ pub mod secret_scenes;
 mod secret_source_view;
 mod secrets_page_scenes;
 mod secrets_page_view;
+mod server_themes_scenes;
 pub mod settings_page;
 pub mod settings_scenes;
 mod setup_card;
@@ -269,6 +279,7 @@ pub mod terminal_scenes;
 pub mod terminal_view;
 mod text_generators_view;
 mod theme_previews;
+mod theme_search_view;
 mod themes_view;
 pub mod thread;
 mod thread_groups_scenes;
@@ -281,6 +292,7 @@ mod threads_page;
 mod threads_scenes;
 mod tidy_scenes;
 mod tidy_view;
+mod tool_call_scenes;
 mod tools_scenes;
 mod tools_view;
 pub mod trackers_scenes;
@@ -705,8 +717,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
         .w_full()
         .h_full()
-        .fill(look.window)
-        .child(sidebar::view(app, main, dark, width))
+        .fill(app.look(app.chrome_dark(dark)).window)
+        .child(sidebar::view(app, main, app.chrome_dark(dark), width))
         // The details' column is the right part of the thread's panel, and its margin.
         .child(if details { thread.pr(0.0) } else { thread })
         .children(details.then(|| {
