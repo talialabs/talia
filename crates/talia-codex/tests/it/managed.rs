@@ -366,8 +366,8 @@ async fn nothing_runs_with_another_login() {
         (None, 0),
         (Some(not_installed), 0),
         (Some(signed_out), 0),
-        // The check, the skills of a folder, a title and a session.
-        (Some(ready), 4),
+        // The check, the skills of a folder (twice), a title and a session.
+        (Some(ready), 5),
     ] {
         let home = tempfile::tempdir().unwrap();
         let mut started = None;

@@ -270,7 +270,8 @@ Every case of upstream's tests, with the test that shows it, is in
 - Refusing to run a version that is rated broken: the ratings are in T102's
   `feat/model-manifest`. Redeeming a reset credit. A `codex login` in a terminal is
   noticed at the next check only. A check stops Codex at once, even while it still
-  fetches plugins, and each folder's skills are read by a Codex of their own.
+  fetches plugins. The skills of folders are read by one Codex that stays for thirty
+  seconds (`helper.rs`).
 - MCP apps. Audio as audio. Embeds of generated images are simplified.
 - The plan that a turn's limits name (`usageAuthLabel`) is not kept over the next
   check: that is the provider list's (`managedProvider.ts:371-460`).

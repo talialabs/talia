@@ -15,6 +15,7 @@ use talia_model::ProviderInstanceId;
 use talia_prims::clock::timeout;
 use talia_prims::js;
 
+use crate::helper::Helper;
 use crate::host::Host;
 use crate::session::initialize_params;
 use crate::settings::{Instance, NOT_YET};
@@ -59,6 +60,8 @@ pub(crate) struct Status {
     /// The program of the last check, of an account whose login the server
     /// keeps: the settings name none.
     pub ran: RwLock<Option<RunningProgram>>,
+    /// Answers for the skills of folders.
+    pub helper: Helper,
 }
 
 struct Found {
@@ -174,11 +177,11 @@ impl ProviderStatus for Status {
         }
         let ready = self.host.ready(&self.id, &self.instance).await.ok()?;
         ready.instance.prepare().await.ok()?;
-        let (client, _) = self.open(&ready.instance).await.ok()?;
+        let launch = ready.instance.app_server(own_folder(), String::new());
+        let open = || async { Ok(self.open(&ready.instance).await?.0) };
         let params = json!({ "cwds": [cwd], "forceReload": true });
-        let asked = client.request("skills/list", Some(params));
+        let asked = self.helper.ask(&launch, open, "skills/list", &params);
         let answer = timeout(&*self.host.env.clock, LIMIT, asked).await;
-        client.close().await;
         let answer = answer?.inspect_err(|error| {
             tracing::warn!(%error, "Codex did not say which skills a folder has");
         });

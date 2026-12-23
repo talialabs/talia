@@ -172,7 +172,7 @@ values upstream's own code wrote. A scenario is one of `parity/scenarios/`.
 
 | # | Case | Verdict |
 |---|---|---|
-| 142 | one helper reads the skills of several folders and ends after 30 seconds | **different**: a Codex is started for each folder and ends at once (`status.rs`, T83's) |
+| 142 | one helper reads the skills of several folders and ends after 30 seconds | **repaired** (tests/it/status.rs): a Codex was started for each folder |
 | 186 | closing the provider stops a check | read (`status.rs`) |
 | 214 | the options of a model | same (scenario 44, `it/managed.rs`) |
 | 287 | the standard speed without a default | read (`status.rs`) |
