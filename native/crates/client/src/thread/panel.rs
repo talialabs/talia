@@ -53,6 +53,8 @@ pub struct Line {
     pub depth: usize,
     /// The server's record of it, where there is one.
     pub record: Option<String>,
+    /// Its thread worked again after what that record says.
+    pub reran: bool,
     /// Its own thread, where it has one.
     pub thread: Option<String>,
     pub title: String,
@@ -317,6 +319,7 @@ impl<'a> Known<'a> {
                 key: own.key.clone(),
                 depth,
                 record: record.map(|record| record.id.clone()),
+                reran: again.is_some(),
                 thread: own.thread.map(str::to_owned),
                 title: agent::title(&title),
                 status: state,

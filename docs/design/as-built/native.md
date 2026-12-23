@@ -310,11 +310,15 @@ task).
   footer of counts. A row opens the subagent's tab, which leads back ("Back to
   subagents"). Its rows are `thread/panel.rs` in the client, held against the
   web app's own functions on 400 made-up threads
-  (`tests/upstream/subagents_panel.mjs`). Missing: a workflow's phases and
-  agents under its row, subagents on a linked machine, the model of one without
-  a thread, its branch and hover card, the thread's last message where a record
-  says nothing, the time of a later run of its thread that is already over, and
-  the way back on the side chat's tab.
+  (`tests/upstream/subagents_panel.mjs`). The second line of a row has the model
+  (also of one without a thread), the thread's branch where it is not the one
+  above (cut at the end, where the web app cuts the middle), and the preview;
+  a record that says nothing gives way to the thread's last message, and a
+  later run of its thread to that run's times. Under the pointer: the web app's
+  card, as lines. A side chat's tab has no way back, as in the web app.
+  Missing: a workflow's phases and agents under its row, subagents on a linked
+  machine, and the relative time of the last change. talia's server sends no
+  `latestVisibleMessage`, so that preview shows only with other servers.
 - A workspace's usage limit offers "Copy request for admin" under the
   conversation (`banners_view.rs`).
 

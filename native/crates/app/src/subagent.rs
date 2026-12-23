@@ -51,13 +51,17 @@ fn state_mark(look: &Look, state: State) -> El {
 }
 
 /// The hover card's lines (`SubagentTooltipContent`).
-fn hover(line: El, told: &Told, agent: &Agent, took: Option<String>) -> El {
-    let state = agent_model::hover_state(agent.state, agent.interrupted);
+pub(crate) fn hover(
+    line: El,
+    told: &Told,
+    state: &'static str,
+    took: Option<String>,
+    preview: Option<String>,
+) -> El {
     let state = match took {
         Some(took) => format!("{state} · {took}"),
         None => state.to_owned(),
     };
-    let preview = agent_model::preview(agent.state.is_over(), &agent.result, &agent.progress);
     let rows = [told.about.clone(), state]
         .into_iter()
         .chain(told.places.iter().cloned())
@@ -113,7 +117,13 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
         .children(took.map(|(from, to)| small(elapsed(to - from))))
         .child(state_mark(look, agent.state));
     let line = match told {
-        Some(told) => hover(line, told, agent, took.map(|(from, to)| elapsed(to - from))),
+        Some(told) => hover(
+            line,
+            told,
+            agent_model::hover_state(agent.state, agent.interrupted),
+            took.map(|(from, to)| elapsed(to - from)),
+            agent_model::preview(agent.state.is_over(), &agent.result, &agent.progress),
+        ),
         None => line,
     };
     let Some(thread) = agent.thread.clone() else {
