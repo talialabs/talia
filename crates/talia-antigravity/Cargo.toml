@@ -45,6 +45,7 @@ yaml-rust2.workspace = true
 
 [dev-dependencies]
 talia-acp = { path = "../talia-acp", features = ["testing"] }
+talia-timeline = { path = "../talia-timeline" }
 
 [lints]
 workspace = true
