@@ -110,6 +110,9 @@ pub const BUILT: &[&str] = &[
     // Pages others built, found by their name: the page opens, no row is marked.
     "keybindings",
     "providers",
+    "text-generators",
+    "provider-auto-update",
+    "provider-health-check-interval",
     "mcp-servers",
     "scheduled-tasks",
     "source-control",

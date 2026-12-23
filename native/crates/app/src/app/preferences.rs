@@ -297,6 +297,7 @@ impl Main {
             self.commit_setting(one);
         }
         self.commit_snooze_rows();
+        self.commit_health_interval();
     }
 
     /// Sends what was typed; what cannot be a value goes back.
