@@ -19,6 +19,9 @@ use crate::tools_view::managed;
 
 mod background;
 mod diagnostics;
+mod providers;
+
+pub(crate) use providers::rows as providers_advanced;
 
 /// Why an organization's policy keeps the settings of a row as they are, if it does.
 fn policy(main: &Main, paths: &[&str]) -> Option<String> {

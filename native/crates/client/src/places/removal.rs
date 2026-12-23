@@ -131,6 +131,7 @@ mod tests {
                 project_icon: None,
                 tracks_folders: false,
                 pinned: false,
+                archived: false,
             })],
             threads: rows.collect(),
             loaded: true,

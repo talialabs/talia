@@ -6,15 +6,23 @@ use rune::{Color, El, ScrollSpec, SurfaceFit, Tx, col, el, icon, text};
 use talia_native_client::html::{self, Page, Why};
 
 use crate::app::App;
-use crate::app::html::{Drawn, Place, Size, Spot, State};
+use crate::app::html::{Drawn, Place, Size, Spot, State, ZOOM, zoomed_width};
 use crate::icons;
+use crate::live_html_view;
 use crate::look::{Look, SMALL};
 
 /// The widest a page is drawn enlarged, as in the web app.
 const LARGE: f32 = 1144.0;
 
 /// Tells [`Main`](crate::app::Main) how wide the picture has to be, when the element is laid out.
-fn measured(element: El, look: &Look, page: &Page, spot: Spot, dark: bool) -> El {
+fn measured(
+    element: El,
+    look: &Look,
+    page: &Page,
+    spot: Spot,
+    dark: bool,
+    zoomed: Option<(f32, u32)>,
+) -> El {
     let page = page.clone();
     let background = rgb(look.panel);
     element.on_layout_tx(move |app: &mut App, rect: [f32; 4], tx: &mut Tx| {
@@ -23,9 +31,17 @@ fn measured(element: El, look: &Look, page: &Page, spot: Spot, dark: bool) -> El
             clippy::cast_sign_loss,
             reason = "a window's width and scale"
         )]
+        // The large view's element is as wide as the page is drawn, not as it is laid out.
+        let (width, zoom) = match zoomed {
+            Some((card, zoom)) => (zoomed_width(card, zoom), zoom.max(100)),
+            None => (
+                (rect[2].round().max(0.0) as u32).clamp(html::WIDTHS.0, html::WIDTHS.1),
+                100,
+            ),
+        };
         let size = Size {
-            width: (rect[2].round().max(0.0) as u32).clamp(html::WIDTHS.0, html::WIDTHS.1),
-            scale: (tx.scale().ceil() as u32).clamp(1, 2),
+            width,
+            scale: ((tx.scale() * zoom as f32 / 100.0).ceil() as u32).clamp(1, 2),
             dark,
             background,
         };
@@ -38,17 +54,28 @@ fn measured(element: El, look: &Look, page: &Page, spot: Spot, dark: bool) -> El
 }
 
 /// Tells [`Main`](crate::app::Main) when a strip comes onto the screen, which is when its picture
-/// is asked for.
+/// is asked for, and when it leaves it or is not there any more. The slot stays while what is in
+/// it changes.
 fn seen(element: El, page: &Page, spot: Spot, strip: u32) -> El {
     let page = page.clone();
-    element.on_visible(move |app: &mut App, on: bool, _: &mut Tx| {
-        if let Some(main) = app.main_mut() {
-            main.page_seen(spot, &page, strip, on);
-        }
-    })
+    let attachment = page.attachment.clone();
+    col()
+        .key(format!("slot-{strip}"))
+        .w_full()
+        .child(element)
+        .on_visible(move |app: &mut App, on: bool, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.page_seen(spot, &page, strip, on);
+            }
+        })
+        .on_unmount(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.page_gone(spot, &attachment, strip);
+            }
+        })
 }
 
-fn rgb(colour: Color) -> u32 {
+pub(crate) fn rgb(colour: Color) -> u32 {
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
@@ -79,7 +106,7 @@ fn drawn(page: &Page, strip: u32, picture: &Drawn) -> El {
 fn line(look: &Look, page: &Page, failed: Option<&Why>, spot: Spot, strip: u32) -> El {
     let title = &page.title;
     let words = match failed {
-        None => format!("Loading {title}\u{2026}"),
+        None | Some(Why::Ended) => format!("Loading {title}\u{2026}"),
         Some(Why::NoSuchRoute) => {
             format!("This server cannot draw pages, so {title} is not shown. Update it.")
         }
@@ -160,8 +187,9 @@ pub fn row(look: &Look, page: &Page, state: &State, spot: Spot, dark: bool) -> E
     let frame = col()
         .key(if dark { "page-dark" } else { "page-light" })
         .w_full();
-    let mut frame =
-        measured(frame, look, page, spot, dark).children(strips(look, page, spot, state, room));
+    let mut frame = measured(frame, look, page, spot, dark, None)
+        .children(strips(look, page, spot, state, room));
+    frame = live_html_view::wire(frame, look, page, spot, state);
     let came = state
         .stack(spot, &page.attachment)
         .is_some_and(|stack| stack.strips.iter().any(|one| one.drawn.is_some()));
@@ -198,6 +226,31 @@ pub fn row(look: &Look, page: &Page, state: &State, spot: Spot, dark: bool) -> E
     col().w_full().pb(12.0).child(frame)
 }
 
+fn zoom_button(key: &str, label: &str, shown: &str, on: bool, card: f32, to: u32) -> El {
+    let button = el()
+        .key(key.to_owned())
+        .h(28.0)
+        .min_w(28.0)
+        .px(6.0)
+        .radius(8.0)
+        .center()
+        .role("button")
+        .label(label.to_owned())
+        .child(text(shown.to_owned()).font(SMALL).color(if on {
+            Color::WHITE
+        } else {
+            Color::WHITE.alpha(0.4)
+        }));
+    if !on {
+        return button.disabled(true);
+    }
+    button.focusable(true).on_press(move |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.zoom_page(to, card);
+        }
+    })
+}
+
 /// The enlarged page over the window.
 #[must_use]
 pub fn dialog(app: &App, main: &crate::app::Main, dark: bool, window: (f32, f32)) -> Option<El> {
@@ -209,16 +262,22 @@ pub fn dialog(app: &App, main: &crate::app::Main, dark: bool, window: (f32, f32)
     let look = app.look(dark);
     let width = (window.0 * 0.92 - 32.0).clamp(1.0, LARGE);
     let height = (window.1 - 140.0).max(120.0);
+    // The page is laid out this wide and drawn `zoom` percent of that.
+    let zoom = main.page_zoom();
+    #[expect(clippy::cast_precision_loss, reason = "a width and a small percentage")]
+    let drawn = zoomed_width(width, zoom) as f32 * zoom as f32 / 100.0;
     let frame = col()
         .key(if dark { "large-dark" } else { "large-light" })
-        .w(width);
-    let frame = measured(frame, look, page, spot, dark).children(strips(
+        .w(drawn.min(width));
+    let zoomed = Some((width, zoom));
+    let frame = measured(frame, look, page, spot, dark, zoomed).children(strips(
         look,
         page,
         spot,
         &main.html,
         height.min(400.0),
     ));
+    let frame = live_html_view::wire(frame, look, page, spot, &main.html);
     let close = el()
         .key("close-page")
         .size(28.0, 28.0)
@@ -245,14 +304,39 @@ pub fn dialog(app: &App, main: &crate::app::Main, dark: bool, window: (f32, f32)
                 .grow(1.0)
                 .min_w(0.0),
         )
+        .child(zoom_button(
+            "zoom-out",
+            "Zoom out",
+            "−",
+            zoom > ZOOM.0,
+            width,
+            zoom.saturating_sub(ZOOM.2),
+        ))
+        .child(zoom_button(
+            "zoom-reset",
+            "Reset zoom",
+            &format!("{zoom}%"),
+            true,
+            width,
+            100,
+        ))
+        .child(zoom_button(
+            "zoom-in",
+            "Zoom in",
+            "+",
+            zoom < ZOOM.1,
+            width,
+            zoom + ZOOM.2,
+        ))
         .child(close);
     let card = col()
-        .key("card")
+        .key(live_html_view::LARGE_SCROLL)
         .w(width + 32.0)
         .max_h(height)
         .padding(16.0)
         .radius(12.0)
         .fill(look.panel)
+        .items_center()
         .scroll(ScrollSpec::default())
         .child(frame);
     Some(

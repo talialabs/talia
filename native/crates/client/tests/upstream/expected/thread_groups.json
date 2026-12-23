@@ -2340,5 +2340,566 @@
     ]
    }
   }
- ]
+ ],
+ "unshelved": {
+  "parts": {
+   "pinned": [
+    "env-a pin-lone",
+    "env-a keyed-early",
+    "env-a keyed-late",
+    "env-a pin-of-group",
+    "env-a kept-active",
+    "env-b kept-far",
+    "env-a kept-working",
+    "env-a pin-after",
+    "env-a keyed-mid",
+    "env-a free-new",
+    "env-a free-old",
+    "env-a free-of-group-old",
+    "env-a free-of-group-young"
+   ],
+   "active": [
+    "env-b api-far",
+    "env-a api-mid",
+    "env-a ui-old",
+    "env-a ui-working",
+    "env-a held-new",
+    "env-a moved-old",
+    "env-a moved-youngest",
+    "env-a moved-young",
+    "env-a set-old",
+    "env-a set-young",
+    "env-b far-loose",
+    "env-a loose-mid",
+    "env-a loose-new",
+    "env-a loose-working",
+    "env-a lone-set"
+   ],
+   "working": [],
+   "snoozed": [
+    "env-a snooze-late",
+    "env-a snooze-late-too",
+    "env-a snooze-ui",
+    "env-a snooze-loose"
+   ],
+   "settled": [
+    "env-a done-loose",
+    "env-b done-far",
+    "env-a done-first",
+    "env-a done-second",
+    "env-a done-between",
+    "env-a done-ui",
+    "env-a held-first"
+   ]
+  },
+  "seen": [
+   {
+    "name": "as it starts",
+    "toggled": [],
+    "open": null,
+    "lines": {
+     "pinned": [
+      "env-a pin-lone",
+      {
+       "group": "g-keyed",
+       "count": 2,
+       "closed": false,
+       "open": false
+      },
+      "env-a keyed-early",
+      "env-a keyed-late",
+      {
+       "group": "g-pins",
+       "count": 4,
+       "closed": false,
+       "open": false
+      },
+      "env-a pin-of-group",
+      "env-a kept-active",
+      "env-b kept-far",
+      "env-a kept-working",
+      "env-a pin-after",
+      "env-a keyed-mid",
+      "env-a free-new",
+      "env-a free-old",
+      {
+       "group": "g-free",
+       "count": 2,
+       "closed": false,
+       "open": false
+      },
+      "env-a free-of-group-old",
+      "env-a free-of-group-young"
+     ],
+     "active": [
+      {
+       "group": "g-api",
+       "count": 2,
+       "closed": false,
+       "open": false
+      },
+      "env-b api-far",
+      "env-a api-mid",
+      {
+       "group": "g-ui",
+       "count": 2,
+       "closed": false,
+       "open": false
+      },
+      "env-a ui-old",
+      "env-a ui-working",
+      {
+       "group": "g-held",
+       "count": 1,
+       "closed": false,
+       "open": false
+      },
+      "env-a held-new",
+      {
+       "group": "g-moved",
+       "count": 3,
+       "closed": false,
+       "open": false
+      },
+      "env-a moved-old",
+      "env-a moved-youngest",
+      "env-a moved-young",
+      {
+       "group": "g-set",
+       "count": 2,
+       "closed": false,
+       "open": false
+      },
+      "env-a set-old",
+      "env-a set-young",
+      "env-b far-loose",
+      "env-a loose-mid",
+      "env-a loose-new",
+      "env-a loose-working",
+      "env-a lone-set"
+     ],
+     "working": [],
+     "snoozed": [
+      {
+       "group": "g-late",
+       "count": 2,
+       "closed": true,
+       "open": false
+      },
+      {
+       "group": "g-ui",
+       "count": 1,
+       "closed": true,
+       "open": false
+      },
+      "env-a snooze-loose"
+     ],
+     "settled": [
+      "env-a done-loose",
+      {
+       "group": "g-done",
+       "count": 3,
+       "closed": true,
+       "open": false
+      },
+      "env-a done-between",
+      {
+       "group": "g-ui",
+       "count": 1,
+       "closed": true,
+       "open": false
+      },
+      {
+       "group": "g-held",
+       "count": 1,
+       "closed": true,
+       "open": false
+      }
+     ]
+    }
+   },
+   {
+    "name": "closed",
+    "toggled": [
+     "g-ui",
+     "g-pins",
+     "g-api"
+    ],
+    "open": "env-a ui-old",
+    "lines": {
+     "pinned": [
+      "env-a pin-lone",
+      {
+       "group": "g-keyed",
+       "count": 2,
+       "closed": false,
+       "open": false
+      },
+      "env-a keyed-early",
+      "env-a keyed-late",
+      {
+       "group": "g-pins",
+       "count": 4,
+       "closed": true,
+       "open": false
+      },
+      "env-a pin-after",
+      "env-a keyed-mid",
+      "env-a free-new",
+      "env-a free-old",
+      {
+       "group": "g-free",
+       "count": 2,
+       "closed": false,
+       "open": false
+      },
+      "env-a free-of-group-old",
+      "env-a free-of-group-young"
+     ],
+     "active": [
+      {
+       "group": "g-api",
+       "count": 2,
+       "closed": true,
+       "open": false
+      },
+      {
+       "group": "g-ui",
+       "count": 2,
+       "closed": true,
+       "open": true
+      },
+      "env-a ui-old",
+      {
+       "group": "g-held",
+       "count": 1,
+       "closed": false,
+       "open": false
+      },
+      "env-a held-new",
+      {
+       "group": "g-moved",
+       "count": 3,
+       "closed": false,
+       "open": false
+      },
+      "env-a moved-old",
+      "env-a moved-youngest",
+      "env-a moved-young",
+      {
+       "group": "g-set",
+       "count": 2,
+       "closed": false,
+       "open": false
+      },
+      "env-a set-old",
+      "env-a set-young",
+      "env-b far-loose",
+      "env-a loose-mid",
+      "env-a loose-new",
+      "env-a loose-working",
+      "env-a lone-set"
+     ],
+     "working": [],
+     "snoozed": [
+      {
+       "group": "g-late",
+       "count": 2,
+       "closed": true,
+       "open": false
+      },
+      {
+       "group": "g-ui",
+       "count": 1,
+       "closed": true,
+       "open": false
+      },
+      "env-a snooze-loose"
+     ],
+     "settled": [
+      "env-a done-loose",
+      {
+       "group": "g-done",
+       "count": 3,
+       "closed": true,
+       "open": false
+      },
+      "env-a done-between",
+      {
+       "group": "g-ui",
+       "count": 1,
+       "closed": true,
+       "open": false
+      },
+      {
+       "group": "g-held",
+       "count": 1,
+       "closed": true,
+       "open": false
+      }
+     ]
+    }
+   },
+   {
+    "name": "opened shelves",
+    "toggled": [
+     "snoozed:g-late",
+     "settled:g-done",
+     "g-late"
+    ],
+    "open": null,
+    "lines": {
+     "pinned": [
+      "env-a pin-lone",
+      {
+       "group": "g-keyed",
+       "count": 2,
+       "closed": false,
+       "open": false
+      },
+      "env-a keyed-early",
+      "env-a keyed-late",
+      {
+       "group": "g-pins",
+       "count": 4,
+       "closed": false,
+       "open": false
+      },
+      "env-a pin-of-group",
+      "env-a kept-active",
+      "env-b kept-far",
+      "env-a kept-working",
+      "env-a pin-after",
+      "env-a keyed-mid",
+      "env-a free-new",
+      "env-a free-old",
+      {
+       "group": "g-free",
+       "count": 2,
+       "closed": false,
+       "open": false
+      },
+      "env-a free-of-group-old",
+      "env-a free-of-group-young"
+     ],
+     "active": [
+      {
+       "group": "g-api",
+       "count": 2,
+       "closed": false,
+       "open": false
+      },
+      "env-b api-far",
+      "env-a api-mid",
+      {
+       "group": "g-ui",
+       "count": 2,
+       "closed": false,
+       "open": false
+      },
+      "env-a ui-old",
+      "env-a ui-working",
+      {
+       "group": "g-held",
+       "count": 1,
+       "closed": false,
+       "open": false
+      },
+      "env-a held-new",
+      {
+       "group": "g-moved",
+       "count": 3,
+       "closed": false,
+       "open": false
+      },
+      "env-a moved-old",
+      "env-a moved-youngest",
+      "env-a moved-young",
+      {
+       "group": "g-set",
+       "count": 2,
+       "closed": false,
+       "open": false
+      },
+      "env-a set-old",
+      "env-a set-young",
+      "env-b far-loose",
+      "env-a loose-mid",
+      "env-a loose-new",
+      "env-a loose-working",
+      "env-a lone-set"
+     ],
+     "working": [],
+     "snoozed": [
+      {
+       "group": "g-late",
+       "count": 2,
+       "closed": false,
+       "open": false
+      },
+      "env-a snooze-late",
+      "env-a snooze-late-too",
+      {
+       "group": "g-ui",
+       "count": 1,
+       "closed": true,
+       "open": false
+      },
+      "env-a snooze-loose"
+     ],
+     "settled": [
+      "env-a done-loose",
+      {
+       "group": "g-done",
+       "count": 3,
+       "closed": false,
+       "open": false
+      },
+      "env-b done-far",
+      "env-a done-first",
+      "env-a done-second",
+      "env-a done-between",
+      {
+       "group": "g-ui",
+       "count": 1,
+       "closed": true,
+       "open": false
+      },
+      {
+       "group": "g-held",
+       "count": 1,
+       "closed": true,
+       "open": false
+      }
+     ]
+    }
+   },
+   {
+    "name": "open in a closed shelf",
+    "toggled": [],
+    "open": "env-a done-second",
+    "lines": {
+     "pinned": [
+      "env-a pin-lone",
+      {
+       "group": "g-keyed",
+       "count": 2,
+       "closed": false,
+       "open": false
+      },
+      "env-a keyed-early",
+      "env-a keyed-late",
+      {
+       "group": "g-pins",
+       "count": 4,
+       "closed": false,
+       "open": false
+      },
+      "env-a pin-of-group",
+      "env-a kept-active",
+      "env-b kept-far",
+      "env-a kept-working",
+      "env-a pin-after",
+      "env-a keyed-mid",
+      "env-a free-new",
+      "env-a free-old",
+      {
+       "group": "g-free",
+       "count": 2,
+       "closed": false,
+       "open": false
+      },
+      "env-a free-of-group-old",
+      "env-a free-of-group-young"
+     ],
+     "active": [
+      {
+       "group": "g-api",
+       "count": 2,
+       "closed": false,
+       "open": false
+      },
+      "env-b api-far",
+      "env-a api-mid",
+      {
+       "group": "g-ui",
+       "count": 2,
+       "closed": false,
+       "open": false
+      },
+      "env-a ui-old",
+      "env-a ui-working",
+      {
+       "group": "g-held",
+       "count": 1,
+       "closed": false,
+       "open": false
+      },
+      "env-a held-new",
+      {
+       "group": "g-moved",
+       "count": 3,
+       "closed": false,
+       "open": false
+      },
+      "env-a moved-old",
+      "env-a moved-youngest",
+      "env-a moved-young",
+      {
+       "group": "g-set",
+       "count": 2,
+       "closed": false,
+       "open": false
+      },
+      "env-a set-old",
+      "env-a set-young",
+      "env-b far-loose",
+      "env-a loose-mid",
+      "env-a loose-new",
+      "env-a loose-working",
+      "env-a lone-set"
+     ],
+     "working": [],
+     "snoozed": [
+      {
+       "group": "g-late",
+       "count": 2,
+       "closed": true,
+       "open": false
+      },
+      {
+       "group": "g-ui",
+       "count": 1,
+       "closed": true,
+       "open": false
+      },
+      "env-a snooze-loose"
+     ],
+     "settled": [
+      "env-a done-loose",
+      {
+       "group": "g-done",
+       "count": 3,
+       "closed": true,
+       "open": true
+      },
+      "env-a done-second",
+      "env-a done-between",
+      {
+       "group": "g-ui",
+       "count": 1,
+       "closed": true,
+       "open": false
+      },
+      {
+       "group": "g-held",
+       "count": 1,
+       "closed": true,
+       "open": false
+      }
+     ]
+    }
+   }
+  ]
+ }
 }
