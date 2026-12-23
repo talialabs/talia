@@ -256,6 +256,67 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - `client/src/activity.rs` sends what the web app's activity reporter sends, so
   the server fetches the open folder while the window is looked at.
 
+## Tabs, and what split panes need
+
+`client/src/tabs.rs` and `tabs/` are the web app's `layoutModel.ts`: columns of
+panes of tabs, sizes, ghosts (a tab that is only looked at), launchers. Its
+answers are recorded by `tests/upstream/tabs.mjs`. `tabs/kept.rs` keeps the
+layout and the last 20 closed tabs in `tabs.json`, by server. `app/src/app/tabs.rs`
+is the state, `tabs_view.rs` the strip, the new tab and the menu.
+
+- One pane is drawn. The open thread and the tab with the keyboard always go
+  together: whoever opens a thread ends in `Main::switch`, which gives it a tab
+  (`show_tab_of`); whoever changes the tabs goes through `rearrange`, after which
+  the thread follows. Do not set `selected` anywhere else. `put_away` is the one
+  place where a thread is left, `leave_thread` leaves it for none.
+- Settling, snoozing, archiving and deleting close the thread's tab
+  (`close_thread_tab`), as the web's `closeLayoutThread`.
+- A project's thread that is gone from the list loses its tab, except the last one.
+- The client follows several threads: `Action::OnScreen(threads)`, answered in
+  `View::beside` by id; `DetailsOf` and `LoadOlderOf` name the thread. The app does
+  not send them yet.
+- Not built: panes side by side, dragging, "Split right" and the other entries of
+  the menu that need a second pane, several selected tabs, surfaces (diff, terminal, file, browser) and pages as
+  tabs, the launcher's rows for them, "No project" in the launcher, the parent's
+  back link.
+
+For whoever builds the panes (the plan is in the team's notes; a trial of the
+move compiled on Dec 23 with 15 one-line repairs, all of them a field of the
+pane borrowed mutably beside another field of `Main`):
+
+- `struct Pane` with `Main: Deref<Target = Pane>`, so that `main.draft` stays as
+  it is written. In it: `view`, `selected`, `rows`, `revision`, `open`, `draft`,
+  `notice`, `cards`, `asks`, `asking`, `advance_at`, `conversation`, `turns`,
+  `quotes`, and `commits.checkout`. `quotes.environment` is the server's: a new
+  pane needs it too. `revision` starts at another number in each pane, as it does
+  for each server, because rows are keyed by it.
+- Everything else stays in `Main`. What is kept by thread (`field`, `places`,
+  `right`, `terminal`, `drafts`, `forks`) can, because the layout never holds a
+  thread twice: opening it again goes to its tab. So one thread never has two
+  drafts either. `pages` and `find` stay as well.
+- In `View`, `connection`, `shell`, `catalog` and `branches` are the server's.
+  `app/settings.rs` writes `view.catalog`: that has to reach every pane.
+- The current pane is changed by one function that puts the old one back. An
+  answer runs with the pane that asked. If that is gone, it runs with an empty
+  one that is thrown away. If it shows another thread by now, `notice` is taken
+  out before and put back after, and what was said goes to `notify` with the
+  thread. `put_back` looks for the pane that shows the thread, else writes to
+  `drafts`, where it must join what is there and not replace it, as it does now.
+- A stream is not a pane's: configuration, clones, browser and device events are
+  asked for by whichever pane is there first and must outlive it. Only the
+  status of the folder and the setup are a pane's, and end with it.
+- `poll` has one timer for each pane: `advance_at`. `next_change` needs the least.
+- Presses: `El::handlers` and `El::children` are public (hidden in the docs), so
+  one walk over a pane after it is drawn can wrap every handler with the pane's
+  id, the screen reader's and a late one included. The rows of `virtual_rows` are
+  built later: the walk belongs into its row function too. Not tried yet.
+  `Tx::key_context_value` follows the focus, not the press, so it does not do.
+- What a pane without the keyboard puts into `layer` (menus, popovers) can be
+  thrown away: menus stay in `Main` and are the keyboard's.
+- `browser` and `devices` hold one shown page and one shown device (`live`, `area`,
+  `typing`, `address`; `live`, `room`): each pane needs its own as soon as the
+  panel is drawn twice.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).
