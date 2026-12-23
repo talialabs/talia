@@ -72,7 +72,7 @@ impl Main {
         match phase {
             Some(Phase::Preparing) => self.cancel_dictation(),
             Some(Phase::Recording) => self.finish_dictation(),
-            Some(Phase::Transcribing) => {}
+            Some(Phase::Transcribing) => self.skip_cleanup(),
             Some(Phase::Failed { again: true, .. }) => {
                 if let Some(run) = &mut self.dictation.run {
                     run.phase = Phase::Transcribing;
