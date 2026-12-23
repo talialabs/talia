@@ -1,0 +1,266 @@
+//! A turn an earlier run left in Muse. The Muse is a script.
+
+use std::path::Path;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use talia_kernel::testing::CountingUuids;
+use talia_kernel::{DriverFactory as _, Env};
+use talia_model::*;
+use talia_muse::{Host, MuseFactory};
+use talia_prims::ManualClock;
+use talia_provider::{
+    AdapterError, AdapterEvent, AdapterEvents, EnsureThread, OpenSession, RuntimePolicy,
+    SessionRuntime, StartTurn, TerminalStatus, TurnMessage,
+};
+
+/// Takes every turn and ends one when it is interrupted, or at once when its
+/// message says `done`. After a message that says `deaf` it refuses to
+/// interrupt, as of a turn it never got.
+const MUSE: &str = r#"#!/bin/sh
+say() { printf '{"jsonrpc":"2.0",%s}\n' "$1"; }
+value() { rest=${line#*\""$1"\":\"}; printf '%s' "${rest%%\"*}"; }
+ended() {
+  say "\"method\":\"turn/completed\",\"params\":{\"sessionId\":\"$session\",\"turnId\":\"$1\",\"terminal\":\"$2\"}"
+}
+deaf=
+while IFS= read -r line; do
+  case "$line" in *'"id":'*) ;; *) continue ;; esac
+  id=${line#*'"id":'}
+  id=${id%%[,\}]*}
+  method=$(value method)
+  printf '%s\n' "$method" >> "$0.log"
+  case "$method" in
+    initialize)
+      say "\"id\":$id,\"result\":{\"schema\":{\"version\":1,\"fingerprint\":\"f\"}}" ;;
+    session/start)
+      session=$(value sessionId)
+      say "\"id\":$id,\"result\":{\"session\":{\"sessionId\":\"$session\"}}" ;;
+    turn/start)
+      turn=$(value commandId)
+      say "\"id\":$id,\"result\":{\"turnId\":\"$turn\"}"
+      case "$line" in
+        *deaf*) deaf=1 ;;
+        *done*) ended "$turn" completed ;;
+      esac ;;
+    turn/interrupt)
+      if [ -n "$deaf" ]; then
+        say "\"id\":$id,\"error\":{\"code\":-32004,\"message\":\"no turn\",\"data\":{\"kind\":\"notFound\"}}"
+      else
+        say "\"id\":$id,\"result\":{}"
+        ended "$(value turnId)" cancelled
+      fi ;;
+    *) say "\"id\":$id,\"result\":{}" ;;
+  esac
+done
+"#;
+
+fn read<T: serde::de::DeserializeOwned>(value: Value) -> T {
+    serde_json::from_value(value).unwrap()
+}
+
+struct Muse {
+    _dir: tempfile::TempDir,
+    log: std::path::PathBuf,
+    runtime: std::sync::Arc<dyn SessionRuntime>,
+    events: AdapterEvents,
+    thread: ProviderThread,
+    policy: RuntimePolicy,
+}
+
+fn selection() -> ModelSelection {
+    read(json!({ "instanceId": "muse", "model": "default" }))
+}
+
+fn program(dir: &Path) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt as _;
+    let path = dir.join("muse");
+    std::fs::write(&path, MUSE).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+impl Muse {
+    async fn open() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let clock = ManualClock::default();
+        let factory = MuseFactory::new(Host {
+            env: Env {
+                clock: std::sync::Arc::new(clock),
+                uuids: std::sync::Arc::new(CountingUuids::default()),
+            },
+            process_env: std::env::vars_os().collect(),
+            home: root.clone(),
+            cwd: root.clone(),
+            attachments_dir: root.join("attachments"),
+            mcp: std::sync::Arc::default(),
+            rate_limits: None,
+            snapshots: None,
+            continuations: std::sync::Arc::default(),
+            scopes: Default::default(),
+        });
+        let program = program(&root);
+        let config = json!({ "enabled": true, "config": { "binaryPath": program } });
+        let adapter = factory.adapter(&read(json!("muse")), &config).unwrap();
+        let policy = RuntimePolicy {
+            runtime_mode: read(json!("full-access")),
+            interaction_mode: ProviderInteractionMode::Default,
+            cwd: Some(root.display().to_string()),
+            approval_policy: None,
+            sandbox_policy: None,
+            max_runtime_mode: None,
+            workspace: None,
+            environment: Default::default(),
+        };
+        let opened = adapter.open_session(OpenSession {
+            thread_id: read(json!("thread-1")),
+            provider_session_id: read(json!("session-1")),
+            model_selection: selection(),
+            runtime_policy: policy.clone(),
+            allow_prompt_suggestions: false,
+            background_compaction: false,
+            resume_from: None,
+            initial_native_thread_id: None,
+            item_identity_v2: true,
+        });
+        let opened = opened.await.unwrap();
+        let thread = opened.runtime.ensure_thread(EnsureThread {
+            thread_id: read(json!("thread-1")),
+            title: None,
+            model_selection: selection(),
+            runtime_policy: policy.clone(),
+            provider_session_id: Some(read(json!("session-1"))),
+            existing: None,
+            force_new: false,
+        });
+        let thread = thread.await.unwrap();
+        Self {
+            log: root.join("muse.log"),
+            _dir: dir,
+            runtime: opened.runtime,
+            events: opened.events,
+            thread,
+            policy,
+        }
+    }
+
+    /// The turn of run `run`, which is also its ordinal.
+    fn turn(&self, run: i64, text: &str) -> StartTurn {
+        let id = |kind: &str| json!(format!("{kind}-{run}"));
+        let app_thread: Thread = talia_contracts::stored::as_written(|| {
+            read(json!({
+                "id": "thread-1", "createdBy": "user", "creationSource": "web",
+                "projectId": "project-1", "title": "A test",
+                "providerInstanceId": "muse", "modelSelection": selection(),
+                "runtimeMode": "full-access", "interactionMode": "default",
+                "branch": null, "worktreePath": null,
+                "activeProviderThreadId": self.thread.id,
+                "lineage": {
+                    "parentThreadId": null, "relationshipToParent": null,
+                    "rootThreadId": "thread-1",
+                },
+                "forkedFrom": null, "createdAt": self.thread.created_at,
+                "updatedAt": self.thread.created_at, "archivedAt": null,
+                "settledOverride": null, "settledAt": null, "lastVisitedAt": null,
+                "deletedAt": null,
+            }))
+        });
+        StartTurn {
+            thread_id: app_thread.id.clone(),
+            app_thread,
+            run_id: read(id("run")),
+            run_ordinal: run,
+            native_thread_has_turns: None,
+            provider_turn_ordinal: run,
+            restart_continuation_of: None,
+            resume: false,
+            attempt_id: read(id("attempt")),
+            root_node_id: read(id("node")),
+            provider_thread: self.thread.clone(),
+            message: TurnMessage {
+                message_id: read(id("message")),
+                text: text.to_owned(),
+                attachments: Vec::new(),
+                created_by: "user".to_owned(),
+                creation_source: "web".to_owned(),
+                scheduled_task_id: None,
+                sender_thread_id: None,
+                carried_steers: Vec::new(),
+            },
+            inline_context_length: None,
+            model_selection: selection(),
+            runtime_policy: self.policy.clone(),
+            app_context: Vec::new(),
+            agent_feedback: None,
+        }
+    }
+
+    async fn start(&self, input: StartTurn) -> Result<(), AdapterError> {
+        let start = self.runtime.start_turn(input);
+        let done = tokio::time::timeout(Duration::from_secs(10), start).await;
+        done.expect("the turn starts or is refused")
+    }
+
+    /// The run ordinal and the end of the next turn that ends.
+    async fn ended(&mut self) -> (i64, TerminalStatus) {
+        loop {
+            let event = tokio::time::timeout(Duration::from_secs(10), self.events.recv()).await;
+            let event = event.expect("a turn ends").unwrap().unwrap();
+            if let AdapterEvent::TurnTerminal {
+                run_ordinal,
+                status,
+                ..
+            } = event
+            {
+                return (run_ordinal, status);
+            }
+        }
+    }
+
+    fn interrupts(&self) -> usize {
+        let log = std::fs::read_to_string(&self.log).unwrap();
+        log.lines().filter(|it| *it == "turn/interrupt").count()
+    }
+}
+
+/// Nobody stopped the turn before, but its run is over: the next run of the
+/// thread ends it and runs, also when Muse says it has no such turn.
+#[tokio::test]
+async fn a_turn_nobody_ended_does_not_refuse_the_next() {
+    for first in ["Hello", "deaf"] {
+        let mut muse = Muse::open().await;
+        muse.start(muse.turn(1, first)).await.unwrap();
+        muse.start(muse.turn(2, "done")).await.unwrap();
+        let (run, status) = muse.ended().await;
+        assert_eq!(run, 1, "{first}");
+        assert!(
+            matches!(status, TerminalStatus::Interrupted { .. }),
+            "{first}: {status:?}"
+        );
+        let (run, status) = muse.ended().await;
+        assert_eq!(run, 2, "{first}");
+        assert!(
+            matches!(status, TerminalStatus::Completed { .. }),
+            "{first}: {status:?}"
+        );
+        assert_eq!(muse.interrupts(), 1, "{first}");
+    }
+}
+
+/// What is not a later run of the thread leaves the running turn alone: the
+/// same run again, and a turn Muse is said to go on with by itself.
+#[tokio::test]
+async fn a_running_turn_is_not_taken_for_an_earlier_runs() {
+    let muse = Muse::open().await;
+    muse.start(muse.turn(1, "Hello")).await.unwrap();
+    let same_run = muse.turn(1, "again");
+    let mut continuation = muse.turn(2, "go on");
+    "agent".clone_into(&mut continuation.message.created_by);
+    "provider".clone_into(&mut continuation.message.creation_source);
+    for input in [same_run, continuation] {
+        let refused = muse.start(input).await;
+        assert!(refused.is_err(), "{refused:?}");
+    }
+    assert_eq!(muse.interrupts(), 0);
+}
