@@ -460,6 +460,7 @@ task).
   thread's branch where it is not the one above (cut at the end, where the web
   app cuts the middle), and the preview; a record that says nothing gives way to
   the thread's last message, and a later run of its thread to that run's times.
+  A dot says that the subagent has a tab beside this thread.
   Under the pointer: the web app's card, as lines. A side chat's tab has no way
   back, as in the web app.
 - A workflow's row there folds: phases with how many agents are done and how
@@ -476,6 +477,7 @@ task).
   on a machine only the thread's server is linked to (the web app reads it
   through `peerLinks.subscribeThread`), so such a row does not open. Neither app
   has a stop on such a row.
+- A dot in a row says that the subagent has a tab beside this thread.
 - A workspace's usage limit offers "Copy request for admin" under the
   conversation (`banners_view.rs`).
 
@@ -589,6 +591,12 @@ task).
   from the list's width; arrow keys step 16, pressed twice it goes back; not
   kept), and the card being arranged follows. Unlike the web app, Escape during
   the drag gives the earlier width back, as with the app's other edges.
+- A row's provider (`agent_sign::row_signs`, `SidebarProviderStack`): the sign
+  of the instance's driver, faint under it what the thread was handed off from,
+  and the tab of initials where another instance has the same sign or the account
+  has a colour (the model picker's rule, `shouldShowInstanceBadge`). The hover
+  card has the dot of the colour. The palette has no badge, as upstream's. The
+  faint signs lie over one another without the web app's cut-out.
 - Drafts (`app/src/app/threads/drafts.rs`, `drafts_view.rs`; the upstream file is
   `sidebar/SidebarDraftBlock.tsx`): a row for each new thread that something is
   written in, above the threads and not while searching; the latest begun first,
@@ -1046,9 +1054,18 @@ From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
   a conversation of the Code tab, while a thread is beside: the pull request's
   chip once, then the remark's. A forge's words are used ("MR").
 - A GitHub review's chip takes its link and the line comments it posted, and
-  says when more may exist. A remark goes without its HTML comments; those in
-  indented code blocks are taken for comments too, and a long review is cut
-  between letters, not graphemes.
+  says when more may exist, and a long review is cut between letters, not
+  graphemes. A remark goes without its HTML comments: which those are is what the
+  Markdown reader says is raw HTML, as on the web, so one in code, after `\`, or
+  left open inside a line is seen. A record's words are cut to 16,000 UTF-16
+  units.
+- A host's raw HTML in descriptions, remarks, reviews, the guide's words and
+  issue bodies is written as Markdown before it is drawn (`client/pull_html.rs`),
+  and a chip is made of the same: scripts, styles, comments and tags go from
+  both, and a fold is drawn open. Of that Markdown a chip sends only what is
+  drawn: what no drawn part covers is dropped (link definitions, uncited
+  footnotes, extra cells, words after a fence's language, a link's title, a
+  picture's words), and the invisible, bidi and tag letters.
 - "Add to agent" beside "Add to review" in the Code tab: what was written and
   the chosen lines into the thread beside, else a new one. Not built: the same
   where the person may not comment on lines, which has no "+" here.
@@ -1098,6 +1115,13 @@ timeline and body previews are held against the web's code by
   app), and the pictures a text names, fetched by the server where the host asks
   for a sign-in. Videos stay links, and a picture's authored width is not kept.
   The web app has no upload into a comment, and no edit of a held one.
+  The addresses are a stranger's, so (`client/src/pull_shelf.rs`): a text's
+  pictures are got when it is on the screen (a whole text at once, where the web
+  app loads each picture), six at a time, at most 300 a page; 192 MiB of pixels
+  and files are kept, the oldest not on screen go first, and all of a pull
+  request's when its page is left. Each is scaled to 1600 points and refused
+  over 32 MB or 32 million pixels. A failed one stays failed until pressed.
+  AVIF, HEIC, BMP and TIFF cannot be drawn here and are links.
 - Left out of this version: completion of names in a comment's field.
 - Left out of this version: dictation in it.
 - Not built in Timeline: avatars, where it was scrolled to.
@@ -1811,8 +1835,7 @@ is the state, `tabs_view.rs` the strip, the new tab and the menu.
   there is more than one pane), answered in `View::beside` by id; `DetailsOf` and
   `LoadOlderOf` name the thread.
 - Not built: "Copy
-  link" and the like in the menu, subagents as
-  a surface, "No project" in the launcher, the parent's back link.
+  link" and the like in the menu, "No project" in the launcher, the parent's back link.
 
 Side by side. `lib.rs` `panes()` draws `Main::pane_columns()` (columns with their
 shares, panes with theirs) with a gap of 4 on each side of a border; `tabs_view::strip`
@@ -1855,7 +1878,9 @@ draws this instead of the conversation: `Main::held()` and `surface()` say which
   after the shown tab of those of its thread; else right of the conversation (terminals:
   below), 45% or what the user left; all that was put away comes back with it. Chosen in a
   new tab it takes that tab's place (`from_launcher`, `right.launcher`; whoever answers
-  later hands it to `surface_made`).
+  later hands it to `surface_made`). The surfaces of a new tab stand in two columns, in
+  one where the rows have less than 428 points; the arrow keys go through all rows of the
+  tab (`surfaces::neighbour`).
 - `open_surface` is the user's. What an agent or the server opens goes through
   `add_surface`, `put_surface(.., user: false)` or `reveal_tab_of`, which never take the
   keyboard and never open what the user put away.
@@ -1931,7 +1956,9 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   the right button), and before a key the pane with the caret becomes the front one
   (`follow_caret`), except where the front one only shows more of that thread, such as its files
   (`shows_more_of`). `tx.blur()` in `on_any_press` is wrong: it is done after the press has given
-  a field the focus. A test of a right click moves the pointer there first.
+  a field the focus. A test of a right click moves the pointer there first. While a menu is open
+  nothing wakes for the caret: `comes_back` looks again when it returns. After ten seconds the
+  menu's end gives the caret's pane the keyboard instead.
   So what opens a page without a press in it gives it the caret (`tabs_view::focus`), as the
   shortcuts, a new tab's letters and the picks of "Go to file" and "Search in all files" do. A
   test that opens one by a call presses in it before it types.
@@ -2157,6 +2184,77 @@ app does not update itself).
   it, so that only one is kept twice in memory.
 - A headless runtime keeps no `quitted()` after `tx.quit()`; a test reads
   `take_shell_request`.
+
+## Two servers on the window
+
+`app/beside.rs`, `beside_view.rs`, `client/src/beside.rs`. "Open to the side" in the menu of
+a thread's row puts it in a pane beside the one with the keyboard. When it is of another
+server, that server's panes come to the window: `[all panes of A][all panes of B]`.
+
+- Every server keeps its own `Main`, with its connection, tabs, fields and files. One is
+  `App::screen`, the one with the keyboard; the others are parked with `aside == false`.
+  `aside == true` is a server that is not on the window. `beside.behind` says that another
+  server has the keyboard, `beside.shares` that it is not alone.
+- What a handler of a pane does is done on the pane's server: `pane_view::own` gives every
+  handler its pane, and `App::enter_pane` lends that pane's server the place of
+  `App::main()` until the handler is done. A press in a pane, or the keyboard coming into
+  it, gives its server the keyboard for good (`pressed_in`, `keyboard_in`, `front_server`).
+  Pane ids are unique in the process, so a pane says its server. **An answer that is heard
+  later must carry the pane or the server**, never ask `app.main()` who asked:
+  `pane_view::Asked` for what belongs to a pane's thread, else `shown_server()` when it is asked
+  and `server_mut(..)` when it is heard. A number in an element's key is counted over all servers
+  (`watch_number`).
+- A field hands out its text, so it cannot be lent anything. It must find the text by its
+  pane: `app.text_in(pane, ..)` for what a pane has, `app.field_of(pane, ..)` for what a
+  server has once, `app.diff_of(pane, ..)`. A field that asks `app.screen` instead takes
+  nothing while its server has not got the keyboard (`pane_view::edited_in`); it does not
+  write into the other server.
+- What is drawn: `drawn_in(server, ..)` makes `App::main()` and `shown_server()` those of
+  the server that is drawn; `drawn_pane(pane, ..)` for a row that is drawn later.
+  `App::front_main()` is the one with the keyboard also then. `composer::focus`,
+  `tabs_view::focus` and `pane_view::focus` do nothing for a server behind: it must not take
+  the keyboard by itself.
+- Menus, dialogs, pages, the palette and the list are those of the server with the keyboard.
+  A server that loses it closes what was only up (`leave_front`). Its messages (toasts)
+  stand left of the others', and their buttons run on it (`notices_view::all`).
+  A commit dialog, the question before a push and the list of repositories stay: they are not
+  drawn while another server has the keyboard, and are there again with what was written when
+  theirs has it (`git_actions::layers` draws those of the front server only).
+- The caret and the keyboard go together over all servers: after a press `settle_caret`
+  takes the caret out of the pane of another server, and `follow_caret` gives the server of the
+  pane with the caret the keyboard before a key.
+- `poll` hears and ticks every server on the window (`each_on_window`), at least once a second.
+  What is done in `poll` for `app.main()` alone happens for the server with the keyboard only: a
+  new tick goes into `Main::tick_first` or `Main::tick`, with its next time in `Wakes`.
+- One switch closes the whole thing: `SEVERAL` in `app/beside.rs`. While it is false no thread of
+  another server opens to the side and the kept window is neither read nor written.
+- `Main` cannot change the window; it asks (`ask_window`), and `App::window_asks` does it
+  when no pane is worked for.
+- Kept in `window-servers.json`: which servers, from the left. What each shows is its own entry of
+  `tabs.json`. A server that is away has its panes from the local copy, with the banner over the
+  field and the word at its name; one whose token cannot be read has a stand-in with "Try again".
+- Dragging: a row goes among the panes of its own server only (`carry_row`, `drop_among_panes`),
+  and into a message field of any server (`drop_on_message`, which runs in the field's pane). The handlers of what is
+  carried are not wrapped by `pane_view::own`; they name the pane. An edge is between two
+  columns of one server.
+- Removing a server takes its panes along (`App::forget`, `window_forgets`): its neighbour gets
+  the keyboard if it had it, and the panes of the others stay as they are.
+- Off the window: the cross at its name, or closing its last tab (which is there again the
+  next time). Showing a server that is not on the window puts it in the place of the one with
+  the keyboard; the others stay.
+- Issues, pull requests and workflows are tabs, one of each for a server: with two servers the same
+  page can be on the window twice. A list on a page hangs on `pane_view::way_back(..)`, and
+  `leave_front` closes it, together with a merge that waits for its second press. Only the usage
+  page lies over both.
+- For a pane in a window of its own: lending needs only the pane's id (`enter_pane`, `drawn_pane`,
+  `field_of`), whichever window draws it. What hangs on one window: the server with the keyboard is
+  one for the whole app (`App::screen`, `keyboard_in`), so a window that gets the keyboard must call
+  `keyboard_in(pane, tx)`; menus, dialogs and questions are drawn by `lib.rs view` for that server
+  only, in the first window; and `beside.behind` stops `focus` for a server that is behind.
+- Other than in the web app: tabs of two servers are not in one strip, a tab is not dragged
+  between servers, another server opens to the side only, "Fill the window" fills the part of
+  the tab's own server, and a card under the pointer over a link shows only for the server with the
+  keyboard.
 
 ## Without a server
 
@@ -3388,7 +3486,11 @@ an equation alone on its lines shows as a code block (the web app leaves the wor
 list with "Edit group" and "Ungroup threads". Which headings are turned is kept
 on the device. A heading's menu is the web app's: new thread in the group, pin,
 settle, snooze or wake, edit, ungroup (`app/thread_group_actions.rs`). The jump
-numbers count the list as it is drawn. The switch is on the Labs page
+numbers count the list as it is drawn. A thread under a heading has the web
+app's short row (`outline`; `folders_view::thread` with the project's icon): the
+title and the status's sign without its word, and under them the card's other
+lines, the pull request and the provider at the end. Missing: the tree's ticks
+(the line beside the group is straight). The switch is on the Labs page
 (`labs_view.rs`), with the other two Labs switches this app obeys (Workflows, MCP
 gateway), behind the web app's warning, shown once per device.
 
@@ -3628,7 +3730,8 @@ beside it (`client::pull_ask::guide_stop`, checked against the web's own code).
 Excerpts are diffs (`app/pull_guide_lines.rs`, `pull_guide_lines_view.rs`): "+" or a choice of
 lines opens a field, for a comment of the review or a question to an agent with the lines quoted
 (`client::pull_guide::lines_asked`, checked against the web's own code); it completes `@`, `#`
-and `!`. A file of a stop that no excerpt shows unfolds to its diff, with the same. Each of these
+and `!`. A file of a stop that no excerpt shows unfolds to its diff, with the same.
+Unchanged lines around them are read and shown (`pullRequests.diffFileContents`). Each of these
 diffs is built in a memo of its own (`apart`): rune-kit caches rows by their place in a diff
 alone, so two diffs of one stop would otherwise share entries.
 
@@ -3640,8 +3743,7 @@ Missing, against the web:
 
 - "Write guide" and "Rewrite guide" in the menu of the page's header: the page has no such
   menu. Both are on the Guide tab.
-- Unchanged lines around an excerpt cannot be expanded, and long lines scroll sideways.
-- A wide tab's content is not centred.
+- What differs line by line is in `native-pulls-guide.md`.
 
 ## A sign-in that asks in a terminal
 
@@ -3657,6 +3759,9 @@ such a sign-in when this was written: tried with the scripted server only.
 Every field a press opens in place takes the keyboard through `app/src/opened.rs`
 (Rune's `autofocus` speaks to dialogs alone). A new such field goes through it,
 and into `tests/it/opened_fields.rs`.
+Rune's `autofocus` says nothing in a dialog that is already open (the settings
+are one), and did not reach the voice key's field in its own. The pairing link's
+field takes the keyboard unless a link filled it: Return would connect.
 
 ## What is asked before the server is reached
 
@@ -3702,6 +3807,12 @@ a time and twelve more (`app/forks/lineage/agents.rs`, `forks_view/lineage.rs`).
 the panel "Subagents" (`Main::subagent_lines`) plus the threads of the list whose parent is this one,
 so nothing is read a second time. Unlike the web app: an archived subagent's thread is not listed, a
 row has a tooltip and no hover card, and "Close right panel" closes the "Subagents" tab.
+
+## A long refusal stays on its dialog (226)
+
+Words in a `row()` keep one line and run out of the window; a `col()` wraps them. A line that only
+carries words is a column; where a button or an icon stands beside them, the words take
+`.wrap().grow(1.0).min_w(0.0)`. `tests/it/dialog_errors.rs` checks it on the checkout dialog.
 
 ## A usage limit is said once
 

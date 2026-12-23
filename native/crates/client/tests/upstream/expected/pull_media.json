@@ -184,5 +184,141 @@
    "path": "h.TIFF",
    "yes": true
   }
+ ],
+ "split": [
+  {
+   "body": "https://x.invalid/shot.png",
+   "media": [
+    {
+     "url": "https://x.invalid/shot.png",
+     "media": "image",
+     "label": ""
+    }
+   ]
+  },
+  {
+   "body": "<https://x.invalid/shot.gif>",
+   "media": [
+    {
+     "url": "https://x.invalid/shot.gif",
+     "media": "image",
+     "label": ""
+    }
+   ]
+  },
+  {
+   "body": "Look:\n\nhttps://x.invalid/a.JPG\n\nand https://x.invalid/b.png inline",
+   "media": [
+    {
+     "url": "https://x.invalid/a.JPG",
+     "media": "image",
+     "label": ""
+    }
+   ]
+  },
+  {
+   "body": "[the lamp](https://x.invalid/lamp.png)",
+   "media": [
+    {
+     "url": "https://x.invalid/lamp.png",
+     "media": "image",
+     "label": "the lamp"
+    }
+   ]
+  },
+  {
+   "body": "[a [nested] label](https://x.invalid/lamp.webp \"title\")",
+   "media": [
+    {
+     "url": "https://x.invalid/lamp.webp",
+     "media": "image",
+     "label": "a [nested] label"
+    }
+   ]
+  },
+  {
+   "body": "[docs](https://x.invalid/page)",
+   "media": []
+  },
+  {
+   "body": "[one](https://x.invalid/a.png) and more",
+   "media": []
+  },
+  {
+   "body": "https://github.com/user-attachments/assets/1a2b-3c",
+   "media": [
+    {
+     "url": "https://github.com/user-attachments/assets/1a2b-3c",
+     "media": "unknown",
+     "label": ""
+    }
+   ]
+  },
+  {
+   "body": "[clip](https://github.com/user-attachments/assets/1a2b-3c)",
+   "media": [
+    {
+     "url": "https://github.com/user-attachments/assets/1a2b-3c",
+     "media": "unknown",
+     "label": "clip"
+    }
+   ]
+  },
+  {
+   "body": "https://x.invalid/clip.mp4",
+   "media": []
+  },
+  {
+   "body": "```\nhttps://x.invalid/no.png\n```",
+   "media": []
+  },
+  {
+   "body": "    https://x.invalid/indented.png",
+   "media": []
+  },
+  {
+   "body": "- https://x.invalid/listed.png",
+   "media": []
+  },
+  {
+   "body": "> https://x.invalid/quoted.png",
+   "media": []
+  },
+  {
+   "body": "<!--\nhttps://x.invalid/comment.png\n-->",
+   "media": []
+  },
+  {
+   "body": "`code\nhttps://x.invalid/span.png\n`",
+   "media": []
+  },
+  {
+   "body": "text\nhttps://x.invalid/soft.png\nmore",
+   "media": [
+    {
+     "url": "https://x.invalid/soft.png",
+     "media": "image",
+     "label": ""
+    }
+   ]
+  },
+  {
+   "body": "![alt](https://x.invalid/explicit.png)",
+   "media": []
+  },
+  {
+   "body": "https://x.invalid/report?file=demo.png",
+   "media": []
+  },
+  {
+   "body": "https://x.invalid/shot.avif",
+   "media": [
+    {
+     "url": "https://x.invalid/shot.avif",
+     "media": "image",
+     "label": ""
+    }
+   ]
+  }
  ]
 }

@@ -140,11 +140,10 @@ pub fn talk(app: &mut App, dark: bool) {
 }
 
 pub(crate) fn open(app: &mut App, dark: bool, detail: &Value) {
-    open_saying(app, dark, detail, &talk_activity());
+    open_with(app, dark, detail, &talk_activity());
 }
 
-/// [`open`] with another conversation.
-pub(crate) fn open_saying(app: &mut App, dark: bool, detail: &Value, activity: &Value) {
+pub(crate) fn open_with(app: &mut App, dark: bool, detail: &Value, activity: &Value) {
     page(app, dark);
     let Some(main) = app.main_mut() else { return };
     let groups = main.pulls.groups();
@@ -189,7 +188,7 @@ pub fn people() -> Value {
         {"id": "U2", "kind": "user", "login": "oskar", "name": null, "avatarUrl": null,
             "isRequested": true},
         {"id": "U3", "kind": "user", "login": "mira", "name": null, "avatarUrl": null,
-            "isRequested": false, "suggestion": "wrote some of these lines"},
+            "isRequested": false, "suggestion": "commented on these files"},
     ]})
 }
 

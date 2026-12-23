@@ -2,16 +2,20 @@
 //! for the review, or a question for an agent (`GuideExcerpt`, `GuideCommentDraft`).
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use rune::TextEdit;
 use rune_kit::diff::{Annotation, DiffState, FileDiff, LineRange, LineRef, Side};
+use talia_native_client::Call;
+use talia_native_client::commits::refusal_words;
 use talia_native_client::pull_code::comments::{self, Held, Position};
+use talia_native_client::pull_code::context;
 use talia_native_client::pull_guide::{self, Excerpt, Row, Stop};
 use talia_native_client::review;
 
 use super::Main;
 use super::notices::Notice;
-use super::pull_code::Tab;
+use super::pull_code::{Tab, change_of};
 use super::pull_lines::{hunks, line, spot};
 
 /// The annotation of what is being written.
@@ -54,7 +58,13 @@ pub struct Drawn {
     pub total: usize,
     /// The columns of its longest line: it is read by scrolling sideways.
     pub columns: usize,
+    /// The unchanged lines around it can be read and shown.
+    pub expands: bool,
+    path: String,
 }
+
+/// The file's text as it is after the change, by page, head of the diff and path.
+type Texts = HashMap<(String, Option<String>, String), Arc<str>>;
 
 pub struct Draft {
     /// Which draft this is, for what helps with writing in its field.
@@ -87,6 +97,8 @@ pub struct State {
     open: HashSet<At>,
     /// Of each file a stop lists, once the diff has it.
     stats: HashMap<At, Stat>,
+    /// The texts read for unchanged lines.
+    texts: Texts,
     /// Kept while the page is elsewhere: what was typed is not lost.
     drafts: HashMap<At, Draft>,
     /// The number of the last draft.
@@ -102,8 +114,18 @@ fn columns(text: &str) -> usize {
     })
 }
 
-/// An excerpt's diff, and how many lines of how many it shows.
-type Cut = (FileDiff, usize, usize);
+impl Drawn {
+    /// Attaches the file's whole text; its lines may be longer than those of the diff.
+    fn take_text(&mut self, text: &Arc<str>) {
+        self.view.attach_file_text(0, Arc::clone(text));
+        let longest = text.lines().map(columns).max();
+        self.columns = self.columns.max(longest.unwrap_or(0));
+    }
+}
+
+/// An excerpt's diff, how many lines of how many it shows, and whether the lines around it can
+/// be shown.
+type Cut = (FileDiff, usize, usize, bool);
 
 /// A line of a diff drawn here is shown whole, as in the web app (`lineDiffType: none`).
 fn plain(file: &mut FileDiff) {
@@ -129,7 +151,11 @@ fn cut(source: &FileDiff, excerpt: &Excerpt) -> Option<Cut> {
         return None;
     }
     let mut file = source.clone();
-    file.hunks = pull_guide::pieces(&hunks(source), &shown)
+    let pieces = pull_guide::pieces(&hunks(source), &shown);
+    // As in the web app (`excerptLoader`): within one hunk of a file that was there before and
+    // is there after.
+    let expands = has_both_sides(source) && pieces.len() == 1;
+    file.hunks = pieces
         .into_iter()
         .map(|piece| {
             let mut hunk = source.hunks[piece.hunk].clone();
@@ -142,14 +168,20 @@ fn cut(source: &FileDiff, excerpt: &Excerpt) -> Option<Cut> {
         })
         .collect();
     plain(&mut file);
-    Some((file, shown.len(), rows.len()))
+    Some((file, shown.len(), rows.len(), expands))
+}
+
+/// An added or deleted file has no unchanged lines to show.
+fn has_both_sides(file: &FileDiff) -> bool {
+    !matches!(change_of(file), "new" | "deleted")
 }
 
 /// All of a file's diff, where it has lines.
 fn whole(mut file: FileDiff) -> Option<Cut> {
     let lines: usize = file.hunks.iter().map(|hunk| hunk.lines.len()).sum();
+    let expands = has_both_sides(&file);
     plain(&mut file);
-    (lines > 0).then_some((file, lines, lines))
+    (lines > 0).then_some((file, lines, lines, expands))
 }
 
 impl Main {
@@ -257,14 +289,14 @@ impl Main {
                 ((page.clone(), file_name(at, path)), stat)
             })
             .collect();
-        let cuts: Vec<(At, Option<Cut>)> = { parts.into_iter() }
+        let cuts: Vec<(At, String, Option<Cut>)> = { parts.into_iter() }
             .zip(sources)
             .map(|(part, source)| {
                 let found = source.and_then(|source| match &part.excerpt {
                     Some(excerpt) => cut(&source, excerpt),
                     None => whole(source),
                 });
-                (part.at, found)
+                (part.at, part.path, found)
             })
             .collect();
         for (key, stat) in stats {
@@ -273,8 +305,9 @@ impl Main {
                 None => self.pull_guide.lines.stats.remove(&key),
             };
         }
-        for (key, found) in cuts {
-            let Some((file, shown, total)) = found else {
+        let head = self.guide_head();
+        for (key, path, found) in cuts {
+            let Some((file, shown, total, expands)) = found else {
                 self.pull_guide.lines.drawn.remove(&key);
                 continue;
             };
@@ -285,16 +318,105 @@ impl Main {
                 .flat_map(|hunk| hunk.lines.iter())
                 .map(|line| columns(&line.text))
                 .max();
-            let drawn = Drawn {
+            let mut drawn = Drawn {
                 view: DiffState::new(vec![file.clone()]),
                 file,
                 shown,
                 total,
                 columns: longest.unwrap_or(0),
+                expands,
+                path,
             };
+            let read = (page.clone(), head.clone(), drawn.path.clone());
+            if let Some(text) = self.pull_guide.lines.texts.get(&read).filter(|_| expands) {
+                drawn.take_text(text);
+            }
             self.pull_guide.lines.drawn.insert(key, drawn);
         }
         self.mark_guide_lines();
+    }
+
+    fn guide_head(&self) -> Option<String> {
+        self.pull_code()
+            .and_then(|code| code.read_head())
+            .map(str::to_owned)
+    }
+
+    /// Unchanged lines were asked for around an excerpt or in an unfolded file: reads the
+    /// file's text, as the Code tab does (`read_pull_context`).
+    pub fn read_guide_context(&mut self, at: &At) {
+        let Some(shown) = self.shown_pull().filter(|shown| shown.key == at.0) else {
+            return;
+        };
+        let Some(drawn) = self.pull_guide.lines.drawn.get(at) else {
+            return;
+        };
+        let path = drawn.path.clone();
+        let Some(source) = self.pull_source_of(&at.0, &path) else {
+            return;
+        };
+        let mut payload = shown.payload.clone();
+        payload["changeType"] = change_of(&source).into();
+        let old_path = source.old_path.as_deref().unwrap_or(&path);
+        payload["oldPath"] = old_path.into();
+        payload["newPath"] = path.as_str().into();
+        let (page, head) = (shown.key.clone(), self.guide_head());
+        self.call(
+            Call::read(context::CONTENTS, payload),
+            move |main, answer| main.heard_guide_context((page, head, path), answer),
+        );
+    }
+
+    fn heard_guide_context(
+        &mut self,
+        read: (String, Option<String>, String),
+        answer: Result<serde_json::Value, talia_native_client::Refusal>,
+    ) {
+        let (page, head, path) = &read;
+        // Of another diff than the one that is shown: the lines are asked for again.
+        let still = self.pull_key().as_ref() == Some(page) && self.guide_head() == *head;
+        let source = self.pull_source_of(page, path);
+        let text = answer
+            .map_err(|refusal| refusal_words(&refusal))
+            .and_then(|answer| {
+                let old = answer["oldContents"].as_str();
+                let new = answer["newContents"].as_str();
+                let (Some(old), Some(new)) = (old, new) else {
+                    return Err("The server's answer could not be read.".to_owned());
+                };
+                let fits =
+                    source.is_some_and(|source| context::reproduces(&hunks(&source), old, new));
+                if fits {
+                    Ok(Arc::<str>::from(new))
+                } else {
+                    Err(
+                        "The file has changed since this diff was read. Refresh the page \
+                         to read it again."
+                            .to_owned(),
+                    )
+                }
+            });
+        let waiting = { self.pull_guide.lines.drawn.iter_mut() }
+            .filter(|(at, drawn)| at.0 == *page && drawn.path == *path && drawn.expands);
+        match text {
+            Ok(text) if still => {
+                for (_, drawn) in waiting {
+                    drawn.take_text(&text);
+                }
+                self.pull_guide.lines.texts.insert(read, text);
+            }
+            Ok(_) => {
+                for (_, drawn) in waiting {
+                    drawn.view.fail_file_text(0);
+                }
+            }
+            Err(why) => {
+                for (_, drawn) in waiting {
+                    drawn.view.fail_file_text(0);
+                }
+                self.notify(Notice::error("Could not open the lines").text(why));
+            }
+        }
     }
 
     /// Puts the letters of the notes, the waiting comments and what is being written under

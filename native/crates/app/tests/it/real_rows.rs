@@ -434,6 +434,7 @@ fn a_branch_is_updated_and_set_to_merge_by_itself_on_a_real_server() {
     real.opens_the_pull_request();
 
     real.reads("2 commits behind");
+    real.press("pull-conflicts");
     real.twice("pull-update:rebase");
     let sent = real.sent("UpdatePullRequestBranch");
     assert_eq!(sent["variables"]["updateMethod"], "REBASE", "{sent}");
@@ -485,6 +486,7 @@ fn lines_are_opened_a_question_asked_and_reviewers_named_on_a_real_server() {
         json!({"subjectId": "PR_7", "content": "HEART"})
     );
 
+    real.press("pull-reviews");
     real.press("pull-reviewers");
     real.press("pick-person:user:toucher");
     real.press("pick-send");

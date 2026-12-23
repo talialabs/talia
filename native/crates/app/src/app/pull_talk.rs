@@ -276,6 +276,16 @@ impl Main {
         }
     }
 
+    /// Whether a review was begun: line comments are held, or a summary was typed.
+    #[must_use]
+    pub(crate) fn pull_review_started(&self) -> bool {
+        let summary = self
+            .talk_key()
+            .and_then(|key| self.pull_talk.summaries.get(&key));
+        summary.is_some_and(|summary| !summary.text.trim().is_empty())
+            || !self.pull_held().is_empty()
+    }
+
     /// Whether the composer holds a review's summary rather than a comment.
     #[must_use]
     pub fn pull_reviewing(&self) -> bool {
@@ -866,6 +876,10 @@ impl Main {
         let body = self.pull_draft().text.clone();
         // A plain remark, or a review with its summary.
         let plain = !self.pull_reviewing();
+        // Not a second review beside the approval at the top of the page.
+        if !plain && self.pull_approving(page) {
+            return;
+        }
         // A plain remark takes no line comments with it.
         let held = if plain { &[][..] } else { self.pull_held() };
         let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {

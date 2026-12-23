@@ -10,6 +10,7 @@ use rune::TextEdit;
 use rune::{Mods, Tx, Waker};
 use serde_json::Value;
 use talia_native_client::client::Client;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::dictation::cleanup::cleanup_body;
 use talia_native_client::dictation::vocabulary::{Word, vocabulary};
 use talia_native_client::dictation::{
@@ -534,6 +535,42 @@ impl Main {
             Chosen::Nothing => (state.local && offer.engine.is_some()).then_some(Way::Server),
             Chosen::Off => None,
         }
+    }
+
+    /// Why the message field's microphone cannot start although this app can record
+    /// (`useSpeechUnavailableReason`): none where it can, or where it offers to set a model up.
+    #[must_use]
+    pub fn voice_unavailable(&self) -> Option<String> {
+        let state = &self.dictation;
+        if state.source.is_none() || self.voice_way().is_some() || self.voice_needs_model() {
+            return None;
+        }
+        let environment = &self.environment;
+        let off = "Voice input is off. Turn it on in Settings > Voice.";
+        let way = match state.chosen {
+            Chosen::Off => return Some(off.to_owned()),
+            Chosen::Way(way) => Some(way),
+            Chosen::Nothing => None,
+        };
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
+            return Some(format!(
+                "{environment} is not connected. Check Settings > Voice."
+            ));
+        }
+        let Some(offer) = &state.offer else {
+            let checking = || "Checking voice input.".to_owned();
+            return Some(state.problem.clone().unwrap_or_else(checking));
+        };
+        Some(match way {
+            None => off.to_owned(),
+            Some(Way::Server) if offer.engine.is_none() => format!(
+                "{environment} can't transcribe voice. Pick another destination in Settings > \
+                 Voice."
+            ),
+            Some(_) => {
+                format!("Voice input is not ready on {environment}. Check Settings > Voice.")
+            }
+        })
     }
 
     /// The recording for the open thread's message field.

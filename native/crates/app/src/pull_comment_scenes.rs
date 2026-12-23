@@ -43,7 +43,7 @@ pub fn activity() -> Value {
 
 fn page(app: &mut App, dark: bool) {
     let detail = pull_review_scenes::talk_detail();
-    pull_review_scenes::open_saying(app, dark, &detail, &activity());
+    pull_review_scenes::open_with(app, dark, &detail, &activity());
 }
 
 /// A description that may be rewritten, too long to show whole.

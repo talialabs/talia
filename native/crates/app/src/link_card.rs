@@ -4,6 +4,7 @@
 
 use rune::{El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{ButtonVariant, Select, SelectOption, TextInput};
+use talia_native_client::approval_text;
 use talia_native_client::link_request::{ACCESS, ACCESS_LIMIT, Asked, State, destination};
 use talia_native_client::store::Machine;
 use talia_native_client::thread::Item;
@@ -82,7 +83,7 @@ fn pending(
     machines: &[Machine],
     look: &Look,
 ) -> El {
-    let title = title(asked, machines);
+    let title = approval_text::named(&title(asked, machines));
     let head = row()
         .gap(8.0)
         .items_center()
@@ -95,20 +96,19 @@ fn pending(
                 .wrap_anywhere(),
         );
     let reason = (!asked.reason.trim().is_empty()).then(|| {
-        text(asked.reason.clone())
+        crate::approval::exact(look, &asked.reason)
             .key("reason")
             .font(SMALL)
             .color(look.muted)
-            .wrap_anywhere()
-            .selectable(true)
     });
     // The words the agent named the machine with, for the user to know it by.
     let hint = (asked.hint.as_deref())
         .filter(|hint| asked.url.is_none() && !hint.trim().is_empty())
         .map(|hint| {
-            row()
-                .key("hint")
-                .child(words(look, format!("Machine: {hint}")))
+            row().key("hint").child(words(
+                look,
+                approval_text::named(&format!("Machine: {hint}")),
+            ))
         });
     let error = (card.error.as_deref()).map(|error| row().key("error").child(alert(look, error)));
     let actions = if allowed {
@@ -227,12 +227,10 @@ fn address(open: &Dialog, look: &Look) -> Option<El> {
     // One the agent gave is already there to read; only one the user must type is asked for.
     if let Some(url) = &open.asked.url {
         return Some(
-            text(url.clone())
+            crate::approval::exact(look, url)
                 .key("asked-address")
                 .font(SMALL.mono())
-                .color(look.muted)
-                .wrap_anywhere()
-                .selectable(true),
+                .color(look.muted),
         );
     }
     let field = TextInput::new(open.typed())

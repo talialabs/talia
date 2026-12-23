@@ -5,6 +5,7 @@ use talia_native_client::pull_description;
 use talia_native_client::time::Millis;
 
 use super::Main;
+use super::notices::Notice;
 use super::pull_edit::Part;
 
 /// What the boxes were drawn from, at the time they were drawn.
@@ -38,6 +39,8 @@ impl Main {
         }
         let Some(ticked) = pull_description::ticked(&pressed.body, &pressed.words, at, checked)
         else {
+            let said = "Which box of the text this is could not be told. Edit the description.";
+            self.notify(Notice::error("Could not tick the box").text(said));
             return;
         };
         self.pull_tick_field(ticked);
