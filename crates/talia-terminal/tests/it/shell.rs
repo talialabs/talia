@@ -95,6 +95,7 @@ fn a_shell_gets_the_servers_environment_without_what_is_the_servers_alone() {
         ("PORT", "3773"),
         ("t3code_home", "/x"),
         ("VITE_DEV", "1"),
+        ("TALIA_AGENT_SCOPES", "1"),
         ("TMUX", "1"),
         ("TERM_PROGRAM", "Apple_Terminal"),
         ("SECRET", "s"),

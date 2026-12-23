@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use talia_agent_scope::AgentScopes;
 use talia_claude::settings::Places;
 use talia_claude::{ClaudeFactory, ClaudeModels, Host, Spawners};
 use talia_claude_cli::fake::{Script, ScriptedSpawner, Step};
@@ -123,6 +124,7 @@ pub struct Setup {
     pub background_compaction: bool,
     /// The server's models; `None` for those of the build.
     pub models: Option<Arc<ClaudeModels>>,
+    pub scopes: AgentScopes,
     /// What the server stores, for what the session looks up there.
     pub reads: Option<Arc<dyn Reads>>,
 }
@@ -156,6 +158,7 @@ impl Default for Setup {
             suggestions: false,
             background_compaction: false,
             models: None,
+            scopes: AgentScopes::default(),
             reads: None,
         }
     }
@@ -303,6 +306,7 @@ impl Session {
             imported: setup.imported.clone(),
             rate_limits: None,
             settings: Some(settings(setup.suggestions, setup.background_compaction)),
+            scopes: setup.scopes.clone(),
             reads: setup.reads.clone(),
             models: (setup.models.clone()).unwrap_or_else(|| Arc::new(ClaudeModels::bundled())),
             spawners: spawners.unwrap_or_else(|| {
