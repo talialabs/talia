@@ -496,6 +496,15 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   HTML such as `<img>`.
 - Not built yet: editing, CSV and TSV as a table, PDF, HTML as a page.
 
+## Settings: defaults, theme, accounts
+
+- The web app's switch "Start from remote" (Worktrees, "Creation") is under "New threads" on the Threads page until
+  this app has that page: `settings_page::start_from_remote_row`.
+- A Codex the server runs itself is told from the user's own by the way `chatgpt-change-account` in its sign-in
+  state: both have a way `chatgpt`. Its card lists the saved ChatGPT accounts. It cannot be installed from here.
+- The rows carry the web app's setting ids (`preferences_view::marked`); the search finds them once
+  `preferences::BUILT` has `color-scheme`, `default-model`, `fallback-model`, `default-permissions`, `new-threads`.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).
