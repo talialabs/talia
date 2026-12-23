@@ -26,6 +26,10 @@ pub(crate) const WAKE: WakeKey = WakeKey::new(158);
 #[derive(Default)]
 pub struct State {
     chosen: Option<Balancing>,
+    /// The section of the settings is unfolded.
+    pub(crate) unfolded: bool,
+    /// The machine whose list of preferences is open there.
+    pub(crate) choosing: Option<String>,
 }
 
 /// What one server's screen knows for this.
