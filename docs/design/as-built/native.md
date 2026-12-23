@@ -427,6 +427,26 @@ ended.
 - As in the web app nothing grows old. Past 100 MB of pictures and files for one
   server, the rest is not written and the app says so.
 
+## Other ways to send
+
+`app/src/app/ways.rs`, `ways_view.rs`, `client/src/ways.rs`, scenes `ways-*`.
+
+- Send while a file goes up: the message waits and goes when the last file is
+  there. This is the one press that goes out later by itself, as in the web app:
+  Esc, "Cancel", a change to the words or files, a lost connection or a failed
+  upload takes it back, and it is not kept over a restart. A new thread's is
+  not started once its page was left; a toast says so.
+- With the field focused, the web app's keys: Mod+Return (no turn running) sends
+  and opens the next thread, Mod+Alt+Return sends and opens a new one, and on a
+  new thread both start it in background.
+- Mod+S puts the words, pictures and files aside; with an empty field it takes up
+  the only one, or opens the list. Any thread can take one. Kept with the drafts,
+  and so per server: the web app has one stash, and removing a server here
+  removes its stash.
+- The provider's suggested next prompt stands as the field's placeholder
+  (`promptSuggestionsEnabled`); Tab, → or the "⇥ Tab" button writes it, Esc puts
+  that run's away.
+
 ## Places: the message field's menus, attachments and projects
 
 `client/src/places/` (the rules, checked against upstream's answers from
