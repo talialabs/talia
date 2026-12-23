@@ -940,8 +940,7 @@ fn chosen_tabs_with_a_shell_are_closed_only_after_one_question() {
         runtime.click(&found.expect("a cross"));
         settle(runtime);
     };
-    let ways: [&dyn Fn(&mut Runtime<App>); 2] = [&command_w, &cross];
-    for close in ways {
+    for by_key in [true, false] {
         let mut runtime = scene("tools");
         let main = |runtime: &mut Runtime<App>, act: &dyn Fn(&mut Main)| {
             runtime.update(|app, _| act(app.main_mut().expect("the main screen")));
@@ -964,14 +963,15 @@ fn chosen_tabs_with_a_shell_are_closed_only_after_one_question() {
         main(&mut runtime, &Main::new_terminal);
         main(&mut runtime, &Main::new_terminal);
         // All in the pane of the thread.
-        let mut others: Vec<String> = { order(&runtime).split([' ', '|', '/', '*', '!']) }
+        let all = order(&runtime);
+        let mut others: Vec<String> = { all.split([' ', '|', '/', '*', '!']) }
             .filter(|one| one.contains(':'))
             .map(str::to_owned)
             .collect();
         others.sort();
         assert_eq!(others.len(), 3, "{others:?}");
         for other in &others {
-            if tab(&runtime, other).0.id != tab(&runtime, "t1").0.id {
+            if tab(&runtime, other).0.pane != tab(&runtime, "t1").0.pane {
                 let (from, to) = (on_tab(&runtime, other), on_tab(&runtime, "t1"));
                 drag(&mut runtime, from, to);
             }
@@ -985,7 +985,11 @@ fn chosen_tabs_with_a_shell_are_closed_only_after_one_question() {
         }
         assert_eq!(picked(&runtime).len(), 4);
 
-        close(&mut runtime);
+        if by_key {
+            command_w(&mut runtime);
+        } else {
+            cross(&mut runtime);
+        }
         // The thread and the file are closed, the shells wait for the answer.
         let left = order(&runtime);
         assert!(!left.contains("t1") && !left.contains("file:"), "{left}");
