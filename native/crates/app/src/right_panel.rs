@@ -64,6 +64,8 @@ pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let tabs = surfaces.iter().map(|surface| {
         let title = match surface {
             Surface::Terminal(terminal) => main.terminal_title(terminal),
+            Surface::Side(thread) => { main.view.shell.thread(thread) }
+                .map_or_else(|| surface.title(), |row| row.title.clone()),
             other => other.title(),
         };
         tab(look, surface, title, !listing && Some(surface) == shown)
@@ -141,6 +143,7 @@ fn diff_menu(
 
 fn sign(surface: &Surface) -> &'static Icon {
     match surface {
+        Surface::Side(_) => &icons::MESSAGES,
         Surface::Diff => &icons::DIFF,
         Surface::Terminal(_) => &icons::TERMINAL,
         Surface::File(_) => &icons::FILE,
@@ -214,6 +217,7 @@ fn tab(look: &Look, surface: &Surface, title: String, shown: bool) -> El {
 fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El {
     let look = app.look(dark);
     match surface {
+        Surface::Side(thread) => crate::forks_view::side_pane(app, main, dark, thread),
         Surface::Diff => diff_panel::view(app, main, dark, wide),
         Surface::Terminal(terminal) => terminal_view::body(app, main, dark, terminal),
         Surface::File(path) => crate::file_view::view(look, app, path, dark),

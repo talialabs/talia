@@ -36,6 +36,7 @@ impl Main {
             }
         });
         self.rows = entries.collect();
+        self.refold_side();
     }
 
     pub(super) fn aside(&self, row: &Row) -> Aside {

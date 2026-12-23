@@ -1,8 +1,10 @@
 //! The button under an answer that forks from it, and the line that says where a fork was made.
 
 mod lineage;
+mod side;
 
 pub use lineage::section as lineage;
+pub use side::{pane as side_pane, section as side_chats};
 
 use rune::{El, icon, row, text};
 
