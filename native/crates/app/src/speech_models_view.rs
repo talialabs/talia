@@ -6,15 +6,23 @@ use talia_native_client::dictation::{Model, ModelChange};
 
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::voice_engines_view;
 
 /// 1234567 bytes as "1 MB".
 fn size(bytes: u64) -> String {
     format!("{} MB", (bytes + 512 * 1024) / (1024 * 1024))
 }
 
-fn button(look: &Look, key: &str, words: &str, press: impl Fn(&mut Main) + 'static) -> El {
+fn button(
+    look: &Look,
+    key: &str,
+    words: &str,
+    off: bool,
+    press: impl Fn(&mut Main) + 'static,
+) -> El {
     Button::new(words.to_owned())
         .variant(ButtonVariant::Outline)
+        .disabled(off)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 press(main);
@@ -25,13 +33,18 @@ fn button(look: &Look, key: &str, words: &str, press: impl Fn(&mut Main) + 'stat
         .label(words.to_owned())
 }
 
-fn model_row(look: &Look, model: &Model) -> El {
+fn model_row(look: &Look, main: &Main, model: &Model) -> El {
     let note = |words: String| text(words).font(TINY).color(look.muted).wrap();
+    // Asked for, and the server has not said yet that it comes.
+    let requested = model.state == "downloadable" && main.model_requested() == Some(&model.id);
     let how_far = match model.state.as_str() {
         "verifying" => Some("Verifying download…".to_owned()),
         "downloading" => Some(format!("{}% downloaded", model.percent())),
+        _ if requested => Some("0% downloaded".to_owned()),
         _ => None,
     };
+    let linked = model.linked_from.as_ref();
+    let off = main.speech_controls_off();
     let about = col()
         .grow(1.0)
         .min_w(0.0)
@@ -39,6 +52,7 @@ fn model_row(look: &Look, model: &Model) -> El {
         .child(text(model.name.clone()).font(SMALL_MEDIUM).color(look.text))
         .children((!model.description.is_empty()).then(|| note(model.description.clone())))
         .child(note(size(model.size)))
+        .children(linked.map(|path| note(format!("Using your file at {path}")).key("linked")))
         .children(how_far.map(|words| note(words).key("progress").role("status")));
     let id = model.id.clone();
     let change = move |change: ModelChange| {
@@ -46,12 +60,13 @@ fn model_row(look: &Look, model: &Model) -> El {
         move |main: &mut Main| main.change_speech_model(change, &id)
     };
     let mut buttons = Vec::new();
-    if model.is_coming() {
+    if model.is_coming() || requested {
         let words = format!("Cancel {} download", model.name);
         buttons.push(button(
             look,
             "model-cancel",
             &words,
+            main.speech_cancel_off(),
             change(ModelChange::Cancel),
         ));
     } else if model.state == "downloadable" {
@@ -60,44 +75,70 @@ fn model_row(look: &Look, model: &Model) -> El {
             look,
             "model-download",
             &words,
+            off,
             change(ModelChange::Download),
         ));
     } else {
+        buttons.extend(voice_engines_view::test_button(look, main, model));
         if model.active {
             buttons.push(note("Selected".to_owned()).key("model-selected"));
         } else {
             let words = format!("Use {}", model.name);
-            buttons.push(button(look, "model-use", &words, change(ModelChange::Use)));
+            buttons.push(button(
+                look,
+                "model-use",
+                &words,
+                off,
+                change(ModelChange::Use),
+            ));
         }
-        let words = format!("Delete {}", model.name);
+        let words = match linked {
+            Some(_) => format!("Stop using your {} file; the file stays on disk", model.name),
+            None => format!("Delete {}", model.name),
+        };
         let id = model.id.clone();
-        buttons.push(button(look, "model-delete", &words, move |main| {
+        buttons.push(button(look, "model-delete", &words, off, move |main| {
             main.confirm_delete_model(Some(id.clone()));
         }));
     }
-    row()
-        .key(format!("model:{}", model.id))
+    let line = row()
         .px(12.0)
         .py(10.0)
         .gap(10.0)
         .items_center()
         .child(about)
-        .children(buttons)
+        .children(buttons);
+    col()
+        .key(format!("model:{}", model.id))
+        .child(line)
+        .children(voice_engines_view::test_box(look, main, model))
 }
 
 fn consent(look: &Look, main: &Main, model: &Model, layers: &mut Vec<El>) {
     let id = model.id.clone();
-    let what = format!(
-        "Its file is removed from {}. It can be downloaded again.",
-        main.environment
-    );
-    let cancel = button(look, "model-keep", "Cancel", |main| {
+    let (title, verb, what) = match &model.linked_from {
+        Some(path) => (
+            format!("Stop using your {} file?", model.name),
+            "Stop using",
+            format!("The file at {path} stays on {}.", main.environment),
+        ),
+        None => (
+            format!("Delete {}?", model.name),
+            "Delete",
+            format!(
+                "Its file is removed from {}. It can be downloaded again.",
+                main.environment
+            ),
+        ),
+    };
+    let cancel = button(look, "model-keep", "Cancel", false, |main| {
         main.confirm_delete_model(None);
     });
-    let yes = button(look, "model-delete-yes", "Delete", move |main| {
+    let off = main.speech_controls_off();
+    let yes = button(look, "model-delete-yes", verb, off, move |main| {
         main.change_speech_model(ModelChange::Delete, &id);
     });
-    Dialog::new("model-delete", format!("Delete {}?", model.name))
+    Dialog::new("model-delete", title)
         .description(what)
         .open(true)
         .width(440.0)
@@ -127,10 +168,16 @@ pub fn section(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
                 if let Some(model) = found {
                     consent(look, main, model, layers);
                 }
-                col()
+                let models = col()
                     .radius(12.0)
                     .border(1.0, look.line)
-                    .children(listed.models.iter().map(|model| model_row(look, model)))
+                    .children(listed.models.iter().map(|model| model_row(look, main, model)));
+                let engine = &listed.engine;
+                col()
+                    .gap(8.0)
+                    .child(models)
+                    .children(voice_engines_view::link_form(look, main, engine))
+                    .child(voice_engines_view::rows(look, main, engine, layers))
             }
         },
     };

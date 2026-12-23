@@ -16,6 +16,8 @@ const PATIENCE: Duration = Duration::from_secs(30);
 /// How often a download is looked at.
 const AGAIN: Duration = Duration::from_secs(1);
 
+/// A refusal that says nothing more.
+const NOT_DONE: &str = "The server could not do that.";
 pub const NO_ANSWER: &str = "No answer came; it may have been done.";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -30,6 +32,8 @@ pub struct Model {
     pub downloaded: Option<u64>,
     pub active: bool,
     pub recommended: bool,
+    /// The file of the person's own that is used in place of a download.
+    pub linked_from: Option<String>,
 }
 
 impl Model {
@@ -52,9 +56,48 @@ pub struct Models {
     /// Why this server writes nothing down, if it does not.
     pub unsupported: Option<String>,
     pub models: Vec<Model>,
+    /// How its engine runs them.
+    pub engine: EngineStatus,
 }
 
-/// A change to one model.
+/// A graphics device the engine can use.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Gpu {
+    pub id: String,
+    pub name: String,
+}
+
+/// What the status says of the engine (`EnvironmentSpeechStatus`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct EngineStatus {
+    /// `auto`, `cpu` or `gpu:<id>`.
+    pub acceleration: String,
+    pub gpu_devices: Vec<Gpu>,
+    /// `never`, `immediately`, `min_2`, …; empty where the server says nothing.
+    pub model_unload_timeout: String,
+    /// `unloaded`, `loaded` or `busy`; none where the server cannot say.
+    pub model_load_state: Option<String>,
+    /// The selected model writes while it is spoken to.
+    pub supports_streaming: bool,
+    /// A file that is on the server's disk can be used.
+    pub supports_model_linking: bool,
+}
+
+impl Models {
+    /// Whether what was said can change with nothing asked of it: a model on its way, or one in
+    /// memory that the server lets go by itself.
+    fn can_change(&self) -> bool {
+        self.models.iter().any(Model::is_coming)
+            || matches!(
+                self.engine.model_load_state.as_deref(),
+                Some("loaded" | "busy")
+            )
+    }
+}
+
+/// A change to one model, or to the engine that runs them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Change {
     /// Fetches it and then uses it.
@@ -62,6 +105,14 @@ pub enum Change {
     Use,
     Cancel,
     Delete,
+    /// Uses the models at a path on the server's machine. The path goes where the id does.
+    Link,
+    /// Lets the model in memory go.
+    Unload,
+    /// Which hardware transcribes; the choice goes where the id does.
+    Hardware,
+    /// When an idle model leaves memory; the choice goes where the id does.
+    UnloadTimeout,
 }
 
 /// The server's sentence for a refusal.
@@ -71,7 +122,7 @@ fn refused(answer: &Value) -> String {
         (Some(detail), _) => detail.to_owned(),
         (None, Some("speech_busy")) => "The server is busy with another model.".to_owned(),
         (None, Some("speech_unavailable")) => "This server can’t transcribe audio.".to_owned(),
-        _ => "The server could not do that.".to_owned(),
+        _ => NOT_DONE.to_owned(),
     }
 }
 
@@ -99,34 +150,45 @@ async fn list(wires: &Wires) -> Result<Models, String> {
         let reason = status["reason"].as_str().unwrap_or_default().to_owned();
         return Ok(Models {
             unsupported: Some(reason),
-            models: Vec::new(),
+            ..Models::default()
         });
     }
+    let engine = serde_json::from_value(status).map_err(|_| unreadable())?;
     let answer = wires.get("/api/voice/models").await;
     let answer = answer.map_err(missed)?.ok_or_else(unreadable)?;
     let models = serde_json::from_value(answer["models"].clone()).map_err(|_| unreadable())?;
     Ok(Models {
         unsupported: None,
         models,
+        engine,
     })
 }
 
-/// Says what there is, and again as long as a model is on its way.
+/// Says what there is, and again as long as that can change by itself. It is ended from outside
+/// when nobody looks any more.
 pub(super) async fn watch(wires: Wires, number: u64) {
     loop {
         let listed = list(&wires).await;
-        let coming = matches!(&listed, Ok(listed) if listed.models.iter().any(Model::is_coming));
+        let again = matches!(&listed, Ok(listed) if listed.can_change());
         wires.tell(number, Heard::Models(listed));
-        if !coming {
+        if !again {
             return;
         }
         tokio::time::sleep(AGAIN).await;
     }
 }
 
-async fn post(wires: &Wires, path: &str, id: &str, patience: Duration) -> Result<Value, String> {
-    let body = json!({ "modelId": id });
+async fn send(
+    wires: &Wires,
+    path: &str,
+    body: Value,
+    patience: Duration,
+) -> Result<Value, String> {
     answered(wires.post_json(Method::POST, path, &body, patience).await)
+}
+
+async fn post(wires: &Wires, path: &str, id: &str, patience: Duration) -> Result<Value, String> {
+    send(wires, path, json!({ "modelId": id }), patience).await
 }
 
 async fn carry_out(wires: &Wires, change: Change, id: &str) -> Result<(), String> {
@@ -152,6 +214,29 @@ async fn carry_out(wires: &Wires, change: Change, id: &str) -> Result<(), String
         }
         Change::Delete => {
             post(wires, &path("remove"), id, PATIENCE).await?;
+        }
+        Change::Link => {
+            let body = json!({ "path": id });
+            // Hashing several large files takes long.
+            let linked = send(wires, &path("link"), body, DOWNLOAD_PATIENCE).await;
+            linked.map_err(|why| {
+                if why == NOT_DONE {
+                    "No speech model was found at that path.".to_owned()
+                } else {
+                    why
+                }
+            })?;
+        }
+        Change::Unload => {
+            send(wires, &path("unload"), json!({}), PATIENCE).await?;
+        }
+        Change::Hardware => {
+            let body = json!({ "acceleration": id });
+            send(wires, "/api/voice/acceleration", body, PATIENCE).await?;
+        }
+        Change::UnloadTimeout => {
+            let body = json!({ "timeout": id });
+            send(wires, "/api/voice/model-unload-timeout", body, PATIENCE).await?;
         }
     }
     Ok(())

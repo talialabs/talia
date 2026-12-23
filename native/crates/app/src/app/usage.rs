@@ -122,6 +122,8 @@ pub struct State {
     may_answer: Option<bool>,
     /// And may write the settings.
     pub(super) may_write: Option<bool>,
+    /// And may read the server's files.
+    may_files: Option<bool>,
     /// The dialog of own prices; kept while something in it is not saved.
     pub(super) prices: Option<Box<super::usage_rest::Editor>>,
     pub(super) prices_open: bool,
@@ -166,6 +168,7 @@ impl Default for State {
             email_shown: None,
             may_answer: None,
             may_write: None,
+            may_files: None,
             prices: None,
             price_writes: std::collections::BTreeMap::new(),
             price_tries: 0,
@@ -297,6 +300,7 @@ impl Main {
         self.usage.may_answer = None;
         self.usage.picked = None;
         self.usage.may_write = None;
+        self.usage.may_files = None;
         self.usage.filtering = false;
         self.usage.many.opened();
         self.recall_usage_view();
@@ -326,11 +330,23 @@ impl Main {
         self.usage.may_write = may;
     }
 
+    /// For tests, as [`Main::may_manage`]: whether the session has `filesystem:read`.
+    #[doc(hidden)]
+    pub fn may_read(&mut self, may: Option<bool>) {
+        self.usage.may_files = may;
+    }
+
     /// The server has said that the session does not have `providers:manage`: the providers are
     /// then only shown.
     #[must_use]
     pub fn providers_read_only(&self) -> bool {
         self.usage.may_answer == Some(false)
+    }
+
+    /// The session may read the server's files, as far as the server has said.
+    #[must_use]
+    pub fn may_read_files(&self) -> bool {
+        self.usage.may_files == Some(true)
     }
 
     /// The session has `settings:write`, as far as the server has said.
@@ -356,6 +372,7 @@ impl Main {
             // A check that failed says nothing: the next read of the figures asks again.
             main.usage.may_answer = session.as_ref().map(usage::may_answer);
             main.usage.may_write = session.as_ref().map(usage::may_write_settings);
+            main.usage.may_files = session.as_ref().map(usage::may_read_files);
             main.session_answered();
         });
     }
@@ -371,6 +388,7 @@ impl Main {
             if let Some(session) = &session {
                 main.usage.may_answer = Some(usage::may_answer(session));
                 main.usage.may_write = Some(usage::may_write_settings(session));
+                main.usage.may_files = Some(usage::may_read_files(session));
                 main.session_answered();
             }
         });

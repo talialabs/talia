@@ -106,6 +106,9 @@ pub struct VoiceDevice {
     pub silence_filtering: bool,
     #[serde(default = "on", rename = "speechRemoveFillerWords")]
     pub remove_fillers: bool,
+    /// Words are written while they are said, where the model can.
+    #[serde(default = "on", rename = "speechStreaming")]
+    pub streaming: bool,
     #[serde(rename = "voiceShortcutMode", default)]
     pub shortcut: Shortcut,
     /// The person's word that transcripts and the draft near them may go to the cleanup model.
@@ -178,6 +181,7 @@ impl Default for VoiceDevice {
             translate: false,
             silence_filtering: true,
             remove_fillers: true,
+            streaming: true,
             shortcut: Shortcut::Auto,
             cleanup: false,
             cleanup_grant: 0,
@@ -231,6 +235,7 @@ mod tests {
             translate,
             silence_filtering,
             remove_fillers,
+            streaming,
             shortcut,
             cleanup,
             cleanup_grant,
@@ -241,7 +246,7 @@ mod tests {
         assert_eq!(language, "de");
         assert_eq!(microphone.map(|one| one.name).as_deref(), Some("Desk"));
         assert!(microphones.is_empty() && words.is_empty());
-        assert!(!translate && silence_filtering && remove_fillers);
+        assert!(!translate && silence_filtering && remove_fillers && streaming);
         assert_eq!(shortcut, Shortcut::Auto);
         assert!(!cleanup && !own_instructions && cleanup_grant == 0);
         assert!(instructions.is_empty() && cue.is_empty());

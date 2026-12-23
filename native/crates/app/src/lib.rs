@@ -244,6 +244,7 @@ mod snooze_dialog;
 mod snooze_options_view;
 pub mod speaker;
 mod speech_models_view;
+mod voice_engines_view;
 mod spread_scenes;
 mod spread_view;
 mod ssh_scenes;

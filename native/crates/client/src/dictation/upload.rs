@@ -20,6 +20,9 @@ pub struct Options {
     pub silence_filtering: bool,
     /// The correction cue; empty for none.
     pub cue: String,
+    /// Write it down once it is over, not while it is said (`speechStreaming` off). Stays here:
+    /// the server is not told.
+    pub after_only: bool,
 }
 
 impl Default for Options {
@@ -32,6 +35,7 @@ impl Default for Options {
             remove_fillers: true,
             silence_filtering: true,
             cue: String::new(),
+            after_only: false,
         }
     }
 }

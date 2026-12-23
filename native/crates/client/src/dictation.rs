@@ -27,7 +27,7 @@ pub use device::{
 };
 pub use insert::{Change, Draft, change, commit};
 pub use keys::{ApiKey, KeyFailure};
-pub use models::{Change as ModelChange, Model, Models, NO_ANSWER};
+pub use models::{Change as ModelChange, EngineStatus, Gpu, Model, Models, NO_ANSWER};
 pub use pcm::{Capture, Heard as Captured, RATE, Resampler};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -181,8 +181,10 @@ pub enum Ask {
     },
     /// What the microphone heard next, one channel at [`RATE`].
     Audio { number: u64, samples: Arc<[f32]> },
-    /// The server's speech models; said again while one is on its way.
+    /// The server's speech models; said again while what is said can change by itself.
     Models { number: u64 },
+    /// Nobody looks at them any more.
+    ModelsUnseen,
     /// Changes one of them. Answered by [`Heard::Changed`]; how far a download is, is told as
     /// [`Heard::Models`] with `watched`.
     Model {
