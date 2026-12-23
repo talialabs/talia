@@ -31,6 +31,11 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
 - `src/triggers.rs`: deletes the next-time row of a trigger no file defines any more.
 - `src/pools.rs`: deletes one place row when a body leaves its `within`.
 - `src/signals.rs`: `expire_mail` deletes undelivered mail and signal receipts past their time.
+- `src/forge.rs`: `issues.create`, `issues.comment`, `issues.setState`, `pullRequests.comment` and
+  `pullRequests.act` change things on a forge with the server's sign-ins. Only a definition file
+  reaches them, from a step, and a step is not tried again unless it asks to (`retry`).
+- `src/linked.rs`: agent steps on another machine, over the user's link: it registers a project
+  there, starts, reads and stops threads, with full access up to what the link allows.
 - `src/turns.rs`: starts and continues agents' threads and interrupts their turns. It reaches
   nothing a definition could not already: the file runs as the server's user.
 
@@ -62,6 +67,12 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
 - `issues.opened` and `pullRequests.opened` (`src/opened.rs`): each minute, with the server's
   sign-ins, the project's listing; a run for each item opened since the trigger's mark, keyed by
   its address. The first look only sets the mark; a look that could not read everything leaves it.
+- `issues.list`, `.read`, `.comment`, `.setState`, `.create` and `pullRequests.list`, `.read`,
+  `.comment`, `.act` in a step or `onEnd` (`src/forge.rs`, the tracker's and host's own calls by
+  name). A refusal is a `WorkflowForgeError` the step can catch, with the service's error as its
+  `cause`. `pullRequests.wait` is a wait with
+  `watch_json`; the sweep looks once a minute and ends it where upstream's `standingOf` says
+  (compared with upstream in `tests/fixtures/standing.json`).
 - Old skipped runs are deleted by the sweep (`src/prune.rs`); their keys stay, so the same
   issue or delivery starts no run again. An ended run's journal goes when it ends, all but the
   row that says it began here, which every run that is not deleted keeps.
@@ -72,10 +83,19 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
   and recording starts no second agent. The watch of a turn is a wait with `watch_json`, taken up
   again after a restart, following the run the server went on with. A cancel stops the turns the
   run started, and no later one in the thread; one that was still starting is stopped once it is
-  recorded, and the sweep repeats a stop that did not get through.
-- Runs: `step` (retries) and `step.try`, `title`, `tags`, `subject` (a URL), `stop`, `skip`,
+  recorded. A stop is asked once, four at a time; what did not get through is asked again every
+  30 s by a loop of its own, and a final refusal (unlinked, thread gone) is logged and left.
+- `agent` with `environment` (`src/linked.rs`): the same step on a linked machine by that machine's
+  `t3_thread_*` tools, tried again through a dropped route, one thread across a restart
+  (`clientRequestId`), stopped by a cancel. An answer with a blank or missing id or status is
+  refused. Not tried against a second real server.
+- Runs: `step` (retries) and `step.try`, `title`, `tags`, `subject` (a URL, an issue, a pull request or a thread), `stop`, `skip`,
   `onEnd` (retried), a failed step pauses the run, resume by hand or after 5, 20, 80 minutes,
   cancel, replay after a restart.
+- What a run touched (`src/references.rs`): the item that started it, its subject, and each issue
+  and pull request a step or a wait read or acted on, under one key however it was named.
+- `runs::milestone` is where a milestone hub is to be told of a run's start, pause, resume, end
+  and questions; it does nothing until there is a hub.
 
 The host asks before anything that must happen once, and the server answers from the tables and
 `talia_workflow_journal` (upstream replays from Effect's `cluster_*` tables, which talia cannot
@@ -93,6 +113,11 @@ Upstream has bodies in its own process; a second process adds ways for a step to
 - A new server ends the process group its predecessor's host left, when a process of it carries
   that host's mark (`workflow-host/group` in the state folder). It needs `/proc`, so on macOS
   nothing does this yet.
+- A step under way is not interrupted: a saved definition, the switch and a server stop let it
+  end and keep its result, as upstream's uninterruptible activities do. What can still run it, and
+  what it wrote, a second time: the switch or a stop while it takes more than 10 s longer (its host
+  then ends), a server or host that dies before the result is kept (upstream too), and a write
+  whose answer was lost, when the paused run is resumed (upstream too).
 - Turning the switch off closes the host for good; a later request starts no other.
 - After a host dies the files are loaded once, and a pass is stale only when its text changed.
 
@@ -109,14 +134,11 @@ Agent steps have no events of their own: they are ordinary threads and turns.
 - `workflow start` with the session it would make, so only a webhook or `t3_workflow` starts
   a run.
 - The events upstream sends of a question (`workflow.needs_input`, `workflow.input_resolved`).
-- In a definition: subjects other than a URL; the Issue and PullRequest payload schemas.
-- An agent step in a linked `environment` (the step fails and says so); its `issue` is not
-  linked to the thread; what the agent touched (pull requests it linked) is not noted on the
-  run; a continued thread whose worktree was removed is not given it back.
+- In a definition: the Issue and PullRequest payload schemas.
+- An agent step in a linked environment neither shows its issue there nor notes what its thread
+  linked.
 - A store transaction is a lock in the host, so a write made through `t3_workflow` meanwhile is
   not held back.
-- A daily trigger saved by upstream under an id that followed its spelling (`daily:9:00:all`)
-  is not matched to today's id, so it starts anew.
 - The `workflow` CLI.
 - No 403 for upstream's managed policy `webhookTasks`: talia has no managed policy.
 
