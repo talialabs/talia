@@ -77,7 +77,7 @@ fn window(source: &SnapShotSource) -> String {
                 if tree.truncated {
                     said.insert("truncated".into(), true.into());
                 }
-                said.insert("root".into(), root.into());
+                said.insert("root".into(), root);
                 said.into()
             })
         }
