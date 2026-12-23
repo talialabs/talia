@@ -572,10 +572,11 @@ impl App {
             theme.id = format!("{}-copy", theme.id);
         }
         // Written beside the file and then put in its place, so that a file that was there stays
-        // whole when this does not work. A link to a file stays a link.
+        // whole when this does not work. A link to a file stays a link. The folder is the person's:
+        // a plain `.new` there could be a file of theirs.
         let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
         let mut beside = path.clone().into_os_string();
-        beside.push(".new");
+        beside.push(".talia-new");
         let file = theme.file();
         let written = match std::fs::write(&beside, &file) {
             // The folder takes no new file: the one of the person's choice is written as it is.
