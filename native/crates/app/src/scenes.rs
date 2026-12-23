@@ -784,6 +784,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("subagents", |app| subagent_scenes::rows(app, false)),
     ("subagents-dark", |app| subagent_scenes::rows(app, true)),
     ("subagent-panel", |app| subagent_scenes::panel(app, false)),
+    ("subagent-card", |app| subagent_scenes::card(app, false)),
+    ("subagent-card-dark", |app| subagent_scenes::card(app, true)),
     ("subagent-panel-dark", |app| {
         subagent_scenes::panel(app, true)
     }),

@@ -1012,6 +1012,7 @@ impl App {
                 .chain(background)
                 .chain(main.workflows_changes_at(self.now))
                 .chain(main.subagents_change_at(self.now))
+                .chain(main.lineage_changes_at(self.now))
                 .min()
         });
         let pages = main.of_all_panes(|main| main.browser_due());
