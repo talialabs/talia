@@ -402,6 +402,11 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
                         Field::Draft,
                         DRAFT,
                     )),
-            ),
+            )
+            // Last: what comes and goes here moves no control.
+            .children(main.pull_comment_doubted().then(|| {
+                let words = "The comment may already be posted: look at the conversations first.";
+                crate::pull_comment_view::unheard(look, "pull-comment-unheard", words)
+            })),
     )
 }
