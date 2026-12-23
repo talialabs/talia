@@ -62,6 +62,7 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         "the window's own way back, which has no pane",
     ),
     ("voice_keys_view.rs", 1, "the settings lie over the window"),
+    ("voice_words_view.rs", 1, "the settings lie over the window"),
     (
         "browse_view.rs",
         3,
