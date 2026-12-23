@@ -9,7 +9,10 @@ use crate::app::comment_help::Field;
 use crate::app::pull_code::Tab;
 use crate::app::thread_pulls::Which;
 use crate::app::{App, Main, PaneId};
-use crate::{dictation_scenes, issues_scenes, pull_code_scenes, pull_review_scenes, scenes};
+use crate::{
+    dictation_scenes, issues_scenes, pull_code_scenes, pull_guide_scenes, pull_review_scenes,
+    scenes,
+};
 
 pub const ALL: &[(&str, scenes::Scene)] = &[
     ("pull-help", |app| page(app, false)),
@@ -17,8 +20,10 @@ pub const ALL: &[(&str, scenes::Scene)] = &[
     ("pull-mention-dark", |app| mention(app, true)),
     ("pull-reference", |app| reference(app, false)),
     ("pull-help-lines", |app| lines(app, false)),
-    ("pull-help-right", |app| right_of_two(app, false)),
-    ("pull-help-right-lines", |app| right_of_two(app, true)),
+    ("pull-help-guide", |app| guide(app, false)),
+    ("pull-help-right", |app| right_of_two(app, Tab::Summary)),
+    ("pull-help-right-lines", |app| right_of_two(app, Tab::Code)),
+    ("pull-help-right-guide", |app| right_of_two(app, Tab::Guide)),
     ("pull-dictation", |app| dictation(app, false)),
 ];
 
@@ -97,12 +102,25 @@ fn typed(app: &mut App, words: &str) {
 
 /// The Code tab with a comment being written on a line.
 pub fn lines(app: &mut App, dark: bool) {
+    pull_code_scenes::commentable_as(app, dark, &lines_detail());
+    if let Some(main) = app.main_mut() {
+        pull_code_scenes::comment_on(main, 4, 5, "");
+    }
+}
+
+/// The detail of the diff's lines, on a host that completes.
+fn lines_detail() -> Value {
     let mut detail = pull_code_scenes::lines_detail();
     detail["capabilities"]["mentions"] = true.into();
     detail["capabilities"]["referenceSigils"] = json!(["#", "!"]);
-    pull_code_scenes::commentable_as(app, dark, &detail);
+    detail
+}
+
+/// The Guide tab, where a comment is begun by choosing lines.
+fn guide(app: &mut App, dark: bool) {
+    pull_guide_scenes::open(app, dark, &lines_detail());
     if let Some(main) = app.main_mut() {
-        pull_code_scenes::comment_on(main, 4, 5, "");
+        pull_guide_scenes::read(main);
     }
 }
 
@@ -116,7 +134,7 @@ pub fn page_pane(main: &Main) -> Option<PaneId> {
 }
 
 /// The same pull request opened from the right one of two conversations.
-fn right_of_two(app: &mut App, code: bool) {
+fn right_of_two(app: &mut App, tab: Tab) {
     scenes::tools(app, false);
     let Some(main) = app.main_mut() else { return };
     main.open_beside("t3", Direction::Right);
@@ -130,19 +148,22 @@ fn right_of_two(app: &mut App, code: bool) {
     };
     main.in_pane(right, |main| main.open_linked_pull(&pull));
     let Some(page) = page_pane(main) else { return };
-    main.in_pane(page, |main| {
-        if code {
-            let mut detail = pull_code_scenes::lines_detail();
-            detail["capabilities"]["mentions"] = true.into();
-            detail["capabilities"]["referenceSigils"] = json!(["#", "!"]);
+    main.in_pane(page, |main| match tab {
+        Tab::Code => {
             main.keep_preference("diffFilesCollapsed", false.into());
-            scenes::answer_pull(main, &detail, &pull_code_scenes::lines_activity());
+            scenes::answer_pull(main, &lines_detail(), &pull_code_scenes::lines_activity());
             main.choose_pull_tab(Tab::Code);
             pull_code_scenes::answer(main);
             pull_code_scenes::comment_on(main, 4, 5, "");
-        } else {
-            scenes::answer_pull(main, &detail(), &pull_review_scenes::talk_activity());
         }
+        Tab::Guide => {
+            pull_guide_scenes::enable(main);
+            main.keep_preference("diffFilesCollapsed", false.into());
+            scenes::answer_pull(main, &lines_detail(), &pull_code_scenes::activity());
+            main.choose_pull_tab(Tab::Guide);
+            pull_guide_scenes::read(main);
+        }
+        _ => scenes::answer_pull(main, &detail(), &pull_review_scenes::talk_activity()),
     });
 }
 
