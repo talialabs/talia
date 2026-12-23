@@ -1,21 +1,8 @@
 // Messages of an OpenCode 2 thread are taken back, a command among them, and
 // the conversation is copied: OpenCode cuts its own session and forks it. Also
 // what OpenCode was asked for it.
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { eventOf, openThread, runIs, sendMessage, turnEnds, watchThread } from "./shared/flows.mjs";
-
-/** The cuts, the copies and the rules OpenCode was asked for. */
-function asked(t) {
-  const path = join(dirname(t.project), "opencode2.log");
-  if (!existsSync(path)) return [];
-  return readFileSync(path, "utf8")
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => JSON.parse(line))
-    .filter((entry) => /\/(fork|revert(\/\w+)?|move|command)$/.test(entry.path ?? "") || entry.method === "PATCH")
-    .map(({ pid: _pid, ...entry }) => entry);
-}
+import { recordOpencode2 } from "./shared/opencode2.mjs";
 
 /** A turn and the checkpoint after it. */
 async function say(t, stream, threadId, name, text, ordinal) {
@@ -86,6 +73,6 @@ export default {
     await undo("undo again", first, 5);
     await say(t, thread, threadId, "again", "PARITY after the second undo", 6);
     await thread.close();
-    t.record("what opencode was asked", asked(t));
+    recordOpencode2(t);
   },
 };
