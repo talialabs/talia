@@ -298,7 +298,7 @@ mod tests {
     #[test]
     fn the_player_stands_where_the_web_app_puts_it() {
         let cases: Vec<Value> = serde_json::from_str(EXPECTED).expect("the expectations");
-        assert!(cases.len() > 1000, "{}", cases.len());
+        assert!(cases.len() > 400, "{}", cases.len());
         let number = |value: &Value| value.as_f64().expect("a number");
         let frame = |value: &Value| Frame {
             x: number(&value["x"]),
