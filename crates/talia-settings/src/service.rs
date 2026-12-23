@@ -11,7 +11,9 @@ use futures_util::stream::{self, BoxStream};
 use serde_json::{Value, json};
 use talia_app::RpcError;
 use talia_contracts::ServerSettings;
-use talia_kernel::{ProjectSettingsChange, SettingsReader};
+use talia_kernel::{
+    ProjectSettingsChange, SettingsReader, encode_update_secrets, encode_variable_secrets,
+};
 use talia_store::Store;
 use tokio::sync::broadcast::{self, error::RecvError};
 
@@ -31,7 +33,7 @@ use crate::schema;
 use crate::secret_store::{SecretError, SecretFiles};
 use crate::slots::{self, Mapped, SecretSlot, map_secrets};
 use crate::sparse;
-use crate::value::{Object, object, str_at};
+use crate::value::{Object, object, object_mut, str_at};
 use crate::write::persist;
 
 #[derive(Debug, thiserror::Error)]
@@ -272,8 +274,12 @@ pub(crate) fn materialize(settings: &Value, secrets: &SecretFiles) -> Result<Val
 }
 
 pub(crate) fn typed(settings: &Value) -> Result<ServerSettings, SettingsError> {
-    serde_json::from_value(settings.clone())
-        .map_err(|error| SettingsError::Schema(error.to_string()))
+    let mut settings = settings.clone();
+    let instances = object_mut(&mut settings, "providerInstances");
+    for instance in instances.into_iter().flat_map(Object::values_mut) {
+        encode_variable_secrets(instance);
+    }
+    serde_json::from_value(settings).map_err(|error| SettingsError::Schema(error.to_string()))
 }
 
 /// What a reader sees.
@@ -465,7 +471,11 @@ impl SettingsService {
         payload: &Value,
         client: SettingsClient,
     ) -> Result<Value, RpcError> {
-        let payload = schema::decode("rpc:server.updateSettings:payload", payload)
+        // The server hands it over decoded, and a decoded variable that names a
+        // secret does not decode again.
+        let mut payload = payload.clone();
+        encode_update_secrets(&mut payload);
+        let payload = schema::decode("rpc:server.updateSettings:payload", &payload)
             .map_err(|error| RpcError::Die(error.to_string()))?;
         let change = payload.get("patch").cloned().unwrap_or_else(|| json!({}));
         let mutation = payload.get("providerInstanceMutation").cloned();
@@ -505,7 +515,7 @@ impl SettingsService {
     ) -> Result<Value, ServerSettingsError> {
         let path = self.path.clone();
         self.change(move |current| {
-            refuse_unkept_secrets(&change, &path)?;
+            ensure_secret_provider_writes(&change, &path)?;
             if let Some(mutation) = &mutation {
                 refuse_taken_instance(current, mutation, &path)?;
             }
@@ -761,21 +771,20 @@ impl SettingsService {
     }
 }
 
-/// Secret providers other than the local file are not built: writing one is
-/// refused rather than stored where it would not work.
-fn refuse_unkept_secrets(change: &Value, path: &Path) -> Result<(), ServerSettingsError> {
-    let providers = object(change, "secretProviders");
-    if let Some(entry) = providers
-        .into_iter()
-        .flat_map(Object::values)
-        .find(|entry| !entry.is_null())
-    {
+/// `ensureSecretProviderWritesAllowed`: a kind this server does not know is
+/// rejected rather than storing a config it cannot check.
+fn ensure_secret_provider_writes(change: &Value, path: &Path) -> Result<(), ServerSettingsError> {
+    let providers = object(change, "secretProviders").into_iter().flatten();
+    for (id, entry) in providers.filter(|(_, entry)| !entry.is_null()) {
         let kind = str_at(entry, "kind").unwrap_or_default();
+        let config = entry.get("config").unwrap_or(&Value::Null);
+        let problem = match talia_secrets::definition::is_config(kind, config) {
+            None => format!("Unsupported secret provider kind: {kind}."),
+            Some(false) => format!("Invalid {kind} config for secret provider {id}."),
+            Some(true) => continue,
+        };
         return Err(
-            ServerSettingsError::new("write-secret-provider", path).because(
-                "Error",
-                format!("Unsupported secret provider kind: {kind}."),
-            ),
+            ServerSettingsError::new("write-secret-provider", path).because("Error", problem)
         );
     }
     Ok(())

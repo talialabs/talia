@@ -54,8 +54,8 @@ use talia_kernel::{
     HostMediaRequest, HostMediaUrl, LinkSubject, LinkSubjects, NamedPullRequest, OpenPullRequest,
     OrchestrationRegistry, ProjectFolders, PublishedHead, PullRequestActions, PullRequestCheckout,
     PullRequestCreation, PullRequestMerge, PullRequestReference, PullRequestSummary, Reactor,
-    Reads, RepositoryCloner, ReviewGuideModel, SettingsReader, SettlementPullRequests, SignInStore,
-    cause,
+    Reads, RepositoryCloner, ReviewGuideModel, SecretReader, SettingsReader,
+    SettlementPullRequests, SignInStore, cause,
 };
 use talia_model::{EventBody, Run, RunStatus, StoredEvent};
 
@@ -498,9 +498,13 @@ impl Reactor for Follow {
 }
 
 /// The settings as the client reads them: the login Settings choose per host.
-struct Hosts(Arc<dyn SettingsReader>);
+struct Hosts(Arc<dyn SettingsReader>, Want<dyn SecretReader>);
 
 impl HostSettings for Hosts {
+    fn secrets(&self) -> Option<Arc<dyn SecretReader>> {
+        self.1.get().cloned()
+    }
+
     fn github(&self) -> (Value, Value) {
         let settings = self.0.current();
         let github = settings.source_control_hosts.get("github");
@@ -517,6 +521,7 @@ struct Needs {
     options: Need<ServerOptions>,
     env: Need<Env>,
     settings: Need<dyn SettingsReader>,
+    secrets: Want<dyn SecretReader>,
     projects: Want<dyn ProjectFolders>,
     shells: Want<dyn ProjectShells>,
     sign_ins: Want<dyn SignInStore>,
@@ -532,7 +537,8 @@ impl Needs {
         let env = self.env.get();
         let options = self.options.get();
         let base = options.base_dir.clone();
-        let settings: Arc<dyn HostSettings> = Arc::new(Hosts(Arc::clone(self.settings.get())));
+        let hosts = Hosts(Arc::clone(self.settings.get()), self.secrets);
+        let settings: Arc<dyn HostSettings> = Arc::new(hosts);
         let mut github = GitHub::new(GitHubConfig {
             gh: GhProcess {
                 program: "gh".into(),
@@ -1528,6 +1534,7 @@ impl Feature for PullRequestsFeature {
             options: app.needs::<ServerOptions>(),
             env: app.needs::<Env>(),
             settings: app.needs::<dyn SettingsReader>(),
+            secrets: app.wants::<dyn SecretReader>(),
             projects: app.wants::<dyn ProjectFolders>(),
             shells: app.wants::<dyn ProjectShells>(),
             sign_ins: app.wants::<dyn SignInStore>(),

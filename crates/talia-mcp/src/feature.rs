@@ -14,7 +14,7 @@ use talia_app::{
 use talia_auth::LinkSessions;
 use talia_kernel::{
     AgentFeedback, Dispatcher, Env, McpCredentials, OrchestrationRegistry as _, ProjectFolders,
-    ProviderSnapshots, Reads, SecretRefs, SettingsReader,
+    ProviderSnapshots, Reads, SecretReader, SecretRefs, SettingsReader,
 };
 use talia_prims::{Random, SystemRandom};
 use talia_provider::{AdapterCatalog, McpSessions};
@@ -238,6 +238,7 @@ fn register_secrets(app: &mut Registry, random: &Arc<dyn Random>) {
         app.needs::<ServerOptions>(),
         app.needs::<dyn Reads>(),
         app.wants::<dyn Dispatcher>(),
+        app.wants::<dyn SecretReader>(),
         Arc::clone(random),
     ));
     app.provides::<Secrets>(Arc::clone(&secrets));

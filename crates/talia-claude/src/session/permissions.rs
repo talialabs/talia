@@ -12,7 +12,7 @@ use talia_claude_cli::{
 };
 use talia_kernel::RecordFilter;
 use talia_model::*;
-use talia_provider::{AdapterError, AdapterEvent, RequestResponse};
+use talia_provider::{AdapterError, AdapterEvent, MCP_SERVER, RequestResponse};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
@@ -267,16 +267,17 @@ impl Shared {
             return Ok(answer(ElicitationAction::Cancel));
         }
         let accepted = elicitation::acceptance(request);
-        let offered = elicitation::offers_session(request);
         let grant = (request.server_name.clone(), request.message.clone());
-        let (running, granted) = {
+        let (thread, granted) = {
             let state = self.lock();
+            let turn = state.events.active_turn();
             (
-                state.events.active_turn().is_some(),
+                turn.map(|(_, turn)| turn.input.thread_id.clone()),
                 state.allowed_servers.contains(&grant),
             )
         };
-        let (Some(content), true) = (accepted, running) else {
+        let running = thread.is_some();
+        let (Some(content), Some(thread)) = (accepted, thread) else {
             // No card was shown, so nobody chose: `decline` would be a
             // person's no, `cancel` says it may be asked another way.
             tracing::warn!(
@@ -291,6 +292,14 @@ impl Shared {
             action: ElicitationAction::Accept,
             content: Some(content.clone()),
         };
+        // Talia's own tools leave what they ask with the thread's MCP session
+        // while they wait. A request is talia's when it is one of those,
+        // whatever a server calls itself; it is never given for a session.
+        let approvals = &self.adapter.host.mcp.approvals;
+        let own = (request.server_name == MCP_SERVER)
+            .then(|| approvals.find(&thread, &request.message))
+            .flatten();
+        let offered = own.is_none() && elicitation::offers_session(request);
         if offered && granted {
             return Ok(accept());
         }
@@ -300,10 +309,18 @@ impl Shared {
             self.update(|state, now| state.events.release_held(now));
         }
         let (send, receive) = oneshot::channel();
+        let mut presentation = elicitation::presentation(request, offered);
+        if let Some(own) = &own {
+            // Talia asking is the app itself: there is no other app to name.
+            presentation.remove("appName");
+            if let Some(hooks) = &own.push_hooks {
+                presentation.insert("pushHooks".into(), json!(hooks));
+            }
+        }
         let ask = Ask::Approval {
             kind: ELICITATION,
             prompt: request.message.clone(),
-            presentation: elicitation::presentation(request, offered),
+            presentation,
         };
         let native = format!("{ELICITATION}:{request_id}");
         let card = self.show(&native, ask, |_| Pending::Approval {
@@ -311,7 +328,17 @@ impl Shared {
             answer: send,
         })?;
         let decision = self.wait(card, receive, cancel).await;
-        Ok(match decision.map(|(decision, _)| decision) {
+        let decision = decision.map(|(decision, _)| decision);
+        // The person's answer in the app is what talia's own tool goes by, so
+        // it is left with the request before the CLI carries a reply back.
+        if let Some(own) = &own {
+            let approved = matches!(
+                decision,
+                Some(ProviderApprovalDecision::Accept | ProviderApprovalDecision::AcceptForSession)
+            );
+            approvals.answer(&thread, own, approved);
+        }
+        Ok(match decision {
             Some(ProviderApprovalDecision::AcceptForSession) => {
                 // Nobody checks the decision against the card, so it is here.
                 if offered {

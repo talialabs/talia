@@ -22,7 +22,7 @@ use talia_kernel::{
 };
 use talia_mcp::{AgentToolsFeature, DEFINITIONS, McpFeature, ToolCall, ToolError, add_tool};
 use talia_model::{ProviderInstanceId, ServerSettings, Thread, ThreadId, ThreadRecords};
-use talia_prims::{ManualClock, SeededRandom};
+use talia_prims::{ManualClock, SeededRandom, UuidSource, Uuids};
 use talia_provider::{
     AdapterCatalog, AdapterError, InstanceMetadata, McpSession, McpSessions, OpenAdapterSession,
     OpenSession, ProviderAdapter, SelectionTransition,
@@ -194,6 +194,8 @@ struct Surroundings {
     stored: bool,
     /// `services` bring the settings.
     own_settings: bool,
+    /// Ids shaped as the server's, for what reads them.
+    real_ids: bool,
     state_dir: PathBuf,
     /// More instances with an adapter.
     adapters: Arc<Mutex<Vec<String>>>,
@@ -255,9 +257,15 @@ impl Feature for Surroundings {
         "surroundings"
     }
     fn register(&self, app: &mut Registry) {
+        let uuids: Arc<dyn UuidSource> = if self.real_ids {
+            let random = Arc::new(SeededRandom::from_number(2));
+            Arc::new(Uuids::new(random, Arc::new(self.clock.clone())))
+        } else {
+            Arc::new(CountingUuids::default())
+        };
         app.provides::<Env>(Arc::new(Env {
             clock: Arc::new(self.clock.clone()),
-            uuids: Arc::new(CountingUuids::default()),
+            uuids,
         }));
         app.provides::<ServerOptions>(Arc::new(ServerOptions {
             host: None,
@@ -342,7 +350,7 @@ pub struct Answer {
 
 impl World {
     pub fn new() -> Self {
-        Self::of(false, false, Path::new("/nowhere"), false, &[])
+        Self::of(false, false, Path::new("/nowhere"), false, false, &[])
     }
 
     /// [`Self::new`] as talia is: agents are offered no feedback.
@@ -352,7 +360,14 @@ impl World {
 
     /// The fakes, and `services` besides.
     pub fn beside(services: &dyn Feature) -> Self {
-        Self::of(false, false, Path::new("/nowhere"), false, &[services])
+        Self::of(
+            false,
+            false,
+            Path::new("/nowhere"),
+            false,
+            false,
+            &[services],
+        )
     }
 
     /// The server's own tools over these services, without fakes.
@@ -362,6 +377,7 @@ impl World {
             false,
             state_dir,
             false,
+            false,
             &[services, &AgentToolsFeature],
         )
     }
@@ -369,13 +385,19 @@ impl World {
     /// [`Self::with_tools`] with `more` beside the services.
     pub fn with_more(state_dir: &Path, services: &dyn Feature, more: &dyn Feature) -> Self {
         let tools = &[services, more, &AgentToolsFeature];
-        Self::of(true, false, state_dir, false, tools)
+        Self::of(true, false, state_dir, false, false, tools)
     }
 
     /// [`Self::with_tools`] with `services` bringing the settings too.
     pub fn with_settings(state_dir: &Path, services: &[&dyn Feature]) -> Self {
         let tools = &[services, &[&AgentToolsFeature as &dyn Feature]].concat();
-        Self::of(true, false, state_dir, true, tools)
+        Self::of(true, false, state_dir, true, false, tools)
+    }
+
+    /// [`Self::stored`] with ids shaped as the server's.
+    pub fn stored_with_real_ids(state_dir: &Path, services: &dyn Feature) -> Self {
+        let tools = &[services, &AgentToolsFeature];
+        Self::of(true, true, state_dir, false, true, tools)
     }
 
     /// The same, with `services` bringing the threads from a real store.
@@ -384,6 +406,7 @@ impl World {
             true,
             true,
             state_dir,
+            false,
             false,
             &[services, &AgentToolsFeature],
         )
@@ -400,6 +423,7 @@ impl World {
         stored: bool,
         state_dir: &Path,
         own_settings: bool,
+        real_ids: bool,
         more: &[&dyn Feature],
     ) -> Self {
         Self::of_offering(true, bare, stored, state_dir, own_settings, more)
@@ -421,6 +445,7 @@ impl World {
             bare,
             stored,
             own_settings,
+            real_ids,
             state_dir: state_dir.to_owned(),
             adapters: Arc::default(),
             off: Arc::default(),

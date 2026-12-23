@@ -10,6 +10,7 @@ use talia_model::{ProviderInteractionMode, RuntimeMode, ThreadId};
 use talia_provider::McpCapability;
 
 use crate::catalogue::ListedTo;
+use crate::client_input::ClientInput;
 use crate::exposure::Exposure;
 use crate::registry::Grant;
 use crate::tool::ToolError;
@@ -114,9 +115,9 @@ pub struct Caller {
     pub origin: Option<String>,
     /// Which tools its client wants listed.
     pub(crate) exposure: Exposure,
-    /// Its client declared that it can put a question to a person (MCP
-    /// elicitation with a form).
-    pub asks_people: bool,
+    /// Where a tool asks the person behind the client. `None` for a client
+    /// with a session that declared no way to.
+    pub(crate) input: Option<Arc<ClientInput>>,
 }
 
 impl Caller {

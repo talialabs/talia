@@ -124,6 +124,7 @@ pub fn line(item: &Item, root: Option<&str>) -> String {
             }
         }
         Kind::Tool(tool) => tool_line(tool, item.status, root),
+        Kind::Wake(wake) => wake.words.clone(),
         _ => String::new(),
     }
 }

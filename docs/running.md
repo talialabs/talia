@@ -305,7 +305,7 @@ in what both work with:
   started in.
 - `talia methods` lists which of the web app's calls are built, answered by a placeholder or
   missing (`--missing`, `--placeholder`).
-- On Linux with systemd, `TALIA_AGENT_SCOPES=1` in the server's environment gives Claude and Codex a limit on
+- On Linux with systemd, `TALIA_AGENT_SCOPES=1` in the server's environment gives the agents a limit on
   their memory (all but 4 GB, on a small machine three quarters) and ends all they started with them. It is off by
   default because it is untried on a real systemd: `docs/design/agent-scopes-trial.md` says how to try and undo it.
   A container of an agent that reaches a memory limit of its own then ends that whole agent.
@@ -360,6 +360,10 @@ installs of the development tools.)
   fast-forwards to what was just fetched (`git merge --ff-only`) and does not run `git pull`, so
   it puts no changes aside and asks no remote a second time; with automatic fetching off it moves
   only to what you fetched yourself.
+- **The project's layout command** (`worktreeLayout.create` in `t3.json`) runs again when part of a
+  task's folder is gone, as in T3 Code, but not while the rest of the folder holds work that is
+  saved nowhere else: a command that begins with an empty folder would delete it. What is gone
+  then comes back as plain checkouts.
 
 ## What does not work yet
 

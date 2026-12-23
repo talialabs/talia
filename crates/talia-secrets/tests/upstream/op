@@ -1,0 +1,64 @@
+#!/bin/bash
+# A stand-in for the `op` command line of 1Password, for the tests and for the
+# recording of upstream's behaviour. It uses nothing but bash itself, so that no
+# real `op` can be on the PATH it is run with.
+#
+# $FAKE_OP holds: secrets/<reference, with / space ? = as _> one value each;
+# `locked`, which refuses every call; `hang`, which answers none. Every call is
+# written to `calls`, one per line, its arguments between tabs.
+dir=$FAKE_OP
+line=
+template=
+previous=
+for argument in "$@"; do
+  if [[ $previous == -i ]]; then
+    IFS= read -r -d '' template < "$argument"
+    separator=${template#*' }}'}
+    separator=${separator%%'{{ '*}
+    argument="TEMPLATE=${template//"$separator"/<SEP>}"
+    previous=
+  else
+    previous=$argument
+  fi
+  line+="${line:+$'\t'}$argument"
+done
+printf '%s\n' "$line" >> "$dir/calls"
+
+[[ -e $dir/hang ]] && exec /bin/sleep 30
+if [[ -e $dir/locked ]]; then
+  echo "[ERROR] account is locked" >&2
+  exit 1
+fi
+
+# The value of $1 into `value`, exactly.
+lookup() {
+  local file=$dir/secrets/${1//[\/ ?=]/_}
+  [[ -f $file ]] || return 1
+  value=
+  IFS= read -r -d '' value < "$file"
+  return 0
+}
+
+case $2 in
+  read)
+    lookup "${@: -1}" || { echo "[ERROR] item not found" >&2; exit 1; }
+    printf '%s' "$value"
+    ;;
+  inject)
+    rest=$template
+    out=
+    while [[ $rest == *'{{ '* ]]; do
+      out+=${rest%%'{{ '*}
+      rest=${rest#*'{{ '}
+      reference=${rest%%' }}'*}
+      rest=${rest#*' }}'}
+      lookup "$reference" || { echo "[ERROR] could not resolve" >&2; exit 1; }
+      out+=$value
+    done
+    printf '%s' "$out$rest"
+    ;;
+  *)
+    echo "[ERROR] unknown command" >&2
+    exit 2
+    ;;
+esac

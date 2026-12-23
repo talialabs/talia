@@ -70,7 +70,7 @@ The browser is a port, `talia_kernel::PageRenderer`, which talia-preview brings 
 `secrets/` is upstream's `secrets/SecretRequests.ts`, and `McpFeature` brings all of it: the service `Secrets`, the command `secret_request.record` (the card), the methods `secrets.answerRequest` and `secrets.storePasted`, the `pastedSecretFiles` flag and the hourly sweep. A value goes from its payload into `<state>/secrets` (under an HMAC ref, 24 hours) or into an owner-only file under `secrets/files`; the command and the events have no field for it, and no error or log line quotes it or a payload that did not decode.
 
 - `Secrets::consume(ref, project)` is how another part of the server takes a `secretRef`. **Nothing does yet**: the tools upstream gives refs to are not built, so only `delivery: "file"` and a pasted `value` are of use to an agent.
-- No secret provider is built: the `reference` flags are not advertised, and a `reference` answer is "unreadable".
+- A `reference` answer is read through `SecretReader` (`talia-secrets`, which also advertises the `reference` flags): read afresh, and one that cannot be read is answered `reference_unreadable`.
 - A card closed by a steer: upstream waits up to 500 ms for the steer to reach the provider; here the call always waits 500 ms.
 - As upstream, a pasted `value` is in the thread's timeline as an argument of the agent's own tool call (written by the provider's adapter, not by this crate).
 
@@ -148,7 +148,13 @@ The path through a running server with the scripted agent is `first_turn/thread_
 - A merge takes agents' credits out of the commit message when `removeAgentCreditsOnMerge` is on, from the tool and the web app alike.
 - `ci_rerun` reopens the checks of the thread's watches, so a rerun is reported again.
 - `watch_pull_request` and `unwatch_pull_request` are `set_watching` in `tools/pull_requests.rs` (`PullRequestWatchService`); `it::watch` holds upstream's cases of it, the watching itself is `talia-pull-requests`.
-- Below full access (by the thread's modes or an administrator's `maxRuntimeMode`), upstream asks the person before the repository's push hooks run. talia asks nothing yet. For a client that declares MCP elicitation (Claude does) `pull_request_create` refuses before the push when a push would run such a hook; for one that does not, the hooks stay off and the result says so, as upstream does. To build: the question (`McpClientInput.ts`), which no adapter may answer by itself, not even in full access, and which carries `pushHooks` instead of an app name (upstream `CodexAdapter.ts`, `mcpSessions.findApprovalRequest`).
+- Below full access (by the thread's modes or an administrator's `maxRuntimeMode`), `pull_request_create` asks the person before a repository's push hooks run, and pushes with every hook off for a client that can ask nobody. An approval is for a digest of the hooks: an edit re-asks (three times a call at most). See "Asking the person behind a client".
+
+## Asking the person behind a client
+
+`client_input.rs` is `McpClientInput.ts`: a client with a session is sent `elicitation/create` over the stream of its own call, which ends with the result; a client without one gets `input_required` and calls again. Only "accept" approves; a decline, a dismissal, an error, a cancelled call or an ended session do not. The question is left in `McpSessions::approvals` (`talia-provider/src/approvals.rs`) while it waits, with the hooks it names. An adapter that knows it there (Claude, Codex; `shown_by`) shows it to the person even in full access, and for such an instance only the person's answer in the app counts, whatever the client replies. An adapter that does not is taken at its client's word, as upstream. `it::client_input` replays upstream's frames (`TaliaMcpElicit.test.ts`); `talia-server`'s `first_turn::pull_request` runs the whole path, from the hook file to the request at a played GitHub.
+
+`pull_request_create` is the only tool that asks. Upstream's other questions (none at this pin) would use the same `ClientInput::ask`.
 
 `tools/guides.rs` is `write_pull_request_guides` and `read_pull_request_guide`: both need the `pull-requests` capability, which the guide service does not ask for itself, and writing also a calling turn that runs and no link. The guides are `talia-pull-requests`' (`writeReviewGuide`, `reviewGuide`, and `guideProject` for the checkout a pull request is read from). `it::guides` compares with `TaliaMcpGuides.test.ts`, upstream's handlers over a guide service that is scripted on both sides.
 
