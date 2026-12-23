@@ -59,11 +59,14 @@ next start (the setting "Continue threads after restarts", on as in T3 Code).
 To have talia start by itself, also after a restart of the machine, go on with
 [As a service](#as-a-service).
 
-**The redesigned web app**, `web-redesign` in the same folder (`scripts/package.sh` does not add it),
-works on the same data. Press Ctrl+C, start talia like this, and reload the page; without
-`--static-dir` it is the usual one again:
+**The redesigned web app** (`scripts/package.sh` does not add it) works on the same data. Keep it in
+`~/.local/share/talia-web-redesign`, beside the versions: an update never renews it, and leaves it
+where it is. One that is in the installed version is copied there once with
+`mkdir -p ~/.local/share/talia-web-redesign && cp -R ~/.local/share/talia-app/web-redesign/. ~/.local/share/talia-web-redesign`.
+Press Ctrl+C, start talia like this, and reload the page; without `--static-dir` it is the usual one
+again:
 
-       ~/.local/share/talia-app/talia serve --port 4773 --static-dir ~/.local/share/talia-app/web-redesign
+       ~/.local/share/talia-app/talia serve --port 4773 --static-dir ~/.local/share/talia-web-redesign
 
 More on the import:
 
@@ -102,7 +105,7 @@ with the machine and again after a crash. On a Mac launchd does it, see [On a Ma
 
        ~/.local/share/talia-app/talia service install --port 4773
 
-   For the redesigned web app add `--static-dir ~/.local/share/talia-app/web-redesign`. It says what is
+   For the redesigned web app add `--static-dir ~/.local/share/talia-web-redesign`. It says what is
    missing before it changes anything. It turns lingering on, which lets your services run while you are
    not signed in; where that needs your password it names `sudo loginctl enable-linger`: run that once and
    then this again. With `--host` or `--lan` it shows
@@ -244,8 +247,8 @@ installed the way that follows.
 The first builds what is checked out into `target/package`, in ten minutes or more. The second
 copies that to `~/.local/share/talia-apps/<commit>`, checks the copy, and points
 `~/.local/share/talia-app` at it. It writes to no version that is there, and starts and stops
-nothing. The redesigned web app is not built by either: to keep the one you have, run
-`cp -R ~/.local/share/talia-app/web-redesign target/package/` before installing.
+nothing. The redesigned web app is not built by either, and neither renews it: it stays in
+`~/.local/share/talia-web-redesign`.
 
 **What you restart:** talia, when it suits you. As a service:
 `~/.local/share/talia-app/talia service restart`. In tmux: `tmux -L talia attach`, Ctrl+C, start it
@@ -272,18 +275,25 @@ If the newer version changed the database, the older one does not start: "This t
 not support database migration …". Before talia changes the database, it copies it to
 `~/.talia/userdata/statev2.sqlite.before-<number>`, says so, and keeps those from before the last two
 updates. That needs one and a half times the database's size free, or it does not start. To go back to
-the copy, with talia stopped:
+the copy, stop talia, and paste this with the number of the copy in the place of `NUMBER`:
 
-    cd ~/.talia/userdata
-    mkdir newer
-    mv statev2.sqlite* newer/
-    cp newer/statev2.sqlite.before-<number> statev2.sqlite
+    cd ~/.talia/userdata &&
+    copy=statev2.sqlite.before-NUMBER &&
+    { test -f "$copy" || { echo "There is no $copy in $PWD."; false; }; } &&
+    kept=$(mktemp -d newer-XXXXXX) &&
+    mv statev2.sqlite "$kept/" &&
+    { test ! -e statev2.sqlite-wal || mv statev2.sqlite-wal "$kept/"; } &&
+    { test ! -e statev2.sqlite-shm || mv statev2.sqlite-shm "$kept/"; } &&
+    cp "$copy" statev2.sqlite &&
+    echo "What was there is kept in $PWD/$kept."
 
-`service status` names the copies with their folder and age; they are elsewhere if `statev2.sqlite` is a
+It stops at the first thing that fails, and moves nothing when the copy is not there. The copies stay
+where they are, so this works a second time too, with a `newer-` folder of its own each time; the next
+update makes the copy of that number anew from what you have then. `service status` names the copies with their folder and age; they are elsewhere if `statev2.sqlite` is a
 link, and then these commands belong into that folder, with the name the file has there. If the last update
 was started several times and did not finish, there can be several from that time: the lowest number of
 these is the one from before it. What was
-done since that update is not in the copy; it stays in `newer/`. Sessions you revoked since are good again
+done since that update is not in the copy; it stays in the `newer-` folder. Sessions you revoked since are good again
 in the copy: revoke them again.
 
 ## When something goes wrong
@@ -366,14 +376,17 @@ home and no file of your shell. `| sh -s -- --channel nightly` takes the newest 
 
 ## The Mac app
 
-The download `talia-mac-app-arm64.zip` is a window onto a talia server. It is not signed, unless the
-notes of its release say so. To open it the first time, in the folder with the zip:
+The download `talia-mac-app-arm64.dmg` is a window onto a talia server, with one inside. Open it and
+drag talia to Applications. The `.zip` of the release holds the same app, for the app's own updates.
 
-    ditto -x -k talia-mac-app-arm64.zip .
-    xattr -dr com.apple.quarantine talia-mac-app-arm64/talia.app
-    open talia-mac-app-arm64/talia.app
+It is not signed, unless the notes of its release say so. To open one that is not the first time:
 
-If Safari has unpacked the zip already, leave out the first line.
+    xattr -dr com.apple.quarantine /Applications/talia.app
+    open /Applications/talia.app
+
+A signed app fetches a newer version by itself and restarts into it when you press. The version before
+stays beside it, in the hidden `.talia.app.update`. An app that is not signed only says that there is a
+newer version. `TALIA_DISABLE_AUTO_UPDATE=1` in its environment turns both off.
 
 ## After an import
 

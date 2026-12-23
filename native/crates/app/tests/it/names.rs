@@ -1,0 +1,201 @@
+//! What a screen reader is given on every screen there is a scene of: nothing that can be pressed
+//! or typed into goes without a name or a role, every dialog is named and holds the keyboard.
+
+use std::collections::{BTreeMap, HashMap};
+
+use rune::a11y::Role;
+use rune::{ElementInfo, Key, KeyEvent};
+use talia_native::scenes;
+
+use crate::{scene, settle, still};
+
+const CONTROLS: &[&str] = &[
+    "button",
+    "checkbox",
+    "combobox",
+    "link",
+    "menuitem",
+    "menuitemcheckbox",
+    "menuitemradio",
+    "option",
+    "radio",
+    "searchbox",
+    "slider",
+    "spinbutton",
+    "switch",
+    "tab",
+    "textbox",
+    "treeitem",
+];
+
+fn named(element: &ElementInfo) -> bool {
+    let name = element.accessible_name.as_deref();
+    name.is_some_and(|name| !name.trim().is_empty())
+}
+
+fn dialog(element: &ElementInfo) -> bool {
+    matches!(element.role, "dialog" | "alertdialog")
+}
+
+/// The path without the scene's own numbers, so that one fault is said once.
+fn found(faults: &mut BTreeMap<String, String>, what: &str, scene: &str, element: &ElementInfo) {
+    let key = format!("{what}: {} {}", element.role, element.path);
+    faults.entry(key).or_insert_with(|| scene.to_owned());
+}
+
+/// Whether what is typed into is a kind of the accessibility tree's text fields.
+fn typed_into(role: Role) -> bool {
+    matches!(
+        role,
+        Role::TextInput
+            | Role::MultilineTextInput
+            | Role::SearchInput
+            | Role::EmailInput
+            | Role::NumberInput
+            | Role::PasswordInput
+            | Role::PhoneNumberInput
+    )
+}
+
+#[test]
+fn every_control_and_dialog_of_every_scene_has_a_name() {
+    let mut faults = BTreeMap::new();
+    for (name, _) in scenes::ALL {
+        still::forget();
+        let runtime = scene(name);
+        let elements = runtime.elements();
+        for element in &elements {
+            if element.exiting || element.inert {
+                continue;
+            }
+            // A field's words are asked of the tree: a secret one has no name among the elements.
+            if element.role == "textbox" {
+                continue;
+            }
+            // A backdrop is hidden from readers (a press outside closes; Escape does the same),
+            // and what is drawn inside a named control is a part of it.
+            let backdrop = element
+                .key
+                .as_deref()
+                .is_some_and(|key| key.ends_with("-scrim"));
+            let part = { elements.iter() }.any(|one| {
+                let inside = element.path.strip_prefix(one.path.as_str());
+                named(one) && inside.is_some_and(|rest| rest.starts_with('/'))
+            });
+            if !element.focusable && (backdrop || part) {
+                continue;
+            }
+            let control = CONTROLS.contains(&element.role);
+            if (element.focusable || control || dialog(element)) && !named(element) {
+                found(&mut faults, "no name", name, element);
+            }
+            if element.focusable && element.role.is_empty() {
+                found(&mut faults, "no role", name, element);
+            }
+        }
+        // A screen reader says a field's name, or without one what stands in it while it is empty.
+        let fields = { runtime.accessibility_tree().nodes.into_iter() }
+            .filter(|(_, node)| typed_into(node.role()));
+        for (at, (_, node)) in fields.enumerate() {
+            let words = [node.label(), node.placeholder()];
+            if words.iter().flatten().all(|words| words.trim().is_empty()) {
+                let key = format!("a field with neither name nor placeholder: {name} {at}");
+                faults.insert(key, format!("{node:?}"));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+#[test]
+fn a_dialog_does_not_let_the_keyboard_out() {
+    let mut faults = BTreeMap::new();
+    for (name, _) in scenes::ALL {
+        still::forget();
+        let mut runtime = scene(name);
+        // Not the card that stands by what is pointed at, nor what stands within one pane: the
+        // rest of the window stays in use beside them, as in the web app.
+        let holds = |element: &&ElementInfo| {
+            !element.path.ends_with("-card-card") && !element.path.contains("/panel/")
+        };
+        let dialogs = |elements: &[ElementInfo]| {
+            { elements.iter() }
+                .filter(|element| dialog(element) && !element.exiting && !element.inert)
+                .filter(holds)
+                .map(|element| element.path.clone())
+                .collect::<Vec<_>>()
+        };
+        if dialogs(&runtime.elements()).is_empty() {
+            continue;
+        }
+        // Once the keyboard is in a dialog, going on and back stays in one.
+        for press in 0..40 {
+            let mut key = KeyEvent::from(Key::Tab);
+            key.mods.shift = press >= 20;
+            runtime.key(key);
+            settle(&mut runtime);
+            let elements = runtime.elements();
+            let open = dialogs(&elements);
+            let Some(on) = elements.iter().find(|element| element.focused) else {
+                continue;
+            };
+            let inside = |path: &String| {
+                on.path
+                    .strip_prefix(path.as_str())
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+            };
+            // A list or menu that the dialog opened stands beside it.
+            let popup = on.role.starts_with("menuitem") || on.role == "option";
+            if !open.is_empty() && !popup && !open.iter().any(inside) {
+                let what = format!("outside its dialog {open:?}");
+                found(&mut faults, &what, name, on);
+                break;
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+#[test]
+fn a_list_of_every_scene_has_rows_a_reader_can_count() {
+    let mut faults = BTreeMap::new();
+    for (name, _) in scenes::ALL {
+        still::forget();
+        let runtime = scene(name);
+        let nodes: HashMap<_, _> = runtime.accessibility_tree().nodes.into_iter().collect();
+        let lists = { nodes.values() }
+            .filter(|node| matches!(node.role(), Role::List | Role::ListBox | Role::Menu));
+        for list in lists {
+            let mut within = list.children().to_vec();
+            let (mut rows, mut words, mut said) = (false, None, 0);
+            while let Some(id) = within.pop() {
+                let Some(node) = nodes.get(&id) else {
+                    continue;
+                };
+                rows |= matches!(
+                    node.role(),
+                    Role::ListItem
+                        | Role::ListBoxOption
+                        | Role::MenuItem
+                        | Role::MenuItemCheckBox
+                        | Role::MenuItemRadio
+                        | Role::MenuListOption
+                );
+                let here = node.label().or_else(|| node.value());
+                said += u32::from(here.is_some());
+                words = words.or(here);
+                within.extend_from_slice(node.children());
+            }
+            // One line alone says that there is nothing, as does the model picker of a provider
+            // that is not ready; the lines of a diff are the kit's.
+            let lines = list.label() == Some("Diff");
+            let note =
+                said == 1 || words.is_some_and(|words| words.ends_with("to use its models."));
+            if let Some(words) = words.filter(|_| !rows && !lines && !note) {
+                let key = format!("{:?} {:?} with {words:?}", list.role(), list.label());
+                faults.entry(key).or_insert(*name);
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

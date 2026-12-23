@@ -479,7 +479,7 @@ fn list_column(
                 Deciding::ClosedUnanswered => Some("Closed".to_owned()),
                 _ => None,
             };
-            line(
+            let shown = line(
                 look,
                 row,
                 node,
@@ -487,7 +487,11 @@ fn list_column(
                 picked == Some(&*row.key),
                 done,
                 app.now,
-            )
+            );
+            col()
+                .key(format!("item:{}", row.key))
+                .role("listitem")
+                .child(shown)
         });
         col()
             .key("workflows-rows")

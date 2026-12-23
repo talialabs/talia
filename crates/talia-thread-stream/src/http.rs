@@ -5,8 +5,8 @@
 //! the query (400 with no body), then the scope. CORS and compression are the
 //! server's (`talia_web::around_routes`), as for every route.
 //!
-//! `deferWork` and `deferTurns` are not looked at: deferred work is not built,
-//! so finished work goes out in full.
+//! With `detach=1` upstream folds finished work whether or not the client sent
+//! `deferWork=1`; here only a client that asks gets folds.
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -31,7 +31,7 @@ use talia_store::rusqlite::Connection;
 use talia_timeline::history::{HistoryCache, HistoryRequest, history_page_cached};
 use talia_timeline::paging::Cursor;
 use talia_timeline::{
-    SnapshotOptions, WireOptions, bounded_snapshot, full_snapshot, policy, snapshot,
+    Fold, SnapshotOptions, WireOptions, Work, bounded_snapshot, full_snapshot, policy, snapshot,
     snapshot_window, transcript,
 };
 use tokio::sync::Semaphore;
@@ -355,6 +355,7 @@ async fn bounded(services: Services, id: String, parts: Parts) -> Response {
         user_turn_limit: Some(policy::PAGE.max_user_turns),
         prune_off_window_messages: prune,
         detach_prompt: flag("historyGap"),
+        fold: Fold::asked(flag("deferWork"), flag("deferTurns")),
     };
     let wire = WireOptions {
         compact_turn_items: flag("compactTurnItems"),
@@ -416,12 +417,20 @@ async fn history(services: Services, id: String, parts: Parts) -> Response {
         );
     };
     let flag = |name: &str| query.get(name).is_some_and(|value| value == "1");
+    let view = |name: &str| query.get("view").is_some_and(|view| view == name);
+    let conversation = view("conversation");
     let request = HistoryRequest {
         cursor,
         through_start: flag("throughStart"),
-        conversation_only: query.get("view").is_some_and(|view| view == "conversation"),
+        conversation_only: conversation,
         through_entry_id: query.get("throughEntryId").cloned(),
         detach: flag("detach"),
+        work: Work::asked(
+            view("work"),
+            conversation,
+            flag("deferWork"),
+            flag("deferTurns"),
+        ),
     };
     let wire = WireOptions {
         dedupe_bodies: flag("dedupeBodies"),

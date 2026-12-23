@@ -10,22 +10,18 @@ use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::first_run::{Local, record, welcome};
 use talia_native_client::{Store, http};
-use talia_native_testing::{Home, server_path, server_program};
+use talia_native_testing::{Home, server_environment, server_program};
 
 use crate::FRAME;
 use crate::server::{now, until};
 
 fn local(home: &Home, program: PathBuf) -> Local {
     let user = home.path().join("home");
-    let path = server_path(home);
     Local {
         program: Some(program),
         base_dir: home.path().join("base"),
         config_home: Some(user.join(".config")),
-        env: Some(vec![
-            ("PATH".into(), path),
-            ("HOME".into(), user.clone().into_os_string()),
-        ]),
+        env: Some(server_environment(home)),
         home: user,
         first_port: Some(0),
         first_delay: Duration::from_millis(1),
@@ -213,7 +209,7 @@ fn the_welcome_makes_a_project_of_a_history_and_imports_it() {
 
     // Gone through once: not again, and not for a server that has projects.
     drop(runtime);
-    let flag = home.path().join("home/.local/share/talia-desktop/welcomed");
+    let flag = crate::kept_folder(&home.path().join("home")).join("welcomed");
     std::fs::remove_file(flag).expect("the flag");
     let mut runtime = start(&home, server_program());
     until(&mut runtime, "the list", |runtime| {

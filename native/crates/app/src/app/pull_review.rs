@@ -8,6 +8,7 @@ use serde_json::Value;
 use talia_native_client::commits::pulls::{self, Detail};
 use talia_native_client::commits::refusal_words;
 use talia_native_client::pull_list::{Entry, Provider};
+use talia_native_client::time::Millis;
 use talia_native_client::{Call, NOT_REACHED, Refusal, pull_review};
 
 use super::Main;
@@ -30,6 +31,7 @@ pub struct State {
     hosts: Vec<Provider>,
     /// What the server says of this session: none until it has, or where it cannot.
     may_write: Option<bool>,
+    may_operate: Option<bool>,
     session_asked: bool,
 }
 
@@ -84,6 +86,8 @@ struct Press {
     entry: Entry,
     action: &'static str,
     number: u64,
+    /// When it was pressed.
+    at: Millis,
 }
 
 impl Press {
@@ -109,7 +113,7 @@ impl Main {
     }
 
     /// Does a row's action at once; a second press while it runs does nothing.
-    pub fn quick_pull(&mut self, entry: &Entry, action: &'static str) {
+    pub fn quick_pull(&mut self, entry: &Entry, action: &'static str, now: Millis) {
         let key = entry.key();
         if self.pull_review.running.contains_key(&key) {
             return;
@@ -118,10 +122,12 @@ impl Main {
         let number = self.pull_review.tries;
         self.pull_review.running.insert(key, (number, action));
         self.notice = None;
+        self.note_time(now);
         let press = Press {
             entry: entry.clone(),
             action,
             number,
+            at: now,
         };
         if action == "merge" {
             self.quick_read(press);
@@ -195,8 +201,14 @@ impl Main {
     }
 
     fn quick_send(&mut self, press: Press, mut payload: Value) {
+        if self.pressed_too_long_ago(press.at) {
+            let why = "Reading it again took more than 15 seconds. Nothing was sent.".to_owned();
+            return self.quick_failed(&press, Failure::Said(why), false);
+        }
         payload["action"] = press.action.into();
-        let call = Call::change(pulls::RUN_ACTION, payload).within(ACT_WITHIN);
+        let call = Call::change(pulls::RUN_ACTION, payload)
+            .within(ACT_WITHIN)
+            .since(press.at);
         self.call(call, move |main, answer| {
             if !main.quick_current(&press) {
                 return;
@@ -251,6 +263,12 @@ impl Main {
         self.pull_review.may_write != Some(false)
     }
 
+    /// Whether this session may have an agent work, as writing a review guide does.
+    #[must_use]
+    pub fn pull_may_operate(&self) -> bool {
+        self.pull_review.may_operate != Some(false)
+    }
+
     /// Asks once what this session may do.
     pub(crate) fn check_pull_session(&mut self) {
         if std::mem::replace(&mut self.pull_review.session_asked, true) {
@@ -266,6 +284,7 @@ impl Main {
     /// What `/api/auth/session` said.
     pub fn note_pull_session(&mut self, session: &Value) {
         self.pull_review.may_write = Some(pull_review::may_write(session));
+        self.pull_review.may_operate = Some(pull_review::may_operate(session));
     }
 
     /// The forge may have something new to say of this one.

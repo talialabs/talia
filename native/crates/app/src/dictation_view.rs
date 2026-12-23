@@ -11,7 +11,7 @@ use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::settings_page::heading;
 use crate::speech_models_view;
-use crate::{composer, icons, quotes_view, voice_device_view, voice_keys_view};
+use crate::{composer, icons, quotes_view, voice_device_view, voice_keys_view, voice_words_view};
 
 /// The microphone's button; none when this app cannot record or has nowhere to send the sound.
 pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
@@ -21,7 +21,11 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
     }
     main.thread_id()?;
     let phase = shown.as_ref().map(|shown| shown.phase);
+    // Another thread's cleanup can be skipped from here: it may take long, and it blocks.
+    let cleaning = shown.as_ref().is_some_and(|shown| shown.cleaning) || main.cleaning_elsewhere();
     let (name, said, on) = match phase {
+        _ if main.cleaning_elsewhere() => ("Skip cleanup", "Cleaning up another recording…", true),
+        Some(Phase::Transcribing) if cleaning => ("Skip cleanup", "Cleaning up…", true),
         Some(Phase::Preparing) => ("Cancel voice input", "Waiting for microphone access", true),
         Some(Phase::Recording) => ("Finish voice input", "Recording", true),
         Some(Phase::Transcribing) => ("Transcribing", "Transcribing…", false),
@@ -63,9 +67,13 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
         button.hover_fill(look.hover)
     };
     let button = if on {
-        button.on_press(|app: &mut App, tx: &mut Tx| {
+        button.on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.press_dictation();
+                if cleaning {
+                    main.skip_cleanup();
+                } else {
+                    main.press_dictation();
+                }
                 composer::focus(main, tx);
             }
         })
@@ -95,9 +103,11 @@ pub fn comment_button(look: &Look, main: &Main) -> Option<El> {
         return None;
     }
     let phase = shown.as_ref().map(|shown| shown.phase);
+    let cleaning = shown.as_ref().is_some_and(|shown| shown.cleaning);
     let (name, said) = match phase {
         Some(Phase::Preparing) => ("Cancel voice input", "Waiting for microphone access"),
         Some(Phase::Recording) => ("Finish voice input", "Recording"),
+        Some(Phase::Transcribing) if cleaning => ("Skip cleanup", "Cleaning up…"),
         Some(Phase::Transcribing) => ("Transcribing", "Transcribing…"),
         Some(Phase::Failed { message, again }) => {
             let name = if *again {
@@ -121,7 +131,7 @@ pub fn comment_button(look: &Look, main: &Main) -> Option<El> {
         .center()
         .hover_fill(look.hover)
         .child(sign(look, shown.as_ref()));
-    let button = if matches!(phase, Some(Phase::Transcribing)) {
+    let button = if matches!(phase, Some(Phase::Transcribing)) && !cleaning {
         button.aria_disabled(true)
     } else {
         button.on_press(|app: &mut App, tx: &mut Tx| {
@@ -328,6 +338,7 @@ pub fn page(look: &Look, main: &Main, layers: &mut Vec<El>) -> El {
         .children(waiting.then(|| note("Loading…".to_owned())))
         .children(speech_models_view::section(look, main, layers))
         .children(voice_device_view::section(look, main, layers))
+        .children(voice_words_view::section(look, main))
         .children(main.voice_problem().map(|words| {
             text(words.to_owned())
                 .role("alert")

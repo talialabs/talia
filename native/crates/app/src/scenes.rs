@@ -36,6 +36,7 @@ use crate::background_scenes;
 use crate::browser_draw_scenes;
 use crate::browser_extras_scenes;
 use crate::browser_float_scenes;
+use crate::browser_record_scenes;
 use crate::browser_scenes;
 use crate::code_blocks_scenes;
 use crate::devices_scenes;
@@ -76,6 +77,7 @@ use crate::thread_pulls_scenes;
 use crate::threads_scenes;
 use crate::trackers_scenes;
 use crate::turns_scenes;
+use crate::usage_many_scenes;
 use crate::usage_rest_scenes;
 use crate::usage_scenes;
 use crate::waits_scenes;
@@ -117,6 +119,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::viewer_scenes::ALL,
     crate::details_card_scenes::ALL,
     crate::preferences_scenes::ALL,
+    crate::browser_settings_scenes::ALL,
     crate::providers_scenes::ALL,
     crate::codex_setup_scenes::ALL,
     crate::model_picker_scenes::ALL,
@@ -126,10 +129,13 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::access_scenes::ALL,
     crate::tools_scenes::ALL,
     crate::secrets_page_scenes::ALL,
+    crate::device_settings_scenes::ALL,
     crate::upkeep_scenes::ALL,
     crate::pull_code_scenes::ALL,
     crate::pull_timeline_scenes::ALL,
     crate::pull_review_scenes::ALL,
+    crate::pull_branch_scenes::ALL,
+    crate::pull_guide_scenes::ALL,
     crate::navigate_scenes::ALL,
 ];
 
@@ -288,6 +294,9 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("voice-device", |app| dictation_scenes::devices(app, false)),
     ("voice-key", |app| dictation_scenes::key(app, false)),
+    ("voice-mic-test", |app| {
+        dictation_scenes::mic_test(app, false)
+    }),
     ("read-aloud", |app| read_aloud_scenes::reading(app, false)),
     ("read-aloud-dark", |app| {
         read_aloud_scenes::reading(app, true)
@@ -322,6 +331,16 @@ const FIRST: &[(&str, Scene)] = &[
     ("usage-access", |app| usage_scenes::access(app, false)),
     ("usage-model", |app| usage_scenes::model(app, false)),
     ("usage-model-dark", |app| usage_scenes::model(app, true)),
+    ("usage-many-prices", |app| {
+        usage_many_scenes::prices(app, false)
+    }),
+    ("usage-many", |app| usage_many_scenes::answered(app, false)),
+    ("usage-many-dark", |app| {
+        usage_many_scenes::answered(app, true)
+    }),
+    ("usage-many-scanning", |app| {
+        usage_many_scenes::three(app, false, Metric::Cost)
+    }),
     ("usage-prices", |app| usage_rest_scenes::prices(app, false)),
     ("usage-prices-dark", |app| {
         usage_rest_scenes::prices(app, true)
@@ -347,6 +366,15 @@ const FIRST: &[(&str, Scene)] = &[
     ("issue-beside", |app| issues_scenes::beside(app, false)),
     ("issue-beside-dark", |app| issues_scenes::beside(app, true)),
     ("site-icons", |app| favicons_scenes::sites(app, false)),
+    ("agent-icons", |app| favicons_scenes::listed(app, false)),
+    ("agent-icons-dark", |app| favicons_scenes::listed(app, true)),
+    ("agent-icons-card", |app| favicons_scenes::card(app, false)),
+    ("agent-icons-models", |app| {
+        favicons_scenes::models(app, false)
+    }),
+    ("agent-icons-models-dark", |app| {
+        favicons_scenes::models(app, true)
+    }),
     ("links", |app| links_scenes::answered(app, false)),
     ("links-dark", |app| links_scenes::answered(app, true)),
     ("links-icons", |app| links_scenes::icons(app, false)),
@@ -621,6 +649,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("browser-float-dark", |app| {
         browser_float_scenes::floating(app, true)
     }),
+    ("browser-record", |app| {
+        browser_record_scenes::running(app, false)
+    }),
+    ("browser-record-dark", |app| {
+        browser_record_scenes::running(app, true)
+    }),
     ("browser-files", |app| {
         browser_extras_scenes::files(app, false)
     }),
@@ -657,6 +691,17 @@ const FIRST: &[(&str, Scene)] = &[
     ("devices-none", |app| devices_scenes::none(app, false)),
     ("device", |app| devices_scenes::screen(app, false)),
     ("device-dark", |app| devices_scenes::screen(app, true)),
+    ("device-fold", |app| devices_scenes::fold(app, false)),
+    ("device-duo", |app| devices_scenes::duo(app, false)),
+    ("device-record", |app| {
+        browser_record_scenes::device(app, false)
+    }),
+    ("device-floating", |app| {
+        devices_scenes::floating(app, false)
+    }),
+    ("device-floating-dark", |app| {
+        devices_scenes::floating(app, true)
+    }),
     ("device-tools", |app| {
         devices_tools_scenes::tools(app, false)
     }),
@@ -789,6 +834,15 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("release-about-newer-dark", |app| {
         release_scenes::about(app, true, true)
+    }),
+    ("release-fetched", |app| {
+        release_scenes::fetched(app, false, false)
+    }),
+    ("release-question", |app| {
+        release_scenes::fetched(app, false, true)
+    }),
+    ("release-question-dark", |app| {
+        release_scenes::fetched(app, true, true)
     }),
     ("clone", |app| cloning(app, false, "running")),
     ("clone-dark", |app| cloning(app, true, "running")),
@@ -978,6 +1032,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
             dirty: true,
             revision: String::new(),
         }),
+        no_repository: false,
         details: Arc::default(),
     });
     app.screen = Screen::Main(Box::new(main));
@@ -1189,6 +1244,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         origins: Arc::default(),
         stop: None,
         tasks: None,
+        resume: Default::default(),
     }
 }
 
@@ -1478,14 +1534,13 @@ fn adding_project(app: &mut App, dark: bool, source: Option<Step>) {
         return;
     };
     main.choose_source(source);
-    let entry =
-        |name: &str| serde_json::json!({"name": name, "fullPath": format!("/home/k/{name}")});
+    let entry = |name: &str| serde_json::json!({"name": name, "fullPath": format!("/home/keeper/code/{name}")});
     let names = ["lighthouse", "lantern", "notes", "tide-tables", "work"];
     let entries: Vec<_> = names.into_iter().map(entry).collect();
     answer_call(
         main,
         "filesystem.browse",
-        serde_json::json!({"parentPath": "/home/k", "entries": entries}),
+        serde_json::json!({"parentPath": "/home/keeper/code", "entries": entries}),
     );
     main.add_project_key(&KeyEvent::from(Key::Down), NOW);
 }

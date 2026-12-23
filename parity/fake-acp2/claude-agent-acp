@@ -1,0 +1,5 @@
+#!/usr/bin/env node
+// The agent of agent.mjs under the name that makes a server take it for Claude
+// over ACP. Claude's adapter speaks version 2 only when asked to.
+if (process.env.CLAUDE_AGENT_ACP_EXPERIMENTAL_V2 !== "1") process.exit(3);
+import("./agent.mjs");

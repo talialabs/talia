@@ -1,12 +1,26 @@
 //! Fonts, sizes, themes, contrast, the width of the conversation.
 
 use rune::{Key, KeyEvent, Mods, Runtime};
+use serde_json::json;
 use talia_native::app::App;
-use talia_native_client::appearance::{Face, Width, chat_width, size};
+use talia_native_client::appearance::{CONTRAST, Face, Width, chat_width, contrast, size};
+use talia_native_client::settings::{Appearance, UPDATE, text_generation_default};
 use talia_native_client::themes::{self, Mode, color};
 
+use crate::threads::wait_out_a_double_click;
 use crate::window::main_of;
-use crate::{scene, settle};
+use crate::workflows::calls;
+use crate::{scene, scene_with, settle};
+use talia_native::{SIZE, scenes};
+
+/// The page with files of its own: the appearance and the word wrap are kept in the folder that
+/// all other scenes share.
+fn alone() -> (tempfile::TempDir, Runtime<App>) {
+    let home = tempfile::tempdir().expect("a folder");
+    let folder = home.path().to_path_buf();
+    let runtime = scene_with(folder, "appearance", SIZE, || scenes::NOW);
+    (home, runtime)
+}
 
 /// Scrolls the settings page until what has this key is on the sheet, then presses it.
 pub fn click(runtime: &mut Runtime<App>, key: &str) {
@@ -111,7 +125,7 @@ fn contrast_moves_the_colours_and_goes_back() {
 
 #[test]
 fn word_wrap_is_turned_off_and_reset() {
-    let mut runtime = scene("appearance");
+    let (_home, mut runtime) = alone();
     assert!(runtime.find("reset-word-wrap").is_none());
     click(&mut runtime, "word-wrap");
     assert!(!runtime.state.word_wrap());
@@ -302,6 +316,22 @@ fn theme_files_are_checked_before_they_are_taken() {
         themes::parse_import(&written).expect("a theme"),
         installed[0]
     );
+
+    // A full disk, which a file beside it that leads to `/dev/full` stands for, leaves the file
+    // whole.
+    #[cfg(target_os = "linux")]
+    {
+        let beside = folder.path().join("out.json.talia-new");
+        std::os::unix::fs::symlink("/dev/full", &beside).expect("a link");
+        runtime.state.export_theme("other", &out);
+        assert_eq!(std::fs::read_to_string(&out).expect("the file"), written);
+        assert!(std::fs::symlink_metadata(beside).is_err());
+        let said = main_of(&runtime).notices_said();
+        assert!(
+            said.iter().any(|one| one.1 == "Theme not exported"),
+            "{said:?}"
+        );
+    }
 }
 
 #[test]
@@ -358,4 +388,57 @@ fn the_keys_of_the_theme_commands_open_the_list_and_the_editor() {
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
     assert_eq!(worn(&runtime, Mode::Light), "ocean");
+}
+
+#[test]
+fn restoring_the_defaults_names_what_was_changed_asks_and_puts_it_back() {
+    let (_home, mut runtime) = alone();
+    let tell = |runtime: &mut Runtime<App>, checks: bool| {
+        let mut settings = main_of(runtime).server_config().settings().clone();
+        settings["textGenerationModelSelection"] = text_generation_default();
+        settings["enableProviderUpdateChecks"] = checks.into();
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.configured(&json!({"type": "settingsUpdated", "payload": {"settings": settings}}));
+        settle(runtime);
+    };
+    // The scene chose a look and its server a model of its own: put both as they start.
+    runtime.state.set_appearance(Appearance::System);
+    tell(&mut runtime, true);
+    click(&mut runtime, "restore-defaults");
+    assert!(
+        runtime.find("restore-question").is_none(),
+        "nothing was changed"
+    );
+
+    tell(&mut runtime, false);
+    runtime.state.set_look(CONTRAST, json!(120));
+    runtime.state.set_word_wrap(false);
+    settle(&mut runtime);
+
+    click(&mut runtime, "restore-defaults");
+    let said = format!("{:?}", runtime.elements());
+    let listed = "This will reset: Contrast, Word wrap, Provider update checks.";
+    assert!(said.contains(listed), "{said}");
+    wait_out_a_double_click(&mut runtime);
+    runtime.click("restore-cancel");
+    settle(&mut runtime);
+    assert!(runtime.find("restore-question").is_none());
+    assert!(!runtime.state.word_wrap());
+    assert!(calls(&runtime, UPDATE).is_empty());
+
+    click(&mut runtime, "restore-defaults");
+    wait_out_a_double_click(&mut runtime);
+    runtime.click("restore-confirm");
+    settle(&mut runtime);
+    assert!(runtime.find("restore-question").is_none());
+    assert_eq!(contrast(main_of(&runtime).device()), 100);
+    assert!(runtime.state.word_wrap());
+    let sent: Vec<_> = calls(&runtime, UPDATE)
+        .into_iter()
+        .map(|call| call.1)
+        .collect();
+    assert_eq!(
+        sent,
+        [json!({"patch": {"enableProviderUpdateChecks": true}})]
+    );
 }

@@ -1042,6 +1042,13 @@ async fn a_service_with_another_web_app_is_told_before_anything_is_fetched() {
         refused.contains("a release has no web-redesign"),
         "{refused}"
     );
+    let beside = "~/.local/share/talia-web-redesign";
+    let moved = format!("cp -R ~/.local/share/talia-app/web-redesign/. {beside}\n");
+    let install = format!(" --static-dir {beside}\n");
+    assert!(
+        refused.contains(&moved) && refused.contains(&install),
+        "{refused}"
+    );
     let elsewhere = Fetch {
         base_dir: Some("/elsewhere".into()),
         ..asked_for()
@@ -1049,6 +1056,27 @@ async fn a_service_with_another_web_app_is_told_before_anything_is_fetched() {
     let refused = update(&machine, elsewhere).await.unwrap_err();
     assert!(refused.contains("not in /elsewhere"), "{refused}");
     assert_eq!(asked.lock().unwrap().len(), 2);
+}
+
+/// One beside the versions is served on, and no update touches it.
+#[tokio::test]
+async fn a_web_app_beside_the_versions_stays_through_an_update() {
+    let mut machine = machine().await;
+    let beside = machine.home().join(".local/share/talia-web-redesign");
+    std::fs::create_dir_all(&beside).unwrap();
+    std::fs::write(beside.join("index.html"), "mine").unwrap();
+    let mut with = crate::options(&machine);
+    with.static_dir = Some(beside.clone());
+    machine.run(Command::Install(with)).await.unwrap();
+    hub("0.2.0").serve(&mut machine);
+    let said = update(&machine, asked_for()).await.unwrap();
+    assert!(said.starts_with("talia is updated"), "{said}");
+    assert_eq!(installed(&machine), "2222222");
+    let unit = machine.unit().unwrap();
+    assert!(unit.contains("talia-web-redesign"), "{unit}");
+    let index = std::fs::read_to_string(beside.join("index.html")).unwrap();
+    assert_eq!(index, "mine");
+    assert_eq!(std::fs::read_dir(&beside).unwrap().count(), 1);
 }
 
 #[tokio::test]
@@ -1135,12 +1163,12 @@ async fn ctrl_c_leaves_nothing_behind() {
     };
     let stopped = update(&machine, asked_for()).await.unwrap_err();
     assert!(
-        stopped.starts_with(
-            "Stopped while 0.2.0 was being installed, and nothing goes back by itself."
-        ) && stopped.ends_with(
-            " To go back to the version before: `~/.local/share/talia-app/talia service update \
-             ~/.local/share/talia-apps/1111111`."
-        ),
+        stopped.starts_with("Stopped waiting. talia 2222222")
+            && stopped.contains("stays installed, and nothing goes back by itself.")
+            && stopped.ends_with(
+                "\nTo go back: ~/.local/share/talia-app/talia service update \
+                 ~/.local/share/talia-apps/1111111"
+            ),
         "{stopped}"
     );
     assert!(!staging.exists());

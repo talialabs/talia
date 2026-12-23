@@ -6,20 +6,24 @@
 //! otherwise whole to `/api/voice/transcribe`, or to `/api/voice/cloud/<provider>/transcribe` with
 //! the key the server keeps. Dropping a recording ([`Ask::Cancel`]) ends what is under way.
 
+pub mod cleanup;
 mod desk;
 mod device;
 mod insert;
 mod keys;
 mod models;
+pub mod order;
 mod pcm;
 mod upload;
+pub mod vocabulary;
 
 use std::io;
 use std::sync::Arc;
 
 pub(crate) use desk::{Desk, Wires};
 pub use device::{
-    AUTO, CLOUD_LANGUAGES, ChosenMicrophone, VoiceDevice, effective_language, language_name,
+    AUTO, CLOUD_LANGUAGES, ChosenMicrophone, Shortcut, VoiceDevice, effective_language,
+    language_name,
 };
 pub use insert::{Change, Draft, change, commit};
 pub use keys::{ApiKey, KeyFailure};
@@ -116,6 +120,8 @@ pub struct Spoken {
     pub languages: Vec<String>,
     /// It finds by itself which of them it hears.
     pub detects: bool,
+    /// It can write in English what was said in another language.
+    pub translates: bool,
 }
 
 impl Offer {
@@ -187,6 +193,8 @@ pub enum Ask {
     },
     /// The recording is over: its words are wanted.
     Finish { number: u64 },
+    /// Has a transcript cleaned ([`cleanup::cleanup_body`]). Answered by [`Heard::Cleaned`].
+    Clean { number: u64, body: Value },
     /// The recording that could not be written down, once more.
     Again { number: u64 },
     /// The recording is not wanted any more.
@@ -205,6 +213,8 @@ pub enum Heard {
         tentative: String,
     },
     Transcript(String),
+    /// The cleaned words, or what the server says of why there are none.
+    Cleaned(Result<String, String>),
     Failed(Failure),
 }
 
@@ -213,28 +223,6 @@ pub struct Failure {
     pub message: String,
     /// The recording is kept and [`Ask::Again`] sends it once more.
     pub again: bool,
-}
-
-/// The words the server hears as one, which the app adds by itself: the project's name, unless the
-/// dictionary has it (`resolveSpeechVocabulary`).
-#[must_use]
-pub fn hints(words: &[Value], project: &str) -> Vec<String> {
-    let key = |spelling: &str| spelling.trim().to_lowercase();
-    let known: Vec<String> = words
-        .iter()
-        .flat_map(|word| {
-            let aliases = word["aliases"].as_array().into_iter().flatten();
-            std::iter::once(&word["term"]).chain(aliases)
-        })
-        .filter_map(Value::as_str)
-        .map(key)
-        .collect();
-    let term = project.split_whitespace().collect::<Vec<_>>().join(" ");
-    let fits = !term.is_empty() && term.encode_utf16().count() <= 50;
-    (fits && !known.contains(&key(&term)))
-        .then_some(term)
-        .into_iter()
-        .collect()
 }
 
 /// The project's own dictionary, as the server's settings have it.

@@ -103,7 +103,14 @@ pub(crate) fn program(
         own.retain(|name, _| !name.eq_ignore_ascii_case("META_API_KEY"));
         own.insert("MUSE_NO_AUTO_UPDATE".into(), "1".into());
     }
+    // Claude's version is read in the state folder, the others' where the
+    // server runs: a project's mise pin there is what they answered by.
+    let folder = match instance.driver() {
+        CLAUDE => host.state_dir.clone(),
+        _ => std::env::current_dir().unwrap_or_else(|_| "/".into()),
+    };
     Some(Program {
+        folder,
         driver: instance.driver().to_owned(),
         binary,
         env: agent_env(&own, &[], &variables, &home),
@@ -195,6 +202,15 @@ impl Instances for Shown {
     fn incompatible(&self, driver: &str, version: &str) -> bool {
         let rated = self.providers.compatibility(driver, Some(version));
         rated.is_some_and(|it| it["status"] == "broken" || it["status"] == "unsupported")
+    }
+
+    fn recommends(&self, driver: &str, version: &str) -> bool {
+        let rated = self.providers.compatibility(driver, Some(version));
+        rated.is_some_and(|it| it["recommendedVersion"] == version && it["status"] == "supported")
+    }
+
+    fn keep(&self, instances: &[String]) {
+        self.providers.keep_update(instances);
     }
 }
 

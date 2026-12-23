@@ -7,9 +7,11 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use rune::{TextEdit, Tx};
-use serde_json::Value;
+use serde_json::{Map, Value};
+use talia_native_client::browser_settings;
 use talia_native_client::preferences::{self, Control, Device, Held, Item, Return, Setting};
 use talia_native_client::settings::Config;
+use talia_native_client::shell::groups::{self, Mode, Rules};
 use talia_native_client::thread_pulls::Sort;
 use talia_native_client::{Store, limits, settings, time};
 
@@ -46,7 +48,14 @@ struct Draft {
 }
 
 /// The pages that have the picker of a project in their head.
-pub const SCOPED_PAGES: &[Page] = &[Page::Threads, Page::Browser, Page::SourceControl];
+pub const SCOPED_PAGES: &[Page] = &[
+    Page::Threads,
+    Page::Browser,
+    Page::SourceControl,
+    Page::Worktrees,
+    Page::Maintenance,
+    Page::Voice,
+];
 
 /// What a typed setting's value says in its field.
 fn words(value: &Value) -> String {
@@ -82,6 +91,7 @@ pub fn page_of(web: &str) -> Option<Page> {
         "tools" => Page::Tools,
         "threads" => Page::Threads,
         "browser" => Page::Browser,
+        "devices" => Page::Devices,
         "labs" => Page::Labs,
         "scheduled-tasks" => Page::Scheduled,
         "projects" => Page::Projects,
@@ -130,6 +140,49 @@ impl Main {
         &self.preferences.device
     }
 
+    /// How this device joins checkouts into projects.
+    #[must_use]
+    pub fn grouping_rules(&self) -> Rules {
+        let device = &self.preferences.device;
+        Rules::read(
+            &device.value(groups::MODE),
+            &device.value(groups::OVERRIDES),
+        )
+    }
+
+    /// Switches the joining of checkouts off, or on in the way it was last on
+    /// (`projectGroupingModeFromToggle`).
+    pub fn set_project_grouping(&mut self, on: bool) {
+        let mode = if on {
+            let last = self.preferences.device.value(groups::LAST_MODE);
+            let last = last.as_str().and_then(Mode::of_id);
+            last.filter(|mode| *mode != Mode::Separate)
+                .unwrap_or_default()
+        } else {
+            let was = self.grouping_rules().mode;
+            if was != Mode::Separate {
+                self.keep_preference(groups::LAST_MODE, was.id().into());
+            }
+            Mode::Separate
+        };
+        self.keep_preference(groups::MODE, mode.id().into());
+    }
+
+    /// Gives a checkout its own rule; with none it follows the device's.
+    pub fn set_grouping_rule(&mut self, checkout: &str, mode: Option<Mode>) {
+        self.change_preference(groups::OVERRIDES, |kept| {
+            let mut all = match kept {
+                Value::Object(all) => all,
+                _ => Map::new(),
+            };
+            match mode {
+                Some(mode) => all.insert(checkout.to_owned(), Value::from(mode.id())),
+                None => all.remove(checkout),
+            };
+            Value::Object(all)
+        });
+    }
+
     /// The project the page that is shown is about; none: all of them, or the page has no picker.
     #[must_use]
     pub fn settings_scope(&self) -> Option<&str> {
@@ -141,16 +194,22 @@ impl Main {
 
     pub fn set_settings_scope(&mut self, project: Option<String>) {
         self.commit_typed();
+        // What was typed there is for whom the page was about until now.
+        self.commit_upkeep();
         self.preferences.scope = project;
         self.preferences.fields.clear();
+        self.wipe_shared_words();
         self.sync_fields();
+        self.upkeep_scope_changed();
     }
 
     /// Forgets for whom the pages were and what was typed, when the settings close.
     pub(super) fn leave_scope(&mut self) {
         self.preferences.scope = None;
         self.preferences.fields.clear();
+        self.leave_profile_question();
         self.snooze_options.leave();
+        self.keep_settings();
     }
 
     /// The server's settings, with the projects' entries that are on their way.
@@ -271,6 +330,12 @@ impl Main {
             main.release_project_entry(&project, number);
         });
         self.sync_fields();
+        self.fill_upkeep();
+    }
+
+    /// Whether a project's entry is sent and not answered yet.
+    pub(super) fn project_entries_on_their_way(&self) -> bool {
+        !self.preferences.sent.is_empty()
     }
 
     /// Holds the entry of a patch until the server has answered, so that every page builds its
@@ -298,6 +363,10 @@ impl Main {
         if setting.held == Held::Server && self.settings_scope().is_some() {
             self.inherit(setting.key);
         } else {
+            // The web app's arrow of the search engine takes the custom address with it.
+            if setting.key == browser_settings::ENGINE {
+                self.keep_preference(browser_settings::CUSTOM_URL, Value::Null);
+            }
             let own = &preferences::INSTRUCTIONS;
             if setting.id == "source-control-writing-style"
                 && !preferences::is_default(own, &self.setting_value(own))
@@ -346,6 +415,7 @@ impl Main {
         for one in typed {
             self.commit_setting(one);
         }
+        self.commit_browser_fields();
         self.commit_snooze_rows();
         self.commit_health_interval();
     }
@@ -390,18 +460,31 @@ impl Main {
         self.change_preference(key, |_| value);
     }
 
-    /// The same, made from what is kept under the key now.
+    /// The same, made from what is kept under the key now: from the file's value, under its lock,
+    /// so that what another running app kept there is not written over.
     pub fn change_preference(&mut self, key: &str, change: impl FnOnce(Value) -> Value) {
-        let value = change(self.preferences.device.value(key));
-        match &self.preferences.store {
-            None => self.preferences.device.set(key, value),
-            Some(store) => match store.change_device(key, |_| value.clone()) {
-                Ok(device) => self.preferences.device = device,
-                Err(error) => {
-                    self.preferences.device.set(key, value);
+        let mut change = Some(change);
+        let mut made = None;
+        let saved = self.preferences.store.as_ref().map(|store| {
+            store.change_device(key, |kept| {
+                let value = match change.take() {
+                    Some(change) => change(kept),
+                    None => kept,
+                };
+                made = Some(value.clone());
+                value
+            })
+        });
+        match saved {
+            Some(Ok(device)) => self.preferences.device = device,
+            unsaved => {
+                let here = self.preferences.device.value(key);
+                let value = made.or_else(|| change.take().map(|change| change(here)));
+                self.preferences.device.set(key, value.unwrap_or_default());
+                if let Some(Err(error)) = unsaved {
                     self.settings_failed(format!("Setting not saved: {error}"));
                 }
-            },
+            }
         }
         self.apply_preferences();
     }
@@ -435,6 +518,8 @@ impl Main {
             self.pull_code.tree_width = Some(width);
         }
         self.diff_defaults(split, spaces, expanded);
+        self.sync_browser_fields();
+        self.report_browser_settings();
         // What the rows are made of may have changed, in every pane.
         self.each_pane(Self::refold);
     }
@@ -487,6 +572,7 @@ impl Main {
         if !self.offers_secrets() {
             found.retain(|item| item.page != "secrets");
         }
+        found.retain(|item| browser_settings::offered(&item.id));
         found
     }
 

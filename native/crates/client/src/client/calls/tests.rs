@@ -35,6 +35,7 @@ pub(in crate::client) fn worker() -> (
         thread: None,
         beside: Arc::default(),
         changes: None,
+        no_repository: false,
         run: None,
         details: Arc::default(),
         catalog: Arc::default(),
@@ -134,7 +135,9 @@ fn failed(event: &Event, words: &str) -> bool {
             answer: Err(refusal),
             ..
         } => refusal.text == words,
-        Event::NotAnswered { reason, .. } | Event::Failed { reason } => reason == words,
+        Event::NotAnswered { reason, .. }
+        | Event::Failed { reason }
+        | Event::FailedAt { reason, .. } => reason == words,
         _ => false,
     }
 }

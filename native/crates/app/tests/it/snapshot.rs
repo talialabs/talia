@@ -1,0 +1,397 @@
+//! "Take snapshot" with the system stood in: no picture of a screen is taken here.
+
+use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex};
+
+use rune::privacy::{self, Permission, PermissionStatus};
+use rune::{Env, Key, KeyEvent, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::App;
+use talia_native::{SIZE, host_with};
+use talia_native_client::send::Picture;
+use talia_native_client::snapshot::{self, Ask, Desktop, Failure, Taken};
+use talia_native_client::{Action, Event, Refusal, Store};
+use talia_native_testing::{Home, Server};
+
+use crate::machines::open;
+use crate::many;
+use crate::palette::chord;
+use crate::server::{now, until};
+use crate::settings_chat::{attach_beside, hold_pictures, large_picture, wait_for_pictures};
+use crate::window::{actions, main_of, toast, toasted};
+use crate::{FRAME, enter, scene, settle};
+
+#[derive(Debug, Default)]
+struct Stood {
+    asks_leave: bool,
+    fails: Option<fn() -> Failure>,
+    /// The capture ends only when this says so.
+    waits: Option<Mutex<Receiver<()>>>,
+    /// The window is so large that its picture is made smaller first.
+    large: bool,
+}
+
+impl Desktop for Stood {
+    fn take(&self, _: &Ask) -> Result<Taken, Failure> {
+        if let Some(waits) = &self.waits {
+            waits.lock().expect("unshared").recv().ok();
+        }
+        if let Some(failure) = self.fails {
+            return Err(failure());
+        }
+        let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        png.extend([0, 0, 0, 4, 0, 0, 0, 3, 8, 6, 0, 0, 0]);
+        if self.large {
+            // Large enough that it has to be made smaller.
+            let rgba = vec![200; 3000 * 1500 * 4];
+            png = rune::image::encode_png_rgba8(3000, 1500, &rgba).expect("a PNG");
+        }
+        Ok(Taken {
+            png,
+            app_name: "Notes".to_owned(),
+            window_title: "Shopping".to_owned(),
+            app_identifier: None,
+        })
+    }
+
+    fn needs_screen_recording(&self) -> bool {
+        self.asks_leave
+    }
+}
+
+fn with(stood: Stood) -> Runtime<App> {
+    let mut runtime = scene("tools");
+    runtime.state.snapshots = Some(Arc::new(stood));
+    runtime
+}
+
+fn choose(runtime: &mut Runtime<App>) {
+    chord(runtime);
+    for letter in "take snapshot".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(runtime);
+}
+
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    runtime.click(key);
+    settle(runtime);
+}
+
+/// Does what the client does with the last capture asked for.
+fn answered(runtime: &mut Runtime<App>) {
+    let asked = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::SnapShot {
+                number,
+                desktop,
+                ask,
+                captured_at,
+            } => Some((
+                *number,
+                snapshot::answer(desktop.as_ref(), ask, captured_at),
+            )),
+            _ => None,
+        });
+    let (number, answer) = asked.expect("a capture was asked for");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered { number, answer });
+    runtime.update(|_, _| ());
+}
+
+#[test]
+fn the_picture_goes_into_the_draft_with_what_it_is_of() {
+    let mut runtime = with(Stood::default());
+    choose(&mut runtime);
+    assert!(main_of(&runtime).pictures().is_empty());
+    answered(&mut runtime);
+    let [picture] = main_of(&runtime).pictures() else {
+        panic!("one picture");
+    };
+    assert!(picture.name.starts_with("window-"), "{}", picture.name);
+    let source = picture.source.as_deref().expect("a source");
+    assert_eq!(source["kind"], "snap-shot");
+    assert_eq!(source["appName"], "Notes");
+    assert_eq!(source["windowTitle"], "Shopping");
+    // What goes to the agent with it is on the tile, and whole above the picture.
+    let said = |runtime: &Runtime<App>, key: &str| {
+        let all = runtime.elements().into_iter();
+        let under = all.filter(|one| one.path.contains(key));
+        let words: Vec<String> = under.filter_map(|one| one.accessible_name).collect();
+        words.join(" ")
+    };
+    settle(&mut runtime);
+    let tile = said(&runtime, "snap-shot-details");
+    assert!(
+        tile.contains("Notes") && tile.contains("Shopping"),
+        "{tile}"
+    );
+    press(&mut runtime, "open-picture");
+    let whole = said(&runtime, "snap-shot-source");
+    assert!(
+        whole.contains("Notes") && whole.contains("Shopping"),
+        "{whole}"
+    );
+}
+
+/// The source that a message about to leave carries for its first picture.
+fn title_sent(attachments: &Value) -> &Value {
+    &attachments[0]["source"]["windowTitle"]
+}
+
+fn stored() -> Result<Value, Refusal> {
+    Ok(json!({"attachments": [{"type": "image", "id": "stored"}]}))
+}
+
+#[test]
+fn a_new_thread_s_first_message_says_what_the_picture_is_of() {
+    let mut runtime = with(Stood::default());
+    runtime.click("new-thread");
+    settle(&mut runtime);
+    choose(&mut runtime);
+    answered(&mut runtime);
+    runtime.click("message");
+    enter(&mut runtime, "What is this?");
+    settle(&mut runtime);
+    let (number, _) = many::calls(&runtime, "assets.persistChatAttachments")
+        .pop()
+        .expect("stored first");
+    many::answer(&mut runtime, number, stored());
+    let (_, launch) = many::calls(&runtime, "orchestration.launchThread")
+        .pop()
+        .expect("a launch");
+    let attachments = &launch.payload["initialMessage"]["attachments"];
+    assert_eq!(title_sent(attachments), "Shopping", "{}", launch.payload);
+}
+
+#[test]
+fn a_message_to_several_models_says_it_to_each() {
+    let mut runtime = many::writing();
+    runtime.state.snapshots = Some(Arc::new(Stood::default()));
+    choose(&mut runtime);
+    answered(&mut runtime);
+    runtime.click("message");
+    enter(&mut runtime, "What is this?");
+    settle(&mut runtime);
+    for (number, _) in many::calls(&runtime, "workspace.layoutCommands") {
+        many::answer(&mut runtime, number, Ok(json!({"commands": []})));
+    }
+    let persisted = many::calls(&runtime, "assets.persistChatAttachments");
+    assert_eq!(persisted.len(), 2);
+    for (number, _) in persisted {
+        many::answer(&mut runtime, number, stored());
+    }
+    let launches = many::calls(&runtime, "orchestration.launchThread");
+    assert_eq!(launches.len(), 2);
+    for (_, launch) in launches {
+        let attachments = &launch.payload["initialMessage"]["attachments"];
+        assert_eq!(title_sent(attachments), "Shopping", "{}", launch.payload);
+    }
+}
+
+#[test]
+fn one_capture_at_a_time_passes_over_this_app_and_goes_where_it_was_asked() {
+    let mut runtime = with(Stood::default());
+    let thread = main_of(&runtime).thread_id().expect("open").to_owned();
+    choose(&mut runtime);
+    choose(&mut runtime);
+    let asked: Vec<Option<u32>> = actions(&runtime)
+        .iter()
+        .filter_map(|action| match action {
+            Action::SnapShot { ask, .. } => Some(ask.not_process),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(asked, [Some(std::process::id())]);
+    let notice = toasted(&runtime).expect("a notice").0;
+    assert_eq!(notice, "A snapshot is already being taken.");
+    runtime.update(|app, _| app.main_mut().expect("main").open_thread("elsewhere"));
+    answered(&mut runtime);
+    assert!(main_of(&runtime).pictures().is_empty());
+    assert_eq!(main_of(&runtime).pictures_for(&thread).len(), 1);
+}
+
+#[test]
+fn a_drawing_over_it_is_still_of_that_window() {
+    let mut runtime = with(Stood::default());
+    choose(&mut runtime);
+    answered(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let old = Arc::clone(&main.pictures()[0].bytes);
+        let drawn = Picture::new("drawn.png", old.to_vec()).expect("a picture");
+        main.replace_picture(&old, drawn);
+    });
+    let [picture] = main_of(&runtime).pictures() else {
+        panic!("one picture");
+    };
+    assert_eq!(&*picture.name, "drawn.png");
+    assert!(picture.source.is_some());
+}
+
+#[test]
+fn a_snapshot_that_arrives_after_the_press_takes_the_message_back() {
+    let home = Home::new();
+    let file = large_picture(home.path());
+    let mut runtime = with(Stood::default());
+    let thread = main_of(&runtime).thread_id().expect("open").to_owned();
+    choose(&mut runtime);
+    // A message that waits for a picture of its own, when the capture ends.
+    let gate = hold_pictures(&mut runtime);
+    attach_beside(&mut runtime, &file);
+    runtime.click("message");
+    enter(&mut runtime, "The chart.");
+    press(&mut runtime, "send");
+    assert!(main_of(&runtime).sending_is_held());
+    answered(&mut runtime);
+    assert!(!main_of(&runtime).sending_is_held());
+    assert_eq!(toasted(&runtime).expect("a notice").0, "Message not sent");
+    drop(gate);
+    wait_for_pictures(&mut runtime, &thread);
+    let sent = actions(&runtime)
+        .iter()
+        .any(|action| matches!(action, Action::Send { .. }));
+    assert!(!sent, "nothing went");
+    assert_eq!(main_of(&runtime).pictures().len(), 2);
+    assert_eq!(&*main_of(&runtime).draft.text, "The chart.");
+}
+
+#[test]
+fn a_snapshot_still_being_made_smaller_at_the_press_takes_the_message_back() {
+    let mut runtime = with(Stood {
+        large: true,
+        ..Stood::default()
+    });
+    let thread = main_of(&runtime).thread_id().expect("open").to_owned();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.set_picture_waker(Some(Arc::new(|| {})));
+    });
+    let gate = hold_pictures(&mut runtime);
+    choose(&mut runtime);
+    answered(&mut runtime);
+    assert_eq!(main_of(&runtime).pictures_coming(&thread), 1);
+    runtime.click("message");
+    enter(&mut runtime, "The chart.");
+    press(&mut runtime, "send");
+    assert!(main_of(&runtime).sending_is_held());
+    drop(gate);
+    wait_for_pictures(&mut runtime, &thread);
+    assert!(!main_of(&runtime).sending_is_held());
+    let why = "A snapshot was not ready when you pressed send. Look at it, then send again.";
+    assert_eq!(toasted(&runtime), toast("Message not sent", why));
+    assert_eq!(main_of(&runtime).pictures().len(), 1);
+}
+
+#[test]
+fn a_capture_ends_in_the_server_that_asked_after_another_was_shown() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let serve = |home: &Home, thread: &'static str| {
+        tokio.block_on(async {
+            let server = Server::start(home, 0).await;
+            let session = server.pair().await;
+            server.create_project(home, &session).await;
+            server.create_thread(&session, thread, thread).await;
+            let link = server.new_pairing_url(&session).await;
+            (server, link)
+        })
+    };
+    let (a, link_a) = serve(&first, "one");
+    let (b, link_b) = serve(&second, "two");
+    let store = Store::in_home(&own.path().join("home"));
+    let host = host_with(store.clone(), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link_a);
+    until(&mut runtime, "the first server", |runtime| {
+        open(runtime) == Some("one")
+    });
+    let id_a = store.load().expect("a session").environment_id;
+
+    let (release, waits) = mpsc::channel();
+    runtime.state.snapshots = Some(Arc::new(Stood {
+        waits: Some(Mutex::new(waits)),
+        ..Stood::default()
+    }));
+    runtime.update(|app, _| app.take_snapshot());
+    runtime.click("environments");
+    runtime.click("add-environment");
+    runtime.click("link");
+    enter(&mut runtime, &link_b);
+    until(&mut runtime, "the second server", |runtime| {
+        open(runtime) == Some("two")
+    });
+    release.send(()).expect("the capture waits");
+    runtime.click("environments");
+    runtime.click(&format!("environment:{id_a}"));
+    until(&mut runtime, "the picture", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.pictures_for("one").len() == 1)
+    });
+    drop(runtime);
+    tokio.block_on(a.kill());
+    tokio.block_on(b.kill());
+}
+
+#[test]
+fn a_failure_is_said_and_a_closed_chooser_is_not() {
+    let mut runtime = with(Stood {
+        fails: Some(|| Failure::Cancelled),
+        ..Stood::default()
+    });
+    choose(&mut runtime);
+    answered(&mut runtime);
+    assert_eq!(toasted(&runtime), None);
+    assert!(main_of(&runtime).pictures().is_empty());
+
+    runtime.state.snapshots = Some(Arc::new(Stood {
+        fails: Some(|| Failure::Refused),
+        ..Stood::default()
+    }));
+    choose(&mut runtime);
+    answered(&mut runtime);
+    let said = toasted(&runtime).expect("a notice");
+    assert_eq!(said.0, "Snapshot failed");
+    assert_eq!(said.1, "Your desktop did not allow the snapshot.");
+}
+
+#[test]
+fn a_mac_that_has_not_allowed_it_is_asked_and_told() {
+    privacy::set_headless_status(Permission::ScreenRecording, PermissionStatus::Denied);
+    let mut runtime = with(Stood {
+        asks_leave: true,
+        ..Stood::default()
+    });
+    choose(&mut runtime);
+    let asked = actions(&runtime)
+        .iter()
+        .any(|action| matches!(action, Action::SnapShot { .. }));
+    assert!(!asked, "nothing is taken without leave");
+    let said = toasted(&runtime).expect("a notice");
+    assert_eq!(said.0, "Snapshot failed");
+    assert!(said.1.contains("System Settings"), "{}", said.1);
+    assert_eq!(privacy::take_open_settings_requests().len(), 1);
+    privacy::clear_headless_state();
+}
+
+#[test]
+fn a_system_that_cannot_has_no_row_for_it() {
+    let mut runtime = scene("tools");
+    chord(&mut runtime);
+    for letter in "take snapshot".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let asked = actions(&runtime)
+        .iter()
+        .any(|action| matches!(action, Action::SnapShot { .. }));
+    assert!(!asked);
+}

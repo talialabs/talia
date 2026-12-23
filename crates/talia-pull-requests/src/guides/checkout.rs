@@ -190,7 +190,7 @@ impl Repository<'_> {
         }
         let branch_ref = format!("refs/heads/{branch}");
         let head_ref = match provider {
-            "github" => Some(format!("refs/pull/{number}/head")),
+            "github" | "tanstack-source" => Some(format!("refs/pull/{number}/head")),
             "gitlab" => Some(format!("refs/merge-requests/{number}/head")),
             _ => None,
         };

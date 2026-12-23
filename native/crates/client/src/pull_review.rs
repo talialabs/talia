@@ -316,6 +316,10 @@ fn is_noise(detail: &str) -> bool {
     })
 }
 
+/// A field of an error's JSON by which whoever rewords it says that it may have been done: judged
+/// from the words as they came, which the new ones may hide.
+pub const MAYBE_DONE: &str = "maybeDone";
+
 /// Whether a refusal leaves open if it was done: nothing came back, or what a server or a host
 /// says after the write may have reached it.
 #[must_use]
@@ -331,7 +335,10 @@ pub fn unsure(refusal: &Refusal) -> bool {
             .parse()
             .is_ok_and(|status: u16| status == 408 || (500..600).contains(&status))
     });
-    refusal.tag == NOT_REACHED
+    let marked =
+        serde_json::from_str::<Value>(&refusal.text).is_ok_and(|error| error[MAYBE_DONE] == true);
+    marked
+        || refusal.tag == NOT_REACHED
         || server_side
         || words.starts_with("Could not reach")
         || words.contains("timed out")
@@ -357,6 +364,12 @@ pub fn may_write(session: &Value) -> bool {
     holds("scopes", SCOPE) || holds("scopes", "orchestration:operate")
 }
 
+/// Whether this session may have an agent work: `orchestration:operate`.
+#[must_use]
+pub fn may_operate(session: &Value) -> bool {
+    crate::handoff::holds(session, "orchestration:operate")
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -374,6 +387,13 @@ mod tests {
         assert!(said("X", "Forgejo API request timed out."));
         assert!(!said("X", "GitHub returned HTTP 422."));
         assert!(!said("X", "The head branch was modified."));
+        // Reworded, with another machine's name in front: the mark says what the words no longer do.
+        let reworded = r#"{"detail":"Tower: Could not reach GitHub.","maybeDone":true}"#;
+        assert!(said("X", reworded));
+        assert!(!said(
+            "X",
+            r#"{"detail":"Tower: The head branch was modified."}"#
+        ));
     }
 
     use serde_json::Value;

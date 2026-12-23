@@ -1,0 +1,1245 @@
+{
+ "updates": [
+  {
+   "list": [],
+   "host": {
+    "kind": "ssh",
+    "id": "a",
+    "label": "Attic",
+    "target": "me@attic.test"
+   },
+   "remove": false,
+   "edited": null,
+   "result": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    }
+   ]
+  },
+  {
+   "list": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ],
+   "host": {
+    "kind": "ssh",
+    "id": "a",
+    "label": "Attic",
+    "target": "me@attic.test"
+   },
+   "remove": false,
+   "edited": null,
+   "result": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ]
+  },
+  {
+   "list": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ],
+   "host": {
+    "kind": "ssh",
+    "id": "a",
+    "label": "Loft",
+    "target": "me@attic.test"
+   },
+   "remove": false,
+   "edited": {
+    "kind": "ssh",
+    "id": "a",
+    "label": "Attic",
+    "target": "me@attic.test"
+   },
+   "result": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Loft",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ]
+  },
+  {
+   "list": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ],
+   "host": {
+    "kind": "ssh",
+    "id": "new",
+    "label": "Attic",
+    "target": "other"
+   },
+   "remove": false,
+   "edited": {
+    "kind": "ssh",
+    "id": "a",
+    "label": "Attic",
+    "target": "me@attic.test"
+   },
+   "result": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "other"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ]
+  },
+  {
+   "list": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ],
+   "host": {
+    "kind": "ssh",
+    "id": "new",
+    "label": "Attic",
+    "target": "me@attic.test"
+   },
+   "remove": false,
+   "edited": null,
+   "result": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ]
+  },
+  {
+   "list": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ],
+   "host": {
+    "kind": "ssh",
+    "id": "new",
+    "label": "Shed",
+    "target": "shed"
+   },
+   "remove": false,
+   "edited": null,
+   "result": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    },
+    {
+     "kind": "ssh",
+     "id": "new",
+     "label": "Shed",
+     "target": "shed"
+    }
+   ]
+  },
+  {
+   "list": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ],
+   "host": {
+    "kind": "ssh",
+    "id": "new",
+    "label": "Byre",
+    "target": "barn",
+    "port": 2222,
+    "identityFile": "~/.ssh/barn"
+   },
+   "remove": false,
+   "edited": null,
+   "result": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Byre",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ]
+  },
+  {
+   "list": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ],
+   "host": {
+    "kind": "ssh",
+    "id": "new",
+    "label": "Barn",
+    "target": "barn",
+    "port": 22,
+    "identityFile": "~/.ssh/barn"
+   },
+   "remove": false,
+   "edited": null,
+   "result": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    },
+    {
+     "kind": "ssh",
+     "id": "new",
+     "label": "Barn",
+     "target": "barn",
+     "port": 22,
+     "identityFile": "~/.ssh/barn"
+    }
+   ]
+  },
+  {
+   "list": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ],
+   "host": {
+    "kind": "ssh",
+    "id": "a",
+    "label": "Attic",
+    "target": "me@attic.test"
+   },
+   "remove": true,
+   "edited": null,
+   "result": [
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ]
+  },
+  {
+   "list": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ],
+   "host": {
+    "kind": "ssh",
+    "id": "new",
+    "label": "Attic",
+    "target": "me@attic.test"
+   },
+   "remove": true,
+   "edited": null,
+   "result": [
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ]
+  },
+  {
+   "list": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ],
+   "host": {
+    "kind": "ssh",
+    "id": "new",
+    "label": "Shed",
+    "target": "shed"
+   },
+   "remove": true,
+   "edited": null,
+   "result": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ]
+  },
+  {
+   "list": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ],
+   "host": {
+    "kind": "ssh",
+    "id": "gone",
+    "label": "Loft",
+    "target": "me@attic.test"
+   },
+   "remove": false,
+   "edited": {
+    "kind": "ssh",
+    "id": "gone",
+    "label": "Attic",
+    "target": "me@attic.test"
+   },
+   "result": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Loft",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ]
+  },
+  {
+   "list": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ],
+   "host": {
+    "kind": "ssh",
+    "id": "gone",
+    "label": "Attic",
+    "target": "me@attic.test"
+   },
+   "remove": false,
+   "edited": {
+    "kind": "ssh",
+    "id": "gone",
+    "label": "Old",
+    "target": "me@attic.test"
+   },
+   "error": "This device host no longer exists."
+  },
+  {
+   "list": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ],
+   "host": {
+    "kind": "ssh",
+    "id": "gone",
+    "label": "Shed",
+    "target": "shed"
+   },
+   "remove": false,
+   "edited": {
+    "kind": "ssh",
+    "id": "gone",
+    "label": "Shed",
+    "target": "nowhere"
+   },
+   "result": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    },
+    {
+     "kind": "ssh",
+     "id": "gone",
+     "label": "Shed",
+     "target": "shed"
+    }
+   ]
+  },
+  {
+   "list": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "c",
+     "label": "Cellar",
+     "target": "me@attic.test"
+    }
+   ],
+   "host": {
+    "kind": "ssh",
+    "id": "a",
+    "label": "Attic",
+    "target": "me@attic.test"
+   },
+   "remove": false,
+   "edited": {
+    "kind": "ssh",
+    "id": "a",
+    "label": "Attic",
+    "target": "me@attic.test"
+   },
+   "result": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "c",
+     "label": "Cellar",
+     "target": "me@attic.test"
+    }
+   ]
+  },
+  {
+   "list": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "c",
+     "label": "Cellar",
+     "target": "me@attic.test"
+    }
+   ],
+   "host": {
+    "kind": "ssh",
+    "id": "new",
+    "label": "Attic",
+    "target": "me@attic.test"
+   },
+   "remove": false,
+   "edited": null,
+   "error": "Multiple hosts match this SSH destination. Select the environment to edit its hosts."
+  },
+  {
+   "list": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "c",
+     "label": "Cellar",
+     "target": "me@attic.test"
+    }
+   ],
+   "host": {
+    "kind": "ssh",
+    "id": "new",
+    "label": "Attic",
+    "target": "me@attic.test"
+   },
+   "remove": true,
+   "edited": null,
+   "error": "Multiple hosts match this SSH destination. Select the environment to edit its hosts."
+  },
+  {
+   "list": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "c",
+     "label": "Cellar",
+     "target": "me@attic.test"
+    }
+   ],
+   "host": {
+    "kind": "ssh",
+    "id": "c",
+    "label": "Cave",
+    "target": "me@attic.test"
+   },
+   "remove": false,
+   "edited": {
+    "kind": "ssh",
+    "id": "c",
+    "label": "Cellar",
+    "target": "me@attic.test"
+   },
+   "result": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "c",
+     "label": "Cave",
+     "target": "me@attic.test"
+    }
+   ]
+  }
+ ],
+ "removed": [
+  {
+   "list": [],
+   "original": {
+    "kind": "ssh",
+    "id": "a",
+    "label": "Attic",
+    "target": "me@attic.test"
+   },
+   "removed": true
+  },
+  {
+   "list": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ],
+   "original": {
+    "kind": "ssh",
+    "id": "a",
+    "label": "Attic",
+    "target": "me@attic.test"
+   },
+   "removed": false
+  },
+  {
+   "list": [],
+   "original": {
+    "kind": "ssh",
+    "id": "b",
+    "label": "Barn",
+    "target": "barn",
+    "port": 2222,
+    "identityFile": "~/.ssh/barn"
+   },
+   "removed": true
+  },
+  {
+   "list": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ],
+   "original": {
+    "kind": "ssh",
+    "id": "b",
+    "label": "Barn",
+    "target": "barn",
+    "port": 2222,
+    "identityFile": "~/.ssh/barn"
+   },
+   "removed": false
+  },
+  {
+   "list": [],
+   "original": {
+    "kind": "ssh",
+    "id": "gone",
+    "label": "Attic",
+    "target": "me@attic.test"
+   },
+   "removed": true
+  },
+  {
+   "list": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ],
+   "original": {
+    "kind": "ssh",
+    "id": "gone",
+    "label": "Attic",
+    "target": "me@attic.test"
+   },
+   "removed": false
+  },
+  {
+   "list": [],
+   "original": {
+    "kind": "ssh",
+    "id": "gone",
+    "label": "Old",
+    "target": "me@attic.test"
+   },
+   "removed": true
+  },
+  {
+   "list": [
+    {
+     "kind": "ssh",
+     "id": "a",
+     "label": "Attic",
+     "target": "me@attic.test"
+    },
+    {
+     "kind": "ssh",
+     "id": "b",
+     "label": "Barn",
+     "target": "barn",
+     "port": 2222,
+     "identityFile": "~/.ssh/barn"
+    }
+   ],
+   "original": {
+    "kind": "ssh",
+    "id": "gone",
+    "label": "Old",
+    "target": "me@attic.test"
+   },
+   "removed": true
+  }
+ ],
+ "parsed": [
+  {
+   "written": [
+    "Attic",
+    "me@attic.test",
+    "",
+    ""
+   ],
+   "sent": {
+    "kind": "ssh",
+    "id": "a",
+    "label": "Attic",
+    "target": "me@attic.test"
+   }
+  },
+  {
+   "written": [
+    "",
+    "attic",
+    "",
+    ""
+   ],
+   "sent": {
+    "kind": "ssh",
+    "id": "a",
+    "label": "attic",
+    "target": "attic"
+   }
+  },
+  {
+   "written": [
+    "  ",
+    "  attic  ",
+    "  ",
+    ""
+   ],
+   "sent": {
+    "kind": "ssh",
+    "id": "a",
+    "label": "attic",
+    "target": "attic"
+   }
+  },
+  {
+   "written": [
+    "  Attic  ",
+    "attic",
+    "  ~/.ssh/attic  ",
+    "22"
+   ],
+   "sent": {
+    "kind": "ssh",
+    "id": "a",
+    "label": "Attic",
+    "target": "attic",
+    "identityFile": "~/.ssh/attic",
+    "port": 22
+   }
+  },
+  {
+   "written": [
+    "Attic",
+    "",
+    "",
+    ""
+   ],
+   "sent": null
+  },
+  {
+   "written": [
+    "Attic",
+    "   ",
+    "",
+    ""
+   ],
+   "sent": null
+  },
+  {
+   "written": [
+    "Attic",
+    "-oProxyCommand=x",
+    "",
+    ""
+   ],
+   "sent": null
+  },
+  {
+   "written": [
+    "Attic",
+    " -x ",
+    "",
+    ""
+   ],
+   "sent": null
+  },
+  {
+   "written": [
+    "Attic",
+    "me@attic test",
+    "",
+    ""
+   ],
+   "sent": null
+  },
+  {
+   "written": [
+    "Attic",
+    "me@at\ttic",
+    "",
+    ""
+   ],
+   "sent": null
+  },
+  {
+   "written": [
+    "Attic",
+    "attic",
+    "",
+    "0"
+   ],
+   "sent": null
+  },
+  {
+   "written": [
+    "Attic",
+    "attic",
+    "",
+    "1"
+   ],
+   "sent": {
+    "kind": "ssh",
+    "id": "a",
+    "label": "Attic",
+    "target": "attic",
+    "port": 1
+   }
+  },
+  {
+   "written": [
+    "Attic",
+    "attic",
+    "",
+    "65535"
+   ],
+   "sent": {
+    "kind": "ssh",
+    "id": "a",
+    "label": "Attic",
+    "target": "attic",
+    "port": 65535
+   }
+  },
+  {
+   "written": [
+    "Attic",
+    "attic",
+    "",
+    "65536"
+   ],
+   "sent": null
+  },
+  {
+   "written": [
+    "Attic",
+    "attic",
+    "",
+    "22.5"
+   ],
+   "sent": null
+  },
+  {
+   "written": [
+    "Attic",
+    "attic",
+    "",
+    "-1"
+   ],
+   "sent": null
+  }
+ ],
+ "statuses": [
+  {
+   "status": null,
+   "shown": [
+    "pending",
+    "Loading",
+    null
+   ]
+  },
+  {
+   "status": {},
+   "shown": null
+  },
+  {
+   "status": {
+    "status": "disabled"
+   },
+   "shown": null
+  },
+  {
+   "status": {
+    "status": "idle"
+   },
+   "shown": null
+  },
+  {
+   "status": {
+    "status": "installing"
+   },
+   "shown": [
+    "pending",
+    "Starting",
+    null
+   ]
+  },
+  {
+   "status": {
+    "status": "starting",
+    "detail": "Starting the hub"
+   },
+   "shown": [
+    "pending",
+    "Starting",
+    "Starting the hub"
+   ]
+  },
+  {
+   "status": {
+    "status": "failed",
+    "detail": "ssh: no route"
+   },
+   "shown": [
+    "error",
+    "Failed",
+    "ssh: no route"
+   ]
+  },
+  {
+   "status": {
+    "status": "failed"
+   },
+   "shown": [
+    "error",
+    "Failed",
+    null
+   ]
+  },
+  {
+   "status": {
+    "status": "ready"
+   },
+   "shown": null
+  },
+  {
+   "status": {
+    "status": "ready",
+    "incompletePlatforms": [
+     "ios"
+    ],
+    "detail": "simctl timed out"
+   },
+   "shown": [
+    "warning",
+    "iOS list may be incomplete",
+    "simctl timed out"
+   ]
+  },
+  {
+   "status": {
+    "status": "ready",
+    "incompletePlatforms": [
+     "android"
+    ]
+   },
+   "shown": [
+    "warning",
+    "Android list may be incomplete",
+    null
+   ]
+  },
+  {
+   "status": {
+    "status": "ready",
+    "incompletePlatforms": [
+     "ios",
+     "android"
+    ]
+   },
+   "shown": [
+    "warning",
+    "Device list may be incomplete",
+    null
+   ]
+  },
+  {
+   "status": {
+    "status": "ready",
+    "androidDiscoveryIncomplete": true
+   },
+   "shown": [
+    "warning",
+    "Android list may be incomplete",
+    null
+   ]
+  },
+  {
+   "status": {
+    "status": "ready",
+    "incompletePlatforms": [],
+    "androidDiscoveryIncomplete": true
+   },
+   "shown": [
+    "warning",
+    "Android list may be incomplete",
+    null
+   ]
+  }
+ ],
+ "shown": [
+  {
+   "tool": {
+    "runningVersion": "1.2.0",
+    "requiredVersion": "1.3.0",
+    "installedVersions": [
+     "1.3.0"
+    ]
+   },
+   "shown": "1.2.0"
+  },
+  {
+   "tool": {
+    "runningVersion": null,
+    "requiredVersion": "1.3.0",
+    "installedVersions": [
+     "1.3.0",
+     "2.0.0"
+    ]
+   },
+   "shown": "1.3.0"
+  },
+  {
+   "tool": {
+    "runningVersion": null,
+    "requiredVersion": "1.3.0",
+    "installedVersions": [
+     "1.9.0",
+     "1.10.0",
+     "1.2.0"
+    ]
+   },
+   "shown": "1.10.0"
+  },
+  {
+   "tool": {
+    "runningVersion": null,
+    "requiredVersion": "1.3.0",
+    "installedVersions": [
+     "0.9.0-beta.2",
+     "0.9.0-beta.11"
+    ]
+   },
+   "shown": "0.9.0-beta.11"
+  },
+  {
+   "tool": {
+    "runningVersion": null,
+    "requiredVersion": "1.3.0",
+    "installedVersions": []
+   },
+   "shown": null
+  }
+ ]
+}

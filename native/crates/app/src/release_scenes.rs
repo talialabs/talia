@@ -1,9 +1,13 @@
 //! Scenes of the sign that a newer version is out, and of the About page's row.
 
 use talia_native_client::releases::Newer;
+use talia_native_client::updater::states::Update;
+use talia_native_client::updater::unpack::Seal;
+use talia_native_client::updater::{LINUX, Ready};
 
 use crate::app::App;
 use crate::app::settings::Page;
+use crate::app::updater::Installed;
 use crate::scenes::tools;
 
 const NOTES: &str = "talia 0.2.0 is an early pre-release.\n\n**Works:** threads with Claude and \
@@ -18,12 +22,42 @@ fn released(app: &mut App, dark: bool) {
     app.releases.list = String::new();
 }
 
-fn found(app: &mut App) {
-    app.releases.found(Newer {
+fn newer() -> Newer {
+    Newer {
         version: "0.2.0".to_owned(),
         page: "https://github.com/talialabs/talia/releases/tag/v0.2.0".to_owned(),
         notes: NOTES.to_owned(),
-    });
+    }
+}
+
+fn found(app: &mut App) {
+    app.releases.found(newer());
+}
+
+/// A copy that the app can replace has fetched the newer version: the sign, and the question that
+/// a press of it asks.
+pub(crate) fn fetched(app: &mut App, dark: bool, asks: bool) {
+    released(app, dark);
+    found(app);
+    let mut update = Update::new("0.1.0", true, true);
+    update.download_done("0.2.0");
+    // In a folder that is not there: a press goes as far as looking for it, and says so.
+    let installed = Installed {
+        package: LINUX,
+        app: "/no-such-folder/talia-desktop".into(),
+        this: "0.1.0".to_owned(),
+    };
+    let ready = Ready {
+        version: "0.2.0".to_owned(),
+        seal: Seal::of_nothing(),
+    };
+    app.updater.show_ready(installed, ready);
+    app.updater.show(update, Some(newer()));
+    if asks {
+        app.updater.ask();
+    } else if let Some(main) = app.main_mut() {
+        main.open_settings(Page::About);
+    }
 }
 
 /// A newer version is out, and its notice is open.

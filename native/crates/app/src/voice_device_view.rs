@@ -1,16 +1,16 @@
-//! This device on Settings → Voice: which language is spoken, and which microphone records.
+//! This device on Settings → Voice: which language is spoken, and which microphones
+//! record.
 
 use rune::{Align, El, ScrollSpec, Side, Tx, col, el, icon, row, text};
 use talia_native_client::dictation::{
-    AUTO, CLOUD_LANGUAGES, ChosenMicrophone, Way, effective_language, language_name,
+    AUTO, CLOUD_LANGUAGES, Way, effective_language, language_name,
 };
 
 use crate::app::dictation::Pick;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
-
-const DEFAULT: &str = "System default";
+use crate::voice_mic_view;
 
 /// What a press would send sound to: the languages it speaks, whether it finds them by itself,
 /// and what is said of that.
@@ -135,6 +135,7 @@ fn entry(
 fn list(look: &Look, anchor: &'static str, label: &str, entries: Vec<El>) -> [El; 2] {
     let scrim = el()
         .key("voice-pick-scrim")
+        .a11y_hidden()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
@@ -207,54 +208,13 @@ fn language(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
     ))
 }
 
-fn microphone(look: &Look, main: &Main, layers: &mut Vec<El>) -> El {
-    let chosen = main.voice_device().microphone.as_ref();
-    let found = main.microphones();
-    let present = chosen.is_none_or(|chosen| found.iter().any(|one| one.id == chosen.id));
-    let now = chosen.map_or_else(|| DEFAULT.to_owned(), |one| one.name.clone());
-    let about = if present {
-        "Which input records your voice.".to_owned()
-    } else {
-        "The one you chose is not there: the system default records.".to_owned()
-    };
-    if main.voice_picking() == Some(Pick::Microphone) {
-        let choose = |one: Option<ChosenMicrophone>| {
-            move |app: &mut App| {
-                app.choose_voice_device(|device| device.microphone.clone_from(&one));
-            }
-        };
-        let mut entries = vec![entry(
-            look,
-            "microphone:default".to_owned(),
-            DEFAULT,
-            chosen.is_none(),
-            choose(None),
-        )];
-        entries.extend(found.iter().map(|one| {
-            let key = format!("microphone:{}", one.id);
-            let on = chosen.is_some_and(|chosen| chosen.id == one.id);
-            entry(look, key, &one.name, on, choose(Some(one.clone())))
-        }));
-        layers.extend(list(look, "voice-microphone", "Microphone", entries));
-    }
-    setting(
-        look,
-        main,
-        Pick::Microphone,
-        "voice-microphone",
-        "Microphone",
-        about,
-        now,
-    )
-}
-
-/// The two rows; none when this app cannot record.
+/// The language and the microphones; none when this app cannot record.
 pub fn section(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
     main.has_microphone().then(|| {
         col()
             .key("voice-device")
             .gap(12.0)
             .children(language(look, main, layers))
-            .child(microphone(look, main, layers))
+            .child(voice_mic_view::section(look, main))
     })
 }

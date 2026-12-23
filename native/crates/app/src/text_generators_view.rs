@@ -58,17 +58,20 @@ pub(crate) fn section(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<E
     if !main.server_config().loaded() || !main.takes_generators() {
         return None;
     }
-    let title = row()
-        .items_center()
-        .child(heading(look, "Text generators").grow(1.0))
-        .child(button(
+    let add = (!main.providers_read_only()).then(|| {
+        button(
             look,
             "generators-add",
             "Add generator",
             ButtonVariant::Neutral,
             false,
             |main| main.open_generator_form(None),
-        ));
+        )
+    });
+    let title = row()
+        .items_center()
+        .child(heading(look, "Text generators").grow(1.0))
+        .children(add);
     let rows: Vec<El> = main
         .generators()
         .into_iter()
@@ -114,11 +117,16 @@ fn line(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Generator) -> El {
     });
     let toggle = switch(look, on)
         .key(format!("generator-enable-{id}"))
-        .label(format!("Enable {name}"))
-        .on_press({
+        .label(format!("Enable {name}"));
+    let locked = main.providers_read_only();
+    let toggle = if locked {
+        toggle.disabled(true).opacity(0.5)
+    } else {
+        toggle.on_press({
             let id = id.clone();
             move |app: &mut App| press(app, |main| main.switch_generator(&id, !on))
-        });
+        })
+    };
     row()
         .key(format!("generator-{id}"))
         .px(16.0)
@@ -145,7 +153,7 @@ fn line(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Generator) -> El {
                         .truncate(),
                 ),
         )
-        .child(menu(look, main, layer, one, &name))
+        .children((!locked).then(|| menu(look, main, layer, one, &name)))
         .child(toggle)
 }
 
@@ -849,6 +857,9 @@ fn models(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
 
 /// Over the settings.
 pub(crate) fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
+    if main.providers_read_only() {
+        return Vec::new();
+    }
     wizard(look, main, window)
         .into_iter()
         .chain(question(look, main))

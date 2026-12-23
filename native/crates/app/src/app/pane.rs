@@ -797,6 +797,7 @@ impl Main {
         self.watch_device(None);
         self.follow_suggestion();
         self.sync_device_tools();
+        self.sync_device_fold();
     }
 
     /// What the server has sent of the pane's thread.
@@ -809,8 +810,11 @@ impl Main {
     /// The view's own parts are those of the pane with the keyboard, also of a thread that is only
     /// begun; those of the others are beside it.
     fn is_in_view(&self) -> bool {
-        let shown = self.view.thread.as_ref().map(|thread| &*thread.id);
-        shown.map_or(self.is_front(), |id| Some(id) == self.thread_id())
+        let own = self.thread_id();
+        match &self.view.thread {
+            Some(shown) => Some(&*shown.id) == own,
+            None => self.is_front() && own.is_none_or(|id| !self.view.beside.contains_key(id)),
+        }
     }
 
     /// The changes in its folder.
@@ -820,6 +824,15 @@ impl Main {
         }
         let beside = self.view.beside.get(self.thread_id()?)?;
         beside.changes.as_ref()
+    }
+
+    /// Whether the server has said that its folder is in no repository.
+    pub(crate) fn has_no_repository(&self) -> bool {
+        if self.is_in_view() {
+            return self.view.no_repository;
+        }
+        let beside = self.thread_id().and_then(|id| self.view.beside.get(id));
+        beside.is_some_and(|beside| beside.no_repository)
     }
 
     /// What an open row of it has asked for.

@@ -3,6 +3,7 @@
 
 use std::cell::OnceCell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use rune::{
     AudioClip, AudioClipPlayer, AudioOutputState, Speech, SpeechEvent, SpeechOptions, UtteranceId,
@@ -23,6 +24,12 @@ pub trait Playing {
     fn word(&self) -> Option<usize> {
         None
     }
+    /// Seconds of sound it has given out since it was made; 0 when it does not say.
+    fn heard(&self) -> f32 {
+        0.0
+    }
+    /// Goes to this second of a recording.
+    fn seek(&mut self, _seconds: f32) {}
 }
 
 pub trait Speaker {
@@ -84,6 +91,14 @@ impl Playing for Clip {
 
     fn ended(&mut self) -> Option<Result<(), String>> {
         matches!(self.0.state(), AudioOutputState::Ended).then_some(Ok(()))
+    }
+
+    fn heard(&self) -> f32 {
+        self.0.position().duration().as_secs_f32()
+    }
+
+    fn seek(&mut self, seconds: f32) {
+        self.0.seek(Duration::from_secs_f32(seconds.max(0.0)));
     }
 }
 

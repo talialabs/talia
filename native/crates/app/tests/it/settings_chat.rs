@@ -1,7 +1,8 @@
 //! The General and Chat settings of this device: time format, shown usage, the question before
 //! archiving, image resizing, opening at the last message and tool calls in the chat.
 
-use std::sync::Arc;
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex};
 
 use rune::{Env, Runtime};
 use serde_json::{Value, json};
@@ -197,7 +198,7 @@ fn tool_calls_are_hidden_once_asked_and_stay_hidden() {
 }
 
 /// A picture of 3000 by 1500 pixels in `folder`.
-fn large_picture(folder: &std::path::Path) -> std::path::PathBuf {
+pub(crate) fn large_picture(folder: &std::path::Path) -> std::path::PathBuf {
     let file = folder.join("chart.png");
     let rgba = vec![200; 3000 * 1500 * 4];
     let bytes = rune::image::encode_png_rgba8(3000, 1500, &rgba).expect("a PNG");
@@ -282,7 +283,7 @@ fn a_thread_opens_at_the_last_message_once_asked() {
 }
 
 /// Attaches a large picture as a window does: made ready beside it.
-fn attach_beside(runtime: &mut Runtime<App>, file: &std::path::Path) {
+pub(crate) fn attach_beside(runtime: &mut Runtime<App>, file: &std::path::Path) {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("main");
         main.set_picture_waker(Some(Arc::new(|| {})));
@@ -290,8 +291,24 @@ fn attach_beside(runtime: &mut Runtime<App>, file: &std::path::Path) {
     });
 }
 
+/// Holds the making of pictures beside the window until what is returned is dropped, so that a
+/// test can look at what is shown while one is on its way. Before the first picture.
+#[must_use]
+pub(crate) fn hold_pictures(runtime: &mut Runtime<App>) -> Sender<()> {
+    let (open, opened) = channel::<()>();
+    let opened = Mutex::new(opened);
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("main");
+        main.set_picture_gate(Arc::new(move || {
+            // Nothing is ever sent: this returns once the other end is gone.
+            let _ = opened.lock().expect("the gate").recv();
+        }));
+    });
+    open
+}
+
 /// Polls, as a woken window does, until no picture of the thread is on its way.
-fn wait_for_pictures(runtime: &mut Runtime<App>, thread: &str) {
+pub(crate) fn wait_for_pictures(runtime: &mut Runtime<App>, thread: &str) {
     let start = std::time::Instant::now();
     while main_of(runtime).pictures_coming(thread) > 0 {
         assert!(start.elapsed().as_secs() < 120, "the picture did not come");
@@ -309,6 +326,7 @@ fn a_message_waits_for_its_picture_which_goes_to_its_own_thread() {
     let file = large_picture(home.path());
     let mut runtime = scene("tools");
     let thread = main_of(&runtime).thread_id().expect("open").to_owned();
+    let gate = hold_pictures(&mut runtime);
     attach_beside(&mut runtime, &file);
     assert_eq!(main_of(&runtime).pictures_coming(&thread), 1);
     assert!(main_of(&runtime).pictures().is_empty());
@@ -317,6 +335,7 @@ fn a_message_waits_for_its_picture_which_goes_to_its_own_thread() {
     runtime.click("send");
     assert_eq!(commands(&runtime), Vec::<String>::new());
     assert!(main_of(&runtime).sending_is_held());
+    drop(gate);
     wait_for_pictures(&mut runtime, &thread);
     let sent = actions(&runtime).iter().find_map(|action| match action {
         Action::Send { thread, message } => Some((thread.clone(), message.pictures.len())),
@@ -326,13 +345,39 @@ fn a_message_waits_for_its_picture_which_goes_to_its_own_thread() {
 }
 
 #[test]
+fn a_picture_added_after_the_press_does_not_leave_unseen() {
+    let home = Home::new();
+    let file = large_picture(home.path());
+    let mut runtime = scene("tools");
+    let thread = main_of(&runtime).thread_id().expect("open").to_owned();
+    let gate = hold_pictures(&mut runtime);
+    attach_beside(&mut runtime, &file);
+    runtime.click("message");
+    enter(&mut runtime, "The chart.");
+    runtime.click("send");
+    assert!(main_of(&runtime).sending_is_held());
+    attach_beside(&mut runtime, &file);
+    drop(gate);
+    wait_for_pictures(&mut runtime, &thread);
+    assert!(!main_of(&runtime).sending_is_held());
+    let sent = actions(&runtime)
+        .iter()
+        .any(|action| matches!(action, Action::Send { .. }));
+    assert!(!sent, "nothing went");
+    assert_eq!(main_of(&runtime).pictures().len(), 2);
+    assert_eq!(&*main_of(&runtime).draft.text, "The chart.");
+}
+
+#[test]
 fn a_picture_arrives_in_its_thread_after_another_was_opened() {
     let home = Home::new();
     let file = large_picture(home.path());
     let mut runtime = scene("tools");
     let thread = main_of(&runtime).thread_id().expect("open").to_owned();
+    let gate = hold_pictures(&mut runtime);
     attach_beside(&mut runtime, &file);
     runtime.update(|app, _| app.main_mut().expect("main").open_thread("elsewhere"));
+    drop(gate);
     wait_for_pictures(&mut runtime, &thread);
     assert!(main_of(&runtime).pictures().is_empty());
     assert_eq!(main_of(&runtime).pictures_for(&thread).len(), 1);

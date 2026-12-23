@@ -4,24 +4,20 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::time::Duration;
 
-use talia_native_client::first_run::{Local, Marker, Status, Supervisor, record};
+use talia_native_client::first_run::{Local, Marker, Record, Status, Supervisor, record};
 use talia_native_client::{Session, Store, http};
-use talia_native_testing::{Home, PATIENCE, Server, server_path, server_program};
+use talia_native_testing::{Home, PATIENCE, Server, server_environment, server_program};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use crate::ONE_AT_A_TIME;
 
 fn local(home: &Home) -> Local {
     let user = home.path().join("home");
-    let path = server_path(home);
     Local {
         program: Some(server_program()),
         base_dir: home.path().join("base"),
         config_home: Some(user.join(".config")),
-        env: Some(vec![
-            ("PATH".into(), path),
-            ("HOME".into(), user.clone().into_os_string()),
-        ]),
+        env: Some(server_environment(home)),
         home: user,
         first_port: Some(0),
         first_delay: Duration::from_millis(1),
@@ -114,6 +110,15 @@ async fn a_server_is_started_signed_in_to_started_again_and_ended() {
     let second = record(&base).expect("its record");
     assert_ne!(second.pid, first.pid);
 
+    // Known a moment after it was said to be ready.
+    let ends = async {
+        while !supervisor.ends_with_it() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let ends = tokio::time::timeout(PATIENCE, ends).await;
+    ends.expect("it is one that ends with the app");
+
     // The pairing link was asked for, not printed.
     let printed = std::fs::read_to_string(output).expect("what it printed");
     assert!(!printed.contains("Pairing URL"), "{printed}");
@@ -149,34 +154,53 @@ async fn a_server_that_runs_is_used_and_left_running() {
     server.kill().await;
 }
 
-#[tokio::test]
-async fn a_server_left_by_an_app_that_was_killed_ends_with_the_next() {
-    let _turn = ONE_AT_A_TIME.lock().await;
-    let home = Home::new();
-    let server = Server::start(&home, 0).await;
-    let left = record(&home.path().join("base")).expect("its record");
-    let store = Store::in_home(&home.path().join("home"));
-    // An app that is over.
+/// What an app that is over wrote down of the server it started.
+fn left_by_another(left: Record) -> Marker {
     let mut over = std::process::Command::new("true").spawn().expect("true");
     over.wait().expect("it ends");
-    let marker = Marker {
+    Marker {
         pid: Some(left.pid),
         started_at: Some(left.started_at),
         by: Some(over.id()),
         ..Marker::default()
-    };
+    }
+}
+
+#[tokio::test]
+async fn a_server_left_by_an_app_that_was_killed_ends_with_the_next() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let mut server = Server::start(&home, 0).await;
+    let left = record(&home.path().join("base")).expect("its record");
+    let store = Store::in_home(&home.path().join("home"));
+    let marker = left_by_another(left);
     marker.write(&store).expect("written");
     let (supervisor, mut told) = look_after(local(&home), &store);
     signed_in(settled(&mut told).await);
 
-    drop(supervisor);
-    let gone = async {
-        while http::environment(&server.origin).await.is_ok() {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    };
-    let gone = tokio::time::timeout(PATIENCE, gone).await;
-    gone.expect("it is this app's now");
+    let quit = tokio::task::spawn_blocking(move || drop(supervisor));
+    let ended = tokio::time::timeout(PATIENCE, server.ended()).await;
+    ended.expect("it is this app's now");
+    quit.await.expect("the app quits");
+}
+
+/// What starts after the app may need its data: the new version of an update does.
+#[tokio::test]
+async fn a_server_left_by_another_app_that_does_not_end_is_waited_for_and_then_killed() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let mut server = Server::start(&home, 0).await;
+    let left = record(&home.path().join("base")).expect("its record");
+    let store = Store::in_home(&home.path().join("home"));
+    left_by_another(left).write(&store).expect("written");
+    let (supervisor, mut told) = look_after(local(&home), &store);
+    signed_in(settled(&mut told).await);
+
+    server.freeze();
+    let quit = tokio::task::spawn_blocking(move || drop(supervisor));
+    let ended = tokio::time::timeout(PATIENCE, server.ended()).await;
+    ended.expect("it is gone, as the app's own would be");
+    quit.await.expect("the app quits");
 }
 
 #[tokio::test]

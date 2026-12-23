@@ -60,14 +60,18 @@ const NOTHING: Untracked = Untracked::Ready {
 };
 
 /// Keeps the time: a newer one can make git trust racily clean entries.
+///
+/// The bytes are read and written: `std::fs::copy` clones the file on a Mac,
+/// which the system tells to whoever watches the index, so that a watched
+/// checkout read its status again without end.
 pub(crate) fn copy_index(from: &Path, to: &Path) -> io::Result<()> {
     let modified = std::fs::metadata(from)?.modified()?;
     let seconds = modified
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     let time = UNIX_EPOCH + Duration::from_secs(seconds);
-    std::fs::copy(from, to)?;
-    let file = std::fs::OpenOptions::new().write(true).open(to)?;
+    let mut file = std::fs::File::create(to)?;
+    std::io::copy(&mut std::fs::File::open(from)?, &mut file)?;
     file.set_times(
         std::fs::FileTimes::new()
             .set_accessed(time)

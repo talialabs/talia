@@ -953,3 +953,51 @@ fn words_for_a_deleted_comment_stay_to_be_copied() {
     reach(&mut runtime, "pull-comment-discard");
     assert!(runtime.find("pull-comment-gone").is_none());
 }
+
+/// The computer slept between the press and the answer of what is read first.
+const SLEPT: i64 = 3_600_000;
+
+#[test]
+fn a_quick_merge_read_too_long_ago_sends_nothing() {
+    let mut runtime = timed_scene("pulls-quick");
+    press(&mut runtime, &button("merge", 44));
+    pass(&mut runtime, SLEPT);
+    answered(&mut runtime, "pullRequests.detail", Ok(detail(false)));
+    assert!(asked(&runtime, "pullRequests.runAction").is_empty());
+    let last = newest(&runtime);
+    assert_eq!(last.1, "Could not merge this pull request");
+    assert_eq!(
+        last.2.as_deref(),
+        Some("#44: Reading it again took more than 15 seconds. Nothing was sent.")
+    );
+}
+
+#[test]
+fn a_title_a_description_and_a_comment_read_too_long_ago_are_not_saved() {
+    for (field, save) in [
+        ("pull-title-field", "pull-title-save"),
+        ("pull-body-field", "pull-body-save"),
+    ] {
+        let mut runtime = timed_scene("pull-rewrite");
+        typed(&mut runtime, field, " again");
+        reach(&mut runtime, save);
+        pass(&mut runtime, SLEPT);
+        read_first(&mut runtime, talk_detail());
+        assert!(asked(&runtime, "pullRequests.update").is_empty(), "{field}");
+        let text = newest(&runtime).2.expect("words");
+        assert!(text.contains("Nothing was sent."), "{text}");
+        // What was typed is still there.
+        assert!(runtime.find(field).is_some());
+    }
+
+    let mut runtime = timed();
+    reach(&mut runtime, "pull-edit:c1");
+    typed(&mut runtime, "pull-comment-edit", " Mine.");
+    reach(&mut runtime, "pull-comment-save");
+    pass(&mut runtime, SLEPT);
+    read_talk(&mut runtime, talk_activity());
+    assert!(asked(&runtime, "pullRequests.updateComment").is_empty());
+    let text = newest(&runtime).2.expect("words");
+    assert!(text.contains("Nothing was sent."), "{text}");
+    assert!(runtime.find("pull-comment-edit").is_some());
+}

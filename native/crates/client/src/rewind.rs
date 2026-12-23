@@ -47,6 +47,9 @@ pub struct ThreadRecord {
     pub active_provider_thread_id: Option<String>,
     #[serde(default)]
     pub model_selection: Selection,
+    /// Where the thread was forked from.
+    #[serde(default)]
+    pub forked_from: Option<crate::wire::ForkSource>,
     /// The rewind that was given up, and why.
     #[serde(default)]
     pub rollback_failure: Option<Failure>,

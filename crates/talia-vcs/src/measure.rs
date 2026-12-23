@@ -5,6 +5,8 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 const MOST_ENTRIES: usize = 2_000_000;
+/// Compared without case, as upstream (`isNestedRepository`): on a Mac's disk
+/// git opens a `.GIT` too.
 const REPOSITORIES: [&str; 3] = [".git", ".jj", ".hg"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,7 +26,7 @@ pub(crate) struct Measured {
 }
 
 fn is_bare_repository(names: &[std::ffi::OsString]) -> bool {
-    let has = |name: &str| names.iter().any(|it| it == name);
+    let has = |name: &str| names.iter().any(|it| it.eq_ignore_ascii_case(name));
     has("HEAD") && has("objects") && has("refs")
 }
 
@@ -63,7 +65,7 @@ fn walk(root: &Path, beside: &[PathBuf], submodules: &[PathBuf]) -> std::io::Res
         let inside = folder != root && !submodules.iter().any(own);
         let has_own = names
             .iter()
-            .any(|name| REPOSITORIES.iter().any(|it| name == it));
+            .any(|name| REPOSITORIES.iter().any(|it| name.eq_ignore_ascii_case(it)));
         if inside && (has_own || is_bare_repository(&names)) {
             found.keep = Some(Keep::Repository);
         }

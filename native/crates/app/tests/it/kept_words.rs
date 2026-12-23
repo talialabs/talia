@@ -10,7 +10,7 @@ use talia_native_client::thread::{Item, Queued, ThreadView};
 use talia_native_client::{Action, Event};
 
 use crate::requests::{change, resolve};
-use crate::window::{actions, main_of};
+use crate::window::{actions, main_of, toast, toasted};
 use crate::{scene, settle};
 
 fn with_main(runtime: &mut Runtime<App>, with: impl FnOnce(&mut Main)) {
@@ -177,4 +177,42 @@ fn words_typed_while_an_edit_is_saved_stay() {
         said,
         Some("The earlier edit was saved. Review your newer changes and save again.")
     );
+}
+
+#[test]
+fn a_queued_message_does_not_take_side_into_its_thread() {
+    let mut runtime = scene("cite");
+    queue(&mut runtime, "t1", &[("r1", "first")]);
+    with_main(&mut runtime, |main| main.edit_queued("r1"));
+    let mut all = KeyEvent::from(Key::Text("a".to_owned()));
+    all.mods.cmd = true;
+    runtime.click("message");
+    runtime.key(all);
+    // Not `typed`, whose click would take the selection away.
+    for letter in "/side why".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    assert_eq!(written(&runtime), "/side why");
+    runtime.update(|app, tx| app.main_mut().expect("paired").send(tx));
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).editing_queued(), Some("r1"));
+    let why = "A queued message can't move to a side chat. Remove /side or /btw to save it.";
+    assert_eq!(toasted(&runtime), toast("Queued message not updated", why));
+}
+
+#[test]
+fn a_long_paste_that_became_a_file_says_how_to_keep_it_in_the_words() {
+    let mut runtime = scene("cite");
+    with_main(&mut runtime, |main| {
+        main.paste_text(&"x".repeat(100_000), true);
+    });
+    let keys = if cfg!(target_os = "macos") {
+        "\u{2318}\u{21e7}V"
+    } else {
+        "Ctrl+Shift+V"
+    };
+    let why = format!("Use {keys} to keep a large paste inline. 97.7 KB");
+    let title = "Large paste attached as pasted-text.txt";
+    assert_eq!(toasted(&runtime), toast(title, &why));
 }

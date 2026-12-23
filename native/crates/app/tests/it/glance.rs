@@ -16,7 +16,7 @@ use std::cell::Cell;
 use talia_native::app::poll;
 use talia_native::app::row_layout::Edit;
 use talia_native::scenes;
-use talia_native_client::row_layout::{Form, Line};
+use talia_native_client::row_layout::{Form, Layout, Line};
 
 fn asked(runtime: &Runtime<App>, method: &str) -> Vec<Value> {
     let main = runtime.state.main().expect("the main screen");
@@ -148,6 +148,30 @@ fn issues_of_the_drawn_rows_are_asked_for_once() {
         asked(&runtime, "pullRequests.summary").is_empty(),
         "it was given"
     );
+}
+
+#[test]
+fn a_server_that_can_is_asked_for_gitlabs_issues_together() {
+    let mut runtime = scene("marks");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let config = json!({"environment": {"capabilities": {"gitLabIssueSummaries": true}}});
+    main.configured(&json!({"version": 1, "type": "snapshot", "config": config}));
+    for row in &mut Arc::make_mut(&mut main.view.shell).threads {
+        for link in Arc::make_mut(&mut Arc::make_mut(row).issues) {
+            link.tracker = "gitlab".to_owned();
+        }
+    }
+    main.glance_tick(talia_native::scenes::NOW);
+    let detail = asked(&runtime, "issues.detail");
+    assert!(
+        detail.iter().all(|one| one["tracker"] != "gitlab"),
+        "{detail:?}"
+    );
+    let read = asked(&runtime, "issues.summaries");
+    assert_eq!(read.len(), 1, "one tracker project, one read");
+    assert_eq!(read[0]["keys"].as_array().map(Vec::len), Some(3));
+    assert_eq!(read[0]["scope"], "keeper/lamp");
+    assert_eq!(read[0]["key"], Value::Null);
 }
 
 const PAINT: &str = "Paint the lantern room before the inspection";
@@ -747,31 +771,214 @@ fn a_card_is_drawn_as_the_row_layout_says() {
     assert!(!drawn(&runtime, "m0/card/branch"));
 }
 
-#[test]
-fn the_rows_are_arranged_in_the_settings() {
+fn editor() -> Runtime<App> {
     let mut runtime = scene_in("appearance", (1200.0, 2400.0), || scenes::NOW);
     runtime.click("row-customize");
     settle(&mut runtime);
+    runtime
+}
+
+fn layout(runtime: &Runtime<App>) -> Layout {
+    let now = runtime.state.main().map(Main::row_layout);
+    now.expect("a layout")
+}
+
+/// The keys of a line's items, as they stand.
+fn line(runtime: &Runtime<App>, line: Line) -> Vec<String> {
+    let layout = layout(runtime);
+    layout.line(line).iter().map(|token| token.key()).collect()
+}
+
+/// A point of an element, `across` of its width from its left.
+fn point(runtime: &Runtime<App>, id: &str, across: f32) -> [f32; 2] {
+    let elements = runtime.elements();
+    let found = { elements.iter() }.find(|one| one.path.ends_with(id));
+    let [x, y, w, h] = found.unwrap_or_else(|| panic!("no {id}")).rect;
+    [x + w * across, y + h / 2.0]
+}
+
+/// Takes an item by its chip and holds it over a place.
+fn hold(runtime: &mut Runtime<App>, item: &str, to: [f32; 2]) {
+    let from = point(runtime, &format!("row-item:{item}"), 0.5);
+    runtime.pointer_move(from[0], from[1]);
+    runtime.pointer_down(from[0], from[1]);
+    settle(runtime);
+    for [x, y] in [[from[0] + 8.0, from[1]], to] {
+        runtime.pointer_move(x, y);
+        settle(runtime);
+    }
+}
+
+fn let_go(runtime: &mut Runtime<App>, [x, y]: [f32; 2]) {
+    runtime.pointer_up(x, y);
+    settle(runtime);
+}
+
+#[test]
+fn an_item_of_a_row_is_dragged_within_a_line_to_another_and_off_the_card() {
+    let mut runtime = editor();
+    // From the shelf to before the title.
+    let to = point(&runtime, "row-item:title", 0.2);
+    hold(&mut runtime, "branch", to);
+    assert!(drawn(&runtime, "row-drop-mark"));
+    let_go(&mut runtime, to);
+    assert_eq!(line(&runtime, Line::Middle), ["branch", "title"]);
+    assert!(!drawn(&runtime, "row-drop-mark"));
+    // Within a line.
+    let to = point(&runtime, "row-item:projectName", 0.8);
+    hold(&mut runtime, "projectIcon", to);
+    let_go(&mut runtime, to);
+    assert_eq!(
+        line(&runtime, Line::Top)[..2],
+        ["projectName", "projectIcon"]
+    );
+    // Off the card hides.
+    let to = point(&runtime, "row-same-height", 0.5);
+    hold(&mut runtime, "branch", to);
+    assert!(labelled(&runtime, "Release to hide"));
+    let_go(&mut runtime, to);
+    assert_eq!(line(&runtime, Line::Hidden), ["branch"]);
+    // The title stays.
+    hold(&mut runtime, "title", to);
+    assert!(labelled(&runtime, "The title always shows"));
+    let_go(&mut runtime, to);
+    assert_eq!(line(&runtime, Line::Middle), ["title"]);
+    // The shelf's spacer adds one where it is let go; a spacer that leaves the card is gone.
+    let to = point(&runtime, "row-item:environment", 0.2);
+    hold(&mut runtime, "new-spacer", to);
+    let_go(&mut runtime, to);
+    let bottom = line(&runtime, Line::Bottom);
+    assert!(bottom[0].starts_with("spacer-"), "{bottom:?}");
+    let to = point(&runtime, "row-same-height", 0.5);
+    hold(&mut runtime, &bottom[0], to);
+    assert!(labelled(&runtime, "Release to remove"));
+    let_go(&mut runtime, to);
+    assert_eq!(line(&runtime, Line::Bottom)[0], "environment");
+    assert_eq!(line(&runtime, Line::Hidden), ["branch"]);
+}
+
+#[test]
+fn an_item_of_a_row_is_moved_with_the_keyboard_and_keeps_it() {
+    let mut runtime = editor();
+    let press = |runtime: &mut Runtime<App>, key: Key| {
+        let mods = Mods::default();
+        runtime.key(KeyEvent { key, mods });
+        settle(runtime);
+    };
+    runtime.click("row-item:projectName");
+    settle(&mut runtime);
+    press(&mut runtime, Key::Left);
+    assert_eq!(line(&runtime, Line::Top)[0], "projectName");
+    press(&mut runtime, Key::Down);
+    assert_eq!(line(&runtime, Line::Middle), ["projectName", "title"]);
+    press(&mut runtime, Key::Right);
+    assert_eq!(line(&runtime, Line::Middle), ["title", "projectName"]);
+    press(&mut runtime, Key::Delete);
+    assert_eq!(line(&runtime, Line::Hidden), ["branch", "projectName"]);
+    press(&mut runtime, Key::Up);
+    assert_eq!(
+        layout(&runtime).find("projectName").map(|at| at.0),
+        Some(Line::Bottom)
+    );
+    // A spacer pressed on the shelf ends the bottom line and takes the keyboard there.
+    runtime.click("row-item:new-spacer");
+    settle(&mut runtime);
+    let before = line(&runtime, Line::Bottom);
+    let spacer = before.last().cloned().expect("an item");
+    assert!(spacer.starts_with("spacer-"), "{before:?}");
+    press(&mut runtime, Key::Left);
+    let after = line(&runtime, Line::Bottom);
+    assert!(after[after.len() - 2].starts_with("spacer-"), "{after:?}");
+    press(&mut runtime, Key::Backspace);
+    assert_eq!(line(&runtime, Line::Bottom).len(), before.len() - 1);
+}
+
+#[test]
+fn an_item_of_a_row_says_its_looks_and_the_layout_goes_back() {
+    let mut runtime = editor();
+    // A press on the shelf adds to the bottom line.
     runtime.click("row-item:branch");
     settle(&mut runtime);
-    runtime.click("row-to-middle");
+    assert_eq!(
+        layout(&runtime).find("branch").map(|at| at.0),
+        Some(Line::Bottom)
+    );
+    runtime.click("row-item:branch");
     settle(&mut runtime);
-    let layout = |runtime: &Runtime<App>| runtime.state.main().map(Main::row_layout);
-    let now = layout(&runtime).expect("a layout");
-    assert_eq!(now.find("branch").map(|at| at.0), Some(Line::Middle));
     runtime.click("row-form-compact");
     settle(&mut runtime);
     runtime.click("row-same-height");
     settle(&mut runtime);
-    let now = layout(&runtime).expect("a layout");
+    let now = layout(&runtime);
     assert_eq!(
         now.find("branch").and_then(|at| at.2.form),
         Some(Form::Compact)
     );
     assert!(now.keep[0]);
-    runtime.click("reset-sidebar-row-layout");
+    runtime.click("row-hide");
     settle(&mut runtime);
-    assert!(layout(&runtime).expect("a layout").is_default());
+    assert_eq!(line(&runtime, Line::Hidden), ["branch"]);
+    runtime.click("row-reset");
+    settle(&mut runtime);
+    assert!(layout(&runtime).is_default());
+}
+
+/// What the sample rows of the editor say of themselves, in their order.
+fn samples(runtime: &Runtime<App>) -> Vec<String> {
+    let elements = runtime.elements();
+    let rows = elements.iter().filter(|one| {
+        let last = one.path.rsplit('/').next().unwrap_or_default();
+        one.path.contains("row-samples") && last.starts_with("preview-thread-")
+    });
+    rows.filter_map(|one| one.accessible_name.as_deref().map(str::to_owned))
+        .collect()
+}
+
+/// Whether a sample row draws this name of a machine.
+fn drawn_on(runtime: &Runtime<App>, machine: &str) -> bool {
+    runtime.elements().iter().any(|one| {
+        one.path.contains("row-samples")
+            && [&one.text, &one.label, &one.accessible_name]
+                .into_iter()
+                .any(|said| said.as_deref() == Some(machine))
+    })
+}
+
+/// A long name in a sample card gives way to the marks: nothing of the card leaves it.
+fn each_card_holds_its_marks(runtime: &Runtime<App>) {
+    let elements = runtime.elements();
+    let cards = elements.iter().filter(|one| {
+        let last = one.path.rsplit('/').next().unwrap_or_default();
+        last.starts_with("preview-thread-")
+    });
+    for card in cards {
+        let within = format!("{}/", card.path);
+        for one in elements.iter().filter(|one| one.path.starts_with(&within)) {
+            let [x, _, w, _] = one.rect;
+            assert!(x + w <= card.rect[0] + card.rect[2] + 0.5, "{}", one.path);
+        }
+    }
+}
+
+#[test]
+fn the_editor_draws_sample_threads_and_a_new_mix_of_them_when_asked() {
+    let mut runtime = editor();
+    let fixed = samples(&runtime);
+    assert_eq!(fixed.len(), 8);
+    assert_eq!(fixed[0], "Add dynamic workflows to mobile, working");
+    assert_eq!(fixed[5], "Speed up the build cache, waiting");
+    // One server: the samples are on it, until a second machine is asked for.
+    assert!(!drawn_on(&runtime, "Studio Mac"));
+    runtime.click("row-several");
+    settle(&mut runtime);
+    assert!(drawn_on(&runtime, "Studio Mac"));
+    each_card_holds_its_marks(&runtime);
+    runtime.click("row-shuffle");
+    settle(&mut runtime);
+    let mixed = samples(&runtime);
+    assert_eq!(mixed.len(), 8);
+    assert_ne!(mixed, fixed);
+    each_card_holds_its_marks(&runtime);
 }
 
 #[test]
@@ -786,13 +993,38 @@ fn a_layout_an_agent_set_is_taken_once_and_an_edit_here_wins_over_it() {
         poll(app, 0.0, tx);
     });
     settle(&mut runtime);
-    let layout = |runtime: &Runtime<App>| runtime.state.main().map(Main::row_layout);
-    let now = layout(&runtime).expect("a layout");
+    let now = layout(&runtime);
     assert_eq!(now.find("projectName").map(|at| at.0), Some(Line::Hidden));
     edit(&mut runtime, &Edit::Reset);
     runtime.update(|app, tx| {
         poll(app, 0.0, tx);
     });
     settle(&mut runtime);
-    assert!(layout(&runtime).expect("a layout").is_default());
+    assert!(layout(&runtime).is_default());
+}
+
+#[test]
+fn the_card_of_a_row_says_what_its_thread_was_handed_off_from() {
+    let mut runtime = timed();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a screen");
+        let shell = Arc::make_mut(&mut main.view.shell);
+        for row in shell.threads.iter_mut().filter(|row| row.id == "m4") {
+            Arc::make_mut(row).handed_off_from = ["codex".to_owned(), "gone".to_owned()].into();
+        }
+    });
+    settle(&mut runtime);
+    let (x, y) = runtime.find("m4/card").expect("the row");
+    runtime.pointer_move(x, y);
+    settle(&mut runtime);
+    pass(&mut runtime, 600);
+    let elements = runtime.elements();
+    let said = elements
+        .iter()
+        .filter_map(|one| one.accessible_name.as_deref());
+    let said: Vec<&str> = said
+        .filter(|words| words.starts_with("Handed off from "))
+        .collect();
+    assert_eq!(said.len(), 1);
+    assert!(said[0].ends_with(", gone"), "{}", said[0]);
 }

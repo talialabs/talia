@@ -11,7 +11,7 @@ use talia_native_client::quotes::{self, Part, Quote};
 use crate::app::{App, Main};
 use crate::dictation_view;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::{composer, find_view, icons};
+use crate::{composer, find_view, icons, pane_view};
 
 /// The key of the comment's field.
 pub const COMMENT: &str = "citation-comment";
@@ -137,6 +137,7 @@ fn ask_in_side_chat(look: &Look, long: bool, height: f32) -> El {
             && let Some(made) = main.ask_in_side_chat()
         {
             tx.clear_text_selection();
+            // The pane of it is there only when the server's list has it; its key is its own.
             tx.focus_when_shown(format!("side-field-{made}"), false);
         }
     })
@@ -159,7 +160,7 @@ fn act(app: &mut App, tx: &mut Tx, what: impl FnOnce(&mut Main, &mut Tx)) {
     what(main, tx);
     // The popover is gone: the message field has the keyboard again.
     if main.quotes.editor.is_none() {
-        tx.focus(composer::FIELD, false);
+        pane_view::focus_now(main, tx, composer::FIELD, false);
     }
 }
 
@@ -193,6 +194,9 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
     };
     let scrim = el()
         .key("citation-scrim")
+        .a11y_hidden()
+        // It is pressed beside the comment, which holds the keyboard.
+        .modal_exempt(true)
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
@@ -300,6 +304,7 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
         .on_escape(|app: &mut App, tx: &mut Tx| act(app, tx, |main, _| escape(main)))
+        .modal_trap()
         .child(field)
         .children(dictation_view::comment_preview(look, main))
         .children(limit)
