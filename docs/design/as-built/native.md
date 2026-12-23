@@ -140,6 +140,17 @@ draft is kept as the words (`Main::draft_words`).
   left meanwhile gets the words in the chip's comment; a chip that is gone, in
   the message field. The live words stand under the field, not in it.
 
+## Chips for files and skills in the field
+
+A file chosen with `@` and a skill chosen with `$` are pills too: what is kept, copied and sent is the
+source (`Main::draft_words`). What counts as one is the web app's rule, ported in
+`client/src/composer_tokens.rs` (compared with its code by `tests/upstream/composer_tokens.mjs`).
+
+- A word the caret still stands in is not made a chip while it is typed, and nothing is after an undo
+  while a redo waits: either would take the undo away again.
+- Missing: a press on a file's chip does not open the file (the web app's does). Formulas between `$`
+  are told from skills only roughly. A skill in a side chat's restored draft is a chip once typed in.
+
 ## A path in code
 
 Inline code of an answer that names a file is a link to it (`client/src/code_path.rs`, the web
@@ -255,9 +266,20 @@ while its page is off the screen (the socket stays). The file is H.264
 own; what it cannot keep up with is left out. Ten seconds of 1280x800 at 30 are
 about 1.1 MB standing and 1.5 MB scrolling text. A `<video>` of
 chrome-headless-shell reads its size and length; no Mac has played one. Missing:
-key and mouse presses drawn into the movie; a movie that is open when the
+a movie that is open when the
 program is killed is left unfinished; a movie above the attachment limit is not
 offered as a path; no floating-page button to start one.
+
+**Pointers, presses and keys in the movie** (`client/src/browser_record/input.rs`,
+`app/src/browser_record_paint.rs`), as `RecordingCursor.ts`, `RecordingInput.ts` and
+`recordingCompositor.ts`: your pointer and the agent's always, the ring at a press and
+the pressed key where their settings are on. Held against that code by
+`client/tests/upstream/recording_input.mjs`. **A key that writes is never shown** (a
+letter, digit, sign, space, Alt or AltGr text): the web app's desktop window shows them
+except in a password field, a frame or a custom element, and this app cannot know what
+has the keyboard on the server's page. Not drawn: the agent's key presses (the server
+tells a viewer only where its pointer goes) and a modifier pressed alone (not sent to
+the page). The web app records no device screen with marks, and records none at all.
 
 A device's screen is recorded the same way, from the button of its rail, out of
 the pictures that are drawn (turned as shown); it is saved when no pane watches
@@ -1633,6 +1655,23 @@ from a server without the setting, or with an entry of an unknown shape, nothing
 it would replace everybody's words. Missing: the web app's other locks on this page (managed policy,
 a connection without the right to change settings, device switches under a project). The server
 refuses such a change and the refusal is shown.
+- "Raw audio" (Settings → Voice, off until the person turns it on, this
+  device's): where the next message's model takes audio, the button records
+  "recording-<ms>.wav" (`client/src/raw_audio.rs`, the web's bytes) and attaches
+  it; no transcription service gets it. The first dictation to such a model says
+  so once. The file is a draft's file: on disk here until sent or thrown away,
+  and uploaded to the thread's server like any other. Thrown away (its chip, a
+  stashed or discarded draft once it cannot come back, a deleted thread, a move
+  to another machine), `attachments.delete` takes the server's unclaimed copy;
+  a delete the server does not confirm is said (`app/dictation/raw_audio.rs`).
+  A stashed file taken up again is sent anew only if the server no longer has
+  it (`assets.createUrl`). While a queued message is edited the microphone
+  writes words; a recording under way ends first. It also ends into its draft
+  when a link replaces the draft (and goes with it) or the app quits (closing
+  the last window quits: read in Rune, not tried on a Mac), and it keeps the
+  automatic choice of a machine where it is. Other than the web: a thread left
+  while recording keeps the recording, and it stops at the 50 MB a file may
+  have. No real microphone was used.
 
 ## Reading aloud
 
@@ -1737,9 +1776,11 @@ is drawn for each pane, `top` says which of them has the window's corner.
   work. An answer or a stream in a pane never takes the keyboard.
 - The things that `tx` names are named by pane: `Main::scroll_key()`, `keyboard_key()`
   and `composer::focus(main, tx)`. Do not write `tx.focus("message")`.
-- The details card is there only while one pane is; side by side the message field shows
-  what it has. In a pane narrower than 500 (`NARROW`) the choices under the field are
-  signs without words.
+- The details card stands beside its conversation while the panes are one column and the
+  window is wide enough (`panel::FITS`); a terminal under it stays at full width. Side by
+  side, or in a narrower window, the button and its key open it over the window
+  (`panel::floating`). Which pane it is about: `Main::card_pane`. In a pane narrower than 500
+  (`NARROW`) the choices under the field are signs without words.
 
 - "Fill the window" (menu, or `layout.fill`) is kept by what the tab shows, so each tab of a
   pane fills or not by itself; "Show every pane" ends it. The keys between panes do
