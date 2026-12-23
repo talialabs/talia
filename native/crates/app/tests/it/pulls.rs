@@ -222,7 +222,7 @@ fn a_merge_beside_the_list_is_of_the_chosen_one_and_its_question_ends_with_it() 
     press(&mut runtime, "pull-merge");
     assert!(says(&runtime, QUESTION));
     let main = runtime.state.main_mut().expect("the main screen");
-    main.close_page();
+    main.back_from_page();
     main.open_page(Page::Pulls);
     settle(&mut runtime);
     assert!(!says(&runtime, QUESTION));

@@ -445,6 +445,7 @@ impl Main {
             number: entry.number,
         });
         self.load_shown_pull();
+        self.note_page(Page::Pulls);
         // One read before is drawn and marked again, though no answer comes.
         self.follow_pull_code();
     }
@@ -452,19 +453,27 @@ impl Main {
     /// The page of all pull requests, with this one beside the list.
     pub(super) fn show_pull_page(&mut self, one: Pull) {
         self.open_page(Page::Pulls);
+        self.in_page(Page::Pulls, |main| {
+            main.choose_pull(Some(one));
+            main.load_shown_pull();
+            main.note_page(Page::Pulls);
+        });
+    }
+
+    pub fn close_chosen_pull(&mut self) {
+        self.choose_pull(None);
+        self.note_page(Page::Pulls);
+    }
+
+    /// This one stands beside the list, or none does. Nothing is read yet.
+    pub(super) fn choose_pull(&mut self, one: Option<Pull>) {
         self.disarm_pulls();
-        self.pulls.chosen = Some(Chosen {
+        self.pulls.chosen = one.map(|one| Chosen {
             project: one.project,
             host: one.host.unwrap_or_default(),
             repository: one.repository,
             number: one.number,
         });
-        self.load_shown_pull();
-    }
-
-    pub fn close_chosen_pull(&mut self) {
-        self.disarm_pulls();
-        self.pulls.chosen = None;
     }
 
     /// Takes up the saved views and the filter of the last time.
