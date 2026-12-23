@@ -1,7 +1,7 @@
 //! Made-up data for pictures of the preview browser.
 
 use serde_json::{Value, json};
-use talia_native_client::browser::stream::Seen;
+use talia_native_client::browser::{self, stream::Seen};
 use talia_native_client::{Action, Event, News};
 
 use crate::app::browser::Area;
@@ -46,8 +46,8 @@ fn tab(app: &mut App, dark: bool, status: Value) {
         height: 600.0,
         scale: 1.0,
     };
-    main.browser_area(area, scenes::NOW);
     main.open_surface(Surface::Browser("tab-1".to_owned()));
+    main.browser_area(area, scenes::NOW);
 }
 
 /// What the tab's socket says.
@@ -58,6 +58,20 @@ fn seen(main: &mut Main, seen: Seen) {
     };
     if let Some(number) = last(main, watched) {
         main.heard(Event::Seen { number, seen });
+    }
+}
+
+/// An event of the server's browser tabs.
+pub(crate) fn said(main: &mut Main, event: Value) {
+    let followed = |action: &Action| match action {
+        Action::Follow { number, follow } if follow.method == "subscribePreviewEvents" => {
+            Some(*number)
+        }
+        _ => None,
+    };
+    if let Some(number) = last(main, followed) {
+        let news = News::Values(vec![event]);
+        main.heard(Event::Streamed { number, news });
     }
 }
 
@@ -97,11 +111,16 @@ fn drawn() -> Vec<u8> {
     rgba
 }
 
-/// A tab of the browser in the panel, showing the page that a dev server serves.
+/// A tab of the browser, showing the page that a dev server serves.
 pub fn page(app: &mut App, dark: bool) {
     let status = json!({"_tag": "Success", "url": "http://localhost:5173/", "title": "Beacon"});
     tab(app, dark, status);
     let Some(main) = app.main_mut() else { return };
+    painted(main);
+}
+
+/// The watched socket is open, the page is the user's, and a picture of it has come.
+pub(crate) fn painted(main: &mut Main) {
     connected(main);
     let viewport = json!({"type": "viewport", "width": PAGE.0, "height": PAGE.1});
     seen(main, Seen::Said(viewport));
@@ -116,8 +135,9 @@ pub fn empty(app: &mut App, dark: bool) {
     tab(app, dark, json!({"_tag": "Idle"}));
     let Some(main) = app.main_mut() else { return };
     connected(main);
+    let servers = browser::follow_local_servers().method;
     let followed = |action: &Action| match action {
-        Action::Follow { number, .. } => Some(*number),
+        Action::Follow { number, follow } if follow.method == servers => Some(*number),
         _ => None,
     };
     if let Some(number) = last(main, followed) {

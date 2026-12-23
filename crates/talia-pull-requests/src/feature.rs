@@ -1537,7 +1537,13 @@ fn register_around(app: &mut Registry, services: &Shared) {
         async move {
             let input = read_as::<PullRequestArtifactsInput>(request.payload)?;
             let page = shared.0.listing.artifacts(&input).await;
-            page.map_err(RpcError::Fail)
+            page.map_err(|mut error| {
+                // For the agents' tool alone.
+                if let Some(error) = error.as_object_mut() {
+                    error.remove("forbidden");
+                }
+                RpcError::Fail(error)
+            })
         }
     });
 }

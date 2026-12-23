@@ -129,11 +129,23 @@ async fn update(
             .is_some_and(|runs| Some(&runs) != installed.as_ref().map(|(folder, _)| folder))
     });
     if is_current && !is_behind {
+        let name = channel.name();
+        // Without a process there is nothing to be behind, and nothing to reach.
+        if let Some((service, _, state)) = &here.service
+            && !state.is_up()
+        {
+            return Ok(format!(
+                "talia {version} is installed already ({name}), and its background service is not \
+                 running: `{}` says why, and `{}` starts it.\n{}",
+                service.command("service status"),
+                service.command("service restart"),
+                here.note
+            ));
+        }
         let what = match here.service {
             Some(_) => "talia and its background service are",
             None => "talia is",
         };
-        let name = channel.name();
         return Ok(format!(
             "{what} already on {version} ({name}).\n{}",
             here.note
@@ -574,6 +586,16 @@ async fn fetched(
     let archive = asset(release, &name, DOWNLOAD_LIMIT).map_err(wrong)?;
     let sums = asset(release, CHECKSUMS, CHECKSUMS_LIMIT).map_err(wrong)?;
 
+    // The download, what is in it, and the copy that the installer makes of that:
+    // the installed version says how large the next one is.
+    let installed = around.installed_folder();
+    let installed = installed.map_or(0, |folder| crate::update::bytes_in(&folder));
+    let needs = installed
+        .max(archive.size)
+        .saturating_mul(2)
+        .saturating_add(archive.size);
+    staging.check_room(needs).map_err(wrong)?;
+
     progress.download(0, archive.size);
     let mut file = tempfile::tempfile().map_err(broken)?;
     github
@@ -619,6 +641,35 @@ async fn fetched(
     Ok(package)
 }
 
+/// What to do about a server that no service manager runs: it is somebody's own,
+/// or the one that the Mac app brings and starts, which an update does not touch.
+fn still_running(
+    origin: &str,
+    pid: u32,
+    program: Option<&Path>,
+    version: &str,
+    start: &str,
+) -> String {
+    let interrupts = "interrupts anything running in it: agent turns, terminals, remote clients.\n";
+    let folder = program.and_then(Path::parent);
+    let app = folder
+        .filter(|folder| folder.ends_with("Contents/MacOS"))
+        .and_then(|folder| folder.parent()?.parent())
+        .filter(|app| app.extension().is_some_and(|extension| extension == "app"));
+    match app {
+        Some(app) => format!(
+            "The server inside {} is still running at {origin} (pid {pid}), and this has not \
+             changed it. To have {version} there too, quit that app and replace it with the one of \
+             that release: it does not update itself.\nQuitting it {interrupts}",
+            app.display()
+        ),
+        None => format!(
+            "A server started by hand is still running at {origin} (pid {pid}). Stop it and start \
+             it again to pick up {version}: {start}\nStopping it {interrupts}"
+        ),
+    }
+}
+
 /// Hands the package over: to the service's update, or without a service to
 /// `scripts/install` alone.
 async fn install(
@@ -653,12 +704,9 @@ async fn install(
     };
     let mut said = format!("Start it: {start}\n");
     if let Some(running) = server::running(&here.base_dir)? {
-        said = format!(
-            "A server started by hand is still running at {} (pid {}). Stop it and start it again \
-             to pick up {version}: {start}\nStopping it interrupts anything running in it: agent \
-             turns, terminals, remote clients.\n",
-            running.origin, running.pid
-        );
+        let program = server::program_of(running.pid);
+        let (origin, pid) = (&running.origin, running.pid);
+        said = still_running(origin, pid, program.as_deref(), version, &start);
     }
     if let Some(before) = before.filter(|before| around.installed_folder().as_ref() != Some(before))
     {
@@ -688,4 +736,25 @@ async fn install(
     said.push_str(&here.note);
     said.push_str(&told);
     Ok(said)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_server_of_the_mac_app_is_told_apart() {
+        let said = |program: &str| {
+            let origin = "http://127.0.0.1:4773";
+            still_running(origin, 7, Some(Path::new(program)), "0.2.0", "talia serve")
+        };
+        let inside = said("/Applications/talia.app/Contents/MacOS/talia");
+        assert!(
+            inside.starts_with("The server inside /Applications/talia.app is still running"),
+            "{inside}"
+        );
+        assert!(!inside.contains("talia serve"), "{inside}");
+        let own = said("/home/a/.local/share/talia-apps/1111111/talia");
+        assert!(own.starts_with("A server started by hand"), "{own}");
+    }
 }

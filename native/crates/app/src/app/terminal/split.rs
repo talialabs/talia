@@ -79,7 +79,7 @@ impl Main {
             return;
         };
         let tab = self.terminal_tab(thread, terminal);
-        self.open_terminal_tab(&tab);
+        self.open_surface(Surface::Terminal(tab));
         self.activate_terminal(terminal);
     }
 
