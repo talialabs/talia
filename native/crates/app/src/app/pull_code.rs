@@ -501,8 +501,9 @@ impl Main {
         // The server keeps a diff for minutes, whatever was pushed since.
         let payload = serde_json::json!({ "reference": shown.payload });
         let shown = shown.clone();
+        // It only drops what the server has kept, so it can wait for a connection as a read does.
         self.call(
-            Call::change(talia_native_client::commits::pulls::INVALIDATE, payload),
+            Call::read(talia_native_client::commits::pulls::INVALIDATE, payload),
             move |main, answer| {
                 let lost = answer.as_ref().err().and_then(|one| main.lost_on(one));
                 let Some(code) = main.pull_code.code.get_mut(&shown.key) else {

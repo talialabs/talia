@@ -251,6 +251,36 @@ fn a_commit_takes_the_message_and_the_chosen_files() {
     assert!(says(&runtime, "Committed abc1234. Start the horn"));
 }
 
+/// It opens with the keyboard on the branch, as the web app's does, not on the "×": a space or Return
+/// typed before the message field is pressed opens the branches and closes nothing.
+#[test]
+fn the_commit_dialog_opens_with_the_keyboard_on_the_branch() {
+    for key in [rune::Key::Text(" ".into()), rune::Key::Enter] {
+        let mut runtime = scene("git-menu");
+        click(&mut runtime, "git-commit");
+        runtime.key(rune::KeyEvent::from(key.clone()));
+        settle(&mut runtime);
+        assert!(runtime.find("commit-submit").is_some(), "{key:?} closed it");
+        assert!(runtime.find("commit-on-new").is_some(), "{key:?}");
+        // The key of the button still commits from there.
+        let mac = cfg!(target_os = "macos");
+        let mods = rune::Mods {
+            cmd: mac,
+            ctrl: !mac,
+            ..rune::Mods::default()
+        };
+        runtime.key(rune::KeyEvent {
+            key: rune::Key::Enter,
+            mods,
+        });
+        settle(&mut runtime);
+        assert!(
+            runtime.find("commit-submit").is_none(),
+            "{key:?}: no commit"
+        );
+    }
+}
+
 /// Return is a new line of the message, and the key the button names commits from the field.
 #[test]
 fn the_message_of_a_commit_has_lines_and_is_sent_with_the_key_of_the_button() {

@@ -10,7 +10,7 @@ use talia_prims::{SystemClock, SystemRandom, Uuids};
 use talia_pull_requests::Repositories;
 
 use crate::branch::{git, git_driver};
-use crate::fake::{Answer, Fake};
+use crate::fake::{Answer, Chosen, Fake};
 
 fn repositories(fake: &Fake) -> Repositories {
     let home = fake.dir.path().to_owned();
@@ -104,6 +104,43 @@ async fn a_github_repository_is_looked_up_by_name() -> anyhow::Result<()> {
 
     let error = repositories.lookup(&asked("a/b/c/d")).await.unwrap_err();
     assert_eq!(error["detail"], "Repositories are named owner/name.");
+    Ok(())
+}
+
+/// Upstream reads the repository inside `withRepositoryAccount`, and whose name
+/// a bare one is under before it, so as the host's own login.
+#[tokio::test]
+async fn a_repository_to_clone_is_looked_up_as_the_login_chosen_for_it() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    let chosen = Chosen::default();
+    chosen.choose(json!({ "acme/widget": "worker", "octo/tool": "hubot" }));
+    let home = fake.dir.path().to_owned();
+    let github = fake.github_as(&chosen)?;
+    let repositories = Repositories::new(git_driver(&home), github, home.clone(), home, None);
+    fake.server.handle(|seen| {
+        Some(Answer::ok(&match seen.path.as_str() {
+            "/user" => json!({ "login": "octo", "id": 1 }),
+            path => json!({
+                "full_name": path.trim_start_matches("/repos/"),
+                "html_url": "https://github.com/x/y",
+                "ssh_url": "git@github.com:x/y.git",
+            }),
+        }))
+    });
+    for repository in ["acme/widget", "other/thing", "tool"] {
+        let asked = json!({ "provider": "github", "repository": repository });
+        let found = repositories.lookup(&asked).await;
+        assert!(found.is_ok(), "{found:?}");
+    }
+    let seen = fake.server.take_seen();
+    let asked: Vec<_> = seen.iter().map(|s| (s.login(), s.path.as_str())).collect();
+    let expected = [
+        ("worker", "/repos/acme/widget"),
+        ("octo", "/repos/other/thing"),
+        ("octo", "/user"),
+        ("hubot", "/repos/octo/tool"),
+    ];
+    assert_eq!(asked, expected);
     Ok(())
 }
 

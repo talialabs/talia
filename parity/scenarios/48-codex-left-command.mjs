@@ -3,6 +3,8 @@
 import { openThread, sendMessage, turnEnds } from "./shared/flows.mjs";
 
 const why = "the end of the command is stored beside the events of the turn it asks for";
+const asks =
+  "when the turn ends the server asks both by itself: upstream sends the list first, talia starts them together, and nothing depends on it";
 
 export default {
   title: "a codex command that ends after its turn",
@@ -12,6 +14,7 @@ export default {
     "provider-session.updated": why,
     "provider-thread.updated": why,
   },
+  racingRequests: { "thread/backgroundTerminals/list": asks, "thread/sample": asks },
   async run(t) {
     await t.connect();
     const { threadId, thread } = await openThread(t);

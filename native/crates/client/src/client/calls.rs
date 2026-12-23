@@ -116,6 +116,11 @@ impl Call {
         self
     }
 
+    /// Whether it changes nothing: it may as well be asked a moment later.
+    pub(super) fn only_asks(&self) -> bool {
+        !self.changes
+    }
+
     /// Whether it is sent again after a broken connection.
     #[must_use]
     pub fn asks_again(&self) -> bool {
