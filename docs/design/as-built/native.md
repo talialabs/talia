@@ -1989,8 +1989,13 @@ The document runs on the server (`page-live` with `app=1`), after its call's row
 screen; at most two pages or apps run here, and "Show app" runs one by hand.
 
 A tool that does not say it only reads, a message and a file to save wait for "Allow" under the
-app; a question takes no press for 600 ms after it appears. A link opens only just after a press
-in the app. `resources/read` and the context note go to the server without asking, as in the web.
+app, in room the app cannot draw in. While one waits the app keeps its height; a question takes no
+press for 600 ms after it appears or moves; a long one is shown whole before it can be allowed.
+One "Allow" saves five files and 25 MB at most. A message is queued, with no records attached,
+and the app hears whether the server took it. A link opens only just after a press in the app.
+`resources/read` and the context note go to the server without asking, as in the web (a side
+chat sends no note). An app with something unanswered is not closed to make room, and one that
+asks for its document again is stopped.
 
 Missing, against the web: full screen (only `inline` is offered); no camera, microphone, place or
 clipboard permission whatever the server declared; an app stops after five minutes without input

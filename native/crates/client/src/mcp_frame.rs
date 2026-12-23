@@ -444,6 +444,12 @@ impl Host {
         }
     }
 
+    /// Something the app asked for is not answered yet.
+    #[must_use]
+    pub fn busy(&self) -> bool {
+        !self.waiting.is_empty()
+    }
+
     /// One message the app posted. `context` is what the host is now (`McpAppHostContext`).
     pub fn receive(&mut self, data: &Value, context: &Value) -> Vec<Out> {
         if data["jsonrpc"] != "2.0" {

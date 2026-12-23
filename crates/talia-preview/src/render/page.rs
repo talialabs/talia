@@ -233,6 +233,9 @@ pub(super) struct Page {
     /// Somebody looks at this page as it runs: what it says to them is kept here.
     live: Option<Vec<Event>>,
     dropped: Option<String>,
+    /// An app: its document is given once, and whoever asks for another has left it.
+    app: bool,
+    left: bool,
 }
 
 impl Page {
@@ -263,6 +266,8 @@ impl Page {
             console: Console::default(),
             live: None,
             dropped: None,
+            app: false,
+            left: false,
         };
         page.call("Page.enable", json!({})).await?;
         page.call("Runtime.enable", json!({})).await?;
@@ -307,7 +312,10 @@ impl Page {
         };
         let url = params["request"]["url"].as_str().unwrap_or_default();
         let url = url.split('#').next().unwrap_or_default();
-        if url == URL && self.answered < ANSWERS {
+        let main = params["frameId"].as_str() == Some(self.target.as_str());
+        let again = self.app && main && self.answered > 0 && params["resourceType"] == "Document";
+        self.left |= again;
+        if url == URL && self.answered < ANSWERS && !again {
             self.answered += 1;
             let mut headers =
                 vec![json!({ "name": "Content-Type", "value": "text/html; charset=utf-8" })];
@@ -406,6 +414,11 @@ impl Page {
         });
     }
 
+    /// An app asked for a document of its own after its first.
+    pub fn left(&self) -> bool {
+        self.left
+    }
+
     /// The function of a message that was let fall because too many waited.
     pub fn dropped(&mut self) -> Option<String> {
         self.dropped.take()
@@ -441,6 +454,7 @@ impl Page {
     /// After [`Page::watched`]: `script` runs before the page's own in the page's world, which
     /// has the function `tell`. Everything that runs there can call it.
     pub async fn bound(&mut self, script: &str, tell: &str) -> Result<(), PageError> {
+        self.app = true;
         self.call("Runtime.addBinding", json!({ "name": tell }))
             .await?;
         self.call(

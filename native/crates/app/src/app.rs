@@ -1418,8 +1418,10 @@ impl Main {
                 message,
                 sequence,
             } => {
-                self.sending_ended(&thread, &message);
-                self.message_answered(&thread, Some(sequence));
+                if !self.app_message_ended(&thread, &message, Ok(sequence)) {
+                    self.sending_ended(&thread, &message);
+                    self.message_answered(&thread, Some(sequence));
+                }
             }
             Event::NotSent {
                 thread,
@@ -1427,6 +1429,9 @@ impl Main {
                 reason,
                 maybe_arrived,
             } => {
+                if self.app_message_ended(&thread, &message, Err(&reason)) {
+                    return;
+                }
                 self.message_answered(&thread, None);
                 self.sending_ended(&thread, &message);
                 self.field.give_back(&thread, message.pictures);

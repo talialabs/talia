@@ -189,7 +189,9 @@ impl Main {
         {
             return;
         }
-        self.room_for_live();
+        if !self.room_for_live() {
+            return;
+        }
         let number = self.watch_number();
         let live = Live::new(spot, page, size, height, number, None);
         let watch = Watch {
@@ -239,15 +241,18 @@ impl Main {
         }
     }
 
-    /// Closes what was looked at longest ago until there is room for one more.
-    pub(super) fn room_for_live(&mut self) {
+    /// Closes what was looked at longest ago until there is room for one more. An app that is
+    /// not done with what it asked for stays; false when that leaves no room.
+    pub(super) fn room_for_live(&mut self) -> bool {
         while self.html.live.pages.len() >= MOST {
-            let eldest = self.html.live.pages.iter().min_by_key(|one| one.used);
-            let Some(number) = eldest.map(|one| one.number) else {
-                break;
+            let free = |one: &&Live| !one.app.as_ref().is_some_and(|run| run.busy());
+            let pages = self.html.live.pages.iter().filter(free);
+            let Some(number) = pages.min_by_key(|one| one.used).map(|one| one.number) else {
+                return false;
             };
             self.close_live(number);
         }
+        true
     }
 
     pub(super) fn close_live(&mut self, number: u64) {

@@ -21,6 +21,12 @@ use super::notices::Notice;
 use super::{Main, Millis};
 
 const MOST_SAVED: usize = 25 * 1024 * 1024;
+/// How many files one "Allow" saves; for more the person is asked again. Together they are no
+/// larger than [`MOST_SAVED`].
+pub const MOST_FILES: usize = 5;
+/// The box of a question's arguments or message is so high before all of it is asked for.
+const LINES: usize = 7;
+const COLUMNS: usize = 30;
 /// A new question does not take a press for this long: it stands where the one before stood.
 pub const SETTLE: Millis = 600;
 
@@ -30,9 +36,25 @@ pub struct Question {
     pub words: String,
     /// The arguments of a call, or the message.
     pub detail: String,
-    /// When it was first on screen.
+    /// Since when it is on screen where it is now.
     pub since: Option<Millis>,
+    /// Where that is.
+    at: Option<[i32; 4]>,
+    /// The person asked for all of a detail that was cut.
+    pub all: bool,
     then: Allowed,
+}
+
+impl Question {
+    /// Not all of the detail shows yet, and until it does it cannot be allowed.
+    #[must_use]
+    pub fn cut(&self) -> bool {
+        let lines = self.detail.lines();
+        let shown: usize = lines
+            .map(|line| line.chars().count().div_ceil(COLUMNS).max(1))
+            .sum();
+        !self.all && shown > LINES
+    }
 }
 
 enum Allowed {
@@ -47,6 +69,16 @@ pub struct Run {
     pub app: Shown,
     pub questions: VecDeque<Question>,
     tool: Option<Value>,
+    /// A height the app said while a question waited: taken when none does.
+    wanted: Option<f64>,
+}
+
+impl Run {
+    /// Something the app asked for is not done with.
+    #[must_use]
+    pub fn busy(&self) -> bool {
+        !self.questions.is_empty() || self.host.busy()
+    }
 }
 
 /// What is kept of an app that is shown, run or not.
@@ -65,6 +97,8 @@ pub struct View {
 #[derive(Default)]
 pub struct State {
     views: HashMap<(Spot, String), View>,
+    /// Messages of apps on their way, with the app and its request.
+    sends: Vec<(String, Outgoing, u64, u32)>,
 }
 
 impl State {
@@ -183,7 +217,13 @@ impl Main {
         {
             return;
         }
-        self.room_for_live();
+        if !self.room_for_live() {
+            if by_hand {
+                let why = "Answer what the other apps are waiting for first.";
+                self.notify(Notice::error("The app was not run").text(why));
+            }
+            return;
+        }
         let number = self.watch_number();
         let page = page(app, height);
         let path = html::live_path(
@@ -198,6 +238,7 @@ impl Main {
             app: app.clone(),
             questions: VecDeque::new(),
             tool: None,
+            wanted: None,
         };
         let live = Live::new(spot, page, size, height, number, Some(Box::new(run)));
         let watch = Watch {
@@ -336,18 +377,36 @@ impl Main {
     }
 
     fn app_height(&mut self, number: u64, said: f64) {
-        let height = mcp_frame::height(said);
         let Some(live) = self.html.live.number(number) else {
             return;
         };
         let (spot, width) = (live.spot, live.size.width);
-        let Some(attachment) = live.app.as_ref().map(|run| run.app.app.attachment.clone()) else {
+        let Some(run) = live.app.as_deref_mut() else {
             return;
         };
+        // What stands under the app must not move away from under the pointer.
+        if !run.questions.is_empty() {
+            run.wanted = Some(said);
+            return;
+        }
+        let attachment = run.app.app.attachment.clone();
+        let height = mcp_frame::height(said);
         if let Some(view) = self.mcp_frame.views.get_mut(&(spot, attachment)) {
             view.height = Some(height);
         }
         self.resize_app(number, width, Some(height));
+    }
+
+    /// Takes the height that waited, once no question does.
+    fn app_release(&mut self, number: u64) {
+        let Some(run) = self.app_run(number) else {
+            return;
+        };
+        if run.questions.is_empty()
+            && let Some(said) = run.wanted.take()
+        {
+            self.app_height(number, said);
+        }
     }
 
     fn close_app(&mut self, number: u64) {
@@ -394,6 +453,8 @@ impl Main {
             words,
             detail,
             since: None,
+            at: None,
+            all: false,
             then,
         });
         self.html.version += 1;
@@ -438,9 +499,13 @@ impl Main {
                 content,
                 structured,
             } => {
-                let pane = (spot.place != Place::Side)
-                    .then(|| self.with_pane(spot.pane, |main| main.thread_id().map(str::to_owned)))
-                    .flatten()
+                // A side chat's row may be its parent's: the note would go to the parent.
+                if spot.place == Place::Side {
+                    self.app_refuse(number, token, "Context notes are not available here.");
+                    return;
+                }
+                let pane = self
+                    .with_pane(spot.pane, |main| main.thread_id().map(str::to_owned))
                     .flatten();
                 let conversation = pane.unwrap_or_else(|| shown.thread.clone());
                 let mut payload = with("conversationThreadId", json!(conversation));
@@ -458,16 +523,22 @@ impl Main {
                 let then = Allowed::Send { text: text.clone() };
                 self.ask_person(number, token, words, text, then);
             }
-            Ask::Download(files) => {
-                let names: Vec<&str> = files.iter().map(Download::name).collect();
-                let words = format!("Save {} from {}?", names.join(", "), shown.app.server);
-                self.ask_person(number, token, words, String::new(), Allowed::Save(files));
-            }
+            Ask::Download(files) => self.ask_save(number, token, &shown.app.server, files),
             // Only offered display modes are asked for.
             Ask::Fullscreen { .. } => {
                 self.app_answer(number, token, Ok(json!("inline")));
             }
         }
+    }
+
+    fn ask_save(&mut self, number: u64, token: u32, server: &str, files: Vec<Download>) {
+        let names: Vec<&str> = files.iter().take(MOST_FILES).map(Download::name).collect();
+        let mut words = format!("Save {} from {server}?", names.join(", "));
+        if files.len() > MOST_FILES {
+            let rest = files.len() - MOST_FILES;
+            words.push_str(&format!(" ({rest} more are asked for after these.)"));
+        }
+        self.ask_person(number, token, words, String::new(), Allowed::Save(files));
     }
 
     /// What the app's server says of the tool an app wants to run.
@@ -480,6 +551,10 @@ impl Main {
         arguments: Value,
         answer: Result<Value, talia_native_client::Refusal>,
     ) {
+        // Closed while the server was asked: nothing is run for it.
+        if self.app_run(number).is_none() {
+            return;
+        }
         let info = match answer {
             Ok(info) => info,
             Err(refusal) => {
@@ -523,12 +598,27 @@ impl Main {
     }
 
     /// The question under an app was laid out.
-    pub fn app_question_shown(&mut self, number: u64, token: u32, now: Millis) {
+    pub fn app_question_shown(&mut self, number: u64, token: u32, rect: [f32; 4], now: Millis) {
+        #[expect(clippy::cast_possible_truncation, reason = "points of a window")]
+        let at = rect.map(|side| side.round() as i32);
+        if let Some(run) = self.app_run(number)
+            && let Some(first) = run.questions.front_mut()
+            && first.token == token
+            && first.at != Some(at)
+        {
+            first.at = Some(at);
+            first.since = Some(now);
+        }
+    }
+
+    /// The person wants all of what a question was cut off from.
+    pub fn app_question_all(&mut self, number: u64, token: u32) {
         if let Some(run) = self.app_run(number)
             && let Some(first) = run.questions.front_mut()
             && first.token == token
         {
-            first.since.get_or_insert(now);
+            first.all = true;
+            self.html.version += 1;
         }
     }
 
@@ -545,7 +635,8 @@ impl Main {
         };
         let first = run.questions.front();
         let settled = |one: &Question| one.since.is_some_and(|since| now >= since + SETTLE);
-        if !first.is_some_and(|one| one.token == token && settled(one)) {
+        let answers = |one: &Question| one.token == token && settled(one);
+        if !first.is_some_and(|one| answers(one) && !(allow && one.cut())) {
             return;
         }
         let Some(question) = run.questions.pop_front() else {
@@ -553,6 +644,7 @@ impl Main {
         };
         let shown = run.app.clone();
         self.html.version += 1;
+        self.app_release(number);
         if !allow {
             self.app_refuse(number, token, "Declined by the user.");
             return;
@@ -563,7 +655,7 @@ impl Main {
             }
             Allowed::Send { text } => self.app_send(number, token, text),
             Allowed::Save(files) => match folder {
-                Some(folder) => self.app_save(number, token, folder, files.into()),
+                Some(folder) => self.app_save(number, token, folder, files.into(), (0, 0)),
                 None => self.app_refuse(number, token, "Files cannot be saved here."),
             },
         }
@@ -580,32 +672,62 @@ impl Main {
             return;
         }
         let sent = self.in_pane(spot.pane, |main| {
-            let Some(thread) = main.thread_id().map(str::to_owned) else {
-                return false;
-            };
+            let thread = main.thread_id().map(str::to_owned)?;
             if main.handoff_closes_composer() || main.new_draft().is_some() {
-                return false;
+                return None;
             }
             let row = main.view.shell.thread(&thread).cloned();
+            // Queued, and with no records attached, whatever the words say.
             let message = Outgoing {
-                context: main.with_thread_context(main.message_context(&thread, &text), &text),
+                context: None,
                 leave_plan: row.is_some_and(|row| row.plan_mode),
-                queue: main.follow_up_queues(false),
+                queue: true,
                 text,
                 pictures: Vec::new(),
                 files: Vec::new(),
                 model: None,
                 access: None,
             };
-            main.sending(&thread, &message);
-            main.act(Action::Send { thread, message });
-            true
+            // Not counted among the person's own: what fails does not go into their draft.
+            main.message_sent_off(&thread);
+            main.act(Action::Send {
+                thread: thread.clone(),
+                message: message.clone(),
+            });
+            Some((thread, message))
         });
-        if sent == Some(true) {
-            self.app_answer(number, token, Ok(Value::Null));
-        } else {
-            self.app_refuse(number, token, "Messages are not available here.");
+        match sent.flatten() {
+            Some((thread, message)) => {
+                let sends = &mut self.mcp_frame.sends;
+                sends.push((thread, message, number, token));
+            }
+            None => self.app_refuse(number, token, "Messages are not available here."),
         }
+    }
+
+    /// The end of a message an app had sent: the app is told. False for a message of the person.
+    pub(super) fn app_message_ended(
+        &mut self,
+        thread: &str,
+        message: &Outgoing,
+        sent: Result<i64, &str>,
+    ) -> bool {
+        let mut sends = self.mcp_frame.sends.iter();
+        let of_it = |(at, one, ..): &(String, Outgoing, u64, u32)| at == thread && one == message;
+        let Some(at) = sends.position(of_it) else {
+            return false;
+        };
+        let (_, _, number, token) = self.mcp_frame.sends.remove(at);
+        self.message_answered(thread, sent.ok());
+        match sent {
+            Ok(_) => self.app_answer(number, token, Ok(Value::Null)),
+            Err(reason) => {
+                let notice = Notice::error("The app's message was not sent");
+                self.notify(notice.text(reason.to_owned()));
+                self.app_answer(number, token, Err(Refusal::Failed(reason.to_owned())));
+            }
+        }
+        true
     }
 
     fn app_save(
@@ -614,20 +736,31 @@ impl Main {
         token: u32,
         folder: PathBuf,
         mut files: VecDeque<Download>,
+        (count, total): (usize, usize),
     ) {
         // An app that was closed saves no more.
         let Some(run) = self.app_run(number) else {
             return;
         };
         let shown = run.app.clone();
+        if count >= MOST_FILES && !files.is_empty() {
+            self.ask_save(number, token, &shown.app.server, files.into());
+            return;
+        }
         let Some(file) = files.pop_front() else {
             self.app_answer(number, token, Ok(Value::Null));
             return;
         };
         match file {
-            Download::Bytes { name, bytes, .. } => {
-                if bytes.len() > MOST_SAVED {
+            Download::Bytes { name, mime, bytes } => {
+                let size = bytes.len();
+                if size > MOST_SAVED {
                     self.app_refuse(number, token, &format!("{name} is too large to save."));
+                    return;
+                }
+                if count > 0 && total + size > MOST_SAVED {
+                    files.push_front(Download::Bytes { name, mime, bytes });
+                    self.ask_save(number, token, &shown.app.server, files.into());
                     return;
                 }
                 let bytes: Arc<[u8]> = bytes.into();
@@ -639,7 +772,8 @@ impl Main {
                         Ok(path) => {
                             let notice = Notice::success("File downloaded");
                             main.notify(notice.text(path.as_str().unwrap_or_default()));
-                            main.app_save(number, token, folder, files);
+                            let saved = (count + 1, total + size);
+                            main.app_save(number, token, folder, files, saved);
                         }
                         Err(refusal) => {
                             main.notify(
@@ -667,7 +801,7 @@ impl Main {
                     };
                     let mime = mime.unwrap_or_else(|| "application/octet-stream".to_owned());
                     files.push_front(Download::Bytes { name, mime, bytes });
-                    main.app_save(number, token, folder, files);
+                    main.app_save(number, token, folder, files, (count, total));
                 });
             }
         }

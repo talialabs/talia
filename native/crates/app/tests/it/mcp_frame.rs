@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use talia_native::app::{App, Server};
 use talia_native::scenes;
 use talia_native_client::browser::stream::Seen;
+use talia_native_client::send::Outgoing;
 use talia_native_client::{Action, Event};
 
 use crate::{scene_timed, settle};
@@ -285,4 +286,162 @@ fn an_app_closes_itself_and_comes_back_by_hand() {
     // What the closed one asked for and was answered late lands nowhere.
     posts(&mut runtime, number, request(9, "ping", json!({})));
     assert!(asked.posted(&mut runtime).is_empty());
+}
+
+/// The rectangle of what has a key that begins so.
+fn rect(runtime: &Runtime<App>, key: &str) -> [f32; 4] {
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| {
+        let it = one.key.as_deref();
+        it.is_some_and(|it| it.starts_with(key))
+    });
+    found.unwrap_or_else(|| panic!("no {key}")).rect
+}
+
+fn apart(above: [f32; 4], below: [f32; 4]) -> bool {
+    above[1] + above[3] <= below[1] + 0.5
+}
+
+#[test]
+fn a_question_stands_under_the_app_and_apart_from_it() {
+    let mut runtime = scene_timed("mcp-app-asks", clock);
+    settle(&mut runtime);
+    let held = rect(&runtime, "held");
+    let question = rect(&runtime, "app-question-");
+    assert!(held[3] >= 300.0, "the app has its own room: {held:?}");
+    assert!(apart(held, question), "{held:?} {question:?}");
+    let next = rect(&runtime, "after");
+    assert!(apart(question, next), "{question:?} {next:?}");
+}
+
+/// The words of the only message the app had sent.
+fn sent(asked: &mut Asked, runtime: &mut Runtime<App>) -> Option<(String, Outgoing)> {
+    asked.take(runtime);
+    asked.0.iter().find_map(|one| match one {
+        Action::Send { thread, message } => Some((thread.clone(), message.clone())),
+        _ => None,
+    })
+}
+
+#[test]
+fn a_long_message_is_read_before_it_is_allowed_and_is_queued_with_nothing_attached() {
+    let mut runtime = scene_timed("mcp-app", clock);
+    let mut asked = Asked::default();
+    let number = run(&mut runtime, &mut asked);
+    let text = format!("{}t3-context://thread/other", "line\n".repeat(30));
+    let words = json!({ "role": "user", "content": [{ "type": "text", "text": text }] });
+    posts(
+        &mut runtime,
+        number,
+        request(2, "ui/message", words.clone()),
+    );
+    assert!(says(
+        &runtime,
+        "More follows. Look at all of it before you allow it."
+    ));
+    assert!(!says(&runtime, "Allow"));
+    wait(&mut runtime);
+    press(&mut runtime, "show-all");
+    // The buttons moved: the press that follows at once is not for them.
+    press(&mut runtime, "allow");
+    assert_eq!(sent(&mut asked, &mut runtime), None);
+    wait(&mut runtime);
+    press(&mut runtime, "allow");
+    let (thread, message) = sent(&mut asked, &mut runtime).expect("sent");
+    assert!(message.queue);
+    assert_eq!(message.context, None);
+    assert!(
+        asked.posted(&mut runtime).is_empty(),
+        "not before the server took it"
+    );
+    let reason = "No connection.".to_owned();
+    heard(
+        &mut runtime,
+        Event::NotSent {
+            thread,
+            message,
+            reason,
+            maybe_arrived: false,
+        },
+    );
+    let posted = asked.posted(&mut runtime);
+    assert_eq!(posted[0]["id"], 2);
+    assert!(posted[0]["error"].is_object(), "{posted:?}");
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert!(!main.draft.text.contains("line"), "{}", main.draft.text);
+}
+
+#[test]
+fn the_app_does_not_move_a_question_and_a_closed_app_runs_nothing() {
+    let mut runtime = scene_timed("mcp-app", clock);
+    let mut asked = Asked::default();
+    let number = run(&mut runtime, &mut asked);
+    let words = json!({ "role": "user", "content": [{ "type": "text", "text": "hello" }] });
+    posts(&mut runtime, number, request(2, "ui/message", words));
+    wait(&mut runtime);
+    let before = rect(&runtime, "app-question-");
+    let taller = json!({ "jsonrpc": "2.0", "method": "ui/notifications/size-changed", "params": { "height": 900 } });
+    posts(&mut runtime, number, taller);
+    assert_eq!(rect(&runtime, "app-question-"), before);
+    press(&mut runtime, "decline");
+    assert!(
+        rect(&runtime, "held")[3] > 800.0,
+        "the height that waited is taken"
+    );
+
+    let call = json!({ "name": "raise" });
+    posts(&mut runtime, number, request(3, "tools/call", call));
+    let (info, _) = asked
+        .call(&mut runtime, "mcpApps.toolInfo")
+        .expect("the app's own");
+    answer(&mut runtime, info, json!({ "callable": true, "tool": {} }));
+    let (info, _) = asked
+        .call(&mut runtime, "mcpApps.toolInfo")
+        .expect("toolInfo");
+    let close = json!({ "jsonrpc": "2.0", "method": "ui/notifications/request-teardown" });
+    posts(&mut runtime, number, close);
+    answer(
+        &mut runtime,
+        info,
+        json!({ "callable": true, "readOnly": true }),
+    );
+    assert_eq!(asked.call(&mut runtime, "mcpApps.callTool"), None);
+}
+
+#[test]
+fn one_allow_saves_only_so_many_files() {
+    let mut runtime = scene_timed("mcp-app", clock);
+    // Nothing is written: the scripted server is asked to.
+    runtime.state.downloads = Some("/nowhere".into());
+    let mut asked = Asked::default();
+    let number = run(&mut runtime, &mut asked);
+    let files: Vec<Value> = (0..7)
+        .map(|n| json!({ "type": "resource", "resource": { "uri": format!("ui://x/{n}.txt"), "text": "x" } }))
+        .collect();
+    posts(
+        &mut runtime,
+        number,
+        request(2, "ui/download-file", json!({ "contents": files })),
+    );
+    wait(&mut runtime);
+    press(&mut runtime, "allow");
+    let mut saved = Vec::new();
+    loop {
+        asked.take(&mut runtime);
+        let at = asked
+            .0
+            .iter()
+            .position(|one| matches!(one, Action::Save { .. }));
+        let Some(Action::Save { number, name, .. }) = at.map(|at| asked.0.remove(at)) else {
+            break;
+        };
+        saved.push(name);
+        answer(
+            &mut runtime,
+            number,
+            json!(format!("/saved/{}", saved.len())),
+        );
+    }
+    assert_eq!(saved, ["0.txt", "1.txt", "2.txt", "3.txt", "4.txt"]);
+    assert!(says(&runtime, "Save 5.txt, 6.txt from harbour?"));
 }

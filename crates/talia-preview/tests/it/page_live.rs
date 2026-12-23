@@ -258,6 +258,31 @@ async fn an_apps_messages_go_to_the_viewer_and_back() -> anyhow::Result<()> {
     server.stop().await
 }
 
+#[tokio::test]
+async fn an_app_that_leaves_its_page_is_stopped() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        return Ok(());
+    };
+    let server = Server::start(Some(&browser)).await?;
+    for leaving in [
+        "location.reload()",
+        "location.href = 'https://example.org/'",
+    ] {
+        keep(
+            &server,
+            &format!("<!doctype html><script>setTimeout(() => {{ {leaving} }}, 300);</script>x"),
+        )?;
+        let address = format!(
+            "ws://{}/api/talia/page-live?thread=t&page={ID}&width=400&height=300&scale=1&appearance=dark&app=1&wsTicket=reader",
+            server.address
+        );
+        let mut socket = tokio_tungstenite::connect_async(address).await?.0;
+        let why = said(&mut socket, "unavailable").await?;
+        assert_eq!(why["message"], "The app left its page and was stopped.");
+    }
+    server.stop().await
+}
+
 /// Whether a new viewer gets the page, not "busy".
 async fn served(server: &Server) -> anyhow::Result<Option<Socket>> {
     let mut socket = connect(server, "reader").await?;

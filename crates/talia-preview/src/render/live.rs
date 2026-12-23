@@ -340,6 +340,18 @@ async fn cast(page: &mut Page, (width, height, scale, _): Size) -> Result<(), Pa
     Ok(())
 }
 
+/// Whether a person did this: what the viewer answers by itself keeps no page open.
+fn is_use(text: &str) -> bool {
+    let message = serde_json::from_str::<Value>(text);
+    message.is_ok_and(|message| {
+        let kind = message["type"].as_str();
+        matches!(
+            kind,
+            Some("mouse" | "wheel" | "key" | "text" | "selectMenu")
+        )
+    })
+}
+
 /// Whether there was a press within [`PRESSED`] before `now`; it counts once.
 fn used_up(pressed: &mut Option<Duration>, now: Duration) -> bool {
     (pressed.take()).is_some_and(|at| now.saturating_sub(at) <= PRESSED)
@@ -448,7 +460,7 @@ impl Viewer<'_> {
                         Some(Ok(Message::Close(_)) | Err(_)) | None => return End::Closed,
                         Some(Ok(_)) => continue,
                     };
-                    if !text.contains("\"type\":\"ack\"") {
+                    if is_use(&text) {
                         touched = clock.monotonic();
                     }
                     if let Some(end) = self.take(&text).await {
@@ -527,6 +539,11 @@ impl Viewer<'_> {
     /// Takes what the page and the browser said. An end when that was too much, or the viewer
     /// cannot be told.
     async fn heard(&mut self) -> Option<End> {
+        if self.page.left() {
+            return Some(End::Over(
+                "The app left its page and was stopped.".to_owned(),
+            ));
+        }
         if self.page.dropped().as_deref() == Some(APP_BINDING) {
             return Some(End::Over("The app sends too much.".to_owned()));
         }
@@ -835,6 +852,16 @@ mod tests {
         let mut pressed = Some(at);
         let late = at + PRESSED + Duration::from_millis(1);
         assert!(!used_up(&mut pressed, late), "minutes later");
+    }
+
+    #[test]
+    fn only_what_a_person_does_keeps_a_page_open() {
+        for kind in ["mouse", "wheel", "key", "text", "selectMenu"] {
+            assert!(is_use(&format!(r#"{{"type":"{kind}"}}"#)), "{kind}");
+        }
+        for kind in ["ack", "size", "app"] {
+            assert!(!is_use(&format!(r#"{{"type":"{kind}"}}"#)), "{kind}");
+        }
     }
 
     #[test]

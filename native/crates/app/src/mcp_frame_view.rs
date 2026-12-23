@@ -68,13 +68,14 @@ fn question(look: &Look, number: u64, asked: &Question) -> El {
     };
     let mut card = col()
         .key(format!("app-question-{token}"))
-        .on_layout_tx(move |app: &mut App, _: [f32; 4], _: &mut Tx| {
+        .on_layout_tx(move |app: &mut App, rect: [f32; 4], _: &mut Tx| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
-                main.app_question_shown(number, token, now);
+                main.app_question_shown(number, token, rect, now);
             }
         })
         .w_full()
+        .fill(look.panel)
         .py(6.0)
         .gap(6.0)
         .role("group")
@@ -85,31 +86,46 @@ fn question(look: &Look, number: u64, asked: &Question) -> El {
                 .color(look.text)
                 .wrap(),
         );
+    let cut = asked.cut();
     if !asked.detail.is_empty() {
+        let mut detail = col()
+            .key("detail")
+            .w_full()
+            .px(8.0)
+            .py(6.0)
+            .radius(6.0)
+            .fill(look.code)
+            .child(
+                text(asked.detail.clone())
+                    .font(SMALL)
+                    .color(look.muted)
+                    .wrap(),
+            );
+        if cut {
+            detail = detail.max_h(120.0).scroll(rune::ScrollSpec::default());
+        }
+        card = card.child(detail);
+    }
+    if cut {
+        let all = button("show-all", "Show all", look).on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.app_question_all(number, token);
+            }
+        });
+        let more = "More follows. Look at all of it before you allow it.";
         card = card.child(
             col()
-                .key("detail")
-                .w_full()
-                .max_h(160.0)
-                .px(8.0)
-                .py(6.0)
-                .radius(6.0)
-                .fill(look.code)
-                .scroll(rune::ScrollSpec::default())
-                .child(
-                    text(asked.detail.clone())
-                        .font(SMALL)
-                        .color(look.muted)
-                        .wrap(),
-                ),
+                .key("more")
+                .gap(6.0)
+                .child(text(more).font(SMALL).color(look.text).wrap())
+                .child(row().child(all)),
         );
     }
-    card.child(
-        row()
-            .gap(8.0)
-            .child(button("allow", "Allow", look).on_press(answer(true)))
-            .child(button("decline", "Decline", look).on_press(answer(false))),
-    )
+    let mut buttons = row().key("answers").gap(8.0);
+    if !cut {
+        buttons = buttons.child(button("allow", "Allow", look).on_press(answer(true)));
+    }
+    card.child(buttons.child(button("decline", "Decline", look).on_press(answer(false))))
 }
 
 #[must_use]
@@ -199,7 +215,17 @@ pub fn row_of(
     match running {
         Some(running) if running.ready => {
             let title = crate::app::mcp_frame::page(shown, height);
-            frame = frame.child(live_html_view::running(look, &title, running));
+            // The pictures of a page lie on top of what holds them: here they get their own
+            // room, and nothing of the app's is drawn outside it.
+            #[expect(clippy::cast_precision_loss, reason = "a height up to 2000")]
+            let high = running.height as f32;
+            let held = col()
+                .key("held")
+                .w_full()
+                .h(high)
+                .clip_rounded(8.0)
+                .child(live_html_view::running(look, &title, running));
+            frame = frame.child(held);
         }
         _ => {
             let refused = live.refused(spot, &attachment).map(str::to_owned);
