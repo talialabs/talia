@@ -280,9 +280,10 @@ impl Main {
 
 impl App {
     /// Lets go of the pictures of pull requests that are on no screen any more, of this server
-    /// and of those that are kept beside it.
+    /// and of those that are not drawn. One that is on the window beside it is asked in its turn
+    /// ([`App::each_on_window`]).
     pub(crate) fn follow_pull_media(&mut self) {
-        for main in self.machines.every_parked() {
+        for main in self.machines.every_parked().filter(|main| main.aside) {
             main.keep_pull_pictures(Vec::new());
         }
         let Some(main) = self.main_mut() else { return };
