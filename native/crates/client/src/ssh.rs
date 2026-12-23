@@ -262,6 +262,7 @@ impl Saved {
         let mut saved = Self::read(store);
         with(&mut saved);
         let file = store.folder().join("ssh.json");
+        crate::device::before_replacing(&file)?;
         let beside = file.with_extension(format!("json.new-{}", std::process::id()));
         let _ = std::fs::remove_file(&beside);
         let mut options = std::fs::File::options();

@@ -80,6 +80,14 @@ pub struct Capabilities {
     pub threads: ThreadCapabilities,
     pub identity: Identity,
     pub context: ContextCapabilities,
+    pub turns: TurnCapabilities,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TurnCapabilities {
+    /// Not said by a server from before it was asked, which counts as able.
+    pub supports_native_resume: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

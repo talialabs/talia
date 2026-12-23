@@ -529,6 +529,7 @@ impl Main {
     }
 
     pub(super) fn pulls_opened(&mut self) {
+        self.forget_failed_pull_session();
         self.check_pull_session();
         self.pulls.menu = None;
         self.pulls.sub = None;
