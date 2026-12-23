@@ -159,6 +159,24 @@ pub const ALL: &[(&str, Scene)] = &[
     ("code-unwrapped", |app| {
         code_blocks_scenes::unwrapped(app, true)
     }),
+    ("links", |app| code_blocks_scenes::links(app, false)),
+    ("diagram", |app| {
+        code_blocks_scenes::diagram(app, false, false)
+    }),
+    ("diagram-dark", |app| {
+        code_blocks_scenes::diagram(app, true, false)
+    }),
+    ("diagram-source", |app| {
+        code_blocks_scenes::diagram(app, false, true)
+    }),
+    ("diagram-wrong", code_blocks_scenes::wrong_diagram),
+    ("table", |app| code_blocks_scenes::table(app, false, false)),
+    ("table-menu", |app| {
+        code_blocks_scenes::table(app, false, true)
+    }),
+    ("table-menu-dark", |app| {
+        code_blocks_scenes::table(app, true, true)
+    }),
     ("plan", |app| turns_scenes::plan(app, false)),
     ("plan-dark", |app| turns_scenes::plan(app, true)),
     ("plan-menu", turns_scenes::plan_menu),

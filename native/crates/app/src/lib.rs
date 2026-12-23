@@ -212,6 +212,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     });
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
+    code_blocks_view::menu(app, main, dark, &mut menus);
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
     row()

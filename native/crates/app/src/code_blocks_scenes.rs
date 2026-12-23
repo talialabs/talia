@@ -37,3 +37,77 @@ pub(crate) fn unwrapped(app: &mut App, dark: bool) {
         main.toggle_code_wrap("text:answer", 0);
     }
 }
+
+const TABLE: &str = "The readings of the night:
+
+| Reading | Depth | Signal |
+|---|---:|:---:|
+| first | 912 | no |
+| second | 884 | yes |
+| third | 861 | yes |
+
+The third one is the lowest.
+";
+
+/// A table with its button, and with `open` its menu.
+pub(crate) fn table(app: &mut App, dark: bool, open: bool) {
+    let items = vec![
+        user("ask", "r1", "What did the sounding say?"),
+        answer("answer", "r1", TABLE),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+    if open && let Some(main) = app.main_mut() {
+        let source = TABLE.split("\n\n").nth(1).unwrap_or_default();
+        main.open_table_menu("table:answer:0", source);
+    }
+}
+
+const LINKS: &str =
+    "The limit is described in [the manual](https://manual.example.invalid/sounding), \
+and the change is [in the pull request](https://github.com/talialabs/talia/pull/1). The code is in \
+[signal.rs](src/signal.rs), and https://example.invalid/tides has the tide tables.
+";
+
+/// Links to the web, to GitHub and to a file.
+pub(crate) fn links(app: &mut App, dark: bool) {
+    let items = vec![
+        user("ask", "r1", "Where is it written down?"),
+        answer("answer", "r1", LINKS),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+}
+
+const DIAGRAM: &str = "How a reading reaches the signal:
+
+```mermaid
+flowchart LR
+  A[Sounding] --> B{Below the limit?}
+  B -->|yes| C[Signal]
+  B -->|no| D[Wait]
+```
+";
+
+/// A Mermaid block, and with `source` its code.
+pub(crate) fn diagram(app: &mut App, dark: bool, source: bool) {
+    let items = vec![
+        user("ask", "r1", "How does it work?"),
+        answer("answer", "r1", DIAGRAM),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+    if source && let Some(main) = app.main_mut() {
+        main.toggle_diagram_source("text:answer", 0);
+    }
+}
+
+/// A Mermaid block that says nothing a diagram could be drawn of.
+pub(crate) fn wrong_diagram(app: &mut App) {
+    let items = vec![
+        user("ask", "r1", "How does it work?"),
+        answer("answer", "r1", "```mermaid\nnot a diagram\n```\n"),
+    ];
+    show(
+        app,
+        false,
+        thread_of(items, &[("r1", RunStatus::Completed)]),
+    );
+}
