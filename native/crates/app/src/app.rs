@@ -1450,6 +1450,8 @@ impl Main {
         self.note_ways_time(now);
         self.note_access_time(now);
         self.page_time(now);
+        // What a replaced connection said last is not said again by the new one for a while.
+        self.leave_gone_thread(tx);
         let mut changed = self.take_news(tx);
         changed |= self.hear_pictures();
         changed |= self.send_held(tx);

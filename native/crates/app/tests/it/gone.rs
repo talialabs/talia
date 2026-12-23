@@ -278,6 +278,12 @@ fn the_last_the_old_connection_said_gives_its_words_to_no_other() {
         main.show_at_once(view);
         app.replace_scripted();
     });
+    settle(&mut runtime);
+    // Also before the new connection has said anything.
+    type_in(&mut runtime, "and more of it");
+    enter(&mut runtime);
+    assert_eq!(draft(&runtime), "");
+    assert_eq!(sent(&runtime), 0);
     live_without(&mut runtime, "t1");
     reaches_nobody(&mut runtime);
 }
@@ -291,6 +297,8 @@ fn a_terminals_thread_that_went_with_its_connection_gives_its_keys_to_no_other()
     });
     settle(&mut runtime);
     assert!(main_of(&runtime).keyboard_terminal().is_some());
+    runtime.update(|app, _| app.replace_scripted());
+    settle(&mut runtime);
     runtime.update(|app, _| app.replace_scripted());
     live_without(&mut runtime, "t1");
     reaches_nobody(&mut runtime);

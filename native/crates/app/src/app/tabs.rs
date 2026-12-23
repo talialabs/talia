@@ -921,7 +921,9 @@ impl Main {
     /// The person was at a thread on the screen this one takes the place of, or at one that had
     /// just gone from there.
     pub(super) fn take_over_keyboard(&mut self, old: &mut Self) {
-        self.tabs.was_at = old.keyboard_thread().map(str::to_owned);
+        // Replaced again before anything was said, a terminal's is known from the time before.
+        let before = old.tabs.was_at.take();
+        self.tabs.was_at = old.keyboard_thread().map(str::to_owned).or(before);
         self.tabs.left_pane = old.tabs.left_pane.take();
         self.tabs.came = old.tabs.came.take();
     }
