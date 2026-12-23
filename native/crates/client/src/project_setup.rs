@@ -1,6 +1,9 @@
 //! Setting up a project: what it sets instead of the server's settings, and the change that says
 //! so. The web app's project scope of `useScopedSettings` and `scopedSettings.ts`, for one server.
 
+pub mod catalog;
+pub mod icon;
+
 use serde_json::{Map, Value, json};
 
 use crate::Call;
@@ -107,6 +110,29 @@ pub fn defaults(server: &settings::Defaults, whole: &Value, own: &Entry) -> Defa
     }
 }
 
+/// The kinds of file an icon can be (`PROJECT_FAVICON_EXTENSIONS`).
+pub const IMAGE_EXTENSIONS: [&str; 9] = [
+    "avif", "gif", "icns", "ico", "jpg", "jpeg", "png", "svg", "webp",
+];
+
+/// The pictures of the folder that the written words name; with none, those used most.
+#[must_use]
+pub fn image_search(cwd: &str, query: &str) -> Call {
+    let payload = json!({
+        "cwd": cwd, "query": query.trim(), "limit": 200, "kind": "file", "imageOnly": true,
+    });
+    Call::read("projects.searchEntries", payload)
+}
+
+/// The paths [`image_search`] answers with, best first.
+#[must_use]
+pub fn image_files(answer: &Value) -> Vec<String> {
+    let entries = answer["entries"].as_array().into_iter().flatten();
+    entries
+        .filter_map(|one| one["path"].as_str().map(str::to_owned))
+        .collect()
+}
+
 /// A project of the page's list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Listed {
@@ -197,6 +223,8 @@ mod tests {
             workspace_root: String::new(),
             scripts: Vec::new(),
             repository_identity: None,
+            favicon_path: None,
+            project_icon: None,
         };
         let all = [project("a", "quay"), project("b", "Lamp"), project("c", "anchor")];
         let names: Vec<_> = listed(&all).into_iter().map(|one| one.title).collect();

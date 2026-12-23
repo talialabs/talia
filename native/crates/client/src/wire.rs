@@ -85,6 +85,12 @@ pub struct Project {
     /// The repository it is a checkout of; the server may say so only later.
     #[serde(default)]
     pub repository_identity: Option<crate::thread_pulls::identity::Identity>,
+    /// The picture chosen as its icon, a file of the project or of the machine.
+    #[serde(default)]
+    pub favicon_path: Option<String>,
+    /// The icon chosen for it (`ProjectIconOverride`).
+    #[serde(default)]
+    pub project_icon: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

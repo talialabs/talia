@@ -1,0 +1,176 @@
+//! The dialog that takes a picture as a project's icon: the web app's
+//! `ProjectFaviconPickerDialog`.
+
+use rune::{El, FileDialogOptions, ScrollSpec, Tx, col, el, row, text};
+use rune_kit::{ButtonVariant, TextInput};
+use talia_native_client::project_setup::IMAGE_EXTENSIONS;
+
+use crate::app::{App, Main, Screen};
+use crate::file_icons;
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::sign_in_view::{button, over_window};
+
+const WIDTH: f32 = 520.0;
+/// What Return takes, and at most as many rows are drawn.
+const SHOWN: usize = 200;
+
+/// The name the web app has for this system's file manager.
+const FILE_MANAGER: &str = if cfg!(target_os = "macos") {
+    "Finder"
+} else if cfg!(target_os = "windows") {
+    "File Explorer"
+} else {
+    "Files"
+};
+
+fn query_lens(app: &mut App) -> &mut rune::TextEdit {
+    match &mut app.screen {
+        Screen::Main(main) => match main.icon_files_mut() {
+            Some(files) => &mut files.query,
+            None => &mut app.nowhere,
+        },
+        Screen::Pairing(_) => &mut app.nowhere,
+    }
+}
+
+pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
+    let files = main.icon_files()?;
+    let search = TextInput::new(&files.query)
+        .label("Search image files")
+        .placeholder("Search image files…")
+        .width(None)
+        .height(32.0)
+        .text_style(SMALL)
+        .on_edit(query_lens)
+        .on_change(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.search_icon_files();
+            }
+        })
+        .on_submit(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.pick_first_icon_file();
+            }
+        })
+        .build(&look.kit)
+        .key("icon-files-search");
+    let written = files.query.text.trim();
+    let answered = files.found.as_ref().is_some_and(|(query, _)| query == written);
+    let found: &[String] = files.found.as_ref().map_or(&[], |(_, found)| found);
+    let words = match (&files.problem, answered, found.is_empty()) {
+        (Some(problem), _, _) => Some(problem.clone()),
+        (None, false, _) if written.is_empty() => Some("Indexing project files…".to_owned()),
+        (None, false, _) => Some("Searching project files…".to_owned()),
+        (None, true, true) if written.is_empty() => Some("No image files found.".to_owned()),
+        (None, true, true) => Some("No matching image files.".to_owned()),
+        (None, true, false) => None,
+    };
+    let rows = found.iter().take(SHOWN).map(|path| {
+        let name = path.rsplit('/').next().unwrap_or(path).to_owned();
+        let chosen = path.clone();
+        row()
+            .key(format!("icon-file-{path}"))
+            .role("button")
+            .focusable(true)
+            .label(path.clone())
+            .disabled(!answered)
+            .h(34.0)
+            .px(8.0)
+            .gap(9.0)
+            .radius(7.0)
+            .items_center()
+            .hover_fill(look.hover)
+            .children(file_icons::of_path(path, look.kit.dark))
+            .child(text(name).font(SMALL_MEDIUM).color(look.text))
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .child(text(path.clone()).font(TINY).color(look.faint).truncate()),
+            )
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.pick_icon_file(&chosen);
+                }
+            })
+    });
+    let height = (window.1 - 280.0).clamp(160.0, 320.0);
+    let external = main.icon_folder_here().map(|folder| {
+        let project = files.project.clone();
+        el().key("icon-files-external")
+            .role("button")
+            .focusable(true)
+            .label(format!("Open in {FILE_MANAGER}"))
+            .h(28.0)
+            .px(10.0)
+            .radius(7.0)
+            .center()
+            .hover_fill(look.hover)
+            .child(
+                text(format!("Open in {FILE_MANAGER}"))
+                    .font(SMALL)
+                    .color(look.muted),
+            )
+            .on_press(move |_: &mut App, tx: &mut Tx| {
+                let extensions = IMAGE_EXTENSIONS.iter().map(|one| (*one).to_owned());
+                let options = FileDialogOptions {
+                    directory: Some(folder.clone()),
+                    filters: vec![("Images".to_owned(), extensions.collect())],
+                    ..FileDialogOptions::default()
+                };
+                let project = project.clone();
+                tx.open_files(options, move |app: &mut App, chosen, _: &mut Tx| {
+                    let path = chosen.ok().flatten().and_then(|paths| paths.into_iter().next());
+                    let (Some(main), Some(path)) = (app.main_mut(), path) else {
+                        return;
+                    };
+                    // Not if the dialog was left while the system's was open.
+                    if main.icon_files().is_some_and(|files| files.project == project) {
+                        main.pick_icon_file(&path.to_string_lossy());
+                    }
+                });
+            })
+    });
+    let content = col()
+        .gap(12.0)
+        .child(text("Choose project icon").font(TITLE).color(look.text))
+        .child(col().key("icon-files-field").child(search))
+        .child(
+            col()
+                .key("icon-files-list")
+                .h(height)
+                .scroll(ScrollSpec {
+                    stick_bottom: false,
+                })
+                .children(words.map(|words| {
+                    text(words)
+                        .font(SMALL)
+                        .color(look.muted)
+                        .wrap()
+                        .key("icon-files-words")
+                }))
+                .children(rows),
+        )
+        .child(
+            row()
+                .gap(8.0)
+                .items_center()
+                .children(external)
+                .child(el().grow(1.0))
+                .child(button(
+                    look,
+                    "icon-files-close",
+                    "Close",
+                    ButtonVariant::Neutral,
+                    false,
+                    Main::close_icon_files,
+                )),
+        );
+    Some(over_window(
+        look,
+        "Choose project icon file",
+        WIDTH,
+        Main::close_icon_files,
+        content,
+    ))
+}

@@ -1,7 +1,13 @@
 //! Setting up a project, the settings page "Projects": the list of projects, and one project's
 //! page with its name and what it sets instead of the server's settings.
 
+mod files;
+pub(crate) mod icon;
+mod lucide;
+mod picker;
+
 use rune::{El, Key, KeyEvent, Tx, col, icon, row, text};
+use talia_native_client::project_setup::icon::{self as icons_of, Chosen};
 use rune_kit::{ButtonVariant, SelectOption, TextInput};
 use serde_json::{Value, json};
 use talia_native_client::catalog::{self, Catalog, MODES, chosen};
@@ -89,7 +95,7 @@ fn chooser(look: &Look, main: &Main) -> El {
             .gap(9.0)
             .items_center()
             .hover_fill(look.hover)
-            .child(icon(&icons::FOLDER, 14.0).color(look.muted))
+            .child(icon::of(look, main, &one.project, 16.0))
             .child(text(one.title).font(SMALL_MEDIUM).color(look.text))
             .child(
                 col()
@@ -150,7 +156,13 @@ fn detail(
         .gap(10.0)
         .child(back)
         .child(heading(look, "Project"))
-        .child(card(look, vec![name_row(look, main, open, project)]))
+        .child(card(
+            look,
+            vec![
+                name_row(look, main, open, project),
+                icon_row(look, main, project),
+            ],
+        ))
         .child(heading(look, "Defaults"))
         .child(defaults(look, main, layer, &id))
 }
@@ -211,6 +223,64 @@ fn name_row(
         back,
         vec![field],
     )
+}
+
+/// What was chosen, in words; the chosen file, or `Automatic`.
+fn icon_words(project: &wire::Project) -> String {
+    match project.project_icon.as_ref().and_then(Chosen::read) {
+        Some(Chosen::Lucide { name, .. }) => name,
+        Some(Chosen::Monogram { text, .. }) => text,
+        Some(Chosen::Emoji(emoji)) => emoji,
+        None => (project.favicon_path.clone()).unwrap_or_else(|| "Automatic".to_owned()),
+    }
+}
+
+fn icon_row(look: &Look, main: &Main, project: &wire::Project) -> El {
+    let chosen = project.project_icon.as_ref().and_then(Chosen::read);
+    let unchosen = icons_of::unchosen(main.is_scratch(project));
+    let changed = project.favicon_path.is_some() || chosen != unchosen;
+    let busy = main.giving_icon();
+    let back = (changed && !busy).then(|| {
+        reset(
+            look,
+            "reset-project-icon",
+            "Reset project icon to default",
+            Main::reset_icon,
+        )
+    });
+    let press = |key: &str, words: &str, label: &str, then: fn(&mut Main)| {
+        button(look, key, words, ButtonVariant::Neutral, busy, then).label(label.to_owned())
+    };
+    setting(
+        look,
+        "Project icon",
+        &icon_words(project),
+        back,
+        vec![
+            col()
+                .key("icon-preview")
+                .child(icon::of(look, main, &project.id, 28.0)),
+            press(
+                "choose-icon",
+                "Choose",
+                "Choose a project icon",
+                Main::open_icon_picker,
+            ),
+            press(
+                "upload-icon",
+                "Upload",
+                "Choose a project icon file",
+                Main::open_icon_files,
+            ),
+        ],
+    )
+}
+
+/// The dialogs over the settings page.
+pub(crate) fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
+    let picker = picker::dialog(look, main, window);
+    let files = files::dialog(look, main, window);
+    picker.into_iter().chain(files).collect()
 }
 
 /// The arrow of a row whose setting the project set itself.

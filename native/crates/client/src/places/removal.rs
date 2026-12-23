@@ -96,6 +96,8 @@ mod tests {
                 workspace_root: "/srv/lantern".into(),
                 scripts: Vec::new(),
                 repository_identity: None,
+                favicon_path: None,
+                project_icon: None,
             })],
             threads: rows.collect(),
             loaded: true,

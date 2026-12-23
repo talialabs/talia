@@ -750,6 +750,8 @@ fn shell(first: ThreadState) -> ShellView {
             title: title.into(),
             scripts: Vec::new(),
             repository_identity: None,
+            favicon_path: None,
+            project_icon: None,
             workspace_root: format!("/work/{}", title.to_lowercase().replace(' ', "-")),
         })
     };

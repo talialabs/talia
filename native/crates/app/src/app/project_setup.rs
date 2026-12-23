@@ -2,9 +2,13 @@
 //! written in its name, and the changes to what it sets. The web app's `ProjectSettingsPanel` and
 //! the project scope of `useScopedSettings`.
 
+pub mod files;
+mod pictures;
+pub mod picker;
+
 use std::collections::HashMap;
 
-use rune::TextEdit;
+use rune::{Pixels, TextEdit};
 use serde_json::Value;
 use talia_native_client::places::projects;
 use talia_native_client::project_setup::{self as rules, Defaults, Entry};
@@ -26,6 +30,11 @@ pub struct State {
     asking: bool,
     /// The list has not shown that folder yet.
     wanted: Option<String>,
+    pictures: pictures::Pictures,
+    picker: Option<picker::Picker>,
+    files: Option<files::Files>,
+    /// An icon was sent and not answered.
+    giving: bool,
 }
 
 pub struct Open {
@@ -125,6 +134,12 @@ impl Main {
         self.save_project_title();
     }
 
+    /// The picture the server found for the project, once it is here.
+    #[must_use]
+    pub fn project_picture(&self, project: &wire::Project) -> Option<&Pixels> {
+        self.project_setup.pictures.of(project)
+    }
+
     /// What the project sets instead of the server's settings.
     #[must_use]
     pub fn project_entry(&self, project: &str) -> Entry {
@@ -190,6 +205,7 @@ impl Main {
     /// Follows the list of projects: a name that was not typed over follows the server, and the
     /// thread that waits for its project begins.
     pub(crate) fn sync_project_setup(&mut self) {
+        self.load_project_pictures();
         if let Some(open) = &mut self.project_setup.open {
             let mut projects = self.view.shell.projects.iter();
             let title = projects

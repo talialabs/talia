@@ -1,0 +1,95 @@
+//! A project's icon, as every list draws it (`ProjectFavicon`): the one that was chosen, else the
+//! picture the server found, else the letters of its name.
+
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+use rune::{Color, El, Icon, TextStyle, col, el, icon, text};
+use talia_native_client::project_setup::catalog::COLORS;
+use talia_native_client::project_setup::icon::{self, Chosen};
+
+use super::lucide::{ALIASES, ICONS};
+use crate::app::Main;
+use crate::look::Look;
+
+/// What stands for a name of `lucide` nobody drew.
+const UNKNOWN: &str = "folder-code";
+
+static BY_NAME: LazyLock<HashMap<&str, &Icon>> = LazyLock::new(|| {
+    let mut all: HashMap<&str, &Icon> = ICONS.iter().map(|(name, one)| (*name, one)).collect();
+    for (old, now) in ALIASES {
+        if let Some(one) = all.get(now).copied() {
+            all.insert(old, one);
+        }
+    }
+    all
+});
+
+pub(crate) fn drawing(name: &str) -> Option<&'static Icon> {
+    BY_NAME.get(name).copied()
+}
+
+/// Every drawing's name, in the web app's order.
+pub(crate) fn names() -> impl Iterator<Item = &'static str> {
+    ICONS.iter().map(|(name, _)| *name)
+}
+
+/// The colour of this name as it is drawn on the page.
+pub(crate) fn shade(look: &Look, color: &str) -> Color {
+    let found = COLORS.iter().find(|one| one.0 == color);
+    let (light, dark) = found.map_or((0x6B_7280, 0x9C_A3AF), |one| (one.2, one.4));
+    Color::srgb(if look.kit.dark { dark } else { light })
+}
+
+/// The letters on a tile of their colour (`ProjectMonogram`).
+fn tile(look: &Look, letters: &str, color: &str, size: f32) -> El {
+    let color = shade(look, color);
+    let style = TextStyle::new(size * 0.5, 700.0).mono();
+    col()
+        .w(size)
+        .h(size)
+        .radius(size * 0.25)
+        .fill(color.alpha(0.14))
+        .center()
+        .child(text(letters.to_owned()).font(style).color(color))
+}
+
+/// A chosen icon.
+pub(crate) fn chosen(look: &Look, one: &Chosen, size: f32) -> El {
+    match one {
+        Chosen::Lucide { name, color } => {
+            let drawn = drawing(name).or_else(|| drawing(UNKNOWN));
+            match drawn {
+                Some(drawn) => icon(drawn, size).color(shade(look, color)),
+                None => el().w(size).h(size),
+            }
+        }
+        Chosen::Emoji(emoji) => {
+            let style = TextStyle::new(size * 0.8, 400.0);
+            col()
+                .w(size)
+                .h(size)
+                .center()
+                .child(text(emoji.clone()).font(style).color(look.text))
+        }
+        Chosen::Monogram { text, color } => tile(look, text, color, size),
+    }
+}
+
+/// The icon of a project of the list; nothing for one the list does not have.
+pub(crate) fn of(look: &Look, main: &Main, project: &str, size: f32) -> El {
+    let mut projects = main.view.shell.projects.iter();
+    let Some(project) = projects.find(|one| one.id == project) else {
+        return el().w(size).h(size);
+    };
+    if let Some(one) = project.project_icon.as_ref().and_then(Chosen::read) {
+        return chosen(look, &one, size);
+    }
+    match main.project_picture(project) {
+        Some(pixels) => el().w(size).h(size).radius(size * 0.25).pixels(pixels),
+        None => {
+            let letters = icon::monogram(&project.title);
+            tile(look, &letters, icon::color(&project.title), size)
+        }
+    }
+}
