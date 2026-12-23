@@ -148,6 +148,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         tight,
         pictures: main.sent_pictures(),
         code: &main.code_blocks,
+        machines: &app.machines.known,
     };
     // The row of a running turn counts seconds.
     let now = (matches!(entry.row, Row::Working { paused: None, .. }) || entry.counts_seconds())

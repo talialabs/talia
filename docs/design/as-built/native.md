@@ -838,6 +838,27 @@ web app's answers. `app/src/app/model_picker.rs` is the state,
   the "+" of the rail and the entries that set a provider up, models found in a
   workspace, the numbers beside the rows, telling apart two equal initials.
 
+## What happened in a thread
+
+`client/src/events.rs` (who sent a message, a failed run, notices, context chips) and `app/src/events_view.rs`
+(their rows). Scenes `events` and `events-senders`.
+
+- A turn that a watch or a subagent started says so; a watch of pull requests is counted and opens to each one's
+  facts and checks, and "Open subagent" opens its thread.
+- A made thread is a line among the work and, after the turn, a card under the answer.
+- "New session" and "Thread moved" stand before the message that began them; a usage limit says when to retry; a
+  notice a turn repeats is one row with a count.
+- A message of an agent or a scheduled task is one line until it is opened; one of the server or a guest says who
+  sent it; a long one of the user is cut, with "Show full message" (by its count of lines: the height is not known
+  before it is drawn).
+- Context is a chip in the words. A file, a thread and a pull request open; a terminal excerpt and a part of a page
+  show under the message.
+
+Not as the web app: warnings of a running turn stand where they were said, not on the "Working" line; a skill, an
+environment, an image and a file chip open nothing; "Open automation" opens the list of scheduled tasks, and the
+line of an automation shows its first words, not the task's name; the sign-in of an MCP notice and "Retry" of a
+failed workspace preparation are not there.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).

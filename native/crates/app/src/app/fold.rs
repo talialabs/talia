@@ -70,9 +70,10 @@ impl Main {
         if let Row::Answer(item) = row {
             aside.fork = self.fork_button(item);
         }
-        let (Row::Item(item) | Row::Member(item)) = row else {
+        let (Row::Item(item) | Row::Member(item) | Row::Card { item, .. }) = row else {
             return aside;
         };
+        aside.events = self.told_events(item);
         let detail = |item: &str| self.own_detail(item).cloned();
         match &item.kind {
             Kind::User { .. } => aside.rewind = self.rewind_button(&item.id),
