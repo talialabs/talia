@@ -12,7 +12,7 @@ use talia_native_client::events::{self, Failure};
 use talia_native_client::store::Machine;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
-use talia_native_client::timeline::Row;
+use talia_native_client::timeline::{Row, Warning};
 use talia_native_client::work::{self, Action as Did, Sign};
 
 use crate::app::code_blocks;
@@ -24,7 +24,7 @@ use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
 use crate::{
     approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view, icons,
-    links_view, plan, printed, subagent, tables,
+    links_view, plan, printed, subagent, tables, warnings_view,
 };
 
 /// What a row needs besides itself.
@@ -103,6 +103,7 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             since,
             paused,
             compacting,
+            warnings,
         } => {
             // Whole seconds: a tenth would ask for ten frames a second.
             let took = |from: Millis, to: Millis| {
@@ -119,16 +120,21 @@ pub fn view(row: &Row, shown: &Shown) -> El {
                 (None, None) if *compacting => "Compacting\u{2026}".to_owned(),
                 (None, None) => "Working".to_owned(),
             };
-            working(look, words)
+            working(look, words, warnings, shown.open)
         }
     }
 }
 
-/// The line at the head of a running turn.
-fn working(look: &Look, words: String) -> El {
-    col().pt(13.0).pb(6.0).role("status").child(
+/// The line at the head of a running turn, with what the turn warns of at its end.
+fn working(look: &Look, words: String, warnings: &[Warning], open: bool) -> El {
+    let list = match open {
+        true => warnings_view::list(look, warnings),
+        false => Vec::new(),
+    };
+    let line = col().pt(13.0).pb(6.0).role("status").child(
         row()
             .h(32.0)
+            .gap(8.0)
             .items_center()
             .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
             .child(
@@ -136,8 +142,11 @@ fn working(look: &Look, words: String) -> El {
                     .font(SMALL_MEDIUM)
                     .color(look.muted)
                     .font_features([(*b"tnum", 1)]),
-            ),
-    )
+            )
+            .child(el().grow(1.0))
+            .children(warnings_view::chip(look, warnings, open)),
+    );
+    line.children(list)
 }
 
 fn earlier(look: &Look, older: Older) -> El {
@@ -249,9 +258,17 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             worked(item, shown, &line, detail)
         }
         Kind::Todo(steps) => todo(item, shown, steps),
-        Kind::Stopped(text) => notice(look, &icons::STOPPED, "Run interrupted", text, look.muted),
-        Kind::Error(failed) => failure(item, failed, shown),
-        Kind::Notice { words, info, count } => warning(look, words, *info, *count),
+        Kind::Stopped(text) => {
+            let row = notice(look, &icons::STOPPED, "Run interrupted", text, look.muted);
+            events_view::retriable(look, row, shown.aside.events.retry.as_ref())
+        }
+        Kind::Error(failed) => {
+            let row = failure(item, failed, shown);
+            events_view::retriable(look, row, shown.aside.events.retry.as_ref())
+        }
+        Kind::Notice {
+            words, info, count, ..
+        } => warning(look, words, *info, *count),
         Kind::Created { .. } => events_view::created(look, item, false, shown.aside.events.opens),
         Kind::Unshown => unshown(look, item.status == Status::Running),
         Kind::Wake(wake) => events_view::woken(item, wake, shown),

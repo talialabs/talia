@@ -66,6 +66,8 @@ pub enum Row {
         paused: Option<Millis>,
         /// What it works at is compacting the context.
         compacting: bool,
+        /// What the turn warns of; they stand on this line while it runs.
+        warnings: Vec<Warning>,
     },
 }
 
@@ -77,6 +79,46 @@ pub struct Looked {
     pub path: String,
     /// Only steps under way opened it, so its file may not be there yet.
     pub pending: bool,
+}
+
+/// One warning of the running turn (`WorkingWindowWarning`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Warning {
+    pub id: String,
+    pub title: Option<String>,
+    pub words: String,
+    /// How often the turn said it.
+    pub count: u32,
+}
+
+/// Takes the running turn's warnings out of the rows (`isWorkingWindowWarning`): what only
+/// informs and what one can answer stays where it was said.
+fn take_warnings(rows: &mut Vec<Row>, run: &str) -> Vec<Warning> {
+    let mut warnings = Vec::new();
+    rows.retain(|row| {
+        let Row::Item(item) = row else { return true };
+        let Kind::Notice {
+            words,
+            info: false,
+            sign_in: false,
+            count,
+            title,
+        } = &item.kind
+        else {
+            return true;
+        };
+        if item.run.as_deref() != Some(run) {
+            return true;
+        }
+        warnings.push(Warning {
+            id: item.id.clone(),
+            title: title.clone(),
+            words: words.clone(),
+            count: *count,
+        });
+        false
+    });
+    warnings
 }
 
 impl Row {
@@ -202,6 +244,7 @@ pub fn rows_with(
         );
     }
     if let Some(run) = latest.filter(|run| run.status == RunStatus::Running) {
+        let warnings = take_warnings(&mut rows, &run.id);
         // It heads the turn: under the message that began it, above the work, as in the web app.
         let of_turn = |row: &Row| match row {
             Row::Item(item) | Row::Answer(item) => item.run.as_ref() == Some(&run.id),
@@ -218,6 +261,7 @@ pub fn rows_with(
                 since: run.started,
                 paused: paused_since(thread, asks),
                 compacting: compacting(thread, &run.id),
+                warnings,
             },
         );
     }
@@ -625,6 +669,7 @@ mod tests {
             retried: false,
             author: Author::You,
             fresh: false,
+            script: None,
         };
         item(id, run, kind)
     }
@@ -673,6 +718,7 @@ mod tests {
                     status: *status,
                     started: Some(0),
                     completed: (*status != RunStatus::Running).then_some(1_600),
+                    retry_preparation: false,
                 })
                 .collect(),
             older: Older::None,
@@ -934,6 +980,7 @@ mod tests {
                 retried: false,
                 author: Author::You,
                 fresh: false,
+                script: None,
             };
             item(id, run, kind)
         };
@@ -980,7 +1027,8 @@ mod tests {
             Some(&Row::Working {
                 since: Some(0),
                 paused: Some(300),
-                compacting: false
+                compacting: false,
+                warnings: Vec::new()
             })
         );
         // Even in a turn that is over, what still waits is not folded away.

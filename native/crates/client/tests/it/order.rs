@@ -2,11 +2,14 @@
 //! (`tests/upstream/order.mjs`).
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_native_client::shell::across::{Placed, merged};
-use talia_native_client::shell::order::{KeyWrite, between, implied, move_to, spread};
-use talia_native_client::shell::{Section, ShellView};
+use talia_native_client::shell::order::{
+    Held, KeyWrite, Spot, Step, Told, between, drop_at, implied, move_to, spread,
+};
+use talia_native_client::shell::{Section, ShellView, ThreadRow};
 use talia_native_client::time::millis;
 
 use crate::merged::{named, view};
@@ -160,4 +163,214 @@ fn a_written_move_is_how_the_list_reads_then() {
         }
     }
     assert!(moves > 80, "{moves}");
+}
+
+fn block<'a>(listed: &[Placed<'a>], pinned: bool) -> Vec<Placed<'a>> {
+    listed
+        .iter()
+        .filter(|it| it.row.section == Section::Active && it.row.pinned == pinned)
+        .copied()
+        .collect()
+}
+
+fn every(views: &BTreeMap<String, ShellView>) -> Vec<(&str, &[Arc<ThreadRow>])> {
+    let lists = views.iter();
+    lists
+        .map(|(server, view)| (server.as_str(), view.threads.as_slice()))
+        .collect()
+}
+
+fn dropped(
+    views: &BTreeMap<String, ShellView>,
+    world: &Value,
+    name: &str,
+    spot: Spot,
+    now: &str,
+) -> Option<Vec<Step>> {
+    let listed = shown(views, world);
+    let moved = *listed.iter().find(|it| named(it) == name).expect("listed");
+    drop_at(
+        &block(&listed, true),
+        &block(&listed, false),
+        views
+            .iter()
+            .map(|(server, view)| (server.as_str(), view.threads.as_slice())),
+        moved,
+        spot,
+        |server| {
+            world["writable"]
+                .as_array()
+                .is_none_or(|told| told.iter().any(|it| it == server))
+        },
+        millis(now).expect("a time"),
+    )
+}
+
+fn spot(case: &Value) -> Spot {
+    let to = usize::try_from(case[2].as_u64().expect("a place")).expect("small");
+    match case[1].as_str() {
+        Some("pinned") => Spot::Pinned(to),
+        _ => Spot::Active(to),
+    }
+}
+
+#[test]
+fn every_drop_among_the_pinned_or_from_them_sends_what_the_web_app_sends() {
+    let answers = answers();
+    let now = answers["now"].as_str().expect("a time");
+    let mut sent = 0;
+    for world in answers["worlds"].as_array().expect("worlds") {
+        let name = world["name"].as_str().expect("a name");
+        let views = views(&world["servers"], now);
+        for case in world["expected"]["drops"].as_array().expect("drops") {
+            let moved = case[0].as_str().expect("a thread");
+            let steps = dropped(&views, world, moved, spot(case), now).map(|steps| {
+                sent += 1;
+                steps
+                    .into_iter()
+                    .map(|step| {
+                        let thread = format!("{} {}", step.server, step.thread);
+                        match step.told {
+                            Told::Unpin => json!(["unpin", thread]),
+                            Told::Pin(key) => json!(["pin", thread, key]),
+                            Told::PinnedKey(key) => json!(["pinned", thread, key]),
+                            Told::ActiveKey(key) => json!(["active", thread, key]),
+                        }
+                    })
+                    .collect::<Vec<_>>()
+            });
+            assert_eq!(json!(steps), case[3], "{name}: {moved} to {}", case[1]);
+        }
+    }
+    assert!(sent > 80, "{sent}");
+}
+
+/// What the server's list says once it has taken a step.
+fn take(servers: &mut Value, step: &Step, now: &str) {
+    let threads = servers[&step.server].as_array_mut().expect("threads");
+    let thread = threads
+        .iter_mut()
+        .find(|it| it["id"] == step.thread.as_str())
+        .expect("the thread");
+    match &step.told {
+        Told::Unpin => {
+            thread["pinnedAt"] = Value::Null;
+            thread["pinOrderKey"] = Value::Null;
+        }
+        Told::Pin(key) => {
+            thread["pinnedAt"] = now.into();
+            thread["pinOrderKey"] = key.as_str().into();
+        }
+        Told::PinnedKey(key) => thread["pinOrderKey"] = key.as_str().into(),
+        Told::ActiveKey(key) => {
+            thread["activeOrderKey"] = key.as_str().into();
+            thread["activeOrderAt"] = now.into();
+        }
+    }
+}
+
+/// From the drop on the list reads as it will when the server has taken every step, and the drop
+/// is held until then and no longer.
+#[test]
+fn a_drop_is_shown_at_once_and_held_until_the_server_has_it() {
+    let answers = answers();
+    let now = answers["now"].as_str().expect("a time");
+    let (mut drops, mut between_steps) = (0, 0);
+    for world in answers["worlds"].as_array().expect("worlds") {
+        let name = world["name"].as_str().expect("a name");
+        let before = views(&world["servers"], now);
+        let listed: Vec<_> = shown(&before, world)
+            .into_iter()
+            .filter(|it| it.row.section == Section::Active)
+            .collect();
+        let every = every(&before);
+        let pinned = block(&listed, true).len();
+        for &it in &listed {
+            let row = it.row;
+            let moved = named(&it);
+            let places = (0..=listed.len()).flat_map(|to| [Spot::Pinned(to), Spot::Active(to)]);
+            for spot in places {
+                let in_range = match spot {
+                    Spot::Pinned(to) => to + usize::from(row.pinned) <= pinned,
+                    Spot::Active(to) => to + usize::from(!row.pinned) <= listed.len() - pinned,
+                };
+                if !in_range {
+                    continue;
+                }
+                let Some(steps) = dropped(&before, world, &moved, spot, now) else {
+                    continue;
+                };
+                drops += 1;
+                let held = Held::new(&listed, &every, it, spot, &steps);
+                assert!(!held.over(&every), "{name}: {moved} {spot:?}, nothing said");
+                let mut at_once: Vec<(Arc<str>, _)> = listed
+                    .iter()
+                    .map(|it| (Arc::from(it.server), Arc::clone(it.row)))
+                    .collect();
+                held.apply(&mut at_once);
+                let at_once: Vec<_> = at_once
+                    .iter()
+                    .map(|(server, row)| format!("{server} {} {}", row.id, row.pinned))
+                    .collect();
+                let mut servers = world["servers"].clone();
+                for (index, step) in steps.iter().enumerate() {
+                    take(&mut servers, step, now);
+                    let after = views(&servers, now);
+                    let rows = self::every(&after);
+                    if index + 1 < steps.len() {
+                        between_steps += 1;
+                        assert!(!held.over(&rows), "{name}: {moved} {spot:?}, step {index}");
+                    } else {
+                        assert!(held.over(&rows), "{name}: {moved} {spot:?}, all said");
+                        let found: Vec<_> = block(&shown(&after, world), true)
+                            .into_iter()
+                            .chain(block(&shown(&after, world), false))
+                            .map(|it| format!("{} {}", named(&it), it.row.pinned))
+                            .collect();
+                        assert_eq!(found, at_once, "{name}: {moved} {spot:?}");
+                    }
+                }
+                // Another's write of the key, or a thread that is gone, ends it too.
+                let mut servers = world["servers"].clone();
+                let last = steps.last().expect("a step");
+                let other = match &last.told {
+                    Told::Unpin => Told::Unpin,
+                    Told::Pin(_) | Told::PinnedKey(_) => Told::PinnedKey("qq".to_owned()),
+                    Told::ActiveKey(_) => Told::ActiveKey("qq".to_owned()),
+                };
+                if other != Told::Unpin {
+                    let told = Step {
+                        told: other,
+                        ..last.clone()
+                    };
+                    take(&mut servers, &told, now);
+                    if told.thread == row.id
+                        && told.server == it.server
+                        && spot.pinned()
+                        && !row.pinned
+                    {
+                        take(
+                            &mut servers,
+                            &Step {
+                                told: Told::Pin("qq".to_owned()),
+                                ..told
+                            },
+                            now,
+                        );
+                    }
+                    let after = views(&servers, now);
+                    assert!(held.over(&self::every(&after)), "{name}: {moved} {spot:?}");
+                }
+                let mut servers = world["servers"].clone();
+                let threads = servers[it.server].as_array_mut().expect("threads");
+                threads.retain(|thread| thread["id"] != row.id.as_str());
+                let after = views(&servers, now);
+                assert!(
+                    held.over(&self::every(&after)),
+                    "{name}: {moved} {spot:?}, gone"
+                );
+            }
+        }
+    }
+    assert!(drops > 40 && between_steps > 0, "{drops} {between_steps}");
 }

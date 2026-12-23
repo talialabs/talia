@@ -10,10 +10,11 @@ use talia_native_client::attached::{Decoded, File, Source};
 use talia_native_client::file_link::Target;
 use talia_native_client::retry::{self, Failed};
 use talia_native_client::thread::Kind;
-use talia_native_client::{Call, NOT_REACHED, Refusal, attached, commands, file_link};
+use talia_native_client::{Call, NOT_REACHED, Refusal, attached, commands, commits, file_link};
 
 use super::Main;
 use super::right::Surface;
+use crate::app::Notice;
 
 /// Twice the points a picture takes in the conversation at most.
 const SMALL: (u32, u32) = (1200, 768);
@@ -88,6 +89,8 @@ pub struct State {
     /// The run that was sent again. It stays so until the server says how it goes on, so that a
     /// slow one gives no second press.
     retrying: Option<String>,
+    /// The runs whose workspace is asked to be prepared again.
+    preparing: HashSet<String>,
     /// By attachment.
     pictures: HashMap<String, Loaded>,
     /// Counts what came, so that rows are drawn again.
@@ -126,11 +129,49 @@ impl Main {
         let thread = self.thread().filter(|thread| thread.id == row.id);
         let retry = thread.and_then(retry::failed);
         let under_way = self.conversation.retrying.as_ref();
+        let asked = |it: &Failed| {
+            under_way.is_some_and(|run| it.run == *run) || self.is_preparing_again(&it.run)
+        };
         Some(Failure {
             words: retry::readable(error),
-            retrying: under_way.is_some_and(|run| retry.as_ref().is_some_and(|it| it.run == *run)),
+            retrying: retry.as_ref().is_some_and(asked),
             retry,
         })
+    }
+
+    /// The run of the open thread stopped while its workspace was prepared, and can do that again.
+    #[must_use]
+    pub fn can_prepare_again(&self, run: &str) -> bool {
+        let runs = self.thread().map(|thread| &thread.runs);
+        runs.is_some_and(|runs| { runs.iter() }.any(|one| one.id == run && one.retry_preparation))
+    }
+
+    #[must_use]
+    pub fn is_preparing_again(&self, run: &str) -> bool {
+        self.conversation.preparing.contains(run)
+    }
+
+    /// `prepared-run.retry`: the same run, from the making of its workspace.
+    pub fn prepare_again(&mut self, run: &str) {
+        let Some(thread) = self.thread().map(|thread| thread.id.clone()) else {
+            return;
+        };
+        if !self.conversation.preparing.insert(run.to_owned()) {
+            return;
+        }
+        // Its button is off until the answer.
+        self.each_pane(Self::refold);
+        let id = self.new_id("command");
+        let command = retry::prepare_again(&id, &thread, run);
+        let run = run.to_owned();
+        self.call(Call::command(command), move |main, answer| {
+            main.conversation.preparing.remove(&run);
+            main.each_pane(Self::refold);
+            if let Err(refusal) = answer {
+                let why = commits::refusal_words(&refusal);
+                main.notify(Notice::error("Could not retry workspace preparation").text(why));
+            }
+        });
     }
 
     /// Sends the failed run's message again, with the model and access the field stands at.
@@ -141,6 +182,11 @@ impl Main {
         let (Some(failed), Some(row)) = (failure.retry, self.thread_row().cloned()) else {
             return;
         };
+        // A run whose workspace failed has no turn to send again: its preparation is.
+        if self.can_prepare_again(&failed.run) {
+            self.prepare_again(&failed.run);
+            return;
+        }
         let (model, access) = self.take_changes(Some(&row));
         let id = self.new_id("command");
         let message = retry::payload(&id, &row.id, &failed, model.as_ref());

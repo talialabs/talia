@@ -331,6 +331,25 @@ impl Main {
         self.chip_is_there(record).then_some(record)
     }
 
+    /// A press on a comment's chip in the message field: its card, where it was pressed.
+    pub(super) fn peek_line_comment(&mut self, link: &str, at: [f32; 2]) -> bool {
+        let records = self.thread_id().and_then(|id| self.review.records.get(id));
+        let found = { records.into_iter().flatten() }.find(|record| record.link() == link);
+        let Some(id) = found.map(|record| record.context_id.clone()) else {
+            return false;
+        };
+        self.close_comment();
+        self.quotes.peek = Some((id, at));
+        true
+    }
+
+    /// The comment whose card is open, while its chip is in the message.
+    #[must_use]
+    pub fn peeked_line_comment(&self) -> Option<(&Record, [f32; 2])> {
+        let (id, at) = self.quotes.peek.as_ref()?;
+        Some((self.line_comment(id)?, *at))
+    }
+
     /// The bin of a comment's card, and "Undo".
     pub fn delete_line_comment(&mut self, id: &str) {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
