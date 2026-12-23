@@ -140,6 +140,7 @@ pub mod second_machine;
 pub mod secret;
 pub mod secrets_page;
 pub mod send;
+pub mod sent;
 pub mod settings;
 pub mod shell;
 pub mod shortcuts;
