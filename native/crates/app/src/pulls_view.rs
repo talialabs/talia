@@ -58,7 +58,7 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 .max_w(LIST)
                 .px(20.0)
                 .pb(24.0)
-                .children(listed(look, main, app.now)),
+                .children(listed(look, main, app.now, wide)),
         )]);
     let beside = main.pulls.chosen().map(|one| Beside {
         key: "pulls-beside",
@@ -118,7 +118,7 @@ fn controls(look: &Look, main: &Main) -> El {
                 tx.wake_at_unix_key(WAKE, due);
             }
         })
-        .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::send_pull_search))
+        .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::submit_pull_search))
         .build(&look.kit)
         .key(SEARCH)
         .fill(look.raised)
@@ -580,29 +580,14 @@ fn secondary(look: &Look, key: &str, words: &str, press: fn(&mut Main)) -> El {
         .key(key.to_owned())
 }
 
-fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
+fn listed(look: &Look, main: &Main, now: i64, wide: f32) -> Vec<El> {
     let state = &main.pulls;
     let groups = state.groups();
     let mut rows = Vec::new();
-    if let Some(error) = state.error() {
-        let retry = secondary(look, "pulls-retry", "Retry", Main::refresh_pulls);
-        if state.listing().is_none() {
-            return vec![notice(
-                look,
-                "Could not load pull requests",
-                Some(error),
-                Some(retry),
-            )];
-        }
-        rows.push(
-            text(error.to_owned())
-                .key("pull-error")
-                .role("alert")
-                .font(SMALL)
-                .color(look.failed)
-                .wrap(),
-        );
-        rows.push(retry);
+    if let Some(error) = state.error()
+        && groups.is_empty()
+    {
+        return vec![crate::pull_list_rest_view::failed(look, main, error)];
     }
     let Some(listing) = state.listing() else {
         return vec![notice(look, "Loading pull requests…", None, None)];
@@ -646,8 +631,8 @@ fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
         rows.extend(head(look, group));
         let chosen = main.pulls.chosen();
         rows.extend(group.entries.iter().map(|one| {
-            let line =
-                line(look, one, now).children(crate::pull_review_view::quick(look, main, one));
+            let line = line(look, one, now, wide)
+                .children(crate::pull_review_view::quick(look, main, one));
             if chosen.is_some_and(|chosen| chosen.is(one)) {
                 line.a11y_selected(true).fill(look.hover)
             } else {
@@ -668,6 +653,11 @@ fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
                     Main::more_pulls,
                 )),
         );
+    } else if state.at_the_most() && !groups.is_empty() {
+        rows.push(crate::pull_list_rest_view::narrow_the_search(look));
+    }
+    if let Some(error) = state.error() {
+        rows.push(crate::pull_list_rest_view::stale(look, main, error));
     }
     rows
 }
@@ -747,18 +737,12 @@ fn status(look: &Look, one: &Entry) -> Vec<El> {
     parts
 }
 
-fn line(look: &Look, one: &Entry, now: i64) -> El {
+fn line(look: &Look, one: &Entry, now: i64, wide: f32) -> El {
     let (glyph, color, words) = sign(look, one);
     let author = one.author.as_ref().map_or("ghost", |author| &author.login);
     let small = |words: String| text(words).font(TINY).color(look.muted).truncate();
     let pressed = one.clone();
-    let labels = { one.labels.iter() }.take(3).map(|label| {
-        row()
-            .gap(4.0)
-            .items_center()
-            .child(dot(look, label.color.as_deref()))
-            .child(small(label.name.clone()))
-    });
+    let labels = crate::pull_list_rest_view::labels(look, one, wide);
     let first = row()
         .gap(8.0)
         .items_center()

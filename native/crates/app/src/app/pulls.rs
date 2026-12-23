@@ -11,6 +11,7 @@ use talia_native_client::pull_list::{
     self as list, Answers, Cursors, Entry, Filter, Group, Involvement, ListState, Listing,
     MAX_PAGE, PAGE, Sort, Stats,
 };
+use talia_native_client::pull_list_rest::asks_for_settings;
 use talia_native_client::pull_query::{Filters, apply_change, parse, shown_in_menu};
 use talia_native_client::store::Store;
 use talia_native_client::time::Millis;
@@ -19,6 +20,8 @@ use talia_native_client::workflows::Pull;
 use super::Main;
 use super::pages::Page;
 use super::saved_views::{SavedViews, ViewsPage, Words};
+
+mod rest;
 
 /// The wake of the search's wait.
 pub(crate) const WAKE: WakeKey = WakeKey::new(36);
@@ -106,6 +109,8 @@ struct Read {
     data: Option<Listing>,
     loading: bool,
     error: Option<String>,
+    /// The error asks for a sign-in in the settings.
+    signs_in: bool,
 }
 
 #[derive(Default)]
@@ -559,6 +564,8 @@ impl Main {
                     return;
                 }
                 read.loading = false;
+                let signs_in = answer.as_ref().is_err_and(asks_for_settings);
+                read.signs_in = signs_in;
                 let listing = answer
                     .map_err(|refusal| issues::said(&refusal))
                     .and_then(|value| {

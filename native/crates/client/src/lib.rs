@@ -126,6 +126,7 @@ pub mod pull_edit;
 pub mod pull_empty;
 pub mod pull_guide;
 pub mod pull_list;
+pub mod pull_list_rest;
 pub mod pull_media;
 pub mod pull_query;
 pub mod pull_review;
