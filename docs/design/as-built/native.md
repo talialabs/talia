@@ -642,7 +642,15 @@ timeline and body previews are held against the web's code by
   only held for a review, as in the web app, in `pull-drafts.json` beside its
   summary. The composer sends them with the review and takes them out when the
   host has taken it; after a lost answer they stay. Conversations stand under
-  their lines, those without a line above the diff.
+  their lines, those without a line above the diff. A comment not yet added to
+  the review is lost at a quit.
+- Unlike the web app, a comment keeps the head of the diff it was written on.
+  It stands under a line only of that diff, and a review of another head (or of
+  a file without the field) needs "Send them as they are". The diff's head is
+  that of the page's read before it: a push between the two reads is not seen.
+  GitLab and Bitbucket post comments one by one: after a refusal the held ones
+  are doubted, and those then found in a conversation as one's own are taken
+  out.
 - Not built there: completion of names, dictation, and editing a comment that
   is already held (remove it and write it again).
 - Not built in Timeline: "Add to chat", avatars, where it was scrolled to.

@@ -896,11 +896,15 @@ fn code_tab(app: &App, main: &Main, dark: bool, wide: f32, detail: &Detail) -> E
     let open = main.pull_code.lines.review_open;
     let waiting = main.pull_held().len();
     let ask = (waiting > 0).then(|| {
-        let words = if waiting == 1 {
+        let mut words = if waiting == 1 {
             "Review, 1 comment pending".to_owned()
         } else {
             format!("Review, {waiting} comments pending")
         };
+        // They go with the review all the same.
+        if tab.commit().is_some() {
+            words.push_str(&format!(" · {waiting} not shown in this commit"));
+        }
         row()
             .key("pull-code-review-bar")
             .h(34.0)

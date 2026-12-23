@@ -7,7 +7,7 @@ use std::time::Duration;
 use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::commits::{pulls, refusal_words};
-use talia_native_client::pull_code::comments::Held;
+use talia_native_client::pull_code::comments::{self, Held};
 use talia_native_client::pull_talk::{self, Drafts};
 use talia_native_client::reactions::{self, Reaction};
 use talia_native_client::time::Millis;
@@ -116,6 +116,8 @@ struct Write {
     number: u64,
     failed: &'static str,
     hint: &'static str,
+    /// The held comments it carries to a host that may take only a part of them.
+    partly: Vec<String>,
 }
 
 impl Main {
@@ -474,6 +476,7 @@ impl Main {
             number,
             failed,
             hint,
+            partly: Vec::new(),
         })
     }
 
@@ -498,7 +501,11 @@ impl Main {
                     main.reread_pull(write.shown);
                 }
                 Err(refusal) => {
-                    main.talk_failed(&refusal, write.shown.number, write.failed, write.hint);
+                    if write.partly.is_empty() {
+                        main.talk_failed(&refusal, write.shown.number, write.failed, write.hint);
+                    } else {
+                        main.review_partly_failed(&refusal, &write);
+                    }
                     // Also a refusal: it usually means the host has something new.
                     if !refusal.never_sent() {
                         main.reread_pull(write.shown);
@@ -506,6 +513,24 @@ impl Main {
                 }
             }
         });
+    }
+
+    /// A host that posts a review's comments one by one refused it: some may be there.
+    fn review_partly_failed(&mut self, refusal: &Refusal, write: &Write) {
+        if refusal.never_sent() {
+            self.doubt_pull_held(&write.shown.key, &write.partly, false);
+            self.talk_failed(refusal, write.shown.number, write.failed, write.hint);
+            return;
+        }
+        let words = refusal_words(refusal);
+        let why = pull_review::readable_failure(&words, "The host refused the review.");
+        let number = write.shown.number;
+        self.pull_code.lines.looking.insert(write.shown.key.clone());
+        self.notify(
+            Notice::error("Part of the review may have been posted").text(format!(
+                "#{number}: {why} Look at the pull request before sending again."
+            )),
+        );
     }
 
     fn talk_failed(&mut self, refusal: &Refusal, number: u64, failed: &str, hint: &str) {
@@ -540,6 +565,14 @@ impl Main {
         if !pull_talk::can_send_review(mode, &body, held.len(), &detail.provider) {
             return;
         }
+        // Comments of other commits go only after their own yes, and with the head it named.
+        if !plain
+            && (self.pull_review_held_back()
+                || (!held.is_empty() && head != self.pull_review_head()))
+        {
+            return;
+        }
+        let one_by_one = comments::posts_one_by_one(&detail.provider);
         let comments: Vec<Value> = held.iter().map(Held::payload).collect();
         let sent: Vec<String> = held.iter().map(|one| one.id.clone()).collect();
         let head = head.map(str::to_owned);
@@ -554,9 +587,13 @@ impl Main {
                 "The host refused the review. Your draft is still here to try again.",
             )
         };
-        let Some(write) = self.talk_start(Slot::Composer, failed, hint) else {
+        let Some(mut write) = self.talk_start(Slot::Composer, failed, hint) else {
             return;
         };
+        if one_by_one {
+            self.doubt_pull_held(&write.shown.key, &sent, true);
+            write.partly.clone_from(&sent);
+        }
         let mut payload = write.shown.payload.clone();
         payload["body"] = body.trim().into();
         let method = if plain {

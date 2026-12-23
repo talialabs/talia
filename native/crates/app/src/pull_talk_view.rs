@@ -382,7 +382,7 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
         busy || !mode.is_some_and(|mode| {
             let body = &main.pull_draft().text;
             pull_talk::can_send_review(mode, body, held, &detail.provider)
-        }),
+        }) || (!plain && main.pull_review_held_back()),
     )
     .on_press(send_with())
     .build(&look.kit)
@@ -442,6 +442,7 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
         card(look)
             .key("pull-composer")
             .children(waiting)
+            .children(crate::pull_lines_view::stale(look, main).filter(|_| !plain))
             .children(choices)
             .child(field)
             .children(advisory)

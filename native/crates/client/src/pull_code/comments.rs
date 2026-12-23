@@ -150,6 +150,31 @@ pub struct Held {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start_position: Option<Position>,
     pub body: String,
+    /// The head of the diff it was written on; none where that is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
+    /// It was in a review that was refused by a host that posts comments one by one: it may
+    /// be there already.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unsure: bool,
+}
+
+/// A head as it is said.
+#[must_use]
+pub fn commit_words(head: Option<&str>) -> &str {
+    head.map_or("an unknown commit", |head| head.get(..7).unwrap_or(head))
+}
+
+/// Whether a review of `head` would put a comment written on `written` on other lines, or may.
+#[must_use]
+pub fn stale(written: Option<&str>, head: Option<&str>) -> bool {
+    written.is_none() || written != head
+}
+
+/// Hosts that take a review's comments one by one, so that a refused review may be half in.
+#[must_use]
+pub fn posts_one_by_one(provider: &str) -> bool {
+    matches!(provider, "gitlab" | "bitbucket")
 }
 
 impl Held {

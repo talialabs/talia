@@ -1,7 +1,7 @@
 //! Comments on lines of a pull request's diff: the one being written, those that wait for the
 //! review (kept on disk with its draft), and where they and the host's conversations stand.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rune::TextEdit;
 use rune_kit::diff::{Annotation, FileDiff, LineKind, LineRange, LineRef, Side};
@@ -21,6 +21,8 @@ pub struct Writing {
     old_path: Option<String>,
     position: Position,
     start: Option<Position>,
+    /// The head of the diff that "+" was pressed on.
+    pub head: Option<String>,
     pub text: TextEdit,
 }
 
@@ -39,12 +41,18 @@ impl Writing {
             position: self.position,
             start_position: self.start,
             body: self.text.text.trim().to_owned(),
+            head: self.head.clone(),
+            unsure: false,
         }
     }
 }
 
 #[derive(Default)]
 pub struct State {
+    /// The pages on which "Send them anyway" holds, and for what.
+    accepted: HashMap<String, (Option<String>, Vec<String>)>,
+    /// Pages whose review may be half posted and that have not been read since.
+    pub(super) looking: HashSet<String>,
     /// By page, so that going elsewhere does not lose the words.
     writing: HashMap<String, Writing>,
     pub orphans_open: bool,
@@ -55,6 +63,8 @@ pub struct State {
 /// What stands on no line of the diff that is shown.
 #[derive(Default)]
 pub struct Orphans {
+    /// The one being written has no line in what is shown.
+    pub writing: bool,
     pub threads: Vec<Thread>,
     pub held: Vec<Held>,
 }
@@ -198,6 +208,10 @@ impl Main {
                 old_path,
                 position,
                 start,
+                head: self
+                    .pull_code()
+                    .and_then(|code| code.read_head())
+                    .map(str::to_owned),
                 text: TextEdit::new(""),
             },
         );
@@ -259,6 +273,115 @@ impl Main {
         comments::shows(&hunks(&code.files()[index].patch), at).then_some(index)
     }
 
+    /// The file that shows a line written on `head`: only the diff of that head has it there.
+    fn placed_of(&self, head: Option<&str>, path: &str, at: Spot) -> Option<usize> {
+        if self.pull_code()?.read_head() != head || head.is_none() {
+            return None;
+        }
+        self.placed(path, at)
+    }
+
+    /// The head a review of the shown page names.
+    #[must_use]
+    pub fn pull_review_head(&self) -> Option<&str> {
+        self.pull_page()?.seen_head()
+    }
+
+    /// The held comments that were written on other commits than a review would name.
+    #[must_use]
+    pub fn pull_stale(&self) -> Vec<&Held> {
+        let head = self.pull_review_head();
+        { self.pull_held().iter() }
+            .filter(|one| comments::stale(one.head.as_deref(), head))
+            .collect()
+    }
+
+    /// What a yes to sending them was said to: the comments and the head.
+    fn pull_stale_now(&self) -> (Option<String>, Vec<String>) {
+        let stale = self.pull_stale();
+        let ids = stale.iter().map(|one| one.id.clone()).collect();
+        (self.pull_review_head().map(str::to_owned), ids)
+    }
+
+    #[must_use]
+    pub fn pull_stale_accepted(&self) -> bool {
+        let key = self.pull_key();
+        let said = key.and_then(|key| self.pull_code.lines.accepted.get(&key));
+        said == Some(&self.pull_stale_now())
+    }
+
+    /// "Send them anyway", of the page and head that it was drawn for; again takes it back.
+    pub fn accept_pull_stale(&mut self, page: &str, head: Option<&str>) {
+        if self.pull_key().as_deref() != Some(page) || self.pull_review_head() != head {
+            return;
+        }
+        if self.pull_stale_accepted() {
+            self.pull_code.lines.accepted.remove(page);
+        } else {
+            let now = self.pull_stale_now();
+            self.pull_code.lines.accepted.insert(page.to_owned(), now);
+        }
+    }
+
+    /// The review waits: comments of other commits without a yes, or a look at what was posted.
+    #[must_use]
+    pub fn pull_review_held_back(&self) -> bool {
+        let looking = self
+            .pull_key()
+            .is_some_and(|key| self.pull_code.lines.looking.contains(&key));
+        looking || (!self.pull_stale().is_empty() && !self.pull_stale_accepted())
+    }
+
+    /// Marks what is on its way to a host that may take only a part; `false` takes it back.
+    pub(super) fn doubt_pull_held(&mut self, page: &str, ids: &[String], unsure: bool) {
+        if let Some(held) = self.pull_talk.held.get_mut(page) {
+            for one in held.iter_mut().filter(|one| ids.contains(&one.id)) {
+                one.unsure = unsure;
+            }
+        }
+    }
+
+    /// Takes out the doubted ones that stand in a conversation as the person's own.
+    pub(super) fn drop_posted_pull_held(&mut self, page: &str) {
+        // Read again: what is there can be seen.
+        self.pull_code.lines.looking.remove(page);
+        let viewer = self
+            .pull_page_of(page)
+            .and_then(|page| page.detail.as_ref())
+            .and_then(|detail| detail.viewer.clone());
+        let activity = self.pull_code.activity.get(page);
+        let talk = activity.map(pull_talk::read).unwrap_or_default();
+        let (Some(viewer), Some(held)) = (viewer, self.pull_talk.held.get_mut(page)) else {
+            return;
+        };
+        // One conversation answers for one comment.
+        let mut taken: Vec<&str> = Vec::new();
+        held.retain(|one| {
+            let found = one.unsure.then(|| {
+                talk.items.iter().find_map(|item| match item {
+                    Item::Thread(thread)
+                        if !taken.contains(&thread.id.as_str())
+                            && thread.path.as_ref() == Some(&one.path)
+                            && thread_spot(thread) == Some(one.position.spot())
+                            && thread.comments.first().is_some_and(|first| {
+                                first.author == viewer && first.body.trim() == one.body
+                            }) =>
+                    {
+                        Some(thread.id.as_str())
+                    }
+                    _ => None,
+                })
+            });
+            match found.flatten() {
+                Some(id) => {
+                    taken.push(id);
+                    false
+                }
+                None => true,
+            }
+        });
+    }
+
     #[must_use]
     pub fn pull_orphans(&self) -> Orphans {
         let whole = self.pull_code().is_some_and(|code| code.commit().is_none());
@@ -269,10 +392,21 @@ impl Main {
             })
             .collect();
         let held = { self.pull_held().iter() }
-            .filter(|one| whole && self.placed(&one.path, one.position.spot()).is_none())
+            .filter(|one| {
+                let at = one.position.spot();
+                whole && self.placed_of(one.head.as_deref(), &one.path, at).is_none()
+            })
             .cloned()
             .collect();
-        Orphans { threads, held }
+        let writing = { self.pull_writing() }.is_some_and(|one| {
+            let at = one.position.spot();
+            self.placed_of(one.head.as_deref(), &one.path, at).is_none()
+        });
+        Orphans {
+            writing,
+            threads,
+            held,
+        }
     }
 
     /// Puts the conversations and the comments under their lines.
@@ -292,13 +426,14 @@ impl Main {
         }
         for one in self.pull_held() {
             let at = one.position.spot();
-            if let Some(file) = self.placed(&one.path, at) {
+            if let Some(file) = self.placed_of(one.head.as_deref(), &one.path, at) {
                 marks.push(Annotation::new(file, line(at), one.id.clone()));
             }
         }
         if let Some(writing) = self.pull_writing() {
             let at = writing.position.spot();
-            if let Some(file) = self.placed(&writing.path, at) {
+            let head = writing.head.as_deref();
+            if let Some(file) = self.placed_of(head, &writing.path, at) {
                 marks.push(Annotation::new(file, line(at), WRITING));
             }
         }

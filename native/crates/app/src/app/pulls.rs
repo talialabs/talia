@@ -445,6 +445,8 @@ impl Main {
             number: entry.number,
         });
         self.load_shown_pull();
+        // One read before is drawn and marked again, though no answer comes.
+        self.in_pane(self.panel_pane(), Self::follow_pull_code);
     }
 
     /// The page of all pull requests, with this one beside the list.

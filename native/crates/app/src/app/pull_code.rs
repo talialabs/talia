@@ -57,6 +57,8 @@ pub struct Code {
     commit: Option<String>,
     /// The head and time of change that the diff was read for.
     stamp: Option<(Option<String>, Option<String>)>,
+    /// The head of the diff that is shown, which stays the old one until a new one is read.
+    read_head: Option<String>,
     /// Which load of the diff this is: answers to an earlier one are dropped.
     number: u64,
     /// The pages read, each with the cursor it was asked with.
@@ -82,6 +84,11 @@ impl Code {
     #[must_use]
     pub fn files(&self) -> &[File] {
         &self.files
+    }
+
+    #[must_use]
+    pub fn read_head(&self) -> Option<&str> {
+        self.read_head.as_deref()
     }
 
     #[must_use]
@@ -346,6 +353,7 @@ impl Main {
         self.pull_code
             .activity
             .insert(key.to_owned(), answer.clone());
+        self.drop_posted_pull_held(key);
         self.mark_pull_lines();
     }
 
@@ -446,6 +454,13 @@ impl Main {
                 });
             match read {
                 Ok(page) => {
+                    // A new head with the same patch still changes where comments stand.
+                    let mut moved = false;
+                    if cursor.is_none() {
+                        let head = code.stamp.as_ref().and_then(|stamp| stamp.0.clone());
+                        moved = code.read_head != head;
+                        code.read_head = head;
+                    }
                     let at = code.slices.iter().position(|(held, _)| *held == cursor);
                     match at {
                         // A page that has changed takes the later ones with it: their cursors
@@ -454,7 +469,8 @@ impl Main {
                             code.slices.truncate(at);
                             code.slices.push((cursor, page));
                         }
-                        Some(_) => return,
+                        Some(_) if !moved => return,
+                        Some(_) => {}
                         None => code.slices.push((cursor, page)),
                     }
                     code.version += 1;

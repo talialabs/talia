@@ -5,7 +5,7 @@ use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::diff::Annotation;
 use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
 use talia_native_client::commits::pulls::Detail;
-use talia_native_client::pull_code::comments::Held;
+use talia_native_client::pull_code::comments::{self, Held};
 
 use crate::app::pull_lines::{WRITING, Writing};
 use crate::app::{App, Main, Screen};
@@ -42,7 +42,7 @@ pub fn card(app: &App, mark: &Annotation, dark: bool) -> El {
     if mark.id == WRITING {
         return main
             .pull_writing()
-            .map_or_else(col, |writing| field(look, writing));
+            .map_or_else(col, |writing| field(look, main, writing));
     }
     if let Some(id) = mark.id.strip_prefix("thread:") {
         return main.pull_thread(id).map_or_else(col, |thread| {
@@ -76,11 +76,15 @@ fn held(look: &Look, main: &Main, one: &Held, placed: bool) -> El {
             act(app, |main| main.discard_pull_held(&page, Some(&id)));
         })
         .child(icon(&icons::TRASH, 13.0).color(look.muted));
-    let words = if placed {
+    let mut words = if placed {
         format!("Pending · {}", one.place())
     } else {
         "Pending".to_owned()
     };
+    words.push_str(&written_on(main, one.head.as_deref()));
+    if one.unsure {
+        words.push_str(" · may already be posted");
+    }
     card_of(look)
         .key(format!("pull-held:{}", one.id))
         .child(
@@ -95,6 +99,61 @@ fn held(look: &Look, main: &Main, one: &Held, placed: bool) -> El {
         .child(text(one.body.clone()).font(SMALL).color(look.text).wrap())
 }
 
+/// Said of what a review would put on lines it was not written for.
+fn written_on(main: &Main, head: Option<&str>) -> String {
+    if comments::stale(head, main.pull_review_head()) {
+        format!(" · written on {}", comments::commit_words(head))
+    } else {
+        String::new()
+    }
+}
+
+/// In the composer: comments of other commits wait for a yes of their own.
+pub fn stale(look: &Look, main: &Main) -> Option<El> {
+    let stale = main.pull_stale();
+    let first = stale.first()?;
+    let count = stale.len();
+    let subject = if count == 1 {
+        "1 pending comment was".to_owned()
+    } else {
+        format!("{count} pending comments were")
+    };
+    let written = comments::commit_words(first.head.as_deref());
+    let head = main.pull_review_head().map(str::to_owned);
+    let applies = comments::commit_words(head.as_deref());
+    let words = format!(
+        "{subject} written on {written}. This review applies to {applies}, where the lines may \
+         have moved. Remove them, or say that they go as they are."
+    );
+    let page = main.pull_key()?;
+    let accepted = main.pull_stale_accepted();
+    let label = if accepted {
+        "They will be sent as they are"
+    } else {
+        "Send them as they are"
+    };
+    let yes = button(label, ButtonVariant::Neutral, false)
+        .on_press(move |app: &mut App| {
+            act(app, |main| main.accept_pull_stale(&page, head.as_deref()));
+        })
+        .build(&look.kit)
+        .key("pull-stale-accept")
+        .checked(accepted);
+    Some(
+        col()
+            .key("pull-stale")
+            .gap(6.0)
+            .child(
+                text(words)
+                    .font(SMALL)
+                    .color(look.waiting)
+                    .wrap()
+                    .role("status"),
+            )
+            .child(row().child(yes)),
+    )
+}
+
 fn button(words: &str, variant: ButtonVariant, off: bool) -> Button {
     Button::new(words)
         .variant(variant)
@@ -102,8 +161,9 @@ fn button(words: &str, variant: ButtonVariant, off: bool) -> Button {
         .disabled(off)
 }
 
-fn field(look: &Look, writing: &Writing) -> El {
+fn field(look: &Look, main: &Main, writing: &Writing) -> El {
     let place = writing.place();
+    let said = format!("{place}{}", written_on(main, writing.head.as_deref()));
     let empty = writing.text.text.trim().is_empty();
     let area = TextArea::new(&writing.text)
         .label(format!("Comment on {place}"))
@@ -139,7 +199,7 @@ fn field(look: &Look, writing: &Writing) -> El {
         .key("pull-line-cancel");
     card_of(look)
         .key("pull-line-new")
-        .child(text(place).key("place").font(TINY).color(look.muted))
+        .child(text(said).key("place").font(TINY).color(look.muted))
         .child(area)
         .child(
             row()
@@ -156,8 +216,17 @@ fn field(look: &Look, writing: &Writing) -> El {
 pub fn orphans(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
     let orphans = main.pull_orphans();
     let count = orphans.threads.len() + orphans.held.len();
+    // Never folded away: its words must be in reach, and "+" waits for it.
+    let writing = { main.pull_writing() }
+        .filter(|_| orphans.writing)
+        .map(|writing| field(look, main, writing));
     if count == 0 {
-        return None;
+        return writing.map(|field| {
+            col()
+                .key("pull-orphans")
+                .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+                .child(field)
+        });
     }
     let open = main.pull_code.lines.orphans_open;
     let head = row()
@@ -209,6 +278,7 @@ pub fn orphans(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
         col()
             .key("pull-orphans")
             .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+            .children(writing)
             .child(head)
             .children(list),
     )
