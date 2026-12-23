@@ -341,12 +341,30 @@ async fn a_commit_that_the_main_checkout_has_does_not_keep_it() -> Result<()> {
             ),
             // It has the object, and no ref names it.
             (format!("{own}; {fetched}"), false),
+            // Only a ref that passes names it.
+            (
+                format!(
+                    "{own}; {fetched}; git -C sub update-ref refs/bisect/bad FETCH_HEAD; \
+                     git -C WT commit -qam mine"
+                ),
+                false,
+            ),
             (
                 format!(
                     "{own}; {fetched}; git -C sub branch theirs FETCH_HEAD; \
                      git -C WT commit -qam theirs"
                 ),
                 true,
+            ),
+            // As above, but a fetch brings only the pointers of Git LFS.
+            (
+                format!(
+                    "{own}; {fetched}; git -C sub branch theirs FETCH_HEAD; \
+                     git -C WT commit -qam theirs; \
+                     lfs=$(git -C WT/sub rev-parse --absolute-git-dir)/lfs/objects/ab/cd; \
+                     mkdir -p $lfs; echo content > $lfs/abcd"
+                ),
+                false,
             ),
         ] {
             let server = server().await?;
@@ -372,10 +390,23 @@ async fn a_commit_that_the_main_checkout_has_does_not_keep_it() -> Result<()> {
     Ok(())
 }
 
-/// Git takes a log or a folder of branches that it cannot read for empty.
+/// A commit that only a log names, after `$d`, the folder of the repository.
+const ONLY_IN_LOG: &str = "d=$(git -C sub rev-parse --absolute-git-dir); \
+                           git -C sub commit -q --allow-empty -m only-here; \
+                           c=$(git -C sub rev-parse HEAD); git -C sub reset -q --hard HEAD~1";
+
+/// Git takes a log, a folder of branches or an object that it cannot read for
+/// absent.
 #[tokio::test]
 async fn what_cannot_be_read_keeps_the_worktree() -> Result<()> {
-    let reason = "submodule's branches or logs cannot be read";
+    let reason = "submodule's branches, logs or objects cannot be read";
+    // The commit alone in a pack of its own, or alone in its folder.
+    let packed = format!(
+        "{ONLY_IN_LOG}; name=$(echo $c | git -C sub pack-objects -q $d/objects/pack/pack); \
+         mv $d/objects/pack/pack-$name.pack $d/objects/pack/pack-mine.pack; \
+         mv $d/objects/pack/pack-$name.idx $d/objects/pack/pack-mine.idx; git -C sub prune-packed"
+    );
+    let loose = format!("{ONLY_IN_LOG}; test $(ls $d/objects/$(echo $c | cut -c1-2) | wc -l) = 1");
     for (work, of, closed) in [
         (
             "git -C sub commit -q --allow-empty -m only-here; git -C sub reset -q --hard HEAD~1",
@@ -388,6 +419,8 @@ async fn what_cannot_be_read_keeps_the_worktree() -> Result<()> {
             "sub",
             "refs/heads/a",
         ),
+        (&*packed, "sub", "objects/pack/pack-mine.idx"),
+        (&*loose, "sub", "objects/$(echo $c | cut -c1-2)"),
         // The whole repository of one that is not checked out.
         (
             "git -C sub submodule --quiet deinit inner",
@@ -401,8 +434,10 @@ async fn what_cannot_be_read_keeps_the_worktree() -> Result<()> {
             return Ok(());
         }
         let path = with_submodules(&server)?;
-        let script = format!("cd {path}; {work}; git -C sub rev-parse --absolute-git-dir");
-        let closed = Path::new(server.output(&script)?.trim()).join(closed);
+        let script = format!(
+            "cd {path}; {work}; echo \"$(git -C sub rev-parse --absolute-git-dir)/{closed}\""
+        );
+        let closed = std::path::PathBuf::from(server.output(&script)?.trim());
         let open = std::fs::metadata(&closed)?.permissions();
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000))?;
         let said = removed(&server, WORKTREE).await;
