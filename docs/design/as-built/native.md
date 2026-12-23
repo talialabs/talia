@@ -600,18 +600,27 @@ the update check), "Copy Image" on a picture that waits in the message field.
 - A new key changes the path a test clicks (`"code-0/copy"`): two shapes of one thing (a diagram and its source) are
   built alike instead.
 
-## Settings: Worktrees and Maintenance (`upkeep`)
+## Settings: Worktrees, Maintenance and Diagnostics (`upkeep`)
 
-- Both pages (`upkeep_view.rs`, `app/upkeep.rs`, `client/upkeep.rs`): the cleanup rules, place of
-  worktrees, branch names, ages of browser artifacts and rotated logs, "Delete now", the last run.
-  Every value is shown as the server has it, so a refused change was never shown.
+- Worktrees and Maintenance (`upkeep_view.rs`, `upkeep_view/background.rs`, `app/upkeep.rs`,
+  `client/upkeep.rs`): the cleanup rules, "Delete now", the last run, place of worktrees, "Start
+  from remote", submodules, branch names, background activity and its dialog, "Keep awake", the way
+  to Diagnostics. Every value is shown as the server has it, so a refused change was never shown.
 - The server cleans up **at once when a rule changes**, so turning a rule on can delete without a
-  further question (as in the web app). "Delete now" asks first; the web app does not.
-- Missing: "Start from remote" and submodules (Worktrees), "Updates" and "Background activity"
-  (Maintenance), Diagnostics, the choice of machines or a project (belongs above the first section;
-  `client/upkeep.rs` reads only the machine's rules), the database notice, locks by a managed policy.
+  further question (as in the web app); each such rule says so. "Delete now" asks first; the web app
+  does not.
+- Diagnostics (`upkeep_view/diagnostics.rs`, `app/upkeep/diagnostics.rs`, `client/upkeep/{diagnostics,
+  telemetry,export}.rs`): every section of the web page. Both INT and KILL ask first and name the
+  process (the web asks only for KILL). While the page is open the app asks again every five seconds
+  (`diagnostics_tick`, from the frame).
+- `client/tests/upstream/diagnostics.mjs` records the web app's figures, names, folded trees and
+  background-activity patches; the Rust is compared with them.
+- Missing: "Updates" (Maintenance, another area), the choice of machines or a project (belongs above
+  the first section; `client/upkeep.rs` reads only the machine's rules), the database notice, locks
+  by a managed policy, the web's feedback row (it goes to another team).
 - Tried against a real server: the "unchanged" rule on a branch that was merged, and a worktree with
-  an untracked file. "Pull request is merged" needs a forge and is not tried from this app.
+  an untracked file. "Pull request is merged" needs a forge and is not tried from this app. The
+  Diagnostics page and a signal are tried only with made-up answers.
 
 ## What is missing
 

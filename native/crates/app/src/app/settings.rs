@@ -43,7 +43,6 @@ const NOT_BUILT: &[Page] = &[
     Page::SourceControl,
     Page::Access,
     Page::Secrets,
-    Page::Diagnostics,
     Page::About,
 ];
 

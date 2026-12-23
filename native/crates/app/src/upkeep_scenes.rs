@@ -1,10 +1,12 @@
-//! Cleaning up and finding faults: made-up data for the pictures of the pages Worktrees and
-//! Maintenance.
+//! Cleaning up and finding faults: made-up data for the pictures of the pages Worktrees,
+//! Maintenance and Diagnostics.
 
 use serde_json::{Value, json};
+use talia_native_client::upkeep::telemetry::Identity;
 
 use crate::app::App;
 use crate::app::settings::Page;
+use crate::app::upkeep::diagnostics::From;
 use crate::scenes::Scene;
 use crate::settings_scenes;
 
@@ -13,7 +15,10 @@ fn config() -> Value {
         "environment": {"label": "workshop", "capabilities": {
             "storageCleanup": true, "storageCleanupRun": true,
             "settledWorktreeCleanup": true, "worktreesDirectory": true,
+            "otlpEndpointCheck": true,
         }},
+        "observability": {"logsDirectoryPath": "/srv/lighthouse-state/logs"},
+        "availableEditors": ["file-manager"],
         "settings": {
             "branchNamingMode": "static", "branchNamePrefix": "t3", "branchNameInstructions": "",
             "worktreesDirectory": "",
@@ -93,6 +98,141 @@ fn ask_dark(app: &mut App) {
     asking(app, true);
 }
 
+fn some(value: Value) -> Value {
+    json!({"_tag": "Some", "value": value})
+}
+
+fn none() -> Value {
+    json!({"_tag": "None"})
+}
+
+fn processes() -> Value {
+    json!({
+        "serverPid": 41, "readAt": "2026-12-22T09:00:00.000Z", "processCount": 2,
+        "totalRssBytes": 402_000_000, "totalCpuPercent": 7.5, "error": none(),
+        "processes": [
+            {"pid": 700, "startTimeMs": 1000, "name": "lamp-agent", "command": "lamp-agent serve",
+             "cpuPercent": 6.0, "rssBytes": 330_000_000, "depth": 0, "childPids": [701]},
+            {"pid": 701, "startTimeMs": 2000, "name": null, "command": "/usr/bin/fog-horn --loud",
+             "cpuPercent": 1.5, "rssBytes": 72_000_000, "depth": 1, "childPids": []},
+        ],
+    })
+}
+
+fn traces() -> Value {
+    json!({
+        "readAt": "2026-12-22T09:00:00.000Z", "recordCount": 1820, "parseErrorCount": 0,
+        "failureCount": 3, "slowSpanThresholdMs": 1000, "slowSpanCount": 1,
+        "partialFailure": none(), "error": none(),
+        "topSpansByCount": [{"name": "git.status", "count": 640, "failureCount": 1,
+            "averageDurationMs": 42.0, "maxDurationMs": 910.0}],
+        "slowestSpans": [{"name": "provider.turn", "durationMs": 48_000,
+            "endedAt": "2026-12-22T08:59:00.000Z", "traceId": "9f1c2ab7d4e05f66", "spanId": "1a2b"}],
+        "commonFailures": [{"name": "git.fetch", "cause": "could not reach the remote", "count": 3,
+            "lastSeenAt": "2026-12-22T08:30:00.000Z"}],
+        "latestFailures": [{"name": "git.fetch", "cause": "could not reach the remote",
+            "durationMs": 5_000, "endedAt": "2026-12-22T08:30:00.000Z",
+            "traceId": "77aa01bc22dd33ee", "spanId": "3c4d"}],
+        "latestWarningAndErrorLogs": [{"spanName": "git.fetch", "level": "Warning",
+            "message": "fetch timed out", "seenAt": "2026-12-22T08:30:00.000Z",
+            "traceId": "77aa01bc22dd33ee", "spanId": "3c4d"}],
+    })
+}
+
+fn telemetry() -> Value {
+    let aggregate = |count: u64, cpu: f64, rss: u64| {
+        json!({"processCount": count, "currentCpuPercent": cpu, "cpuTimeMs": 90_000,
+               "currentRssBytes": rss, "peakRssBytes": rss, "ioReadBytes": 4_000_000,
+               "ioWriteBytes": 2_000_000, "ioReadBytesPerSecond": 1_200.0,
+               "ioWriteBytesPerSecond": 800.0, "processStarts": 3, "processExits": 1})
+    };
+    let process = |pid: u32, ppid: u32, depth: u32, name: &str, category: &str, rss: u64| {
+        json!({"identity": {"pid": pid, "startTimeMs": pid * 10}, "ppid": ppid,
+               "childPids": if pid == 41 { json!([700]) } else { json!([]) }, "depth": depth,
+               "name": name, "command": name, "category": category, "cpuPercent": 2.5,
+               "cpuTimeMs": 30_000, "residentBytes": rss, "ioReadBytesPerSecond": 100.0,
+               "ioWriteBytesPerSecond": 0.0})
+    };
+    json!({
+        "readAt": "2026-12-22T09:00:00.000Z", "sampleIntervalMs": 5000,
+        "processes": [
+            process(41, 1, 0, "talia-server", "server", 180_000_000),
+            process(700, 41, 1, "lamp-agent", "provider-root", 330_000_000),
+        ],
+        "groups": {"backend": aggregate(2, 8.0, 510_000_000),
+                   "electron": aggregate(0, 0.0, 0),
+                   "monitor": aggregate(1, 0.2, 9_000_000),
+                   "allT3": aggregate(3, 8.2, 519_000_000)},
+        "power": {"idle": "false", "idleSeconds": null, "locked": "false", "suspended": false,
+                  "onBattery": "false", "lowPowerMode": "false", "thermalState": "nominal"},
+        "speedLimitPercent": none(),
+        "attribution": {"entries": [{"component": "git", "operation": "status",
+            "logicalReadBytes": 12_000_000, "logicalWriteBytes": 0, "count": 640,
+            "durationMs": 27_000.0}]},
+        "health": {"native": {"status": "healthy", "lastSampleAt": none(), "lastError": none()},
+                   "desktop": {"status": "unsupported", "lastSampleAt": none(), "lastError": none()},
+                   "sidecarVersion": some(json!("1.0.0")), "sidecarPid": some(json!(52)),
+                   "restartCount": 0, "collectionDurationMicros": 850.0,
+                   "scannedProcessCount": 230, "retainedProcessCount": 3,
+                   "inaccessibleProcessCount": 0},
+    })
+}
+
+fn history() -> Value {
+    let buckets: Vec<Value> = (0..12)
+        .map(|at| {
+            json!({"startedAt": format!("2026-12-22T08:{:02}:00.000Z", 45 + at),
+                   "avgCpuPercent": f64::from(at % 5) * 4.0, "maxCpuPercent": 30,
+                   "ioReadBytes": 100_000, "ioWriteBytes": 40_000})
+        })
+        .collect();
+    json!({"buckets": buckets, "topProcesses": [{
+        "identity": {"pid": 700, "startTimeMs": 7000}, "name": "lamp-agent",
+        "command": "lamp-agent serve", "category": "provider-root", "maxCpuPercent": 61.0,
+        "cpuTimeMs": 45_000, "peakRssBytes": 340_000_000, "ioReadBytes": 2_000_000,
+        "ioWriteBytes": 900_000, "sampleCount": 180,
+    }]})
+}
+
+fn diagnostics_page(app: &mut App, dark: bool) {
+    page(app, dark, Page::Diagnostics);
+    if let Some(main) = app.main_mut() {
+        main.set_diagnostics_access(&json!({"authenticated": true, "permissions": [
+            "diagnostics:read", "environment:maintain", "orchestration:operate", "settings:write",
+        ]}));
+        main.set_telemetry(&telemetry());
+        main.set_diagnostics_answers(processes(), traces(), history());
+    }
+}
+
+fn diagnostics(app: &mut App) {
+    diagnostics_page(app, false);
+}
+
+fn diagnostics_dark(app: &mut App) {
+    diagnostics_page(app, true);
+}
+
+/// The question before a process is stopped.
+fn stopping(app: &mut App) {
+    diagnostics_page(app, false);
+    if let Some(main) = app.main_mut() {
+        let identity = Identity {
+            pid: 700,
+            start_time_ms: 1000,
+        };
+        main.ask_signal(identity, "SIGKILL", "lamp-agent".to_owned(), From::Processes);
+    }
+}
+
+/// The dialog of the background intervals.
+fn background(app: &mut App) {
+    page(app, false, Page::Maintenance);
+    if let Some(main) = app.main_mut() {
+        main.open_background_dialog();
+    }
+}
+
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-worktrees", worktrees),
     ("settings-worktrees-dark", worktrees_dark),
@@ -101,4 +241,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-maintenance-open", open),
     ("settings-maintenance-ask", ask),
     ("settings-maintenance-ask-dark", ask_dark),
+    ("settings-maintenance-background", background),
+    ("settings-diagnostics", diagnostics),
+    ("settings-diagnostics-dark", diagnostics_dark),
+    ("settings-diagnostics-stop", stopping),
 ];

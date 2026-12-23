@@ -6,6 +6,11 @@
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+pub mod background;
+pub mod diagnostics;
+pub mod export;
+pub mod telemetry;
+
 use crate::attached::bytes;
 use crate::issues::ago;
 use crate::settings;
@@ -55,13 +60,17 @@ impl Age {
     #[must_use]
     pub fn about(self) -> &'static str {
         match self {
-            Self::Inactive => "No thread activity for this long.",
+            Self::Inactive => "No thread activity for this long. Setting an age deletes at once.",
             Self::Settled => {
                 "Remove worktrees this many days after their thread settles. Set 0 days to remove \
-                 them at the next cleanup. Branches and thread history are kept."
+                 them at the next cleanup. Branches and thread history are kept. Setting an age \
+                 deletes at once."
             }
-            Self::Artifacts => "Screenshots, recordings and traces from agent browsing.",
-            Self::Logs => "Current logs are always kept.",
+            Self::Artifacts => {
+                "Screenshots, recordings and traces from agent browsing. Setting an age deletes at \
+                 once."
+            }
+            Self::Logs => "Current logs are always kept. Setting an age deletes at once.",
         }
     }
 
@@ -109,9 +118,9 @@ impl Flag {
     #[must_use]
     pub fn about(self) -> &'static str {
         match self {
-            Self::Merged => "Once the pull request for the branch is merged.",
-            Self::Unchanged => "No commits beyond the default branch.",
-            Self::Deleted => "When every thread using the worktree is deleted.",
+            Self::Merged => "Once the pull request for the branch is merged. Turning it on deletes at once.",
+            Self::Unchanged => "No commits beyond the default branch. Turning it on deletes at once.",
+            Self::Deleted => "When every thread using the worktree is deleted. Turning it on deletes at once.",
         }
     }
 }
@@ -527,9 +536,10 @@ impl Naming {
     }
 }
 
-/// Whether the session may run the cleanup (`settings:write`, as `sessionGrantsScope` reads it).
+/// Whether the session holds `scope` (`sessionGrantsScope`); `parent` is what gave it on a server
+/// without `permissions`.
 #[must_use]
-pub fn may_run(session: &Value) -> bool {
+pub fn grants(session: &Value, scope: &str, parent: &str) -> bool {
     let holds = |key: &str, scope: &str| {
         let list = session[key].as_array();
         list.is_some_and(|list| list.iter().any(|one| one == scope))
@@ -538,11 +548,16 @@ pub fn may_run(session: &Value) -> bool {
         return false;
     }
     if session["permissions"].is_array() {
-        return holds("permissions", "settings:write");
+        return holds("permissions", scope);
     }
-    holds("scopes", "settings:write")
-        || (session["auth"]["serverUpdateScope"].is_null()
-            && holds("scopes", "orchestration:operate"))
+    holds("scopes", scope)
+        || (session["auth"]["serverUpdateScope"].is_null() && holds("scopes", parent))
+}
+
+/// Whether the session may run the cleanup and change the settings.
+#[must_use]
+pub fn may_run(session: &Value) -> bool {
+    grants(session, "settings:write", "orchestration:operate")
 }
 
 /// The payload of [`RUN`] and of [`REPORT`].

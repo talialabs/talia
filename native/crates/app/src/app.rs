@@ -726,6 +726,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
             tx.wake_at_unix_key(starts::pull::WAKE, due);
         }
     }
+    if let Some(main) = app.main_mut()
+        && let Some(due) = main.diagnostics_tick(now)
+    {
+        tx.wake_at_unix_key(upkeep::diagnostics::WAKE, due);
+    }
     if let Some(main) = app.main_mut() {
         changed |= main.code_blocks.expire(now);
         changed |= main.browse.file.expire(now);

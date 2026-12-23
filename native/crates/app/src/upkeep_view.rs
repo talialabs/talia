@@ -7,7 +7,7 @@ use rune_kit::{Button, ButtonVariant, SelectOption, TextArea, TextInput};
 use talia_native_client::time::Millis;
 use talia_native_client::upkeep::{self, Age, Entry, Flag, Keep, Naming, Report};
 
-use crate::app::settings::Choice;
+use crate::app::settings::{Choice, Page};
 use crate::app::upkeep::Field;
 use crate::app::{App, Main, Screen};
 use crate::icons;
@@ -15,26 +15,27 @@ use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::marked;
 use crate::settings_page::{Pick, card, heading, pick, setting, switch};
 
+mod background;
+mod diagnostics;
+
 pub(crate) fn worktrees(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     let page = col().key("settings-worktrees").gap(16.0);
     if !main.server_config().loaded() {
         return page.child(note(look, "loading", "Loading settings…"));
     }
-    let location = main.can_clean("worktreesDirectory").then(|| {
-        section(
-            look,
-            "worktree-creation",
-            "Creation",
-            vec![location(look, main)],
-        )
-    });
+    let creation = section(
+        look,
+        "worktree-creation",
+        "Creation",
+        creation(look, main, layer),
+    );
     let branches = section(
         look,
         "worktree-branches",
         "Branches",
         branches(look, main, layer),
     );
-    page.children(location)
+    page.child(creation)
         .child(branches)
         .child(rules(look, main, layer, "Cleanup"))
 }
@@ -46,7 +47,10 @@ pub(crate) fn maintenance(look: &Look, app: &App, main: &Main, layer: &mut Vec<E
     }
     let worktrees = rules(look, main, layer, "Worktrees");
     if !main.can_clean("storageCleanup") {
-        return page.child(worktrees);
+        return page
+            .child(worktrees)
+            .child(background::rows(look, main, layer))
+            .child(to_diagnostics(look, main));
     }
     let artifacts = [Age::Artifacts, Age::Logs]
         .into_iter()
@@ -66,10 +70,132 @@ pub(crate) fn maintenance(look: &Look, app: &App, main: &Main, layer: &mut Vec<E
             artifacts,
         ))
         .children(run)
+        .child(background::rows(look, main, layer))
+        .child(to_diagnostics(look, main))
 }
 
-pub(crate) fn diagnostics(_look: &Look, _app: &App, _main: &Main, _layer: &mut Vec<El>) -> El {
-    col()
+fn to_diagnostics(look: &Look, main: &Main) -> El {
+    let button = Button::new("View diagnostics")
+        .variant(ButtonVariant::Neutral)
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_settings(Page::Diagnostics);
+            }
+        })
+        .build(&look.kit)
+        .key("view-diagnostics");
+    let row = setting(
+        look,
+        "Diagnostics",
+        "Inspect processes, resource use, and logs on this environment.",
+        None,
+        vec![button],
+    );
+    section(
+        look,
+        "diagnostics-section",
+        "Diagnostics",
+        vec![marked(look, main, "diagnostics", row)],
+    )
+}
+
+pub(crate) fn diagnostics(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
+    diagnostics::page(look, app, main, layer)
+}
+
+/// The rows of "Creation": where, from what, and in a fold the submodules.
+fn creation(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
+    let settings = main.server_config().settings();
+    let mut rows = Vec::new();
+    if main.can_clean("worktreesDirectory") {
+        rows.push(location(look, main));
+    }
+    let remote = settings["newWorktreesStartFromOrigin"] != false;
+    let reset = (!remote).then(|| {
+        back_to(
+            look,
+            "reset-start-from-remote",
+            "Reset new worktrees start from remote to default",
+            |main| main.set_start_from_remote(true),
+        )
+    });
+    let control = switch(look, remote)
+        .key("start-from-remote")
+        .label("Start new worktrees from remote by default")
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.set_start_from_remote(!remote);
+            }
+        });
+    let from = setting(
+        look,
+        "Start from remote",
+        "Uses the latest commit of the base branch’s tracked remote branch, even if its name \
+         differs. Otherwise uses the same-named branch on origin. Uses your local branch if that \
+         remote branch is missing.",
+        reset,
+        vec![control],
+    );
+    rows.push(marked(look, main, "start-from-origin", from));
+    let open = main.creation_open();
+    rows.push(
+        fold(look, "creation-advanced", "Advanced", open, String::new()).on_press(
+            |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.toggle_creation();
+                }
+            },
+        ),
+    );
+    if open {
+        rows.push(submodules(look, main, layer));
+    }
+    rows
+}
+
+fn submodules(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+    let set = main.server_config().settings()["worktreeSubmodules"].as_str();
+    let options = [
+        ("recursive", "Recursive"),
+        ("top-level", "Top level only"),
+        ("none", "Skip"),
+    ];
+    let options = options
+        .into_iter()
+        .map(|(word, label)| SelectOption::new(word, label))
+        .collect();
+    let select = pick(
+        look,
+        main,
+        layer,
+        Pick {
+            choice: Choice::Setting("upkeep-submodules"),
+            key: "worktree-submodules",
+            name: "Worktree submodules",
+            options,
+            // Unset is what a project's file says, else all of them.
+            current: Some(set.unwrap_or("recursive").to_owned()),
+            words: None,
+            sign: None,
+        },
+        |main, id| main.set_submodules(id.into()),
+    );
+    let reset = set.is_some().then(|| {
+        back_to(
+            look,
+            "reset-submodules",
+            "Reset worktree submodules to default",
+            |main| main.set_submodules(serde_json::Value::Null),
+        )
+    });
+    let row = setting(
+        look,
+        "Submodules",
+        "How new worktrees populate git submodules.",
+        reset,
+        vec![select],
+    );
+    marked(look, main, "worktree-submodules", row)
 }
 
 fn section(look: &Look, key: &str, name: &str, rows: Vec<El>) -> El {
@@ -89,14 +215,8 @@ fn note(look: &Look, key: &str, words: &str) -> El {
     )
 }
 
-/// The arrow that takes a text back to what it is when never set.
-fn back(
-    look: &Look,
-    key: &str,
-    name: &'static str,
-    setting: &'static str,
-    unset: &'static str,
-) -> El {
+/// The arrow that takes a setting back to what it is when never set.
+fn back_to(look: &Look, key: &str, name: &'static str, to: impl Fn(&mut Main) + 'static) -> El {
     el().key(key.to_owned())
         .size(20.0, 20.0)
         .radius(5.0)
@@ -109,9 +229,22 @@ fn back(
         .child(icon(&icons::RESET, 12.0).color(look.muted))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.reset_setting_of_upkeep(setting, unset);
+                to(main);
             }
         })
+}
+
+/// [`back_to`] for a setting that is a text.
+fn back(
+    look: &Look,
+    key: &str,
+    name: &'static str,
+    setting: &'static str,
+    unset: &'static str,
+) -> El {
+    back_to(look, key, name, move |main| {
+        main.reset_setting_of_upkeep(setting, unset);
+    })
 }
 
 fn edited(app: &mut App, field: Field) -> &mut TextEdit {
@@ -141,7 +274,7 @@ fn input(
     (key, name, placeholder): (&'static str, String, &'static str),
     width: f32,
 ) -> El {
-    TextInput::new(main.upkeep_field(field))
+    let built = TextInput::new(main.upkeep_field(field))
         .label(name)
         .placeholder(placeholder)
         .width(Some(width))
@@ -159,7 +292,13 @@ fn input(
         })
         .on_edit(move |app: &mut App| edited(app, field))
         .build(&look.kit)
-        .key(key)
+        .key(key);
+    input_events(built, field)
+}
+
+/// Escape takes back what was typed into a field, and leaving it saves it.
+fn input_events(built: El, field: Field) -> El {
+    built
         .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
             discard(app, field, event)
         })
@@ -655,7 +794,7 @@ fn result(look: &Look, machine: &str, at: usize, entry: &Entry) -> El {
 /// What is asked before a run. The web app runs at once; this window asks, because what is deleted
 /// is gone.
 fn question(look: &Look, main: &Main) -> El {
-    let asked = upkeep::question(main.server_config().settings());
+    let asked_of = upkeep::question(main.server_config().settings());
     let title = format!("Delete now on {}?", main.machine_name());
     let list = |key: &str, head: &str, lines: Vec<String>| {
         col()
@@ -692,8 +831,31 @@ fn question(look: &Look, main: &Main) -> El {
         .build(&look.kit)
         .key("delete-now-confirm")
         .press_on_return();
+    asked(
+        look,
+        "delete-now-question",
+        title,
+        vec![
+            list("delete-goes", "Deleted for good", asked_of.goes),
+            list("delete-stays", "Kept", asked_of.stays),
+            row().gap(8.0).justify_end().child(cancel).child(go),
+        ],
+        Main::cleanup_question_shown,
+        Main::keep_everything,
+    )
+}
+
+/// A dialog over the page. `shown` hears the time it came up at, `leave` that it was put away.
+fn asked(
+    look: &Look,
+    key: &str,
+    title: String,
+    parts: Vec<El>,
+    shown: fn(&mut Main, f64),
+    leave: fn(&mut Main),
+) -> El {
     let card = col()
-        .key("delete-now-question")
+        .key(key.to_owned())
         .role("alertdialog")
         .label(title.clone())
         .w(460.0)
@@ -703,22 +865,20 @@ fn question(look: &Look, main: &Main) -> El {
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
-        .on_mount(|app: &mut App, tx: &mut Tx| {
+        .on_mount(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.cleanup_question_shown(tx.clock());
+                shown(main, tx.clock());
             }
         })
-        .modal(false, |app: &mut App| {
+        .modal(false, move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.keep_everything();
+                leave(main);
             }
         })
         .child(text(title).font(TITLE).color(look.text).wrap())
-        .child(list("delete-goes", "Deleted for good", asked.goes))
-        .child(list("delete-stays", "Kept", asked.stays))
-        .child(row().gap(8.0).justify_end().child(cancel).child(go));
+        .children(parts);
     col()
-        .key("delete-now-shade")
+        .key(format!("{key}-shade"))
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
