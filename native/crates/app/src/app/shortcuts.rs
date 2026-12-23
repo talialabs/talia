@@ -314,7 +314,7 @@ const DONE: &[(&str, Reach, Run)] = &[
             return false;
         }
         if main.menu() == Some(Menu::Model) {
-            tx.focus_when_shown(model_picker_view::SEARCH, false);
+            pane_view::focus(main, tx, model_picker_view::SEARCH);
         } else {
             composer::focus(main, tx);
         }

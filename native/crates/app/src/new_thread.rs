@@ -7,7 +7,7 @@ use talia_native_client::threads::Mode;
 use crate::app::threads::{Draft, Menu, Stage};
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{composer, icons, project_setup_view, starts_view, tabs_view};
+use crate::{composer, icons, pane_view, project_setup_view, starts_view, tabs_view};
 
 /// The widest the list of projects is.
 const PROJECTS: f32 = 440.0;
@@ -181,10 +181,10 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
                     main.open_draft_menu(menu);
                     // Rune moves the focus to a new field by itself only in a modal.
                     if main.threads.menu == Some(Menu::Base) {
-                        tx.focus("ref-search", false);
+                        pane_view::focus_now(main, tx, "ref-search", false);
                     } else if main.threads.menu == Some(Menu::Repositories) {
                         // Only a long list has a filter.
-                        tx.focus("repository-filter", false);
+                        pane_view::focus_now(main, tx, "repository-filter", false);
                     }
                 }
             })

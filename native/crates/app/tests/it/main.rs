@@ -47,6 +47,7 @@ mod file_page;
 mod file_tools;
 mod find;
 mod first_run;
+mod focus;
 mod folders;
 mod forges;
 mod forks;
