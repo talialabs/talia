@@ -320,6 +320,8 @@ pub struct Sent {
     pub id: String,
     pub role: String,
     pub text: String,
+    /// The turn it is of.
+    pub run_id: Option<String>,
     pub attachments: Vec<serde::de::IgnoredAny>,
     /// Quoted text, comments and the like, and who of a guest wrote it.
     pub context: Value,
@@ -549,6 +551,10 @@ pub struct TurnItem {
     // use the names too.
     pub outcome: Value,
     pub detail: Value,
+
+    // A Stop of a turn (`run_interrupt_request`).
+    pub unresponsive_at: Option<String>,
+    pub updated_at: Option<String>,
 
     // A compaction of the context.
     pub before_token_count: Option<u64>,

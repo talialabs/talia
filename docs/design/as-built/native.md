@@ -198,8 +198,13 @@ task).
   here. Live output was tried with a stand-in scene only.
 - Several ending at once reach the web app's pattern as one, and read
   `Background task finished: X" and monitor "Y`. Upstream does the same.
-- Missing: "Force stop" for an agent that does not answer Stop, opening a
-  subagent from the details, and the fetched output of an ended one.
+- "Force stop" was tried with a stand-in only: the server closes and then kills
+  a CLI that ignores Stop, so the fake one cannot be left unanswered. It is
+  offered without asking for the server's `threadForceStop`.
+- An ended command opens to its output only when the message that woke the
+  agent carries it (codex), as in the web app.
+- Missing: "Open subagent" on the row that tells of an ended one, and coloured
+  shell words in the details.
 
 ## Threads in the list
 
