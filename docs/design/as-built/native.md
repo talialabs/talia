@@ -29,6 +29,11 @@ What `native/` does with a thread. The layout of the workspace is in
 
 ## What surprised
 
+- What the server sends may hold a row newer than the app, or a `null` where
+  upstream writes `undefined`. The lists of the thread list and of a
+  conversation are read row by row (`client/src/wire.rs`): a row that cannot
+  be read is left out, never the list. An update of one such row of the thread
+  list keeps what was read of it before.
 - The server leaves the output of commands and tools, and every diff of an
   edit, out of a thread. A row asks for it when it is opened and stops when it
   is closed.
@@ -42,6 +47,9 @@ What `native/` does with a thread. The layout of the workspace is in
   head, so the app gives it a renderer of its own. A renderer, as a `diff`
   frame, keeps Rune from caching a text, so only a text with such a block has
   one.
+- A file header of one's own gets no background from rune-kit's `DiffView`,
+  so the lines show through the one that stays at the top. The diff panel and
+  the Code tab put theirs on `diff_panel::on_ground`.
 - A queued message is not a turn item: the list comes from the runs that wait
   and their messages.
 - Rune reads only text from the clipboard, so a pasted picture is read with
@@ -127,6 +135,16 @@ draft is kept as the words (`Main::draft_words`).
   the popover wait for the words; Escape drops the recording first. A thread
   left meanwhile gets the words in the chip's comment; a chip that is gone, in
   the message field. The live words stand under the field, not in it.
+
+## A path in code
+
+Inline code of an answer that names a file is a link to it (`client/src/code_path.rs`, the web
+app's rules, its answers recorded by `tests/upstream/code_path.mjs`). Unlike the web app: it is
+the code in the colour of a link, not a chip with an icon and the file's name alone; a press does
+not search the folder for a bare name that is not there; a folder stays plain code, since the file
+pane opens none. Rune keeps no parsed document for words with such a link, so it is only asked for
+where there is one. What surprised: a bare `notes.md` is no link in the web app either, only
+`notes.md:12` or a name with its folder.
 
 ## The terminal
 
@@ -480,7 +498,10 @@ task).
   another server shows that server.
   A server with `gitLabIssueSummaries` is asked for GitLab's issues together
   (`issues.summaries`, a tracker project at a time, 64 keys). An issue read on
-  its page updates its row's mark.
+  its page updates its row's mark. Until the server's configuration is heard a
+  GitLab issue is not asked about at all (read by itself it would never be read
+  with the others). `tests/it/served.rs` holds this, the hover card and the
+  screen reader's turn against talia's own server.
 - "Waiting to sync" (`client/src/threads/outbox.rs`, `app/src/app/outbox.rs`;
   upstream `threadTriageOutboxStore`): only settle and snooze wait, and only when the
   command never went out for want of a connection. One per thread, kept per
@@ -896,6 +917,16 @@ against the web's code by `tests/upstream/pull_branch.mjs`),
   again.
 - Not built: merging, arming or rebasing a whole stack. A layer offers only
   switching its auto-merge off, by the stack's number, and nothing while queued.
+
+The rest of the web's menu is a row on the page (`pull-branch`): copy link,
+number and checkout command (`tests/upstream/pull_checkout.mjs`; a Bitbucket
+clone's folder is `talia-pr-N`), draft, close, reopen, revert, delete branch,
+approve workflows. Close, revert, delete and approve take a second press under
+what they will do; a delete says when the pull request was not merged and names
+the open layer of a stack that stands on the branch. An approval names the head
+that was seen, which the server refuses once it moved, and is not offered past a
+newer head. A revert is sent once per head unless the host refused it.
+`tests/it/pull_real.rs` closes and reopens on a real server.
 
 From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
 `app/src/app/pull_ask.rs` and `pull_ask_view.rs`.

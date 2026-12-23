@@ -938,7 +938,8 @@ mod tests {
     /// is not asked for whole at its every change.
     #[test]
     fn an_update_of_one_row_that_cannot_be_read_is_passed_over() {
-        let update = r#"{"kind":"thread.updated","sequence":7,"location":"active","thread":[]}"#;
+        let update =
+            r#"{"kind":"thread.updated","sequence":7,"location":"active","thread":{"id":7}}"#;
         assert!(serde_json::from_str::<ShellItem>(update).is_err());
         assert_eq!(super::unread_row(update), Some(7));
         let list = r#"{"kind":"snapshot","snapshot":[]}"#;

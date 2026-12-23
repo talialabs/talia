@@ -424,3 +424,37 @@ fn opened(runtime: &Runtime<App>) -> Vec<String> {
     };
     actions(runtime).iter().filter_map(page).collect()
 }
+
+#[test]
+fn a_path_in_code_opens_the_file_and_other_code_is_no_link() {
+    let mut runtime = scene("links-paths");
+    let links: Vec<String> = runtime
+        .elements()
+        .into_iter()
+        .filter(|one| one.role == "link")
+        .filter_map(|one| one.accessible_name)
+        .collect();
+    for path in [
+        "src/lamp.rs:12",
+        "docs/notes.md",
+        "data/tides.csv",
+        "~/.config/lamp/settings.toml",
+    ] {
+        assert!(links.iter().any(|name| name == path), "{path}: {links:?}");
+    }
+    for code in ["cargo test", "and/or", "example.com/index.html", "lamp.rs"] {
+        assert!(!links.iter().any(|name| name == code), "{code}");
+    }
+    click(&mut runtime, "/work/lighthouse/src/lamp.rs:12");
+    let surface = main_of(&runtime).surface().cloned();
+    assert_eq!(surface, Some(Surface::File("src/lamp.rs".into())));
+    click(&mut runtime, "/home/keeper/.config/lamp/settings.toml");
+    let surface = main_of(&runtime).surface().cloned();
+    assert_eq!(
+        surface,
+        Some(Surface::File(
+            "/home/keeper/.config/lamp/settings.toml".into()
+        ))
+    );
+    assert!(runtime.take_url_requests().is_empty());
+}
