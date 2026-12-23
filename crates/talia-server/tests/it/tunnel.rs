@@ -868,7 +868,7 @@ fn has_location(answer: &Answer) -> bool {
 async fn a_strangers_sign_in_link_sends_nobody_on_from_the_internet() {
     let bench = Bench::new().await;
     bench.set_up().await;
-    let (mut server, tunnel) = bench.start().await;
+    let (server, tunnel) = bench.start().await;
     let good = Client::register(&tunnel, None).await;
     for (field, wrong) in [
         ("response_type", "x"),
