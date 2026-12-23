@@ -7,7 +7,7 @@ use axum::body::Body;
 use axum::http::{Method, StatusCode, header};
 use axum::response::IntoResponse;
 use axum::routing::MethodFilter;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use talia_app::{BodyDeadline, ClientSession, Registry};
 use talia_contracts::AuthEnvironmentScope as Scope;
@@ -16,7 +16,9 @@ use talia_prims::js;
 use super::{Answered, Call, Refusal, Speech, no_content, ok, require, route};
 use crate::cloud::synthesize::{self, Request};
 use crate::cloud::{self, Provider};
+use crate::engine::install::{self, Engine};
 use crate::local;
+use crate::math;
 use crate::reading;
 use crate::slot::Outcome;
 
@@ -382,13 +384,11 @@ async fn link(speech: Arc<Speech>, call: Call) -> Answered {
 }
 
 /// The words of formulas, for clients that cannot say them themselves (the web
-/// app can). There is no rule engine here, so each is read as its TeX, which
-/// is what upstream answers when its engine fails.
+/// app can).
 async fn math(speech: Arc<Speech>, call: Call) -> Answered {
-    #[derive(Deserialize)]
+    #[derive(Deserialize, Serialize)]
     struct Formula {
         tex: String,
-        #[expect(dead_code, reason = "only a rule engine says one differently")]
         display: bool,
     }
     #[derive(Deserialize)]
@@ -408,7 +408,37 @@ async fn math(speech: Arc<Speech>, call: Call) -> Answered {
         return Err(Refusal::Undecodable);
     }
     require(&session, Scope::OrchestrationOperate)?;
-    ok(&json!({ "words": vec![(); formulas.len()] }))
+    let words = speech.formula_words(&request.formulas, &request.language);
+    let words = words.await;
+    ok(&json!({
+        "words": words.unwrap_or_else(|| vec![(); formulas.len()].into()),
+    }))
+}
+
+impl Speech {
+    async fn formula_words<F: Serialize>(&self, formulas: &[F], language: &str) -> Option<Value> {
+        if formulas.is_empty() {
+            return None;
+        }
+        let env = self.env.get();
+        let packages = install::math();
+        let state = &self.options.get().state_dir;
+        let place = math::Place {
+            node: self.node_program().await.ok()?,
+            host: state.join("speech").join("host"),
+            packages: Engine::new(
+                state,
+                install::named("math", &packages),
+                packages,
+                Arc::clone(&env.uuids),
+            ),
+            fetches: self.downloads(),
+            fetcher: Arc::clone(&self.fetcher),
+            clock: Arc::clone(&env.clock),
+        };
+        let formulas = serde_json::to_value(formulas).ok()?;
+        self.formulas.speak(&place, &formulas, language).await
+    }
 }
 
 pub(super) fn register(app: &mut Registry, speech: &Arc<Speech>) {

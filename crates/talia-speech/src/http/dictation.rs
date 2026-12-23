@@ -23,6 +23,7 @@ use super::{Answered, Call, Refusal, Speech, ok, require, route};
 use crate::catalog::{self, Model};
 use crate::dictation::Job;
 use crate::engine::install::{self, Engine};
+use crate::platform;
 use crate::post_process::{self, Failure, Request};
 use crate::recognizer::{self, Recording, Setup};
 use crate::slot::Outcome;
@@ -98,8 +99,11 @@ impl Speech {
         let entry = root.join("node_modules/transcribe-cpp/dist/index.js");
         let module_url = url::Url::from_file_path(entry).map_err(|()| none())?;
         let node = self.node_program().await;
+        let node = node.map_err(|_| Refusal::Invalid("speech_unavailable"))?;
+        let supported = platform::unsupported_reason().is_none();
         Ok(Setup {
-            node: node.map_err(|_| Refusal::Invalid("speech_unavailable"))?,
+            tidier: self.tidier(node.clone()).filter(|_| supported),
+            node,
             host: self.options.get().state_dir.join("speech").join("host"),
             module_url: module_url.into(),
             library,

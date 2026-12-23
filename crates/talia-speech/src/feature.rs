@@ -16,9 +16,9 @@ use crate::catalog::Catalog;
 use crate::cloud::catalog::Catalogs;
 use crate::cloud::net::Net;
 use crate::cloud::sign_in::SignIns;
-use crate::engine::install::{self, Installer};
+use crate::engine::install::{self, Archive, Installer};
 use crate::engine::node::Node;
-use crate::fetch::Fetcher;
+use crate::fetch::{Digest, Fetcher, Remote};
 use crate::http::{self, Speech};
 use crate::local::LocalModels;
 use crate::platform;
@@ -38,6 +38,7 @@ pub struct SpeechFeature {
     catalog: Option<String>,
     home: Option<PathBuf>,
     local: Option<String>,
+    tidier: Option<String>,
 }
 
 impl SpeechFeature {
@@ -100,6 +101,21 @@ impl SpeechFeature {
         self
     }
 
+    /// For tests: the model that tidies English dictation and what runs it,
+    /// `{model: {url, size, sha256}, packages: [{into, url, size, sha256}]}`.
+    #[must_use]
+    pub fn with_tidier(mut self, tidier: String) -> Self {
+        self.tidier = Some(tidier);
+        self
+    }
+
+    /// For tests: the folder below `speech/engine` the formula packages are
+    /// installed into.
+    #[must_use]
+    pub fn math_engine_folder() -> String {
+        install::named("math", &install::math())
+    }
+
     /// For tests: these local reading models, written as `local_files.json` is.
     #[must_use]
     pub fn with_local_models(mut self, files: String) -> Self {
@@ -146,6 +162,8 @@ impl Feature for SpeechFeature {
             engine_root: self.engine_root.clone(),
             packages: self.packages.as_deref().map(install::made_up),
             recognizer: Arc::default(),
+            formulas: Arc::default(),
+            tidier: self.tidier.as_deref().and_then(tidier),
             readers: Arc::default(),
             silence_retry: AtomicI64::new(i64::MIN),
             cleanup: app.wants::<dyn TranscriptCleanup>(),
@@ -174,10 +192,13 @@ impl Feature for SpeechFeature {
         let closing = [&speech.dictation, &speech.synthesis].map(Arc::clone);
         let recognizer = Arc::clone(&speech.recognizer);
         let readers = Arc::clone(&speech.readers);
+        let formulas = Arc::clone(&speech.formulas);
         app.on_stop(move || {
             closing.iter().for_each(|slot| slot.close());
             let (recognizer, readers) = (Arc::clone(&recognizer), Arc::clone(&readers));
+            let formulas = Arc::clone(&formulas);
             async move {
+                formulas.close().await;
                 readers.close().await;
                 recognizer.close().await;
                 Ok(())
@@ -186,4 +207,26 @@ impl Feature for SpeechFeature {
         http::register(app, &speech);
         app.http(Method::GET, "/ws/voice", socket::route(&speech));
     }
+}
+
+/// A test's tidying model and what runs it.
+fn tidier(json: &str) -> Option<(Remote, Vec<Archive>)> {
+    #[derive(serde::Deserialize)]
+    struct Model {
+        url: String,
+        size: u64,
+        sha256: String,
+    }
+    #[derive(serde::Deserialize)]
+    struct Listed {
+        model: Model,
+        packages: serde_json::Value,
+    }
+    let listed: Listed = serde_json::from_str(json).ok()?;
+    let model = Remote {
+        url: listed.model.url,
+        size: listed.model.size,
+        digest: Digest::Sha256(listed.model.sha256),
+    };
+    Some((model, install::made_up(&listed.packages.to_string())))
 }

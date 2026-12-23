@@ -26,13 +26,15 @@ use talia_kernel::{Env, SecretReader, SettingsReader, SettingsWriter, Transcript
 use talia_prims::Random;
 
 use crate::catalog::Catalog;
+use crate::cleanup;
 use crate::cloud::catalog::Catalogs;
 use crate::cloud::net::Net;
 use crate::cloud::sign_in::SignIns;
 use crate::engine::install::{self, Archive, Engine, Installer};
 use crate::engine::node::{Found, Node};
-use crate::fetch::Fetcher;
+use crate::fetch::{Fetcher, Remote};
 use crate::local::{self, LocalModels, Runtime};
+use crate::math::Formulas;
 use crate::platform;
 use crate::reading::Readers;
 use crate::recognizer::Recognizer;
@@ -68,6 +70,9 @@ pub(crate) struct Speech {
     /// A test's packages of the dictation engine.
     pub(crate) packages: Option<Vec<Archive>>,
     pub recognizer: Arc<Recognizer>,
+    pub formulas: Arc<Formulas>,
+    /// A test's model that tidies dictation, instead of upstream's.
+    pub tidier: Option<(Remote, Vec<Archive>)>,
     /// The models that read aloud, at work.
     pub readers: Arc<Readers>,
     /// When the model that finds silence may be asked for again.
@@ -197,6 +202,42 @@ impl Speech {
             Arc::clone(&self.corrupt),
             Arc::clone(&self.env.get().uuids),
         )
+    }
+
+    /// Whether this server fetches what it lacks. One made for a test, with an
+    /// engine or packages of its own, does not go to the registry.
+    pub(crate) fn downloads(&self) -> bool {
+        !self.engine && self.packages.is_none()
+    }
+
+    /// Where the model that tidies English dictation is, on the machines that
+    /// can run it.
+    pub(crate) fn tidier(&self, node: std::ffi::OsString) -> Option<cleanup::Place> {
+        let (model, packages) = match &self.tidier {
+            Some((model, packages)) => (model.clone(), packages.clone()),
+            None => {
+                let packages = install::onnx(platform::os(), platform::arch());
+                (cleanup::model(), packages.filter(|_| self.downloads())?)
+            }
+        };
+        let env = self.env.get();
+        let state = &self.options.get().state_dir;
+        let name = format!("onnxruntime-{}-{}", platform::os(), platform::arch());
+        Some(cleanup::Place {
+            node,
+            host: state.join("speech").join("host"),
+            directory: state.join("speech").join("cleanup"),
+            model,
+            runtime: Engine::new(
+                state,
+                install::named(&name, &packages),
+                packages,
+                Arc::clone(&env.uuids),
+            ),
+            fetcher: Arc::clone(&self.fetcher),
+            clock: Arc::clone(&env.clock),
+            uuids: Arc::clone(&env.uuids),
+        })
     }
 
     /// The engine of dictation, where this server installs one.

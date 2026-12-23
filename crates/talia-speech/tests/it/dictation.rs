@@ -135,7 +135,7 @@ pub(crate) async fn until_gone(process: &str) -> anyhow::Result<()> {
     anyhow::bail!("process {process} is still there")
 }
 
-fn floats(samples: usize) -> Vec<u8> {
+pub(crate) fn floats(samples: usize) -> Vec<u8> {
     0.5_f32.to_le_bytes().repeat(samples)
 }
 

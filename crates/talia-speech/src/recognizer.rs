@@ -13,6 +13,7 @@ use talia_prims::{Clock, js};
 use tokio::sync::OwnedMutexGuard;
 use tokio_util::sync::CancellationToken;
 
+use crate::cleanup::{self, Heard, Tagger};
 use crate::engine::child::{self, Child, ChildError, Samples};
 use crate::text;
 use crate::upload::Options;
@@ -39,6 +40,8 @@ pub(crate) struct Setup {
     pub vad: Option<PathBuf>,
     /// `auto`, `cpu`, or `gpu:` and a device.
     pub acceleration: String,
+    /// The model that tidies English dictation, where this machine can run it.
+    pub tidier: Option<cleanup::Place>,
 }
 
 /// What the loaded model says it can do.
@@ -116,6 +119,8 @@ pub(crate) struct Recognizer {
     held: Arc<tokio::sync::Mutex<Option<Loaded>>>,
     state: Mutex<State>,
     closing: CancellationToken,
+    /// Loaded beside the model, and let go with it.
+    pub tagger: Arc<Tagger>,
 }
 
 /// The model, for one caller. Dropping it starts the time until it is let go.
@@ -162,6 +167,9 @@ impl Drop for Held {
         }
         let loaded = self.loaded().is_some();
         self.guard = None;
+        if !loaded {
+            self.recognizer.tagger.release();
+        }
         self.recognizer.state().loaded = loaded;
         self.recognizer.schedule(&self.clock, self.at_least);
     }
@@ -251,6 +259,7 @@ impl Recognizer {
                 if let Ok(mut held) = this.held.try_lock() {
                     *held = None;
                     this.state().loaded = false;
+                    this.tagger.release();
                     return;
                 }
                 wait = clock.sleep(IN_USE);
@@ -333,6 +342,7 @@ impl Recognizer {
             return;
         }
         *held = None;
+        self.tagger.release();
         let mut state = self.state();
         state.loaded = false;
         if let Some(timer) = state.timer.take() {
@@ -344,6 +354,7 @@ impl Recognizer {
     pub(crate) async fn close(self: &Arc<Self>) {
         self.closing.cancel();
         self.unload(None).await;
+        self.tagger.close().await;
     }
 
     async fn load(
@@ -483,22 +494,75 @@ async fn write_down(
         "dictionary": options.speech_custom_words,
     });
     let heard = held.model()?.text(correct, None).await?;
-    Ok(tidy(
-        heard,
+    let spoken = Spoken {
         options,
-        &recording.language,
-        recording.translate,
-    ))
+        language: &recording.language,
+        translate: recording.translate,
+        terms: &terms,
+    };
+    Ok(finish(held, setup, &spoken, heard).await)
+}
+
+/// What a text that was heard is finished with.
+pub(crate) struct Spoken<'a> {
+    pub options: &'a Options,
+    /// The language the model was asked for, or `auto`.
+    pub language: &'a str,
+    pub translate: bool,
+    /// The dictionary's terms.
+    pub terms: &'a [String],
+}
+
+/// English goes through the model that tidies it when that is installed and
+/// answers in time; anything else loses its filler words by the list.
+pub(crate) async fn finish(
+    held: &Held,
+    setup: &Setup,
+    spoken: &Spoken<'_>,
+    heard: String,
+) -> String {
+    let options = spoken.options;
+    let language = if spoken.translate {
+        "en"
+    } else {
+        spoken.language
+    };
+    let english = language
+        .split(['-', '_'])
+        .next()
+        .is_some_and(|base| base.eq_ignore_ascii_case("en"));
+    if options.speech_remove_filler_words
+        && english
+        && let Some(place) = &setup.tidier
+    {
+        let cue = options.speech_correction_word.as_deref();
+        let cue = js::trim(cue.unwrap_or_default());
+        let hints = options.speech_hints.as_deref().unwrap_or_default();
+        let terms = hints.iter().chain(spoken.terms).cloned();
+        let tidied = Heard {
+            text: heard.clone(),
+            asr: if setup.model.to_ascii_lowercase().contains("parakeet") {
+                "parakeet"
+            } else {
+                "qwen3"
+            },
+            terms: terms.chain([cue.to_owned()]).collect(),
+        };
+        let tagger = &held.recognizer.tagger;
+        let tidied = tagger.clean(place.clone(), tidied).await;
+        // The correction cue is kept for the separately consented cleanup pass.
+        if let Some(tidied) = tidied
+            && text::count_cue(&tidied, cue) == text::count_cue(&heard, cue)
+        {
+            return js::trim(&tidied).to_owned();
+        }
+    }
+    tidy(heard, options, spoken.language, spoken.translate)
 }
 
 /// The text without filler words, if the person wants that, and without space
 /// around it.
-pub(crate) fn tidy(
-    mut heard: String,
-    options: &Options,
-    language: &str,
-    translate: bool,
-) -> String {
+fn tidy(mut heard: String, options: &Options, language: &str, translate: bool) -> String {
     if options.speech_remove_filler_words {
         let language = if translate { "en" } else { language };
         let cue = options.speech_correction_word.as_deref();

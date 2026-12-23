@@ -11,13 +11,20 @@ export const TranscribeModel = {
     const backend = place.backend === "cpu" ? "cpu" : "made-up-gpu";
     return {
       backend,
-      capabilities: { languages: ["en"], supportsStreaming: script.includes("streams"), maxAudioMs: 0 },
+      // A model that says texts has a second language.
+      capabilities: {
+        languages: script.startsWith("{") ? ["en", "de"] : ["en"],
+        supportsStreaming: script.includes("streams"),
+        maxAudioMs: 0,
+      },
       supports: (feature) => feature === "long_form",
       accepts: () => false,
       createSession: () => ({
         async run(pcm, options) {
           if (script.includes("names its library"))
             return { text: process.env.TRANSCRIBE_LIBRARY ?? "none" };
+          // The text for so much audio.
+          if (script.startsWith("{")) return { text: JSON.parse(script).texts[pcm.length - 1] };
           if (script.includes("breaks on graphics") && backend !== "cpu")
             throw new Error("the device is lost");
           const stray = Object.keys(process.env).filter((name) => name.startsWith("CARGO")).length;
