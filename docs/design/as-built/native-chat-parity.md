@@ -62,6 +62,6 @@ counts as "same" where the same can be done.
 | Open original / in the file viewer | `viewer_view.rs:281` | same |
 | "Could not be loaded" states | `viewer_view.rs:327` | same |
 | Right-click: copy paths or URL, open, save, copy image | none in the viewer | missing |
-| The picture's size in pixels in the bar | none | missing |
+| The picture's size in pixels in the bar | `viewer_view.rs` (`bar`) | same |
 | Snapshot's accessibility text in place of the picture | none | missing |
 | Video in the viewer and in an answer, with controls | a card; the system's player opens it (`media.rs:365`) | differs |
