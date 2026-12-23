@@ -45,6 +45,7 @@ pub mod preferences;
 pub mod project;
 pub mod project_setup;
 pub mod providers;
+pub mod pull_review;
 pub mod pulls;
 pub mod pullwork;
 pub mod quotes;
@@ -259,6 +260,7 @@ pub struct Main {
     pub workflows: workflows::State,
     pub issues: issues::State,
     pub pulls: pulls::State,
+    pub pull_review: pull_review::State,
     pub issue_links: issue_links::State,
     pub thread_pulls: thread_pulls::State,
     pub handoff: handoff::State,
@@ -585,6 +587,8 @@ impl App {
             // The question of a merge ends where the window is left.
             if !focused {
                 main.disarm_pulls();
+                // A key let go elsewhere is not heard of here.
+                main.set_pull_speed(false);
             }
             main.window_is(focused, now);
             main.visit(now);
@@ -937,6 +941,7 @@ impl Main {
             workflows: workflows::State::default(),
             issues: issues::State::default(),
             pulls: pulls::State::default(),
+            pull_review: pull_review::State::default(),
             issue_links: issue_links::State::default(),
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),

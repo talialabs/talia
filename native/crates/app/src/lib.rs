@@ -111,6 +111,8 @@ mod project_setup_scenes;
 mod project_setup_view;
 mod providers_scenes;
 mod providers_view;
+pub mod pull_review_scenes;
+pub mod pull_review_view;
 pub mod pulls_scenes;
 pub mod pulls_view;
 mod pullwork_scenes;
@@ -224,6 +226,11 @@ fn host_in(
         app
     })
     .on_key_capture(keyboard_view::capture)
+    .on_modifiers(|app: &mut App, mods, _| {
+        if let Some(main) = app.main_mut() {
+            main.set_pull_speed(mods.shift && !(mods.cmd || mods.ctrl || mods.alt));
+        }
+    })
     .on_quit_request(app::quit_requested)
     .on_close_request(app::close_requested)
     .on_quit(app::quit)
