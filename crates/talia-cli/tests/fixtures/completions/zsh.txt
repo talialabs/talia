@@ -1,0 +1,111 @@
+#compdef talia
+###-begin-talia-completions-###
+#
+# Static completion script for Zsh
+#
+# Installation:
+#   talia --completions zsh > ~/.zsh/completions/_talia
+#   then add ~/.zsh/completions to your fpath
+#
+
+_talia() {
+  local context state state_descr line
+  typeset -A opt_args
+
+  local -a commands
+  commands=(
+    'thread:Don'\''t stop\: say "why".'
+  )
+
+  local -a specs
+  specs=(
+    '(--port)--port[A port\: [1\] to '\''many'\'' \\ more \]]:integer:'
+    '(--no-browser --no-no-browser)--no-browser[Open nothing.]'
+    '(--no-browser --no-no-browser)--no-no-browser[Disable no-browser]'
+    '(--log-websocket-events --log-ws-events --no-log-websocket-events)--log-websocket-events'
+    '(--log-websocket-events --log-ws-events --no-log-websocket-events)--log-ws-events'
+    '(--log-websocket-events --log-ws-events --no-log-websocket-events)--no-log-websocket-events'
+    -
+    parent-arguments
+    ':Where\: here – or there (optional) 🙂:'
+    -
+    subcommands
+    '1:command:->command'
+    '*::arg:->args'
+  )
+
+  _arguments -C "${specs[@]}"
+
+  case "$state" in
+    command)
+      _describe -t commands 'commands' commands
+      ;;
+    args)
+      case "$words[1]" in
+        thread)
+          _talia_thread
+          ;;
+      esac
+      ;;
+  esac
+}
+
+_talia_thread() {
+  local context state state_descr line
+  typeset -A opt_args
+
+  local -a commands
+  commands=(
+    'start-over:'
+    'bare:Nothing to say to it.'
+  )
+
+  local -a specs
+  specs=(
+    '1:command:->command'
+    '*::arg:->args'
+  )
+
+  _arguments -C "${specs[@]}"
+
+  case "$state" in
+    command)
+      _describe -t commands 'commands' commands
+      ;;
+    args)
+      case "$words[1]" in
+        start-over)
+          _talia_thread_start_over
+          ;;
+        bare)
+          _talia_thread_bare
+          ;;
+      esac
+      ;;
+  esac
+}
+
+_talia_thread_start_over() {
+  local -a specs
+  specs=(
+    '(--mode -m)--mode[Runtime mode.]:value:(web desktop\ app it\'\''s a\:b)'
+    '(--mode -m)-m[Runtime mode.]:value:(web desktop\ app it\'\''s a\:b)'
+    '*--track[Repeat for more.]:value:'
+    '(--json --no-json)--json[Print JSON.]'
+    '(--json --no-json)--no-json[Disable json]'
+    ':status:(running paused)'
+    ':A path.:'
+  )
+  _arguments "${specs[@]}"
+}
+
+_talia_thread_bare() {
+}
+
+# Handle both direct invocation and autoload
+if [[ "${zsh_eval_context[-1]}" == "loadautofunc" ]]; then
+  _talia "$@"
+else
+  compdef _talia talia
+fi
+###-end-talia-completions-###

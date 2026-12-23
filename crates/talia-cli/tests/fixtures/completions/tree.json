@@ -1,0 +1,37 @@
+{
+  "name": "talia",
+  "description": "A tree with everything the four generators treat apart.",
+  "flags": [
+    { "name": "port", "aliases": [], "description": "A port: [1] to 'many' \\ more ]", "type": { "_tag": "Int" }, "repeatable": false },
+    { "name": "no-browser", "aliases": [], "description": "Open nothing.", "type": { "_tag": "Boolean" }, "repeatable": false },
+    { "name": "log-websocket-events", "aliases": ["log-ws-events"], "description": null, "type": { "_tag": "Boolean" }, "repeatable": false }
+  ],
+  "arguments": [
+    { "name": "cwd", "description": "Where: here – or there (optional) 🙂", "required": false, "variadic": false, "type": { "_tag": "String" } }
+  ],
+  "subcommands": [
+    {
+      "name": "thread",
+      "description": "Don't stop: say \"why\".",
+      "flags": [],
+      "arguments": [],
+      "subcommands": [
+        {
+          "name": "start-over",
+          "description": null,
+          "flags": [
+            { "name": "mode", "aliases": ["m"], "description": "Runtime mode.", "type": { "_tag": "Choice", "values": ["web", "desktop app", "it's", "a:b"] }, "repeatable": false },
+            { "name": "track", "aliases": [], "description": "Repeat for more.", "type": { "_tag": "String" }, "repeatable": true },
+            { "name": "json", "aliases": [], "description": "Print JSON.", "type": { "_tag": "Boolean" }, "repeatable": false }
+          ],
+          "arguments": [
+            { "name": "status", "description": null, "required": true, "variadic": false, "type": { "_tag": "Choice", "values": ["running", "paused"] } },
+            { "name": "path", "description": "A path.", "required": true, "variadic": false, "type": { "_tag": "String" } }
+          ],
+          "subcommands": []
+        },
+        { "name": "bare", "description": "Nothing to say to it.", "flags": [], "arguments": [], "subcommands": [] }
+      ]
+    }
+  ]
+}

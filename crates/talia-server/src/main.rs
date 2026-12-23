@@ -97,9 +97,13 @@ fn main() -> ExitCode {
         .skip(1)
         .map(|word| word.into_string().ok())
         .collect::<Option<Vec<_>>>()
-        && talia_cli::claims(&words)
     {
-        return talia_server::commands::run(&words);
+        if talia_cli::wants_wizard(&words) {
+            return talia_server::commands::wizard(&words);
+        }
+        if talia_cli::claims(&words) {
+            return talia_server::commands::run(&words);
+        }
     }
     // Before anything else reads the environment.
     if let Err(error) =

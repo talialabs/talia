@@ -7,6 +7,7 @@ mod auth;
 mod browser;
 mod change;
 mod commands;
+mod completions;
 mod doctor;
 mod environment;
 mod failure;
@@ -24,6 +25,7 @@ mod theme;
 mod thread;
 mod trace;
 mod usage;
+mod wizard;
 mod workflow;
 
 use std::io::Write as _;
@@ -62,6 +64,10 @@ pub struct Around {
 /// Whether the words after the program's name are one of these commands. A
 /// `--log-level` may stand before it.
 pub fn claims(arguments: &[String]) -> bool {
+    let mut before_end = arguments.iter().take_while(|word| *word != "--");
+    if before_end.any(|word| word == "--completions" || word.starts_with("--completions=")) {
+        return true;
+    }
     let mut words = arguments.iter();
     while let Some(word) = words.next() {
         if word == "--log-level" {
@@ -74,6 +80,29 @@ pub fn claims(arguments: &[String]) -> bool {
         }
     }
     false
+}
+
+/// Whether the words ask for the wizard, which builds the command to run.
+pub fn wants_wizard(arguments: &[String]) -> bool {
+    wizard::wanted(arguments)
+}
+
+/// Asks for a command on `input` and `out`: the words to run the program with,
+/// or none when the person leaves or does not want it run.
+pub fn wizard(
+    arguments: &[String],
+    version: &str,
+    input: &mut dyn std::io::BufRead,
+    out: &mut dyn std::io::Write,
+) -> Option<Vec<String>> {
+    wizard::run(arguments, version, input, out)
+}
+
+/// Every option the server itself takes, as the completions and the wizard know
+/// them.
+pub fn server_options() -> impl Iterator<Item = &'static str> {
+    let flags = commands::SERVER_ROOT.flags.iter();
+    flags.flat_map(|flag| std::iter::once(flag.name).chain(spec::aliases(flag.name)))
 }
 
 /// Standard output, without a panic when whoever reads it has left.
@@ -95,6 +124,10 @@ fn complain(text: &str) {
 /// Runs the command the words say and returns the exit code.
 pub async fn run(arguments: &[String], around: Around) -> u8 {
     match spec::read("talia", &commands::ROOT, arguments) {
+        spec::Read::Completions(shell) => {
+            print(&completions::script(shell, &commands::completed()));
+            0
+        }
         spec::Read::Help(help) => {
             print(help.trim_end());
             0

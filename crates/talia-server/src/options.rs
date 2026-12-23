@@ -74,6 +74,9 @@ Usage: talia [start|serve] [options] [cwd]
                      the machine does not have yet
   -h, --help
   --version          the commit and web app this package was built from
+  --wizard           build a command by answering questions
+  --completions <bash|zsh|fish|powershell|sh|pwsh>
+                     print a script that completes these commands in a shell
 
   import copies the projects, threads and settings of an installed app to try
   talia with them. That app may go on running; nothing of it is changed.
@@ -264,6 +267,26 @@ pub(crate) fn is_wildcard(host: &str) -> bool {
         })
 }
 
+/// The options that take a value.
+const VALUES: &[&str] = &[
+    "base-dir",
+    "port",
+    "host",
+    "static-dir",
+    "log-level",
+    "mode",
+    "tailscale-serve-port",
+];
+const SWITCHES: &[&str] = &[
+    "no-browser",
+    "auto-bootstrap-project-from-cwd",
+    "lan",
+    "tailscale-serve",
+    "service",
+    // Off, or the program would have asked its questions instead.
+    "wizard",
+];
+
 struct Flags {
     command: Option<String>,
     cwd: Option<String>,
@@ -274,22 +297,6 @@ struct Flags {
 
 impl Flags {
     fn read(arguments: impl IntoIterator<Item = OsString>) -> Result<Self, UsageError> {
-        const VALUES: &[&str] = &[
-            "base-dir",
-            "port",
-            "host",
-            "static-dir",
-            "log-level",
-            "mode",
-            "tailscale-serve-port",
-        ];
-        const SWITCHES: &[&str] = &[
-            "no-browser",
-            "auto-bootstrap-project-from-cwd",
-            "lan",
-            "tailscale-serve",
-            "service",
-        ];
         let mut flags = Self {
             command: None,
             cwd: None,
@@ -723,6 +730,18 @@ mod tests {
             Ok(Command::Methods(_)) => Err("methods".to_owned()),
             Ok(Command::Service(_)) => Err("service".to_owned()),
             Err(error) => Err(error.to_string()),
+        }
+    }
+
+    /// The completions and the wizard have their own list of these.
+    #[test]
+    fn completions_know_every_option() {
+        let known: Vec<&str> = talia_cli::server_options().collect();
+        for name in VALUES.iter().chain(SWITCHES) {
+            // Of every command line, of `talia service` alone, or not built.
+            if !["log-level", "service", "wizard", "mode"].contains(name) {
+                assert!(known.contains(name), "{name}");
+            }
         }
     }
 
