@@ -23,8 +23,6 @@ pub enum Dropdown {
     Tracker,
     /// What can be done with the shown issue.
     Actions,
-    /// The threads it can be linked to.
-    Link,
     /// The threads it is linked to.
     Linked,
 }

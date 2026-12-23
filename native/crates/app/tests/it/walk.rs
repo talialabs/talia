@@ -247,8 +247,8 @@ const EXPECTED: [(&str, &str); 2] = [
         "the screen already says what is wrong with its link, and says it again",
     ),
     (
-        "button \"Create task\"",
-        "the form already says what is missing, and says it again",
+        "button \"Remove project\" after button \"Remove project\"",
+        "the question ignores a press for half a second, so that a double click does not answer it",
     ),
 ];
 
