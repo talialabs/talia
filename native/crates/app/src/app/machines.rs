@@ -568,6 +568,7 @@ impl Main {
         self.field = old.field;
         self.places.take_over(old.places);
         self.threads.take_over(old.threads);
+        self.many.take_over(old.many);
         self.unsent.take_over(old.unsent);
         self.issues.take_over(old.issues);
         self.rewind.take_over(old.rewind);
@@ -577,6 +578,7 @@ impl Main {
             self.switch(&open);
         }
         self.return_launches();
+        self.return_rounds();
         self.asks = old.asks;
         for ask in self.asks.values_mut() {
             ask.responding = false;

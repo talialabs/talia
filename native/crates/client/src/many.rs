@@ -306,7 +306,9 @@ impl Descriptor<'_> {
         let raw = set.or(self.current);
         let Some(choices) = &self.choices else {
             let on = raw.filter(|value| value.is_boolean());
-            return on.or(self.current.filter(|value| value.is_boolean())).cloned();
+            return on
+                .or(self.current.filter(|value| value.is_boolean()))
+                .cloned();
         };
         let usual = filled(self.current).or_else(|| default_of(choices));
         let text = raw.and_then(Value::as_str);
@@ -339,10 +341,7 @@ fn options(provider: &Value, slug: &str, set: &[OptionValue]) -> Vec<OptionValue
     let model = found(provider, slug);
     // These names follow the session's own model rather than name one that is missing.
     let alias = driver == "acpRegistry" && slug == "default";
-    if model.is_none()
-        && driver != "antigravity"
-        && !alias
-        && FOUND_WHILE_RUNNING.contains(&driver)
+    if model.is_none() && driver != "antigravity" && !alias && FOUND_WHILE_RUNNING.contains(&driver)
     {
         let plan = |one: &OptionValue| one.id == "agent" && one.value == "plan";
         return set.iter().filter(|one| !plan(one)).cloned().collect();
@@ -359,7 +358,10 @@ fn options(provider: &Value, slug: &str, set: &[OptionValue]) -> Vec<OptionValue
     // Ultracode was a level of the effort before it became a switch of its own; it ran at xhigh.
     let ultracode = |one: &OptionValue| one.id == "effort" && one.value == "ultracode";
     let switch = |one: &Descriptor<'_>| one.id == "ultracode" && one.choices.is_none();
-    if set.iter().find(|one| one.id == "effort").is_some_and(ultracode)
+    if set
+        .iter()
+        .find(|one| one.id == "effort")
+        .is_some_and(ultracode)
         && descriptors.iter().any(switch)
     {
         for one in &mut set {
@@ -439,11 +441,17 @@ mod tests {
             panic!("one model only");
         };
         assert_eq!(both.len(), 2);
-        assert_eq!(toggle(Some(&both), &one, "b", "y"), Toggled::One(one.clone()));
+        assert_eq!(
+            toggle(Some(&both), &one, "b", "y"),
+            Toggled::One(one.clone())
+        );
         // The last one that is left goes too: the model of before stays.
         let other = chosen(&json!({"instanceId": "b", "model": "y"}));
         assert_eq!(toggle(None, &one, "a", "x"), Toggled::One(one.clone()));
-        assert_eq!(toggle(Some(&both), &one, "a", "x"), Toggled::One(other.clone()));
+        assert_eq!(
+            toggle(Some(&both), &one, "a", "x"),
+            Toggled::One(other.clone())
+        );
         assert_eq!(submitted(&both, Some(&one)), [one, other]);
         assert_eq!(label(&[]), "Choose models");
         assert_eq!(label(&["A", "B"]), "A, B");

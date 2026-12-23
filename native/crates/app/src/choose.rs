@@ -3,6 +3,7 @@
 
 use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
 use talia_native_client::catalog::{MODES, chosen};
+use talia_native_client::many;
 
 use crate::app::{App, Main};
 use crate::field::Menu;
@@ -74,7 +75,13 @@ pub fn line(look: &Look, main: &Main, details: bool) -> El {
     };
     let access = main.access().unwrap_or("approval-required");
     let model = main.catalog().model(selection);
-    let model_words = model.map_or(thread.model.as_str(), |model| model.short.as_str());
+    let model_words = match main.several_models() {
+        Some(several) => {
+            let names: Vec<&str> = several.iter().map(|one| main.model_name(one)).collect();
+            many::label(&names)
+        }
+        None => model.map_or_else(|| thread.model.clone(), |model| model.short.clone()),
+    };
     // The effort, or what comes first.
     let option = model.and_then(|model| {
         let effort = model
@@ -108,7 +115,7 @@ pub fn line(look: &Look, main: &Main, details: bool) -> El {
             Menu::Model,
             "Model",
             Some(agent),
-            model_words,
+            &model_words,
         ))
         .children(option.map(|words| {
             opens(
@@ -200,8 +207,16 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
         }
         Menu::Access => {
             let access = main.access();
+            // Of several models the list offers what any of them takes.
+            let any = main.several_models().zip(access).map(|(several, access)| {
+                many::access(main.server_config().value(), several, access).0
+            });
             for (mode, words) in MODES {
-                if provider.is_some_and(|provider| !provider.modes.contains(&mode)) {
+                let taken = match &any {
+                    Some(modes) => modes.contains(&mode),
+                    None => provider.is_none_or(|provider| provider.modes.contains(&mode)),
+                };
+                if !taken {
                     continue;
                 }
                 let on = access == Some(mode);

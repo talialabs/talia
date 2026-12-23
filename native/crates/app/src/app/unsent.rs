@@ -239,6 +239,7 @@ impl Main {
                 one.access = chosen.access.map(str::to_owned);
             }
         }
+        self.unsent_rounds(&mut all);
         self.unsent_new_threads(&mut all);
         for (thread, outgoing) in &self.unsent.sending {
             of(&mut all, thread).sending.push(message(outgoing));

@@ -49,6 +49,14 @@ pub struct Entry {
     updates: Updates,
 }
 
+impl Entry {
+    /// The model it lists under this slug.
+    #[must_use]
+    pub fn listed(&self, slug: &str) -> Option<&Listed> {
+        self.models.iter().find(|one| one.slug == slug)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Listed {
     pub slug: String,
