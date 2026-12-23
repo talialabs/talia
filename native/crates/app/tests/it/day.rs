@@ -199,9 +199,10 @@ impl Day {
         self.press("listitem", title);
         let heading = title.to_owned();
         self.until(&format!("the thread {title:?}"), |day| {
-            day.control("heading", "")
-                .and_then(|element| element.accessible_name)
-                .is_some_and(|name| name.ends_with(&heading))
+            // Its tab stands where a heading would.
+            let main = day.runtime.state.main();
+            let shown = main.and_then(|main| main.thread_row());
+            shown.is_some_and(|row| row.title == heading) && day.control("tab", &heading).is_some()
         });
     }
 

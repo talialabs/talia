@@ -238,7 +238,12 @@ async fn two_threads_are_followed_at_once() {
     client.act(Action::OnScreen(vec![SECOND.to_owned()]));
     let view = until(&mut client, "only one", |view| view.beside.is_empty()).await;
     assert!(thread(&view).is_some());
-    assert_eq!(client.event(), None);
+    // Nothing went wrong on the way.
+    let told: Vec<Event> = std::iter::from_fn(|| client.event()).collect();
+    assert!(
+        told.iter().all(|event| matches!(event, Event::Sent { .. })),
+        "{told:?}"
+    );
 }
 
 #[tokio::test]

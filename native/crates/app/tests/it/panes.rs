@@ -110,6 +110,7 @@ fn a_message_that_did_not_go_comes_back_to_its_thread() {
     main_mut(&mut runtime).in_pane(right, |main| {
         main.draft.insert("Only the ones of 2019");
     });
+    settle(&mut runtime);
     press(&mut runtime, right, "send");
     let Some(Action::Send { thread, message }) = actions(&runtime).last().cloned() else {
         panic!("nothing was sent");
@@ -217,11 +218,13 @@ fn a_question_is_answered_in_its_pane() {
 fn what_is_opened_beside_leaves_the_rows_of_the_other() {
     let mut runtime = scene("beside-approval");
     let (left, right) = both(&runtime);
-    let revision = |runtime: &Runtime<App>, pane| {
+    // A row is drawn again when its version is another one.
+    let versions = |runtime: &Runtime<App>, pane| -> Vec<u64> {
         let pane = main_of(runtime).pane_ref(pane).expect("a pane");
-        pane.revision
+        pane.rows.iter().map(|entry| entry.version).collect()
     };
-    let before = revision(&runtime, left);
+    let before = versions(&runtime, left);
+    let count = versions(&runtime, right).len();
     // An answer that streams on the right.
     let main = main_mut(&mut runtime);
     let mut view = main.view.clone();
@@ -232,8 +235,8 @@ fn what_is_opened_beside_leaves_the_rows_of_the_other() {
     view.beside = beside.into();
     main.show_at_once(view);
     settle(&mut runtime);
-    assert_eq!(revision(&runtime, left), before);
-    assert_ne!(revision(&runtime, right), 0);
+    assert_eq!(versions(&runtime, left), before);
+    assert_ne!(versions(&runtime, right).len(), count);
     assert_eq!(path_in(&runtime, right, "approve"), None);
 }
 

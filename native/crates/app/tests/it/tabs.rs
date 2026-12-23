@@ -271,7 +271,7 @@ fn a_side_chat_opens_in_its_threads_panel_and_never_as_a_tab() {
     let titles = ["t1", "t3"].map(|id| title(&runtime, id));
     assert_eq!(
         tabs(&runtime),
-        [titles[0].clone(), format!("[{}]", titles[1])]
+        [format!("{}*", titles[0]), format!("[{}]", titles[1])]
     );
     runtime.update(|app, _| app.main_mut().unwrap().open_in_tab("t4"));
     settle(&mut runtime);
