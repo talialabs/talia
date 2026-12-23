@@ -3,6 +3,8 @@
 
 use std::fmt::Write as _;
 
+use crate::completions::{SHELLS, Shell};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
     Text,
@@ -99,6 +101,8 @@ impl Line {
 #[derive(Debug)]
 pub(crate) enum Read {
     Run(Line),
+    /// Print the completion script of a shell (`--completions`).
+    Completions(Shell),
     /// Print this and succeed.
     Help(String),
     /// Print the help to stdout and the error to stderr, and fail.
@@ -111,13 +115,18 @@ pub(crate) enum Read {
 const GLOBAL_FLAGS: &[(&str, &str)] = &[
     ("--help, -h", "Show help information"),
     ("--version, -v", "Show version information"),
+    ("--wizard", "Start wizard mode for a command"),
+    (
+        "--completions <bash|zsh|fish|powershell|sh|pwsh>",
+        "Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)",
+    ),
     (
         "--log-level <all|trace|debug|info|warn|warning|error|fatal|none>",
         "Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)",
     ),
 ];
 
-const ACCESS: &[&str] = &[
+pub(crate) const ACCESS: &[&str] = &[
     "read-only",
     "approval-required",
     "auto-accept-edits",
@@ -241,8 +250,18 @@ fn suggestion(wrong: &str, known: impl Iterator<Item = String>) -> String {
 /// The flags that may be given more than once. Upstream takes each other once.
 const REPEATED: &[&str] = &["scope", "option", "track", "url"];
 
+pub(crate) fn repeatable(name: &str) -> bool {
+    REPEATED.contains(&name)
+}
+
+/// The other names of a flag.
+pub(crate) fn aliases(name: &str) -> impl Iterator<Item = &'static str> {
+    let other = (name == "log-websocket-events").then_some("log-ws-events");
+    other.into_iter()
+}
+
 /// Effect's words for booleans.
-fn boolean(value: &str) -> Option<&'static str> {
+pub(crate) fn boolean(value: &str) -> Option<&'static str> {
     match value {
         "true" | "yes" | "on" | "1" | "y" => Some("true"),
         "false" | "no" | "off" | "0" | "n" => Some("false"),
@@ -250,7 +269,7 @@ fn boolean(value: &str) -> Option<&'static str> {
     }
 }
 
-fn check(flag: &Flag, value: String) -> Result<String, String> {
+pub(crate) fn check(flag: &Flag, value: String) -> Result<String, String> {
     let wrong = |expected: &str| {
         Err(format!(
             "Invalid value for flag --{}: \"{value}\". {expected}",
@@ -326,8 +345,49 @@ fn check(flag: &Flag, value: String) -> Result<String, String> {
     }
 }
 
+/// `--completions <shell>`, wherever it stands before `--`: it goes before
+/// whatever else is on the line, right or wrong.
+fn completions(arguments: &[String]) -> Option<Result<Shell, String>> {
+    let shells: Vec<&str> = SHELLS.iter().map(|(name, _)| *name).collect();
+    let mut words = arguments.iter().take_while(|word| *word != "--");
+    let value = loop {
+        let word = words.next()?;
+        if word == "--completions" {
+            break words.next().map(String::as_str);
+        }
+        if let Some(value) = word.strip_prefix("--completions=") {
+            break Some(value);
+        }
+    };
+    Some(match value {
+        None => Err(format!(
+            "Missing value for flag --completions. Expected: {}",
+            shells.join(" | ")
+        )),
+        Some(value) => SHELLS
+            .iter()
+            .find(|(name, _)| *name == value)
+            .map(|(_, shell)| *shell)
+            .ok_or_else(|| {
+                let shells: Vec<String> = shells.iter().map(|s| format!("\"{s}\"")).collect();
+                format!(
+                    "Invalid value for flag --completions: \"{value}\". Expected: {}",
+                    shells.join(" | ")
+                )
+            }),
+    })
+}
+
 /// Reads `arguments`, the words after the program's name, against `root`.
 pub(crate) fn read(program: &str, root: &'static Spec, arguments: &[String]) -> Read {
+    match completions(arguments) {
+        Some(Ok(shell)) => return Read::Completions(shell),
+        Some(Err(error)) => {
+            let help = help(program, &[root]);
+            return Read::Wrong { help, error };
+        }
+        None => {}
+    }
     let mut path: Vec<&'static Spec> = vec![root];
     let mut line = Line {
         path: Vec::new(),
@@ -345,6 +405,9 @@ pub(crate) fn read(program: &str, root: &'static Spec, arguments: &[String]) -> 
             only_arguments = true;
         } else if !only_arguments && (word == "-h" || word == "--help") {
             wants_help = true;
+        } else if !only_arguments && (word == "--no-wizard" || word.starts_with("--wizard")) {
+            // The program has asked its questions before it reads the line.
+            words.next_if(|next| word == "--wizard" && boolean(next).is_some());
         } else if let Some(option) = word.strip_prefix("--").filter(|_| !only_arguments) {
             let (name, inline) = match option.split_once('=') {
                 Some((name, value)) => (name, Some(value.to_owned())),
@@ -463,6 +526,27 @@ pub(crate) fn read(program: &str, root: &'static Spec, arguments: &[String]) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn completions_go_before_whatever_else_the_line_says() {
+        let words =
+            |typed: &str| -> Vec<String> { typed.split_whitespace().map(str::to_owned).collect() };
+        for typed in ["--completions sh", "nope --wrong --completions=sh --help"] {
+            assert_eq!(completions(&words(typed)), Some(Ok(Shell::Bash)), "{typed}");
+        }
+        assert_eq!(completions(&words("show -- --completions sh")), None);
+        assert_eq!(
+            completions(&words("--completions tcsh")),
+            Some(Err("Invalid value for flag --completions: \"tcsh\". Expected: \"bash\" | \"zsh\" | \"fish\" | \"powershell\" | \"sh\" | \"pwsh\"".to_owned()))
+        );
+        assert_eq!(
+            completions(&words("--completions")),
+            Some(Err(
+                "Missing value for flag --completions. Expected: bash | zsh | fish | powershell | sh | pwsh"
+                    .to_owned()
+            ))
+        );
+    }
 
     const LEAF: Spec = Spec {
         name: "show",

@@ -36,8 +36,9 @@ machines that hand work both ways have two links.
   `fetch` does; the follower of a task then tries again.
 - `transport.rs` never follows a redirect and names a failed connection as Node does.
 - With `NODE_USE_ENV_PROXY=1`, `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` are followed
-  (`proxy.rs`), through a `CONNECT` tunnel. Over a plain `http` link the proxy can read
-  what passes, as upstream's can.
+  (`talia-net`): a plain `http` request is given to the proxy to send on, a secured one
+  goes through `CONNECT`. Over a plain `http` link the proxy can read what passes, as
+  upstream's can.
 - A launch there joins the launcher's group, and one made here for a link follows the
   project's `t3.json`, takes the fallback model when the default's account is used up and
   keeps `workflowRun` (`talia-mcp`, `talia-launch`).

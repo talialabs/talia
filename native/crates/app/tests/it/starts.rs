@@ -10,6 +10,7 @@ use talia_native_client::threads::{Mode, Ref};
 use talia_native_client::{Action, Event};
 use talia_native_testing::{Home, PROJECT, call};
 
+use crate::issues::scripted_gh;
 use crate::server::until;
 use crate::threads::{asked, on_a_real_server};
 use crate::window::actions;
@@ -192,8 +193,6 @@ fn a_thread_takes_the_worktree_the_branch_or_no_project_on_the_real_server() {
         press(&mut runtime, "from-origin");
     }
     until(&mut runtime, "the local branch", |runtime| !remote(runtime));
-    // The switch took the keys.
-    press(&mut runtime, "ref-search");
     for letter in "wic".chars() {
         runtime.key(rune::Key::Text(letter.to_string()).into());
     }
@@ -284,4 +283,111 @@ fn a_pick_that_was_overtaken_checks_nothing_out() {
     let none: [&str; 0] = [];
     assert_eq!(overtaken(&|main| main.choose_mode(Mode::Worktree)), none);
     assert_eq!(overtaken(&|_| {}), ["feat/oil-level"]);
+}
+
+/// The one request of the invented host.
+fn host_says(name: &str, _: &[(String, serde_json::Value)]) -> Option<serde_json::Value> {
+    (name == "PullRequestByNumber").then(|| {
+        json!({"data": {"rateLimit": {"cost": 1}, "repository": {"pullRequest": {
+            "number": 42, "title": "Trim the wick before dusk",
+            "url": "https://github.com/Acme/App/pull/42",
+            "baseRefName": "main", "headRefName": "wick-trim", "headRefOid": null,
+            "state": "OPEN", "isDraft": false, "mergedAt": null, "closedAt": null,
+            "updatedAt": "2026-12-20T09:00:00Z", "isCrossRepository": false,
+            "headRepository": {"name": "App", "nameWithOwner": "Acme/App"},
+            "headRepositoryOwner": {"__typename": "Organization", "login": "Acme"},
+        }}}})
+    })
+}
+
+/// Opens the new thread's dialog through what is typed over its list of refs.
+fn ask_for_request(runtime: &mut Runtime<App>, typed: &str) {
+    press(runtime, "branch");
+    until(
+        runtime,
+        "the list, with the keys in its search",
+        |runtime| {
+            let mut all = runtime.elements().into_iter();
+            all.any(|one| one.caret.is_some() && one.path.contains("ref-search"))
+        },
+    );
+    for letter in typed.chars() {
+        runtime.key(rune::Key::Text(letter.to_string()).into());
+    }
+    says(runtime, "checkout-pull", "Checkout pull request 42");
+    press(runtime, "checkout-pull");
+    until(runtime, "the request", |runtime| {
+        runtime.find("pull-found").is_some()
+    });
+}
+
+#[test]
+fn a_thread_starts_from_a_pull_request_on_the_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let _host = scripted_gh(&home, host_says);
+    let project = home.path().join("project");
+    let remote = home.path().join("remote.git");
+    let at = remote.display().to_string();
+    git(&project, &["init", "-q", "-b", "main"]);
+    git(&project, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    git(&project, &["init", "-q", "--bare", "-b", "main", &at]);
+    git(&project, &["push", "-q", &at, "main"]);
+    git(&project, &["checkout", "-q", "-b", "wick-trim"]);
+    git(
+        &project,
+        &["commit", "-q", "--allow-empty", "-m", "trimmed"],
+    );
+    let tip = git(&project, &["rev-parse", "HEAD"]);
+    let heads = ["wick-trim:wick-trim", "wick-trim:refs/pull/42/head"];
+    git(&project, &["push", "-q", &at, heads[0], heads[1]]);
+    git(&project, &["checkout", "-q", "main"]);
+    git(&project, &["branch", "-q", "-D", "wick-trim"]);
+    // `ssh` serves the local repository, so that nothing leaves the machine.
+    std::fs::write(
+        home.path().join("bin/ssh"),
+        format!("#!/bin/sh\nexec git upload-pack '{at}'\n"),
+    )
+    .expect("a program");
+    let (mut runtime, server, _) = on_a_real_server(&tokio, &home);
+
+    // In the project's folder, by its number.
+    let thread = new_thread(&mut runtime);
+    ask_for_request(&mut runtime, "#42");
+    press(&mut runtime, "pull-local");
+    says(&mut runtime, "branch", "Branch: wick-trim");
+    assert!(runtime.find("pull-dialog").is_none());
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), tip);
+    let (cwd, branch) = send(&mut runtime, &thread);
+    assert_eq!(cwd, project.display().to_string());
+    assert_eq!(branch.as_deref(), Some("wick-trim"));
+    until(&mut runtime, "the link to the request", |runtime| {
+        let row = main_of(runtime).view.shell.thread(&thread);
+        row.and_then(|row| row.pull.as_ref())
+            .is_some_and(|pull| pull.number == 42)
+    });
+
+    // A new worktree is refused while the project's folder has the branch: the server says so.
+    let thread = new_thread(&mut runtime);
+    ask_for_request(&mut runtime, "42");
+    press(&mut runtime, "pull-worktree");
+    until(&mut runtime, "why not", |runtime| {
+        label(runtime, "pull-error")
+            .is_some_and(|words| words.contains("already checked out in the main repo"))
+    });
+    press(&mut runtime, "pull-cancel");
+    assert!(runtime.find("pull-dialog").is_none());
+    git(&project, &["checkout", "-q", "main"]);
+    ask_for_request(&mut runtime, "42");
+    press(&mut runtime, "pull-worktree");
+    says(&mut runtime, "env-mode", "Work in: Current worktree");
+    says(&mut runtime, "branch", "Branch: wick-trim");
+    let (cwd, branch) = send(&mut runtime, &thread);
+    assert_ne!(cwd, project.display().to_string());
+    assert_eq!(branch.as_deref(), Some("wick-trim"));
+    assert_eq!(git(Path::new(&cwd), &["rev-parse", "HEAD"]), tip);
+    assert_eq!(git(&project, &["branch", "--show-current"]), "main");
+
+    drop(runtime);
+    tokio.block_on(server.kill());
 }

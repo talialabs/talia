@@ -5,14 +5,17 @@
 //! have in common afterwards (worktrees, the agents' own sessions) is written
 //! down, for the features that must be careful with it ([`shared`]).
 
+mod antigravity;
 mod error;
 mod files;
 mod legacy;
 mod park;
+mod place;
 mod report;
 mod settings;
 mod shared;
 mod source;
+mod unreadable;
 
 use std::ffi::OsString;
 use std::fs;
@@ -21,15 +24,18 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Component, Path, PathBuf};
 
 use talia_kernel::Env;
-use talia_store::{HEAD, StateDir, Store};
+use talia_store::{HEAD, OwnerLock, StateDir, Store};
 
+pub use antigravity::Antigravity;
 pub use error::{Error, Result};
 pub use legacy::{Converted, Error as LegacyError, LegacyImporter};
-pub use park::Stopped;
+pub use park::{Stopped, SwitchedOff};
 pub use report::Report;
 pub use shared::ImportFeature;
+pub use unreadable::Unreadable;
 
 use error::file;
+use park::Parked;
 use shared::Shared;
 use source::Source;
 
@@ -45,7 +51,8 @@ pub struct Import {
 /// Hears what the import does next.
 pub type Progress = Box<dyn Fn(&str) + Send + Sync>;
 
-/// Copies a home. Until all of it is done nothing in the target changes.
+/// Copies a home. Until all of it is done nothing in the target changes, and no
+/// server can start on what is there.
 ///
 /// # Errors
 ///
@@ -57,16 +64,17 @@ pub async fn import(import: Import, env: &Env, progress: Progress) -> Result<Rep
         let now = now.clone();
         move || Plan::make(&import, &now)
     });
-    let plan = joined(plan.await)?;
+    let (plan, lock) = joined(plan.await)?;
     let made = plan.fill(env, now, &progress).await;
     let result = match made {
-        Ok(made) => plan.put_in_place().map(|()| made),
+        Ok(made) => place::put(&plan.staging, &plan.state, plan.backup.as_deref()).map(|()| made),
         Err(error) => Err(error),
     };
     if result.is_err() {
         // The first error is the one to tell.
         let _ = fs::remove_dir_all(&plan.staging);
     }
+    drop(lock);
     result
 }
 
@@ -140,7 +148,9 @@ fn megabytes(bytes: u64) -> String {
 }
 
 impl Plan {
-    fn make(import: &Import, now: &str) -> Result<Self> {
+    /// Also locks the data that is replaced: a server that starts meanwhile (a
+    /// service does so by itself) would go on writing into the backup.
+    fn make(import: &Import, now: &str) -> Result<(Self, Option<OwnerLock>)> {
         let source = Source::find(&import.from)?;
         let target = resolved(&import.to)?;
         if target.starts_with(source.home()) || source.home().starts_with(&target) {
@@ -152,14 +162,23 @@ impl Plan {
         if !import.replace && !found.is_empty() {
             return Err(Error::NotEmpty(target));
         }
-        if talia_store::is_owner_lock_held(&StateDir::new(&state))? {
-            return Err(Error::InUse(target));
-        }
+        let lock = match state.is_dir() {
+            true => match OwnerLock::acquire(&StateDir::new(&state)) {
+                Err(talia_store::Error::ServerAlreadyRunning(_)) => {
+                    return Err(Error::InUse(target));
+                }
+                lock => Some(lock?),
+            },
+            false => None,
+        };
         fs::create_dir_all(&target).map_err(file("create", &target))?;
         // Migrating and stopping work rewrites part of the copy, and keeps the
         // old pages in the log until the end.
         let database = source.database_bytes();
-        let needed = database + database / 2 + files::bytes_in(&source.state().join("attachments"));
+        let needed = database
+            + database / 2
+            + files::bytes_in(&source.state().join("attachments"))
+            + antigravity::bytes(source.state())?;
         let space = rustix::fs::statvfs(&target).map_err(|error| {
             file("read the free space at", &target)(std::io::Error::from(error))
         })?;
@@ -181,13 +200,14 @@ impl Plan {
             .symlink_metadata()
             .is_ok()
             .then(|| target.join(format!("userdata.backup-{stamp}")));
-        Ok(Self {
+        let plan = Self {
             staging: target.join(format!("{STAGING}{stamp}")),
             source,
             target,
             state,
             backup,
-        })
+        };
+        Ok((plan, lock))
     }
 
     async fn fill(&self, env: &Env, now: String, progress: &Progress) -> Result<Report> {
@@ -199,7 +219,11 @@ impl Plan {
             "Copying the database ({})",
             megabytes(self.source.database_bytes())
         ));
-        let from = tokio::task::block_in_place(|| self.source.copy(&state.database(), progress))?;
+        let (attachments, from) = tokio::task::block_in_place(|| {
+            let attachments = files::attachments(self.source.state());
+            let from = self.source.copy(&state.database(), progress);
+            from.map(|from| (attachments, from))
+        })?;
 
         let mut options = talia_store::Options::new(state.clone());
         options.progress = Box::new(|step| {
@@ -217,23 +241,43 @@ impl Plan {
         progress("Ending in the copy what was still running");
         let parked = self.park(&store, env, now).await;
         store.close().await;
-        let (shared, stopped, projects, threads) = parked?;
+        let (shared, parked, (threads, old_threads)) = parked?;
         shared.write(&self.staging)?;
         self.remove_lock()?;
 
-        progress("Copying attachments and settings");
+        progress("Copying attachments, conversations and settings");
         let copied = tokio::task::block_in_place(|| {
-            files::copy(self.source.home(), self.source.state(), &self.staging)
+            let source = &self.source;
+            let (home, state) = (source.home(), source.state());
+            files::copy(home, state, &self.staging, &self.state, &attachments)
         })?;
+        let Parked {
+            stopped,
+            mut switched_off,
+            projects,
+            unreadable,
+        } = parked;
+        let pull = &copied.settings.pull;
+        switched_off.pulls_by_default = pull.by_default;
+        switched_off.pulling = { projects.iter() }
+            .filter(|project| pull.is_on(&project.id, project.pulls))
+            .map(|project| project.title.clone())
+            .collect();
         Ok(Report {
             source: self.source.home().to_owned(),
             target: self.target.clone(),
             backup: self.backup.clone(),
             migrations: (from, HEAD),
-            projects,
-            threads,
+            projects: projects.len(),
+            threads: threads + old_threads,
+            old_threads,
+            unreadable,
             attachments: copied.attachments,
             stopped,
+            switched_off,
+            antigravity: copied.antigravity,
+            not_copied: copied.not_copied,
+            codex_accounts: copied.codex_accounts,
             secrets: copied.settings.secrets,
             reset_settings: copied.settings.reset,
             unreadable_settings: copied.unreadable_settings,
@@ -241,35 +285,23 @@ impl Plan {
         })
     }
 
+    /// Also counts the threads: those a server shows, and those in the old format
+    /// that it converts first.
     async fn park(
         &self,
         store: &Store,
         env: &Env,
         now: String,
-    ) -> Result<(Shared, Stopped, i64, i64)> {
+    ) -> Result<(Shared, Parked, (i64, i64))> {
         let shared = Shared::read_from(store, self.source.home().to_owned(), now).await?;
-        let stopped = park::stop_all(store, env).await?;
-        let counts = store.read(|conn| -> Result<(i64, i64), talia_store::Error> {
-            let count = |table: &str| {
-                let sql = format!("SELECT COUNT(*) FROM {table} WHERE deleted_at IS NULL");
-                conn.query_row(&sql, [], |row| row.get(0))
-            };
-            Ok((
-                count("projection_projects")?,
-                // Threads of the first generation are converted when the
-                // server first starts on the copy.
-                count("orchestration_v2_projection_threads")?
-                    + conn.query_row(
-                        "SELECT COUNT(*) FROM projection_threads
-                         WHERE deleted_at IS NULL AND thread_id NOT IN
-                           (SELECT thread_id FROM orchestration_v2_projection_threads)",
-                        [],
-                        |row| row.get::<_, i64>(0),
-                    )?,
-            ))
+        let parked = park::stop_all(store, env).await?;
+        let threads = store.read(|conn| -> Result<(i64, i64), talia_store::Error> {
+            let sql = "SELECT COUNT(*) FROM orchestration_v2_projection_threads
+                 WHERE deleted_at IS NULL";
+            let threads = conn.query_row(sql, [], |row| row.get(0))?;
+            Ok((threads, legacy::unconverted(conn)?))
         });
-        let (projects, threads) = counts.await?;
-        Ok((shared, stopped, projects, threads))
+        Ok((shared, parked, threads.await?))
     }
 
     /// The lock of the server that will use the copy is its own to make.
@@ -293,17 +325,5 @@ impl Plan {
             removed.map_err(file("remove", &path))?;
         }
         Ok(())
-    }
-
-    fn put_in_place(&self) -> Result<()> {
-        if let Some(backup) = &self.backup {
-            fs::rename(&self.state, backup).map_err(file("move away", &self.state))?;
-        }
-        fs::rename(&self.staging, &self.state).map_err(|error| {
-            if let Some(backup) = &self.backup {
-                let _ = fs::rename(backup, &self.state);
-            }
-            file("put in place", &self.state)(error)
-        })
     }
 }

@@ -160,6 +160,7 @@ fn sign(surface: &Surface) -> &'static Icon {
         Surface::Issue { .. } => &icons::CIRCLE_DOT,
         Surface::Browser(_) => &icons::GLOBE,
         Surface::Device(_) => &icons::PHONE,
+        Surface::PullRequests => &icons::LINK,
     }
 }
 
@@ -249,6 +250,7 @@ fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El 
         Surface::Device(tab) => crate::devices_view::view(look, main, tab.as_ref()),
         Surface::Issue { id, .. } => crate::issues_view::issue(app, main, dark, id, true),
         Surface::PullRequest { .. } => crate::git_actions::pull::view(look, main),
+        Surface::PullRequests => crate::thread_pulls_view::panel(app, main, dark),
     }
 }
 
@@ -328,6 +330,7 @@ fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         Some('s') if main.side_chats_offered() && main.side_chat_unavailable().is_none() => {
             Surface::Side(String::new())
         }
+        Some('l') if main.links_pulls() => Surface::PullRequests,
         Some('p') if main.thread_pull().is_some() => {
             main.open_pull();
             return true;
@@ -376,6 +379,11 @@ fn launcher(look: &Look, main: &Main) -> El {
         letter: "M",
         unavailable: None,
     };
+    let linked = main.links_pulls().then_some(Opens {
+        surface: Surface::PullRequests,
+        letter: "L",
+        unavailable: None,
+    });
     let side = main.side_chats_offered().then(|| Opens {
         surface: Surface::Side(String::new()),
         letter: "S",
@@ -386,6 +394,7 @@ fn launcher(look: &Look, main: &Main) -> El {
         .chain(files)
         .chain([diff])
         .chain(pull)
+        .chain(linked)
         .chain([devices])
         .chain(side);
     let rows = offered.map(|one| {
