@@ -103,7 +103,13 @@ pub fn talk_activity() -> Value {
         "reactions": [{"content": "rocket", "count": 2, "actors": ["mira"],
             "viewerHasReacted": true}],
         "comments": [{"id": "c1", "kind": "issue-comment", "author": {"login": "oskar"},
-            "body": "Seen again tonight.", "createdAt": "2026-12-21T11:40:00.000Z"}],
+            "body": "Seen again tonight.", "createdAt": "2026-12-21T11:40:00.000Z"},
+            // The server says a thread's comments here too.
+            {"id": "n1", "kind": "review-comment", "author": {"login": "mira"},
+                "body": "What if the disk is full?", "path": "src/lamp.rs",
+                "createdAt": "2026-12-21T12:00:00.000Z"},
+            {"id": "n2", "kind": "review-comment", "author": {"login": "mira"}, "body": "Typo.",
+                "path": "src/state.rs", "createdAt": "2026-12-21T12:30:00.000Z"}],
         "reviewThreads": [
             {"id": "t1", "path": "src/lamp.rs", "line": 18, "isResolved": false,
                 "comments": [{"id": "n1", "author": {"login": "mira"},

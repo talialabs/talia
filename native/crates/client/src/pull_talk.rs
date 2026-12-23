@@ -2,20 +2,23 @@
 //! `PullRequestComposer`): comments, line threads that can be replied to and resolved, reactions,
 //! and which reviews may be given.
 
+use std::collections::{BTreeMap, HashMap, HashSet};
+
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::Store;
 use crate::commits::pulls::Detail;
 use crate::reactions::Reaction;
 use crate::time::millis;
 
-#[derive(Default, Deserialize)]
+#[derive(Clone, Default, Deserialize)]
 #[serde(default)]
 struct Actor {
     login: String,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct Comment {
     id: String,
@@ -87,15 +90,6 @@ pub enum Item {
     Thread(Thread),
 }
 
-impl Item {
-    fn at(&self) -> &str {
-        match self {
-            Self::Comment(remark) => &remark.at,
-            Self::Thread(thread) => thread.comments.first().map_or("", |one| &one.at),
-        }
-    }
-}
-
 /// Everything said.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Talk {
@@ -120,38 +114,104 @@ fn remark(comment: Comment) -> Remark {
     }
 }
 
-/// An answer of `pullRequests.activity`. Comments without words and without a verdict stay out.
+/// An answer of `pullRequests.activity`, put together as the web app does
+/// (`pullRequestConversationItems`): a thread's comments are shown in the thread only, and it
+/// stands where its first one falls among the others, which keep the host's order. Comments
+/// without words and without a verdict stay out.
 #[must_use]
 pub fn read(activity: &Value) -> Talk {
     let activity = Activity::deserialize(activity).unwrap_or_default();
-    let comments = activity
-        .comments
-        .into_iter()
-        .filter(|comment| !comment.body.trim().is_empty() || comment.review_state.is_some())
-        .map(|comment| Item::Comment(remark(comment)));
-    let threads = activity
+    let flat: HashMap<&str, &Comment> = { activity.comments.iter() }
+        .map(|comment| (comment.id.as_str(), comment))
+        .collect();
+    let mut claimed: HashSet<String> = HashSet::new();
+    let mut threads: Vec<Thread> = Vec::new();
+    for thread in activity
         .review_threads
-        .into_iter()
-        .chain(activity.overview_threads)
-        .filter(|thread| !thread.comments.is_empty())
-        .map(|thread| {
-            let held = thread.comments.len() as u64;
-            Item::Thread(Thread {
-                id: thread.id,
-                path: thread.path,
-                line: thread.line,
-                resolved: thread.is_resolved,
-                outdated: thread.is_outdated,
-                can_resolve: thread.can_resolve,
-                count: thread.comment_count.unwrap_or(held).max(held),
-                comments: thread.comments.into_iter().map(remark).collect(),
+        .iter()
+        .chain(&activity.overview_threads)
+    {
+        let mut comments: Vec<Remark> = { thread.comments.iter() }
+            .map(|comment| match flat.get(comment.id.as_str()) {
+                Some(&said) => remark(said.clone()),
+                None => remark(Comment {
+                    kind: "review-comment".to_owned(),
+                    path: thread.path.clone(),
+                    ..comment.clone()
+                }),
             })
+            .collect();
+        if comments.is_empty() {
+            continue;
+        }
+        comments.sort_by_key(|one| millis(&one.at));
+        claimed.extend(comments.iter().map(|one| one.id.clone()));
+        let held = comments.len() as u64;
+        threads.push(Thread {
+            id: thread.id.clone(),
+            path: thread.path.clone(),
+            line: thread.line,
+            resolved: thread.is_resolved,
+            outdated: thread.is_outdated,
+            can_resolve: thread.can_resolve,
+            count: thread.comment_count.unwrap_or(held).max(held),
+            comments,
         });
-    let mut items: Vec<Item> = comments.chain(threads).collect();
-    items.sort_by_key(|item| millis(item.at()));
+    }
+    threads.sort_by_key(|thread| thread.comments.first().map(|one| millis(&one.at)));
+    let mut threads = threads.into_iter().peekable();
+    let mut items = Vec::new();
+    let loose = { activity.comments.into_iter() }
+        .filter(|comment| !claimed.contains(&comment.id))
+        .filter(|comment| !comment.body.trim().is_empty() || comment.review_state.is_some());
+    for comment in loose {
+        let at = millis(&comment.created_at);
+        let before =
+            |thread: &Thread| { thread.comments.first() }.is_some_and(|one| millis(&one.at) < at);
+        while let Some(thread) = threads.next_if(before) {
+            items.push(Item::Thread(thread));
+        }
+        items.push(Item::Comment(remark(comment)));
+    }
+    items.extend(threads.map(Item::Thread));
     Talk {
         reactions: activity.reactions,
         items,
+    }
+}
+
+const DRAFTS: &str = "pull-drafts.json";
+
+/// Comments and reviews written and not sent, by server and then by page.
+type Drafts = BTreeMap<String, BTreeMap<String, String>>;
+
+impl Store {
+    fn all_pull_drafts(&self) -> Drafts {
+        let text = std::fs::read_to_string(self.folder().join(DRAFTS));
+        text.ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    /// The drafts of this server's pull requests, by page.
+    #[must_use]
+    pub fn pull_drafts(&self, environment: &str) -> BTreeMap<String, String> {
+        self.all_pull_drafts()
+            .remove(environment)
+            .unwrap_or_default()
+    }
+
+    /// # Errors
+    /// When the file cannot be written.
+    pub fn keep_pull_drafts(
+        &self,
+        environment: &str,
+        drafts: &BTreeMap<String, String>,
+    ) -> std::io::Result<()> {
+        let mut all = self.all_pull_drafts();
+        all.insert(environment.to_owned(), drafts.clone());
+        all.retain(|_, drafts| !drafts.is_empty());
+        self.keep_json(DRAFTS, &all)
     }
 }
 
@@ -223,6 +283,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_threads_comments_are_placed_as_the_web_app_places_them() {
+        let cases: Value =
+            serde_json::from_str(include_str!("../tests/upstream/expected/pull_talk.json"))
+                .expect("the web app's answers");
+        for case in cases.as_array().expect("cases") {
+            let talk = read(&case["activity"]);
+            let items: Vec<Value> = { talk.items.iter() }
+                .map(|item| match item {
+                    Item::Comment(one) => json!(one.id),
+                    Item::Thread(thread) => {
+                        let ids: Vec<&str> =
+                            thread.comments.iter().map(|one| one.id.as_str()).collect();
+                        json!({"thread": thread.id, "comments": ids})
+                    }
+                })
+                .collect();
+            assert_eq!(json!(items), case["items"], "{}", case["activity"]);
+        }
+    }
+
+    #[test]
     fn what_was_said_is_in_order_with_its_threads() {
         let talk = read(&json!({
             "reactions": [{"content": "heart", "count": 1}],
@@ -245,9 +326,9 @@ mod tests {
                 Item::Thread(one) => one.id.as_str(),
             })
             .collect();
-        assert_eq!(ids, ["r", "t1", "c2"]);
+        assert_eq!(ids, ["t1", "c2", "r"]);
         assert_eq!(talk.reactions.len(), 1);
-        let Item::Thread(thread) = &talk.items[1] else {
+        let Item::Thread(thread) = &talk.items[0] else {
             panic!("a thread")
         };
         assert!(thread.resolved);
