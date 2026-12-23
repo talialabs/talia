@@ -35,7 +35,7 @@ pub(super) fn menu(look: &Look, main: &Main, draft: &Draft) -> El {
             let escape = event.key == Key::Escape;
             if escape && let Some(main) = app.main_mut() {
                 main.threads.menu = None;
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
             escape
         },
