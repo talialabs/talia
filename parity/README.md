@@ -164,6 +164,9 @@ the adapter, and the release of the session. A scenario where that happens says 
 `endedTwice`, by turn item type. One second end is then left out, with the numbers after it
 counted without it, if it is what the release writes: a copy of the open turn item, alone or
 with its node's (`lib/run/twice.mjs`). A third end, or one that says more, is still a difference.
+It is left out on both sides: talia has the two writers too (`write_lost_work` in
+`crates/talia-sessions/src/released.rs` ends the open calls while the run may still be storing
+what the adapter had queued), so it can write that end a second time by the same chance.
 
 A delegated task's thread is named by chance, so the ids of its runs, nodes and
 provider threads, which are hashes of that name, differ. A scenario with such a
