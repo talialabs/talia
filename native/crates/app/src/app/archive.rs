@@ -13,6 +13,7 @@ use talia_native_client::archive::{self, Entry, Group};
 use talia_native_client::threads::actions;
 
 use super::Main;
+use super::notices::Notice;
 use super::settings::Page;
 
 #[derive(Default)]
@@ -32,8 +33,6 @@ pub struct State {
     unarchiving: HashSet<String>,
     /// The thread whose menu is open, and where.
     menu: Option<(String, PointerPress)>,
-    /// What had gone wrong before the page was opened, which it does not repeat.
-    old_notice: Option<String>,
 }
 
 impl State {
@@ -88,9 +87,6 @@ impl Main {
         let removals = self.view.shell.removals;
         if self.archive.seen == Some(removals) {
             return;
-        }
-        if self.archive.seen.is_none() {
-            self.archive.old_notice.clone_from(&self.notice);
         }
         self.archive.seen = Some(removals);
         self.load_archive();
@@ -147,13 +143,6 @@ impl Main {
         self.archive.unarchiving.contains(thread) || self.is_deleting(thread)
     }
 
-    /// Why something went wrong while the page was open.
-    #[must_use]
-    pub fn archive_problem(&self) -> Option<&str> {
-        let notice = self.notice.as_deref();
-        notice.filter(|_| self.notice != self.archive.old_notice)
-    }
-
     pub fn clear_archive_search(&mut self) {
         self.archive.search = TextEdit::default();
     }
@@ -185,7 +174,8 @@ impl Main {
             main.archive.unarchiving.remove(&id);
             match answer {
                 Err(refusal) => {
-                    main.notice = Some(format!("Failed to unarchive thread. {}", refusal.text));
+                    let notice = Notice::error("Failed to unarchive thread").text(refusal.text);
+                    main.notify(notice);
                 }
                 Ok(_) if main.settings_page() == Some(Page::Archived) => main.load_archive(),
                 Ok(_) => {}

@@ -31,15 +31,7 @@ fn search_text(app: &mut App) -> &mut TextEdit {
 
 pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     menu(look, main, layer);
-    let problem = main.archive_problem().map(|words| {
-        text(words.to_owned())
-            .key("archive-problem")
-            .role("alert")
-            .font(TINY)
-            .color(look.failed)
-            .wrap()
-    });
-    let body = if main.has_archived() {
+    if main.has_archived() {
         list(look, app, main)
     } else if main.archive.groups().is_some() {
         nothing(look)
@@ -52,8 +44,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
                 .font(SMALL)
                 .color(look.muted),
         )
-    };
-    col().gap(12.0).children(problem).child(body)
+    }
 }
 
 fn failed(look: &Look, why: &str) -> El {

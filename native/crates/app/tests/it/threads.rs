@@ -263,7 +263,7 @@ fn a_thread_is_started_on_the_real_server() {
     tokio.block_on(server.kill());
 }
 
-fn git(folder: &Path, args: &[&str]) {
+pub(crate) fn git(folder: &Path, args: &[&str]) {
     let done = Command::new("git")
         .arg("-C")
         .arg(folder)

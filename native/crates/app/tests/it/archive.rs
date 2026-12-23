@@ -2,14 +2,14 @@
 
 use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
+use talia_native::app::App;
 use talia_native::app::settings::Page;
-use talia_native::app::{App, Main};
 use talia_native::archive_scenes::snapshot;
 use talia_native_client::{Action, Call, Event, Refusal};
-use talia_native_testing::{Home, Server};
+use talia_native_testing::{Home, PROJECT, Server, call};
 
 use crate::server::until;
-use crate::threads::{on_a_real_server, right_click, wait_out_a_double_click};
+use crate::threads::{git, on_a_real_server, right_click, wait_out_a_double_click};
 use crate::window::{actions, main_of};
 use crate::{scene, settle};
 
@@ -56,6 +56,12 @@ fn commands(runtime: &Runtime<App>) -> Vec<Value> {
         })
         .filter(|payload| payload["type"] != "thread.visit")
         .collect()
+}
+
+fn said(runtime: &Runtime<App>, words: &str) -> bool {
+    let elements = runtime.elements().into_iter();
+    let mut texts = elements.filter_map(|one| one.text);
+    texts.any(|text| text.contains(words))
 }
 
 fn rows(runtime: &Runtime<App>) -> Vec<String> {
@@ -106,15 +112,14 @@ fn unarchiving_asks_once_and_says_what_failed() {
     let before = calls(&runtime, SNAPSHOT).len();
     let method = "orchestration.dispatchCommand";
     answer(&mut runtime, method, Err(refusal("It is gone.")));
-    assert_eq!(
-        main_of(&runtime).archive_problem(),
-        Some("Failed to unarchive thread. It is gone.")
-    );
-    assert!(runtime.find("archive-problem").is_some());
+    assert!(said(&runtime, "Failed to unarchive thread"));
+    assert!(said(&runtime, "It is gone."));
     assert_eq!(calls(&runtime, SNAPSHOT).len(), before);
 
     click(&mut runtime, "unarchive-a1");
     answer(&mut runtime, method, Ok(json!({"sequence": 4})));
+    // A success is not said, as in the web app.
+    assert!(!said(&runtime, "Unarchived"));
     // The list is asked for again.
     assert_eq!(calls(&runtime, SNAPSHOT).len(), before + 1);
     answer(&mut runtime, SNAPSHOT, Ok(snapshot()));
@@ -210,6 +215,7 @@ fn a_thread_archived_here_is_found_unarchived_and_deleted_on_the_real_server() {
         listed(runtime, "kept") && runtime.find("unarchive-kept").is_none()
     });
     assert_eq!(main_of(&runtime).notice, None);
+    assert!(!said(&runtime, "Failed to"));
 
     click(&mut runtime, "delete-archived-gone");
     wait_out_a_double_click(&mut runtime);
@@ -218,9 +224,72 @@ fn a_thread_archived_here_is_found_unarchived_and_deleted_on_the_real_server() {
     until(&mut runtime, "deleted", |runtime| {
         runtime.find("archive-empty").is_some()
     });
-    assert_eq!(main_of(&runtime).notice, None);
-    let main: &Main = main_of(&runtime);
-    assert!(!main.has_archived());
+    assert!(!said(&runtime, "Failed to"));
+    assert!(!main_of(&runtime).has_archived());
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// The question about the worktree counts the threads that are archived too: the server names
+/// them, though the sidebar's list has none of them.
+#[test]
+fn a_worktree_that_another_archived_thread_uses_stays_on_the_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let project = home.path().join("project");
+    git(&project, &["init", "-q", "-b", "main"]);
+    git(&project, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    let (mut runtime, server, session): (_, Server, _) = on_a_real_server(&tokio, &home);
+    let folder = home.path().join("lamp");
+    let path = folder.to_str().expect("a path");
+    git(&project, &["worktree", "add", "-q", "-b", "lamp", path]);
+    for id in ["first", "second"] {
+        let create = json!({
+            "type": "thread.create", "createdBy": "user", "creationSource": "web",
+            "commandId": format!("command-{id}"), "threadId": id, "projectId": PROJECT,
+            "title": id,
+            "modelSelection": {"instanceId": "claudeAgent", "model": "claude-opus-5-5"},
+            "runtimeMode": "full-access", "interactionMode": "default",
+            "branch": "lamp", "worktreePath": path,
+        });
+        let archive = json!({
+            "type": "thread.archive", "commandId": format!("archive-{id}"), "threadId": id,
+        });
+        tokio.block_on(async {
+            for command in [create, archive] {
+                call(&session, "orchestration.dispatchCommand", &command).await;
+            }
+        });
+    }
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Archived);
+    until(&mut runtime, "both in the archive", |runtime| {
+        rows(runtime).len() == 2
+    });
+
+    click(&mut runtime, "delete-archived-first");
+    wait_out_a_double_click(&mut runtime);
+    click(&mut runtime, "delete-confirm");
+    // It goes without a question about the folder, which the other one has.
+    until(&mut runtime, "the first one gone", |runtime| {
+        assert!(runtime.find("delete-worktree").is_none());
+        rows(runtime) == ["second"]
+    });
+    assert!(folder.is_dir());
+
+    // The last one in the folder is asked about it.
+    click(&mut runtime, "delete-archived-second");
+    wait_out_a_double_click(&mut runtime);
+    click(&mut runtime, "delete-confirm");
+    until(&mut runtime, "the question about the worktree", |runtime| {
+        runtime.find("delete-worktree").is_some()
+    });
+    wait_out_a_double_click(&mut runtime);
+    click(&mut runtime, "delete-confirm");
+    until(&mut runtime, "the folder gone", |runtime| {
+        !folder.exists() && runtime.find("archive-empty").is_some()
+    });
+    assert!(!said(&runtime, "Failed to"));
     drop(runtime);
     tokio.block_on(server.kill());
 }

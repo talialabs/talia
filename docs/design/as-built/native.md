@@ -227,6 +227,36 @@ task).
   is said), dismissing "Woke" from the clock button, the link to the settings of
   the listed times, the menu's entries for groups, moving a thread and guests.
 
+Not built yet (audit rows 53 and 65, none of it started here):
+
+- The thread's menu, against `threadActionMenu.logic.ts`: the row menu
+  (`row_menu.rs`) needs that file's order and conditions recorded under Node,
+  and lacks "Move to project…" (`projects.createFromThread` for a new one). The
+  thread's header has no such menu; it is where "New thread on {branch}" and
+  "Auto-settle behavior" belong (the web app leaves both out of the row menu).
+  Empty places: `app/thread_menu.rs`, `thread_menu_view.rs`.
+- The rest of the details card (dev servers, automations, tasks, repositories,
+  load, context, choosing and ordering). Empty places: `app/details_card.rs`,
+  `details_card_view.rs`.
+
+## The archive
+
+Settings, "Archive": `app/src/app/archive.rs`, `archive_view.rs`,
+`client/src/archive.rs`, `tests/it/archive.rs`, scenes `archive*`.
+
+- `orchestration.getArchivedShellSnapshot` when the page opens, and again when
+  the list's stream says that a thread left it (`ShellView::removals`). A
+  thread that is back in the list is not shown, without asking again.
+- Search, unarchive, delete, and a right-click menu with the last two. A row
+  does not open its thread: the web app shows an archived thread nowhere.
+- A successful unarchive says nothing and has no undo, as in the web app; a
+  refusal is a message ("Failed to unarchive thread").
+- Deleting is the sidebar's question and checks (`threads/delete.rs`); there is
+  no second deletion. The worktree question holds for archived threads too:
+  `orchestration.getWorktreeThreadIds` names archived ones, so a folder that
+  another archived thread uses is not offered for removal. The web app decides
+  the same from its live and archived lists and that call.
+
 ## Starting a thread in other ways
 
 Row 60 of the audit, begun. `client/src/starts.rs` (rules, checked against the web
