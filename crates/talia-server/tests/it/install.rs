@@ -327,6 +327,70 @@ fn an_installation_that_is_a_folder_moves_only_when_nothing_runs_from_it() {
     assert_eq!(home.versions(), ["0000000", "1111111"]);
 }
 
+/// It would be removed with an old version.
+#[test]
+fn what_somebody_put_into_a_version_is_not_moved_and_not_removed() {
+    let home = Home::new();
+    let [one, two, three] = ["1111111", "2222222", "3333333"].map(|id| package(&home.top(), id));
+    std::fs::create_dir_all(home.share()).unwrap();
+    std::fs::rename(&one, home.link()).unwrap();
+    let data = home.link().join("data");
+    std::fs::create_dir(&data).unwrap();
+    std::fs::write(data.join("statev2.sqlite"), "mine").unwrap();
+    let said = home.refuses(&two);
+    assert!(said.contains("talia-app/data is in the folder"), "{said}");
+    assert!(!home.link().is_symlink() && data.join("statev2.sqlite").is_file());
+
+    std::fs::rename(&data, home.link().join("web/mine")).unwrap();
+    assert!(home.refuses(&two).contains("web/mine/statev2.sqlite is in"));
+
+    // The command that is printed moves it out.
+    std::fs::rename(home.link().join("web/mine"), &data).unwrap();
+    let said = home.refuses(&two);
+    let command = said.lines().find(|line| line.contains("mv ")).unwrap();
+    let ran = Command::new("sh").args(["-c", command]).status().unwrap();
+    assert!(ran.success());
+    let mine = home.top().join("talia-data");
+    std::fs::write(home.link().join(".DS_Store"), "").unwrap();
+    home.installs(&two);
+
+    // As a talia from before this leaves it: in the version of the link, and
+    // then in the one before.
+    let data = home.version("2222222").join("data");
+    std::fs::rename(&mine, &data).unwrap();
+    let said = home.refuses(&three);
+    assert!(said.contains("2222222/data is in the folder"), "{said}");
+    assert_eq!(home.installed(), Path::new("talia-apps/2222222"));
+    assert_eq!(home.versions(), ["1111111", "2222222"]);
+    let data = home.version("1111111").join("data");
+    std::fs::rename(home.version("2222222").join("data"), &data).unwrap();
+    home.age("1111111");
+    let said = home.installs(&three);
+    assert!(said.contains("1111111/data is no part of talia"), "{said}");
+    let database = std::fs::read_to_string(data.join("statev2.sqlite"));
+    assert_eq!(database.unwrap(), "mine");
+    std::fs::remove_dir_all(data).unwrap();
+    home.age("1111111");
+    home.age("2222222");
+    home.installs(&two);
+    assert_eq!(home.versions(), ["2222222", "3333333"]);
+}
+
+#[test]
+fn half_a_copy_is_removed_and_the_reason_said_once() {
+    let home = Home::new();
+    let package = package(&home.top(), "1111111");
+    for name in ["one", "two"] {
+        std::os::unix::fs::symlink("/nowhere", package.join("web").join(name)).unwrap();
+    }
+    let said = home.refuses(&package);
+    assert!(said.contains("could not be copied: "), "{said}");
+    assert_eq!(said.matches("No such file").count(), 1, "{said}");
+    let left = std::fs::read_dir(home.share().join("talia-apps")).unwrap();
+    let left: Vec<_> = left.map(|entry| entry.unwrap().file_name()).collect();
+    assert_eq!(left, [".lock"]);
+}
+
 #[test]
 fn a_server_that_follows_the_link_keeps_it_from_moving() {
     let home = Home::new();

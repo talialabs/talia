@@ -17,8 +17,8 @@ use crate::list::Listing;
 
 /// How many failing checks' logs one call reads: more would flood the agent's
 /// context, and the rest stay a name away.
-const DEFAULT_CHECK_LOGS: usize = 5;
-const DEFAULT_TAIL_LINES: u64 = 200;
+pub(crate) const DEFAULT_CHECK_LOGS: usize = 5;
+pub(crate) const DEFAULT_TAIL_LINES: u64 = 200;
 const CHECK_LOG_MAX_BYTES: usize = 16 * 1024 * 1024;
 /// Keeps one minified or progress-bar line from filling the agent's context.
 const LOG_TAIL_MAX_CHARS: usize = 32_000;
@@ -45,7 +45,7 @@ fn job_id(url: Option<&str>) -> Option<&str> {
 
 /// The last `lines` lines of a log, where a failure usually is, and whether
 /// anything before them was left out.
-fn tail(text: &str, lines: usize) -> (&str, bool) {
+pub(crate) fn tail(text: &str, lines: usize) -> (&str, bool) {
     let body = text.strip_suffix('\n').unwrap_or(text);
     let mut start = 0;
     if lines > 0
@@ -67,7 +67,7 @@ fn tail(text: &str, lines: usize) -> (&str, bool) {
 
 /// The checks a call is about: the one it names, else those that failed
 /// (`selectChecks`).
-fn selected<'a>(
+pub(crate) fn selected<'a>(
     checks: &'a [Value],
     named: Option<&str>,
     operation: &str,

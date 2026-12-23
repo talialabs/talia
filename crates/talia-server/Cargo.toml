@@ -33,7 +33,7 @@ hyper = { workspace = true, features = ["server"] }
 hyper-util = { workspace = true, features = ["service"] }
 nix.workspace = true
 regex.workspace = true
-rustix = { workspace = true, features = ["event", "process", "system", "time"] }
+rustix = { workspace = true, features = ["event", "process", "system", "termios", "time"] }
 serde.workspace = true
 serde_json.workspace = true
 socket2 = { workspace = true, features = ["all"] }
@@ -94,6 +94,7 @@ talia-prims = { path = "../talia-prims" }
 talia-projects = { path = "../talia-projects" }
 talia-issues = { path = "../talia-issues" }
 talia-pull-requests = { path = "../talia-pull-requests" }
+talia-provider-logs = { path = "../talia-provider-logs" }
 talia-providers = { path = "../talia-providers" }
 talia-reads = { path = "../talia-reads" }
 talia-recovery = { path = "../talia-recovery" }
