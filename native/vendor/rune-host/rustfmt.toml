@@ -1,0 +1,2 @@
+# Rune's code keeps Rune's layout: `cargo fmt --all` reaches path dependencies.
+disable_all_formatting = true

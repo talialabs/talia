@@ -2,19 +2,36 @@
 //! methods here. Nothing here waits: the server is on a thread of its own ([`talia_native_client`])
 //! and [`poll`] takes what it has published.
 
+pub mod activity;
 pub mod alerts;
 mod asked;
+pub mod background;
+pub mod browser;
 mod calls;
 pub mod changes;
+pub mod code_blocks;
 pub mod commits;
 pub mod conversation;
+pub mod devices;
+pub mod dictation;
+pub mod find;
 mod fold;
+pub mod forks;
 mod going;
+pub mod issue_links;
+pub mod issues;
+pub mod keyboard;
 pub mod machines;
 mod message;
+pub mod pages;
 pub mod places;
 pub mod project;
+pub mod pulls;
+pub mod quotes;
+pub mod read_aloud;
+pub mod rewind;
 pub mod right;
+pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
 pub mod settings;
@@ -23,10 +40,13 @@ pub mod terminal;
 pub mod threads;
 mod trial;
 pub mod turns;
+pub mod usage;
+pub mod workflows;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use rune::{Latest, TextEdit, Tx, WakeKey, Waker};
 use talia_native_client::connection::State as Connection;
@@ -36,13 +56,15 @@ use talia_native_client::requests::{self, Answer, Approval, Asked, Decision, Rep
 use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::thread::{Kind, Older, ThreadView};
+use talia_native_client::threads::snooze::wake_label_changes_in;
 use talia_native_client::time::{Millis, age_changes_in, working_changes_in};
-use talia_native_client::timeline::{Row, rows};
+use talia_native_client::timeline::Row;
 use talia_native_client::{Action, Client, Event, Session, Store, View};
 
 use crate::field::Field;
 use crate::look::Look;
 use crate::printed::WHOLE;
+use crate::subagent;
 use crate::thread::SCROLL;
 
 /// The one timer of the window.
@@ -68,8 +90,14 @@ pub struct App {
     pub clipboard: fn() -> Option<Picture>,
     /// Where a file that is downloaded goes. Without one there is nothing to download with.
     pub downloads: Option<PathBuf>,
+    /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
+    pub menu_bar: Option<Box<dyn Fn(bool)>>,
     store: Store,
     waker: Option<Waker>,
+    /// The paired servers. Here and not in [`Main`]: it stays when another one is shown.
+    pub machines: machines::State,
+    /// What this device does about notifications.
+    pub notices: alerts::Device,
 }
 
 pub enum Screen {
@@ -92,6 +120,13 @@ pub enum Phase {
     /// The server is asked.
     Asking,
     Refused(String),
+    /// The server says it is one that is saved with the address `was`.
+    Replace {
+        was: String,
+        session: Box<Session>,
+        /// When the question was put.
+        asked: Millis,
+    },
 }
 
 /// Where the actions go: to a server, or in scenes and tests into a list.
@@ -117,6 +152,7 @@ pub struct Main {
     pub sidebar_hidden: bool,
     /// The sidebar's shelves, as the user left them.
     pub working_open: Option<bool>,
+    pub snoozed_open: Option<bool>,
     pub settled_open: Option<bool>,
     /// Threads left behind, and threads gone back from.
     past: Vec<String>,
@@ -124,8 +160,15 @@ pub struct Main {
     /// Of the threads that are not open.
     drafts: HashMap<String, String>,
     pub notice: Option<String>,
+    /// Where the server is, for one that is connected to.
+    origin: String,
+    /// The connection this screen took the place of, which may still give back what it had not
+    /// had confirmed.
+    closing: Option<Client>,
     /// What the server calls its machine.
     pub environment: String,
+    /// Where the server is and what it calls itself: what a link to a thread is made of.
+    pub address: Option<(String, String)>,
     /// The user has put the details card away.
     pub details_hidden: bool,
     /// The list of the project's other actions is open.
@@ -143,11 +186,28 @@ pub struct Main {
     /// Who waits for the answers of [`Main::call`] and [`Main::follow`].
     waiting: calls::Waiting,
     /// One part of the app each, so that several people can work on them.
+    pub activity: activity::State,
     pub alerts: alerts::State,
+    pub keyboard: keyboard::State,
+    pub rewind: rewind::State,
+    pub forks: forks::State,
+    pub quotes: quotes::State,
+    pub find: find::State,
+    pub background: background::State,
+    pub code_blocks: code_blocks::State,
+    pub read_aloud: read_aloud::State,
+    pub pages: pages::State,
+    pub usage: usage::State,
+    pub workflows: workflows::State,
+    pub issues: issues::State,
+    pub pulls: pulls::State,
+    pub issue_links: issue_links::State,
+    pub browser: browser::State,
+    pub devices: devices::State,
+    pub dictation: dictation::State,
     pub changes: changes::State,
     pub commits: commits::State,
     pub conversation: conversation::State,
-    pub machines: machines::State,
     pub places: places::State,
     pub right: right::State,
     scheduled: scheduled::State,
@@ -198,6 +258,15 @@ pub struct Entry {
     pub aside: Aside,
 }
 
+impl Entry {
+    /// The row of a subagent at work, which says how long it has been.
+    #[must_use]
+    pub fn counts_seconds(&self) -> bool {
+        matches!(&self.row, Row::Item(item)
+            if matches!(&item.kind, Kind::Agent(agent) if agent.state.is_live()))
+    }
+}
+
 /// What a row draws besides what is in it.
 #[derive(Clone, Default)]
 pub struct Aside {
@@ -209,6 +278,10 @@ pub struct Aside {
     pub whole: bool,
     /// What the last action on a proposed plan did, and whether it failed.
     pub said: Option<(String, bool)>,
+    /// Of a subagent's row.
+    pub agent: Option<subagent::Told>,
+    /// Under an answer that can be forked from: whether its fork is under way.
+    pub fork: Option<bool>,
 }
 
 impl PartialEq for Aside {
@@ -221,6 +294,8 @@ impl PartialEq for Aside {
         self.card == other.card
             && self.whole == other.whole
             && self.said == other.said
+            && self.agent == other.agent
+            && self.fork == other.fork
             && self.details.len() == other.details.len()
             && { self.details.iter().zip(&other.details) }.all(|(one, other)| same(one, other))
     }
@@ -245,6 +320,7 @@ impl App {
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
             downloads: None,
+            menu_bar: None,
             looks: [Look::new(false), Look::new(true)],
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
@@ -253,6 +329,8 @@ impl App {
             clock,
             store,
             waker: None,
+            machines: machines::State::default(),
+            notices: alerts::Device::default(),
         }
     }
 
@@ -296,12 +374,15 @@ impl App {
         if let Some(session) = self.store.load() {
             self.enter(session);
         }
+        self.read_machines();
     }
 
     fn enter(&mut self, session: Session) {
         let waker = self.waker.clone();
         let environment = session.label.clone();
+        self.machines.current = Some(session.environment_id.clone());
         let origin = session.origin.clone();
+        let environment_id = session.environment_id.clone();
         let client = Client::start(session, move || {
             if let Some(waker) = &waker {
                 waker();
@@ -310,13 +391,30 @@ impl App {
         self.screen = match client {
             Ok(client) => {
                 let mut main = Main::new(Server::Live(client));
+                // Rows are keyed by this count: two servers must not share one.
+                static SERVERS: AtomicU64 = AtomicU64::new(0);
+                main.revision = SERVERS.fetch_add(1, Ordering::Relaxed) << 32;
                 main.environment = environment;
+                main.origin.clone_from(&origin);
+                main.address = Some((origin.clone(), environment_id.clone()));
                 main.sign_in = sign_in::State::at(&origin);
+                main.quotes.environment.clone_from(&environment_id);
+                main.load_scope(self.store.clone(), environment_id);
+                main.load_issue_views(self.store.clone());
+                main.load_pull_views(self.store.clone());
                 main.watch_config();
+                main.watch_clones();
                 Screen::Main(Box::new(main))
             }
             Err(error) => Screen::Pairing(Box::new(Pairing::refused("", &error.to_string()))),
         };
+        self.tell_menu_bar();
+    }
+
+    pub(crate) fn tell_menu_bar(&self) {
+        if let Some(menu_bar) = &self.menu_bar {
+            menu_bar(self.main().is_some());
+        }
     }
 
     pub fn pair(&mut self) {
@@ -324,7 +422,8 @@ impl App {
         let Screen::Pairing(pairing) = &mut self.screen else {
             return;
         };
-        if pairing.phase == Phase::Asking {
+        // While the question stands the code is used up: asking again would throw it away.
+        if matches!(pairing.phase, Phase::Asking | Phase::Replace { .. }) {
             return;
         }
         pairing.phase = match talia_native_client::Pairing::parse(&pairing.link.text) {
@@ -341,12 +440,6 @@ impl App {
         };
     }
 
-    /// Back to the first screen. The old session stays in its file until a new one is written over
-    /// it: a server that is only out of reach for a while must not have to be paired again.
-    pub fn pair_again(&mut self) {
-        self.screen = Screen::Pairing(Box::default());
-    }
-
     /// When something drawn changes by itself: the age of a thread, or the length of a running turn.
     fn next_change(&self) -> Option<Millis> {
         let main = self.main()?;
@@ -355,17 +448,22 @@ impl App {
         }
         let next = |then: Millis| self.now + age_changes_in(then, self.now);
         let ages = { main.view.shell.threads.iter() }
-            .map(|row| match row.since {
-                Some(since) => self.now + working_changes_in(self.now - since),
-                None => next(row.at),
+            .map(|row| match (&row.snooze, row.since) {
+                (Some(snooze), _) => self.now + wake_label_changes_in(snooze.until, self.now),
+                (None, Some(since)) => self.now + working_changes_in(self.now - since),
+                (None, None) => next(row.at),
             })
             .min();
-        let second = { main.works_since().or_else(|| main.setup_since()) }
-            .map(|_| self.now - self.now % 1_000 + 1_000);
+        let counts = main.works_since().is_some() || main.setup_since().is_some();
+        let second = (counts || main.rows.iter().any(Entry::counts_seconds))
+            .then(|| self.now - self.now % 1_000 + 1_000);
         let git = main.git_changes_at(self.now);
         let tasks = main.scheduled_changes_at(self.now);
+        let background = main.background_due(self.now);
         { ages.into_iter().chain(second).chain(git).chain(tasks) }
             .chain(main.advance_at)
+            .chain(background)
+            .chain(main.browser_due())
             .min()
     }
 
@@ -376,13 +474,19 @@ impl App {
         match pairing.answer.take() {
             None => return false,
             Some(Err(reason)) => pairing.phase = Phase::Refused(reason),
-            Some(Ok(session)) => {
-                let kept = self.store.save(&session);
-                self.enter(session);
-                if let (Err(error), Some(main)) = (kept, self.main_mut()) {
-                    main.notice = Some(format!("You will have to pair again: {error}"));
+            // Whoever answers can claim to be a saved server: it gets no place unasked.
+            Some(Ok(session)) => match self.store.elsewhere(&session) {
+                Some(was) => {
+                    let session = Box::new(session);
+                    let asked = (self.clock)();
+                    pairing.phase = Phase::Replace {
+                        was,
+                        session,
+                        asked,
+                    };
                 }
-            }
+                None => self.take_session(session),
+            },
         }
         true
     }
@@ -395,16 +499,34 @@ pub fn setup(app: &mut App, waker: Waker) {
 /// Runs when something woke the window. True when there is something new to draw.
 pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let mut changed = app.take_pairing();
+    changed |= app.hear_parked();
+    let heard = app.time();
     if let Some(main) = app.main_mut() {
+        main.note_time(heard);
         changed |= main.take_news(tx);
     }
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
+    // Nothing of the server says that a snooze is over.
+    if let Some(main) = app.main_mut()
+        && main.view.shell.wakes_due(now)
+    {
+        Arc::make_mut(&mut main.view.shell).wake(now);
+        changed = true;
+    }
     if let Some(main) = app.main_mut()
         && main.advance_at.is_some_and(|due| due <= now)
     {
         main.advance();
         changed = true;
+    }
+    if let Some(main) = app.main_mut() {
+        main.send_due_size(now);
+    }
+    if let Some(main) = app.main_mut()
+        && let Some(due) = main.search_tick(now)
+    {
+        tx.wake_at_unix_key(find::WAKE, due);
     }
     if let Some(main) = app.main_mut()
         && let Some(due) = main.visit(now)
@@ -412,8 +534,20 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(VISIT, due);
     }
     if let Some(main) = app.main_mut() {
+        let (turned, due) = main.issue_card_tick(now);
+        changed |= turned;
+        if let Some(due) = due {
+            tx.wake_at_unix_key(issue_links::WAKE, due);
+        }
+    }
+    if let Some(main) = app.main_mut() {
+        changed |= main.code_blocks.expire(now);
+        changed |= main.issues_tick(now);
+        changed |= main.pulls_tick(now);
         changed |= main.tick_git(now);
     }
+    changed |= alerts::tick(app, now, tx);
+    activity::tick(app, now, tx);
     changed |= app.next_change().is_some_and(|due| due <= now);
     if changed {
         app.now = now;
@@ -430,6 +564,8 @@ impl Main {
         Self {
             field: Field::default(),
             server,
+            origin: String::new(),
+            closing: None,
             view: View {
                 connection: Connection::START,
                 shell: Arc::default(),
@@ -448,12 +584,14 @@ impl Main {
             search: TextEdit::new(""),
             sidebar_hidden: false,
             working_open: None,
+            snoozed_open: None,
             settled_open: None,
             past: Vec::new(),
             ahead: Vec::new(),
             drafts: HashMap::new(),
             notice: None,
             environment: String::new(),
+            address: None,
             details_hidden: false,
             actions_open: false,
             action_form: None,
@@ -462,11 +600,28 @@ impl Main {
             asking: None,
             advance_at: None,
             waiting: calls::Waiting::default(),
+            activity: activity::State::default(),
             alerts: alerts::State::default(),
+            keyboard: keyboard::State::default(),
+            rewind: rewind::State::default(),
+            forks: forks::State::default(),
+            quotes: quotes::State::default(),
+            find: find::State::default(),
+            background: background::State::default(),
+            code_blocks: code_blocks::State::default(),
+            read_aloud: read_aloud::State::default(),
+            pages: pages::State::default(),
+            usage: usage::State::default(),
+            workflows: workflows::State::default(),
+            issues: issues::State::default(),
+            pulls: pulls::State::default(),
+            issue_links: issue_links::State::default(),
+            browser: browser::State::default(),
+            devices: devices::State::default(),
+            dictation: dictation::State::default(),
             changes: changes::State::default(),
             commits: commits::State::default(),
             conversation: conversation::State::default(),
-            machines: machines::State::default(),
             places: places::State::default(),
             right: right::State::default(),
             scheduled: scheduled::State::default(),
@@ -491,17 +646,26 @@ impl Main {
         };
         let news = client.news();
         let events: Vec<Event> = std::iter::from_fn(|| client.event()).collect();
-        let changed = news.is_some() || !events.is_empty();
+        let mut changed = news.is_some();
         if let Some(view) = news {
             self.show(view, tx);
         }
         for event in events {
             self.heard(event);
+            changed |= !std::mem::take(&mut self.activity.answered);
         }
+        if let Some(copied) = self.take_browser_copy() {
+            tx.copy(copied);
+        }
+        // Once a thread is open: opening the first one clears what was said.
+        let back = self.selected.is_some() && self.hear_closing();
         if let Some(line) = self.take_jump() {
             tx.scroll_center(crate::file_view::line_key(line));
         }
-        changed
+        if let Some(row) = self.take_found() {
+            tx.scroll_center(row);
+        }
+        changed || back
     }
 
     /// Draws another view from now on.
@@ -515,14 +679,24 @@ impl Main {
             tx.scroll_to_bottom_instant(SCROLL);
         }
         if self.selected.is_none()
-            && let Some(first) =
-                (self.view.shell.threads.iter()).find(|row| row.section != Section::Unlisted)
+            && let Some(first) = self.first_to_open()
         {
-            let first = first.id.clone();
-            self.open_thread(&first);
+            // Nobody left a thread: what was just said stays.
+            let said = self.notice.take();
+            self.switch(&first);
+            self.notice = said.or(self.notice.take());
             crate::composer::focus(tx);
         }
         self.tell_trial(was_loaded, was_there);
+    }
+
+    /// The thread a screen without one opens: the first that is listed and that the project
+    /// filter shows.
+    fn first_to_open(&self) -> Option<String> {
+        let mut listed = self.view.shell.threads.iter();
+        let first =
+            listed.find(|row| row.section != Section::Unlisted && self.in_scope(&row.project_id));
+        first.map(|row| row.id.clone())
     }
 
     /// [`Main::show`] before there is a window.
@@ -535,13 +709,22 @@ impl Main {
         self.forget_started();
         self.launch_again();
         self.watch_setup();
+        self.watch_queued_edit();
         self.settle_requests();
         self.load_pictures();
         self.load_shown_file();
         self.refold();
+        self.follow_background();
+        self.find_target();
+        self.reveal_thread();
         self.follow_diff();
         self.open_added_project();
+        self.load_linked_issues();
+        self.open_fork();
+        self.name_relatives();
         self.follow_checkout();
+        self.sync_browser();
+        self.sync_devices();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.
@@ -569,6 +752,10 @@ impl Main {
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),
+            Event::Seen { number, seen } if number >= devices::WATCHES => {
+                self.device_seen(number, seen);
+            }
+            Event::Seen { number, seen } => self.browser_seen(number, seen),
             Event::NotAnswered {
                 thread,
                 request,
@@ -611,7 +798,7 @@ impl Main {
     #[must_use]
     pub fn works_since(&self) -> Option<Millis> {
         let turn = |entry: &Entry| match entry.row {
-            Row::Working { since, paused } => Some(since.filter(|_| paused.is_none())),
+            Row::Working { since, paused, .. } => Some(since.filter(|_| paused.is_none())),
             _ => None,
         };
         self.rows.iter().rev().find_map(turn)?

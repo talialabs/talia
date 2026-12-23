@@ -94,11 +94,6 @@ impl Day {
         self.until_within(PATIENCE, what, done);
     }
 
-    /// For what takes a server without optimisations long.
-    fn patiently(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
-        self.until_within(PATIENCE * 6, what, done);
-    }
-
     fn until_within(&mut self, patience: Duration, what: &str, done: impl Fn(&Self) -> bool) {
         let start = Instant::now();
         while !done(self) {
@@ -365,10 +360,10 @@ fn a_turn_is_answered_and_added_to() {
     day.sees("The first");
     day.queue("never mind");
     day.sees("never mind");
-    day.press("button", "Remove");
+    day.press("button", "Remove queued message");
     day.gone("never mind");
     day.queue("and after that");
-    day.until("the queued message", |day| day.shows("button", "Steer"));
+    day.until("the queued message", |day| day.shows("button", "Send now"));
     day.home.release(1);
     day.home.release(2);
     day.sees("The first answer.");
@@ -379,7 +374,7 @@ fn a_turn_is_answered_and_added_to() {
     day.say("wait for me");
     day.until("a running turn", |day| day.shows("button", "Stop"));
     day.queue("go on now");
-    day.press("button", "Steer");
+    day.press("button", "Send now");
     day.sees("You said: go on now");
     day.rests();
     day.end();

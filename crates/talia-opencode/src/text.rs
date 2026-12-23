@@ -156,6 +156,9 @@ async fn write(instance: &Instance, question: &TextQuestion) -> Result<String, S
     let Some((provider, name)) = parse_model(selection.model.as_str()) else {
         return Err("OpenCode model selection must use the 'provider/model' format.".to_owned());
     };
+    if let Some(second) = instance.second_refusal() {
+        return Err(second);
+    }
     let files = images(instance, &question.attachments).await;
     let (client, version, lease) = reach(instance, &question.cwd).await?;
     if let Some(broken) = version::unusable(&version) {

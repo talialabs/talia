@@ -19,12 +19,31 @@ here=$(dirname "$0")
 echo "$*" >> "$here/calls"
 if [ -e "$here/no-bus" ]; then echo "Failed to connect to bus: No medium found" >&2; exit 1; fi
 if [ -e "$here/fail-$2" ]; then echo "it is too busy" >&2; exit 1; fi
+if [ "$2 $3" = "show talia.service" ] && [ -s "$here/silent" ]; then
+  # As often as there are signs in the file.
+  left=$(sed 's/.//' "$here/silent"); echo "$left" > "$here/silent"
+  if [ -n "$left" ]; then echo "Connection timed out" >&2; exit 1; fi
+fi
 case "$2 $3" in
   "show --property=UnitPath") echo "UnitPath=$here/systemd/user.control /run/x $here/systemd/user" ;;
   "show talia.service") cat "$here/state" ;;
   "restart talia.service")
     cp "$here/next" "$here/state"
+    if [ -e "$here/silent-after-restart" ]; then cp "$here/silent-after-restart" "$here/silent"; fi
     if [ -e "$here/bad" ] && grep -q -f "$here/bad" "$here/systemd/user/talia.service"; then
+      echo "SubState=auto-restart" > "$here/state"; exit 0
+    fi
+    if [ -e "$here/bad-version" ] && grep -q -f "$here/bad-version" "$(cat "$here/app")/VERSION"; then
+      # As a version that copies the database, migrates it and fails.
+      if [ -d "$here/migrated" ]; then
+        state=$(dirname "$(cat "$here/record-at")")
+        cp "$state/statev2.sqlite" "$state/statev2.sqlite.before-$(cat "$here/migrated/number")"
+        if [ -e "$here/migrated/statev2.sqlite" ]; then
+          cp "$here/migrated/statev2.sqlite" "$state/statev2.sqlite"
+        fi
+      fi
+      if [ -e "$here/was-ready" ]; then cat "$here/was-ready" > "$(cat "$here/record-at")"; fi
+      if [ -e "$here/last-ready" ]; then cp "$here/last-ready" "$(dirname "$(cat "$here/record-at")")"; fi
       echo "SubState=auto-restart" > "$here/state"; exit 0
     fi
     if [ -s "$here/record" ]; then
@@ -35,18 +54,50 @@ case "$2 $3" in
       sed "s/\"host\":\"[^\"]*\",\"privateNetworkOnly\":false/\"host\":\"$host\",\"privateNetworkOnly\":$lan/" \
         "$here/record" > "$(cat "$here/record-at")"
     fi ;;
-  "stop talia.service" | "disable --now") echo "ActiveState=inactive" > "$here/state" ;;
+  "stop talia.service" | "disable --now")
+    if [ -e "$here/ready-at-stop" ]; then mv "$here/ready-at-stop" "$(dirname "$(cat "$here/record-at")")/last-ready"; fi
+    echo "ActiveState=inactive" > "$here/state" ;;
+esac
+"#;
+
+/// The same for launchd: the file `job` is what it has of the service.
+const LAUNCHCTL: &str = r#"#!/bin/sh
+here=$(dirname "$0")
+echo "$*" >> "$here/calls"
+case "$1" in
+  print)
+    if [ -e "$here/no-bus" ]; then echo "Could not find domain for user gui: 1000" >&2; exit 112; fi
+    if [ "$2" = gui/1000 ]; then exit; fi
+    if [ -e "$here/job" ]; then cat "$here/job"; exit; fi
+    echo "Could not find service \"$2\" in domain for user gui: 1000" >&2; exit 113 ;;
+  print-disabled) if [ -e "$here/disabled" ]; then echo '    "dev.talialabs.talia.service" => disabled'; fi ;;
+  enable) rm -f "$here/disabled" ;;
+  bootout) rm "$here/job" ;;
+  bootstrap)
+    if [ -r /proc/$$/stat ]; then sed 's/.*) //' /proc/$$/stat > "$here/bootstrapper"; fi
+    if [ -e "$here/job" ] || [ -e "$here/disabled" ]; then echo "Bootstrap failed: 5: Input/output error" >&2; exit 5; fi
+    if [ -e "$here/bad" ] && grep -q -f "$here/bad" "$3"; then
+      cp "$here/bad-job" "$here/job"; echo "it is broken" >> "$(cat "$here/output-at")"; exit 0
+    fi
+    cp "$here/next" "$here/job"
+    cp "$here/record" "$(cat "$here/record-at")" ;;
 esac
 "#;
 
 /// Says nothing of the service, but what `journal` has.
 const JOURNALCTL: &str = r#"#!/bin/sh
 here=$(dirname "$0")
-echo "$*" >> "$here/journal-calls"
+# Of a process that ended at once it knows only the name.
+case "$*" in *" + SYSLOG_IDENTIFIER=talia _TRANSPORT=stdout "*) ;; *) exit ;; esac
 if [ -e "$here/journal" ]; then cat "$here/journal"; fi
 "#;
 
 const LOGINCTL: &str = r#"#!/bin/sh
+here=$(dirname "$0")
+if [ "$1" = enable-linger ]; then
+  if [ ! -e "$here/may-linger" ]; then echo "Could not enable linger: Access denied" >&2; exit 1; fi
+  echo yes > "$here/linger"; rm -f "$here/no-bus"; exit
+fi
 echo "Linger=$(cat "$(dirname "$0")/linger")"
 "#;
 
@@ -114,13 +165,16 @@ impl Machine {
             ("systemctl", SYSTEMCTL),
             ("loginctl", LOGINCTL),
             ("journalctl", JOURNALCTL),
+            ("launchctl", LAUNCHCTL),
         ] {
             let program = bin.join(name);
             std::fs::write(&program, script).unwrap();
             std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         // The scripts need a few programs, and no real `systemctl` may be found.
-        for name in ["dirname", "cat", "cp", "grep", "sed"] {
+        for name in [
+            "dirname", "cat", "cp", "mv", "rm", "sleep", "ps", "grep", "sed", "python3",
+        ] {
             let real = [Path::new("/usr/bin"), Path::new("/bin")]
                 .map(|folder| folder.join(name))
                 .into_iter()
@@ -130,6 +184,7 @@ impl Machine {
         }
         let machine = Self {
             around: Around {
+                launchd: false,
                 clock: Arc::new(Impatient(SystemClock::new())),
                 since_boot: || Duration::from_secs(100),
                 home,
@@ -152,6 +207,7 @@ impl Machine {
             port: free_port(),
             dir,
         };
+        machine.set("app", &app.display().to_string());
         machine.set("linger", "yes");
         machine.set("state", "ActiveState=inactive\n");
         let own = std::process::id();
@@ -170,6 +226,24 @@ impl Machine {
         );
         std::fs::create_dir_all(state.join("logs")).unwrap();
         machine
+    }
+
+    pub fn mac() -> Self {
+        let mut machine = Self::new();
+        machine.around.launchd = true;
+        let job = |state: &str| format!("gui/1000/x = {{\n\tstate = {state}\n\truns = 1\n");
+        let own = std::process::id();
+        machine.set("next", &format!("{}\tpid = {own}\n}}\n", job("running")));
+        let bad = format!("{}\tlast exit code = 1\n}}\n", job("spawn scheduled"));
+        machine.set("bad-job", &bad);
+        let output = talia_service::output_file(&machine.base_dir());
+        machine.set("output-at", &output.display().to_string());
+        machine
+    }
+
+    pub fn plist(&self) -> PathBuf {
+        let agents = self.home().join("Library/LaunchAgents");
+        agents.join(format!("{}.plist", talia_service::LABEL))
     }
 
     pub fn home(&self) -> &Path {

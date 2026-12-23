@@ -8,6 +8,7 @@ use talia_native_client::catalog::{self, Catalog, MODES, chosen};
 use talia_native_client::settings::{self, Appearance, Provider, Tone};
 use talia_native_client::wire::ModelSelection;
 
+use crate::alerts_view;
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
 use crate::choose::access_sign;
@@ -54,6 +55,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     // The lists of the selects, which lie over the sheet.
     let mut layer = Vec::new();
     let body = match page {
+        Page::General => alerts_view::settings(look, app, main, &mut layer),
         Page::Appearance => appearance(look, app),
         Page::Providers => providers(look, main),
         Page::Threads => threads(look, main, &mut layer),
@@ -204,6 +206,7 @@ fn nav(look: &Look, page: Page) -> El {
         .gap(2.0)
         .fill(look.panel)
         .border_sides([0.0, 1.0, 0.0, 0.0], look.line)
+        .child(item(Page::General, &icons::SETTINGS))
         .child(item(Page::Appearance, &icons::PALETTE))
         .child(
             row()
@@ -228,7 +231,7 @@ pub(crate) fn heading(look: &Look, words: &str) -> El {
 }
 
 /// A framed list of rows, with a line between two.
-fn card(look: &Look, rows: Vec<El>) -> El {
+pub(crate) fn card(look: &Look, rows: Vec<El>) -> El {
     let rows = rows.into_iter().enumerate().map(|(index, one)| {
         if index == 0 {
             one
@@ -244,7 +247,13 @@ fn card(look: &Look, rows: Vec<El>) -> El {
 }
 
 /// A setting: its name and what it means, and its control at the right.
-fn setting(look: &Look, title: &str, about: &str, reset: Option<El>, control: Vec<El>) -> El {
+pub(crate) fn setting(
+    look: &Look,
+    title: &str,
+    about: &str,
+    reset: Option<El>,
+    control: Vec<El>,
+) -> El {
     row()
         .px(16.0)
         .py(14.0)
@@ -500,7 +509,7 @@ fn providers(look: &Look, main: &Main) -> El {
                     .min_w(0.0)
                     .gap(12.0)
                     .children(sign_in_view::account(look, main, &picked.instance))
-                    .child(detail(look, picked)),
+                    .child(detail(look, main, picked)),
             )
         }))
 }
@@ -524,7 +533,7 @@ pub(crate) fn switch(look: &Look, on: bool) -> El {
 }
 
 /// What the server says of one provider.
-fn detail(look: &Look, one: &Provider) -> El {
+fn detail(look: &Look, main: &Main, one: &Provider) -> El {
     let about = |title: &str, words: El| {
         col()
             .px(16.0)
@@ -545,6 +554,13 @@ fn detail(look: &Look, one: &Provider) -> El {
             text(version).font(SMALL).color(look.muted),
         ));
     }
+    rows.extend(crate::usage_view::access_setting(
+        look,
+        main,
+        &one.instance,
+        &one.driver,
+        &one.name,
+    ));
     col()
         .key("provider-detail")
         .gap(10.0)
@@ -587,19 +603,19 @@ pub(crate) fn models(main: &Main, catalog: &Catalog) -> Vec<SelectOption> {
 }
 
 /// A select that is one of the page's choices.
-struct Pick {
-    choice: Choice,
-    key: &'static str,
-    name: &'static str,
-    options: Vec<SelectOption>,
-    current: Option<String>,
+pub(crate) struct Pick {
+    pub(crate) choice: Choice,
+    pub(crate) key: &'static str,
+    pub(crate) name: &'static str,
+    pub(crate) options: Vec<SelectOption>,
+    pub(crate) current: Option<String>,
     /// Said instead of the chosen option's label.
-    words: Option<String>,
+    pub(crate) words: Option<String>,
     /// Before the label.
-    sign: Option<El>,
+    pub(crate) sign: Option<El>,
 }
 
-fn pick(
+pub(crate) fn pick(
     look: &Look,
     main: &Main,
     layer: &mut Vec<El>,

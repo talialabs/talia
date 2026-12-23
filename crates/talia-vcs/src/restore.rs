@@ -19,7 +19,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::broadcaster::real_folder;
 use crate::feature::{Services, Shared};
-use crate::launches::SetupOf;
+use crate::launches::{SetupOf, commands_for_link};
 use crate::records;
 use crate::scripts;
 
@@ -353,7 +353,9 @@ impl Services {
         };
         let (path, branch) = (path.to_string(), branch.to_string());
         if let Some(folder) = self.task_over(&path).await {
-            return self.restore_task(&folder, &path, &branch, git).await;
+            let commands = commands_for_link(thread);
+            let restored = self.restore_task(&folder, &path, &branch, commands, git);
+            return restored.await;
         }
         let worktree = Path::new(&path);
         let there = exists_or(worktree, true).await;

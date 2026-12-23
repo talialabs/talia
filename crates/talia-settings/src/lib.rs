@@ -35,8 +35,8 @@ use talia_app::{
 };
 use talia_contracts::{ProjectId, ServerSettings};
 use talia_kernel::{
-    Cause, DeviceHostFilter, ProjectSettings, ProjectSettingsChange, SettingsReader,
-    SettingsWriter, SignInStore,
+    Cause, DeviceHostFilter, ProjectSettings, ProjectSettingsChange, ProviderSnapshots,
+    SecretReader, SettingsReader, SettingsWriter, SignInStore, secret_reference,
 };
 use talia_store::Store;
 
@@ -49,7 +49,7 @@ pub use decode::FileFailure;
 pub use error::ServerSettingsError;
 pub use schema::MissingSchema;
 pub use secret_store::{SecretError, SecretFiles};
-pub use service::{SettingsError, SettingsService, file_failure};
+pub use service::{SettingsError, SettingsService, file_failure, file_settings};
 pub use slots::SECRET_REDACTED;
 
 /// Registers [`SettingsReader`] and [`ProjectSettings`] over
@@ -104,15 +104,16 @@ impl Feature for Settings {
                 async move { keybindings.call(method, &request.payload).await }
             });
         }
-        let checked = service.clone();
+        let secrets = app.wants::<dyn SecretReader>();
+        let providers = app.wants::<dyn ProviderSnapshots>();
         app.unary("server.checkSecretSource", move |request: RpcRequest| {
-            let service = checked.get().clone();
+            let (secrets, providers) = (secrets.clone(), providers.clone());
             async move {
-                let providers = serde_json::to_value(&service.settings().secret_providers)
-                    .map_err(|error| {
-                        RpcError::Die(format!("Could not read the settings: {error}"))
-                    })?;
-                Ok(secret_check::check(&providers, &request.payload["source"]))
+                let reference = secret_reference(&request.payload["source"])
+                    .ok_or_else(|| RpcError::Die("Expected a secret reference.".to_owned()))?;
+                let secrets = secrets.get().map(|reader| &**reader);
+                let providers = providers.get().map(|providers| &**providers);
+                Ok(secret_check::check(secrets, providers, &reference).await)
             }
         });
         let get = service.clone();

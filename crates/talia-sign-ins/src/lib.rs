@@ -31,11 +31,11 @@ use serde_json::Value;
 use talia_acp_registry::accounts::Accounts;
 use talia_antigravity::catalog::Catalogs;
 use talia_antigravity::managed::Runtimes;
-use talia_app::{Feature, Phase, Registry, RpcRequest, ServerOptions};
+use talia_app::{Feature, LimitSources, Phase, Registry, RpcRequest, ServerOptions};
 use talia_codex::managed::{Account, Login, Logins, Programs};
 use talia_kernel::{
-    Cause, Credentials, Env, ProviderSnapshots, Reads, Sessions, SettingsReader, SignInGate,
-    SignInPass,
+    Cause, Credentials, Env, ProviderSnapshots, Reads, SecretReader, Sessions, SettingsReader,
+    SignInGate, SignInPass,
 };
 use talia_model::ProviderInstanceId;
 
@@ -114,6 +114,7 @@ impl Feature for SignInsFeature {
             snapshots: app.wants::<dyn ProviderSnapshots>(),
             catalogs: app.wants::<Catalogs>(),
             acp: app.wants::<Accounts>(),
+            secrets: app.wants::<dyn SecretReader>(),
             runtimes: app.wants::<Runtimes>(),
             programs: app.wants::<dyn Programs>(),
             // Now: an update can put another file in its place.
@@ -143,8 +144,18 @@ impl Feature for SignInsFeature {
             service::log_out_acp(out.clone(), request)
         });
         let credits = source.clone();
+        let hubs = app.wants::<dyn LimitSources>();
         app.unary("provider.consumeResetCredit", move |request: RpcRequest| {
-            service::consume_reset_credit(credits.clone(), request)
+            let (credits, hubs) = (credits.clone(), hubs.clone());
+            async move {
+                // A hub's account is for who reads the hubs to redeem.
+                match hubs.get() {
+                    Some(hubs) if request.payload.get("sourceId").is_some() => {
+                        hubs.consume_reset_credit(request.payload).await
+                    }
+                    _ => service::consume_reset_credit(credits, request).await,
+                }
+            }
         });
         app.stream(
             "provider.chatgpt.handoff.subscribe",

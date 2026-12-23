@@ -2,6 +2,8 @@
 //! `replyToThread`, `setThreadResolution`, `setReaction`, `updateComment`,
 //! `setLabels`, `requestReviewers`, and the two lists to choose from.
 
+use std::collections::HashMap;
+
 use serde_json::{Value, json};
 
 use crate::act::{Refused, Target};
@@ -237,6 +239,18 @@ fn label_candidates(repository: &Value) -> Value {
 fn reviewer_candidates(repository: &Value, searched: bool) -> Value {
     let pull = &repository["pullRequest"];
     let author = trimmed(&pull["author"]["login"]);
+    // The newest request of each reviewer is when the outstanding one was made.
+    let mut asked_at: HashMap<(bool, &str), &str> = HashMap::new();
+    for node in nodes(&pull["requestEvents"]) {
+        let asked = &node["requestedReviewer"];
+        let slug = trimmed(&asked["slug"]);
+        let id = slug.or_else(|| trimmed(&asked["login"]));
+        let (Some(id), Some(at)) = (id, trimmed(&node["createdAt"])) else {
+            continue;
+        };
+        let held = asked_at.entry((slug.is_some(), id)).or_insert(at);
+        *held = at.max(held);
+    }
     let mut found: Vec<(bool, &str, Value)> = Vec::new();
     for request in nodes(&pull["reviewRequests"]) {
         let asked = &request["requestedReviewer"];
@@ -253,7 +267,7 @@ fn reviewer_candidates(repository: &Value, searched: bool) -> Value {
         } else {
             id
         };
-        let candidate = json!({
+        let mut candidate = json!({
             "id": id,
             "kind": if team { "team" } else { "user" },
             "login": login,
@@ -261,10 +275,41 @@ fn reviewer_candidates(repository: &Value, searched: bool) -> Value {
             "avatarUrl": either("teamAvatarUrl", "avatarUrl"),
             "isRequested": true,
         });
+        if let Some(at) = asked_at.get(&(team, id)) {
+            candidate["requestedAt"] = json!(at);
+        }
         match found.iter_mut().find(|row| row.0 == team && row.1 == id) {
             Some(row) => row.2 = candidate,
             None => found.push((team, id, candidate)),
         }
+    }
+    // GitHub's own suggestions lead the rest.
+    let suggested = pull["suggestedReviewers"].as_array();
+    for node in suggested.into_iter().flatten() {
+        let reviewer = &node["reviewer"];
+        let Some(login) = trimmed(&reviewer["login"]) else {
+            continue;
+        };
+        if Some(login) == author || found.iter().any(|row| !row.0 && row.1 == login) {
+            continue;
+        }
+        let why = if node["isAuthor"] == true {
+            "touched these files"
+        } else if node["isCommenter"] == true {
+            "commented on these files"
+        } else {
+            "suggested by GitHub"
+        };
+        let candidate = json!({
+            "id": login,
+            "kind": "user",
+            "login": login,
+            "name": trimmed(&reviewer["name"]),
+            "avatarUrl": trimmed(&reviewer["avatarUrl"]),
+            "isRequested": false,
+            "suggestion": why,
+        });
+        found.push((false, login, candidate));
     }
     let mut matched: Vec<&str> = Vec::new();
     for node in nodes(&repository["assignableUsers"]) {

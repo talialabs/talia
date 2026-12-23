@@ -253,6 +253,16 @@ fn located<'a>(program: &'a Path, env: &Env) -> Cow<'a, Path> {
 }
 
 pub async fn run(spec: Spec<'_>) -> Result<Output, RunError> {
+    run_and(spec, false).await
+}
+
+/// [`run`], which also after a good end ends what the child started and left
+/// running, before it returns.
+pub async fn run_with_all_it_starts(spec: Spec<'_>) -> Result<Output, RunError> {
+    run_and(spec, true).await
+}
+
+async fn run_and(spec: Spec<'_>, ends_group: bool) -> Result<Output, RunError> {
     if spec.cancel.is_cancelled() {
         return Err(RunError::Cancelled);
     }
@@ -363,12 +373,12 @@ pub async fn run(spec: Spec<'_>) -> Result<Output, RunError> {
     };
 
     match (&finished, pid) {
-        (Ok(_), _) => guard.0 = None,
-        (Err(_), Some(pid)) => {
+        (Ok(_), _) if !ends_group => guard.0 = None,
+        (_, Some(pid)) => {
             terminate(&mut child, pid).await;
             guard.0 = None;
         }
-        (Err(_), None) => {}
+        (_, None) => {}
     }
     finished
 }

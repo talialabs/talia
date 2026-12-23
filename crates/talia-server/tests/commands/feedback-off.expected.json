@@ -1,0 +1,18 @@
+[
+ {
+  "args": [
+   "feedback",
+   "--kind",
+   "bug",
+   "--subject",
+   "general",
+   "--expected",
+   "a",
+   "--actual",
+   "b"
+  ],
+  "code": 0,
+  "stdout": "{\"kind\":\"bug\",\"subject\":\"general\",\"expected\":\"a\",\"actual\":\"b\",\"workaround\":\"\",\"userRequested\":false,\"id\":\"<uuid>\",\"threadId\":null,\"createdAt\":\"<time>\",\"source\":\"cli\",\"sent\":false,\"note\":\"Saved locally. Nothing was sent.\",\"trace\":null}\n",
+  "stderr": ""
+ }
+]

@@ -84,3 +84,37 @@ async fn settings_show_and_hide_tools() {
     assert!(has("t3_thread_group").await);
     assert!(!has("t3_feedback").await);
 }
+
+#[tokio::test]
+async fn agents_are_offered_no_feedback_whatever_the_setting_says() {
+    let world = World::without_feedback();
+    for mode in ["auto", "on-request"] {
+        world.set(json!({ "agentFeedback": { "mode": mode } }));
+        let tools = listed(&world, "thread-claude", &[]).await;
+        assert!(tools.iter().any(|tool| tool["name"] == "send_to_user"));
+        assert!(!tools.iter().any(|tool| tool["name"] == "t3_feedback"));
+    }
+
+    // An agent that calls it all the same is told so.
+    let (session, _lease) = world.sign_in("thread-claude").await;
+    let body = json!({
+        "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+        "params": { "name": "t3_feedback", "arguments": {}, "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+        } },
+    });
+    let request = Request::post("/mcp")
+        .header("authorization", session.authorization.reveal())
+        .header("accept", "application/json, text/event-stream")
+        .header("content-type", "application/json")
+        .header("mcp-protocol-version", "2026-07-28")
+        .header("mcp-method", "tools/call")
+        .header("mcp-name", "t3_feedback");
+    let request = request.body(Body::from(body.to_string())).unwrap();
+    let text = world.send(request).await.text().await;
+    assert!(
+        text.contains("is not available here: this server sends feedback to nobody"),
+        "{text}"
+    );
+}

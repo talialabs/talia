@@ -5,6 +5,7 @@
 //! kernel. The session manager opens sessions and pumps [`AdapterEvent`]s; no
 //! other crate reads an adapter's event stream.
 
+mod approvals;
 mod apps;
 mod compaction;
 mod continuation;
@@ -13,10 +14,11 @@ mod event;
 pub mod failure;
 mod input;
 mod mcp;
-mod pages;
 mod session;
 mod sign_in;
+mod tool_results;
 
+pub use approvals::{ApprovalRequest, ApprovalRequests, KeptApproval};
 pub use apps::{AppContextNotes, McpApps};
 pub use compaction::{
     BackgroundCompactions, CompactionSource, CompactionStart, DroppedCompaction,
@@ -38,3 +40,4 @@ pub use session::{
     ProviderAdapter, SessionFeatures, SessionRuntime, UnmatchedTasks,
 };
 pub use sign_in::{McpSignIn, McpSignInError, oauth_callback_url, pasted_url};
+pub use tool_results::ToolAnswer;
