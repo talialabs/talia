@@ -505,3 +505,59 @@ fn a_stop_is_read_from_its_top_and_a_diff_that_failed_is_said_once() {
     });
     assert_eq!(once.count(), 1);
 }
+
+#[test]
+fn unchanged_lines_around_an_excerpt_are_read_and_shown() {
+    const CONTENTS: &str = "pullRequests.diffFileContents";
+    const BELOW: &str = "unchanged line 8: // two";
+    let mut runtime = timed("pull-guide");
+    assert!(!says(&runtime, BELOW));
+    let press_show = |runtime: &mut Runtime<App>| {
+        let below = { runtime.elements().into_iter() }
+            .filter(|one| {
+                one.accessible_name
+                    .as_deref()
+                    .is_some_and(|name| name.starts_with("Show "))
+            })
+            .next_back()
+            .expect("a button that shows lines");
+        let (x, y) = (
+            below.rect[0] + below.rect[2] / 2.0,
+            below.rect[1] + below.rect[3] / 2.0,
+        );
+        runtime.pointer_move(x, y);
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        settle(runtime);
+    };
+    press_show(&mut runtime);
+    assert_eq!(asked(&runtime, CONTENTS).len(), 1);
+    assert_eq!(asked(&runtime, CONTENTS)[0]["newPath"], "src/lamp.ts");
+    let tail = "// one\n// two\n// three\n";
+    let old = "export class Lamp {\n  private on = false;\n  light() { this.on = true; }\n}\n";
+    let new = "export class Lamp {\n  private on = this.read();\n\n  remember() { \
+               write(\"lamp\", this.on, { retries: 3, fallback: this.lastKnownState }); }\n  \
+               light() { this.on = true; }\n}\n";
+    answered(
+        &mut runtime,
+        CONTENTS,
+        Ok(json!({"oldContents": format!("{old}{tail}"), "newContents": format!("{new}{tail}")})),
+    );
+    press_show(&mut runtime);
+    assert!(says(&runtime, BELOW), "{}", words(&runtime));
+}
+
+#[test]
+fn the_header_menu_offers_a_guide_and_waits_for_the_first_on_its_tab() {
+    let mut runtime = timed("pull-guide-none");
+    reach(&mut runtime, "pull-tab-summary");
+    let main = runtime.state.main_mut().expect("main");
+    assert_eq!(main.pull_guide_menu(), Some(("Write guide", false)));
+    let page = main.pull_key().expect("a page");
+    main.choose_pull_guide_menu(&page);
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, WRITE).len(), 1);
+    let main = main_of(&runtime);
+    assert_eq!(main.pull_tab(), Tab::Guide);
+    assert_eq!(main.pull_guide_menu(), Some(("Writing guide...", true)));
+}
