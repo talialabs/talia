@@ -3,6 +3,7 @@
 //! web app's own code says of made-up summaries is in `tests/upstream/expected/usage.json`.
 
 mod format;
+pub mod pools;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -49,6 +50,15 @@ impl Provider {
         Self::Pi,
         Self::Muse,
     ];
+
+    /// The driver that runs it.
+    #[must_use]
+    pub fn driver(self) -> &'static str {
+        match self {
+            Self::Claude => "claudeAgent",
+            other => other.key(),
+        }
+    }
 
     #[must_use]
     pub fn key(self) -> &'static str {
@@ -271,6 +281,7 @@ pub struct Model {
     pub tokens: Tokens,
     pub records: f64,
     pub unpriced_records: f64,
+    pub unpriced_tokens: f64,
     pub cost_share: f64,
     pub token_share: f64,
 }
@@ -280,6 +291,21 @@ impl Model {
     #[must_use]
     pub fn cost_unknown(&self) -> bool {
         self.records > 0.0 && self.unpriced_records >= self.records
+    }
+
+    /// What a million of its priced tokens cost (`costPerMillionTokens`).
+    #[must_use]
+    pub fn cost_per_million(&self) -> Option<f64> {
+        let priced = self.tokens.total() - self.unpriced_tokens;
+        (priced > 0.0 && !self.cost_unknown()).then(|| self.cost / priced * 1_000_000.0)
+    }
+
+    /// The share of its input that was read from the cache (`cacheHitRate`).
+    #[must_use]
+    pub fn cache_hit(&self) -> Option<f64> {
+        let input =
+            self.tokens.uncached_input + self.tokens.cached_input + self.tokens.cache_creation;
+        (input > 0.0).then(|| self.tokens.cached_input / input)
     }
 }
 
@@ -513,8 +539,18 @@ impl Saved {
 
 /// Sums what one server answered, without the hidden providers.
 #[must_use]
-#[expect(clippy::too_many_lines, reason = "one walk over the buckets")]
 pub fn read(summary: &Value, hidden: &[Provider]) -> Usage {
+    sums(summary, hidden, None)
+}
+
+/// The sums of one model alone, for its dialog.
+#[must_use]
+pub fn read_model(summary: &Value, provider: Provider, model: &str) -> Usage {
+    sums(summary, &[], Some((provider, model)))
+}
+
+#[expect(clippy::too_many_lines, reason = "one walk over the buckets")]
+fn sums(summary: &Value, hidden: &[Provider], only: Option<(Provider, &str)>) -> Usage {
     let mut usage = Usage::default();
     let version = summary["contractVersion"].as_u64().unwrap_or_default();
     if !(COMPATIBLE..=CONTRACT).contains(&version) {
@@ -564,7 +600,8 @@ pub fn read(summary: &Value, hidden: &[Provider]) -> Usage {
             Some(path) => owned_paths.contains(&(provider, path)),
             None => owned.contains(&provider),
         };
-        if !counts || hidden.contains(&provider) {
+        let other = only.is_some_and(|(of, name)| of != provider || bucket["model"] != name);
+        if !counts || hidden.contains(&provider) || other {
             continue;
         }
         let of = |key: &str| number(&bucket["totals"][key]);
@@ -613,6 +650,7 @@ pub fn read(summary: &Value, hidden: &[Provider]) -> Usage {
                 tokens: Tokens::default(),
                 records: 0.0,
                 unpriced_records: 0.0,
+                unpriced_tokens: 0.0,
                 cost_share: 0.0,
                 token_share: 0.0,
             });
@@ -623,6 +661,11 @@ pub fn read(summary: &Value, hidden: &[Provider]) -> Usage {
             model.tokens.add(&tokens);
             model.records += records;
             model.unpriced_records += unpriced;
+            model.unpriced_tokens += match bucket["unpricedTokens"].as_f64() {
+                Some(count) => count,
+                None if records > 0.0 => tokens.total() * unpriced / records,
+                None => 0.0,
+            };
         }
 
         let period = match bucket["hourStart"].as_str() {
@@ -726,6 +769,33 @@ fn source_messages(sources: &[&Value]) -> Vec<String> {
         ));
     }
     messages
+}
+
+/// A moment as the page writes it, in this machine's time.
+#[must_use]
+pub fn date_time_local(at: Millis) -> String {
+    date_time_short(at, &TimeZone::system(), true)
+}
+
+/// Where the server says what this session may do.
+pub const SESSION: &str = "/api/auth/session";
+
+/// Whether this session may say what the agents may read: it needs `providers:manage`
+/// (`sessionGrantsScope`).
+#[must_use]
+pub fn may_answer(session: &Value) -> bool {
+    const SCOPE: &str = "providers:manage";
+    let holds = |key: &str, scope: &str| list(&session[key]).iter().any(|one| one == scope);
+    if session["authenticated"] != true {
+        return false;
+    }
+    if session["permissions"].is_array() {
+        return holds("permissions", SCOPE);
+    }
+    // A server without `permissions` gave it with the right to operate.
+    holds("scopes", SCOPE)
+        || (session["auth"]["serverUpdateScope"].is_null()
+            && holds("scopes", "orchestration:operate"))
 }
 
 /// An agent whose usage files the server has not been allowed to read.
@@ -950,5 +1020,28 @@ mod tests {
             json!({"driver": "claudeAgent", "usageAccess": "allowed"})
         );
         assert_eq!(asks(&summary, &Value::Null), []);
+    }
+
+    #[test]
+    fn only_a_session_that_manages_providers_may_answer() {
+        let session = |more: Value| {
+            let mut session = json!({"authenticated": true, "auth": {}});
+            for (key, value) in more.as_object().expect("a map") {
+                session[key] = value.clone();
+            }
+            may_answer(&session)
+        };
+        assert!(session(
+            json!({"permissions": ["providers:manage"], "scopes": []})
+        ));
+        assert!(!session(json!({"permissions": ["orchestration:read"],
+            "scopes": ["providers:manage"]})));
+        assert!(session(json!({"scopes": ["orchestration:operate"]})));
+        assert!(!session(json!({"scopes": ["orchestration:operate"],
+            "auth": {"serverUpdateScope": "environment:maintain"}})));
+        assert!(!session(json!({"scopes": ["orchestration:read"]})));
+        assert!(!session(
+            json!({"authenticated": false, "scopes": ["providers:manage"]})
+        ));
     }
 }

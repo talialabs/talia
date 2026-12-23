@@ -23,7 +23,7 @@ use crate::store::One;
 
 /// The triggers of the newest version of each workflow that have a state, with
 /// the id their row has.
-fn watched(registered: &Registered) -> Vec<(String, &Definition, &Trigger)> {
+pub(crate) fn watched(registered: &Registered) -> Vec<(String, &Definition, &Trigger)> {
     let mut names: Vec<&str> = Vec::new();
     for definition in registered.definitions.iter() {
         if !names.contains(&definition.name.as_str()) {
@@ -45,7 +45,7 @@ fn watched(registered: &Registered) -> Vec<(String, &Definition, &Trigger)> {
 }
 
 impl Engine {
-    async fn next_of(&self, id: &str) -> Result<Option<String>> {
+    pub(crate) async fn next_of(&self, id: &str) -> Result<Option<String>> {
         let id = id.to_owned();
         self.store
             .read(move |conn| -> Result<_> {
@@ -58,7 +58,7 @@ impl Engine {
             .await
     }
 
-    async fn next_set(&self, id: &str, next_at: String) -> Result<()> {
+    pub(crate) async fn next_set(&self, id: &str, next_at: String) -> Result<()> {
         let id = id.to_owned();
         self.store
             .write(move |tx| -> Result<_> {

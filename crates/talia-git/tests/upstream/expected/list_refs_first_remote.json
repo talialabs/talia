@@ -9,14 +9,16 @@
      "current": true,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": "$ROOT/repo"
+     "worktreePath": "$ROOT/repo",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "trunk",
      "current": false,
      "isRemote": false,
      "isDefault": true,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "fork/trunk",
@@ -24,7 +26,8 @@
      "isRemote": true,
      "isDefault": true,
      "worktreePath": null,
-     "remoteName": "fork"
+     "remoteName": "fork",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "fork/main",
@@ -32,7 +35,8 @@
      "isRemote": true,
      "isDefault": false,
      "worktreePath": null,
-     "remoteName": "fork"
+     "remoteName": "fork",
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,

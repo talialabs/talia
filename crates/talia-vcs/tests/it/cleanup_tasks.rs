@@ -705,3 +705,39 @@ async fn only_what_the_command_took_is_unregistered() -> Result<()> {
     }
     Ok(())
 }
+
+/// A turn of the thread makes a checkout anew that is gone, and git gives it the
+/// metadata's old name. So what is left of the removal waits for whoever has any
+/// part of the folder.
+#[tokio::test]
+async fn what_a_removal_left_waits_for_the_whole_folder() -> Result<()> {
+    let shop = shop(false, &[]).await?;
+    let api = std::fs::canonicalize(&shop.made)?.join("api");
+    let aside = api.with_file_name("api.removing-0a1b2c");
+    let note = json!([{
+        "adminDir": format!("{}/shop/api/.git/worktrees/api", shop.server.root),
+        "entry": { "path": api },
+        "mine": { "path": api, "aside": aside, "seen": {
+            "folder": "", "metadata": "", "head": "", "index": null,
+        }},
+    }]);
+    let file = format!(
+        "{}/../state/storage-cleanup-leftovers.json",
+        shop.server.base
+    );
+    std::fs::write(&file, note.to_string())?;
+    std::fs::create_dir(&aside)?;
+
+    let lease = shop.server.leases.open_terminal(&shop.made).await;
+    let cleanup = Arc::clone(&shop.server.cleanup);
+    let finishing = tokio::spawn(async move { cleanup.finish(false).await.map(|it| it.len()) });
+    for _ in 0..50 {
+        shop.server.sh("true")?;
+        tokio::task::yield_now().await;
+        assert!(aside.exists());
+    }
+    drop(lease);
+    finishing.await?.map_err(|error| anyhow!("{error}"))?;
+    assert!(!aside.exists() && !Path::new(&file).exists());
+    Ok(())
+}

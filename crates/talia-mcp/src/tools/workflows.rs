@@ -2,19 +2,20 @@
 //! from outside a thread are listed it; an agent in a thread uses the CLI.
 //!
 //! Starting and changing runs takes a caller with the most access there is: a
-//! workflow picks its own modes, and a hook's path holds its secret. Signals and
-//! questions are not built: no run here waits for either.
+//! workflow picks its own modes, and a hook's path holds its secret. A signal or
+//! a withdrawn question goes on with a waiting run, so it takes the same.
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 use talia_app::Want;
-use talia_kernel::{WorkflowFilter, WorkflowRefusal, WorkflowRuns};
+use talia_kernel::{SignalDelivery, WorkflowFilter, WorkflowRefusal, WorkflowRuns};
 use talia_provider::McpCapability;
 
 use super::access::{Services, id_argument, unavailable};
 use super::output;
+use crate::caller::Caller;
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
 use talia_prims::js;
 
@@ -81,7 +82,7 @@ impl Tool for Workflows {
         if !matches!(action, "list" | "read" | "questions" | "store") {
             self.may_change(&call).await?;
         }
-        let result = self.run(action, arguments).await?;
+        let result = self.run(&call.caller, action, arguments).await?;
         Ok(output("t3_workflow", &result))
     }
 }
@@ -99,7 +100,12 @@ impl Workflows {
         calling.broadest_access(WHAT)
     }
 
-    async fn run(&self, action: &str, arguments: &Map<String, Value>) -> Result<Value, ToolError> {
+    async fn run(
+        &self,
+        caller: &Caller,
+        action: &str,
+        arguments: &Map<String, Value>,
+    ) -> Result<Value, ToolError> {
         let runs = self.runs.get();
         let runs = runs.ok_or_else(|| unavailable("no workflows"))?;
         let run_id = || needs(id_argument(arguments, "runId"), "runId");
@@ -155,7 +161,7 @@ impl Workflows {
                 runs.run(&id).await.map_err(refused)
             }
             "signal" => {
-                needs(arguments.get("value"), "value")?;
+                let value = needs(arguments.get("value"), "value")?.clone();
                 let run = (id_argument(arguments, "runId"), exact(arguments, "wait"));
                 let channel = (
                     id_argument(arguments, "workflow"),
@@ -167,21 +173,51 @@ impl Workflows {
                         "Address a signal with `runId` and `wait`, or with `workflow` and `channel`, not both.",
                     ));
                 }
-                if !matches!(run, (Some(_), Some(_))) && !matches!(channel, (Some(_), Some(_))) {
-                    return Err(invalid(
-                        "Address a signal with `runId` and `wait`, or `workflow` and `channel`.",
-                    ));
-                }
-                Err(invalid(
-                    "Signals are not built on this server yet. Nothing was sent: no run here waits for one.",
-                ))
+                let address = match (run, channel) {
+                    ((Some(run_id), Some(wait)), _) => json!({ "runId": run_id, "wait": wait }),
+                    (_, (Some(workflow), Some(channel))) => {
+                        json!({ "workflow": workflow, "channel": channel })
+                    }
+                    _ => {
+                        return Err(invalid(
+                            "Address a signal with `runId` and `wait`, or `workflow` and `channel`.",
+                        ));
+                    }
+                };
+                let id = id_argument(arguments, "signalId")
+                    .map_or_else(|| self.services.new_id(), str::to_owned);
+                // The client's own name: an answer says who gave it, and no one
+                // can claim another's.
+                let answered_by = caller.outside().map(|client| client.label.clone());
+                let delivery = runs.signal(address, value, &id, answered_by).await;
+                Ok(match delivery.map_err(refused)? {
+                    SignalDelivery::Delivered => json!({ "delivery": "delivered" }),
+                    SignalDelivery::Buffered => json!({ "delivery": "buffered" }),
+                    // Older CLIs read only `delivered` and `buffered`.
+                    SignalDelivery::AlreadyDelivered => {
+                        json!({ "delivery": "delivered", "alreadyDelivered": true })
+                    }
+                })
             }
             "withdraw" => {
-                run_id()?;
-                needs(exact(arguments, "wait"), "wait")?;
-                Err(invalid(
-                    "Questions are not built on this server yet. No run here has one to withdraw.",
-                ))
+                let id = run_id()?;
+                let wait = needs(exact(arguments, "wait"), "wait")?;
+                let by = match (caller.thread_id(), caller.outside()) {
+                    (Some(thread), _) => format!("thread {}", thread.as_str()),
+                    (None, Some(client)) => client.label.clone(),
+                    (None, None) => "a person".to_owned(),
+                };
+                let reason = exact(arguments, "reason").map(str::to_owned);
+                let taken = runs.withdraw(id, wait, &by, reason).await;
+                let withdrawal = match taken.map_err(refused)? {
+                    true => "withdrawn",
+                    false => "not_open",
+                };
+                let mut shown = Map::from_iter([("withdrawal".to_owned(), withdrawal.into())]);
+                if let Value::Object(run) = runs.run(id).await.map_err(refused)? {
+                    shown.extend(run);
+                }
+                Ok(Value::Object(shown))
             }
             "store_set" | "store_delete" => {
                 let key = needs(exact(arguments, "key"), "key")?;
