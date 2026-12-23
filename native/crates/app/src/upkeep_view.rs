@@ -17,6 +17,9 @@ use crate::settings_page::{Pick, card, heading, pick, setting, switch};
 
 mod background;
 mod diagnostics;
+mod providers;
+
+pub(crate) use providers::rows as providers_advanced;
 
 pub(crate) fn worktrees(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     let page = col().key("settings-worktrees").gap(16.0);

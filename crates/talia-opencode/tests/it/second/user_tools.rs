@@ -135,6 +135,26 @@ async fn the_users_servers_are_registered_for_each_turn_and_removed_once_gone() 
 }
 
 #[tokio::test]
+async fn a_thread_that_is_forgotten_gives_its_servers_back() {
+    let mcp = Arc::new(McpSessions::default());
+    set(&mcp, vec![docs(), wiki()]);
+    let mut second = Second::with(Arc::clone(&mcp)).await;
+    turn(&mut second, "one").await;
+
+    second.server.world().mcp_removal = Some("UnknownError");
+    let from = second.calls().len();
+    let unload = second.runtime.unload_thread(&second.thread, false);
+    unload.await.unwrap();
+    assert_eq!(names(&asked(&second, from)), ["DELETE docs", "DELETE wiki"]);
+
+    // Those that stayed are tried again when the session closes.
+    second.server.world().mcp_removal = None;
+    let from = second.calls().len();
+    second.runtime.close().await;
+    assert_eq!(names(&asked(&second, from)), ["DELETE docs", "DELETE wiki"]);
+}
+
+#[tokio::test]
 async fn a_skill_a_message_names_goes_with_it() {
     let mut second = Second::open().await;
     let from = turn(

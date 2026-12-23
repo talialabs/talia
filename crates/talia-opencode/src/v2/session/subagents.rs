@@ -1,16 +1,17 @@
 //! The subagents of OpenCode's `subagent` tool. Each is a session of its own,
 //! shown as a thread below the one whose turn called it (`startCall`,
 //! `attachChild`, `settleCall`, `startChildTurn` and `emitSubagent` of
-//! `v2/adapter.ts`). One that runs in the background is over with its report;
-//! what the session is woken to say of it is not shown yet.
+//! `v2/adapter.ts`). One that runs in the background is over with its report.
 
 use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_model::*;
+use talia_prims::js;
 use talia_provider::AdapterEvent;
 use talia_rules::subagent_thread_title;
 
+use super::place::Place;
 use super::with_model;
 use super::{End, Shared, State, Thread, Turn};
 use crate::session::{Out, child_thread, record};
@@ -18,21 +19,10 @@ use crate::session::{Out, child_thread, record};
 /// A call by the session it was made in and its id there.
 pub(super) type CallKey = (String, String);
 
-/// What a call keeps of the turn it was made in, which it can outlive.
-struct CallTurn {
-    thread: ThreadId,
-    run: Option<RunId>,
-    root: NodeId,
-    id: ProviderTurnId,
-    provider_thread: ProviderThreadId,
-    app_thread: Box<talia_model::Thread>,
-    model: String,
-    run_ordinal: i64,
-}
-
 /// One `subagent` call (`SubagentCall`).
 pub(super) struct Call {
-    turn: CallTurn,
+    /// The turn it was made in, which it can outlive.
+    turn: Arc<Place>,
     native: String,
     ordinal: i64,
     started: Timestamp,
@@ -65,6 +55,50 @@ pub(super) struct Child {
     turns: i64,
     /// What it was told, until a turn shows it.
     pub prompt: Option<String>,
+}
+
+/// The calls that a report answers.
+pub(super) struct Answered {
+    /// The one it is of.
+    pub call: Option<CallKey>,
+    /// Those of the same run.
+    joined: Vec<CallKey>,
+    /// Those of earlier runs, whose own reports were lost, with what each said.
+    lost: Vec<(CallKey, Option<String>)>,
+}
+
+impl Call {
+    pub fn runs(&self) -> bool {
+        self.status == "running"
+    }
+
+    pub fn native(&self) -> &str {
+        &self.native
+    }
+
+    pub fn title(&self) -> Option<&str> {
+        self.title.as_deref()
+    }
+
+    pub fn child_thread(&self) -> Option<&ThreadId> {
+        self.child_thread.as_ref()
+    }
+
+    /// What a person sees of it while it runs beside the turns.
+    pub fn task(&self) -> Option<Value> {
+        if !self.runs() || !self.background {
+            return None;
+        }
+        let mut task = json!({ "taskId": self.native, "kind": "subagent" });
+        let title = js::trim(self.title.as_deref().unwrap_or_default());
+        if !title.is_empty() {
+            task["description"] = title.into();
+        }
+        if let Some(thread) = &self.child_thread {
+            task["childThreadId"] = json!(thread);
+        }
+        Some(task)
+    }
 }
 
 /// `subagentOutput`: what the report of a subagent holds.
@@ -108,18 +142,43 @@ impl State {
         false
     }
 
+    /// The turn that shows what `session` asks or runs: of a subagent in the
+    /// background that of its call, also when it has ended, else the one that
+    /// runs in the thread at the top (`requestTurn`).
+    pub(super) fn place_for(&self, session: &str) -> Option<Arc<Place>> {
+        let (mut current, mut background) = (session, None);
+        for _ in 0..=self.calls.len() {
+            let Some(child) = self.threads.get(current).and_then(|it| it.child.as_ref()) else {
+                break;
+            };
+            let call = self.calls.get(&child.call);
+            background = call.filter(|it| it.background).or(background);
+            current = &child.call.0;
+        }
+        if let Some(call) = background {
+            return call.runs().then(|| Arc::clone(&call.turn));
+        }
+        let top = self.threads.get(self.root_of(session))?;
+        top.turn.as_ref().map(|it| Arc::clone(&it.place))
+    }
+
     /// OpenCode names a subagent's session before the call says it is one.
     pub(super) fn session_created(&mut self, data: &Value) {
         let (Some(id), Some(parent)) = (data["sessionID"].as_str(), data["parentID"].as_str())
         else {
             return;
         };
+        if let Some(caller) = self.strays.get(parent).cloned() {
+            self.strays.insert(id.to_owned(), caller);
+            return;
+        }
         if !self.threads.contains_key(parent) && !self.owners.contains_key(parent) {
             return;
         }
         let root = self.root_of(parent).to_owned();
         self.owners.insert(id.to_owned(), root);
         self.announced.insert(id.to_owned(), data.clone());
+        self.born_in_wake(parent, id);
     }
 
     /// What a tool event of `session`'s running turn says of a subagent. The
@@ -203,16 +262,7 @@ impl State {
         let native = format!("{}{}", turn.scope, key.1);
         let call = Call {
             ordinal: turn.ordinal(&native),
-            turn: CallTurn {
-                thread: turn.thread.clone(),
-                run: turn.run.clone(),
-                root: turn.root.clone(),
-                id: turn.id.clone(),
-                provider_thread: turn.provider_thread.clone(),
-                app_thread: turn.app_thread.clone(),
-                model: turn.model.clone(),
-                run_ordinal: turn.run_ordinal,
-            },
+            turn: Arc::clone(&turn.place),
             native,
             started: out.now,
             prompt: String::new(),
@@ -247,23 +297,6 @@ impl State {
             current = &child.call.0;
         }
         false
-    }
-
-    /// Whether work runs beside the turns of `session` or of a subagent below
-    /// it (`hasBackground`).
-    pub(super) fn has_background(&self, session: &str) -> bool {
-        { self.threads.iter() }.any(|(id, it)| it.owes_work() && self.is_under(id, session)) || {
-            self.calls.iter()
-        }
-        .any(|((caller, _), call)| {
-            call.status == "running" && call.background && self.is_under(caller, session)
-        })
-    }
-
-    /// The same for all sessions.
-    pub(super) fn has_any_background(&self) -> bool {
-        self.threads.values().any(Thread::owes_work) || { self.calls.values() }
-            .any(|it| it.status == "running" && it.background)
     }
 
     pub(super) fn running_calls(&self) -> Vec<CallKey> {
@@ -303,65 +336,61 @@ impl State {
         })
     }
 
-    /// Settles the calls of `caller` that a report of the session `child`
-    /// answers. It names only the session, and reports come in order: it is of
-    /// the oldest open run, unless that one ended with another text. Then that
-    /// one's own report is lost.
-    pub(super) fn settle_reported(
-        &mut self,
-        out: &mut Out,
-        caller: &str,
-        child: &str,
-        status: &'static str,
-        text: &str,
-    ) {
+    /// The calls of `caller` that a report of the session `child` answers. It
+    /// names only the session, and reports come in order: it is of the oldest
+    /// open run, unless that one ended with another text. Then that one's own
+    /// report is lost.
+    pub(super) fn answered_by(&self, caller: &str, child: &str, text: &str) -> Answered {
         let output = output_of(text);
-        let open: Vec<(CallKey, Option<i64>, Option<String>)> = { self.calls.iter() }
+        let open: Vec<(&CallKey, &Call)> = { self.calls.iter() }
             .filter(|(key, call)| {
-                key.0 == caller && call.status == "running" && call.child.as_deref() == Some(child)
+                key.0 == caller && call.runs() && call.child.as_deref() == Some(child)
             })
-            .map(|(key, call)| (key.clone(), call.run, call.answer.clone()))
             .collect();
-        let mut started: Vec<_> = open.iter().filter(|(_, run, _)| run.is_some()).collect();
-        started.sort_by_key(|(_, run, _)| *run);
-        let says = |answer: &Option<String>| answer.as_deref() == Some(output);
-        let next = { started.iter() }.find(|(_, _, answer)| answer.is_none() || says(answer));
-        let written = next
-            .filter(|(_, _, answer)| says(answer))
-            .and_then(|it| it.1);
-        let mut settled = Vec::new();
-        for (key, run, answer) in &started {
-            if written.is_some() && *run < written {
-                settled.push((key.clone(), "completed", answer.clone()));
-            }
-        }
+        let mut started: Vec<_> = { open.iter() }
+            .filter_map(|(key, call)| Some((*key, *call, call.run?)))
+            .collect();
+        started.sort_by_key(|(_, _, run)| *run);
+        let says = |call: &Call| call.answer.as_deref() == Some(output);
+        let next = { started.iter() }.find(|(_, call, _)| call.answer.is_none() || says(call));
+        let written = next.filter(|(_, call, _)| says(call));
+        let lost = { started.iter() }
+            .filter(|(_, _, run)| written.is_some_and(|(_, _, written)| run < written))
+            .map(|(key, call, _)| ((*key).clone(), call.answer.clone()))
+            .collect();
         // The oldest call, or the one of that run, with those that joined it.
-        let run = written.or_else(|| open.first().and_then(|it| it.1));
-        for (index, (key, of, _)) in open.iter().enumerate() {
-            if (run.is_some() && *of == run) || (run.is_none() && index == 0) {
-                settled.push((key.clone(), status, Some(output.to_owned())));
-            }
-        }
-        for (key, status, result) in settled {
-            self.settle_call(out, &key, status, result);
+        let call = match written {
+            Some((key, call, _)) => Some((*key, *call)),
+            None => open.first().copied(),
+        };
+        let joined = match call.map(|(key, call)| (key, call.run)) {
+            None => Vec::new(),
+            Some((key, None)) => vec![key.clone()],
+            Some((_, run)) => { open.iter() }
+                .filter(|(_, call)| call.run == run)
+                .map(|(key, _)| (*key).clone())
+                .collect(),
+        };
+        Answered {
+            call: call.map(|(key, _)| key.clone()),
+            joined,
+            lost,
         }
     }
 
-    /// Says of `session` and those above it that work beneath them began or
-    /// ended (`syncRosterAncestors`).
-    pub(super) fn sync_roster(&mut self, out: &mut Out, session: &str) {
-        let mut current = Some(session.to_owned());
-        while let Some(session) = current {
-            let Some(thread) = self.threads.get(&session) else {
-                return;
-            };
-            current = thread.child.as_ref().map(|it| it.call.0.clone());
-            // Upstream's server may have left some in the database.
-            let listed = !thread.record.pending_background_tasks.is_empty();
-            if listed || thread.published != Some(self.has_background(&session)) {
-                let patch = json!({ "pendingBackgroundTasks": [], "updatedAt": out.now });
-                self.thread(out, &session, patch);
-            }
+    pub(super) fn settle_answered(
+        &mut self,
+        out: &mut Out,
+        answered: Answered,
+        status: &'static str,
+        text: &str,
+    ) {
+        for (key, said) in answered.lost {
+            self.settle_call(out, &key, "completed", said);
+        }
+        for key in answered.joined {
+            let result = Some(output_of(text).to_owned());
+            self.settle_call(out, &key, status, result);
         }
     }
 
@@ -370,7 +399,7 @@ impl State {
         if self.calls.get(key)?.child.is_some() {
             return None;
         }
-        let info = self.announced.remove(session);
+        let info = self.announced.shift_remove(session);
         let driver = out.driver().clone();
         let instance = self.session.provider_instance_id.clone();
         let thread_id = derive::subagent_thread(&driver, Some(&instance), session, |_| false);
@@ -724,21 +753,21 @@ impl Shared {
         };
         let model = child.app_thread.model_selection.model.to_string();
         let window = self.listed_window(&thread.directory, &model);
-        let mut turn = Turn::new(
+        let place = Place::new(
             child.app_thread.id.clone(),
             None,
             root.clone(),
             call.turn.run_ordinal,
             thread.record.id.clone(),
             id.clone(),
-            record.clone(),
-            window,
-            child.turns,
-            Arc::clone(&self.instance.host.mcp),
+            format!("{session}:"),
             child.app_thread.clone(),
             model,
+            child.turns,
         );
-        turn.scope = format!("{session}:");
+        let mcp = Arc::clone(&self.instance.host.mcp);
+        let planned = thread.record.id.clone();
+        let mut turn = Turn::new(place, planned, record.clone(), window, mcp);
         if let Some(top) = top {
             turn.tools_thread = top;
         }

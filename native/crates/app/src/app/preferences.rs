@@ -146,6 +146,7 @@ impl Main {
     pub(super) fn leave_scope(&mut self) {
         self.preferences.scope = None;
         self.preferences.fields.clear();
+        self.snooze_options.leave();
     }
 
     /// The server's settings, with the projects' entries that are on their way.
@@ -289,6 +290,7 @@ impl Main {
 
     /// Gives every field what holds now, but for one that is being typed in.
     pub(super) fn sync_fields(&mut self) {
+        self.sync_snooze_options();
         let typed =
             |one: &&Setting| matches!(one.control, Control::Number { .. } | Control::Text { .. });
         for one in TABLE.iter().filter(typed) {
@@ -310,6 +312,8 @@ impl Main {
         for one in typed {
             self.commit_setting(one);
         }
+        self.commit_snooze_rows();
+        self.commit_health_interval();
     }
 
     /// Sends what was typed; what cannot be a value goes back.

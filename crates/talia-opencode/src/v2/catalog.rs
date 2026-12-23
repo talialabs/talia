@@ -157,7 +157,7 @@ pub(crate) fn provider_models(listed: &[Listed]) -> Vec<Value> {
 }
 
 /// What two reads of a catalog are compared by; `None` for an empty one.
-fn fingerprint(models: &[Listed]) -> Option<String> {
+pub(crate) fn fingerprint(models: &[Listed]) -> Option<String> {
     let mut lines: Vec<String> = models
         .iter()
         .map(|model| {
