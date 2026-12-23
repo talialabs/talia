@@ -842,6 +842,24 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("diff-call", |app| diff(app, false, diff_scenes::call)),
     ("diff-call-dark", |app| diff(app, true, diff_scenes::call)),
+    ("diff-repositories", |app| {
+        diff(app, false, diff_scenes::several_of_a_turn)
+    }),
+    ("diff-repositories-dark", |app| {
+        diff(app, true, diff_scenes::several_of_a_turn)
+    }),
+    ("diff-repository", |app| {
+        diff(app, false, diff_scenes::several_to_read)
+    }),
+    ("diff-repository-dark", |app| {
+        diff(app, true, diff_scenes::several_to_read)
+    }),
+    ("diff-tests", |app| {
+        diff(app, false, diff_scenes::tests_hidden)
+    }),
+    ("diff-tests-dark", |app| {
+        diff(app, true, diff_scenes::tests_hidden)
+    }),
     ("diff-more", |app| diff(app, false, diff_scenes::more)),
     ("diff-more-dark", |app| diff(app, true, diff_scenes::more)),
     ("subagents", |app| subagent_scenes::rows(app, false)),

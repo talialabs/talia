@@ -412,7 +412,7 @@ impl Main {
             return Followed::Browser(url.to_owned());
         }
         if let Some(pull) = pull {
-            self.show_pull_page(workflows::Pull {
+            self.show_pull_of_page(workflows::Pull {
                 project: pull.project,
                 host: Some(pull.host),
                 repository: pull.repository,

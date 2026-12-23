@@ -57,7 +57,7 @@ const NOT_HERE: &str = "The app does not find the data of the server shown on th
 const TOO_MUCH: &str = "The app has too much waiting to be opened already.";
 const NOT_CONNECTED: &str = "The desktop app's primary local environment is not connected.";
 const NOT_ADDED: &str = "Failed to add project";
-const NO_THREAD: &str = "T3 Code could not open a new thread for the project.";
+const NO_THREAD: &str = "talia could not open a new thread for the project.";
 
 /// What was asked for and is not opened yet, the oldest first. It outlives a change of the server
 /// shown.
@@ -789,7 +789,7 @@ impl Main {
         }
         // The server would look for another from where it runs.
         if !Path::new(root).is_absolute() {
-            let why = "T3 Code could not add the project.";
+            let why = "talia could not add the project.";
             answer.refuse(Code::ProjectCreateFailed, why);
             return;
         }
