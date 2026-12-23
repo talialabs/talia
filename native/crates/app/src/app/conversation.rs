@@ -377,11 +377,11 @@ impl Main {
         self.conversation.jump = line;
     }
 
-    /// Reads the file of the tab that is shown, if it is not here. Only the panel of the pane with
-    /// the keyboard is drawn: a file of another one is not shown, and what is typed in it is
+    /// Reads the file of the tab that is shown, if it is not here. Only the panel beside the pane
+    /// with the keyboard is drawn: a file of another one is not shown, and what is typed in it is
     /// written as it is left.
     pub(super) fn load_shown_file(&mut self) {
-        if !self.is_front() || self.follow_file_tools() {
+        if !self.has_panel() || self.follow_file_tools() {
             return;
         }
         let Some(Surface::File(path)) = self.surface() else {

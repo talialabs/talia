@@ -18,6 +18,7 @@ pub mod changes;
 mod children;
 pub mod code_blocks;
 pub mod commits;
+pub mod companions;
 pub mod conversation;
 pub mod details_card;
 pub mod devices;
@@ -1215,7 +1216,7 @@ impl Main {
         });
         self.find_target();
         self.reveal_thread();
-        self.follow_diff();
+        self.in_pane(self.panel_pane(), Self::follow_diff);
         self.sync_scheduled();
         self.open_added_project();
         self.open_scratch();
@@ -1311,7 +1312,8 @@ impl Main {
 
     #[must_use]
     pub fn thread_id(&self) -> Option<&str> {
-        self.selected.as_deref()
+        // A terminal's pane is on its thread too.
+        { self.selected.as_deref() }.or_else(|| Some(&self.held()?.thread))
     }
 
     /// The open thread as the sidebar lists it.
