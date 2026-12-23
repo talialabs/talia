@@ -192,6 +192,7 @@ impl Main {
         self.close_menu();
         self.sync_sign_in();
         self.sync_scheduled();
+        self.sync_providers();
     }
 
     pub fn close_settings(&mut self) {
@@ -201,6 +202,7 @@ impl Main {
         self.settings.choosing = None;
         self.close_sign_in();
         self.sync_scheduled();
+        self.sync_providers();
     }
 
     #[must_use]
@@ -226,6 +228,16 @@ impl Main {
         self.settings.problem = Some(why);
     }
 
+    /// Before a change is sent: what the last one could not do is no longer said.
+    pub(super) fn settings_trying(&mut self) {
+        self.settings.problem = None;
+    }
+
+    /// The shown provider is gone.
+    pub(super) fn forget_provider(&mut self) {
+        self.settings.provider = None;
+    }
+
     #[must_use]
     pub fn server_config(&self) -> &Config {
         &self.settings.config
@@ -239,6 +251,7 @@ impl Main {
     pub fn show_provider(&mut self, instance: &str) {
         self.settings.provider = Some(instance.to_owned());
         self.sync_sign_in();
+        self.sync_providers();
     }
 
     /// The provider whose state the page shows: the chosen one, else the first.
@@ -256,18 +269,25 @@ impl Main {
         self.settings.problem = None;
         let call = Call::change(settings::UPDATE, payload);
         self.call(call, |main, answer| match answer {
-            Ok(settings) => {
-                if main.settings.config.saved(settings) {
-                    main.settings.reread();
-                    main.aim_drafts();
-                }
-            }
+            Ok(settings) => main.settings_saved(settings),
             Err(refusal) => main.settings.problem = Some(refusal.text),
         });
     }
 
+    /// Takes all settings as the answer of a change said them.
+    pub(super) fn settings_saved(&mut self, settings: Value) {
+        if self.settings.config.saved(settings) {
+            self.settings.reread();
+            self.aim_drafts();
+        }
+    }
+
     pub fn enable_provider(&mut self, instance: &str, driver: &str, on: bool) {
-        let payload = settings::enable(&self.settings.config, instance, driver, on);
+        let mut payload = settings::enable(&self.settings.config, instance, driver, on);
+        // On top of a change of this entry that the server has not answered yet.
+        let mut entry = self.provider_entry(instance, driver);
+        entry.insert("enabled".to_owned(), on.into());
+        payload["providerInstanceMutation"]["instance"] = entry.into();
         self.change_settings(payload);
     }
 
@@ -295,6 +315,7 @@ impl Main {
             // looked at them has no model until then.
             self.aim_drafts();
             self.sync_sign_in();
+            self.sync_providers();
             self.sync_browser();
             self.usage_settings_arrived();
         }

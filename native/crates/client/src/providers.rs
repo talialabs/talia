@@ -408,9 +408,7 @@ pub fn set_field(entry: &mut Map<String, Value>, field: &Field, value: &str) {
 #[must_use]
 pub fn is_window(value: &str) -> bool {
     let digits = value.bytes().all(|one| one.is_ascii_digit()) && !value.starts_with('0');
-    value.is_empty()
-        || value == "1000000"
-        || (value.len() == 6 && digits)
+    value.is_empty() || value == "1000000" || (value.len() == 6 && digits)
 }
 
 /// `normalizeProviderAccentColor`.
@@ -618,6 +616,33 @@ pub fn redacted(entry: &Map<String, Value>) -> Map<String, Value> {
     entry
 }
 
+/// The secrets typed into an entry that is about to be sent, so that a refusal that repeats one is
+/// not shown.
+#[must_use]
+pub fn typed_secrets(entry: &Map<String, Value>) -> Vec<String> {
+    let mut all: Vec<String> = variables(entry, &[])
+        .into_iter()
+        .filter(|one| one.sensitive)
+        .map(|one| one.value)
+        .collect();
+    let kind = string(entry, "driver");
+    let fields = driver(kind).map_or(&[] as &[Field], |one| one.fields);
+    let secrets = fields.iter().filter(|one| one.control == Control::Secret);
+    all.extend(secrets.map(|field| config_value(entry, field.key).to_owned()));
+    all.retain(|one| !one.is_empty() && one != REDACTED);
+    all
+}
+
+/// A server's words for a change that did not happen, without any of those secrets.
+#[must_use]
+pub fn refusal_words(words: &str, secrets: &[String]) -> String {
+    if secrets.iter().any(|one| words.contains(one.as_str())) {
+        "The settings update failed.".to_owned()
+    } else {
+        words.to_owned()
+    }
+}
+
 /// One variable of an instance.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Variable {
@@ -721,7 +746,10 @@ pub fn set_variables(entry: &mut Map<String, Value>, keep: &[EnvField], rows: &[
         if !is_name(name) {
             continue;
         }
-        let saved = row.saved.as_deref().and_then(|name| saved_of(&before, name));
+        let saved = row
+            .saved
+            .as_deref()
+            .and_then(|name| saved_of(&before, name));
         let one = match (&row.value, saved) {
             // Untouched: as it was, a reference or a secret the server keeps included.
             (None, Some(saved)) => {
@@ -805,10 +833,16 @@ mod tests {
         let claude = driver("claudeAgent").unwrap();
         let mut taken: BTreeSet<String> = ["claudeAgent".to_owned()].into();
         assert_eq!(offered_id(claude, "Claude", &taken), "claudeAgent_2");
-        assert_eq!(offered_id(claude, "  My  Work! ", &taken), "claudeAgent_my_work");
+        assert_eq!(
+            offered_id(claude, "  My  Work! ", &taken),
+            "claudeAgent_my_work"
+        );
         assert_eq!(offered_id(claude, "…", &taken), "claudeAgent_2");
         taken.insert("claudeAgent_my_work".to_owned());
-        assert_eq!(offered_id(claude, "My work", &taken), "claudeAgent_my_work_2");
+        assert_eq!(
+            offered_id(claude, "My work", &taken),
+            "claudeAgent_my_work_2"
+        );
         assert_eq!(offered_id(driver("pi").unwrap(), "Pi", &taken), "pi");
     }
 
@@ -816,7 +850,11 @@ mod tests {
     fn an_id_says_what_is_wrong_with_it() {
         let taken: BTreeSet<String> = ["claudeAgent".to_owned()].into();
         assert_eq!(id_error("", &taken).unwrap(), "Instance ID is required.");
-        assert!(id_error("2nd", &taken).unwrap().starts_with("Instance ID must start"));
+        assert!(
+            id_error("2nd", &taken)
+                .unwrap()
+                .starts_with("Instance ID must start")
+        );
         assert!(id_error("a b", &taken).is_some());
         assert!(id_error(&"a".repeat(65), &taken).unwrap().contains("64"));
         assert_eq!(
@@ -829,9 +867,20 @@ mod tests {
     #[test]
     fn a_new_entry_keeps_only_what_was_set() {
         let claude = driver("claudeAgent").unwrap();
-        let home = claude.fields.iter().find(|one| one.key == "homePath").unwrap();
-        let idle = claude.fields.iter().find(|one| one.key == "idleCompaction").unwrap();
-        let fields = [(home, " /tmp/work ".to_owned()), (idle, "default".to_owned())];
+        let home = claude
+            .fields
+            .iter()
+            .find(|one| one.key == "homePath")
+            .unwrap();
+        let idle = claude
+            .fields
+            .iter()
+            .find(|one| one.key == "idleCompaction")
+            .unwrap();
+        let fields = [
+            (home, " /tmp/work ".to_owned()),
+            (idle, "default".to_owned()),
+        ];
         let entry = new_entry(claude, " Work ", "#22aa66", &fields);
         assert_eq!(
             Value::Object(entry),
@@ -872,7 +921,13 @@ mod tests {
         set(&mut entry, "antigravity", "authMethod", "agent-platform");
         assert_eq!(
             keys(&entry),
-            ["authMethod", "apiKey", "gcpProject", "gcpLocation", "binaryPath"]
+            [
+                "authMethod",
+                "apiKey",
+                "gcpProject",
+                "gcpLocation",
+                "binaryPath"
+            ]
         );
         // What is left over stays, so that it can be cleared.
         set(&mut entry, "antigravity", "gcpProject", "p");
@@ -894,7 +949,11 @@ mod tests {
         assert!(blocks(&row("1A", "", true)));
         assert!(!blocks(&row("_A1", "x", true)));
         let mut entry = object(json!({"driver": "claudeAgent"}));
-        assert!(!set_variables(&mut entry, &[], &[row("OK", "1", true), row("no no", "", true)]));
+        assert!(!set_variables(
+            &mut entry,
+            &[],
+            &[row("OK", "1", true), row("no no", "", true)]
+        ));
         assert_eq!(entry.get("environment"), None);
     }
 
@@ -941,6 +1000,24 @@ mod tests {
         let kept = redacted(&entry);
         assert_eq!(config_value(&kept, "serverPassword"), REDACTED);
         assert!(variables(&kept, &[])[0].saved_secret);
+    }
+
+    #[test]
+    fn a_refusal_never_repeats_a_secret() {
+        let entry = object(json!({"driver": "opencode",
+            "config": {"serverPassword": "pw-invented"},
+            "environment": [
+                {"name": "A", "value": "sk-invented", "sensitive": true},
+                {"name": "B", "value": "plain", "sensitive": false}]}));
+        let secrets = typed_secrets(&entry);
+        assert_eq!(secrets.len(), 2);
+        for words in ["bad value sk-invented here", "pw-invented"] {
+            assert_eq!(
+                refusal_words(words, &secrets),
+                "The settings update failed."
+            );
+        }
+        assert_eq!(refusal_words("plain is taken", &secrets), "plain is taken");
     }
 
     #[test]

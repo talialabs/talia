@@ -51,6 +51,8 @@ icons! {
     STOP r#"<rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/>"#
     WRAP r#"<path d="M2 4h12M2 8h10a2 2 0 0 1 0 4H9.5M11 10.5L9.5 12l1.5 1.5M2 12h4.5"/>"#
     WORKFLOW r#"<rect x="2" y="2" width="5" height="5" rx="1"/><path d="M4.5 7v3a1.5 1.5 0 0 0 1.5 1.5h3"/><rect x="9" y="9" width="5" height="5" rx="1"/>"#
+    TRASH r#"<path d="M2.75 4.25h10.5M6.25 4.25V2.75h3.5v1.5M4.25 4.25l.5 9h6.5l.5-9M6.75 6.75v4M9.25 6.75v4"/>"#
+    LOCK_OPEN r#"<rect x="3.25" y="7" width="9.5" height="6.75" rx="1.5"/><path d="M5.25 7V5a2.75 2.75 0 0 1 5.4-.75"/>"#
     CHEVRON r#"<path d="M6.25 4.25L10 8l-3.75 3.75"/>"#
     CHEVRON_LEFT r#"<path d="M9.75 4.25L6 8l3.75 3.75"/>"#
     CHEVRON_DOWN r#"<path d="M4.25 6.25L8 10l3.75-3.75"/>"#
