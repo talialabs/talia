@@ -205,3 +205,28 @@ impl State {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::Server;
+
+    #[test]
+    fn a_credit_that_may_be_used_stays_locked_after_pairing_again() {
+        let mut old = Main::new(Server::Scripted(Vec::new()));
+        old.credit.running = true;
+        old.credit.sent = Some((serde_json::json!({"instanceId": "claudeAgent"}), 5));
+        let mut new = Main::new(Server::Scripted(Vec::new()));
+        new.take_over(old);
+        let lost = Some("No answer came: the credit may have been used.");
+        assert!(new.credit_unsure());
+        assert!(new.credit_locked().is_some());
+        assert_eq!(new.credit_said(), lost);
+        // And once more, when nothing is on its way any more.
+        let mut newer = Main::new(Server::Scripted(Vec::new()));
+        newer.take_over(new);
+        assert!(newer.credit_unsure());
+        assert!(newer.credit_locked().is_some());
+        assert_eq!(newer.credit_said(), lost);
+    }
+}
