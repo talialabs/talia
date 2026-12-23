@@ -24,7 +24,7 @@ out. "same" is from reading both, not from running them side by side.
 | Percent and Cancel beside the mic while that download runs | missing |  |
 | Model warmed when the pointer or focus reaches the mic | missing |  |
 | Send or Return while recording: written down, then sent | same | app/dictation.rs:1032,1059 |
-| Another thread is opened: recording goes on in the draft | same; words said into a queued message's edit stay with that edit, or are said not to be added | app/dictation.rs `dictation_leaves`, `dictated` |
+| Another thread is opened: recording goes on in the draft | same; words said into a queued message's edit stay with that edit, or are said not to be added; for a thread that left the list (archived or deleted) they are kept and also shown in the message | app/dictation.rs `dictation_leaves`, `dictated` |
 | A pill at the top for the recording that is off screen | same | dictation_view.rs `away` |
 | Screen locked, sleep, user switched | differs: the microphone closes, the words are kept | app/dictation.rs `close_microphones` |
 | "No speech heard" for 2.5 s | same | app/dictation.rs:70 |
@@ -44,13 +44,13 @@ out. "same" is from reading both, not from running them side by side.
 
 From the press (or the allowed system question) until Finish, Cancel, the
 server being put aside, the recording's thread, draft or project being
-deleted, a locked screen, sleep or a user switch, or the app going. It shows as the message field's button while that field is on screen,
-else as the pill at the top of the window (another thread, a page, Settings).
+deleted here, a locked screen, sleep or a user switch, or the app going. It
+shows as the message field's button while that field is on screen, else as the
+pill at the top of the window (another thread, a page, Settings, the welcome).
 Another application in front, or talia hidden or minimised: it stays open, and
 only the system's own sign shows it (the web app's tab does the same). Closing
 the window ends the app, and the microphone with it. Linux tells the app of no
-screen lock. The SSH password question, the list of recent threads and a code
-block's full picture draw over the pill while they are open.
+screen lock.
 
 ## Settings, Voice
 

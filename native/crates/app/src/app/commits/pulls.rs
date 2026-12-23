@@ -435,7 +435,11 @@ impl Main {
     /// No page asks to be pressed again any more: what is in front of the user has changed, or
     /// the user looked elsewhere. True when one did.
     pub(crate) fn disarm_pulls(&mut self) -> bool {
-        self.disarm_pull_branch() | self.disarm_merge() | self.drop_stack_question()
+        self.disarm_pull_approval()
+            | self.disarm_pull_branch()
+            | self.disarm_merge()
+            | self.close_pull_methods()
+            | self.drop_stack_question()
     }
 
     /// The same for the merge button alone: a press anywhere but on it, which another button
@@ -490,6 +494,7 @@ impl Main {
             return;
         };
         if self.pull_page().is_some_and(|page| !page.merging) {
+            self.stale_pull_artifacts();
             self.read_pull(shown, true, Then::Show);
         }
         self.load_pull_guide();
@@ -500,6 +505,7 @@ impl Main {
         self.commits.pulls.reads += 1;
         // What a button asked about may not be so after this.
         self.disarm_pull_branch();
+        self.load_pull_threads(&shown);
         let number = self.commits.pulls.reads;
         let page = self
             .commits
@@ -618,10 +624,20 @@ impl Main {
                     page.talk = Some(pull_talk::read(&answer));
                     main.pull_talk.read_back(&key);
                     main.hear_pull_activity(&key, &answer);
+                    main.settle_pull_link(&key);
+                    main.hear_pull_verdicts(&key, &answer);
                 }
                 Err(refusal) => page.said_error = Some(refusal_words(&refusal)),
             }
         });
+    }
+
+    /// The conversation was added to: the page draws it from the new activity.
+    pub(crate) fn retalk_pull(&mut self, key: &str, activity: &Value) {
+        if let Some(page) = self.commits.pulls.pages.get_mut(key) {
+            page.talk = Some(pull_talk::read(activity));
+        }
+        self.hear_pull_activity(key, activity);
     }
 
     fn ask_pull(&mut self, shown: Shown, number: u64, then: Then) {
@@ -723,6 +739,8 @@ impl Main {
         let said = { page.report_auto.take() }.map(|one| say_auto(one, shown.number, &detail));
         page.detail = Some(detail);
         page.fresh = true;
+        self.pull_head_read(&shown.key);
+        self.pull_checks_read(&shown.key);
         // Commits pushed since the Code tab was read are read now, not at the next change of
         // the view.
         self.follow_pull_code();

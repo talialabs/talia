@@ -1,0 +1,118 @@
+[
+ {
+  "input": "https://github.com/lamp/keeper/pull/12",
+  "argument": null
+ },
+ {
+  "input": "12",
+  "argument": null
+ },
+ {
+  "input": "#12",
+  "argument": null
+ },
+ {
+  "input": "label:bug",
+  "argument": null
+ },
+ {
+  "input": "gh pr checkout https://github.com/lamp/keeper/pull/12",
+  "argument": "https://github.com/lamp/keeper/pull/12"
+ },
+ {
+  "input": "  gh pr checkout 12  ",
+  "argument": "12"
+ },
+ {
+  "input": "GH PR CO 12",
+  "argument": "12"
+ },
+ {
+  "input": "gh co 12",
+  "argument": "12"
+ },
+ {
+  "input": "gh pr checkout",
+  "argument": null
+ },
+ {
+  "input": "gh pr view 12",
+  "argument": null
+ },
+ {
+  "input": "gh  pr\tcheckout 12",
+  "argument": "12"
+ },
+ {
+  "input": "gh pr checkout 12 --repo lamp/keeper",
+  "argument": "12 --repo lamp/keeper"
+ },
+ {
+  "input": "glab mr checkout 12",
+  "argument": "12"
+ },
+ {
+  "input": "glab mr co 12",
+  "argument": null
+ },
+ {
+  "input": "fj pr checkout 12",
+  "argument": "12"
+ },
+ {
+  "input": "gt pr co 12",
+  "argument": "12"
+ },
+ {
+  "input": "tea pr checkout 12",
+  "argument": "12"
+ },
+ {
+  "input": "tea pulls checkout 12",
+  "argument": "12"
+ },
+ {
+  "input": "tea pull co 12",
+  "argument": "12"
+ },
+ {
+  "input": "cafe pr checkout 12",
+  "argument": "12"
+ },
+ {
+  "input": "src pr checkout 12",
+  "argument": "12"
+ },
+ {
+  "input": "origin pr checkout 12",
+  "argument": "12"
+ },
+ {
+  "input": "az repos pr checkout --id 12",
+  "argument": "12"
+ },
+ {
+  "input": "az repos pr checkout -i 12",
+  "argument": "12"
+ },
+ {
+  "input": "az repos pr checkout --id=12",
+  "argument": "12"
+ },
+ {
+  "input": "az repos pr checkout 12",
+  "argument": "12"
+ },
+ {
+  "input": "az repos pr checkout --output table --id 7",
+  "argument": "7"
+ },
+ {
+  "input": "az repos pr checkout --id",
+  "argument": null
+ },
+ {
+  "input": "git checkout main",
+  "argument": null
+ }
+]

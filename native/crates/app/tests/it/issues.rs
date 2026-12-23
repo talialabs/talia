@@ -176,7 +176,7 @@ fn a_reply_to_the_customer_is_for_one_comment() {
     assert!(says(&runtime, "may have been posted"));
     assert!(main_of(&runtime).issues.goes_public(id));
     press(&mut runtime, "issue-send");
-    answer(&mut runtime, "issues.comment", Ok(json!({})));
+    answer(&mut runtime, "issues.comment", Ok(Value::Null));
     assert!(!main_of(&runtime).issues.goes_public(id));
 }
 
@@ -417,7 +417,7 @@ fn a_title_and_a_text_are_rewritten_and_stay_when_refused() {
     // What was written is still there to send again.
     assert!(runtime.find("issue-title-field").is_some());
     press(&mut runtime, "title-save");
-    answer(&mut runtime, "issues.update", Ok(json!({})));
+    answer(&mut runtime, "issues.update", Ok(Value::Null));
     assert!(runtime.find("issue-title-field").is_none());
     assert!(says(&runtime, "power cut again"));
     press(&mut runtime, "issue-edit-body");
@@ -435,7 +435,7 @@ fn a_title_and_a_text_are_rewritten_and_stay_when_refused() {
 
 #[test]
 fn a_narrow_window_shows_the_issue_alone_with_a_way_back() {
-    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), || scenes::NOW);
     let mut runtime = host.headless_runtime((900.0, 800.0), Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }
@@ -460,7 +460,7 @@ pub(crate) struct GitHub {
 pub(crate) type Says = fn(&str, &[(String, Value)]) -> Option<Value>;
 
 impl GitHub {
-    fn start(socket: &Path, says: Says) -> Self {
+    pub(crate) fn start(socket: &Path, says: Says) -> Self {
         let listener = UnixListener::bind(socket).expect("a socket");
         let asked = Arc::new(Mutex::new(Vec::new()));
         let record = Arc::clone(&asked);

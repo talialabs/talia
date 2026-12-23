@@ -7,7 +7,9 @@ use std::sync::Arc;
 use rune::{El, Key, KeyEvent, PayloadHover, PointerPress, Tx, col, el, icon, row, text};
 use rune_kit::{Menu, MenuItem};
 use talia_native_client::folders::Dot;
+use talia_native_client::glance::Shown;
 use talia_native_client::row_layout::Layout;
+use talia_native_client::shell::Section;
 use talia_native_client::time::Millis;
 
 use crate::app::drag::DISTANCE;
@@ -26,6 +28,8 @@ pub(crate) const HEADING: f32 = 40.0;
 /// A row of one line, and of two, with the room under it.
 pub(crate) const ROW: f32 = 37.0;
 pub(crate) const TWO: f32 = 54.0;
+/// The short row of a thread under a group's heading.
+pub(crate) const OUTLINE: f32 = 55.0;
 /// "Show more" and "Show less".
 pub(crate) const MORE: f32 = 23.0;
 
@@ -303,11 +307,38 @@ pub(crate) struct Folded<'a> {
     pub held: bool,
     /// With two lines, what stands beside the title and on the line under it.
     pub second: Option<(Vec<El>, Vec<El>)>,
+    /// The project's icon, on the row of a thread under a group's heading (`outline`): no folder
+    /// names the project there, and the corner has the status's sign alone.
+    pub icon: Option<El>,
     pub layout: &'a Layout,
 }
 
+/// The corner of a row under a group: the status's sign without its word, and no time; for one
+/// that is asleep, when it wakes.
+fn outline_corner(look: &Look, section: Section, shown: Shown, when: &str) -> El {
+    if when == sidebar::DELETING {
+        return text(when).font(TINY).color(look.faint);
+    }
+    if section == Section::Snoozed {
+        return row()
+            .gap(4.0)
+            .items_center()
+            .child(icon(&icons::ALARM, 12.0).color(look.working))
+            .child(text(when).font(TINY).color(look.working));
+    }
+    match shown.mark {
+        Some(mark) => el()
+            .key("mark")
+            .role("img")
+            .label(mark.words())
+            .child(glance_view::sign_of(look, mark)),
+        None => el(),
+    }
+}
+
 /// A thread's row in a folder: the title, lined up with the folder's name, and how it is doing;
-/// with two lines, what a card has under them.
+/// with two lines, what a card has under them. Under a group's heading it has its project's icon
+/// before the title and its two lines start at the icon.
 pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
     let Folded {
         when,
@@ -317,8 +348,10 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         snoozable,
         held,
         second,
+        icon: project,
         layout,
     } = line;
+    let outline = project.is_some();
     let sidebar::Row {
         thread,
         server,
@@ -337,6 +370,8 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
     let ink = if thread.retitling { look.faint } else { ink };
     let corner = if thread.pending {
         sidebar::waits_to_sync(look)
+    } else if outline {
+        outline_corner(look, thread.section, shown, when)
     } else {
         glance_view::corner(look, shown, when, now)
     };
@@ -345,12 +380,17 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         None if held => corner.opacity(0.0),
         None => corner.group_opacity(1.0, 0.0),
     };
+    // One that rests is taken back, one that does not is put away.
+    // (A folder has no rows of those that rest: they are below the folders.)
+    let actions = sidebar::slim_action(look, server, thread)
+        .filter(|_| outline)
+        .unwrap_or_else(|| sidebar::actions(look, server, thread, snoozable, draft));
     let buttons = row()
         .absolute(0.0, 0.0)
         .w_full()
         .h(20.0)
         .justify_end()
-        .child(sidebar::actions(look, server, thread, snoozable, draft));
+        .children((when != sidebar::DELETING).then_some(actions));
     let buttons = if hint.is_some() {
         buttons.opacity(0.0)
     } else if held {
@@ -368,13 +408,21 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         beside
     };
     // Keyed: a card of the same thread, outside the folders, has other things in the same places.
+    let lead = match project {
+        // Dim, as on the other rows of those that are done.
+        Some(icon) if thread.section == Section::Settled && !chosen => el()
+            .w(16.0)
+            .child(icon.grayscale(1.0).group_opacity(0.55, 1.0)),
+        Some(icon) => el().w(16.0).child(icon),
+        // Past the folder's picture.
+        None => el().w(16.0),
+    };
     let top = row()
         .key("folded")
-        .h(20.0)
+        .h(if outline { 24.0 } else { 20.0 })
         .gap(10.0)
         .items_center()
-        // Past the folder's picture.
-        .child(el().w(16.0))
+        .child(lead)
         .children(draft.then(|| sidebar::unsent(look)))
         .child(match title {
             Some(field) => field,
@@ -395,23 +443,36 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
     let top = top.child(
         el().key("corner")
             .min_w(32.0)
-            .child(row().h(20.0).items_center().justify_end().child(corner))
+            .child(
+                row()
+                    .w_full()
+                    .h(20.0)
+                    .items_center()
+                    .justify_end()
+                    .child(corner),
+            )
             .child(buttons),
     );
+    let height = match (outline, one) {
+        (true, _) => OUTLINE,
+        (false, true) => ROW,
+        (false, false) => TWO,
+    };
     let body = col()
-        .h(if one { ROW - 1.0 } else { TWO - 1.0 })
-        .px(10.0)
+        .h(height - 1.0)
+        .pl(if outline { 12.0 } else { 10.0 })
+        .pr(10.0)
         .justify_center()
         .child(top)
-        // In the title's column.
+        // In the title's column; under a group's heading from the icon on.
         .children((!one).then(|| {
-            row()
-                .mt(2.0)
-                .h(16.0)
-                .gap(6.0)
-                .items_center()
-                .child(el().w(20.0))
-                .children(under)
+            let line = row().gap(6.0).items_center();
+            let line = if outline {
+                line.h(20.0)
+            } else {
+                line.mt(2.0).h(16.0).child(el().w(20.0))
+            };
+            line.children(under)
         }));
     sidebar::surface(look, body, it)
 }

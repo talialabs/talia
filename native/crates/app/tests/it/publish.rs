@@ -47,8 +47,8 @@ const PUBLISH: &str = "sourceControl.publishRepository";
 
 fn published() -> Value {
     json!({"repository": {"provider": "github", "nameWithOwner": "keeper/lighthouse",
-            "url": "https://github.com/keeper/lighthouse", "sshUrl": ""},
-        "remoteName": "origin", "remoteUrl": "", "branch": "main", "status": "pushed"})
+            "url": "https://github.com/keeper/lighthouse", "sshUrl": "git@github.com:keeper/lighthouse.git"},
+        "remoteName": "origin", "remoteUrl": "git@github.com:keeper/lighthouse.git", "branch": "main", "status": "pushed"})
 }
 
 #[test]
@@ -173,7 +173,7 @@ fn git(runtime: &mut Runtime<App>, branch: Option<&'static str>, remote: bool) {
 /// GitHub signed in as "keeper" and GitLab as "tender".
 fn hosts() -> Value {
     let signed_in = |kind: &str, account: &str, host: Value| {
-        json!({"kind": kind, "label": kind, "status": "available", "installHint": "",
+        json!({"kind": kind, "label": kind, "status": "available", "installHint": "Install it",
             "auth": {"status": "authenticated", "account": {"_tag": "Some", "value": account},
                 "host": host, "detail": {"_tag": "None"}}})
     };
@@ -403,4 +403,26 @@ fn a_folder_without_commits_is_not_said_to_push() {
     );
     assert!(says(&runtime, "repository at github.com/keeper/lighthouse"));
     assert!(!says(&runtime, "pushes branch"));
+}
+
+#[test]
+fn a_host_that_is_ready_comes_first_and_ssh_before_https() {
+    let mut runtime = scene("publish");
+    with_both_hosts(&mut runtime);
+    let left = |runtime: &Runtime<App>, key: &str| runtime.find(key).expect("shown").0;
+    assert!(left(&runtime, "publish-host:github") < left(&runtime, "publish-host:gitlab"));
+    let mut names = runtime.elements().into_iter();
+    let ssh = names.position(|one| one.accessible_name.as_deref() == Some("SSH"));
+    let mut names = runtime.elements().into_iter();
+    let https = names.position(|one| one.accessible_name.as_deref() == Some("HTTPS"));
+    assert!(ssh.expect("SSH") < https.expect("HTTPS"));
+}
+
+#[test]
+fn return_in_the_owner_field_publishes() {
+    let mut runtime = scene("publish");
+    press(&mut runtime, "publish-owner");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(sent(&runtime, PUBLISH).len(), 1);
 }

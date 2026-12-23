@@ -231,13 +231,18 @@ fn entry(app: &App, main: &Main, look: &Look, machine: &Machine, pinned: bool) -
                 .items_center()
                 .gap(2.0)
                 .child(choice)
-                .child(pin(
-                    look,
-                    format!("environment-pin:{id}"),
-                    id,
-                    &machine.label,
-                    pinned,
-                ))
+                .child(
+                    pin(
+                        look,
+                        format!("environment-pin:{id}"),
+                        id,
+                        &machine.label,
+                        pinned,
+                    )
+                    // A menu keeps its pins out of Tab; this list does not.
+                    .focusable(true)
+                    .checked(pinned),
+                )
                 .child(remove),
         )
         .children(connect)

@@ -41,6 +41,13 @@ What `native/` does with a thread. The layout of the workspace is in
   is closed.
 - A message sent while an approval waits declines it: as the answer's feedback
   where the driver takes feedback, else a decline and then the message.
+- What a person approves is all there and hides nothing (`client/src/approval_text.rs`, the
+  web app's `approvalTextParts`): the command, the reason and a change's diff are kept whole,
+  past 100,000 characters as their beginning and end, and each character a screen would not
+  draw stands by its name. The worktree commands, an MCP app's question and the handoff, link
+  and secret cards use the same function. Copying from the card gives the characters
+  themselves (the web app copies the names). Unlike the form before, a non-breaking or wide
+  space is not named. A question of the agent's is not treated so.
 - The colours and carriage returns of output come from the server's own
   terminal screen, `crates/talia-thread-stream/src/command_output`, compiled
   into the client by path. A change there is a change of the app.
@@ -460,6 +467,7 @@ task).
   thread's branch where it is not the one above (cut at the end, where the web
   app cuts the middle), and the preview; a record that says nothing gives way to
   the thread's last message, and a later run of its thread to that run's times.
+  A dot says that the subagent has a tab beside this thread.
   Under the pointer: the web app's card, as lines. A side chat's tab has no way
   back, as in the web app.
 - A workflow's row there folds: phases with how many agents are done and how
@@ -476,6 +484,7 @@ task).
   on a machine only the thread's server is linked to (the web app reads it
   through `peerLinks.subscribeThread`), so such a row does not open. Neither app
   has a stop on such a row.
+- A dot in a row says that the subagent has a tab beside this thread.
 - A workspace's usage limit offers "Copy request for admin" under the
   conversation (`banners_view.rs`).
 
@@ -589,6 +598,12 @@ task).
   from the list's width; arrow keys step 16, pressed twice it goes back; not
   kept), and the card being arranged follows. Unlike the web app, Escape during
   the drag gives the earlier width back, as with the app's other edges.
+- A row's provider (`agent_sign::row_signs`, `SidebarProviderStack`): the sign
+  of the instance's driver, faint under it what the thread was handed off from,
+  and the tab of initials where another instance has the same sign or the account
+  has a colour (the model picker's rule, `shouldShowInstanceBadge`). The hover
+  card has the dot of the colour. The palette has no badge, as upstream's. The
+  faint signs lie over one another without the web app's cut-out.
 - Drafts (`app/src/app/threads/drafts.rs`, `drafts_view.rs`; the upstream file is
   `sidebar/SidebarDraftBlock.tsx`): a row for each new thread that something is
   written in, above the threads and not while searching; the latest begun first,
@@ -977,6 +992,11 @@ is said of a refusal; held against the web's code by
   web app.
 - Not built: comments on lines of the code from this page.
 
+Where it stands with its reviewers and the code under a remark: `client/src/pull_reviews.rs` (each
+person's newest verdict, held against the web's code by `tests/upstream/pull_reviews.mjs`), the
+folded reviews row under the checks (`app/src/pull_checks_view.rs`), and in the summary's conversation the thread's lines with "Unresolved". Scene
+`pull-standing`. Not built: the web app's "Fix in a thread" on a remark.
+
 Update branch and auto-merge (`pull-branch`): `client/src/pull_branch.rs` (held
 against the web's code by `tests/upstream/pull_branch.mjs`),
 `app/src/app/pull_branch.rs` and `pull_branch_view.rs`, in the page's merge card.
@@ -1051,6 +1071,13 @@ From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
   Markdown reader says is raw HTML, as on the web, so one in code, after `\`, or
   left open inside a line is seen. A record's words are cut to 16,000 UTF-16
   units.
+- A host's raw HTML in descriptions, remarks, reviews, the guide's words and
+  issue bodies is written as Markdown before it is drawn (`client/pull_html.rs`),
+  and a chip is made of the same: scripts, styles, comments and tags go from
+  both, and a fold is drawn open. Of that Markdown a chip sends only what is
+  drawn: what no drawn part covers is dropped (link definitions, uncited
+  footnotes, extra cells, words after a fence's language, a link's title, a
+  picture's words), and the invisible, bidi and tag letters.
 - "Add to agent" beside "Add to review" in the Code tab: what was written and
   the chosen lines into the thread beside, else a new one. Not built: the same
   where the person may not comment on lines, which has no "+" here.
@@ -1100,6 +1127,13 @@ timeline and body previews are held against the web's code by
   app), and the pictures a text names, fetched by the server where the host asks
   for a sign-in. Videos stay links, and a picture's authored width is not kept.
   The web app has no upload into a comment, and no edit of a held one.
+  The addresses are a stranger's, so (`client/src/pull_shelf.rs`): a text's
+  pictures are got when it is on the screen (a whole text at once, where the web
+  app loads each picture), six at a time, at most 300 a page; 192 MiB of pixels
+  and files are kept, the oldest not on screen go first, and all of a pull
+  request's when its page is left. Each is scaled to 1600 points and refused
+  over 32 MB or 32 million pixels. A failed one stays failed until pressed.
+  AVIF, HEIC, BMP and TIFF cannot be drawn here and are links.
 - Left out of this version: completion of names in a comment's field.
 - Left out of this version: dictation in it.
 - Not built in Timeline: avatars, where it was scrolled to.
@@ -1456,6 +1490,11 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   press, by Return and by the button alike (`composer::sends`), not left to the
   next wake of the window. B3-19 (Return sent nothing) is not reproduced without
   a screen: the tests of it passed before this too.
+  A send that waits is looked at in every pane on the window, also of another
+  server, so a press beside loses none (`App::spread_tick`). With the keyboard
+  elsewhere it starts on the machine it was written for, if that one may be
+  taken: to move it would take the keyboard from whoever works beside it. One
+  whose new thread is in no pane any more is let go, and says so.
 - "Apply to" of the price dialog chooses the machines written to, starting from
   the page's choice. Each is written over its own connection, answers for itself
   and only a failed one is written again ("Retry failed saves"); after a lost
@@ -1712,10 +1751,21 @@ refuses such a change and the refusal is shown.
   "recording-<ms>.wav" (`client/src/raw_audio.rs`, the web's bytes) and attaches
   it; no transcription service gets it. The first dictation to such a model says
   so once. The file is a draft's file: on disk here until sent or thrown away,
-  and uploaded to the thread's server like any other. Thrown away (its chip, a
+  and uploaded to the thread's server like any other. Its chip is a player
+  with the web's waveform and length (`recording_view.rs`; one plays at a time,
+  on this device). A voice message in a sent message is the same player in
+  place of a file card: its sound is fetched as it is shown when it is a minute
+  or less, else when played, and its time opens the file. Other audio files
+  stay cards (the web plays those in place too), and in a message being written
+  the time opens nothing.
+- Of every attached file, not only a recording: thrown away (its chip, a
   stashed or discarded draft once it cannot come back, a deleted thread, a move
-  to another machine), `attachments.delete` takes the server's unclaimed copy;
-  a delete the server does not confirm is said (`app/dictation/raw_audio.rs`).
+  to another machine), `attachments.delete` takes the server's unclaimed copy,
+  unless a draft, the stash, a waiting message or an undo still holds it; a
+  delete the server does not confirm is silent, as the web's is
+  (`app/dictation/raw_audio.rs`). A file of which only the server's id was kept
+  over a restart is not deleted by a move or an undo, and never goes up as an
+  empty one: it says to attach it again.
   A stashed file taken up again is sent anew only if the server no longer has
   it (`assets.createUrl`). While a queued message is edited the microphone
   writes words; a recording under way ends first. It also ends into its draft
@@ -1813,8 +1863,16 @@ is the state, `tabs_view.rs` the strip, the new tab and the menu.
   there is more than one pane), answered in `View::beside` by id; `DetailsOf` and
   `LoadOlderOf` name the thread.
 - Not built: "Copy
-  link" and the like in the menu, subagents as
-  a surface, "No project" in the launcher, the parent's back link.
+  link" and the like in the menu, "No project" in the launcher, the parent's back link.
+
+- A tab's menu (`tabs_view::entries`) is the web app's for a tab of a pane
+  (`showLayoutTabMenu`): "Open in main view" of a side chat or subagent, "Keep open",
+  "Rename" of a device and "Copy path" of a file first, then what moves and closes
+  tabs; a thread's tab has these inside the thread's menu, with its "Copy link".
+  "Close to the right", "Close all" and "Duplicate" are not in it: the web app has
+  them only in its pop-out window and beside its pull request and issue pages.
+- Not built: "Mute tab" (the web app's needs Electron's audio; the server's browser
+  has no call for it), "No project" in the launcher, the parent's back link.
 
 Side by side. `lib.rs` `panes()` draws `Main::pane_columns()` (columns with their
 shares, panes with theirs) with a gap of 4 on each side of a border; `tabs_view::strip`
@@ -1857,7 +1915,9 @@ draws this instead of the conversation: `Main::held()` and `surface()` say which
   after the shown tab of those of its thread; else right of the conversation (terminals:
   below), 45% or what the user left; all that was put away comes back with it. Chosen in a
   new tab it takes that tab's place (`from_launcher`, `right.launcher`; whoever answers
-  later hands it to `surface_made`).
+  later hands it to `surface_made`). The surfaces of a new tab stand in two columns, in
+  one where the rows have less than 428 points; the arrow keys go through all rows of the
+  tab (`surfaces::neighbour`).
 - `open_surface` is the user's. What an agent or the server opens goes through
   `add_surface`, `put_surface(.., user: false)` or `reveal_tab_of`, which never take the
   keyboard and never open what the user put away.
@@ -1868,7 +1928,10 @@ draws this instead of the conversation: `Main::held()` and `surface()` say which
   What the user has hidden stays so when the thread is come back to (`PutAway::folded`).
 - When another thread takes the conversation's place, all of it goes away with it and comes
   back with it (`State::follow`, the web's `followLayoutCompanions`), also after a restart
-  (`PutAway` in `client/src/tabs/kept.rs`; `names` keeps what an id does not say).
+  (`PutAway` in `client/src/tabs/kept.rs`; `names` keeps what an id does not say). So too where
+  a page or a new tab was in front of the conversation (`Layout::arrivals`): the web app only
+  looks from conversation to conversation and leaves the first one's panel beside the second.
+  While the page is in front, what stands beside it is still its own thread's.
 - A terminal opens below its conversation, the next ones beside it. ⌘J puts them behind the
   conversation as tabs, and back below it. Only closing its tab asks, and ends the shell.
 - Closing the thread's tab leaves the others where they are, as in the web app. Settling,
@@ -1933,7 +1996,11 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   the right button), and before a key the pane with the caret becomes the front one
   (`follow_caret`), except where the front one only shows more of that thread, such as its files
   (`shows_more_of`). `tx.blur()` in `on_any_press` is wrong: it is done after the press has given
-  a field the focus. A test of a right click moves the pointer there first.
+  a field the focus. A test of a right click moves the pointer there first. While a menu is open
+  nothing wakes for the caret: `comes_back` looks again when it returns. The same
+  is done when another pane got the keyboard without a press while a dialog was over them
+  (`note_front`, every `poll`): a caret that comes back from there does not take the keyboard
+  along. A press or Tab ends the note.
   So what opens a page without a press in it gives it the caret (`tabs_view::focus`), as the
   shortcuts, a new tab's letters and the picks of "Go to file" and "Search in all files" do. A
   test that opens one by a call presses in it before it types.
@@ -2159,6 +2226,86 @@ app does not update itself).
   it, so that only one is kept twice in memory.
 - A headless runtime keeps no `quitted()` after `tx.quit()`; a test reads
   `take_shell_request`.
+
+## Two servers on the window
+
+`app/beside.rs`, `beside_view.rs`, `client/src/beside.rs`. "Open to the side" in the menu of
+a thread's row puts it in a pane beside the one with the keyboard. When it is of another
+server, that server's panes come to the window: `[all panes of A][all panes of B]`.
+
+- Every server keeps its own `Main`, with its connection, tabs, fields and files. One is
+  `App::screen`, the one with the keyboard; the others are parked with `aside == false`.
+  `aside == true` is a server that is not on the window. `beside.behind` says that another
+  server has the keyboard, `beside.shares` that it is not alone.
+- What a handler of a pane does is done on the pane's server: `pane_view::own` gives every
+  handler its pane, and `App::enter_pane` lends that pane's server the place of
+  `App::main()` until the handler is done. A press in a pane, or the keyboard coming into
+  it, gives its server the keyboard for good (`pressed_in`, `keyboard_in`, `front_server`).
+  Pane ids are unique in the process, so a pane says its server. **An answer that is heard
+  later must carry the pane or the server**, never ask `app.main()` who asked:
+  `pane_view::Asked` for what belongs to a pane's thread, else `shown_server()` when it is asked
+  and `server_mut(..)` when it is heard. A number in an element's key is counted over all servers
+  (`watch_number`).
+- A field hands out its text, so it cannot be lent anything. It must find the text by its
+  pane: `app.text_in(pane, ..)` for what a pane has, `app.field_of(pane, ..)` for what a
+  server has once, `app.diff_of(pane, ..)`. A field that asks `app.screen` instead takes
+  nothing while its server has not got the keyboard (`pane_view::edited_in`); it does not
+  write into the other server.
+- What is drawn: `drawn_in(server, ..)` makes `App::main()` and `shown_server()` those of
+  the server that is drawn; `drawn_pane(pane, ..)` for a row that is drawn later. The
+  closures of `virtual_rows` (key, row, height) are such, and `own` does not reach them.
+  `App::front_main()` is the one with the keyboard also then. `composer::focus`,
+  `tabs_view::focus` and `pane_view::focus` do nothing for a server behind: it must not take
+  the keyboard by itself.
+- Menus, dialogs, pages, the palette and the list are those of the server with the keyboard.
+  A server that loses it closes what was only up (`leave_front`): a new menu or a new card under
+  the pointer goes into `put_away_what_hangs`, or it is there again when the keyboard comes back. Its messages (toasts)
+  stand left of the others', and their buttons run on it (`notices_view::all`).
+  A commit dialog, the question before a push and the list of repositories stay: they are not
+  drawn while another server has the keyboard, and are there again with what was written when
+  theirs has it (`git_actions::layers` draws those of the front server only).
+- The drafts at the head of the list are those of every server, the latest begun first
+  (`App::every_draft`; a new thread's `begun` is a time of day for that). A row's press, menu and
+  "Discard draft" are done on its server, as those of a thread's row are.
+- The caret and the keyboard go together over all servers: after a press `settle_caret`
+  takes the caret out of the pane of another server, and `follow_caret` gives the server of the
+  pane with the caret the keyboard before a key.
+- `poll` hears and ticks every server on the window (`each_on_window`), at least once a second.
+  What is done in `poll` for `app.main()` alone happens for the server with the keyboard only: a
+  new tick goes into `Main::tick_first` or `Main::tick`, with its next time in `Wakes`.
+- The details card is one for the window: that of the server with the keyboard. It stands beside only
+  while the whole window has one column (`card_inline`, set for every server in `lib.rs` `view`); else it
+  floats, and `leave_front` closes it. The last server's upper right pane keeps room for its button
+  (`card_corner`).
+- One switch closes the whole thing: `SEVERAL` in `app/beside.rs`. While it is false no thread of
+  another server opens to the side and the kept window is neither read nor written.
+- `Main` cannot change the window; it asks (`ask_window`), and `App::window_asks` does it
+  when no pane is worked for.
+- Kept in `window-servers.json`: which servers, from the left. What each shows is its own entry of
+  `tabs.json`. A server that is away has its panes from the local copy, with the banner over the
+  field and the word at its name; one whose token cannot be read has a stand-in with "Try again".
+- Dragging: a row goes among the panes of its own server only (`carry_row`, `drop_among_panes`),
+  and into a message field of any server (`drop_on_message`, which runs in the field's pane). The handlers of what is
+  carried are not wrapped by `pane_view::own`; they name the pane. An edge is between two
+  columns of one server.
+- Removing a server takes its panes along (`App::forget`, `window_forgets`): its neighbour gets
+  the keyboard if it had it, and the panes of the others stay as they are.
+- Off the window: the cross at its name, or closing its last tab (which is there again the
+  next time). Showing a server that is not on the window puts it in the place of the one with
+  the keyboard; the others stay.
+- Issues, pull requests and workflows are tabs, one of each for a server: with two servers the same
+  page can be on the window twice. A list on a page hangs on `pane_view::way_back(..)`, and
+  `leave_front` closes it, together with a merge that waits for its second press. Only the usage
+  page lies over both.
+- For a pane in a window of its own: lending needs only the pane's id (`enter_pane`, `drawn_pane`,
+  `field_of`), whichever window draws it. What hangs on one window: the server with the keyboard is
+  one for the whole app (`App::screen`, `keyboard_in`), so a window that gets the keyboard must call
+  `keyboard_in(pane, tx)`; menus, dialogs and questions are drawn by `lib.rs view` for that server
+  only, in the first window; and `beside.behind` stops `focus` for a server that is behind.
+- Other than in the web app: tabs of two servers are not in one strip, a tab is not dragged
+  between servers, another server opens to the side only, "Fill the window" fills the part of
+  the tab's own server, and a card under the pointer over a link shows only for the server with the
+  keyboard.
 
 ## Without a server
 
@@ -3013,7 +3160,15 @@ the web app does it).
 - A file is bounded (256 KiB, 100 files and themes, names of 48, the nesting
   `serde_json` follows) and checked; only a plain file is read, and nothing it
   names is followed. `collection`, `css` and `syntax` are kept, and exported
-  again, but the last two are not yet used.
+  again; `css` is not yet used.
+- Code is coloured as the web app's two palettes have it
+  (`client/src/code_colours.rs`, recorded by `tests/upstream/code_colours.mjs`),
+  and a theme's `syntax` takes the whole palette's place, in code blocks, the
+  diffs, the file pane and the editors (`app/src/code_colours.rs` puts them on
+  the look). Rune tells 17 kinds of token apart, so a theme's finer names fall
+  to their kind; it has no italics, a Markdown code block no bold, and code no
+  kind names is the theme's `foreground` only in such a block. The theme editor's
+  preview shows the code colours of the theme that is edited.
 - The choice is per appearance (`themeLight`, `themeDark`), so a theme of one
   appearance takes that one only. `look.rs` maps the theme's roles to the look
   as the web app's sheet maps them to its variables.
@@ -3059,7 +3214,7 @@ has no surface style and animates no panel, so neither setting is shown, and no
 Missing against the web app: the icons of search results (a palette sign
 instead); `color()` of culori's own `--hsv`, `--lab-d65` and `--lch-d65`; a
 theme's style sheet; editing a theme's name into another installed one does not
-merge them; code colours (built beside this).
+merge them.
 
 ### The themes of a server
 
@@ -3264,6 +3419,11 @@ is `app/src/links_view.rs`, its state and requests `app/src/app/links.rs`.
 - A right press on a web link or a file link has the web app's entries in its
   order (`app/src/app/link_menu.rs`). "Open diff" takes the newest turn that
   changed the file (held against `findLatestTurnChangingFile`).
+- On a page a pull request link opens the Pull requests page and an issue link the
+  Issues page, whose filters stay; so does a pull request linked to an issue. Any
+  other link goes to the system's browser. The web app opens a pull request named
+  on its Issues page beside that list. A right press there offers the system's
+  browser and "Copy Link": no thread is there to link to.
 
 Differences from the web app in these two:
 
@@ -3360,7 +3520,6 @@ What is left, with the web files (`apps/web/src/components/settings/`, commit `6
 
 - Signing in with the GitHub app is not in this version, and the page has no button for it:
   `SourceControlAppSignInSettings.tsx`.
-- A project's own account on its page of defaults (`ProjectSourceControlAccountRow`).
 Math: `$…$`, `$$…$$`, `\(…\)`, `\[…\]` and ```` ```math ```` are typeset when the web app's setting "Render
 math" is on (off by default, kept on the device; Appearance). `Look::typeset` must wrap every `Markdown`:
 Rune typesets on its own since its `math` feature is on. The rows' memo keys on `rune_kit::math::version`.
@@ -3390,7 +3549,11 @@ an equation alone on its lines shows as a code block (the web app leaves the wor
 list with "Edit group" and "Ungroup threads". Which headings are turned is kept
 on the device. A heading's menu is the web app's: new thread in the group, pin,
 settle, snooze or wake, edit, ungroup (`app/thread_group_actions.rs`). The jump
-numbers count the list as it is drawn. The switch is on the Labs page
+numbers count the list as it is drawn. A thread under a heading has the web
+app's short row (`outline`; `folders_view::thread` with the project's icon): the
+title and the status's sign without its word, and under them the card's other
+lines, the pull request and the provider at the end. Missing: the tree's ticks
+(the line beside the group is straight). The switch is on the Labs page
 (`labs_view.rs`), with the other two Labs switches this app obeys (Workflows, MCP
 gateway), behind the web app's warning, shown once per device.
 
@@ -3544,8 +3707,28 @@ on another system there is no row. The server drops `source` when it saves the f
 - Upstream's default shortcut is both Shift keys, which this app's host cannot hear: ours is
   Control+Shift+2.
 
-Missing: app text and the app's icon, "Copy snapshot", Linux, bringing a picture back with its
-`source` when a sent message is rewound.
+- "Include app text in snapshots" (on unless switched off): with Accessibility allowed, `mac_text.rs`
+  reads the captured app's window through `osascript` (upstream uses `xa11y`) and `app_text.rs`
+  puts `accessibleText` and `accessibility` on the source by upstream's rules, checked against its
+  code (`tests/upstream/snapshot_text.mjs`). Without the leave the picture goes alone and a notice
+  says why. The text is printed nowhere. A mark on the tile (lines of text, or a picture where
+  none goes) shows whether it is there, and a press on it opens the data above the picture; there
+  is no hover tooltip. The picture and its tile wait for the reading, at most 5 s. Drawing on the
+  picture keeps what was read, as upstream does (its covered words go along), and the opened data
+  says so. A password field's value is not read, nor any value where the field cannot say what it
+  is. `editable` and `visible` are never sent. An element tree is cut at 40 levels (upstream 512):
+  talia reads no JSON deeper than 128.
+- The app's icon (64 px, from the lookup) is on the tile.
+- "Animate snapshots": the tile comes into the draft scaled and faded in, not when the system asks
+  for less motion. Upstream's desktop flies the picture from the captured window across the screen
+  to the tile: that overlay is not built.
+- A Mac's set-up has "Test capture and continue" (the picture is thrown away), and is opened again
+  when the main screen opens, if the app was ended during it. The text can be switched off there,
+  to go on without Accessibility.
+- "Play Whoosh" and "Play Click" beside the sounds play one without choosing it.
+
+Missing: the flight over the screen, "Copy snapshot", the GNOME set-up, Linux (it says it only
+has the picture), bringing a picture back with its `source` when a sent message is rewound.
 
 Not verified: nothing here has taken a picture of a real screen, and the lookup script has not run
 against a real window list. No real global shortcut was registered, no sound heard and no flash
@@ -3567,6 +3750,10 @@ What a person must try on a real Mac, in this order:
 8. ⌘C, F5 and ⌘K are refused in the recorder.
 9. Switch off, or quit talia: the chord reaches other apps again.
 10. On the pairing screen, and with Settings open, the press says where it went or why not.
+11. Allow Accessibility; take a picture of a text editor and of Chrome: the opened picture shows their
+    words and elements (the frames on the pixels). Which role names `xa11y` would give, and whether
+    Chrome and Electron apps show their pages without being asked to, could not be confirmed.
+12. The app's icon is on the tile. "Test capture and continue" with and without the leaves.
 
 ## Marking a page
 
@@ -3613,7 +3800,31 @@ goes to the agent. The web app's popover has no such fold.
 
 Differs from upstream: a box's selection and the styles and selectors of an
 element are computed by the script and not by react-grab; the panel is not moved
-when only the page scrolls, and is not dragged. Missing: speaking the comment.
+when only the page scrolls, and is not dragged. The comment can be spoken, with
+the dictation of the other fields (`app/dictation/field.rs`): "Send" and "Add to
+message" pressed while it records wait for the words, Escape drops the words
+first. The dictation keys are the annotation's while its panel is shown and the
+keyboard is on the page or in the panel, as the web app's guest takes them.
+
+**Its looks** (`client/src/browser_draw/styles.rs`, `app/src/app/browser_style.rs`,
+`browser_style_view.rs`). The sliders button of the marking's panel unfolds
+upstream's controls; each sends one `pick`/`op: style` message, the page's script
+sets it on every selected element and keeps what was there, and ending the
+picking puts it back. What the controls show and set is checked against
+upstream's own panel run under Node (`tests/upstream/browser_styles.mjs`). As
+upstream, there is no undo of one change: taking an element out of the selection
+restores it. A list that scrolls keeps its bar in sight. Differs: the colour
+picker is Rune's, not the system's; a swatch shows the colour its field names and
+the page has (upstream's stay black until one is set), a struck circle for none
+and "?" for one that cannot be read here (`lab()`); more than 200 changes are said
+to be left out; the earlier name of a font is quoted in the record; a component,
+function or file name of a picked element is held to one line. As upstream, a
+value the page refuses is still listed as a change. An untouched colour
+field follows the page (upstream's stays as read). After the first selected
+element is taken out, the colours show the next one while the other fields still
+show the old one. A typed value is cut at 200, and so is an earlier font name in
+the record. In a low pane the looks scroll and the buttons stay.
+
 
 ## The review guide of a pull request
 
@@ -3630,7 +3841,8 @@ beside it (`client::pull_ask::guide_stop`, checked against the web's own code).
 Excerpts are diffs (`app/pull_guide_lines.rs`, `pull_guide_lines_view.rs`): "+" or a choice of
 lines opens a field, for a comment of the review or a question to an agent with the lines quoted
 (`client::pull_guide::lines_asked`, checked against the web's own code); it completes `@`, `#`
-and `!`. A file of a stop that no excerpt shows unfolds to its diff, with the same. Each of these
+and `!`. A file of a stop that no excerpt shows unfolds to its diff, with the same.
+Unchanged lines around them are read and shown (`pullRequests.diffFileContents`). Each of these
 diffs is built in a memo of its own (`apart`): rune-kit caches rows by their place in a diff
 alone, so two diffs of one stop would otherwise share entries.
 
@@ -3642,8 +3854,7 @@ Missing, against the web:
 
 - "Write guide" and "Rewrite guide" in the menu of the page's header: the page has no such
   menu. Both are on the Guide tab.
-- Unchanged lines around an excerpt cannot be expanded, and long lines scroll sideways.
-- A wide tab's content is not centred.
+- What differs line by line is in `native-pulls-guide.md`.
 
 ## A sign-in that asks in a terminal
 
@@ -3684,6 +3895,17 @@ worktrees name no base and the server decides, as in the web app (`planComposerT
 
 Tried with the scripted server only.
 
+## Menus of a right press on what had none
+
+- One small menu (`app/small_menu.rs`, `small_menu_view.rs`): a list of words and acts at the pointer, one of which may have a list beside it. The web app's words and order.
+- A picture or video of a message: its full and relative path or address, "Open in file viewer", "Save image" or "Save video", "Copy image". A sent video is only saved.
+- A pull request's number (the list, the page, its code): "Copy link", "Open on GitHub" (or the host's name). A right press on a row of the thread's "Pull requests" opens that row's menu at the pointer.
+- A branch's name (the details card, both lists of branches, the new thread's button): "Copy branch name".
+- A row that opens a subagent or side chat: "Open in side panel", "Open in main view".
+- The microphone while it works: "Finish voice input", "Cancel voice input".
+- A workflow file's title: "Copy path", and "Open", "Reveal in …" and "Open with" where the server can.
+- A thread that the sidebar's search found: the thread's menu, for that one alone and without "Rename".
+
 ## Calls of the server's own tools (213)
 
 A call of `mcp__t3-code__…`, in any spelling the web app knows, is one sentence in the thread, by
@@ -3707,6 +3929,14 @@ a time and twelve more (`app/forks/lineage/agents.rs`, `forks_view/lineage.rs`).
 the panel "Subagents" (`Main::subagent_lines`) plus the threads of the list whose parent is this one,
 so nothing is read a second time. Unlike the web app: an archived subagent's thread is not listed, a
 row has a tooltip and no hover card, and "Close right panel" closes the "Subagents" tab.
+
+## A long refusal stays on its dialog (226)
+
+Words in a `row()` keep one line and run out of the window; a `col()` wraps them. A line that only
+carries words is a column; where a button or an icon stands beside them, the words take
+`.wrap().grow(1.0).min_w(0.0)`. `tests/it/dialog_errors.rs` checks it on the checkout dialog.
+
+The pull request list's tools (218) are laid out as the web app's list column does it: the search on a line of its own under 512 points of list, else at least 224 beside the buttons; the buttons (Sort, Filters, Views, provider, refresh, the web's order) go under it and break among themselves. The issues list still has its own, older rule (150 points).
 
 ## A usage limit is said once
 

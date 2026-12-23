@@ -57,7 +57,8 @@ fn answer(runtime: &mut Runtime<App>, method: &str, answer: Result<Value, Refusa
 
 fn refused(text: &str) -> Result<Value, Refusal> {
     Err(Refusal {
-        tag: "DeviceError".to_owned(),
+        // The one that every one of these methods has.
+        tag: "EnvironmentAuthorizationError".to_owned(),
         text: text.to_owned(),
     })
 }
@@ -217,7 +218,11 @@ fn a_host_is_checked_as_written_saved_and_removed() {
     assert_eq!(list.len(), 3);
     assert_eq!(list[2]["target"], "me@cellar.test2");
     assert_eq!(list[2]["label"], "Cellar");
-    answer(&mut runtime, "server.updateSettings", refused("Read only."));
+    let refusal = Refusal {
+        tag: "ServerSettingsError".to_owned(),
+        text: "Read only.".to_owned(),
+    };
+    answer(&mut runtime, "server.updateSettings", Err(refusal));
     assert_eq!(
         newest(&runtime),
         ("Cellar was not saved".into(), "Read only.".into())
@@ -434,7 +439,7 @@ fn an_expo_key_is_checked_saved_once_and_never_shown() {
     assert!(said(&runtime).contains("The key was refused."));
     unshown(&runtime);
     click(&mut runtime, "device-key-check");
-    let account = json!({"signedInAs": "harbour", "credentialSource": "stored",
+    let account = json!({"signedInAs": "harbour", "credentialSource": "settings",
                          "apps": [{"id": "app-1", "fullName": "@harbour/tide"}]});
     answer(&mut runtime, "device.easAccount", Ok(account));
     assert!(said(&runtime).contains("Signed in as harbour with the access token saved here."));

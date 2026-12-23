@@ -2,7 +2,7 @@
 //! the settings page where the user says where their sound may go.
 
 use rune::{El, Key, KeyEvent, PointerPress, ScrollSpec, Span, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Dialog, Menu, MenuItem, Spinner};
+use rune_kit::{Button, ButtonVariant, Dialog, Spinner};
 use talia_native_client::dictation::{Chosen, Way};
 
 use crate::app::dictation::{Dictating, LINE, Phase};
@@ -102,18 +102,10 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
     let around = row().key("dictation").child(button).child(status(said));
     // A right click reaches Cancel without a second button. It is heard round the button, which
     // while it takes no press would take no right click either.
-    Some(if phase.is_some() {
-        around.on_secondary_press(|app: &mut App, at: PointerPress, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.open_voice_menu(at.x, at.y);
-            }
-        })
-    } else {
-        around
-    })
+    Some(around.on_secondary_press(voice_menu(false)))
 }
 
-fn sign(look: &Look, shown: Option<&Dictating<'_>>) -> El {
+pub(crate) fn sign(look: &Look, shown: Option<&Dictating<'_>>) -> El {
     match shown.map(|shown| (shown.phase, shown.levels)) {
         Some((Phase::Recording, levels)) => bars(look, levels),
         Some((Phase::Preparing | Phase::Transcribing, _)) => {
@@ -122,6 +114,15 @@ fn sign(look: &Look, shown: Option<&Dictating<'_>>) -> El {
         Some((Phase::Failed { .. }, _)) => icon(&icons::ERROR, 16.0).color(look.failed),
         Some((Phase::Silent { .. }, _)) => icon(&icons::ERROR, 16.0).color(look.muted),
         None => icon(&icons::MIC, 16.0).color(look.muted),
+    }
+}
+
+/// The right press of the microphone, which finishes or gives up without a second button.
+fn voice_menu(comment: bool) -> impl Fn(&mut App, PointerPress, &mut Tx) + 'static {
+    move |app: &mut App, at, _: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.open_voice_menu(comment, at);
+        }
     }
 }
 
@@ -181,6 +182,8 @@ pub fn away(look: &Look, main: &Main) -> Option<El> {
         .hover_fill(look.hover)
         .child(text(title).font(SMALL_MEDIUM).color(look.text).truncate())
         .on_press(|app: &mut App, _: &mut Tx| {
+            // A welcome opened from the settings gives way to the thread.
+            app.leave_welcome();
             if let Some(main) = app.main_mut() {
                 main.open_dictated_thread();
             }
@@ -266,7 +269,8 @@ pub fn comment_button(look: &Look, main: &Main) -> Option<El> {
         .radius(8.0)
         .center()
         .hover_fill(look.hover)
-        .child(sign(look, shown.as_ref()));
+        .child(sign(look, shown.as_ref()))
+        .on_secondary_press(voice_menu(true));
     let button = if matches!(phase, Some(Phase::Transcribing)) && !cleaning {
         button.aria_disabled(true)
     } else {
@@ -345,40 +349,6 @@ fn bars(look: &Look, levels: [f32; 3]) -> El {
         .child(bar(levels[0], 0.85))
 }
 
-/// The menu of a right click on the microphone, pushed into `layer`.
-pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
-    let Some(open) = main.voice_menu() else {
-        return;
-    };
-    let entry = |words: &'static str, finish: bool| {
-        MenuItem::new(words).on_select_tx(move |app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.take_voice_menu(finish);
-                composer::focus(main, tx);
-            }
-        })
-    };
-    let mut menu = Menu::new("voice-menu")
-        .label("Voice input")
-        .at(open.x, open.y)
-        .open(true)
-        .on_close(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.close_voice_menu();
-            }
-        });
-    if open.finish {
-        menu = menu.item(entry("Finish voice input", true).icon(&icons::CHECK));
-    }
-    let cancel = if open.dismiss {
-        "Dismiss voice input error"
-    } else {
-        "Cancel voice input"
-    };
-    menu = menu.item(entry(cancel, false).icon(&icons::CLOSE));
-    menu.build_overlay(&app.look(dark).kit, layer);
-}
-
 /// The line of levels that floats over the composer while the microphone is open and, dimmed,
 /// while the words are written down (`ComposerDictationLevelPill`).
 pub fn level(look: &Look, main: &Main) -> Option<El> {
@@ -443,7 +413,7 @@ pub fn preview(look: &Look, main: &Main) -> Option<El> {
     live(look, main.dictating()?).map(|words| words.mx(12.0).mt(10.0))
 }
 
-fn live(look: &Look, shown: Dictating<'_>) -> Option<El> {
+pub(crate) fn live(look: &Look, shown: Dictating<'_>) -> Option<El> {
     let Dictating { phase, partial, .. } = shown;
     if !matches!(phase, Phase::Recording | Phase::Transcribing) {
         return None;
@@ -504,7 +474,7 @@ pub fn escape_away(app: &mut App, event: &KeyEvent) -> bool {
     let Some(main) = app.main_mut() else {
         return false;
     };
-    let away = main.dictating_away().is_some();
+    let away = main.escape_drops_dictation();
     if away {
         main.cancel_dictation();
     }

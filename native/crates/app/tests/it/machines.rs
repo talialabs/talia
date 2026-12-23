@@ -691,16 +691,16 @@ fn answer_all(runtime: &mut Runtime<App>) {
     let Shown::Scripted(actions) = &main.server else {
         panic!("a scripted server");
     };
-    let numbers: Vec<u64> = { actions.iter() }
+    let numbers: Vec<_> = { actions.iter() }
         .filter_map(|action| match action {
-            Action::Call { number, .. } => Some(*number),
+            Action::Call { number, call } => Some((*number, crate::terminal::nothing(call.method))),
             _ => None,
         })
         .collect();
     runtime.update(|app, _| {
         let main = app.main_mut().expect("main");
-        for number in numbers {
-            let answer = Ok(serde_json::Value::Null);
+        for (number, value) in numbers {
+            let answer = Ok(value);
             main.heard(Event::Answered { number, answer });
         }
     });
@@ -865,4 +865,34 @@ fn a_pinned_server_is_listed_first_under_its_heading() {
     runtime.click("environment-pin:laptop");
     settle(&mut runtime);
     assert!(runtime.find("environments-other").is_none());
+}
+
+#[test]
+fn a_saved_server_s_row_is_pinned_by_the_pin_keys() {
+    let mut runtime = scene("environments");
+    runtime.update(|_, tx| tx.focus("environment:laptop".to_owned(), true));
+    settle(&mut runtime);
+    let mut keys = rune::KeyEvent::from(rune::Key::Text("p".into()));
+    keys.mods = rune::Mods {
+        shift: true,
+        ..crate::keyboard::primary()
+    };
+    runtime.key(keys);
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("the main screen");
+    assert!(main.machine_pinned("laptop"));
+}
+
+#[test]
+fn a_saved_server_s_pin_is_reached_by_keyboard() {
+    let mut runtime = scene("environments");
+    runtime.update(|_, tx| tx.focus("environment-pin:laptop".to_owned(), true));
+    settle(&mut runtime);
+    // Space presses a button here; Return goes to a window's default button.
+    let space = rune::KeyEvent::from(rune::Key::Text(" ".into()));
+    runtime.key(space.clone());
+    runtime.key_up(space);
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("the main screen");
+    assert!(main.machine_pinned("laptop"));
 }

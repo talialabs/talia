@@ -44,7 +44,7 @@ fn asked(runtime: &Runtime<App>) -> Vec<(u64, &'static str, Value)> {
 
 fn refuse(runtime: &mut Runtime<App>, number: u64, why: &str) {
     let answer = Err(Refusal {
-        tag: "Forbidden".to_owned(),
+        tag: "EnvironmentAuthorizationError".to_owned(),
         text: why.to_owned(),
     });
     runtime.update(|app, _| {
@@ -1403,4 +1403,22 @@ fn a_number_typed_for_a_project_is_dropped_when_its_rules_are_taken_away_elsewhe
     news(&mut runtime, settings);
     pick_project(&mut runtime, None);
     assert_eq!(asked(&runtime).len(), sent, "{:?}", asked(&runtime));
+}
+
+#[test]
+fn a_pinned_machine_heads_the_picker() {
+    let mut runtime = two_machines();
+    let top = |runtime: &Runtime<App>, id: &str| {
+        let key = format!("settings-machine-option-{id}");
+        runtime.find(&key).expect("the option").1
+    };
+    let (first, second) = {
+        let mut known = runtime.state.machines.known.iter();
+        let mut id = || known.next().expect("a machine").environment_id.clone();
+        (id(), id())
+    };
+    runtime.update(|app, _| app.pin_machine(&second, true));
+    settle(&mut runtime);
+    click(&mut runtime, "settings-machine-trigger");
+    assert!(top(&runtime, &second) < top(&runtime, &first));
 }

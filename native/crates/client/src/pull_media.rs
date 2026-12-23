@@ -5,7 +5,7 @@
 //! app's own answers.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::ops::Range;
 
@@ -26,9 +26,10 @@ const PREVIEWED: [&str; 15] = [
 const LINE_PICTURES: [&str; 9] = [
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".heic", ".heif", ".svg",
 ];
-const LINE_VIDEOS: [&str; 5] = [".mp4", ".webm", ".mov", ".m4v", ".ogv"];
-/// Pictures a browser may draw and talia cannot: they are not got, their links are shown.
-const UNDRAWN: [&str; 6] = [".avif", ".bmp", ".heic", ".heif", ".tif", ".tiff"];
+/// What is not got, and its link shown: pictures a browser may draw and talia cannot, and videos.
+const UNDRAWN: [&str; 11] = [
+    ".avif", ".bmp", ".heic", ".heif", ".tif", ".tiff", ".mp4", ".webm", ".mov", ".m4v", ".ogv",
+];
 /// Sets apart the places of one picture that lead to different places.
 const PLACE: &str = "#talia-place-";
 
@@ -297,13 +298,26 @@ fn tags(html: &str, offset: usize, found: &mut Vec<(Range<usize>, String)>) {
     }
 }
 
-/// A line that is one address and nothing else.
-fn lone(line: &str) -> Option<&str> {
+/// A line that is one address and nothing else, or one link and nothing else, with the link's
+/// words (`attachmentFromLine`).
+fn lone(line: &str) -> Option<(&str, &str)> {
     let line = line.trim();
+    if let Some(inner) = line.strip_prefix('[') {
+        let mut events = Parser::new_ext(line, Options::all()).into_offset_iter();
+        let whole = events.any(|(event, range)| {
+            matches!(event, Event::Start(Tag::Link { .. })) && range == (0..line.len())
+        });
+        let (words, rest) = inner.rsplit_once("](")?;
+        let address = rest.split([' ', ')']).next()?;
+        let address = address.strip_prefix('<').unwrap_or(address);
+        let address = address.strip_suffix('>').unwrap_or(address);
+        let web = address.starts_with("https://") || address.starts_with("http://");
+        return (whole && web).then_some((address, words.trim()));
+    }
     let line = line.strip_prefix('<').unwrap_or(line);
     let line = line.strip_suffix('>').unwrap_or(line);
     let web = line.starts_with("https://") || line.starts_with("http://");
-    (web && !line.contains(char::is_whitespace) && !line.contains(['<', '>'])).then_some(line)
+    (web && !line.contains(char::is_whitespace) && !line.contains(['<', '>'])).then_some((line, ""))
 }
 
 /// What a lone address is by itself: a picture by its ending, or one that only its bytes tell.
@@ -316,7 +330,7 @@ enum Lone {
 fn lone_kind(address: &str) -> Option<Lone> {
     let url = Url::parse(address).ok()?;
     let path = url.path().to_ascii_lowercase();
-    if LINE_VIDEOS.iter().any(|ending| path.ends_with(ending)) || !drawable(address) {
+    if !drawable(address) {
         return None;
     }
     if LINE_PICTURES.iter().any(|ending| path.ends_with(ending)) {
@@ -341,6 +355,8 @@ struct Places<'a> {
 struct LoneLine<'a> {
     at: Range<usize>,
     address: &'a str,
+    /// The words of the link the line is, if it is one.
+    words: &'a str,
     /// Only its bytes tell whether it is a picture.
     unknown: bool,
 }
@@ -350,11 +366,14 @@ fn places(text: &str) -> Places<'_> {
     // How deep in lists, quotes and the like: only a paragraph of the text itself is looked at.
     let mut deep = 0_usize;
     let mut paragraph: Option<Range<usize>> = None;
+    // A line in a code span that goes over lines is code.
+    let mut code: Vec<Range<usize>> = Vec::new();
     for (event, range) in Parser::new_ext(text, Options::all()).into_offset_iter() {
         match event {
             Event::Html(_) | Event::InlineHtml(_) => {
                 tags(&text[range.clone()], range.start, &mut found.tags);
             }
+            Event::Code(_) => code.push(range),
             Event::Start(Tag::Paragraph) if deep == 0 => paragraph = Some(range),
             Event::Start(Tag::BlockQuote(..) | Tag::List(_) | Tag::Table(_)) => deep += 1,
             Event::End(TagEnd::BlockQuote(..) | TagEnd::List(_) | TagEnd::Table) => {
@@ -366,15 +385,20 @@ fn places(text: &str) -> Places<'_> {
                 };
                 let mut at = range.start;
                 for line in text[range].split_inclusive('\n') {
-                    if let Some(address) = lone(line)
+                    let trimmed = line.trim_end();
+                    let start = at + (trimmed.len() - trimmed.trim_start().len());
+                    if let Some((address, words)) = lone(line)
                         && let Some(kind) = lone_kind(address)
+                        // The spans are in order and hold no other.
+                        && code[..code.partition_point(|one| one.start < start)]
+                            .last()
+                            .is_none_or(|one| one.end <= start)
                     {
-                        let words = line.trim_end();
-                        let start = at + (words.len() - words.trim_start().len());
                         let unknown = matches!(kind, Lone::Unknown);
                         found.lines.push(LoneLine {
-                            at: start..at + words.len(),
+                            at: start..at + trimmed.len(),
                             address,
+                            words,
                             unknown,
                         });
                     }
@@ -487,8 +511,9 @@ pub fn unknown(text: &str) -> Vec<String> {
 pub fn sources(text: &str) -> Vec<String> {
     let mut found = pictures::sources(&shown(text, |_| false));
     found.retain(|source| drawable(source));
+    let mut had: HashSet<String> = found.iter().cloned().collect();
     for address in unknown(text) {
-        if !found.contains(&address) {
+        if had.insert(address.clone()) {
             found.push(address);
         }
     }
@@ -506,7 +531,8 @@ pub fn shown(text: &str, is_picture: impl Fn(&str) -> bool) -> Cow<'_, str> {
     let mut changes = places.tags;
     for line in places.lines {
         if !line.unknown || is_picture(line.address) {
-            changes.push((line.at, format!("![](<{}>)", line.address)));
+            let words = line.words.replace(['[', ']'], " ");
+            changes.push((line.at, format!("![{words}](<{}>)", line.address)));
         }
     }
     rewritten(text, changes)
@@ -539,6 +565,21 @@ mod tests {
                 "{case}"
             );
         }
+        for case in expected["split"].as_array().expect("split") {
+            let body = case["body"].as_str().expect("body");
+            let ours: Vec<(&str, bool, &str)> = (places(body).lines.iter())
+                .map(|line| (line.address, line.unknown, line.words))
+                .collect();
+            let theirs: Vec<(&str, bool, &str)> = (case["media"].as_array().expect("media"))
+                .iter()
+                .map(|one| {
+                    let said = |key: &str| one[key].as_str().expect("word");
+                    (said("url"), said("media") == "unknown", said("label"))
+                })
+                .filter(|one| drawable(one.0))
+                .collect();
+            assert_eq!(ours, theirs, "{body}");
+        }
         for case in expected["previewed"].as_array().expect("previewed") {
             let path = case["path"].as_str().expect("path");
             assert_eq!(previewed(path), case["yes"] == true, "{path}");
@@ -570,7 +611,8 @@ mod tests {
 
     #[test]
     fn pull_media_what_cannot_be_drawn_is_a_link() {
-        let text = "![a](https://x.invalid/a.avif) \
+        let text = "![a](https://x.invalid/a.avif) ![clip](https://x.invalid/clip.mp4) \
+            <img src=\"https://x.invalid/clip.MOV?raw=1\"> \
             [![b](https://x.invalid/b.HEIC?x=1)](https://x.invalid/run)\n\n\
             <img src=\"https://x.invalid/c.tiff\">\n\n\
             https://x.invalid/d.bmp";

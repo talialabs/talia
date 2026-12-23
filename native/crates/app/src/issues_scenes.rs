@@ -63,7 +63,22 @@ fn entries() -> Vec<Value> {
 
 /// The list as the server answers it.
 #[must_use]
-pub fn listing(entries: Vec<Value>) -> Value {
+pub fn listing(mut entries: Vec<Value>) -> Value {
+    // An issue that was read is a row without what only reading it tells.
+    let read_only = [
+        "writable",
+        "capabilities",
+        "viewerPermissions",
+        "states",
+        "body",
+        "reactions",
+        "comments",
+        "events",
+        "linkedPullRequests",
+    ];
+    for entry in entries.iter_mut().filter_map(Value::as_object_mut) {
+        entry.retain(|name, _| !read_only.contains(&name.as_str()));
+    }
     json!({
         "trackers": [{"tracker": "github", "host": "github.com", "projectCount": 1,
             "capabilities": {"comment": true, "search": true, "labels": true, "assignees": true},
@@ -105,8 +120,8 @@ pub fn detail() -> Value {
         "viewerPermissions": {"setState": true, "comment": true, "labels": true,
             "assignees": true, "edit": true},
         "states": [{"category": "open", "name": "Reopen"},
-            {"category": "done", "name": "Close as completed", "closeReason": "completed"},
-            {"category": "dropped", "name": "Close as not planned", "closeReason": "not_planned"}],
+            {"category": "closed", "name": "Close as completed", "closeReason": "completed"},
+            {"category": "closed", "name": "Close as not planned", "closeReason": "not_planned"}],
         "body": "After the harbour lost power on Monday the lamp did not come back on.\n\n\
                  1. Cut the power\n2. Restore it\n3. `lampd status` says **off**\n\n\
                  It should remember that it was on.",

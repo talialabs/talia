@@ -8,6 +8,7 @@ use talia_native_client::model_list::{Entry, Line, Listed};
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::look::{BADGE, Look, SMALL, TINY, TINY_MEDIUM};
+use crate::palette_view::{keycap, keys_in_model_list};
 use crate::{agent_sign, composer, icons, pane_view};
 
 /// The key of the search field.
@@ -34,12 +35,6 @@ fn tinted(look: &Look, main: &Main, instance: &str, driver: &str, size: f32) -> 
         look.muted
     };
     icon(sign(driver), size).color(tint)
-}
-
-/// `#rrggbb` as a colour.
-fn accent(hex: &str) -> Option<rune::Color> {
-    let value = u32::from_str_radix(hex.strip_prefix('#')?, 16).ok()?;
-    Some(rune::Color::srgb(value))
 }
 
 /// The key of a model's row: as short as it was for the thread's own provider.
@@ -170,7 +165,7 @@ fn rail(look: &Look, main: &Main) -> El {
         None,
     );
     let providers = main.catalog().list.providers().map(|entry| {
-        let tint = entry.accent.as_deref().and_then(accent);
+        let tint = entry.accent.as_deref().and_then(agent_sign::colour);
         let letters = entry.initials.as_ref().map(|letters| {
             text(letters.clone())
                 .font(BADGE)
@@ -258,6 +253,7 @@ fn model(
     model: &Listed,
     favourite: bool,
     second: bool,
+    jump: Option<String>,
 ) -> El {
     let several = main.several_has(&entry.instance, &model.slug);
     let on = several.unwrap_or_else(|| {
@@ -318,6 +314,11 @@ fn model(
         .radius(7.0)
         .items_center()
         .child(col().grow(1.0).min_w(0.0).child(name).children(provider))
+        // The keys that take it.
+        .children(jump.map(|keys| {
+            let slug = &model.slug;
+            keycap(look, &keys).key(format!("model-jump:{slug}"))
+        }))
         .child(star(look, entry, model, favourite))
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
@@ -405,6 +406,8 @@ fn lines(look: &Look, main: &Main) -> El {
     let mixed = searching || main.model_tab().is_none();
     let at = key_at(main);
     let mut rows = Vec::new();
+    // The models are numbered from the top, as `jump_model` counts them.
+    let mut number = 0;
     for line in main.model_lines() {
         let (key, el) = match line {
             Line::Model {
@@ -414,7 +417,14 @@ fn lines(look: &Look, main: &Main) -> El {
             } => {
                 let key = row_key(main, &entry.instance, &found.slug);
                 let second = mixed || found.backend.is_some();
-                (key, model(look, main, entry, &found, favourite, second))
+                number += 1;
+                let jump = (number <= 9)
+                    .then(|| keys_in_model_list(main, &format!("modelPicker.jump.{number}")))
+                    .flatten();
+                (
+                    key,
+                    model(look, main, entry, &found, favourite, second, jump),
+                )
             }
             Line::Older { key, open } => {
                 let words = if open { "Show less" } else { "Show more" };
@@ -444,7 +454,7 @@ fn lines(look: &Look, main: &Main) -> El {
             el.hover_fill(look.hover)
         });
     }
-    if rows.is_empty() {
+    if rows.is_empty() && setups(main).is_empty() {
         let tab = main.model_tab().filter(|_| !searching);
         let entry = tab.and_then(|tab| main.catalog().list.provider(tab));
         let words = match entry {
@@ -466,6 +476,71 @@ fn lines(look: &Look, main: &Main) -> El {
         .py(4.0)
         .gap(1.0)
         .children(rows)
+}
+
+/// The providers whose setup is offered under the list: the shown one, or all of them where no
+/// model is listed.
+fn setups(main: &Main) -> Vec<&Entry> {
+    if !main.model_query().trim().is_empty() {
+        return Vec::new();
+    }
+    let tab = main.model_tab();
+    if tab.is_none() && !main.model_lines().is_empty() {
+        return Vec::new();
+    }
+    let all = main.catalog().list.providers();
+    all.filter(|one| one.setup.is_some() && tab.is_none_or(|tab| tab == one.instance))
+        .collect()
+}
+
+fn setup(look: &Look, main: &Main) -> Option<El> {
+    let offered = setups(main);
+    let several = offered.len() > 1;
+    let blocks: Vec<El> = offered
+        .into_iter()
+        .map(|entry| {
+            let words = entry.setup.clone().unwrap_or_default();
+            let press = if several {
+                format!("Set up {}", entry.name)
+            } else {
+                "Open provider setup".to_owned()
+            };
+            let instance = entry.instance.clone();
+            let button = row()
+                .key(format!("model-setup-open:{instance}"))
+                .role("button")
+                .focusable(true)
+                .label(press.clone())
+                .child(text(press).font(TINY_MEDIUM).color(look.text))
+                .on_press(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.open_settings(Page::Providers);
+                        main.show_provider(&instance);
+                    }
+                });
+            col()
+                .key(format!("model-setup:{}", entry.instance))
+                .role("status")
+                .label(words.clone())
+                .py(6.0)
+                .gap(2.0)
+                .items_start()
+                .child(text(words).font(TINY).color(look.muted).wrap_anywhere())
+                .child(button)
+        })
+        .collect();
+    (!blocks.is_empty()).then(|| {
+        col()
+            .key("model-setups")
+            .max_h(176.0)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .px(12.0)
+            .py(2.0)
+            .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+            .children(blocks)
+    })
 }
 
 /// What the list says under itself of models that need an update.
@@ -521,5 +596,6 @@ pub fn view(look: &Look, main: &Main) -> El {
                 .children((!searching).then(|| rail(look, main)))
                 .child(lines(look, main)),
         )
+        .children(setup(look, main))
         .children(notices(look, main))
 }

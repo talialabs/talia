@@ -66,6 +66,8 @@ fn write(look: &Look, main: &Main, running: bool, words: &str) -> Option<El> {
 const NARROW: f32 = 896.0;
 const NOTES_BESIDE: f32 = 1440.0;
 const TINY_WIDE: f32 = 480.0;
+/// Rail and stop together are this wide at most, in the middle (100rem).
+const WIDEST: f32 = 1600.0;
 /// Title and summary of a stop are this wide at most (60rem).
 const READABLE: f32 = 960.0;
 
@@ -394,6 +396,7 @@ fn tour(
         .grow(1.0)
         .min_h(0.0)
         .gap(10.0)
+        .px(((wide - WIDEST) / 2.0).max(0.0))
         .items_stretch()
         .children(rail)
         .child(column.min_w(0.0));
@@ -746,6 +749,8 @@ fn one_stop(app: &App, dark: bool, main: &Main, shown: &Shown) -> El {
         col()
             .key("pull-notes-beside")
             .w(320.0)
+            // In sight while the stop is scrolled (`sticky top-4`).
+            .sticky_top(16.0)
             .children(notes(look, stop, at, &words))
     });
     // The same with and without the column of notes, as above.

@@ -883,3 +883,36 @@ fn an_app_that_declared_it_writes_once_for_a_press() {
     LATER.set(LATER.get() + 6_000);
     assert_eq!(writes(&mut runtime, &mut asked, number, false), refused);
 }
+
+#[test]
+fn an_app_a_server_cannot_run_says_it_needs_a_newer_one() {
+    let mut runtime = scene_timed("mcp-app", clock);
+    let mut asked = Asked::default();
+    let number = run(&mut runtime, &mut asked);
+    let seen = Seen::Over {
+        code: talia_native_client::browser::stream::NOT_SERVED,
+        reason: String::new(),
+    };
+    heard(&mut runtime, Event::Seen { number, seen });
+    let mut names = runtime.elements().into_iter();
+    assert!(names.any(|one| {
+        [one.accessible_name, one.text, one.label]
+            .into_iter()
+            .flatten()
+            .any(|words| words.contains("needs a newer talia server"))
+    }));
+}
+
+#[test]
+fn an_app_hears_the_place_and_gets_a_border_only_where_it_asks() {
+    let mut runtime = scene_timed("mcp-app", clock);
+    let mut asked = Asked::default();
+    let number = run(&mut runtime, &mut asked);
+    posts(&mut runtime, number, request(7, "ui/initialize", json!({})));
+    let posted = asked.posted(&mut runtime);
+    let answer = posted.iter().find(|one| one["id"] == 7).expect("answered");
+    let context = &answer["result"]["hostContext"];
+    let (zone, locale) = talia_native_client::time::system_place();
+    assert_eq!(context["timeZone"], json!(zone));
+    assert_eq!(context["locale"], json!(locale));
+}

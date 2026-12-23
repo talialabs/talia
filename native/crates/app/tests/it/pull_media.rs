@@ -1,16 +1,19 @@
 //! The pictures of a pull request's page: a changed one in the diff and those of a comment.
 
+use std::collections::HashSet;
+
 use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::{App, Server};
 use talia_native::pull_media_scenes::{ATTACHED, HEAD, OPEN, key};
+use talia_native::scenes::NOW;
 use talia_native::viewer_scenes::serve;
 use talia_native_client::attached::{File, MOVED, Source};
 use talia_native_client::{Action, Event, Refusal};
 
 use crate::pulls::{asked, press, says};
 use crate::window::{actions, main_of};
-use crate::{scene, settle};
+use crate::{scene, scene_in, settle};
 
 /// Waits for a picture to be named: it is decoded on a thread of its own.
 fn until(runtime: &mut Runtime<App>, words: &str) {
@@ -113,7 +116,8 @@ fn a_picture_the_server_cannot_get_is_got_where_it_is() {
         .collect();
     for number in numbers {
         let refusal = Refusal {
-            tag: "AssetSourceControlMediaUrlValidationError".to_owned(),
+            // The class kept the tag of its old name.
+            tag: "AssetGitHubMediaUrlValidationError".to_owned(),
             text: "No.".to_owned(),
         };
         main.heard(Event::Answered {
@@ -250,4 +254,112 @@ fn an_attachment_that_may_be_a_video_is_asked_by_its_type_first() {
         let fetched = after.iter().any(|one| one.1 == source && !one.3);
         assert_eq!(fetched, whole, "{kind}");
     }
+}
+
+/// The Summary tab of a pull request with these comments, in a window that shows its
+/// conversation and not all of it; every picture that is asked for fails, so the next one is.
+/// What was asked of `pictures.invalid`.
+fn talked(comments: &[String]) -> Vec<String> {
+    let mut runtime = scene_in("pull-media-coming", (1400.0, 2400.0), || NOW);
+    let comments: Vec<Value> = (comments.iter().enumerate())
+        .map(|(number, body)| {
+            json!({"id": format!("c{number}"), "kind": "issue-comment", "author": {"login": "bea"},
+                "body": body, "createdAt": "2026-12-20T15:00:00.000Z"})
+        })
+        .collect();
+    runtime.update(|app, _| {
+        let mut activity = talia_native::pull_media_scenes::activity();
+        activity["comments"] = json!(comments);
+        activity["reviewThreads"] = json!([]);
+        let mut detail = talia_native::pull_media_scenes::detail();
+        detail["body"] = "Short.".into();
+        talia_native::pull_media_scenes::said(app, false, &detail, &activity);
+    });
+    settle(&mut runtime);
+    let mut answered = HashSet::new();
+    loop {
+        let waiting: Vec<u64> = got(&runtime)
+            .into_iter()
+            .map(|one| one.0)
+            .filter(|number| answered.insert(*number))
+            .collect();
+        if waiting.is_empty() {
+            break;
+        }
+        for number in waiting {
+            refuse(&mut runtime, number, "");
+        }
+    }
+    got(&runtime)
+        .into_iter()
+        .filter_map(|one| {
+            let name = one.1.strip_prefix("https://pictures.invalid/")?;
+            Some(name.to_owned())
+        })
+        .collect()
+}
+
+#[test]
+fn only_the_pictures_on_the_screen_are_got() {
+    let comments: Vec<String> = (0..200)
+        .map(|number| format!("Look.\n\n![](https://pictures.invalid/{number}.png)"))
+        .collect();
+    let asked = talked(&comments);
+    assert!(!asked.is_empty(), "none");
+    assert!(asked.len() < 150, "{}", asked.len());
+}
+
+/// Comments that all begin with one badge: a block is told apart by where it is, not by what it
+/// shows, so those further down do not take the pictures of the ones on the screen.
+#[test]
+fn comments_that_begin_alike_each_get_their_pictures() {
+    let comments: Vec<String> = (0..100)
+        .map(|number| {
+            let shots: Vec<String> = (0..4)
+                .map(|shot| format!("![](https://pictures.invalid/{number}-{shot}.png)"))
+                .collect();
+            format!(
+                "![](https://pictures.invalid/badge.png)\n\n{}",
+                shots.join(" ")
+            )
+        })
+        .collect();
+    let asked = talked(&comments);
+    let of: Vec<&str> = (asked.iter())
+        .filter_map(|name| name.split_once('-').map(|(number, _)| number))
+        .collect();
+    assert!(!of.is_empty(), "none of {asked:?}");
+    for number in &of {
+        let shots = of.iter().filter(|one| *one == number).count();
+        assert_eq!(shots, 4, "of comment {number}: {asked:?}");
+    }
+}
+
+/// Each turn of the window's work is done for every server on it, and lets go only of what no
+/// window shows: not of the other server's pictures.
+#[test]
+fn two_servers_beside_each_other_keep_their_pictures() {
+    let mut runtime = scene("pull-media-two-servers");
+    let here = |runtime: &Runtime<App>| {
+        let desk = main_of(runtime);
+        let tower = runtime.state.machines.parked("env-tower").expect("Tower");
+        [desk, tower].map(|main| main.pull_media.ready(&key(main, OPEN)).is_some())
+    };
+    let start = std::time::Instant::now();
+    while here(&runtime) != [true, true] {
+        assert!(start.elapsed().as_secs() < 30, "{:?}", here(&runtime));
+        std::thread::yield_now();
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        settle(&mut runtime);
+    }
+    for _ in 0..3 {
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        settle(&mut runtime);
+    }
+    assert_eq!(here(&runtime), [true, true]);
+    assert!(main_of(&runtime).pull_media.held() > 0);
 }

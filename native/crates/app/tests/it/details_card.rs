@@ -722,7 +722,7 @@ fn the_load_is_asked_while_shown_and_goes_when_the_server_cannot_say_it() {
     assert_eq!(calls(&runtime, ASKED).len(), asked + 1, "one at a time");
     let number = calls(&runtime, ASKED)[asked].0;
     let refusal = Refusal {
-        tag: "Timeout".into(),
+        tag: "EnvironmentAuthorizationError".into(),
         text: "no answer".into(),
     };
     let answer = Err(refusal);
@@ -1106,7 +1106,7 @@ fn a_worktree_is_added_to_a_task_folder_once_and_never_removed() {
 
     // A refusal is said in the server's words, and nothing is asked again.
     let answer = Err(Refusal {
-        tag: "AddRepositoryError".to_owned(),
+        tag: "TaskFolderError".to_owned(),
         text: "lantern has no branch to start from".to_owned(),
     });
     let number = asked[0].0;

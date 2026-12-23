@@ -623,7 +623,6 @@ fn several_of_two_servers_are_deleted_each_on_its_own() {
     });
     settle(&mut runtime);
     assert!(runtime.find("undo-last").is_none());
-
     pick(&mut runtime, "one");
     pick(&mut runtime, "two");
     right_click(&mut runtime, "one");
@@ -1032,4 +1031,32 @@ fn a_new_thread_is_seen_at_the_top_of_a_full_list() {
     full_list(&mut runtime, &["Fresh lamp", "Second lamp"]);
     let (after, _) = card_and_list(&runtime, "Tide table 25").expect("the card that was read");
     assert_eq!(read, after);
+}
+
+#[test]
+fn a_row_that_a_server_just_moved_takes_no_press() {
+    let mut runtime = crate::scene("tools");
+    let open = |runtime: &rune::Runtime<talia_native::app::App>| {
+        let main = runtime.state.main().expect("paired");
+        main.thread_id().map(str::to_owned)
+    };
+    runtime.update(|app, _| {
+        app.shift_guard = true;
+        let main = app.main_mut().expect("paired");
+        let mut view = main.view.clone();
+        let shell = std::sync::Arc::make_mut(&mut view.shell);
+        // The row above the one aimed at goes.
+        shell.threads.retain(|row| row.id != "t3");
+        main.show_at_once(view);
+    });
+    crate::settle(&mut runtime);
+    let before = open(&runtime);
+    let [x, y, width, height] = crate::threads::row_of(&runtime, "t4");
+    let [x, y] = [x + width / 2.0, y + height / 2.0];
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    crate::settle(&mut runtime);
+    // The scene's clock stands still, so the half second is not over.
+    assert_eq!(open(&runtime), before);
 }
