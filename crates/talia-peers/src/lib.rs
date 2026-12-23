@@ -18,5 +18,5 @@ mod threads;
 mod transport;
 
 pub use feature::PeersFeature;
-pub use links::{PeerLinks, Resolved};
+pub use links::{Failure, PeerLinks, Resolved, There};
 pub use tasks::{TaskServices, Tasks};

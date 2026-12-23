@@ -37,14 +37,14 @@ case $duration in "" | infinity | "[not set]") ;; *) set -- "$@" "ManagedOOMMemo
 exec systemctl --user set-property --runtime -- -.slice "$@"
 "#;
 
-struct Ran {
-    ok: bool,
-    said: String,
-    complained: String,
+pub struct Ran {
+    pub ok: bool,
+    pub said: String,
+    pub complained: String,
 }
 
 /// None when there is no such program.
-async fn run(
+pub async fn run(
     around: &Around,
     program: &str,
     arguments: &[&str],
@@ -60,8 +60,10 @@ async fn run(
         command.env("PATH", path);
     }
     // A shell that did not come from a login has it unset, and `systemctl
-    // --user` finds the manager by it.
-    if let Some(folder) = &around.runtime_dir {
+    // --user` finds the manager by it. The folder comes with the manager.
+    let usual = || Some(PathBuf::from(format!("/run/user/{}", around.uid)));
+    let folder = around.runtime_dir.clone();
+    if let Some(folder) = folder.or_else(|| usual().filter(|folder| folder.is_dir())) {
         command.env("XDG_RUNTIME_DIR", folder);
     }
     let what = || format!("{program} {}", arguments.join(" "));
@@ -229,6 +231,17 @@ impl<'a> Manager<'a> {
                     .get("Linger")
                     .is_some_and(|is| is == "yes")
         }))
+    }
+
+    /// Makes them, which most machines let a user do for itself. Gives why not.
+    pub async fn linger(around: &Around) -> Result<(), Refused> {
+        let user = around.uid.to_string();
+        let ask = ["enable-linger", "--no-ask-password", &user];
+        match run(around, "loginctl", &ask, SHORT).await? {
+            Some(ran) if ran.ok => Ok(()),
+            Some(ran) => Err(Refused(ran.complained)),
+            None => Err(Refused("there is no loginctl".to_owned())),
+        }
     }
 
     pub async fn state(&self) -> Result<State, Refused> {

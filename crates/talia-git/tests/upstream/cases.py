@@ -873,6 +873,69 @@ case("create_ref", BRANCHES, [
     WT,
 ])
 
+HOOKS = op("pushHooks")
+SHIM = r"""printf '#!/usr/bin/env sh\n. "$(dirname "$0")/h"'"""
+
+
+def hook(path, says="one"):
+    """A hook file Git may execute."""
+    return sh(f"printf '#!/bin/sh\\necho {says}\\n' > {path}", f"chmod +x {path}")
+
+
+case("push_hook_files", ["git init -q", *BASE], [
+    HOOKS,
+    sh("mkdir -p .git/hooks", "printf '#!/bin/sh\\n' > .git/hooks/pre-push"),
+    HOOKS,
+    sh("chmod +x .git/hooks/pre-push"),
+    HOOKS,
+    hook(".git/hooks/reference-transaction"),
+    hook(".git/hooks/pre-commit"),
+    HOOKS,
+    sh("git config core.hooksPath /dev/null"),
+    HOOKS,
+    # husky: the shim, the runner it sources and the script one folder up.
+    sh("mkdir -p .husky/_", "git config core.hooksPath .husky/_",
+       f"{SHIM} > .husky/_/pre-push", "chmod +x .husky/_/pre-push"),
+    HOOKS,
+    sh("echo 'runs it' > .husky/_/h", "echo 'echo script' > .husky/pre-push"),
+    HOOKS,
+    sh("""printf '\\357\\273\\277#!/usr/bin/env sh\\r\\n. "$(dirname "$0")/h"\\r\\n\\n' > .husky/_/pre-push"""),
+    HOOKS,
+    hook(".husky/_/pre-push", "no shim"),
+    HOOKS,
+    sh("mkdir -p dir/pre-push", "git config core.hooksPath dir"),
+    HOOKS,
+    # Kept in a linked worktree's checkout.
+    sh("git config core.hooksPath .husky", "git worktree add -q -b topic ../wt",
+       "mkdir -p ../wt/.husky"),
+    hook("../wt/.husky/pre-push", "in the worktree"),
+    {**HOOKS, "cwd": "wt"},
+])
+
+case("push_hook_configuration", ["git init -q", *BASE], [
+    sh("git config hook.lint.command 'npm run lint'"),
+    HOOKS,
+    sh("git config hook.lint.event pre-commit"),
+    HOOKS,
+    sh("git config --add hook.lint.event pre-push"),
+    HOOKS,
+    sh("git config hook.lint.enabled false"),
+    HOOKS,
+    sh("git config hook.lint.enabled yes"),
+    HOOKS,
+    sh("git config --add hook.lint.event ''"),
+    HOOKS,
+    sh("git config --add hook.lint.event reference-transaction"),
+    HOOKS,
+    sh("git config hook.pre-push.enabled false"),
+    HOOKS,
+    sh("""printf '[hook "Audit é"]\\n\\tcommand = sh -c \\"say \\\\\\"hi\\\\\\"\\"\\n\\tevent = reference-transaction\\n\\tevent = pre-push\\n' > ../more.conf""",
+       "git config include.path ../../more.conf"),
+    HOOKS,
+    hook(".git/hooks/pre-push"),
+    HOOKS,
+])
+
 data = {
     "gitconfig": [
         "[user]", "name = Test", "email = test@example.com",
