@@ -463,6 +463,13 @@ const FIRST: &[(&str, Scene)] = &[
         pulls_scenes::stack(app, true, true)
     }),
     ("pulls-stack-layers", pulls_scenes::stack_layers),
+    ("pulls-size", |app| pulls_scenes::sizes(app, false, false)),
+    ("pulls-size-stack", |app| {
+        pulls_scenes::sizes(app, true, false)
+    }),
+    ("pulls-size-stack-dark", |app| {
+        pulls_scenes::sizes(app, true, true)
+    }),
     ("pulls-filter-labels", |app| {
         pulls_scenes::filter_labels(app, false)
     }),

@@ -1,12 +1,15 @@
 //! The page of all pull requests.
 
+use std::cell::Cell;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 
-use rune::{Env, Key, KeyEvent, Runtime};
+use rune::{Env, Key, KeyEvent, Runtime, clipboard};
 use serde_json::{Value, json};
 use talia_native::app::pages::Page;
-use talia_native::app::{App, Screen};
+use talia_native::app::{App, Screen, poll};
 use talia_native::{SIZE, host_with, issues_scenes, pulls_scenes, scenes};
+use talia_native_client::thread_pulls::Link;
 use talia_native_client::workflows::Pull;
 use talia_native_client::{Action, Refusal, Store};
 use talia_native_testing::{Home, Server};
@@ -312,6 +315,129 @@ fn the_layers_of_a_stack_are_one_row_until_it_is_unfolded() {
     });
     settle(&mut runtime);
     assert!(runtime.find(&row(37)).is_some());
+}
+
+#[test]
+fn a_stack_kept_on_a_threads_link_is_shown_until_its_host_answers() {
+    let mut runtime = scene("pulls");
+    let layer = |number: u64| json!({"number": number, "headBranch": format!("work/{number}"), "state": "open"});
+    let link = json!({"host": "github.com", "repository": "harbour/lighthouse", "number": 42,
+        "url": "https://github.com/Harbour/Lighthouse/pull/42", "source": "agent",
+        "linkedAt": "2026-12-01T08:00:00.000Z", "snapshot": null,
+        "stack": {"kind": "native", "id": "7", "number": 7, "url": "https://example.com/7",
+            "base": "main", "layers": [layer(42), layer(43)]}});
+    let link: Link = serde_json::from_value(link).expect("a link");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut shell = (*main.view.shell).clone();
+    let thread = shell.threads.last_mut().expect("a thread");
+    Arc::make_mut(thread).pulls = Arc::new(vec![link]);
+    main.view.shell = Arc::new(shell);
+    let mark = "pull-stack:github.com:Harbour/Lighthouse#42";
+    press(&mut runtime, mark);
+    assert!(says(&runtime, "Refreshing…") && gone(&runtime, "Loading stack…"));
+    assert!(runtime.find("pull-layer:43").is_some());
+    assert!(gone(&runtime, "Synced"), "no host answered yet");
+
+    // One that its host refuses stays, and one that its host no longer has goes.
+    let main = runtime.state.main_mut().expect("the main screen");
+    let refused = Refusal {
+        tag: String::new(),
+        text: "no answer".to_owned(),
+    };
+    issues_scenes::answer(main, "pullRequests.stack", Err(refused));
+    settle(&mut runtime);
+    assert!(says(&runtime, "May be stale") && runtime.find("pull-layer:43").is_some());
+    press(&mut runtime, "pull-stack-retry");
+    heard(&mut runtime, "pullRequests.stack", Value::Null);
+    assert!(says(&runtime, "no longer in a stack"));
+}
+
+thread_local! {
+    static RESTED: Cell<i64> = const { Cell::new(0) };
+}
+
+/// The pointer goes there and stays for a while.
+fn rest_on(runtime: &mut Runtime<App>, (x, y): (f32, f32), wait: i64) {
+    runtime.pointer_move(x, y);
+    settle(runtime);
+    RESTED.set(RESTED.get() + wait);
+    runtime.update(|app, tx| {
+        poll(app, 0.0, tx);
+    });
+    settle(runtime);
+}
+
+#[test]
+fn a_size_says_what_was_changed_while_the_pointer_rests_on_it() {
+    let sizes = |number: u64| format!("pull-size:github.com:Harbour/Lighthouse#{number}");
+    let mut runtime = scene_timed("pulls-stack", || scenes::NOW + RESTED.get());
+    let method = "pullRequests.changeBreakdown";
+    let place = runtime.find(&sizes(42)).expect("a size");
+    rest_on(&mut runtime, place, 599);
+    assert_eq!(asked(&runtime, method)[0]["number"], 42);
+    assert!(gone(&runtime, "Loading breakdown"));
+    rest_on(&mut runtime, place, 1);
+    assert!(says(&runtime, "Loading breakdown"));
+    heard(&mut runtime, method, pulls_scenes::breakdown(1_518, 30));
+    assert!(says(&runtime, "Code 1,012 additions, 30 deletions"));
+    assert!(says(&runtime, "Tests 506 additions, 0 deletions"));
+    assert!(says(&runtime, "Total 118 additions, 30 deletions"));
+    assert!(gone(&runtime, "Mocks"));
+    rest_on(&mut runtime, (1.0, 1.0), 100);
+    assert!(gone(&runtime, "Total 118"));
+    // Not asked for again so soon.
+    rest_on(&mut runtime, place, 600);
+    assert!(says(&runtime, "Total 118"));
+    assert_eq!(asked(&runtime, method).len(), 1);
+
+    // A folded stack tells its layers apart, and asks for them when its card opens.
+    let folded = "pull-size-stack:github.com:Harbour/Lighthouse#stack9";
+    let place = runtime.find(folded).expect("the size of a stack");
+    rest_on(&mut runtime, (1.0, 1.0), 2_000);
+    rest_on(&mut runtime, place, 599);
+    assert_eq!(asked(&runtime, method).len(), 1);
+    rest_on(&mut runtime, place, 1);
+    assert_eq!(asked(&runtime, method).len(), 3);
+    pulls_scenes::answer_breakdowns(runtime.state.main_mut().expect("the main screen"));
+    settle(&mut runtime);
+    assert!(says(&runtime, "Code 4 additions, 1 deletions"));
+    assert!(says(&runtime, "Code 42 additions, 12 deletions"));
+    assert!(gone(&runtime, "Total "));
+
+    // A press there is one on the row.
+    press(&mut runtime, &sizes(42));
+    let chosen = main_of(&runtime).pulls.chosen().map(|one| one.number);
+    assert_eq!(chosen, Some(42));
+    assert!(gone(&runtime, "Code 4"));
+}
+
+#[test]
+fn the_number_of_a_row_has_a_menu_of_its_own() {
+    let mut runtime = scene("pulls");
+    let number = "pull-number:github.com:Harbour/Lighthouse#42";
+    let open = |runtime: &mut Runtime<App>| {
+        let (x, y) = runtime.find(number).expect("the number");
+        runtime.secondary_down(x, y);
+        runtime.secondary_up(x, y);
+        settle(runtime);
+        assert!(says(runtime, "Open on GitHub"));
+    };
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    let url = "https://github.com/Harbour/Lighthouse/pull/42";
+    open(&mut runtime);
+    assert!(main_of(&runtime).pulls.chosen().is_none());
+    press(&mut runtime, "pull-number-copy");
+    assert!(gone(&runtime, "Open on GitHub"));
+    assert_eq!(board.text().expect("copied").as_str(), url);
+    open(&mut runtime);
+    press(&mut runtime, "pull-number-open");
+    assert!(gone(&runtime, "Open on GitHub"));
+    assert_eq!(runtime.take_url_requests(), [url]);
+    open(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(gone(&runtime, "Open on GitHub"));
 }
 
 static PASSED: AtomicI64 = AtomicI64::new(0);

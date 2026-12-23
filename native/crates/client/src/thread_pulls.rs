@@ -57,14 +57,19 @@ pub struct Snapshot {
 #[serde(default)]
 pub struct Stack {
     pub id: String,
+    pub number: u64,
+    /// The branch the bottom layer goes into.
+    pub base: String,
     /// Bottom to top.
     pub layers: Vec<Layer>,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
-#[serde(default)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
 pub struct Layer {
     pub number: u64,
+    pub head_branch: String,
+    pub state: String,
 }
 
 fn present<'de, D: Deserializer<'de>>(from: D) -> Result<bool, D::Error> {

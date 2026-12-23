@@ -1,12 +1,15 @@
 //! Stacks in the list of pull requests: the rows of one stack folded into one, what the folded row
 //! says, and the layers its host answers (`clusterPullRequestStacks`, `PullRequestStackGroup`).
 
+use std::cmp::Reverse;
 use std::collections::HashMap;
 
 use serde::Deserialize;
 
 use crate::lenient;
 use crate::pull_list::Entry;
+use crate::thread_pulls;
+use crate::time::{Millis, millis};
 
 /// A chain with more layers than this names only some of them.
 const CHAIN_LIMIT: usize = 4;
@@ -155,6 +158,105 @@ pub struct Stack {
     pub layers: Vec<Layer>,
 }
 
+/// The stack of a pull request as the links of the threads keep it, which is shown until its host
+/// answers (`savedPullRequestStack`): the newest link that knows of the pull request says it, also
+/// that there is none.
+#[must_use]
+pub fn saved<'a>(
+    links: impl Iterator<Item = &'a thread_pulls::Link>,
+    host: &str,
+    repository: &str,
+    number: u64,
+) -> Option<Stack> {
+    let same = |one: &str, other: &str| one.to_lowercase() == other.to_lowercase();
+    let matches: Vec<_> = links
+        .filter(|link| {
+            link.source != "stack-dismissed"
+                && same(&link.host, host)
+                && same(&link.repository, repository)
+        })
+        .collect();
+    let has = |stack: &thread_pulls::Stack, number| {
+        let mut layers = stack.layers.iter();
+        layers.any(|layer| layer.number == number)
+    };
+    let newest = matches
+        .iter()
+        .filter(|link| {
+            link.number == number || link.stack.as_ref().is_some_and(|stack| has(stack, number))
+        })
+        .min_by_key(|link| Reverse(noted(link)))?;
+    let stack = newest.stack.as_ref().filter(|stack| has(stack, number))?;
+    let layers = stack.layers.iter().map(|layer| {
+        let snapshot = matches
+            .iter()
+            .filter(|link| link.number == layer.number)
+            .min_by_key(|link| Reverse(noted(link)))
+            .and_then(|link| link.snapshot.as_ref());
+        Layer {
+            number: layer.number,
+            title: snapshot.map(|snapshot| snapshot.title.clone()),
+            is_draft: snapshot.is_some_and(|snapshot| snapshot.is_draft),
+            head_branch: layer.head_branch.clone(),
+            state: layer.state.clone(),
+        }
+    });
+    Some(Stack {
+        number: stack.number,
+        base: stack.base.clone(),
+        layers: layers.collect(),
+    })
+}
+
+/// When a link was last heard of from its host.
+fn noted(link: &thread_pulls::Link) -> Millis {
+    let synced = { link.snapshot.as_ref() }.and_then(|snapshot| snapshot.synced_at.as_deref());
+    millis(synced.unwrap_or(&link.linked_at)).unwrap_or(0)
+}
+
+/// Why what is shown of a stack may not be how it is now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Doubt {
+    /// The host was asked and did not answer.
+    Stale,
+    /// The host has not answered yet.
+    Refreshing,
+}
+
+impl Doubt {
+    #[must_use]
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::Stale => "Stack data may be stale. We couldn’t refresh it.",
+            Self::Refreshing => "Refreshing stack… Showing saved data.",
+        }
+    }
+}
+
+/// What is shown of a stack, and the doubt about it (`pullRequestStackView`). `answered` is the
+/// host's last answer, which may be that there is no stack; `failed`: it refused since.
+#[must_use]
+pub fn shown(
+    answered: Option<&Option<Stack>>,
+    failed: bool,
+    loading: bool,
+    saved: impl FnOnce() -> Option<Stack>,
+) -> Option<(Stack, Option<Doubt>)> {
+    let success = answered.is_some() && !failed;
+    let known = answered.cloned().flatten();
+    let stack = if success {
+        known?
+    } else {
+        known.or_else(saved)?
+    };
+    let doubt = if failed {
+        Some(Doubt::Stale)
+    } else {
+        (!success || loading).then_some(Doubt::Refreshing)
+    };
+    Some((stack, doubt))
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};
@@ -191,6 +293,58 @@ mod tests {
                 })
                 .collect();
             assert_eq!(json!(items), case["items"]);
+        }
+    }
+
+    fn written(stack: &Stack) -> Value {
+        let layers: Vec<Value> = { stack.layers.iter() }
+            .map(|layer| {
+                json!([
+                    layer.number,
+                    layer.name(),
+                    layer.is_draft,
+                    layer.head_branch,
+                    layer.state
+                ])
+            })
+            .collect();
+        json!({"number": stack.number, "base": stack.base, "layers": layers})
+    }
+
+    #[test]
+    fn a_stack_is_known_from_the_links_as_in_the_web_app() {
+        let text = include_str!("../tests/upstream/expected/pull_list.json");
+        let web: Value = serde_json::from_str(text).unwrap();
+        let cases = web["saved"].as_array().unwrap();
+        assert!(cases.len() > 60);
+        for case in cases {
+            let links: Vec<thread_pulls::Link> =
+                serde_json::from_value(case["links"].clone()).unwrap();
+            let of = |field: &str| case[field].as_str().unwrap();
+            let number = case["number"].as_u64().unwrap();
+            let found = saved(links.iter(), of("host"), of("repository"), number);
+            assert_eq!(json!(found.as_ref().map(written)), case["found"], "{case}");
+        }
+        let views = web["views"].as_array().unwrap();
+        assert!(views.len() > 10);
+        for case in views {
+            let stack = |number: u64| Stack {
+                number,
+                ..Stack::default()
+            };
+            let answered = match &case["answered"] {
+                Value::String(_) => None,
+                answer => Some(answer.as_u64().map(stack)),
+            };
+            let flag = |field: &str| case[field].as_bool().unwrap();
+            let kept = case["saved"].as_u64().map(stack);
+            let view = shown(answered.as_ref(), flag("failed"), flag("loading"), || kept);
+            let number = view.as_ref().map(|(stack, _)| stack.number);
+            let doubt = view
+                .as_ref()
+                .and_then(|(_, doubt)| *doubt)
+                .map(Doubt::words);
+            assert_eq!(json!([number, doubt]), case["view"], "{case}");
         }
     }
 }

@@ -3,19 +3,24 @@
 //! `PullRequestStackGroup`, `PullRequestStackPopover`, `PullRequestChecksPopover`).
 
 use rune::{Align, Color, El, Icon, Tx, col, el, icon, row, text};
+use rune_kit::{HoverCard, Menu, MenuItem, Placement};
 use talia_native_client::commits::pulls::Check;
 use talia_native_client::issues::{ago, ago_millis};
+use talia_native_client::pull_breakdown::{Breakdown, Lines as Count};
 use talia_native_client::pull_list::{Entry, Label};
 use talia_native_client::pull_review;
-use talia_native_client::pull_stack::{self, Layer, Link};
+use talia_native_client::pull_stack::{self, Doubt, Layer, Link};
+use talia_native_client::time::Millis;
 
 use crate::app::notices::Notice;
-use crate::app::pull_stacks::About;
+use crate::app::pages::Page;
+use crate::app::pull_stacks::{About, NumberMenu, Sized, WAKE};
 use crate::app::pulls::Dropdown;
 use crate::app::{App, Main};
+use crate::diff_stat::grouped;
 use crate::git_actions::pull::web;
 use crate::icons;
-use crate::issues_view::{chevron, entry};
+use crate::issues_view::{chevron, entry, scrolls};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::pane_view;
 use crate::pulls_view::{Lines, act, floating, lines, sized};
@@ -171,6 +176,191 @@ pub(crate) fn chip(look: &Look, main: &Main, one: &Entry) -> Option<El> {
     Some(pane_view::opens(main, &key, button))
 }
 
+/// Tells the page where the pointer is and keeps the wake it asks for.
+fn hover(app: &mut App, tx: &mut Tx, told: impl FnOnce(&mut Main, Millis) -> Option<Millis>) {
+    let now = app.time();
+    let due = app.main_mut().and_then(|main| {
+        main.note_time(now);
+        told(main, now)
+    });
+    if let Some(due) = due {
+        tx.wake_at_unix_key(WAKE, due);
+    }
+}
+
+/// How much these change together, with the card that says of what. `stack`: they are the layers
+/// of this folded one.
+pub(crate) fn size(look: &Look, main: &Main, of: &[&Entry], stack: Option<&str>) -> Option<El> {
+    let said = sized(
+        look,
+        of.iter().map(|one| one.additions).sum(),
+        of.iter().map(|one| one.deletions).sum(),
+    )?;
+    let key = match stack {
+        Some(stack) => format!("pull-size-stack:{stack}"),
+        None => format!("pull-size:{}", of.first()?.key()),
+    };
+    let over = Sized {
+        anchor: key.clone(),
+        entries: of.iter().map(|&one| one.clone()).collect(),
+        stack: stack.is_some(),
+    };
+    let said =
+        said.key(key.clone())
+            .on_hover_change(move |app: &mut App, on: bool, tx: &mut Tx| {
+                hover(app, tx, |main, now| {
+                    if on {
+                        main.point_at_pull_size(over.clone(), now)
+                    } else {
+                        main.leave_pull_size(&over.anchor, now)
+                    }
+                });
+            });
+    Some(pane_view::opens(main, &key, said))
+}
+
+/// What lies over the page while the pointer rests on a size or a number's menu is open, pushed
+/// into `layer`.
+pub(crate) fn overlays(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    if main.page() != Some(Page::Pulls) {
+        return;
+    }
+    let look = app.look(dark);
+    if let Some(menu) = main.pulls.stacks.number_menu() {
+        number_menu(menu).build_overlay(&look.kit, layer);
+    }
+    let Some(sized) = main.pulls.stacks.sized() else {
+        return;
+    };
+    let body = if sized.stack {
+        let layers = sized.entries.iter().map(|one| {
+            let known = known(main, one);
+            col()
+                .gap(4.0)
+                .child(small(format!("#{}", one.number), look.text))
+                .children(known.map(|known| breakdown(look, known, None)))
+        });
+        col().gap(8.0).children(layers)
+    } else {
+        let Some(one) = sized.entries.first() else {
+            return;
+        };
+        if let Some(known) = known(main, one) {
+            let total = Count {
+                additions: one.additions,
+                deletions: one.deletions,
+            };
+            breakdown(look, known, Some(total))
+        } else if { main.pulls.stacks.breakdown(one) }.is_some_and(|read| read.loading) {
+            small("Loading breakdown", look.text)
+        } else {
+            return;
+        }
+    };
+    let over = sized.anchor.clone();
+    HoverCard::new("pull-size-card")
+        .anchor_key(pane_view::way_back(main, &sized.anchor))
+        .open(true)
+        .placement(Placement::Bottom)
+        .label("Changed lines")
+        .on_hover_tx(move |app: &mut App, on: bool, tx: &mut Tx| {
+            hover(app, tx, |main, now| {
+                if on {
+                    main.point_at_pull_size_card();
+                    None
+                } else {
+                    main.leave_pull_size(&over, now)
+                }
+            });
+        })
+        .child(
+            col()
+                .px(6.0)
+                .py(3.0)
+                .max_h(360.0)
+                .scroll(scrolls())
+                .child(body),
+        )
+        .build_overlay(&look.kit, layer);
+}
+
+fn known<'a>(main: &'a Main, one: &Entry) -> Option<&'a Breakdown> {
+    main.pulls.stacks.breakdown(one)?.data.as_ref()?.as_ref()
+}
+
+/// The lines by the kind of their file, and the sum of them under a line.
+fn breakdown(look: &Look, known: &Breakdown, total: Option<Count>) -> El {
+    const HIGH: f32 = 17.0;
+    let cell = |words: String, color: Color| {
+        let words = text(words).font(TINY).color(color).nowrap();
+        let words = words.font_features([(*b"tnum", 1)]);
+        row().h(HIGH).items_center().child(words)
+    };
+    let mut columns = [col(), col().items_end(), col().items_end()];
+    let mut put = |cells: [El; 3]| {
+        for (column, cell) in columns.iter_mut().zip(cells) {
+            *column = std::mem::replace(column, col()).child(cell);
+        }
+    };
+    let count = |name: &str, lines: Count| {
+        let (more, less) = (grouped(lines.additions), grouped(lines.deletions));
+        let said = format!("{name} {more} additions, {less} deletions");
+        [
+            cell(name.to_owned(), look.text).role("img").label(said),
+            cell(format!("+{more}"), look.done).pl(16.0).a11y_hidden(),
+            cell(format!("−{less}"), look.failed).pl(16.0).a11y_hidden(),
+        ]
+    };
+    for (name, lines) in known.rows() {
+        put(count(name, lines));
+    }
+    if let Some(total) = total {
+        let line = || {
+            let line = el().w_full().h(1.0).fill(look.line);
+            col().w_full().py(4.0).child(line)
+        };
+        put([line(), line(), line()]);
+        put(count("Total", total));
+    }
+    row().children(columns)
+}
+
+/// The right-click menu of a row's number (`showPullRequestLinkContextMenu`).
+fn number_menu(menu: &NumberMenu) -> Menu {
+    let NumberMenu { entry, at } = menu;
+    let host = pull_review::host_name(&entry.provider).unwrap_or("host");
+    let (copied, opened) = (entry.url.clone(), entry.url.clone());
+    Menu::new("pull-number-menu")
+        .label(format!("Actions for #{}", entry.number))
+        .at(at.x, at.y)
+        .open(true)
+        .on_close(|app: &mut App| act(app, Main::close_pull_number_menu))
+        .item(
+            MenuItem::new("Copy link")
+                .key("pull-number-copy")
+                .icon(&icons::COPY)
+                .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                    tx.copy(copied.clone());
+                    act(app, Main::close_pull_number_menu);
+                }),
+        )
+        .item(
+            MenuItem::new(format!("Open on {host}"))
+                .key("pull-number-open")
+                .icon(&icons::EXTERNAL)
+                .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                    let refused = tx.open_url(&opened).is_err();
+                    act(app, |main| {
+                        main.close_pull_number_menu();
+                        if refused {
+                            let notice = Notice::error("Could not open the link");
+                            main.notify(notice.text(opened.clone()));
+                        }
+                    });
+                }),
+        )
+}
+
 /// The line up the stack with this layer's node on it; it ends at the top layer's node.
 pub(crate) fn rail(look: &Look, one: &Entry, last: bool) -> El {
     let line = |shown: bool| {
@@ -270,11 +460,7 @@ pub(crate) fn stack(
                 .items_center()
                 .child(chain(look, layers))
                 .child(chevron(look)),
-            marks: sized(
-                look,
-                layers.iter().map(|one| one.additions).sum(),
-                layers.iter().map(|one| one.deletions).sum(),
-            ),
+            marks: size(look, main, layers, Some(key)).into_iter().collect(),
             labels,
             state,
             time: ago(updated.unwrap_or_default(), now),
@@ -324,7 +510,8 @@ fn words(look: &Look, said: &str) -> El {
 pub(crate) fn layers(look: &Look, main: &Main, now: i64) -> Option<[El; 2]> {
     let About { anchor, entry: one } = main.pulls.stacks.about()?;
     let read = main.pulls.stacks.layers(one);
-    let stack = read.and_then(|read| read.data.as_ref()?.as_ref());
+    let shown = main.shown_pull_stack(one);
+    let stack = shown.as_ref().map(|(stack, _)| stack);
     let term = pull_review::term(&one.provider);
     let count = stack.map(|stack| stack.layers.len());
     let size = match count {
@@ -334,30 +521,27 @@ pub(crate) fn layers(look: &Look, main: &Main, now: i64) -> Option<[El; 2]> {
     };
     let error = read.and_then(|read| read.error.as_deref());
     let loading = read.is_some_and(|read| read.loading);
-    let notice = stack.and(match (error, loading) {
-        (Some(_), _) => Some((
-            "May be stale",
-            "Stack data may be stale. We couldn’t refresh it.",
-        )),
-        (None, true) => Some(("Refreshing…", "Refreshing stack… Showing saved data.")),
-        (None, false) => None,
-    });
-    let mut rows =
-        vec![
-            row()
-                .key("pull-stack-head")
-                .h(28.0)
-                .px(8.0)
-                .gap(8.0)
-                .items_center()
-                .child(icon(&icons::LAYERS, 14.0).color(look.muted))
-                .child(text("Stack").font(SMALL_MEDIUM).color(look.text))
-                .child(small(size, look.muted))
-                .child(col().grow(1.0))
-                .children(notice.map(|(said, why)| {
-                    small(said, look.muted).role("status").label(said).help(why)
-                })),
-        ];
+    let notice = shown.as_ref().and_then(|(_, doubt)| *doubt);
+    let mut rows = vec![
+        row()
+            .key("pull-stack-head")
+            .h(28.0)
+            .px(8.0)
+            .gap(8.0)
+            .items_center()
+            .child(icon(&icons::LAYERS, 14.0).color(look.muted))
+            .child(text("Stack").font(SMALL_MEDIUM).color(look.text))
+            .child(small(size, look.muted))
+            .child(col().grow(1.0))
+            .children(notice.map(|doubt| {
+                let said = match doubt {
+                    Doubt::Stale => "May be stale",
+                    Doubt::Refreshing => "Refreshing…",
+                };
+                let status = small(said, look.muted).role("status").label(said);
+                status.help(doubt.words())
+            })),
+    ];
     if let Some(stack) = stack {
         if error.is_some() {
             let again = one.clone();

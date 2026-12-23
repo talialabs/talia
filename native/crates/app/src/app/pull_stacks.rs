@@ -1,18 +1,27 @@
 //! Stacks in the list of pull requests: which are unfolded, and what opens from the end of a row:
-//! the layers of its stack, and its checks.
+//! the layers of its stack, its checks, what its size is made of, and the menu of its number.
 
 use std::collections::{HashMap, HashSet};
 
+use rune::{PointerPress, WakeKey};
 use serde_json::Value;
 use talia_native_client::Call;
 use talia_native_client::commits::pulls::{self, Check, Detail};
 use talia_native_client::issues;
+use talia_native_client::pull_breakdown::{BREAKDOWN, Breakdown};
 use talia_native_client::pull_list::Entry;
-use talia_native_client::pull_stack::{Stack, key_of};
+use talia_native_client::pull_stack::{self, Doubt, Stack, key_of};
 use talia_native_client::time::Millis;
 
 use super::Main;
+use super::pages::Page;
 use super::pulls::Dropdown;
+use super::rest::Rest;
+
+/// The wake of the waits of the card over a size.
+pub(crate) const WAKE: WakeKey = WakeKey::new(196);
+/// How long what a size is made of is not asked for again (the web app's).
+const BREAKDOWN_FRESH: Millis = 60_000;
 
 /// The row whose layers or checks are open.
 #[derive(Clone, Debug)]
@@ -20,6 +29,24 @@ pub struct About {
     /// The key of what was pressed: a folded stack shows the checks of one of its layers.
     pub anchor: String,
     pub entry: Entry,
+}
+
+/// The size the pointer is on.
+#[derive(Clone, Debug)]
+pub struct Sized {
+    /// The key of the element that says it.
+    pub anchor: String,
+    /// The pull request, or the layers of a folded stack.
+    pub entries: Vec<Entry>,
+    /// It is of a folded stack, whose layers are told apart.
+    pub stack: bool,
+}
+
+/// The menu of a row's number.
+#[derive(Clone, Debug)]
+pub struct NumberMenu {
+    pub entry: Entry,
+    pub at: PointerPress,
 }
 
 /// What was read of one pull request. An answer stays while it is asked for again.
@@ -59,6 +86,11 @@ pub struct State {
     /// By [`Entry::key`]; nothing inside where the pull request is in no stack any more.
     layers: Reads<Option<Stack>>,
     checks: Reads<Vec<Check>>,
+    /// Nothing inside where the host cannot tell.
+    breakdowns: Reads<Option<Breakdown>>,
+    sized: Option<Sized>,
+    size_card: Rest,
+    number_menu: Option<NumberMenu>,
 }
 
 impl State {
@@ -88,10 +120,128 @@ impl State {
     pub fn checks(&self, entry: &Entry) -> Option<&Read<Vec<Check>>> {
         self.checks.get(&entry.key())
     }
+
+    #[must_use]
+    pub fn breakdown(&self, entry: &Entry) -> Option<&Read<Option<Breakdown>>> {
+        self.breakdowns.get(&entry.key())
+    }
+
+    /// The size whose card is open.
+    #[must_use]
+    pub fn sized(&self) -> Option<&Sized> {
+        let anchor = self.size_card.shown()?;
+        self.sized.as_ref().filter(|sized| sized.anchor == anchor)
+    }
+
+    #[must_use]
+    pub fn number_menu(&self) -> Option<&NumberMenu> {
+        self.number_menu.as_ref()
+    }
 }
 
 impl Main {
+    /// The pointer came onto a size. Returns when to look again.
+    pub fn point_at_pull_size(&mut self, sized: Sized, now: Millis) -> Option<Millis> {
+        // Of one pull request it is asked before the card opens; of a stack, which is of many,
+        // when it does.
+        if !sized.stack {
+            self.read_pull_breakdowns(&sized.entries, now);
+        }
+        let stacks = &mut self.pulls.stacks;
+        let due = stacks.size_card.point(&sized.anchor, now);
+        stacks.sized = Some(sized);
+        if due.is_none() {
+            self.opened_pull_size(now);
+        }
+        due
+    }
+
+    /// The pointer came into the open card, which stays.
+    pub fn point_at_pull_size_card(&mut self) {
+        self.pulls.stacks.size_card.stay();
+    }
+
+    /// The pointer left a size, or its card. Returns when to look again.
+    pub fn leave_pull_size(&mut self, anchor: &str, now: Millis) -> Option<Millis> {
+        self.pulls.stacks.size_card.leave(anchor, now)
+    }
+
+    fn close_pull_size(&mut self) {
+        let now = self.time_noted();
+        self.pulls.stacks.size_card.close(now);
+    }
+
+    /// Opens or closes the card whose wait is over. Returns whether it did, and when to look again.
+    pub fn pull_size_tick(&mut self, now: Millis) -> (bool, Option<Millis>) {
+        let shows = self.page() == Some(Page::Pulls);
+        let stacks = &mut self.pulls.stacks;
+        // Nothing says that the pointer left a page that is gone.
+        if !shows && (stacks.number_menu.take().is_some() || stacks.size_card.shown().is_some()) {
+            stacks.size_card.close(now);
+            return (true, None);
+        }
+        let card = &mut stacks.size_card;
+        let (turned, due) = card.tick(now);
+        if turned {
+            self.opened_pull_size(now);
+        }
+        (turned, due)
+    }
+
+    fn opened_pull_size(&mut self, now: Millis) {
+        let sized = self.pulls.stacks.sized().filter(|sized| sized.stack);
+        if let Some(entries) = sized.map(|sized| sized.entries.clone()) {
+            self.read_pull_breakdowns(&entries, now);
+        }
+    }
+
+    fn read_pull_breakdowns(&mut self, entries: &[Entry], now: Millis) {
+        for entry in entries {
+            let known = self.pulls.stacks.breakdown(entry).is_some_and(|read| {
+                read.loading || (read.error.is_none() && now - read.at < BREAKDOWN_FRESH)
+            });
+            if known || entry.additions + entry.deletions == 0 {
+                continue;
+            }
+            self.read_of_row(
+                entry,
+                Call::read(BREAKDOWN, reference(entry)),
+                |stacks| &mut stacks.breakdowns,
+                serde_json::from_value::<Option<Breakdown>>,
+            );
+        }
+    }
+
+    pub fn open_pull_number_menu(&mut self, entry: &Entry, at: PointerPress) {
+        self.close_pull_size();
+        self.close_pull_menu();
+        self.pulls.stacks.number_menu = Some(NumberMenu {
+            entry: entry.clone(),
+            at,
+        });
+    }
+
+    pub fn close_pull_number_menu(&mut self) {
+        self.pulls.stacks.number_menu = None;
+    }
+
+    /// What is shown of the stack of a row: its host's answer, and until there is one what the
+    /// links of this server's threads keep.
+    #[must_use]
+    pub fn shown_pull_stack(&self, entry: &Entry) -> Option<(Stack, Option<Doubt>)> {
+        let read = self.pulls.stacks.layers(entry);
+        let threads = self.view.shell.threads.iter();
+        let links = threads.flat_map(|thread| thread.pulls.iter());
+        pull_stack::shown(
+            read.and_then(|read| read.data.as_ref()),
+            read.is_some_and(|read| read.error.is_some()),
+            read.is_some_and(|read| read.loading),
+            || pull_stack::saved(links, &entry.host, &entry.repository, entry.number),
+        )
+    }
+
     pub fn toggle_pull_stack(&mut self, stack: &str) {
+        self.close_pull_size();
         let unfolded = &mut self.pulls.stacks.unfolded;
         if !unfolded.remove(stack) {
             unfolded.insert(stack.to_owned());
@@ -108,6 +258,7 @@ impl Main {
         let open = self.pulls.menu == Some(menu) && { self.pulls.stacks.about() }
             .is_some_and(|about| about.anchor == anchor);
         self.close_pull_menu();
+        self.close_pull_size();
         if open {
             return;
         }
@@ -192,6 +343,7 @@ impl Main {
     /// The rows or the chosen one changed: the stack that has it unfolds once, and what a row
     /// that is gone had open closes.
     pub(super) fn follow_pull_rows(&mut self) {
+        self.close_pull_size();
         if self.pulls.chosen().is_none() && self.pulls.stacks.about.is_none() {
             self.pulls.stacks.held = None;
             return;

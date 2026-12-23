@@ -42,15 +42,21 @@ pub fn host_actions(providers: &[Provider], host: &str, kind: &str) -> Vec<Strin
     })
 }
 
-fn kind_label(kind: &str) -> &'static str {
-    match kind {
+/// The name of a kind of forge that is known.
+#[must_use]
+pub fn host_name(kind: &str) -> Option<&'static str> {
+    Some(match kind {
         "github" => "GitHub",
         "gitlab" => "GitLab",
         "forgejo" => "Forgejo",
         "azure-devops" => "Azure DevOps",
         "bitbucket" => "Bitbucket",
-        _ => "source control",
-    }
+        _ => return None,
+    })
+}
+
+fn kind_label(kind: &str) -> &'static str {
+    host_name(kind).unwrap_or("source control")
 }
 
 /// How a forge is named in the list of them: by its kind, unless two share it
