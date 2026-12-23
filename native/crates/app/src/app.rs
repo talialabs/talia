@@ -1773,6 +1773,8 @@ impl Main {
             if !was {
                 main.voice_reconnected();
                 main.project_page_reconnected();
+                main.load_shown_pull();
+                main.guide_reconnected();
             }
             main.refold();
             main.follow_background();
