@@ -33,6 +33,7 @@ pub struct State {
     edit: Option<QueueEdit>,
     /// All of a long queue is shown.
     pub queue_all: bool,
+    pub banners: super::banners::State,
 }
 
 /// A queued message being written anew.

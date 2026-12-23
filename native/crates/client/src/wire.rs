@@ -110,6 +110,11 @@ pub struct Thread {
     pub activity_run_status: Option<Option<String>>,
     pub blocked_on_thread_wait: bool,
     pub last_error_class: Option<String>,
+    pub last_error_code: Option<String>,
+    /// When a usage limit that ended the latest run resets.
+    pub usage_limit_reset_at: Option<String>,
+    pub limit_recovery: Option<crate::turns::banners::Recovery>,
+    pub goal: Option<crate::turns::banners::Goal>,
     pub pending_guest_message_count: u64,
     /// What still runs after its runs; left out while a run is live.
     pub pending_background_tasks: Vec<BackgroundTask>,
@@ -248,6 +253,8 @@ pub struct VcsEvent {
 #[serde(rename_all = "camelCase")]
 pub struct VcsLocal {
     pub is_repo: bool,
+    #[serde(default)]
+    pub has_working_tree_changes: bool,
     /// The branch that is checked out, none for a detached head.
     #[serde(default)]
     pub ref_name: Option<String>,
@@ -475,6 +482,9 @@ pub struct Attempt {
 #[serde(rename_all = "camelCase", default)]
 pub struct TurnItem {
     pub id: String,
+    pub updated_at: Option<String>,
+    /// Of a Stop that the provider did not confirm in time.
+    pub unresponsive_at: Option<String>,
     #[serde(rename = "type")]
     pub kind: String,
     pub run_id: Option<String>,
