@@ -259,11 +259,15 @@ impl Main {
     /// What waits for the server's list, or for a connection.
     pub(super) fn bring_back_waiting(&mut self) {
         let projects = &self.view.shell.projects;
+        // The copy of the list on this computer can be older than a launch that was not answered:
+        // only the server's own list says whether it was started.
+        let copied = self.view.shell.copied;
         let (ready, waiting): (Vec<Unsent>, Vec<Unsent>) = std::mem::take(&mut self.unsent.waiting)
             .into_iter()
             .partition(|one| {
                 let project = one.new.as_ref().map(|new| new.project.as_str());
-                projects.iter().any(|one| Some(one.id.as_str()) == project)
+                (one.asked.is_none() || !copied)
+                    && projects.iter().any(|one| Some(one.id.as_str()) == project)
             });
         self.unsent.waiting = waiting;
         for mut one in ready {
