@@ -50,10 +50,12 @@ pub fn queue_writes(answer: &Value) -> Vec<Value> {
     writes.cloned().collect()
 }
 
-/// The command that sends an unread message again.
+/// A command the queue sends a message with.
 fn is_follow_up(row: &Value) -> bool {
     let command = row["command_id"].as_str();
-    command.is_some_and(|id| id.starts_with("command:unread-steer"))
+    command.is_some_and(|id| {
+        id.starts_with("command:unread-steer") || id.starts_with("server:dropped-steer")
+    })
 }
 
 /// What upstream's queue wrote and what the commands it sent wrote, in order.
@@ -74,13 +76,44 @@ pub fn all_writes(answer: &Value) -> Vec<Value> {
             writes.push(json!({ "commandId": row["command_id"], "events": [], "effects": [] }));
         }
         let events = writes.last_mut().unwrap()["events"].as_array_mut();
-        events.unwrap().push(event_of(row));
+        let mut event = event_of(row);
+        // The answer holds the item with the place the store gave it
+        // (`TurnItemPositionStore.ts`); a write has the one that was asked for.
+        if row["command_id"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("server:"))
+            && let Some(ordinal) = event["payload"]["ordinal"].as_u64()
+            && event["type"] == "turn-item.updated"
+        {
+            event["payload"]["ordinal"] = json!(ordinal % 1_000_000);
+        }
+        events.unwrap().push(event);
     }
     writes.extend(plain);
-    for effect in answer["effects"].as_array().into_iter().flatten() {
-        assert!(!is_follow_up(effect), "a queued message has no effect yet");
+    // A notice to a thread that is idle starts its run at once; a message queued
+    // behind a run has no effect yet.
+    let effects = answer["effects"].as_array().into_iter().flatten();
+    for row in effects.filter(|row| is_follow_up(row)) {
+        assert!(starts_a_run(row), "a queued message has no effect yet");
+        let write = writes
+            .iter_mut()
+            .find(|write| write["commandId"] == row["command_id"]);
+        let request: Value = serde_json::from_str(row["payload_json"].as_str().unwrap()).unwrap();
+        let effects = write.unwrap()["effects"].as_array_mut().unwrap();
+        effects.push(json!({
+            "id": row["effect_id"],
+            "commandId": row["command_id"],
+            "threadId": row["thread_id"],
+            "request": request,
+        }));
     }
     writes
+}
+
+/// Whether an effect row is the start of the run of a dropped steer's notice.
+fn starts_a_run(row: &Value) -> bool {
+    let command = row["command_id"].as_str().unwrap_or_default();
+    command.starts_with("server:dropped-steer") && row["effect_type"] == "provider-turn.start"
 }
 
 /// Hands out the ids upstream drew, in its order.
@@ -96,7 +129,12 @@ impl Drawn {
         for write in all_writes(answer) {
             for effect in write["effects"].as_array().into_iter().flatten() {
                 let (_, unique) = effect["id"].as_str().unwrap().rsplit_once(':').unwrap();
-                if effect["request"]["type"] == "provider-turn.start" {
+                // A command's effect is named by its run; the queue's own by an
+                // id it drew.
+                let command = effect["commandId"].as_str().unwrap_or_default();
+                if effect["request"]["type"] == "provider-turn.start"
+                    && !command.starts_with("server:dropped-steer")
+                {
                     v7.push_back(unique.to_owned());
                 }
             }
@@ -245,7 +283,8 @@ impl Log {
         let events = encoded::to_value(events).unwrap();
         for event in events.as_array().unwrap() {
             let kind = event["type"].as_str().unwrap();
-            self.stored.apply(THREAD, kind, &event["payload"]);
+            let thread = event["threadId"].as_str().unwrap();
+            self.stored.apply(thread, kind, &event["payload"]);
         }
         let effects = effects.iter().map(|effect| {
             let mut written = json!({

@@ -1,0 +1,170 @@
+[
+ {
+  "source": "| Reading | Depth |\n|---|---:|\n| first | 912 |\n| second, at night | 884 |",
+  "markdown": "| Reading | Depth |\n| --- | ---: |\n| first | 912 |\n| second, at night | 884 |",
+  "csv": "Reading,Depth\nfirst,912\n\"second, at night\",884",
+  "html": "<table dir=\"ltr\" style=\"border-collapse:collapse\">\n  <thead>\n    <tr><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">Reading</th><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:right\">Depth</th></tr>\n  </thead>\n  <tbody>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">first</td><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;text-align:right\">912</td></tr>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">second, at night</td><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;text-align:right\">884</td></tr>\n  </tbody>\n</table>",
+  "chat": "```\nReading           Depth\n----------------  -----\nfirst               912\nsecond, at night    884\n```",
+  "chatHtml": "<meta charset=\"utf-8\"><pre>Reading           Depth\n----------------  -----\nfirst               912\nsecond, at night    884</pre>"
+ },
+ {
+  "source": "| a | b | c |\n|:--|:-:|--:|\n| left | centre | right |\n| longer left text | x | 1 |",
+  "markdown": "| a | b | c |\n| :--- | :---: | ---: |\n| left | centre | right |\n| longer left text | x | 1 |",
+  "csv": "a,b,c\nleft,centre,right\nlonger left text,x,1",
+  "html": "<table dir=\"ltr\" style=\"border-collapse:collapse\">\n  <thead>\n    <tr><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">a</th><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:center\">b</th><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:right\">c</th></tr>\n  </thead>\n  <tbody>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;text-align:left\">left</td><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;text-align:center\">centre</td><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;text-align:right\">right</td></tr>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;text-align:left\">longer left text</td><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;text-align:center\">x</td><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;text-align:right\">1</td></tr>\n  </tbody>\n</table>",
+  "chat": "```\na                   b         c\n----------------  ------  -----\nleft              centre  right\nlonger left text    x         1\n```",
+  "chatHtml": "<meta charset=\"utf-8\"><pre>a                   b         c\n----------------  ------  -----\nleft              centre  right\nlonger left text    x         1</pre>"
+ },
+ {
+  "source": "| Name | What it does |\n|---|---|\n| `cargo test -p signal` | runs **all** *fourteen* tests |\n| `a \\| b` | a pipe \\| in words |",
+  "markdown": "| Name | What it does |\n| --- | --- |\n| `cargo test -p signal` | runs **all** *fourteen* tests |\n| `a \\| b` | a pipe \\| in words |",
+  "csv": "Name,What it does\ncargo test -p signal,runs all fourteen tests\na | b,a pipe | in words",
+  "html": "<table dir=\"ltr\" style=\"border-collapse:collapse\">\n  <thead>\n    <tr><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">Name</th><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">What it does</th></tr>\n  </thead>\n  <tbody>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">cargo&nbsp;test&nbsp;-p&nbsp;signal</td><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">runs all fourteen tests</td></tr>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">a&nbsp;|&nbsp;b</td><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">a pipe | in words</td></tr>\n  </tbody>\n</table>",
+  "chat": "```\nName                  What it does\n--------------------  -----------------------\ncargo test -p signal  runs all fourteen tests\na | b                 a pipe | in words\n```",
+  "chatHtml": "<meta charset=\"utf-8\"><pre>Name                  What it does\n--------------------  -----------------------\ncargo test -p signal  runs all fourteen tests\na | b                 a pipe | in words</pre>"
+ },
+ {
+  "source": "| Head |\n|---|\n| ~~old~~ and ~~ new ~~ and ~one~ |",
+  "markdown": "| Head |\n| --- |\n| ~~old~~ and ~~ new ~~ and ~~one~~ |",
+  "csv": "Head\nold and ~~ new ~~ and one",
+  "html": "<table dir=\"ltr\" style=\"border-collapse:collapse\">\n  <thead>\n    <tr><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">Head</th></tr>\n  </thead>\n  <tbody>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">old and ~~ new ~~ and one</td></tr>\n  </tbody>\n</table>",
+  "chat": "```\nHead\n-------------------------\nold and ~~ new ~~ and one\n```",
+  "chatHtml": "<meta charset=\"utf-8\"><pre>Head\n-------------------------\nold and ~~ new ~~ and one</pre>"
+ },
+ {
+  "source": "| a | b |\n|---|---|\n| [docs](https://example.com/a?b=1&c=2) | https://example.com/x_y |\n| [ padded ](https://example.com) | <https://example.com/> |",
+  "markdown": "| a | b |\n| --- | --- |\n| [docs](https://example.com/a?b=1&amp;c=2) | https://example.com/x_y |\n| [ padded ](https://example.com) | https://example.com/ |",
+  "csv": "a,b\ndocs,https://example.com/x_y\npadded,https://example.com/",
+  "html": "<table dir=\"ltr\" style=\"border-collapse:collapse\">\n  <thead>\n    <tr><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">a</th><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">b</th></tr>\n  </thead>\n  <tbody>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">docs</td><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">https://example.com/x_y</td></tr>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">padded</td><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">https://example.com/</td></tr>\n  </tbody>\n</table>",
+  "chat": "```\na       b\n------  -----------------------\ndocs    https://example.com/x_y\npadded  https://example.com/\n```",
+  "chatHtml": "<meta charset=\"utf-8\"><pre>a       b\n------  -----------------------\ndocs    https://example.com/x_y\npadded  https://example.com/</pre>"
+ },
+ {
+  "source": "| a | b |\n|---|---|\n| mail@example.com | [write](mailto:mail@example.com) |\n| <mail@example.com> | [^1] is bare |",
+  "markdown": "| a | b |\n| --- | --- |\n| mail@example.com | [write](mailto:mail@example.com) |\n| mail@example.com | \\[^1] is bare |",
+  "csv": "a,b\nmail@example.com,write\nmail@example.com,[^1] is bare",
+  "html": "<table dir=\"ltr\" style=\"border-collapse:collapse\">\n  <thead>\n    <tr><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">a</th><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">b</th></tr>\n  </thead>\n  <tbody>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">mail@example.com</td><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">write</td></tr>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">mail@example.com</td><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">[^1] is bare</td></tr>\n  </tbody>\n</table>",
+  "chat": "```\na                 b\n----------------  ------------\nmail@example.com  write\nmail@example.com  [^1] is bare\n```",
+  "chatHtml": "<meta charset=\"utf-8\"><pre>a                 b\n----------------  ------------\nmail@example.com  write\nmail@example.com  [^1] is bare</pre>"
+ },
+ {
+  "source": "| a |\n|---|\n| one<br>two<br/>three |",
+  "markdown": "| a |\n| --- |\n| one two three |",
+  "csv": "a\none two three",
+  "html": "<table dir=\"ltr\" style=\"border-collapse:collapse\">\n  <thead>\n    <tr><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">a</th></tr>\n  </thead>\n  <tbody>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">one<br>two<br>three</td></tr>\n  </tbody>\n</table>",
+  "chat": "```\na\n-------------\none two three\n```",
+  "chatHtml": "<meta charset=\"utf-8\"><pre>a\n-------------\none two three</pre>"
+ },
+ {
+  "source": "| a |\n|---|\n| [with space](https://example.com/a%20b) and [paren](https://example.com/(x)) |",
+  "markdown": "| a |\n| --- |\n| [with space](https://example.com/a%20b) and [paren](https://example.com/\\(x\\)) |",
+  "csv": "a\nwith space and paren",
+  "html": "<table dir=\"ltr\" style=\"border-collapse:collapse\">\n  <thead>\n    <tr><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">a</th></tr>\n  </thead>\n  <tbody>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">with space and paren</td></tr>\n  </tbody>\n</table>",
+  "chat": "```\na\n--------------------\nwith space and paren\n```",
+  "chatHtml": "<meta charset=\"utf-8\"><pre>a\n--------------------\nwith space and paren</pre>"
+ },
+ {
+  "source": "| a |\n|---|\n| snake_case_name and _emph_ and 2 * 3 * 4 and *real* |",
+  "markdown": "| a |\n| --- |\n| snake_case_name and *emph* and 2 * 3 * 4 and *real* |",
+  "csv": "a\nsnake_case_name and emph and 2 * 3 * 4 and real",
+  "html": "<table dir=\"ltr\" style=\"border-collapse:collapse\">\n  <thead>\n    <tr><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">a</th></tr>\n  </thead>\n  <tbody>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">snake_case_name and emph and 2 * 3 * 4 and real</td></tr>\n  </tbody>\n</table>",
+  "chat": "```\na\n-----------------------------------------------\nsnake_case_name and emph and 2 * 3 * 4 and real\n```",
+  "chatHtml": "<meta charset=\"utf-8\"><pre>a\n-----------------------------------------------\nsnake_case_name and emph and 2 * 3 * 4 and real</pre>"
+ },
+ {
+  "source": "| a |\n|---|\n| 5 < 6 and <tag and a & b &amp; &copy; and [brackets] and `` `tick` `` |",
+  "markdown": "| a |\n| --- |\n| 5 < 6 and \\<tag and a & b & © and \\[brackets] and `` `tick` `` |",
+  "csv": "a\n5 < 6 and <tag and a & b & © and [brackets] and `tick`",
+  "html": "<table dir=\"ltr\" style=\"border-collapse:collapse\">\n  <thead>\n    <tr><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">a</th></tr>\n  </thead>\n  <tbody>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">5 &lt; 6 and &lt;tag and a &amp; b &amp; © and [brackets] and `tick`</td></tr>\n  </tbody>\n</table>",
+  "chat": "```\na\n------------------------------------------------------\n5 < 6 and <tag and a & b & © and [brackets] and `tick`\n```",
+  "chatHtml": "<meta charset=\"utf-8\"><pre>a\n------------------------------------------------------\n5 &lt; 6 and &lt;tag and a &amp; b &amp; © and [brackets] and `tick`</pre>"
+ },
+ {
+  "source": "| a |\n|---|\n| $5 and $10 | \n| $x^2$ is math, a lone $ is not |",
+  "markdown": "| a |\n| --- |\n| $5 and $10 |\n| \\$x^2\\$ is math, a lone $ is not |",
+  "csv": "a\n$5 and $10\n\"$x^2$ is math, a lone $ is not\"",
+  "html": "<table dir=\"ltr\" style=\"border-collapse:collapse\">\n  <thead>\n    <tr><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">a</th></tr>\n  </thead>\n  <tbody>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">$5 and $10</td></tr>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">$x^2$ is math, a lone $ is not</td></tr>\n  </tbody>\n</table>",
+  "chat": "```\na\n------------------------------\n$5 and $10\n$x^2$ is math, a lone $ is not\n```",
+  "chatHtml": "<meta charset=\"utf-8\"><pre>a\n------------------------------\n$5 and $10\n$x^2$ is math, a lone $ is not</pre>"
+ },
+ {
+  "source": "| a |\n|---|\n| C:\\Users\\me\\file_name.txt and back\\slash and \\*escaped\\* |",
+  "markdown": "| a |\n| --- |\n| C:\\Users\\me\\file_name.txt and back\\slash and \\*escaped\\* |",
+  "csv": "a\nC:\\Users\\me\\file_name.txt and back\\slash and *escaped*",
+  "html": "<table dir=\"ltr\" style=\"border-collapse:collapse\">\n  <thead>\n    <tr><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">a</th></tr>\n  </thead>\n  <tbody>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">C:\\Users\\me\\file_name.txt and back\\slash and *escaped*</td></tr>\n  </tbody>\n</table>",
+  "chat": "```\na\n------------------------------------------------------\nC:\\Users\\me\\file_name.txt and back\\slash and *escaped*\n```",
+  "chatHtml": "<meta charset=\"utf-8\"><pre>a\n------------------------------------------------------\nC:\\Users\\me\\file_name.txt and back\\slash and *escaped*</pre>"
+ },
+ {
+  "source": "| a | b |\n|---|---|\n| #not a heading | - not a list |\n| 1. not ordered | > not a quote |",
+  "markdown": "| a | b |\n| --- | --- |\n| #not a heading | - not a list |\n| 1. not ordered | > not a quote |",
+  "csv": "a,b\n#not a heading,- not a list\n1. not ordered,> not a quote",
+  "html": "<table dir=\"ltr\" style=\"border-collapse:collapse\">\n  <thead>\n    <tr><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">a</th><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">b</th></tr>\n  </thead>\n  <tbody>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">#not a heading</td><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">- not a list</td></tr>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">1. not ordered</td><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">&gt; not a quote</td></tr>\n  </tbody>\n</table>",
+  "chat": "```\na               b\n--------------  -------------\n#not a heading  - not a list\n1. not ordered  > not a quote\n```",
+  "chatHtml": "<meta charset=\"utf-8\"><pre>a               b\n--------------  -------------\n#not a heading  - not a list\n1. not ordered  &gt; not a quote</pre>"
+ },
+ {
+  "source": "| a | b |\n|---|---|\n| say \"hi\", twice | `  spaced  ` |\n| trailing\\ | ![alt text](https://example.com/i.png) |",
+  "markdown": "| a | b |\n| --- | --- |\n| say \"hi\", twice | `  spaced  ` |\n| trailing\\\\ | ![alt text](https://example.com/i.png) |",
+  "csv": "a,b\n\"say \"\"hi\"\", twice\",\" spaced \"\ntrailing\\,alt text",
+  "html": "<table dir=\"ltr\" style=\"border-collapse:collapse\">\n  <thead>\n    <tr><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">a</th><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">b</th></tr>\n  </thead>\n  <tbody>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">say &quot;hi&quot;, twice</td><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">&nbsp;spaced&nbsp;</td></tr>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">trailing\\</td><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">alt text</td></tr>\n  </tbody>\n</table>",
+  "chat": "```\na                b\n---------------  --------\nsay \"hi\", twice   spaced\ntrailing\\        alt text\n```",
+  "chatHtml": "<meta charset=\"utf-8\"><pre>a                b\n---------------  --------\nsay &quot;hi&quot;, twice   spaced\ntrailing\\        alt text</pre>"
+ },
+ {
+  "source": "| 名前 | ✅ ok | ⚠️ |\n|---|---|---|\n| 灯台 | ❌ no | é 👨‍👩‍👧 🇫🇷 |",
+  "markdown": "| 名前 | ✅ ok | ⚠️ |\n| --- | --- | --- |\n| 灯台 | ❌ no | é 👨‍👩‍👧 🇫🇷 |",
+  "csv": "名前,✅ ok,⚠️\n灯台,❌ no,é 👨‍👩‍👧 🇫🇷",
+  "html": "<table dir=\"ltr\" style=\"border-collapse:collapse\">\n  <thead>\n    <tr><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">名前</th><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">✅ ok</th><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">⚠️</th></tr>\n  </thead>\n  <tbody>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">灯台</td><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">❌ no</td><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">é 👨‍👩‍👧 🇫🇷</td></tr>\n  </tbody>\n</table>",
+  "chat": "```\n名前  ✅ ok  ⚠️\n----  -----  -------\n灯台  ❌ no  é 👨‍👩‍👧 🇫🇷\n```",
+  "chatHtml": "<meta charset=\"utf-8\"><pre>名前  ✅ ok  ⚠️\n----  -----  -------\n灯台  ❌ no  é 👨‍👩‍👧 🇫🇷</pre>"
+ },
+ {
+  "source": "| a | b | c |\n|---|---|---|\n| only one |\n| 1 | 2 | 3 | 4 |",
+  "markdown": "| a | b | c |\n| --- | --- | --- |\n| only one |  |  |\n| 1 | 2 | 3 |",
+  "csv": "a,b,c\nonly one,,\n1,2,3",
+  "html": "<table dir=\"ltr\" style=\"border-collapse:collapse\">\n  <thead>\n    <tr><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">a</th><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">b</th><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">c</th></tr>\n  </thead>\n  <tbody>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">only one</td><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\"></td><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\"></td></tr>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">1</td><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">2</td><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">3</td></tr>\n  </tbody>\n</table>",
+  "chat": "```\na         b  c\n--------  -  -\nonly one\n1         2  3\n```",
+  "chatHtml": "<meta charset=\"utf-8\"><pre>a         b  c\n--------  -  -\nonly one\n1         2  3</pre>"
+ },
+ {
+  "source": "| Command | Output |\n|---|---|\n| `echo \"```\"` | a fence |",
+  "markdown": "| Command | Output |\n| --- | --- |\n| ````echo \"```\"```` | a fence |",
+  "csv": "Command,Output\n\"echo \"\"```\"\"\",a fence",
+  "html": "<table dir=\"ltr\" style=\"border-collapse:collapse\">\n  <thead>\n    <tr><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">Command</th><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">Output</th></tr>\n  </thead>\n  <tbody>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">echo&nbsp;&quot;```&quot;</td><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">a fence</td></tr>\n  </tbody>\n</table>",
+  "chat": "````\nCommand     Output\n----------  -------\necho \"```\"  a fence\n````",
+  "chatHtml": "<meta charset=\"utf-8\"><pre>Command     Output\n----------  -------\necho &quot;```&quot;  a fence</pre>"
+ },
+ {
+  "source": "| a |\n|---|",
+  "markdown": "| a |\n| --- |",
+  "csv": "a",
+  "html": "<table dir=\"ltr\" style=\"border-collapse:collapse\">\n  <thead>\n    <tr><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">a</th></tr>\n  </thead>\n</table>",
+  "chat": "```\na\n-\n```",
+  "chatHtml": "<meta charset=\"utf-8\"><pre>a\n-</pre>"
+ },
+ {
+  "source": "| **bold with `code`** | x |\n|---|---|\n| wow![link](https://example.com) | *[inside](https://example.com/z)* |",
+  "markdown": "| **bold with `code`** | x |\n| --- | --- |\n| wow![link](https://example.com) | *[inside](https://example.com/z)* |",
+  "csv": "bold with code,x\nwowlink,inside",
+  "html": "<table dir=\"ltr\" style=\"border-collapse:collapse\">\n  <thead>\n    <tr><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">bold with code</th><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">x</th></tr>\n  </thead>\n  <tbody>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">wowlink</td><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">inside</td></tr>\n  </tbody>\n</table>",
+  "chat": "```\nbold with code  x\n--------------  ------\nwowlink         inside\n```",
+  "chatHtml": "<meta charset=\"utf-8\"><pre>bold with code  x\n--------------  ------\nwowlink         inside</pre>"
+ },
+ {
+  "source": "| a |\n|---|\n| www.example.com and see https://example.com. |",
+  "markdown": "| a |\n| --- |\n| [www.example.com](http://www.example.com) and see https://example.com. |",
+  "csv": "a\nwww.example.com and see https://example.com.",
+  "html": "<table dir=\"ltr\" style=\"border-collapse:collapse\">\n  <thead>\n    <tr><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">a</th></tr>\n  </thead>\n  <tbody>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">www.example.com and see https://example.com.</td></tr>\n  </tbody>\n</table>",
+  "chat": "```\na\n--------------------------------------------\nwww.example.com and see https://example.com.\n```",
+  "chatHtml": "<meta charset=\"utf-8\"><pre>a\n--------------------------------------------\nwww.example.com and see https://example.com.</pre>"
+ },
+ {
+  "source": "| a |\n|---|\n| [#12](#section) and [^note] |",
+  "markdown": "| a |\n| --- |\n| [#12](#section) and \\[^note] |",
+  "csv": "a\n#12 and [^note]",
+  "html": "<table dir=\"ltr\" style=\"border-collapse:collapse\">\n  <thead>\n    <tr><th style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left\">a</th></tr>\n  </thead>\n  <tbody>\n    <tr><td style=\"border:1px solid #d0d7de;padding:6px 12px;vertical-align:top\">#12 and [^note]</td></tr>\n  </tbody>\n</table>",
+  "chat": "```\na\n---------------\n#12 and [^note]\n```",
+  "chatHtml": "<meta charset=\"utf-8\"><pre>a\n---------------\n#12 and [^note]</pre>"
+ }
+]

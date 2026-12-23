@@ -21,7 +21,6 @@ user's rules. It deletes only this server's own things, and all rules are off un
 - `TALIA_CLEANUP_DRY_RUN=1`: nothing of all this is deleted; the log and the report ("Would be removed: ...")
   say what would be, and why. The log names the repository and each ref (`undo snapshots go`), and the folder
   (`would remove a folder nobody needs`); a real run logs the same.
-- Folders below `worktrees/` that no thread ever had are reported and never removed, as upstream.
 
 ## What guards a deletion
 
@@ -96,7 +95,11 @@ enough, in a folder that is no link and really inside the home, and the setting 
   fetched once per sweep and repository, commits also count under other names (a rebase, a cherry-pick), and a settled
   subagent's work counts when it is there or in the merged pull request of a thread it works for. The report names
   uncommitted changes where upstream already says "Not merged".
-- An undo snapshot under a name that no capture gives stays, and the rows with it; upstream deletes the rows. The kept
+- An undo snapshot under a name that no capture gives stays, and the rows with it; upstream deletes the rows. So do the
+  files that an undo keeps until one has worked (`pre-rewind`, `pre-rewind-<n>`, and `…-now`, which only a kill leaves):
+  they may be nowhere else, and an undo can still work when its thread is deleted, which cancels its effect. Only an undo that failed
+  leaves them, so they do not grow. Its mark `pre-rewind-done-*` and an `ordinal/<n>` that no record names go with the
+  other snapshots of a deleted thread; upstream leaves the mark for good. Rows go only when a second listing, after the refs, finds none of their scope. The kept
   capture indexes (`t3-checkpoint-indexes`) of an older server are left: talia writes none.
 - Undo snapshots inside submodules (a capture makes them, `talia-git`) go with their worktree, since the repositories do.
   The worktree of a thread that is still there stays if one of them has files that no pushed commit has: an undo passes
@@ -105,11 +108,14 @@ enough, in a folder that is no link and really inside the home, and the setting 
   deleted that branch since; nothing is fetched there.
 - As upstream, a tag in a submodule that names no commit (a file, a folder) is not looked at and goes with it.
 - As upstream, nobody looks whether another clone borrows a submodule's objects (`git clone --shared`); it breaks.
-- Upstream reports unused folders also in the folders that the settings name and in `scratch`; talia only those in
-  `<home>/worktrees`.
-- Not built: git metadata left over by a failed removal, correcting a thread's stored branch, provider logs
-  of deleted threads (talia writes none), and registered worktrees deeper inside a plain folder in the report of unused
-  folders.
+- Every sweep first finishes removals of earlier ones that ended half-way (`cleanup/leftovers.rs` of `talia-vcs`), also
+  when all rules are off by now, as upstream does for git's metadata (`retryLeftovers`). Upstream does nothing about files
+  that a killed removal had moved.
+- Folders that no thread uses are reported as upstream does, in `<home>/worktrees`, in the folders that the settings name
+  or named, and in `scratch`. Nothing removes them. What the server moved out of the way has texts
+  of its own, also beside a worktree that lies deeper: `.removing-*` (a removal) and `.replaced-*` (an undo, `talia-checkpoints.md`) can
+  have files that are nowhere else. Upstream reports its own (`.t3-replaced-*`) as any other folder.
+- Not built: correcting a thread's stored branch, and provider logs of deleted threads (talia writes none).
 
 ## Proof
 

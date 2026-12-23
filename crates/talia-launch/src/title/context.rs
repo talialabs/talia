@@ -9,6 +9,7 @@ use std::sync::LazyLock;
 use regex::{Captures, Regex};
 use serde_json::Value;
 use talia_prims::js;
+use talia_rules::{is_attachment_only_bootstrap_prompt, is_voice_message};
 
 use super::prompt::head;
 
@@ -18,7 +19,6 @@ const MAX_MESSAGE: usize = 2_000;
 const MIN_LATER_USER_MESSAGE: usize = 160;
 const OMITTED: &str = "[Earlier content truncated]\n\n";
 const TRUNCATED: &str = "\n[Content truncated]\n";
-const ATTACHMENT_ONLY: &str = "[User attached one or more files without additional text. Respond using the conversation context and the attached files.]";
 /// `MAX_CITATION_HREF_LENGTH`
 const MAX_HREF: usize = 9 * (8_000 + 8_000 + 3 * 4_096 + 2 * 32) + 1_000;
 const HREF_PREFIX: &str = "t3-citation://v1/";
@@ -46,17 +46,6 @@ pub struct Message {
 pub struct Context {
     pub message: String,
     pub attachments: Vec<Value>,
-}
-
-/// `isAttachmentOnlyBootstrapPrompt`
-pub(super) fn is_attachment_only(text: &str) -> bool {
-    let rest = match text.get(.."ultrathink:".len()) {
-        Some(start) if start.eq_ignore_ascii_case("ultrathink:") => {
-            js::trim_start(&text[start.len()..])
-        }
-        _ => text,
-    };
-    rest == ATTACHMENT_ONLY
 }
 
 /// `limitTitleMessage`: the start and the end of a long text.
@@ -173,7 +162,7 @@ struct Section<'a> {
 
 impl<'a> Section<'a> {
     fn of(index: usize, source: &'a Message) -> Option<Self> {
-        let text = if is_attachment_only(&source.text) {
+        let text = if is_attachment_only_bootstrap_prompt(&source.text) {
             ""
         } else {
             &source.text
@@ -196,7 +185,7 @@ impl<'a> Section<'a> {
             .attachments
             .iter()
             .map(|attachment| {
-                if is_voice_message(attachment) {
+                if is_voice(attachment) {
                     VOICE_MESSAGE
                 } else {
                     attachment["name"].as_str().unwrap_or_default()
@@ -348,13 +337,7 @@ fn first_value<'a>(pairs: &'a [(Cow<'_, str>, Cow<'_, str>)], key: &str) -> Opti
 }
 
 /// Whether `voiceMessageDuration` names a length for the file.
-fn is_voice_message(attachment: &Value) -> bool {
-    static M4A: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"^recording-[0-9]{13}-[1-9][0-9]{0,8}ms\.m4a$").expect("a pattern")
-    });
-    static WAV: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"^(?:Voice(?: [1-9][0-9]*)?|recording-[0-9]{13})\.wav$").expect("a pattern")
-    });
+fn is_voice(attachment: &Value) -> bool {
     let name = attachment["name"].as_str().unwrap_or_default();
     let mime = attachment["mimeType"].as_str().unwrap_or_default();
     let size = attachment
@@ -362,11 +345,5 @@ fn is_voice_message(attachment: &Value) -> bool {
         .unwrap_or(&attachment["sizeBytes"])
         .as_u64()
         .unwrap_or_default();
-    if name.ends_with(".m4a") {
-        return size > 0 && (mime.is_empty() || mime == "audio/mp4") && M4A.is_match(name);
-    }
-    (mime.is_empty() || mime == "audio/wav")
-        && WAV.is_match(name)
-        && size > 44
-        && size.is_multiple_of(2)
+    is_voice_message(name, mime, size)
 }

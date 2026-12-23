@@ -1035,7 +1035,7 @@ async function retriedWorktree(walk) {
 /**
  * A message is taken back, once with what the agent did to a file and once
  * without it, and the thread goes on from there. The app offers the first only
- * to a thread with a worktree of its own.
+ * to a thread with a worktree of its own, and makes that again if it is missing.
  */
 async function undo(walk) {
   const { page, settle } = walk;
@@ -1065,9 +1065,32 @@ async function undo(walk) {
   assert.equal(readFileSync(readme, "utf8"), "my own words\n", "and so does the other");
   assert.deepEqual(await conversation(page), before, "the conversation is as it was, again");
 
+  // What this turn leaves is what the undos below bring back.
+  writeFileSync(file, "of the turn before\n");
   await send(page, "PARITY TOOL after the undo");
   await approveIfAsked(page, "The command ran.");
   await settle();
+
+  const ignored = join(folder, "ignored.local");
+  appendFileSync(join(walk.sandbox.project, ".git/info/exclude"), "ignored.local\n");
+  const backAgain = async (picture) => {
+    await takeBack(walk, "Revert files too", picture);
+    assert.ok(existsSync(join(folder, ".git")), "the worktree is a checkout again");
+    assert.equal(readFileSync(file, "utf8"), "of the turn before\n", "with the file of the turn before");
+    assert.equal(readFileSync(readme, "utf8"), "my own words\n", "and with the edit of that time");
+    const aside = readdirSync(dirname(folder)).filter((name) => name.includes("replaced-"));
+    assert.deepEqual(aside, [], "nothing is left set aside");
+  };
+  await write();
+  rmSync(folder, { recursive: true });
+  await backAgain("undone-without-worktree");
+
+  // As a removal leaves it that could not delete everything.
+  await write();
+  writeFileSync(ignored, "mine\n");
+  rmSync(join(folder, ".git"));
+  await backAgain("undone-without-checkout");
+  assert.equal(readFileSync(ignored, "utf8"), "mine\n", "the ignored file is still there");
   await remember(walk, "undo");
 }
 
@@ -2327,9 +2350,19 @@ async function keptChatGptAccount(walk) {
 
 /** A thread on another agent: text and a tool, a question, Stop, and a turn after it. */
 async function antigravity(walk) {
-  const { page, settle, shoot } = walk;
+  const { page, settle, shoot, sandbox } = walk;
+  // A skill of the user's, which `agy` reads and the composer offers.
+  const skill = join(sandbox.home, ".gemini/config/skills/parity-skill");
+  mkdirSync(skill, { recursive: true });
+  writeFileSync(join(skill, "SKILL.md"), "---\nname: parity-skill\ndescription: A skill for the walk.\n---\n");
   await newThread(walk);
   await pickAccount(walk, "Antigravity", /^Gemini Parity Pro/);
+  await composer(page).click();
+  await composer(page).pressSequentially("$parity");
+  await page.getByText("A skill for the walk.").first().waitFor({ timeout: 30_000 });
+  await shoot("antigravity-skill");
+  await composer(page).press("Escape");
+  for (const _ of "$parity") await composer(page).press("Backspace");
   await send(page, "PARITY WRITE a file");
   await said(page, "The file is written.").waitFor({ timeout: 30_000 });
   await settle();
@@ -2344,6 +2377,16 @@ async function antigravity(walk) {
   await said(page, "This is prompt 3.").waitFor({ timeout: 30_000 });
   await settle();
   await shoot("antigravity-after-stop");
+  // A worker's thought, command and answer are read in its own thread.
+  await send(page, "PARITY AGENTS please");
+  await said(page, "They are at work.").waitFor({ timeout: 30_000 });
+  await settle();
+  await LOOKS[walk.look].openLineage(page);
+  await page.getByRole("button", { name: /scout/ }).first().click();
+  const pane = page.getByTestId("side-thread-pane");
+  await pane.getByText("There is one file.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("antigravity-subagent-thread");
 }
 
 /**
@@ -4003,6 +4046,25 @@ async function pullRequest(walk) {
     await composer(page).waitFor();
     await linked();
     await shoot("pull-request-after-reload");
+
+    // An agent proposes another branch with the server's own tool.
+    git("switch", "-q", "-c", "walk-agent-pull-request");
+    git("commit", "-q", "--allow-empty", "-m", "By the agent");
+    await newThread(walk);
+    await send(page, `PARITY CALL pull_request_create ${JSON.stringify({ title: "The agent's", body: "Why.", base: "main" })}`);
+    await page.getByRole("button", { name: "Pull request #11" }).waitFor();
+    await settle();
+    await shoot("pull-request-of-the-agent");
+    const { pulls: both } = JSON.parse(readFileSync(join(github, "github.json"), "utf8"));
+    assert.deepEqual(
+      both.slice(1).map(({ repo, head, base, title }) => ({ repo, head, base, title })),
+      [{ repo: "acme/walk", head: "walk-agent-pull-request", base: "main", title: "The agent's" }],
+      "the agent's pull request at GitHub",
+    );
+    assert.equal(git("rev-parse", "origin/walk-agent-pull-request"), git("rev-parse", "HEAD"), "pushed");
+    // The checkout is free again.
+    await send(page, "And now?");
+    await said(page, HELLO).waitFor();
   } finally {
     close();
   }
@@ -6301,6 +6363,83 @@ async function textGenerator(walk) {
   }
 }
 
+/** A CLIProxyAPI hub on this machine that shares one Codex account. */
+async function limitsHub() {
+  const key = "walk-hub-key";
+  const asked = [];
+  const window = (used_percent, seconds) => ({ used_percent, limit_window_seconds: seconds, reset_after_seconds: seconds / 2 });
+  const usage = { plan_type: "plus", rate_limit: { primary_window: window(25, 18_000), secondary_window: window(60, 604_800) } };
+  const server = createHttpServer((request, response) => {
+    let body = "";
+    request.on("data", (chunk) => (body += chunk));
+    request.on("end", () => {
+      asked.push(request.headers.authorization);
+      const send = (status, value) => {
+        response.writeHead(status, { "content-type": "application/json" });
+        response.end(JSON.stringify(value));
+      };
+      if (request.headers.authorization !== `Bearer ${key}`) return send(401, {});
+      const { pathname } = new URL(request.url, "http://hub");
+      const account = { id: "walk-codex", auth_index: "a1", provider: "codex", email: "walk@example.com" };
+      if (pathname === "/v0/management/auth-files") return send(200, { files: [account] });
+      if (pathname === "/v0/management/auth-files/models") return send(200, { models: [{ id: "gpt-5" }] });
+      if (pathname !== "/v0/management/api-call") return send(404, {});
+      const answer = JSON.parse(body).url.endsWith("/usage") ? usage : { credits: [] };
+      send(200, { status_code: 200, body: JSON.stringify(answer) });
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const close = () => {
+    server.closeAllConnections();
+    server.close();
+  };
+  return { url, key, asked, close };
+}
+
+/** A hub saved under the providers, and what it says its account has left. */
+async function hubLimits(walk) {
+  const { open, settle, shoot, another } = walk;
+  const hub = await limitsHub();
+  try {
+    const its = await another("limits");
+    const page = await open(undefined, its.origin);
+    await page.goto(`${its.origin}/pair#token=${its.token}`);
+    await page.getByRole("button", { name: "Start", exact: true }).waitFor();
+    await page.goto(`${its.origin}/settings/providers`);
+    await page.getByRole("button", { name: "Add hub", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Add a CLIProxyAPI hub" });
+    await dialog.getByLabel("Hub URL").fill(hub.url);
+    await dialog.getByLabel("Management key").fill(hub.key);
+    await dialog.getByLabel("Label (optional)").fill("The walk's hub");
+    await dialog.getByRole("button", { name: "Add hub", exact: true }).click();
+    await dialog.waitFor({ state: "detached" });
+    await page.getByText("The walk's hub").first().waitFor();
+    await settle();
+    await shoot("hub-saved", page);
+    await page.goto(`${its.origin}/usage`);
+    // A server that is new here asks before it reads the agents' own usage.
+    await page.getByRole("button", { name: "Allow", exact: true }).click();
+    await page.getByRole("button", { name: "Limits", exact: true }).click();
+    // Of the week's allowance 60% is used, of the session's 25%. The number and
+    // what it counts are apart in the page.
+    const week = /40%\s*left|60%\s*used/;
+    const session = /75%\s*left|25%\s*used/;
+    await settle();
+    await shoot("usage-limits-opened", page);
+    for (const share of [week, session]) {
+      await page.waitForFunction((source) => new RegExp(source).test(document.body.innerText), share.source, { timeout: 30_000 });
+    }
+    await settle();
+    await shoot("hub-limits", page);
+    assert.ok(hub.asked.every((sent) => sent === `Bearer ${hub.key}`), "the key with every request");
+    const saved = readFileSync(join(its.sandbox.base, "userdata", "settings.json"), "utf8");
+    assert.ok(saved.includes(hub.url) && !saved.includes(hub.key), "the key is not among the settings");
+  } finally {
+    hub.close();
+  }
+}
+
 /** An address of this machine that another on its network would use, or nothing. */
 function lanAddress() {
   const virtual = /^(docker|br-|veth|virbr|vmnet|vboxnet|podman|cni|flannel|cali|tunl|kube-ipvs|lxcbr|lxdbr|ve-|vb-|vz-|tailscale)/;
@@ -6494,6 +6633,7 @@ const STEPS = [
   { name: "a text generator of one's own", run: textGenerator, needs: ["add a project"] },
   { name: "the voice settings", run: voiceSettings, needs: ["add a project"] },
   { name: "a provider's update", run: providerUpdate, needs: ["add a project"], ours: true },
+  { name: "the limits of a hub", run: hubLimits },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
   { name: "a ChatGPT account that the server keeps", run: keptChatGptAccount, ours: true },
