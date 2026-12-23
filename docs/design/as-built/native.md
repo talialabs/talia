@@ -1427,6 +1427,11 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   press, by Return and by the button alike (`composer::sends`), not left to the
   next wake of the window. B3-19 (Return sent nothing) is not reproduced without
   a screen: the tests of it passed before this too.
+  A send that waits is looked at in every pane on the window, also of another
+  server, so a press beside loses none (`App::spread_tick`). With the keyboard
+  elsewhere it starts on the machine it was written for, if that one may be
+  taken: to move it would take the keyboard from whoever works beside it. One
+  whose new thread is in no pane any more is let go, and says so.
 - "Apply to" of the price dialog chooses the machines written to, starting from
   the page's choice. Each is written over its own connection, answers for itself
   and only a failed one is written again ("Retry failed saves"); after a lost

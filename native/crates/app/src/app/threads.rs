@@ -386,10 +386,11 @@ impl Main {
         true
     }
 
-    /// Lets go of the sends that wait for a machine. True when there was one.
-    pub(super) fn drop_wanted_drafts(&mut self) -> bool {
-        let waiting =
-            { self.threads.drafts.iter_mut() }.filter_map(|draft| draft.route.wanted.take());
+    /// Lets go of the sends that wait for a machine, `but` these threads'. True when there was one.
+    pub(super) fn drop_wanted_drafts(&mut self, but: &[String]) -> bool {
+        let waiting = { self.threads.drafts.iter_mut() }
+            .filter(|draft| !but.contains(&draft.row.id))
+            .filter_map(|draft| draft.route.wanted.take());
         waiting.count() > 0
     }
 
