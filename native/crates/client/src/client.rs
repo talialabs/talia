@@ -187,8 +187,12 @@ pub enum Event {
         /// The server may have the message all the same.
         maybe_arrived: bool,
     },
-    /// The server has taken the message.
-    Sent { thread: String, message: Outgoing },
+    /// The server has taken the message. A thread shows it from `sequence` on.
+    Sent {
+        thread: String,
+        message: Outgoing,
+        sequence: i64,
+    },
     /// Something else the user asked for did not work.
     Failed { reason: String },
     /// An approval or a question did not take its answer, and can be answered again. `feedback` is a
@@ -411,6 +415,10 @@ enum Origin {
     },
     /// The terminal of a project action, which is typed into once it is open.
     Terminal {
+        terminal: String,
+    },
+    /// The command that was typed into it.
+    Typed {
         terminal: String,
     },
     /// The diff of a folder's branch against its base.

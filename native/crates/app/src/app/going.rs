@@ -89,6 +89,7 @@ impl Main {
         self.notice = self.doubts.get(id).cloned();
         self.open.clear();
         self.cards.clear();
+        self.rewind.confirm = None;
         self.advance_at = None;
         self.selected = Some(id.to_owned());
         self.swap_queued_edit();

@@ -27,6 +27,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::records::{Place, checkpoint, imported_ref_of, ref_of, root_scope};
 use crate::repositories::{AtStart, RepositoryState, Whereabouts};
+use crate::staging::Preparations;
 
 /// The turn waits for its baseline, so a folder too slow for this starts
 /// without one (`BASELINE_CAPTURE_BUDGET`). It bounds the copy and each
@@ -76,6 +77,9 @@ struct FolderState {
     ended: u64,
     /// Whether the last of them was a capture after a turn that timed out.
     last_timed_out: bool,
+    /// Whether git was already given minutes for the objects since the last capture
+    /// that succeeded.
+    was_prepared: bool,
 }
 
 #[derive(Default)]
@@ -85,6 +89,7 @@ pub(crate) struct Folders {
     states: Mutex<HashMap<String, FolderState>>,
     pub(crate) repositories: Mutex<HashMap<CheckpointScopeId, RepositoryState>>,
     pub(crate) at_start: Mutex<HashMap<ThreadId, AtStart>>,
+    preparations: Preparations,
 }
 
 /// Clones share the locks and what is known of the folders.
@@ -209,14 +214,41 @@ impl Checkpoints {
     }
 
     fn note_capture(&self, cwd: &str, timed_out: bool, baseline: bool) {
+        self.change_state(cwd, |state| {
+            state.timeouts = if timed_out { state.timeouts + 1 } else { 0 };
+            state.ended += 1;
+            // A baseline out of its short budget does not say that a capture would
+            // time out too.
+            state.last_timed_out = timed_out && !baseline;
+        });
+    }
+
+    fn change_state(&self, cwd: &str, change: impl FnOnce(&mut FolderState)) {
         let states = self.folders.states.lock();
         let mut states = states.unwrap_or_else(PoisonError::into_inner);
-        let state = states.entry(cwd.to_owned()).or_default();
-        state.timeouts = if timed_out { state.timeouts + 1 } else { 0 };
-        state.ended += 1;
-        // A baseline out of its short budget does not say that a capture would
-        // time out too.
-        state.last_timed_out = timed_out && !baseline;
+        change(states.entry(cwd.to_owned()).or_default());
+    }
+
+    pub(crate) fn preparations(&self) -> &Preparations {
+        &self.folders.preparations
+    }
+
+    /// Whether the objects of a folder may be prepared, which counts as done then.
+    pub(crate) fn may_prepare(&self, cwd: &str) -> bool {
+        let mut was_prepared = false;
+        self.change_state(cwd, |state| {
+            was_prepared = std::mem::replace(&mut state.was_prepared, true);
+        });
+        !was_prepared
+    }
+
+    /// The next turn tries a baseline again.
+    pub(crate) fn is_prepared(&self, cwd: &str) {
+        self.change_state(cwd, |state| state.timeouts = 0);
+    }
+
+    pub(crate) fn was_not_prepared(&self, cwd: &str) {
+        self.change_state(cwd, |state| state.was_prepared = false);
     }
 
     /// Runs `work`, whose git commands `stop` ends, within the budget of a
@@ -248,21 +280,26 @@ impl Checkpoints {
         capture: Capture,
         baseline: bool,
     ) -> Result<Option<CheckpointRange>, SnapshotError> {
+        let mut slow = None;
         let done = if baseline {
             let stop = self.cancel.child_token();
             let git = self.git.with_cancel(stop.clone());
             self.within_budget(stop, git.capture_checkpoint(&capture))
                 .await
         } else {
-            self.git
-                .capture_checkpoint(&capture)
-                .await
-                .map_err(Into::into)
+            let captured = self.git.capture_or_tell(&capture, &mut slow).await;
+            captured.map_err(Into::into)
         };
         match &done {
             Err(SnapshotError::Git(error)) if error.is_cancelled() => {}
             Err(error) => self.note_capture(cwd, error.is_timeout(), baseline),
-            Ok(_) => self.note_capture(cwd, false, baseline),
+            Ok(_) => {
+                self.note_capture(cwd, false, baseline);
+                self.was_not_prepared(cwd);
+            }
+        }
+        if let Some(slow) = slow {
+            self.prepare_objects(cwd, slow);
         }
         done
     }
@@ -280,8 +317,12 @@ impl Checkpoints {
         }
     }
 
-    /// Two captures in a row that timed out: another only delays the turn.
+    /// Two captures in a row that timed out, or git still stages the folder:
+    /// another only delays the turn.
     fn skips_baseline(&self, scope: &CheckpointScope, ordinal: u64) -> bool {
+        if self.preparations().runs_in(scope.cwd.as_str()) {
+            return true;
+        }
         let skips = self.state(scope.cwd.as_str()).timeouts >= 2;
         if skips {
             tracing::warn!(scope = %scope.id, ordinal, "no baseline: the captures of this folder time out");
@@ -574,6 +615,10 @@ impl CheckpointScopes for Checkpoints {
     /// Nothing: which folders are a project's is not known here. The server
     /// provides `SharedCheckpoints`, which does this.
     async fn prepare_project_checkpoint(&self, _cwd: &str) {}
+
+    async fn leave_folder(&self, folder: &Path) {
+        self.preparations().end_in(folder).await;
+    }
 
     async fn prepare_root_run_scope(
         &self,
