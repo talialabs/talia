@@ -128,7 +128,11 @@ fn a_switch_is_sent_to_the_device_service_and_a_refusal_names_it() {
     // While it waits, neither switch takes another press.
     click(&mut runtime, "agent-device-access-switch");
     assert_eq!(sent(&runtime, "device.configure").len(), 1);
-    answer(&mut runtime, "device.configure", refused("The hub is busy."));
+    answer(
+        &mut runtime,
+        "device.configure",
+        refused("The hub is busy."),
+    );
     assert_eq!(
         newest(&runtime),
         (
@@ -154,7 +158,11 @@ fn a_session_that_may_not_and_a_managed_setting_send_nothing() {
     ] {
         click(&mut runtime, key);
     }
-    for method in ["device.configure", "device.testHost", "server.updateSettings"] {
+    for method in [
+        "device.configure",
+        "device.testHost",
+        "server.updateSettings",
+    ] {
         assert!(sent(&runtime, method).is_empty(), "{method}");
     }
 
@@ -188,9 +196,10 @@ fn a_host_is_checked_as_written_saved_and_removed() {
     let found = json!({"kind": "ssh", "platforms": [{"platform": "ios", "available": true}]});
     answer(&mut runtime, "device.testHost", Ok(found));
     assert!(said(&runtime).contains("iOS available"));
+    assert!(runtime.find("device-check-result").is_some());
     // Another target has not been checked.
     write(&mut runtime, "device-target", "2");
-    assert!(!said(&runtime).contains("iOS available"));
+    assert!(runtime.find("device-check-result").is_none());
 
     // Without a name it is not saved.
     click(&mut runtime, "device-save");
@@ -257,7 +266,11 @@ fn leaving_the_page_keeps_the_outcome_of_a_check() {
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_settings(Page::About);
     settle(&mut runtime);
-    answer(&mut runtime, "device.testHost", refused("Permission denied."));
+    answer(
+        &mut runtime,
+        "device.testHost",
+        refused("Permission denied."),
+    );
     assert_eq!(
         newest(&runtime),
         (

@@ -169,9 +169,8 @@ pub fn changed(
 pub fn removed(list: &[Value], original: &SshHost) -> bool {
     !list.iter().any(|one| {
         one["id"] == original.id.as_str()
-            || SshHost::read(one).is_some_and(|one| {
-                one.label == original.label && one.same_destination(original)
-            })
+            || SshHost::read(one)
+                .is_some_and(|one| one.label == original.label && one.same_destination(original))
     })
 }
 

@@ -69,11 +69,11 @@ pub(crate) fn page(look: &Look, main: &Main) -> El {
     sources.extend(listed.iter().map(|host| ssh_row(look, main, host)));
     section
         .child(heading(look, "Devices"))
-        .child(card(look, rows))
+        .child(card(look, rows).key("devices-switches"))
         .children(service.and_then(|service| setting_up(look, main, service)))
         .children(refusing(main).map(|words_| small(look, words_).key("devices-read-only")))
         .child(marked(look, main, "device-sources", head))
-        .child(card(look, sources))
+        .child(card(look, sources).key("devices-source-list"))
 }
 
 fn editable(main: &Main) -> bool {
@@ -84,7 +84,11 @@ fn editable(main: &Main) -> bool {
 
 /// Why the page offers no change.
 fn refusing(main: &Main) -> Option<String> {
-    let locks = ["enableDeviceSupport", "enableAgentDeviceAccess", hosts::HOSTS];
+    let locks = [
+        "enableDeviceSupport",
+        "enableAgentDeviceAccess",
+        hosts::HOSTS,
+    ];
     let locked = locks.iter().find_map(|key| main.device_lock(key));
     let session = (!main.changes_devices() && main.device_settings_answered()).then(|| {
         format!(
@@ -95,7 +99,7 @@ fn refusing(main: &Main) -> Option<String> {
     session.or(locked)
 }
 
-fn local_tools<'a>(main: &'a Main, tool: Tool) -> Option<&'a Value> {
+fn local_tools(main: &Main, tool: Tool) -> Option<&Value> {
     let service = main.devices.service.as_ref()?;
     let versions = &service.host(LOCAL_HOST)?.versions;
     versions.get(tool.wire())
@@ -144,8 +148,9 @@ fn switched(look: &Look, main: &Main, tool: Tool) -> El {
     let control = managed(control, lock.as_deref());
     let versions = local_tools(main, tool);
     let version = match versions {
-        Some(of) => shown_version(of)
-            .map_or_else(|| "Not installed".to_owned(), |one| format!("v{one}")),
+        Some(of) => {
+            shown_version(of).map_or_else(|| "Not installed".to_owned(), |one| format!("v{one}"))
+        }
         None => "Version unknown".to_owned(),
     };
     let prefix = match tool {
@@ -217,13 +222,15 @@ fn details(look: &Look, main: &Main, tool: Tool, versions: Option<&Value>) -> El
         }
         None => all = all.child(small(look, "Versions have not been checked.")),
     }
-    all = all.child(small(look, "Tools update automatically on this host when needed."));
+    all = all.child(small(
+        look,
+        "Tools update automatically on this host when needed.",
+    ));
     let service = main.devices.service.as_ref();
     let working = main.device_settings.working;
     let busy = working.is_some() || service.is_some_and(|service| service.readiness().1);
-    let update = service
-        .is_some_and(|service| service.offers.tool_update)
-        && versions.is_some_and(outdated);
+    let update =
+        service.is_some_and(|service| service.offers.tool_update) && versions.is_some_and(outdated);
     let update = update.then(|| {
         let label = if working == Some(Working::Update(tool)) {
             "Updating…"
@@ -321,11 +328,11 @@ fn platforms(look: &Look, all: &[Availability]) -> El {
         let (said, help) = if one.available {
             (name.to_owned(), format!("{name} available"))
         } else {
-            let why = one.reason.as_deref().unwrap_or("Not set up on this machine.");
-            (
-                format!("No {name}"),
-                format!("{name} not available. {why}"),
-            )
+            let why = one
+                .reason
+                .as_deref()
+                .unwrap_or("Not set up on this machine.");
+            (format!("No {name}"), format!("{name} not available. {why}"))
         };
         row()
             .key(format!("platform-{}", one.platform.wire()))
@@ -336,11 +343,11 @@ fn platforms(look: &Look, all: &[Availability]) -> El {
             .role("note")
             .label(help.clone())
             .help(help)
-            .child(text(said).font(TINY).color(if one.available {
-                look.text
-            } else {
-                look.muted
-            }))
+            .child(
+                text(said)
+                    .font(TINY)
+                    .color(if one.available { look.text } else { look.muted }),
+            )
     });
     row().gap(5.0).children(chips)
 }
@@ -384,7 +391,12 @@ fn source(look: &Look, one: &Source<'_>, controls: Vec<El>) -> El {
     let name = row()
         .gap(6.0)
         .items_center()
-        .child(text(one.name.to_owned()).font(TITLE).color(look.text).wrap())
+        .child(
+            text(one.name.to_owned())
+                .font(TITLE)
+                .color(look.text)
+                .wrap(),
+        )
         .children(badge);
     let naming = col()
         .grow(1.0)
@@ -495,7 +507,7 @@ fn ssh_row(look: &Look, main: &Main, host: &SshHost) -> El {
         look,
         &format!("device-edit-{}", host.id),
         "Edit",
-        ButtonVariant::Contrast,
+        ButtonVariant::Neutral,
         off,
         move |main| main.edit_device_host(Some(&id)),
     );
@@ -504,7 +516,7 @@ fn ssh_row(look: &Look, main: &Main, host: &SshHost) -> El {
         look,
         &format!("device-test-{}", host.id),
         "Test connection",
-        ButtonVariant::Contrast,
+        ButtonVariant::Neutral,
         !main.changes_devices() || testing,
         move |main| main.check_device_host(&id),
     );
@@ -513,7 +525,7 @@ fn ssh_row(look: &Look, main: &Main, host: &SshHost) -> El {
         look,
         &format!("device-remove-{}", host.id),
         "Remove",
-        ButtonVariant::Contrast,
+        ButtonVariant::Neutral,
         off,
         move |main| main.remove_device_host(&id),
     );

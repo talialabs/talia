@@ -14,9 +14,9 @@ use talia_native_client::device_settings::{self as hosts, SshHost, Tested};
 use talia_native_client::devices::{self, Configure};
 use talia_native_client::{Refusal, usage};
 
+use super::Main;
 use super::notices::Notice;
 use super::settings::Page;
-use super::Main;
 
 /// Said when a change was sent and nothing came back.
 pub const MAYBE_DONE: &str = "No answer came; it may have been done.";
@@ -361,7 +361,9 @@ impl Main {
     /// Whether another client or an agent took the edited host away: saving would add it again.
     #[must_use]
     pub fn device_editor_gone(&self) -> bool {
-        let edited = self.device_editor().and_then(|editor| editor.edited.as_ref());
+        let edited = self
+            .device_editor()
+            .and_then(|editor| editor.edited.as_ref());
         edited.is_some_and(|host| {
             let listed = hosts::listed(self.server_config().settings());
             hosts::removed(&listed, host)
