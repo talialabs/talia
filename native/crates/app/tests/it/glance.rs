@@ -944,6 +944,22 @@ fn drawn_on(runtime: &Runtime<App>, machine: &str) -> bool {
     })
 }
 
+/// A long name in a sample card gives way to the marks: nothing of the card leaves it.
+fn each_card_holds_its_marks(runtime: &Runtime<App>) {
+    let elements = runtime.elements();
+    let cards = elements.iter().filter(|one| {
+        let last = one.path.rsplit('/').next().unwrap_or_default();
+        last.starts_with("preview-thread-")
+    });
+    for card in cards {
+        let within = format!("{}/", card.path);
+        for one in elements.iter().filter(|one| one.path.starts_with(&within)) {
+            let [x, _, w, _] = one.rect;
+            assert!(x + w <= card.rect[0] + card.rect[2] + 0.5, "{}", one.path);
+        }
+    }
+}
+
 #[test]
 fn the_editor_draws_sample_threads_and_a_new_mix_of_them_when_asked() {
     let mut runtime = editor();
@@ -956,11 +972,13 @@ fn the_editor_draws_sample_threads_and_a_new_mix_of_them_when_asked() {
     runtime.click("row-several");
     settle(&mut runtime);
     assert!(drawn_on(&runtime, "Studio Mac"));
+    each_card_holds_its_marks(&runtime);
     runtime.click("row-shuffle");
     settle(&mut runtime);
     let mixed = samples(&runtime);
     assert_eq!(mixed.len(), 8);
     assert_ne!(mixed, fixed);
+    each_card_holds_its_marks(&runtime);
 }
 
 #[test]

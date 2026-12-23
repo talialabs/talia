@@ -169,10 +169,11 @@ fn item(look: &Look, layout: &Layout, token: Token, it: &mut Pieces<'_>) -> Opti
             } else {
                 title.min_w(0.0)
             };
+            // Rune shrinks only what is told to; a long name gives way to the marks.
             let line = row()
                 .gap(6.0)
                 .items_center()
-                .min_w(0.0)
+                .shrink_by(1.0)
                 .children(it.pen.take())
                 .child(title);
             Some(if layout.title_stretches() {
@@ -194,7 +195,7 @@ fn item(look: &Look, layout: &Layout, token: Token, it: &mut Pieces<'_>) -> Opti
                 row()
                     .gap(6.0)
                     .items_center()
-                    .min_w(0.0)
+                    .shrink_by(1.0)
                     .child(sign)
                     .child(small(it.environment))
             }
@@ -216,7 +217,7 @@ fn item(look: &Look, layout: &Layout, token: Token, it: &mut Pieces<'_>) -> Opti
                 row()
                     .gap(6.0)
                     .items_center()
-                    .min_w(0.0)
+                    .shrink_by(1.0)
                     .child(sign)
                     .child(small(branch))
             }
