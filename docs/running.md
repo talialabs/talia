@@ -437,6 +437,13 @@ installs of the development tools.)
   version talia names still offers that command, which would install T3 Code beside talia: do not
   run it, and update talia as [Updating](#updating) says. The web app that talia serves has the
   version talia names and offers nothing.
+- **Rebase stack** stops at a pull request whose rebase would lose or undo some of its changes: a
+  commit that brings back what a lower one had taken back, or a change made while merging.
+- **Rebase stack** goes to GitHub itself where your git configuration sends its addresses elsewhere
+  (`insteadOf`), and does nothing when that cannot be switched off.
+- **Rebase stack** refuses a stack with a pull request from the default branch, or from the branch
+  the stack is based on: it would overwrite that branch.
+- **Rebase stack** runs none of your git hooks.
 
 ## What does not work yet
 
