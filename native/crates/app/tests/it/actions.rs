@@ -294,7 +294,7 @@ fn a_press_runs_what_was_on_the_row_or_nothing() {
     // A handler of a row that was drawn before a change says so.
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.run_action("deploy", "./deploy production");
+        main.run_action("deploy", "./deploy production", None);
         main.edit_action("test", "cargo test --release");
     });
     settle(&mut runtime);

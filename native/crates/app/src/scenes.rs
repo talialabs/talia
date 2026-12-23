@@ -1086,6 +1086,7 @@ pub(crate) fn actions(app: &mut App, dark: bool) {
             },
             ..Detail::default()
         }),
+        typed: None,
     }));
 }
 

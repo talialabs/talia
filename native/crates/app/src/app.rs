@@ -204,7 +204,7 @@ pub struct Main {
     /// "Save again" was pressed in a message over this screen.
     pub(crate) save_again: bool,
     /// Where the server is, for one that is connected to.
-    origin: String,
+    pub(crate) origin: String,
     /// The connection this screen took the place of, which may still give back what it had not
     /// had confirmed.
     closing: Option<Client>,
@@ -874,6 +874,7 @@ impl Main {
         let was_loaded = self.view.shell.loaded;
         let was_there = self.thread().is_some();
         self.show_at_once(view);
+        self.open_run_preview(tx);
         if !was_there && self.thread().is_some() {
             // A thread that opens is there at once, at its end.
             tx.settle();
