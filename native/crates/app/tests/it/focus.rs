@@ -637,8 +637,16 @@ fn nothing_wakes_for_a_caret_that_is_away() {
         settle(runtime);
         runtime.frame(0.1);
         settle(runtime);
-        let next = runtime.next_wake();
         let soon = std::time::Duration::from_millis(60);
+        let mut next = runtime.next_wake();
+        // A clock on the page that is about to show its next second is far off after it. What
+        // looks again and again is not.
+        if let Some(due) = next.filter(|next| *next <= soon) {
+            std::thread::sleep(due);
+            runtime.frame(due.as_secs_f64());
+            settle(runtime);
+            next = runtime.next_wake();
+        }
         assert!(next.is_none_or(|next| next > soon), "{when}: {next:?}");
     };
     for seconds in [1.0, 11.0] {
