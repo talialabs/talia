@@ -21,6 +21,11 @@ pub fn talk<T>(runtime: &Runtime<App>, look: impl Fn(&Main) -> T) -> T {
     main.with_pane(main.talk_pane(), look).expect("a pane")
 }
 
+/// What is said at that conversation's field.
+pub fn notice(runtime: &Runtime<App>) -> Option<String> {
+    talk(runtime, |main| main.notice.clone())
+}
+
 /// The surfaces that are on the screen, by their ids. A terminal is not beside its thread.
 pub fn shown(runtime: &Runtime<App>) -> Vec<String> {
     let shown = of_panes(runtime, |main| Some(main.held()?.surface.id()));

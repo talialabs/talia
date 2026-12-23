@@ -88,7 +88,7 @@ fn the_panel_lists_stacks_and_unlinks_from_a_rows_menu() {
     };
     answer(&mut runtime, *number, Err(why));
     assert_eq!(
-        beside::talk(&runtime, |main| main.notice.clone()).as_deref(),
+        beside::notice(&runtime).as_deref(),
         Some("Could not unlink #47: Thread t1 is deleted.")
     );
 }

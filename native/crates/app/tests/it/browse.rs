@@ -5,9 +5,9 @@ use std::cell::Cell;
 use rune::clipboard;
 use rune::{Env, Key, KeyEvent, Mods, QuitKeyEvent, Runtime};
 use serde_json::{Value, json};
-use talia_native::app::App;
 use talia_native::app::conversation::Opened;
 use talia_native::app::right::Surface;
+use talia_native::app::{App, Main};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::{Action, Event, Store};
 use talia_native_testing::{Home, Server};
@@ -608,7 +608,7 @@ fn a_comment_on_a_files_lines_goes_into_the_message_and_stays_with_its_lines() {
     assert!(shows(&runtime, "L2 to L3"), "{:?}", labels(&runtime));
     enter_slowly(&mut runtime, "Why twice?");
     click(&mut runtime, "comment-done");
-    let draft = |runtime: &Runtime<App>| main_of(runtime).draft_words();
+    let draft = |runtime: &Runtime<App>| beside::talk(runtime, Main::draft_words);
     assert!(draft(&runtime).contains("[lamp.rs L2 to L3](t3-context://v1/review-comment/"));
     assert!(shows(&runtime, "Why twice?"));
     // The diff's tray does not count it.

@@ -203,7 +203,9 @@ fn a_digit_belongs_to_the_question_with_the_keyboard() {
     assert!(!badged(&runtime, "choice:0", "1"));
     alt(&mut runtime, "2");
     assert_eq!(side_choice(&runtime), ["Blue"]);
-    let main = |runtime: &Runtime<App>| main_of(runtime).answer().expect("an answer").selected;
+    let main = |runtime: &Runtime<App>| {
+        beside::talk(runtime, |main| main.answer().expect("an answer").selected)
+    };
     assert!(main(&runtime).is_empty());
 
     press(&mut runtime, "message");
@@ -352,7 +354,7 @@ fn a_side_message_that_was_not_sent_says_so_where_it_is_seen() {
             },
         );
         assert_eq!(field(&runtime), "on its way");
-        assert_eq!(main_of(&runtime).notice.as_deref(), Some(said));
+        assert_eq!(beside::notice(&runtime).as_deref(), Some(said));
     }
 }
 
@@ -395,7 +397,7 @@ fn a_delete_is_shown_and_a_lost_one_is_not_called_failed() {
         },
     );
     assert_eq!(
-        main_of(&runtime).notice.as_deref(),
+        beside::notice(&runtime).as_deref(),
         Some("It is not known whether the side chat was deleted. The connection broke.")
     );
     assert!(!says(&runtime, "Deleting side chat"));
