@@ -53,6 +53,7 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
             (Page::Chat, &icons::THREADS),
             (Page::Diffs, &icons::FILE_CHANGED),
             (Page::Keybindings, &icons::KEYBOARD),
+            (Page::SnapShots, &icons::SCAN),
         ],
     ),
     (
@@ -159,6 +160,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Chat => preferences_view::chat(look, app, main, &mut layer),
         Page::Diffs => preferences_view::diffs(look, app, main, &mut layer),
         Page::Keybindings => shortcuts_view::page(look, app, main, &mut layer),
+        Page::SnapShots => crate::snapshot_settings_view::page(look, app, main),
         Page::Browser => browser_settings_view::page(look, main, &mut layer),
         Page::Tools => tools_view::tools(look, app, main, &mut layer),
         Page::Projects => project_setup_view::page(look, app, main, &mut layer),
@@ -209,7 +211,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                 }
             }
         })
-        .child(nav(look, main, page))
+        .child(nav(look, app, main, page))
         .child(
             col()
                 .grow(1.0)
@@ -312,7 +314,7 @@ fn header(look: &Look, app: &App, main: &Main, page: Page, layer: &mut Vec<El>) 
         )
 }
 
-fn nav(look: &Look, main: &Main, page: Page) -> El {
+fn nav(look: &Look, app: &App, main: &Main, page: Page) -> El {
     let item = |one: Page, sign: &'static Icon| {
         let on = one == page;
         let entry = row()
@@ -354,6 +356,8 @@ fn nav(look: &Look, main: &Main, page: Page) -> El {
                 Page::Links => main.links_offered(),
                 Page::Voice => main.has_microphone() || main.has_speaker(),
                 Page::Secrets => one == page || main.offers_secrets(),
+                // A system that cannot take a picture has no row that leads nowhere.
+                Page::SnapShots => app.snapshots.is_some(),
                 _ => true,
             };
             let mut shown = pages
