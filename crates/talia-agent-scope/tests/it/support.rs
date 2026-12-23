@@ -5,7 +5,7 @@ use std::sync::{Arc, Once};
 use std::time::Duration;
 
 use talia_agent_scope::scripted::{PID, Scripted};
-use talia_agent_scope::{AgentScopes, Env, Launch, Launched};
+use talia_agent_scope::{AgentScopes, Env, Host, Launch, Launched};
 use talia_prims::clock::Sleep;
 use talia_prims::{Clock, ManualClock, SystemClock, SystemRandom, Uuids};
 use tempfile::TempDir;
@@ -64,10 +64,7 @@ impl World {
 
     /// The same machine for the next server.
     pub fn restarted(&self) -> AgentScopes {
-        let shared: Arc<dyn Clock> = Arc::new(self.clock.clone());
-        let uuids = Arc::new(Uuids::new(Arc::new(SystemRandom), Arc::clone(&shared)));
-        let host = self.systemd.host(shared, uuids);
-        AgentScopes::on(move || host.clone())
+        self.server(|_| {})
     }
 
     /// A server with this runtime directory, one that there is.
@@ -76,11 +73,17 @@ impl World {
     }
 
     pub fn in_runtime_as(&self, runtime: &Path, pid: u32) -> AgentScopes {
+        self.server(|host| {
+            host.pid = pid;
+            host.env.insert("XDG_RUNTIME_DIR".into(), runtime.into());
+        })
+    }
+
+    pub fn server(&self, change: impl FnOnce(&mut Host)) -> AgentScopes {
         let shared: Arc<dyn Clock> = Arc::new(self.clock.clone());
         let uuids = Arc::new(Uuids::new(Arc::new(SystemRandom), Arc::clone(&shared)));
         let mut host = self.systemd.host(shared, uuids);
-        host.pid = pid;
-        host.env.insert("XDG_RUNTIME_DIR".into(), runtime.into());
+        change(&mut host);
         AgentScopes::on(move || host.clone())
     }
 

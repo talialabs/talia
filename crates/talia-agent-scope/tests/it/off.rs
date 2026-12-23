@@ -255,3 +255,41 @@ async fn systemd_is_told_nothing_of_the_command() {
     let described = "--description=talia-check".to_owned();
     assert!(runs.all(|call| call.contains(&described)), "{calls:?}");
 }
+
+/// The check for a scope runs with the server's way to the user's manager, so an
+/// agent with another one gets none: its `systemd-run` could fail.
+#[tokio::test]
+async fn an_agent_with_another_way_to_the_manager_starts_without_a_scope() {
+    let world = World::new();
+    let server = |variable: &str| {
+        world.server(|host| {
+            host.env.insert(variable.into(), "/the/servers".into());
+        })
+    };
+    for variable in ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"] {
+        let scopes = server(variable);
+        let mut env = world.systemd.env();
+        env.insert(variable.into(), "/the/servers".into());
+        let launched = scopes.wrap(launch(&env, "a")).await;
+        assert!(launched.unit.is_some(), "{variable}, the same");
+        env.insert(variable.into(), "/its/own".into());
+        let launched = scopes.wrap(launch(&env, "a")).await;
+        assert_eq!(
+            (&*launched.command, launched.unit),
+            ("agent", None),
+            "{variable}"
+        );
+        env.remove(&OsString::from(variable));
+        let launched = scopes.wrap(launch(&env, "a")).await;
+        assert!(launched.unit.is_some(), "{variable}, not set");
+    }
+    // Set for the agent and not for the server is another way too. An empty
+    // runtime directory is filled with the server's.
+    let scopes = world.restarted();
+    let mut env = world.systemd.env();
+    env.insert("DBUS_SESSION_BUS_ADDRESS".into(), "".into());
+    assert_eq!(scopes.wrap(launch(&env, "a")).await.unit, None);
+    let mut env = world.systemd.env();
+    env.insert("XDG_RUNTIME_DIR".into(), "".into());
+    assert!(scopes.wrap(launch(&env, "a")).await.unit.is_some());
+}

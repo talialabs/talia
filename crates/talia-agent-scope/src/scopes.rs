@@ -1,5 +1,6 @@
 //! The agents that run in scopes (`process/agentScope.ts`).
 
+use std::ffi::OsStr;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -320,7 +321,7 @@ impl Scopes {
 
     async fn try_connect(&self) -> Result<Systemd, String> {
         let host = &self.host;
-        let runtime_dir = host.env.get(std::ffi::OsStr::new("XDG_RUNTIME_DIR"));
+        let runtime_dir = host.env.get(OsStr::new("XDG_RUNTIME_DIR"));
         let runtime_dir = runtime_dir.and_then(|it| it.to_str());
         let runtime_dir = runtime_dir.filter(|it| !it.is_empty());
         let runtime_dir = runtime_dir.ok_or("XDG_RUNTIME_DIR is not set")?.to_owned();
@@ -442,6 +443,20 @@ impl Scopes {
         let found = systemd::find(launch.command, launch.env)?;
         let command = systemd::anchored(&found)?;
         let systemd = self.systemd().await?;
+        // The check below runs with the server's environment. An agent that is
+        // given another way to the user's manager could pass it and then not
+        // start at all.
+        if let Some(variable) = other_manager(launch.env, &self.host.env) {
+            tracing::warn!(
+                agent = launch.name,
+                variable,
+                "Not the server's: the agent starts without a scope"
+            );
+            if let Some(thread) = launch.thread {
+                self.track(thread, None).await;
+            }
+            return None;
+        }
         let unit = names::scope(launch.name, &self.host.uuids.v4());
         // A shared scope that goes on cannot say whose tool was killed.
         let goes_on = launch.shared && systemd.has_oom_policy;
@@ -645,4 +660,22 @@ fn options(oom_policy: Option<&str>) -> Vec<String> {
     let mut options: Vec<String> = SCOPE_OPTIONS.map(str::to_owned).into();
     options.extend(oom_policy.map(|policy| format!("--property=OOMPolicy={policy}")));
     options
+}
+
+/// The variable by which `systemd-run` would look for the user's manager
+/// elsewhere for this agent than for the server. An empty runtime directory is
+/// none: the script of the scope puts the server's in.
+fn other_manager(agent: &Env, server: &Env) -> Option<&'static str> {
+    let differs = |name: &&str| {
+        let name = OsStr::new(*name);
+        let own = agent.get(name);
+        own.is_some_and(|own| server.get(name) != Some(own))
+    };
+    let runtime = "XDG_RUNTIME_DIR";
+    let is_empty = agent
+        .get(OsStr::new(runtime))
+        .is_some_and(|it| it.is_empty());
+    Some(runtime)
+        .filter(|name| !is_empty && differs(name))
+        .or_else(|| Some("DBUS_SESSION_BUS_ADDRESS").filter(differs))
 }
