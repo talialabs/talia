@@ -53,6 +53,8 @@ pub struct Pane {
     /// Items whose output is asked for because open details show it.
     pub(super) followed: HashSet<String>,
     pub conversation: conversation::State,
+    /// The next prompt that is heard for its thread.
+    pub(super) suggestion: Option<ways::Suggestion>,
     pub quotes: quotes::State,
     pub turns: turns::State,
     pub writing: writing::State,
@@ -100,6 +102,7 @@ impl Pane {
             visits: Visits::default(),
             followed: HashSet::new(),
             conversation: conversation::State::default(),
+            suggestion: None,
             quotes: quotes::State::default(),
             turns: turns::State::default(),
             writing: writing::State::default(),
@@ -586,6 +589,7 @@ impl Main {
         self.watch_setup();
         self.watch_shown_tab();
         self.watch_device(None);
+        self.follow_suggestion();
     }
 
     /// What the server has sent of the pane's thread.

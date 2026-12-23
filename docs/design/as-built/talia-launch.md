@@ -14,6 +14,7 @@
 - The handler of `thread-title.generate` (`src/title/`), upstream's `ThreadTitleRegenerationService` with `TextGeneration` for Claude: the first title of a new thread and a regeneration, the prompt, the title-writing model (with project overrides, else `claude-haiku-5-5`), images, two retries and the 45 s limit. The model's id is the one the server's models (`talia_claude::ClaudeModels`) give it, also on Bedrock or Vertex. A title that cannot be written leaves the seed title; only a regeneration records the failure.
 - A title is told what the message links (`title/links.rs`, `ThreadTitleLinks.ts`): the first two links that can be read, each with its title (300) and body (1200), or "unavailable" after 3 s. Who reads them is the kernel's `LinkSubjects` (`talia-pull-requests`: pull requests and issues of github.com and gitlab.com). `tests/title-links.json` holds upstream's answers.
 - `SourceControlModel` (`src/texts.rs`): one question to the writer's model for the git menu, with the same CLI call. The prompts are `talia-git-actions`'s.
+- Every answer for a title, a branch name or the git menu is checked against its schema where it is known who answered (`Writers::ask`), so that the error names that writer, as upstream's generators do. A model API's is checked by `talia-telemetry`.
 
 ## Proof
 

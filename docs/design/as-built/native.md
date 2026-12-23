@@ -1039,9 +1039,26 @@ web app's answers. `app/src/app/model_picker.rs` is the state,
   whoever opens the list calls `tx.focus_when_shown(SEARCH, false)`.
 - A provider that is not ready has a tab that says why (the web app disables it
   and says it in a tooltip).
-- Missing: one message to several models at once (the second part of row 44),
-  the "+" of the rail and the entries that set a provider up, models found in a
-  workspace, the numbers beside the rows, telling apart two equal initials.
+- Missing: the "+" of the rail and the entries that set a provider up, models
+  found in a workspace, the numbers beside the rows, telling apart two equal
+  initials.
+
+### One message to several models
+
+Shift and a model, in a new thread of a repository (`useMultipleModelSend.ts`;
+`client/src/many.rs`, `tests/upstream/many.mjs`, `app/src/app/many.rs`). One press
+sends one `orchestration.launchThread` for each model, each once, with the same
+words, files and pictures. Every one gets a worktree of its own.
+
+- What the server may have (any launch that went and was not answered with
+  success) is remembered: the same words go to that model again only after "Allow
+  retry". That memory is not kept over a restart.
+- The models that failed stay chosen, and the words come back into an untouched
+  field; else "Restore prompt" holds them until the field is empty.
+- The web app starts each with `startTurn` and a bootstrap; talia has
+  `launchThread` for the same. No launch carries `bootstrapThreadDisposition`
+  (talia does not read it), so a launch that went counts as perhaps running.
+- Missing: the pull request of the branch is not linked to the started threads.
 
 ## What happened in a thread
 

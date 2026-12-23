@@ -51,8 +51,7 @@ it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 58.
 
 ## Missing
 
-- OpenCode 2 beyond the list above: threads, titles and short texts, and the
-  usage of a Console workspace are refused or absent.
+- What OpenCode 2 lacks is listed in its own part below.
 - Go usage limits were never tried against opencode.ai itself. A redirect is
   not followed.
 
@@ -89,18 +88,24 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
 - What an execution OpenCode began by itself ends before the prompt has gone
   does not end the turn, so the prompt is still sent. Upstream holds such an
   execution and replays it into the turn (wakes), which talia does not.
+- `v2/text.rs`: titles, branch names, commit and pull request texts and the
+  other short texts. A session of its own that must ask for every tool and is
+  refused each; 45s of a silent stream or 3 minutes end it; it is removed
+  again, also when the text fails or is given up. Images go along only to a
+  server talia started.
 
 Missing: steering, subagents, undo and fork, background work and goals, the
 event stream's reconnect (a lost stream fails the session), user MCP servers,
-skill mentions, titles and texts (refused with a sentence); Console usage; the
-watch on `model.updated` and `skill.updated` that republishes a list by itself;
+skill mentions; Console usage; the watch on `model.updated` and `skill.updated` that republishes a list by itself;
 after an update, upstream stops and restarts the user's registered background
 service (`OpenCode2Service.ts`), which talia does not do.
 
 Proof: `tests/fixtures/catalog2.json` (`tests/oracle/catalog2.mjs`) and
 `parity/scenarios/63-opencode2-providers.mjs` and `64-opencode2-thread.mjs`
 against the scripted server `parity/fake-opencode2`; `tests/it/second.rs` and
-`orphan.rs`. Never run against a real OpenCode.
+`orphan.rs`; for texts `tests/fixtures/texts2.json` (`tests/oracle/texts2.mjs`,
+upstream's client and generator on a scripted server) and
+`parity/scenarios/65-opencode2-texts.mjs`. Never run against a real OpenCode.
 
 Found by scenario 63, in `talia-providers` and not in this crate: an instance
 whose settings changed starts with no models, where upstream keeps those listed
