@@ -353,20 +353,29 @@ fn close_with_comment_goes_after_the_words() {
 
 #[test]
 fn a_recording_ends_with_a_reply_that_is_folded_away() {
-    let mut runtime = speaking("pull-help");
-    let main = runtime.state.main_mut().expect("the main screen");
-    main.toggle_pull_unfolded("t2");
-    main.toggle_pull_reply("t2");
-    settle(&mut runtime);
-    reach(&mut runtime, "dictate:pull-reply");
-    let main = runtime.state.main_mut().expect("the main screen");
-    assert!(main.field_is_held(Field::Reply));
-    main.toggle_pull_unfolded("t2");
-    runtime.update(|app, tx| {
-        talia_native::app::poll(app, 0.0, tx);
-    });
-    settle(&mut runtime);
-    assert!(cancelled(&runtime));
+    // The thread is shut, or the folded end it stands in.
+    for end in [false, true] {
+        let mut runtime = speaking("pull-help");
+        let main = runtime.state.main_mut().expect("the main screen");
+        let page = main.pull_key().expect("a page");
+        main.set_pull_talk_fold(&page, true);
+        main.toggle_pull_unfolded("t2");
+        main.toggle_pull_reply("t2");
+        settle(&mut runtime);
+        reach(&mut runtime, "dictate:pull-reply");
+        let main = runtime.state.main_mut().expect("the main screen");
+        assert!(main.field_is_held(Field::Reply), "{end}");
+        if end {
+            main.set_pull_talk_fold(&page, false);
+        } else {
+            main.toggle_pull_unfolded("t2");
+        }
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        settle(&mut runtime);
+        assert!(cancelled(&runtime), "{end}");
+    }
 }
 
 #[test]

@@ -98,7 +98,8 @@ pub fn lines(app: &mut App, dark: bool) {
 /// conversation it was opened from.
 #[must_use]
 pub fn page_pane(main: &Main) -> Option<PaneId> {
-    let shows = |&pane: &PaneId| main.with_pane(pane, |main| main.pull_key().is_some()) == Some(true);
+    let shows =
+        |&pane: &PaneId| main.with_pane(pane, |main| main.pull_key().is_some()) == Some(true);
     main.panes().into_iter().find(shows)
 }
 
