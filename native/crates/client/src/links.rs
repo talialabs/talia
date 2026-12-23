@@ -230,7 +230,8 @@ fn bare(words: &str, range: Range<usize>, origins: &[&str], all: &mut Vec<Found>
         let end = rest
             .find(|c: char| c.is_whitespace() || "<>\"`".contains(c))
             .unwrap_or(rest.len());
-        let address = rest[..end].trim_end_matches(['.', ',', ':', ';', '!', '?', ')', ']', '*', '_', '~']);
+        let address =
+            rest[..end].trim_end_matches(['.', ',', ':', ';', '!', '?', ')', ']', '*', '_', '~']);
         from = at + end.max(4).min(rest.len());
         while !text.is_char_boundary(from) {
             from += 1;
@@ -250,7 +251,10 @@ fn bare(words: &str, range: Range<usize>, origins: &[&str], all: &mut Vec<Found>
 /// The threads a message's words link to.
 #[must_use]
 pub fn thread_links(words: &str, origins: &[&str]) -> Vec<ThreadLink> {
-    found(words, origins).into_iter().map(|one| one.link).collect()
+    found(words, origins)
+        .into_iter()
+        .map(|one| one.link)
+        .collect()
 }
 
 /// The words with each thread link's label replaced by what `label` says of it.
@@ -460,7 +464,10 @@ fn selector(identity: &Identity) -> Option<String> {
         }
         _ => None,
     };
-    let shown = identity.display_name.clone().filter(|name| !name.is_empty());
+    let shown = identity
+        .display_name
+        .clone()
+        .filter(|name| !name.is_empty());
     match identity.provider.as_deref() {
         Some("azure-devops") => {
             let name = identity
@@ -468,8 +475,8 @@ fn selector(identity: &Identity) -> Option<String> {
                 .clone()
                 .filter(|name| !name.is_empty())
                 .or_else(|| {
-                    let segments = shown.as_deref()?.split('/');
-                    let last = segments.filter(|part| *part != "_git").next_back();
+                    let mut segments = shown.as_deref()?.split('/');
+                    let last = segments.rfind(|part| *part != "_git");
                     last.map(str::to_owned)
                 });
             name.map(|name| decode(&name).unwrap_or(name))
@@ -828,7 +835,6 @@ pub fn issue_target(
         key: parsed.key,
     })
 }
-
 
 #[cfg(test)]
 mod tests;

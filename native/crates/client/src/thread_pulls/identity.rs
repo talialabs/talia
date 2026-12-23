@@ -21,7 +21,7 @@ pub struct Identity {
     pub owner: Option<String>,
     pub name: Option<String>,
     /// The fork the checkout's `origin` names, where that is another repository.
-    pub origin: Option<Origin>,
+    pub origin: Option<Box<Origin>>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]

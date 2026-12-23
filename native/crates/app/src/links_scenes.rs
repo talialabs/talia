@@ -28,7 +28,8 @@ pub(crate) fn answered(app: &mut App, dark: bool) {
     ];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
     let Some(main) = app.main_mut() else { return };
-    main.address = Some(("http://harbour.local:3773".into(), "environment".into()));
+    main.origin = "http://harbour.local:3773".into();
+    main.quotes.environment = "environment".into();
     let config = json!({"environment": {"capabilities": {"issues": true}}});
     main.configured(&json!({"version": 1, "type": "snapshot", "config": config}));
     let mut shell = (*main.view.shell).clone();
@@ -40,11 +41,7 @@ pub(crate) fn answered(app: &mut App, dark: bool) {
     }
     main.view.shell = Arc::new(shell);
     main.follow_links_now();
-    issues_scenes::answer(
-        main,
-        "orchestration.getThreadLinkMetadata",
-        Ok(json!({})),
-    );
+    issues_scenes::answer(main, "orchestration.getThreadLinkMetadata", Ok(json!({})));
 }
 
 /// The answer with the card of this link open.

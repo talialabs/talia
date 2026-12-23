@@ -13,20 +13,17 @@ use talia_native_client::links::{self as read, Preview};
 use crate::app::links::{Followed, Named, Read, WAKE};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
+use crate::icons;
 use crate::issues_view::{avatar, state_sign};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::icons;
 
 /// The key of the card.
 const CARD: &str = "link-card";
 
 /// The link's handlers and the chips of thread links, on a message's words.
 pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdown {
-    let origins: Vec<String> = main
-        .address
-        .iter()
-        .map(|(origin, _)| origin.clone())
-        .collect();
+    let origin = Some(main.origin.clone()).filter(|origin| !origin.is_empty());
+    let origins: Vec<String> = origin.into_iter().collect();
     let named: Vec<&str> = origins.iter().map(String::as_str).collect();
     let gone: BTreeSet<String> = read::thread_links(words, &named)
         .iter()
@@ -271,7 +268,10 @@ fn thread(look: &Look, main: &Main, link: &read::ThreadLink) -> Option<El> {
         known.map_or_else(|| row.model.clone(), |model| model.short.clone())
     });
     let pulls = row_of.map(|row| {
-        let linked = row.pulls.iter().filter(|one| one.source != "stack-dismissed");
+        let linked = row
+            .pulls
+            .iter()
+            .filter(|one| one.source != "stack-dismissed");
         linked
             .map(|one| {
                 let title = one.snapshot.as_ref().map(|s| s.title.clone());
@@ -282,12 +282,7 @@ fn thread(look: &Look, main: &Main, link: &read::ThreadLink) -> Option<El> {
     Some(
         col()
             .gap(6.0)
-            .child(
-                text(title)
-                    .font(SMALL_MEDIUM)
-                    .color(look.title)
-                    .truncate(),
-            )
+            .child(text(title).font(SMALL_MEDIUM).color(look.title).truncate())
             .children(project.map(|words| line(look, &icons::FOLDER, words)))
             .children(branch.map(|words| line(look, &icons::BRANCH, words)))
             .children(

@@ -76,14 +76,14 @@ pub fn card(item: &Item, words: &str, streaming: bool, shown: &Shown) -> El {
     } else {
         rows::said(look, &item.id, &plan::shown(words), streaming, shown.links)
     };
-    let body = col().pt(16.0).child(if cut {
-        col()
-            .max_h(CUT)
-            .clip_fade_linear(0.0, 0.0, 0.0, 96.0)
-            .child(body)
+    // The same depth cut or whole: what is in the text keeps its place.
+    let held = col().child(body);
+    let held = if cut {
+        held.max_h(CUT).clip_fade_linear(0.0, 0.0, 0.0, 96.0)
     } else {
-        body
-    });
+        held
+    };
+    let body = col().key("plan-body").pt(16.0).child(held);
     let more = long.then(|| {
         let words = if shown.open {
             "Collapse plan"
@@ -91,7 +91,7 @@ pub fn card(item: &Item, words: &str, streaming: bool, shown: &Shown) -> El {
             "Expand plan"
         };
         let id = item.id.clone();
-        row().pt(16.0).justify_center().child(
+        row().key("plan-foot").pt(16.0).justify_center().child(
             row()
                 .key("plan-more")
                 .h(28.0)

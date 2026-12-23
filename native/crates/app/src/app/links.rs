@@ -51,13 +51,16 @@ struct Pointed {
     due: Option<Millis>,
 }
 
+/// A thread as the server says of it: its title and project. `None` when it has no such thread.
+type Metadata = Option<(String, Option<String>)>;
+
 #[derive(Default)]
 pub struct State {
     pointed: Option<Pointed>,
     pulls: HashMap<String, Read<Preview>>,
     issues: HashMap<String, Read<Detail>>,
-    /// Threads the list does not hold, by id: the title and project the server gave.
-    threads: HashMap<String, Read<Option<(String, Option<String>)>>>,
+    /// Threads the list does not hold, by id.
+    threads: HashMap<String, Read<Metadata>>,
     /// The rows that were looked through for such threads, by key and version.
     scanned: HashMap<String, u64>,
     /// Grows when a thread's title arrives, so that its chips are drawn again.
@@ -88,14 +91,12 @@ fn web(url: &str) -> bool {
 impl Main {
     /// The addresses that serve this app: a thread route on them is a link to a thread.
     fn origins(&self) -> Vec<&str> {
-        self.address
-            .iter()
-            .map(|(origin, _)| origin.as_str())
-            .collect()
+        let origin = Some(self.origin.as_str()).filter(|origin| !origin.is_empty());
+        origin.into_iter().collect()
     }
 
     fn environment_id(&self) -> &str {
-        self.address.as_ref().map_or("", |(_, id)| id.as_str())
+        &self.quotes.environment
     }
 
     #[must_use]

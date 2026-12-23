@@ -74,7 +74,12 @@ fn change_requests_and_issues_open_where_the_web_app_opens_them() {
             }
         }
     }
-    assert!(wrong.is_empty(), "{}: {:#?}", wrong.len(), &wrong[..wrong.len().min(12)]);
+    assert!(
+        wrong.is_empty(),
+        "{}: {:#?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(12)]
+    );
 }
 
 #[test]

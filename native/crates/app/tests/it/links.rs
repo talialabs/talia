@@ -27,9 +27,7 @@ fn click(runtime: &mut Runtime<App>, key: &str) {
 
 fn says(runtime: &Runtime<App>, words: &str) -> bool {
     let mut elements = runtime.elements().into_iter();
-    elements.any(|one| {
-        one.accessible_name.is_some_and(|name| name.contains(words))
-    })
+    elements.any(|one| one.accessible_name.is_some_and(|name| name.contains(words)))
 }
 
 /// The requests of this method.
@@ -101,7 +99,10 @@ fn a_thread_link_says_the_threads_title_and_opens_it() {
     };
     assert!(says(&runtime, &title), "no chip with {title}");
     assert!(says(&runtime, "Thread no longer available"));
-    assert_eq!(asked(&runtime, "orchestration.getThreadLinkMetadata").len(), 1);
+    assert_eq!(
+        asked(&runtime, "orchestration.getThreadLinkMetadata").len(),
+        1
+    );
     click(&mut runtime, "t3-thread://v1/t4");
     assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
 }
@@ -143,7 +144,10 @@ fn a_card_asks_the_server_once_and_only_for_the_link_under_the_pointer() {
     let mut runtime = scene_timed("links", || CLOCK.with(Cell::get));
     assert!(asked(&runtime, "pullRequests.preview").is_empty());
     rest_on(&mut runtime, PULL);
-    assert!(asked(&runtime, "pullRequests.preview").is_empty(), "too soon");
+    assert!(
+        asked(&runtime, "pullRequests.preview").is_empty(),
+        "too soon"
+    );
     later(&mut runtime, 400);
     let calls = asked(&runtime, "pullRequests.preview");
     assert_eq!(calls.len(), 1);
@@ -183,7 +187,9 @@ fn an_archived_threads_title_is_asked_of_the_server() {
         let server = Server::start(&home, 0).await;
         let session = server.pair().await;
         server.create_project(&home, &session).await;
-        server.create_thread(&session, "two", "Old lamp notes").await;
+        server
+            .create_thread(&session, "two", "Old lamp notes")
+            .await;
         let archive = json!({
             "type": "thread.archive", "commandId": "archive-two", "threadId": "two",
         });
@@ -208,7 +214,10 @@ fn an_archived_threads_title_is_asked_of_the_server() {
         "see <t3-thread://v1/two> and <t3-thread://v1/nowhere>",
     );
     until(&mut runtime, "the titles", |runtime| {
-        says(runtime, "You said: see Old lamp notes and Thread no longer available")
+        says(
+            runtime,
+            "You said: see Old lamp notes and Thread no longer available",
+        )
     });
     drop(runtime);
     tokio.block_on(server.kill());
