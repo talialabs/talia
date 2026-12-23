@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use anyhow::{Result, anyhow};
 use serde_json::json;
-use talia_kernel::{FolderLease, MissingWorktree, ReplacedFolder, UndoAttempt};
+use talia_kernel::{FolderLease, MissingWorktree, ReplacedFolder, UndoAttempt, WorktreeLocked};
 use talia_model::{CommandId, Thread, ThreadId};
 
 use crate::fixture::Server;
@@ -1161,35 +1161,136 @@ async fn a_lock_goes_unless_a_person_made_it() -> Result<()> {
     Ok(())
 }
 
-/// Which docs/running.md tells people to do. Nothing says then what the lock is for.
+/// It can be on a disk that is away, or have been moved: only a person knows that it is
+/// gone for good.
 #[tokio::test]
-async fn a_lock_goes_when_a_person_deleted_what_was_set_aside() -> Result<()> {
+async fn a_lock_stays_when_nothing_says_what_it_is_for() -> Result<()> {
     let server = server().await?;
     leave_files(&server)?;
     let replaced = made(&server, MissingWorktree::Leftover).await?;
     // The ref for the commit cannot be made beside this one.
     server.sh(&format!(
         "git -C repo update-ref refs/talia/undo one
-         cd {TREE}; git checkout -q --detach; echo work > a.txt"
+         cd {TREE}; git checkout -q --detach; echo work > a.txt; git commit -qam work"
     ))?;
     drop(replaced);
     assert_eq!(named(&server, UNDO, false).await?.len(), 1);
     let folder = aside(&server)?[0].clone();
     let folder = folder.display();
-    let lock = "repo/.git/worktrees/one/locked";
+    server.sh(&format!(
+        "rm -r {TREE}; git -C repo update-ref -d refs/talia/undo"
+    ))?;
+    let work = "git --git-dir=repo/.git/worktrees/one log -1 --format=%s";
     let thread = thread(&server)?;
-    let has_worked = async || server.restores.restore(&thread).await.is_ok();
+    let turn = async || {
+        let restored = server.restores.restore(&thread).await;
+        restored.map_or_else(|error| error.to_string(), |()| String::new())
+    };
+    let undo = async || {
+        let lease = Some(Arc::new(FolderLease::new(())));
+        let attempt = only_attempt();
+        let made = { &server.restores }.make_again_for_undo(
+            &thread,
+            MissingWorktree::Gone,
+            lease,
+            attempt,
+        );
+        let error = made.await.err().map(|error| {
+            let shown = error.downcast_ref::<WorktreeLocked>();
+            shown.map_or_else(|| "git's".to_owned(), ToString::to_string)
+        });
+        error.unwrap_or_default()
+    };
 
-    // Not while something may still need it.
-    server.sh(&format!("rm -r {TREE}; rm {folder}/thread"))?;
-    assert!(!has_worked().await);
-    server.sh(&format!("[ -f {lock} ]; rm -r {folder}"))?;
-    // Nor is it ours if it says something else.
-    server.sh(&format!("cp {lock} ours; echo mine > {lock}"))?;
-    assert!(!has_worked().await);
+    // An empty folder where the disk was, the worktrees moved, or only this folder.
+    for (away, back) in [
+        ("mv other away; mkdir other", "rm -r other; mv away other"),
+        (
+            "cd other; mv worktrees away",
+            "cd other; rm -r worktrees; mv away worktrees",
+        ),
+        (
+            &format!("mv {folder} away") as &str,
+            &format!("mv away {folder}") as &str,
+        ),
+    ] {
+        server.sh(away)?;
+        for said in [turn().await, undo().await] {
+            assert!(said.contains(&format!("{}/{TREE}", server.root)), "{said}");
+            assert!(said.contains("was not found beside it"), "{said}");
+        }
+        server.sh(&format!("[ \"$({work})\" = work ]; {back}"))?;
+    }
+    // The lock of a person says something else.
+    let lock = "repo/.git/worktrees/one/locked";
+    server.sh(&format!(
+        "mv {folder} away; cp {lock} ours; echo mine > {lock}"
+    ))?;
+    let said = turn().await;
+    assert!(said.ends_with(&format!("{TREE}.")), "{said}");
+    assert_eq!(undo().await, "git's");
     server.sh(&format!("[ $(cat {lock}) = mine ]; mv ours {lock}"))?;
-    assert!(has_worked().await);
+
+    // What it says to do helps, also beside a folder that nobody can read.
+    let said = turn().await;
+    let command = said.split('`').nth(1).unwrap_or_default();
+    assert!(command.contains(" worktree unlock "), "{said}");
+    server.sh(&format!("{command}; mkdir {folder}; chmod 000 {folder}"))?;
+    assert_eq!(turn().await, "");
     server.sh(&format!("[ ! -e {lock} ]; [ -f {TREE}/a.txt ]"))?;
+    Ok(())
+}
+
+/// What git knows of the checkout is not where the links lead any more.
+#[tokio::test]
+async fn a_checkout_is_saved_when_its_repository_was_moved() -> Result<()> {
+    for way in ["turn", "undo", "no link", "away"] {
+        let server = server().await?;
+        server.sh(SUBMODULE)?;
+        leave_files(&server)?;
+        let replaced = made(&server, MissingWorktree::Leftover).await?;
+        server.sh(&format!(
+            "git -C repo update-ref refs/talia/undo one; cd {TREE}; {WORK}"
+        ))?;
+        drop(replaced);
+        assert_eq!(named(&server, UNDO, false).await?.len(), 1);
+        let folder = aside(&server)?[0].clone();
+        server.sh(&format!(
+            "rm -r {TREE}; git -C repo update-ref -d refs/talia/undo; mv repo moved"
+        ))?;
+        if way == "no link" {
+            server.sh(&format!("rm {}/record", folder.display()))?;
+            server.sh("rm moved/.git/worktrees/one/locked")?;
+        }
+        let path = format!("{}/{TREE}", server.root);
+        if way == "away" {
+            // Meanwhile the project has another repository, and works.
+            server.sh("git clone -q moved clone; git -C clone branch one origin/one")?;
+            server.project("clone", "clone", &json!([])).await?;
+            let thread = thread_at("clone", Some("one"), &path)?;
+            let restored = server.restores.restore(&thread).await;
+            restored.map_err(|error| anyhow!("{error}"))?;
+            server.sh(&format!("[ -f {TREE}/a.txt ]; rm -r {TREE}"))?;
+        }
+        server.project("moved", "moved", &json!([])).await?;
+        let thread = thread_at("moved", Some("one"), &path)?;
+        if way == "undo" {
+            let lease = Some(Arc::new(FolderLease::new(())));
+            let missing = MissingWorktree::Gone;
+            let made =
+                { &server.restores }.make_again_for_undo(&thread, missing, lease, only_attempt());
+            made.await.map_err(|error| anyhow!("{error}"))?;
+        } else {
+            let restored = server.restores.restore(&thread).await;
+            restored.map_err(|error| anyhow!("{error}"))?;
+        }
+        server.sh("[ ! -e moved/.git/worktrees/one/locked ]; ln -s moved repo")?;
+        is_saved(&server)?;
+        server.sh(&format!(
+            "cd {}; [ ! -L record ]; [ -f changed/sub/.git-was ]",
+            folder.display()
+        ))?;
+    }
     Ok(())
 }
 

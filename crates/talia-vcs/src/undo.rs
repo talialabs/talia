@@ -31,7 +31,8 @@ use talia_git::{
     resolve_path,
 };
 use talia_kernel::{
-    Cause, FolderLease, KeptByUndos, MissingWorktree, ReplacedFolder, UndoAttempt, cause,
+    Cause, FolderLease, KeptByUndos, MissingWorktree, ReplacedFolder, UndoAttempt, WorktreeLocked,
+    cause,
 };
 use talia_model::{CommandId, Thread, ThreadId};
 use tokio::sync::watch;
@@ -39,7 +40,6 @@ use tokio_util::sync::CancellationToken;
 
 use crate::feature::{Services, Shared};
 use crate::launches::commands_for_link;
-use crate::restore::exists_or;
 use crate::restore_tasks::Again;
 
 const PREFIX: &str = ".replaced-";
@@ -226,6 +226,27 @@ impl Aside {
         unless_gone(fs::remove_file(link))
     }
 
+    /// Lets [`RECORD`] lead to what the git folder `common` has of the worktree, if the
+    /// repository was moved since. False if this is of another one that is not there
+    /// now, say on a disk that is away: it has to stay as it is until that is back.
+    fn follow(&self, common: &Path, worktree: &Path) -> io::Result<bool> {
+        let was_at = as_git_writes(worktree);
+        let (link, new) = (self.0.join(RECORD), self.0.join("record.new"));
+        let named = fs::read_link(&link).ok();
+        let named = named.or_else(|| git_folder(&self.0.join(CHANGED).join(".git"), &was_at));
+        let Some(named) = named.filter(|named| !may_be_there(named)) else {
+            return Ok(true);
+        };
+        let record = common.join("worktrees");
+        let record = record.join(named.file_name().unwrap_or_default());
+        if !is_record_of(&record, &was_at) {
+            return Ok(named.starts_with(fs::canonicalize(common)?));
+        }
+        unless_gone(fs::remove_file(&new))?;
+        symlink(record, &new)?;
+        fs::rename(new, link).map(|()| true)
+    }
+
     /// Gives [`FOLDER`] its place again, where nothing is.
     fn put_back(&self, worktree: &Path) -> io::Result<()> {
         fs::rename(self.0.join(FOLDER), worktree)?;
@@ -250,15 +271,15 @@ impl Aside {
             return None;
         }
         let was_at = as_git_writes(worktree);
-        let record = git_folder(&git, &was_at);
-        let is_its = record.as_ref().is_some_and(|record| {
+        let record = fs::read_link(self.0.join(RECORD)).ok();
+        let record = record.or_else(|| git_folder(&git, &was_at));
+        let record = record.filter(|record| {
             is_record_of(record, &was_at) && !may_be_there(&worktree.join(".git"))
         });
         Some(Attached {
             changed,
             was_at,
             record,
-            is_its,
         })
     }
 
@@ -266,17 +287,19 @@ impl Aside {
     /// submodules come here first; the submodules name the place where they were.
     fn detach(&self, attached: &Attached) -> io::Result<()> {
         let (changed, was_at) = (&attached.changed, &attached.was_at);
+        let git = changed.join(".git");
         if let Some(record) = &attached.record {
-            if attached.is_its {
-                let modules = self.0.join(MODULES);
-                unless_gone(move_folder(&record.join("modules"), &modules))?;
-            }
-            if let Err(error) = detach_below(changed, was_at, Path::new(""), record) {
-                self.warn(Some(&error));
-            }
+            let modules = self.0.join(MODULES);
+            unless_gone(move_folder(&record.join("modules"), &modules))?;
+        }
+        // The submodules name the same, also when it was moved.
+        if let Some(named) = git_folder(&git, was_at)
+            && let Err(error) = detach_below(changed, was_at, Path::new(""), &named)
+        {
+            self.warn(Some(&error));
         }
         // Last: with it here all of this is done again.
-        fs::rename(changed.join(".git"), changed.join(GIT_WAS))?;
+        fs::rename(git, changed.join(GIT_WAS))?;
         self.unlock()
     }
 
@@ -325,21 +348,19 @@ impl Aside {
     /// Those of earlier merges and of now, on disk before anything moves.
     fn note_superseded(&self, worktree: &Path) -> io::Result<BTreeSet<PathBuf>> {
         let (list, new) = (self.0.join(SUPERSEDED), self.0.join("superseded.new"));
+        let earlier = self.superseded()?;
         let mut superseded = Superseded {
-            files: self.superseded()?,
+            files: earlier.clone(),
             is_unsure: false,
         };
-        let known = self.has(SUPERSEDED).then(|| superseded.files.clone());
         superseded.find(&self.0.join(FOLDER), worktree, Path::new(""))?;
-        // Written after a merge that was cut off: the new list is newer than that.
-        let is_since = known.is_some_and(|known| {
-            let is_since = |path: &PathBuf| match self.is_as_noted(path, &known) {
-                Err(error) => error.kind() != ErrorKind::NotFound,
-                is_as_noted => is_as_noted.is_ok_and(|it| !it),
-            };
-            superseded.files.iter().any(is_since)
-        });
-        if superseded.is_unsure || is_since {
+        // Of an earlier merge, which was cut off.
+        let noted_at = self
+            .has(SUPERSEDED)
+            .then(|| fs::metadata(&list)?.modified());
+        let noted_at = noted_at.transpose()?;
+        // What came since, a program can have written after that merge.
+        if superseded.is_unsure || (noted_at.is_some() && superseded.files != earlier) {
             write_synced(&self.0.join(UNSURE), b"")?;
         }
         let mut paths = Vec::new();
@@ -347,6 +368,12 @@ impl Aside {
             push_path(&mut paths, path);
         }
         write_synced(&new, &paths)?;
+        if let Some(noted_at) = noted_at {
+            // Else what was written since would be older than the list.
+            let new = fs::File::options().write(true).open(&new)?;
+            new.set_modified(noted_at)?;
+            new.sync_all()?;
+        }
         fs::rename(new, list)?;
         Ok(superseded.files)
     }
@@ -360,15 +387,21 @@ impl Aside {
     }
 
     /// Whether a file of [`FOLDER`] is one of the [`SUPERSEDED`], and as it was then. A
-    /// merge changes no ctime of those: it does not move them.
+    /// merge changes no ctime of those: it does not move them, nor what is in them.
     fn is_as_noted(&self, path: &Path, superseded: &BTreeSet<PathBuf>) -> io::Result<bool> {
-        if !path.ancestors().any(|it| superseded.contains(it)) {
+        let Some(listed) = path.ancestors().find(|it| superseded.contains(*it)) else {
             return Ok(false);
-        }
-        let file = fs::symlink_metadata(self.0.join(FOLDER).join(path))?;
+        };
         let list = fs::metadata(self.0.join(SUPERSEDED))?;
-        // The clock has steps: in the same one it may have been written after.
-        Ok((file.ctime(), file.ctime_nsec()) < (list.mtime(), list.mtime_nsec()))
+        // A folder that was moved into a listed one brings files that are older.
+        for it in path.ancestors().take_while(|it| it.starts_with(listed)) {
+            let it = fs::symlink_metadata(self.0.join(FOLDER).join(it))?;
+            // The clock has steps: in the same one it may have been written after.
+            if (it.ctime(), it.ctime_nsec()) >= (list.mtime(), list.mtime_nsec()) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// The files here that are not the same in the worktree, as git reads a list
@@ -584,57 +617,23 @@ fn has_our_lock(record: &Path) -> io::Result<bool> {
     }
 }
 
-/// Removes each [`LOCK`] on what the git folder `common` has of the worktree, if a
-/// person deleted the [`Aside`] that it was for. Nothing else would ever find it.
-fn remove_stray_locks(common: &Path, worktree: &Path) -> io::Result<()> {
-    let records = match fs::read_dir(common.join("worktrees")) {
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
-        records => records?,
-    };
+/// Whether [`LOCK`] is on what the git folder `common` has of the worktree.
+fn is_locked(common: &Path, worktree: &Path) -> bool {
     let was_at = as_git_writes(worktree);
-    for record in records {
-        let record = record?.path();
-        if !is_record_of(&record, &was_at) || !has_our_lock(&record)? {
-            continue;
-        }
-        let beside = worktree.parent().unwrap_or(worktree);
-        // A disk that is away has no parent to make, and can have the aside.
-        fs::create_dir_all(beside)?;
-        if !is_linked_beside(beside, &record)? {
-            unless_gone(fs::remove_file(record.join("locked")))?;
-        }
-    }
-    Ok(())
-}
-
-/// Whether an [`Aside`], also one that has lost its [`THREAD`], has this [`RECORD`].
-fn is_linked_beside(beside: &Path, record: &Path) -> io::Result<bool> {
-    for entry in all_in(beside)? {
-        if !entry.file_name().as_bytes().starts_with(PREFIX.as_bytes()) {
-            continue;
-        }
-        match fs::read_link(entry.path().join(RECORD)) {
-            Ok(link) if is_same_folder(&link, record) => return Ok(true),
-            Err(error) if error.kind() == ErrorKind::PermissionDenied => return Err(error),
-            _ => {}
-        }
-    }
-    Ok(false)
-}
-
-fn is_same_folder(one: &Path, other: &Path) -> bool {
-    let (one, other) = (fs::canonicalize(one), fs::canonicalize(other));
-    matches!((one, other), (Ok(one), Ok(other)) if one == other)
+    let Ok(records) = all_in(&common.join("worktrees")) else {
+        return false;
+    };
+    let mut records = records.iter().map(fs::DirEntry::path);
+    records.any(|it| is_record_of(&it, &was_at) && has_our_lock(&it).unwrap_or(false))
 }
 
 /// See [`Aside::attached`].
 struct Attached {
     changed: PathBuf,
     was_at: PathBuf,
-    /// What `.git` names, where git has what it knows of the worktree.
+    /// Where git has what it knows of the worktree. `None` when that is gone, or is of
+    /// a worktree made since, which got the same.
     record: Option<PathBuf>,
-    /// Not of a worktree made since, which got the same.
-    is_its: bool,
 }
 
 /// Renames each `.git` below that names something in the git folder `of`. What
@@ -1005,9 +1004,7 @@ async fn detach(git: &GitDriver, aside: &Aside, worktree: &Path) -> Result<(), C
     let Some(attached) = look.map_err(cause)? else {
         return Ok(());
     };
-    if attached.is_its
-        && let Some(record) = &attached.record
-    {
+    if let Some(record) = &attached.record {
         // The path in `.git` can be relative to where the checkout was.
         let mut at = OsString::from("--git-dir=");
         at.push(record);
@@ -1196,13 +1193,19 @@ impl Services {
         worktree: &Path,
     ) -> Result<(), Cause> {
         let asides = asides(worktree, None, &[CHANGED, RECORD]).await;
-        if !asides.is_empty() && !exists_or(repository, true).await {
-            // Its disk is away, and what is there would look as if it were gone.
-            let repository = repository.display();
-            return Err(cause(format!("the repository {repository} is not there")));
+        if asides.is_empty() {
+            return Ok(());
         }
+        // If its disk is away, what is there would look as if it were gone.
+        let common = self.git_folder_of(repository).await?;
         for aside in asides {
-            let detached = detach(&self.workflow.git, &aside, worktree).await;
+            let (its, common, was_at) = (aside.clone(), common.clone(), worktree.to_owned());
+            let follow = tokio::task::spawn_blocking(move || its.follow(&common, &was_at));
+            let detached = match follow.await.map_err(cause)? {
+                Ok(true) => detach(&self.workflow.git, &aside, worktree).await,
+                Ok(false) => Ok(()),
+                Err(error) => Err(cause(error)),
+            };
             detached.map_err(|error| {
                 let aside = aside.0.display();
                 cause(format!(
@@ -1210,17 +1213,44 @@ impl Services {
                 ))
             })?;
         }
+        Ok(())
+    }
+
+    /// The one that all worktrees of `repository` share.
+    async fn git_folder_of(&self, repository: &Path) -> Result<PathBuf, Cause> {
         let args = ["rev-parse", "--git-common-dir"];
         let common = Invoke::new("CheckpointRollback.commonDir", repository, args);
-        // Without it the prune fails too, and says why.
-        let Ok(common) = self.workflow.git.run(common).await else {
-            return Ok(());
+        let common = self.workflow.git.run(common).await.map_err(cause)?;
+        let common = common.stdout.trim_end_matches('\n');
+        Ok(resolve_path(repository, common))
+    }
+
+    /// What to say of `error`, with which git made no checkout at `worktree`: git only
+    /// names a lock. An [`Aside`] for our [`LOCK`] would have been found before.
+    pub(crate) async fn why_not_made(
+        &self,
+        repository: &Path,
+        worktree: &Path,
+        error: Cause,
+    ) -> Cause {
+        let Ok(common) = self.git_folder_of(repository).await else {
+            return error;
         };
-        let common = resolve_path(repository, common.stdout.trim_end_matches('\n'));
-        let worktree = worktree.to_owned();
-        let remove = move || remove_stray_locks(&common, &worktree);
-        let removed = tokio::task::spawn_blocking(remove).await.map_err(cause)?;
-        removed.map_err(|error| cause(format!("a lock of an earlier undo is left: {error}")))
+        let its = worktree.to_owned();
+        let is_locked = tokio::task::spawn_blocking(move || is_locked(&common, &its)).await;
+        if !is_locked.unwrap_or(false) {
+            return error;
+        }
+        let name = worktree.file_name().unwrap_or_default().display();
+        let (repository, worktree) = (repository.display(), worktree.display());
+        cause(WorktreeLocked(format!(
+            "An earlier undo in the worktree {worktree} was cut off, and the folder \
+             {PREFIX}{name}-… with what it set aside was not found beside it. Nothing was \
+             changed. If that folder was moved or its disk is away, bring it back and try \
+             again. Only if it is really gone, run \
+             `git -C '{repository}' worktree unlock '{worktree}'`: what git still has of \
+             that checkout is deleted then."
+        )))
     }
 
     async fn check_out_for_undo(
@@ -1361,8 +1391,13 @@ impl Services {
             ..NewWorktree::default()
         };
         git.prune_worktrees(cwd).await.map_err(cause)?;
-        let made = git.create_worktree(&request, &settings, None).await;
-        made.map(drop).map_err(cause)
+        match git.create_worktree(&request, &settings, None).await {
+            Ok(_) => Ok(()),
+            Err(error) => {
+                let worktree = Path::new(worktree);
+                Err(self.why_not_made(cwd, worktree, cause(error)).await)
+            }
+        }
     }
 }
 

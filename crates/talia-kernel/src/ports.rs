@@ -329,6 +329,13 @@ pub trait ForgeLogins: Send + Sync {
 #[error("{0}")]
 pub struct PolicyAboveCeiling(pub String);
 
+/// Git makes no checkout there, because an undo that was cut off left a lock and what
+/// it set aside is not found. Only a person can tell whether that is gone, so the
+/// message is shown to them, also for an undo ([`WorktreeRestore::make_again_for_undo`]).
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct WorktreeLocked(pub String);
+
 /// The project settings of the server settings, which clients resolve a
 /// project's defaults from (`projectSettingsOverrides`). `talia-settings`.
 #[async_trait]

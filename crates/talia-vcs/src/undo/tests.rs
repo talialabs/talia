@@ -34,6 +34,17 @@ fn write(folder: &Path, name: &str, contents: &str) {
     fs::write(file, contents).unwrap();
 }
 
+/// The time of a file has steps. What is written from now on is a step later.
+fn next_step(it: &Beside) {
+    let probe = it.worktree.with_file_name("probe");
+    let now = || {
+        fs::write(&probe, "").unwrap();
+        fs::metadata(&probe).unwrap().modified().unwrap()
+    };
+    let before = now();
+    while now() == before {}
+}
+
 /// Killed in the middle of the moves, the next merge would bring back what the undo
 /// deleted since.
 #[test]
@@ -65,8 +76,35 @@ fn what_is_written_between_two_merges_is_kept() {
         fs::rename(folder.join("new"), it.worktree.join("new")).unwrap();
         write(&folder, written, "since");
         it.aside.merge(&it.worktree).unwrap();
-        assert!(it.aside.is_spared(), "{written}");
+        let others = it.aside.others(&it.worktree).unwrap();
+        assert!(others.is_none(), "{written}");
+        // One that was not there before says so itself.
+        assert_eq!(it.aside.is_spared(), written == "new");
         assert_eq!(fs::read(folder.join(written)).unwrap(), b"since");
+    }
+}
+
+/// Only the folder itself is in the list, which says nothing of what is written below.
+#[test]
+fn what_is_written_into_a_folder_that_became_a_file_is_kept() {
+    for (how, is_kept) in [("", false), ("write", true), ("move", true)] {
+        let it = beside(&[("sub/x", "mine"), ("new", "new")]);
+        let sub = it.aside.0.join("folder/sub");
+        // Older than everything here, as a rename leaves it.
+        write(&it.worktree, "../old/y", "since");
+        write(&it.worktree, "sub", "theirs");
+        next_step(&it);
+        it.aside.note_superseded(&it.worktree).unwrap();
+        assert_eq!(fs::read(it.aside.0.join(SUPERSEDED)).unwrap(), b"sub\0");
+        match how {
+            "write" => fs::write(sub.join("x"), "since").unwrap(),
+            "move" => fs::rename(it.worktree.with_file_name("old"), sub.join("old")).unwrap(),
+            _ => {}
+        }
+        next_step(&it);
+        it.aside.merge(&it.worktree).unwrap();
+        let others = it.aside.others(&it.worktree).unwrap();
+        assert_eq!(others.is_none(), is_kept, "{how}");
     }
 }
 

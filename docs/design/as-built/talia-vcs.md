@@ -122,9 +122,10 @@ A removal that a person asked for writes no note. If the server is killed during
   folder that is not merged yet becomes `kept` before the next merge, so nothing of it
   moves into the worktree, where the undo could delete it. It also becomes `kept` when a
   file is left that differs and is not in `superseded`, or has a ctime that is not older
-  than that list: something that still runs in the folder wrote it after the merge. When a
-  merge that was cut off goes on, its new list would hide that, so such a file, or one that
-  the old list lacks, gives `unsure` first. A folder in which `told` cannot be
+  than that list: something that still runs in the folder wrote it after the merge. Below a
+  listed folder that goes for each folder on the way too, since what is moved in keeps its
+  own times. When a merge that was cut off goes on, its list keeps the time of the first
+  one, and a path that the first one lacks gives `unsure`. A folder in which `told` cannot be
   written is not named while it still has a `folder`.
 - A folder that cannot be read, on either side, is left out by itself; the rest arrives.
   A folder with a `.git` on both sides (a clone in `vendor/`) is one unit and stays whole.
@@ -139,8 +140,12 @@ A removal that a person asked for writes no note. If the server is killed during
 - Until that is done the record has git's `locked` file, so that no prune drops it, not
   even one for another thread's worktree or by a person. The file says that talia made it;
   one that a person made stays, and then git makes no worktree there until they unlock it.
-  If a person deleted the aside with `record` in it, the next undo or start of a turn there
-  finds the lock through git's records and removes it; what only that record has goes then.
+  Our lock never goes by itself when its aside is not found: a disk that is away, a folder
+  that was moved and one that was deleted look the same. Git refuses the worktree then, and
+  the message of the turn or undo says what happened and how to unlock it (`WorktreeLocked`).
+- If the repository was moved, `record` and `.git` lead nowhere. The record of the same name
+  in the project's repository is taken if it is for this worktree. If there is none, the
+  aside stays as it is until the repository it belongs to is back, and nothing waits for it.
 - Not saved: what else only the record names, which is the reflog, what was staged and then
   changed again, and the autostash and state of a rebase. The objects stay in the
   repository until git's gc removes them, by default after two weeks: `git fsck

@@ -462,6 +462,8 @@ installs of the development tools.)
   it is: a folder `.replaced-<name>-…` beside the worktree, with your files in `kept`, `changed` or
   `folder`. Nothing deletes it by itself, so do that when you have looked. In `changed`, git's file is called `.git-was`, so git does not work there.
   Commits made there without a branch are kept in the repository under `refs/talia/undo/`.
+  If you moved or deleted that folder before talia had saved those commits, no turn starts in the
+  worktree, and the message says how to go on.
 - **The project's layout command** (`worktreeLayout.create` in `t3.json`) runs again when part of a
   task's folder is gone, as in T3 Code, but not while the rest of the folder holds work that is
   saved nowhere else: a command that begins with an empty folder would delete it. What is gone
