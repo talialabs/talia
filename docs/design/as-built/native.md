@@ -317,12 +317,17 @@ task).
   does: `pullRequests.summary` every minute for a pull request known only from
   the branch, until it is merged, and `issues.detail` once for a drawn issue
   (closed shelves' rows are not asked about). The worktree is not on the row
-  by default there either: only in its hover card.
+  by default there either: only in its hover card. A press on a mark of a row of
+  another server shows that server.
+- A card names its server with the icon of its kind of machine: what the user
+  chose for it, else what it found (`Config::machine`). Until its configuration
+  is heard it is a server.
   Missing: the pull request list of a thread (the web app opens it for a stack,
-  several links and issues), the hover lists and hover card, the machine's own
-  icon (always a cloud here), a configured row layout, `issues.summaries` for
-  GitLab, issue states read again, drafts (`sidebar/SidebarDraftBlock.tsx`
-  under `apps/web/src/components/`, at 6deba9acf3).
+  several links and issues), the hover lists and hover card, a configured row
+  layout, the earlier providers of a handed-over thread, "Waiting to sync",
+  `issues.summaries` for GitLab, issue states read again, unsent drafts (the
+  pen on a row, and `sidebar/SidebarDraftBlock.tsx` under
+  `apps/web/src/components/`, at 6deba9acf3).
 - Side chats, subagents and workflow steps are in no list
   (`Section::Unlisted`), except a workflow's step while it waits for an approval
   or an answer: for the others the parent's row says it. A deletion
