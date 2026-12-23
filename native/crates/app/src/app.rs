@@ -17,6 +17,7 @@ pub mod find;
 mod fold;
 pub mod forks;
 mod going;
+pub mod issue_links;
 pub mod issues;
 pub mod keyboard;
 pub mod machines;
@@ -171,6 +172,7 @@ pub struct Main {
     pub usage: usage::State,
     pub workflows: workflows::State,
     pub issues: issues::State,
+    pub issue_links: issue_links::State,
     pub browser: browser::State,
     pub devices: devices::State,
     pub dictation: dictation::State,
@@ -523,6 +525,7 @@ impl Main {
             usage: usage::State::default(),
             workflows: workflows::State::default(),
             issues: issues::State::default(),
+            issue_links: issue_links::State::default(),
             browser: browser::State::default(),
             devices: devices::State::default(),
             dictation: dictation::State::default(),
