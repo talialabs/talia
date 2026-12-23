@@ -837,6 +837,10 @@ timeline and body previews are held against the web's code by
   comment goes again only after "Send them as they are"; one found in a new
   conversation of one's own is taken out, and that is said. The diff is read
   only after `pullRequests.invalidate`: the server keeps it for minutes.
+- Unchanged lines open from `pullRequests.diffFileContents`, taken only where
+  the two texts are those of the patch (`client/src/pull_code/context.rs`, held
+  against the web app's `reproducesPatch`). A line outside the hunks takes no
+  comment, and a conversation on one stays above the diff.
 - Left out of this version: pictures in the diff.
 - Left out of this version: editing a held comment (remove it and write it again).
 - Left out of this version: completion of names in a comment's field.
