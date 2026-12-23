@@ -276,6 +276,56 @@ async fn a_thread_gets_the_servers_of_its_session() {
     assert_eq!(config["skills"], skills);
 }
 
+// 2453
+#[tokio::test]
+async fn an_older_codex_gets_the_notes_back_that_it_drops_when_it_compacts() {
+    for (agent, is_older) in [("T3 Code/0.156.1", true), ("T3 Code/0.171.0", false)] {
+        let mut play = Play::with_codex(agent, |host| {
+            host.mcp.set(mcp_session(McpTools::default()));
+        })
+        .await;
+        let mut turn = play.input("work");
+        turn.app_context = vec![AppContext {
+            key: "note".to_owned(),
+            text: "Written by a page".to_owned(),
+            updated_at: None,
+        }];
+        let started = does(
+            &play,
+            |runtime, _| async move { runtime.start_turn(turn).await },
+        );
+        let sent = play.begins(ROOT.1).await;
+        soon(started).await.unwrap().unwrap();
+        let sent = sent["additionalContext"].as_object().unwrap();
+        assert!(sent.len() > 1, "{sent:?}");
+        let item = json!({ "type": "contextCompaction", "id": "compact" });
+        play.item(ROOT.0, ROOT.1, item).await;
+        assert!(play.codex.serves(|_, _| Ok(json!({}))).await.is_empty());
+        completes(&mut play).await;
+        let served = play.codex.serves(|_, _| Ok(json!({}))).await;
+        let given = asked(&served, "thread/inject_items");
+        assert_eq!(given.len(), usize::from(is_older));
+        for given in given {
+            assert_eq!(given["threadId"], ROOT.0);
+            let items = sent.iter().map(|(key, note)| {
+                let text = note["value"].as_str().unwrap();
+                let (role, tag) = match note["kind"] == "untrusted" {
+                    true => ("user", format!("external_{key}")),
+                    false => ("developer", key.clone()),
+                };
+                let text = format!("<{tag}>{text}</{tag}>");
+                let content = json!([{ "type": "input_text", "text": text }]);
+                json!({ "type": "message", "role": role, "content": content })
+            });
+            assert_eq!(given["items"], json!(items.collect::<Vec<_>>()));
+        }
+        // Only a compaction makes Codex forget them.
+        play.start("next", "next").await;
+        play.ends(ROOT.0, "next", "completed", Value::Null).await;
+        assert!(play.codex.serves(|_, _| Ok(json!({}))).await.is_empty());
+    }
+}
+
 // 3260
 #[tokio::test]
 async fn a_resume_asks_for_no_history_and_says_whom_it_is_for() {

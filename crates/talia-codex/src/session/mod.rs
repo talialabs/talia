@@ -6,6 +6,7 @@
 //! does what they ask for.
 
 mod again;
+mod context;
 mod failure;
 mod fork;
 mod goals;
@@ -313,6 +314,7 @@ impl Handler for Listener {
                 }
                 step
             });
+            shared.keep_context(method, thread, &params);
         }
     }
 
